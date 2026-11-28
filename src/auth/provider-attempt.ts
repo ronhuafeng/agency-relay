@@ -11,6 +11,7 @@ import { isChatgptProductionSlot, publicExecutionPlanPath, type ExecutionPlan } 
 import { planAuditFields } from "../plans/audit";
 import { stampSubscriptionProviderAttempt } from "./subscription-accounts";
 import { consumeExecutionPlanCredits } from "./credits";
+import { enforceCodexDailyUsage } from "../codex/daily-usage";
 import type { AuthenticatedUser } from "./types";
 import type { CapturedResponseUsage } from "../usage/types";
 import type { RequestContext } from "../types";
@@ -61,6 +62,7 @@ export async function admitProviderAttempt(input: {
   requestContext: RequestContext;
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
+  signal?: AbortSignal;
 }): Promise<AdmittedProviderAttempt> {
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
@@ -68,12 +70,18 @@ export async function admitProviderAttempt(input: {
     surfaceGrant: input.plan.surfaceGrant
   });
   const credentialCompletedAt = input.now().getTime();
+  const admissionStartedAt = new Date(credentialCompletedAt);
+  if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
+    await enforceCodexDailyUsage(input.env, slot.physicalAccountId, slot.dailyUsagePolicy, {
+      access_token: slot.accessToken, account_id: slot.accountId
+    }, admissionStartedAt, input.now, input.signal);
+  }
   const attemptId = generateId("audit");
   await consumeExecutionPlanCredits(
     input.env,
     input.auth.user.id,
     input.plan,
-    new Date(credentialCompletedAt),
+    admissionStartedAt,
     { attemptId, keyId: input.auth.apiKey.id }
   );
   const admittedAt = input.now().getTime();

@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import { type DashboardMutationFlash } from "../../src/console/dashboard-data";
-import { unavailableCodexAccountSnapshot } from "../../src/codex/account";
+import { unavailableCodexAccountSnapshot, type CodexAccountSnapshot } from "../../src/codex/account";
 import { createTestD1 } from "../support/sqlite-d1";
 
 function fixture(failure?: string) {
@@ -47,6 +47,52 @@ function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { perso
 }
 
 describe("account linked access", () => {
+  it("shows the bound ChatGPT allowance and its reset without presenting an expired window as current", async () => {
+    const f = fixture();
+    const weeklyWindow = {
+      usedPercent: 45.25, windowSeconds: 604_800, resetAfterSeconds: null,
+      resetsAt: Date.parse("2026-09-17T20:00:00.000Z") / 1000
+    };
+    const snapshot: CodexAccountSnapshot = {
+      ...unavailableCodexAccountSnapshot(),
+      usage: {
+        status: "available",
+        data: {
+          planType: "synthetic",
+          rateLimit: {
+            allowed: true, limitReached: false,
+            primaryWindow: { usedPercent: 65, windowSeconds: 18_000, resetAfterSeconds: null, resetsAt: weeklyWindow.resetsAt },
+            secondaryWindow: weeklyWindow
+          },
+          credits: null, spendControl: null, additionalRateLimits: [], rateLimitReachedType: null,
+          resetCreditAvailableCount: null
+        }
+      }
+    };
+    f.load.mockResolvedValueOnce(snapshot);
+    const current = new JSDOM((await f.render("&account=codex%3Acollision")).html).window.document;
+    const remaining = current.querySelector('[data-subscription-remaining="available"]');
+    expect(remaining?.querySelector("strong")?.textContent).toBe("54.75%");
+    expect(remaining?.querySelector("time")?.dateTime).toBe("2026-09-17T20:00:00.000Z");
+
+    const policy = { enabled: true, defaultPercent: 0, weekdays: {}, dates: { "2026-09-12": 10, "2026-09-13": 20 } };
+    f.db.sqlite.prepare("UPDATE codex_auths SET daily_usage_policy=? WHERE id='collision'").run(JSON.stringify(policy));
+    f.db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations
+      (account_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
+      VALUES ('collision','2026-09-12',?,604800,7000,7000,'2026-09-12T09:00:00Z')`).run(weeklyWindow.resetsAt);
+    weeklyWindow.usedPercent = 75;
+    f.load.mockResolvedValueOnce(snapshot);
+    const updated = new JSDOM((await f.render("&account=codex%3Acollision")).html).window.document;
+    expect(updated.querySelector('[data-daily-usage-plan="fits"] strong')?.textContent).toBe("25%");
+    expect(updated.querySelector('[data-subscription-remaining] strong')?.textContent).toBe("25%");
+
+    weeklyWindow.resetsAt = Date.parse("2026-09-12T11:59:00.000Z") / 1000;
+    f.load.mockResolvedValueOnce(snapshot);
+    const expired = new JSDOM((await f.render("&account=codex%3Acollision")).html).window.document;
+    expect(expired.querySelector('[data-subscription-remaining="unavailable"]')).not.toBeNull();
+    expect(expired.querySelector('[data-subscription-remaining] strong')).toBeNull();
+  });
+
   it("isolates providers and accounts, groups a key's clients, and links its exact owner", async () => {
     const f = fixture();
     seedLinkedKey(f, "grok-both", { person: "People / <team> & 中文" });

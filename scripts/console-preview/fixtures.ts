@@ -56,7 +56,12 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     CODEX_CLIENT_ID: "local-preview", FEISHU_APP_ID: "local-preview", FEISHU_APP_SECRET: "local-preview",
     REQUEST_AUDIT_RETENTION_DAYS: "7",
     CREDENTIAL_EVENTS: undefined as unknown as Env["CREDENTIAL_EVENTS"],
-    TOKEN_AUTHORITY: { idFromName: (name: string) => name, get: () => new Proxy({}, { get: () => async () => { throw new Error("Provider connection is not part of the local scenario"); } }) } as unknown as Env["TOKEN_AUTHORITY"]
+    TOKEN_AUTHORITY: {
+      idFromName: (name: string) => name,
+      get: (id: string) => id === "preview-codex" && (scenario === "populated" || scenario === "long")
+        ? { getFreshAccessToken: async () => ({ ok: true, value: { access_token: "synthetic-preview-placeholder" } }) }
+        : new Proxy({}, { get: () => async () => { throw new Error("Provider connection is not part of the local scenario"); } })
+    } as unknown as Env["TOKEN_AUTHORITY"]
   };
   if (scenario === "snapshot") {
     try {
@@ -71,6 +76,17 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       }
       return { env, cookies, close: () => db.close() };
     } catch (error) { db.close(); throw error; }
+  }
+  if (scenario === "populated" || scenario === "long") {
+    const resetAt = (Date.parse(stamp.slice(0, 10)) + 2 * 86_400_000) / 1000;
+    env.CODEX_EGRESS = {
+      fetch: async (input: RequestInfo | URL) => {
+        if (String(input) !== "http://codex-egress.internal/account/usage") return new Response(null, { status: 503 });
+        return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
+          used_percent: 70, limit_window_seconds: 604_800, reset_at: resetAt
+        } } });
+      }
+    } as unknown as Fetcher;
   }
   const insert = db.sqlite.prepare(`INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,display_name,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`);
   for (const role of ["admin", "member"] as const) {

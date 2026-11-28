@@ -46,6 +46,7 @@ export interface ResolvedSlotCredential {
   credentialSlot: CredentialSlotId;
   source: CapabilitySource;
   environment: "staging" | "production";
+  dailyUsagePolicy?: string;
 }
 
 export async function resolveCredentialSlot(
@@ -77,7 +78,8 @@ export async function resolveCredentialSlot(
       physicalAccountId,
       credentialSlot: slot,
       source,
-      environment
+      environment,
+      ...(account.daily_usage_policy ? { dailyUsagePolicy: account.daily_usage_policy } : {})
     };
   }
 

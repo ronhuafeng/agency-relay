@@ -10,7 +10,8 @@ import { readCompletionTime, type CompletionTimeModel } from "./completion-time"
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
 import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
 import type { AdminIdentity } from "../auth/authenticate";
-import type { CodexAccountSnapshot } from "../codex/account";
+import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
+import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
 import { queryUsageDaily, queryClientVerification, queryRequestAttemptState, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
 import { listCodexAuths } from "../codex/credential-store";
@@ -86,6 +87,7 @@ export type DashboardMutationFlash =
   | { kind: "codex_imported"; auth_id: string }
   | { kind: "codex_refreshed"; auth_id: string }
   | { kind: "codex_admission"; auth_id: string; admission_state: "enabled" | "paused" }
+  | { kind: "codex_daily_usage"; auth_id: string }
   | { kind: "codex_refresh_error"; auth_id: string; message: string; error_code?: string }
   | { kind: "codex_logged_out"; auth_id: string }
   | { kind: "codex_oauth_started"; auth_id: string; session_id: string; authorize_url: string; redirect_uri: string }
@@ -187,6 +189,7 @@ export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelB
   linkedKeys: Awaited<ReturnType<typeof dashboardAccountKeys>> | null;
   issuanceDefaults: Array<{ surface_grant: string; account_id: string | null }> | null;
   retirement: RetirementPreview | null;
+  dailyUsage?: { allowance: CodexLongAllowance | null; settings: DailyUsageSettings | null };
 }
 
 export interface AdminDashboardAccessModel extends AdminDashboardPageModelBase {
@@ -349,6 +352,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       projection: projectGrokIdentity({ account, nowMs: base.nowMs, oauthPending: grokPending?.account_id === account.id ? grokPending : null }) }))
     ];
     const selected = accounts.find(account => account.key === requestedAccount);
+    const selectedCodex = selected?.provider === "codex" ? auths.find(auth => auth.id === selected.id) : undefined;
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
     const [linkedKeys, issuanceDefaults, retirement, snapshot] = await Promise.all([
       selected ? dashboardAccountKeys(input.env, selected.provider, selected.id, Number(inventoryQuery.get("page") ?? 1)) : null,
@@ -356,6 +360,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       selected ? readRetirement(input.env, selected.provider, selected.id) : null,
       selected?.provider === "codex" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "codex_admission" ? input.loadCodexAccount(selected.id) : null
     ]);
+    const allowance = snapshot?.usage.status === "available" ? readCodexLongAllowance(snapshot.usage.data, input.now) : null;
+    const dailyUsage = selectedCodex ? {
+      allowance, settings: await readDailyUsageSettings(input.env, selectedCodex, input.now, allowance).catch(() => null)
+    } : undefined;
     model = {
       ...base,
       view,
@@ -363,6 +371,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       selectedAccountKey: requestedAccount,
       linkedKeys,
       snapshot,
+      dailyUsage,
       issuanceDefaults,
       retirement
     };
