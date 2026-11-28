@@ -47,6 +47,28 @@ export interface CodexRateLimitWindow {
   resetsAt: number | null;
 }
 
+export interface CodexLongAllowance {
+  seconds: number;
+  resetsAt: number;
+  usedBps: number;
+}
+
+/** The same upstream window drives admission and the displayed remaining allowance. */
+export function readCodexLongAllowance(usage: CodexUsage, now: Date): CodexLongAllowance | null {
+  const limits = usage.rateLimit;
+  if (!limits) return null;
+  const windows = [limits.primaryWindow, limits.secondaryWindow]
+    .filter((window): window is CodexRateLimitWindow & { windowSeconds: number } =>
+      window?.windowSeconds != null && Number.isSafeInteger(window.windowSeconds) && window.windowSeconds >= 7 * 86_400);
+  const selected = windows.sort((a, b) => b.windowSeconds - a.windowSeconds)[0];
+  if (!selected) return null;
+  const { windowSeconds: seconds, resetsAt, usedPercent: percent } = selected;
+  if (resetsAt == null || !Number.isSafeInteger(resetsAt) || resetsAt <= now.getTime() / 1000 ||
+      !Number.isFinite(new Date(resetsAt * 1000).getTime()) ||
+      percent == null || !Number.isFinite(percent) || percent < 0 || percent > 100) return null;
+  return { seconds, resetsAt, usedBps: Math.round(percent * 100) };
+}
+
 export interface CodexCredits {
   hasCredits: boolean | null;
   unlimited: boolean | null;
@@ -112,7 +134,7 @@ export async function readCodexAccountSnapshot(
   signal?: AbortSignal
 ): Promise<CodexAccountSnapshot> {
   const [usage, profile, resetCredits] = await Promise.all([
-    readResource(env, freshToken, "/account/usage", parseUsage, signal),
+    readCodexUsage(env, freshToken, signal),
     readResource(env, freshToken, "/account/profile", parseTokenActivity, signal),
     readResource(
       env,
@@ -123,6 +145,10 @@ export async function readCodexAccountSnapshot(
     )
   ]);
   return { usage, profile, resetCredits };
+}
+
+export function readCodexUsage(env: Env, freshToken: FreshAccessToken, signal?: AbortSignal): Promise<CodexAccountRead<CodexUsage>> {
+  return readResource(env, freshToken, "/account/usage", parseUsage, signal);
 }
 
 export function unavailableCodexAccountSnapshot(): CodexAccountSnapshot {

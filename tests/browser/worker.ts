@@ -272,6 +272,16 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     setRole(identity: Identity, role: "admin" | "user") { db.sqlite.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, identity); },
     failMemberRead(kind: "quota" | "defaults" | "inventory" | "usage" | null) { memberReadFailure = kind; },
     failCredentialCleanup(value: boolean) { credentialCleanupFails = value; },
+    stubCodexAllowance(usedPercent: number, resetAt: string) {
+      env.CODEX_EGRESS = {
+        fetch: async (input: RequestInfo | URL) => {
+          if (String(input) !== "http://codex-egress.internal/account/usage") return new Response(null, { status: 503 });
+          return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
+            used_percent: usedPercent, limit_window_seconds: 604_800, reset_at: Date.parse(resetAt) / 1000
+          } } });
+        }
+      } as unknown as Fetcher;
+    },
     credentialCleanupCalls,
     credentialStatus(id: string) { return db.sqlite.prepare("SELECT status FROM subscription_accounts WHERE id=?").get(id)?.status; },
     credentialBindings() { return db.sqlite.prepare("SELECT api_key_id,surface_grant,subscription_account_id FROM api_key_surface_credentials WHERE api_key_id IN ('task-move','task-keep') ORDER BY api_key_id,surface_grant").all(); },

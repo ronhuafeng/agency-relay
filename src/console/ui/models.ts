@@ -4,7 +4,7 @@ import { isRecord } from "../../records";
 export interface FieldControl {
   readonly label: string;
   readonly name: string;
-  readonly type?: "text" | "email" | "url" | "password" | "datetime-local" | "number";
+  readonly type?: "text" | "email" | "url" | "password" | "date" | "datetime-local" | "number";
   readonly value?: string;
   readonly placeholder?: string;
   readonly required?: boolean;

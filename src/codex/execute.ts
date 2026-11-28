@@ -51,7 +51,7 @@ export async function executeCodexPlan(
   // The plan selects one ChatGPT Credential Slot. The caller key and Surface select its account.
   if (plan.id === "codex.models") {
     const attempt = await admitProviderAttempt({
-      env, ctx, now: deps.now, requestContext, auth, plan
+      env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
     });
     return await forwardModels(request, env, codexFreshToken(attempt), {
       upstreamClientIdentity: plan.upstreamClientIdentity,
@@ -98,7 +98,7 @@ async function routeChatGptBackend(
 ): Promise<Response> {
   rememberCodexCaller(requestContext, request, auth);
   const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan
+    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
   });
   return await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, request.body, {
     upstreamClientIdentity: plan.upstreamClientIdentity,
@@ -122,7 +122,7 @@ async function routeResponses(
   rememberCodexCaller(requestContext, request, auth);
   const route = publicExecutionPlanPath(plan);
   const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan
+    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
   });
   const onTerminal = (outcome: CodexProviderTerminalOutcome) => {
     settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome, {

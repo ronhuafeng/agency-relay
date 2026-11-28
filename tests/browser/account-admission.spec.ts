@@ -63,6 +63,52 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     expect(new URL(page.url()).searchParams.get("account")).toBe("codex:fixture-codex");
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
+
+  test("checks the shared connection plan against remaining allowance", async ({page, worker}) => {
+    worker.stubCodexAllowance(70, "2026-06-26T00:00:00Z");
+    await page.goto(target);
+    const section = page.getByRole("region", { name: "每日用量控制", exact: true });
+    const state = section.locator("[data-daily-usage-state]");
+    await expect(state).toHaveAttribute("data-daily-usage-state", "off");
+    await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
+    await section.getByRole("spinbutton", { name: "默认每日上限（%）" }).fill("35");
+    await section.getByRole("button", { name: "保存每日规则" }).click();
+    const rejection = page.locator('[data-error-code="daily_usage_plan_exceeds_allowance"]');
+    await expect(rejection).toContainText("70%");
+    await expect(rejection).toContainText("30%");
+    await page.goto(target);
+    await expect(state).toHaveAttribute("data-daily-usage-state", "off");
+
+    await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
+    await section.getByRole("spinbutton", { name: "默认每日上限（%）" }).fill("12");
+    await section.getByRole("spinbutton", { name: "周三" }).fill("18");
+    await section.getByRole("button", { name: "保存每日规则" }).click();
+    await expect(page.locator('[data-mutation-flash="codex_daily_usage"]')).toBeVisible();
+    await expect(state).toHaveAttribute("data-daily-usage-state", "enabled");
+    await expect(state).toContainText("18%");
+    await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("30%");
+
+    await section.getByLabel("日期（UTC）").fill("2026-06-24");
+    await section.getByRole("spinbutton", { name: "该日上限（%）" }).fill("0");
+    await section.getByRole("button", { name: "保存指定日期" }).click();
+    await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
+    await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("12%");
+    await page.goto(target);
+    await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
+
+    await section.getByRole("button", { name: "移除 2026-06-24 的上限" }).click();
+    await expect(state).toHaveAttribute("data-daily-usage-state", "enabled");
+    await expect(state).toContainText("18%");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+
+    worker.stubCodexAllowance(71, "2026-06-26T00:00:00Z");
+    await page.goto(target);
+    await expect(section.locator('[data-daily-usage-plan="exceeds"]')).toContainText("30%");
+    await expect(section.locator('[data-subscription-remaining="available"]')).toContainText("29%");
+    await section.getByRole("button", { name: "保存每日规则" }).click();
+    await expect(rejection).toContainText("30%");
+    await expect(rejection).toContainText("29%");
+  });
 });
 
 test("an uncertain pause blocks replay and reconciles the exact committed account", async ({page, worker}) => {

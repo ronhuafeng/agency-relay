@@ -177,6 +177,60 @@ An expired access token with refresh capability is not automatically a revoked a
 
 The administrator console's `GET /admin/events/credentials` WebSocket sends only invalidation messages after credential metadata commits. `GET /admin/credential-status` reads safe local state without refreshing tokens or probing providers. Both require a current administrator console session; the operator bearer and member sessions cannot subscribe. The channel uses the separate `CREDENTIAL_EVENTS` Durable Object binding and `v2-credential-events` migration. It rechecks session authority before notifications and on a one-minute alarm; reconnect and browser polling recover missed events. Notification delivery failure does not change a credential operation's outcome. Deploy the binding and migration with the Worker under the [release procedure](release.md); local checks do not establish deployed connectivity.
 
+## Daily usage control for a shared ChatGPT connection
+
+An administrator sets one plan on the shared ChatGPT connection in the
+console. Every charged request through that connection uses its daily
+observations and allowance, regardless of which key submits it. The existing
+connection ID owns the plan and observations.
+
+The administrator sets a default whole percentage from 0 to 100 and can
+override individual weekdays or UTC dates. A date override
+wins over a weekday override, which wins over the default. Changes take
+effect on subsequent requests. The observed amount stays with the UTC day
+when settings change. Unused daily allowance expires at 00:00 UTC.
+
+Before saving an enabled schedule or date override, the Worker reads the
+account's current upstream allowance. The console and save check combine
+that read with the highest usage already observed for the same window.
+The save check compares the remaining percentage
+with the proposed total through the reported reset. The total includes
+today's unused scheduled amount after recorded daily use and the full daily
+limits for future UTC days before reset, including a partial final day. A
+day that starts at the reset belongs to the next period. A plan that exceeds
+the current read is rejected. For example, 30% remaining rejects a planned
+70%. If the read is unavailable, the administrator can still disable the
+schedule. After saving, upstream activity or a reset change can move the
+plan above the current remaining allowance. The console shows the difference.
+
+For a charged plan, the Worker reads the bound account's upstream usage
+before forwarding the request or debiting Surface Credits. It selects the
+longest reported main allowance window of at least seven days. The percentage
+uses that window's full allowance. The first available observation of the
+day supplies the baseline. Later observations add positive changes within
+the same upstream window and retain earlier usage across a reported upstream
+reset. The console shows the observed daily amount, the time of the latest
+successful observation, and the remaining percentage and reset time of the
+long upstream window. A delayed lower reading cannot reopen an exhausted
+upstream window. Day boundaries may leave use between samples
+unmeasured. External activity in the same upstream pool can increase the
+observed usage.
+
+A zero limit or a measured amount at the configured limit denies new
+charged requests with `429 subscription_daily_usage_exhausted` and the next
+UTC midnight in `Retry-After` and `X-Mini-Daily-Usage-Reset-At`. A missing
+or incompatible observation, including a full upstream allowance that can
+no longer measure extra use, denies new charged requests with
+`503 subscription_daily_usage_unavailable`. Free plans still check their
+normal authorization. The gate stops new Relay requests after a confirmed
+threshold. Use can exceed the threshold before the provider reports it,
+including during concurrent or already admitted work.
+
+Connections start with daily control disabled. This control uses the
+ChatGPT included allowance. Purchased workspace credits, Grok and xAI have
+no daily percentage setting. Deploy the additive D1 migration before enabling
+the updated Worker.
+
 ## Pause one ChatGPT account
 
 Pause and resume require an administrator Console session or the protected

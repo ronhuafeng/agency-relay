@@ -1,5 +1,7 @@
 import type { CodexAccountSnapshot } from "../../../codex/account";
 import { AccountDossier } from "../account-dossier";
+import { AccountDailyUsage } from "../account-daily-usage";
+import type { AdminDashboardCredentialsModel } from "../../dashboard-data";
 import { parseApiKeyScopes } from "../../../auth/authenticate";
 import type { AuthManagementAction, AuthManagementProjection } from "../../auth-management";
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
@@ -52,6 +54,7 @@ export interface AccountsPageModel {
   readonly linkedKeys: { readonly page: { readonly rows: readonly LinkedKey[]; readonly page: number; readonly hasNext: boolean }; readonly total: number } | null;
   readonly issuanceDefaults: readonly { readonly surface_grant: string; readonly account_id: string | null }[] | null;
   readonly retirement: RetirementPreview | null;
+  readonly dailyUsage?: AdminDashboardCredentialsModel["dailyUsage"];
 }
 
 interface AccountRoutes {
@@ -373,6 +376,9 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
           {adding ? <Card className="account-create-task"><header className="task-card-head"><h2>添加上游连接</h2><TaskClose href={`${parentUrl}#accounts-list`} label="收起添加上游连接"/></header><AddAccountIsland control={{ query, page }} /></Card> : selected ? (
             <>
               <IdentityCard account={selected} linkedTotal={model.linkedKeys ? model.linkedKeys.total : null} query={query} page={page} cancelUrl={accountDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#accounts-list`} admission={<AccountAdmission model={model}/>} retirement={<RetirementImpact model={model}/>} disconnectBlock={model.retirement === null ? "请先重新读取停用影响" : model.retirement.live_keys.length > 0 ? "请先处理未撤销密钥绑定" : model.retirement.default_surfaces.length > 0 ? "请先处理默认连接" : null}/>
+              {selected.provider === "codex" && model.dailyUsage !== undefined
+                ? <AccountDailyUsage accountId={selected.id} {...model.dailyUsage} query={query} page={page} readOnly={authorizing}/>
+                : null}
               <LinkedKeys model={model} readOnly={authorizing}/>
               {model.snapshot ? <section className="account-snapshot"><AccountDossier accountId={selected.id} snapshot={model.snapshot}/></section> : null}
             </>

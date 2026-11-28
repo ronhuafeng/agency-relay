@@ -16,6 +16,8 @@ import { type DashboardMutationFlash } from "./dashboard-data";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, assertGrokCapability, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
+import { assertServiceAdmin } from "../auth/service-accounts";
+import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
 import { getUser, getApiKeyById } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
@@ -383,7 +385,36 @@ export async function routeDashboardUiMutation(
     return jsonResponse({ account: publicSubscriptionAccount(account) }, { status: 201 });
   }
 
-  const codexUiMatch = /^\/admin\/ui\/codex-auths\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|logout|pause|resume)$/.exec(url.pathname);
+  const codexUiMatch = /^\/admin\/ui\/codex-auths\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|logout|pause|resume|daily-usage)$/.exec(url.pathname);
+  if (codexUiMatch?.[2] === "daily-usage") {
+    const authId = decodeURIComponent(codexUiMatch[1]);
+    const returnFields = mutationReturn(body);
+    const actor = credentialActor(operator);
+    try {
+      await saveDailyUsageSettings(env, actor, authId, body, deps.now, request.signal);
+    } catch (error) {
+      if (!wantsHtml(request)) throw error;
+      if (error instanceof HttpError && ([400, 409].includes(error.status) || error.code === "daily_usage_allowance_unavailable")) {
+        await assertServiceAdmin(env, actor);
+        const message = error instanceof DailyUsagePlanExceedsAllowance
+          ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
+          : consoleError(error.code).message;
+        return dashboardAfterMutation(env, url, admin, requestContext, {
+          kind: "credential_task_error", provider: "codex", account_id: authId, message, error_code: error.code
+        }, error.status, undefined, ...returnFields);
+      }
+      if (error instanceof HttpError && error.status < 500) throw error;
+      const target = `/admin?view=credentials&account=${encodeURIComponent(`codex:${authId}`)}#daily-usage`;
+      return consoleUnknownOutcome(target, "每日用量设置尚未确认。请打开连接查看当前设置。");
+    }
+    if (wantsHtml(request)) {
+      await assertServiceAdmin(env, actor);
+      return dashboardAfterMutation(env, url, admin, requestContext, {
+        kind: "codex_daily_usage", auth_id: authId
+      }, 200, undefined, ...returnFields);
+    }
+    return jsonResponse({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (codexUiMatch?.[2] === "pause" || codexUiMatch?.[2] === "resume") {
     const authId = decodeURIComponent(codexUiMatch[1]);
     const state = codexUiMatch[2] === "pause" ? "paused" : "enabled";

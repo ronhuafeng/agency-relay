@@ -13,6 +13,7 @@ import { resolveCredentialSlot } from "../../src/auth/slots";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { readTokenResult } from "../../src/auth/token-result";
 import { createCodexAuth, getCodexAuth } from "../../src/codex/credential-store";
+import { readDailyUsageSettings, saveDailyUsageSettings } from "../../src/codex/daily-usage";
 import { decryptJson, hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
 import type { TokenCiphertext } from "../../src/crypto";
@@ -342,6 +343,234 @@ describe("ChatGPT account admission", () => {
     expect(await getCodexAuth(f.env, "account_b")).toMatchObject({ status: "active", admission_state: "enabled" });
   });
 });
+
+describe("ChatGPT daily subscription usage", () => {
+  it("rejects a 70% plan when only 30% remains before reset and counts only today's unused amount", async () => {
+    const { env, db } = fixture();
+    let providerUsed = 70;
+    let resetAt = "2026-10-09T00:00:00Z";
+    const upstream = async () => sample(providerUsed, resetAt);
+    env.CODEX_EGRESS = { fetch: upstream } as unknown as Fetcher;
+    const save = (fields: Record<string, string>) => saveDailyUsageSettings(env, ACTOR, "account_a", fields, () => NOW);
+    const schedule = { action: "schedule", revision: "0", enabled: "1", default_percent: "20", tue: "25", wed: "25" };
+    await expect(save(schedule)).rejects.toMatchObject({
+      code: "daily_usage_plan_exceeds_allowance", plannedPercent: 70, remainingPercent: 30
+    });
+    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
+    expect(audits(db.sqlite)).toEqual([]);
+
+    const fits = { ...schedule, default_percent: "10", tue: "", wed: "" };
+    await save(fits);
+    const override = { action: "set-date", revision: "1", date: "2026-10-09", date_percent: "100" };
+    await save(override); // A date that starts exactly at the provider reset belongs to the next period.
+    await expect(save({ ...override, revision: "2", date: "2026-10-08", date_percent: "11" }))
+      .rejects.toMatchObject({ plannedPercent: 31, remainingPercent: 30 });
+
+    // A reset later the next morning includes that partial UTC day.
+    resetAt = "2026-10-09T12:00:00Z";
+    await expect(save({ ...fits, revision: "2" })).rejects.toMatchObject({ plannedPercent: 130, remainingPercent: 30 });
+
+    resetAt = "2026-10-09T00:00:00Z";
+    providerUsed = 75;
+    db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations
+      (account_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
+      VALUES ('account_a','2026-10-06',?,604800,7000,7000,?)`).run(Date.parse(resetAt) / 1000, NOW.toISOString());
+    await save({ ...fits, revision: "2" });
+    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 3 });
+
+    // A delayed 75% sample must respect the 80% already recorded by admission.
+    db.sqlite.exec("UPDATE codex_daily_usage_observations SET high_bps = 8000 WHERE account_id = 'account_a'");
+    await expect(save({ ...fits, revision: "3", wed: "13", thu: "12" }))
+      .rejects.toMatchObject({ plannedPercent: 25, remainingPercent: 20 });
+
+    env.CODEX_EGRESS = { fetch: async () => new Response(null, { status: 503 }) } as unknown as Fetcher;
+    await expect(save({ ...fits, revision: "3" })).rejects.toMatchObject({ code: "daily_usage_allowance_unavailable" });
+    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 3 });
+    await save({ ...fits, revision: "3", enabled: "0" });
+    expect(audits(db.sqlite)).toHaveLength(4);
+  });
+
+  it("keeps the saved revision if another request reduces the allowance between validation and commit", async () => {
+    const reset = "2026-10-09T00:00:00Z";
+    const { env, db } = fixture({ onBatch: () => {
+      db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations
+        (account_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
+        VALUES ('account_a','2026-10-06',?,604800,7000,8000,?)`).run(Date.parse(reset) / 1000, NOW.toISOString());
+    } });
+    env.CODEX_EGRESS = { fetch: async () => sample(75, reset) } as unknown as Fetcher;
+    await expect(saveDailyUsageSettings(env, ACTOR, "account_a", {
+      action: "schedule", revision: "0", enabled: "1", default_percent: "0", wed: "13", thu: "12"
+    }, () => NOW)).rejects.toMatchObject({ status: 409 });
+    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
+    expect(audits(db.sqlite)).toEqual([]);
+  });
+
+  it("shares one daily meter across keys on the same connection and handles both resets", async () => {
+    const { env, db } = fixture();
+    let clock = NOW;
+    env.CODEX_EGRESS = { fetch: async () => sample(30, "2026-10-07T20:00:00Z") } as unknown as Fetcher;
+    await saveDailyUsageSettings(env, ACTOR, "account_a", {
+      action: "schedule", revision: "0", enabled: "1", default_percent: "12", tue: "18"
+    }, () => clock);
+    await saveDailyUsageSettings(env, ACTOR, "account_a", {
+      action: "set-date", revision: "1", date: "2026-10-06", date_percent: "15"
+    }, () => clock);
+    expect(await settings()).toMatchObject({ usedPercent: null, limit: { percent: 15, source: "date" } });
+
+    const keys = new Map<string, string>();
+    for (const id of ["key_a", "key_b"]) {
+      const token = `cfwd_${id}_synthetic_usage_test`;
+      keys.set(id, token);
+      db.sqlite.prepare("UPDATE api_keys SET key_prefix=?,key_hash=? WHERE id=?")
+        .run(keyPrefix(token), await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token), id);
+    }
+    db.sqlite.exec("UPDATE api_key_surface_credentials SET codex_auth_id='account_a' WHERE api_key_id='key_b'");
+    let read: () => Promise<Response> = async () => sample(30, "2026-10-07T20:00:00Z");
+    const forward: string[] = [];
+    const waits: Promise<unknown>[] = [];
+    const upstream = async (target: RequestInfo | URL) => {
+      const path = new URL(String(target)).pathname;
+      if (path === "/account/usage") return read();
+      forward.push(path);
+      return Response.json({ models: [] });
+    };
+    env.CODEX_EGRESS = { fetch: upstream } as unknown as Fetcher;
+    const request = async (path = "/v1/responses", key = "key_a") => {
+      const response = await handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
+        headers: { Authorization: `Bearer ${keys.get(key)}`, "Content-Type": "application/json" },
+        ...(path.endsWith("/responses") ? { method: "POST", body: "{}" } : {})
+      }), env, { waitUntil: work => { waits.push(work); } }, { now: () => clock, fetch: upstream });
+      const content = await response.json() as { error?: { code?: string } };
+      await Promise.all(waits.splice(0));
+      return { status: response.status, code: content?.error?.code, reset: response.headers.get("X-Mini-Daily-Usage-Reset-At") };
+    };
+
+    async function settings() {
+      return readDailyUsageSettings(env, (await getCodexAuth(env, "account_a"))!, clock);
+    }
+
+    const count = () => db.sqlite.prepare("SELECT COUNT(*) AS n FROM credit_admissions").get()?.n;
+    expect(await request()).toMatchObject({ status: 200 });
+    let enter!: () => void;
+    let release!: (value: Response) => void;
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const delayed = new Promise<Response>(resolve => { release = resolve; });
+    read = () => { enter(); return delayed; };
+    const oldRead = request();
+    try {
+      expect(await Promise.race([entered.then(() => true), oldRead.then(() => false)])).toBe(true);
+      read = async () => sample(45, "2026-10-07T20:00:00Z");
+      expect(await request("/backend-api/codex/responses", "key_b")).toEqual({
+        status: 429, code: "subscription_daily_usage_exhausted", reset: "2026-10-07T00:00:00.000Z"
+      });
+      release(sample(32, "2026-10-07T20:00:00Z"));
+      expect(await oldRead).toMatchObject({ status: 429 });
+    } finally {
+      release(sample(32, "2026-10-07T20:00:00Z"));
+      await oldRead;
+    }
+    expect(count()).toBe(1);
+    expect(forward).toHaveLength(1);
+    expect(await settings()).toMatchObject({ usedPercent: 15 });
+
+    // Free catalog traffic still works, even while the protected meter is unavailable.
+    read = async () => new Response(null, { status: 503 });
+    expect(await request("/v1/models")).toMatchObject({ status: 200 });
+    expect(await request()).toMatchObject({ status: 503, code: "subscription_daily_usage_unavailable" });
+    expect(count()).toBe(1);
+
+    // An early upstream reset cannot erase usage already observed today.
+    read = async () => sample(2, "2026-10-13T12:00:00Z");
+    expect(await request()).toMatchObject({ status: 429 });
+    expect(await settings()).toMatchObject({ usedPercent: 17 });
+
+    db.sqlite.exec("UPDATE api_key_surface_credentials SET codex_auth_id='account_b' WHERE api_key_id='key_b'");
+    expect(await request("/v1/responses", "key_b")).toMatchObject({ status: 200 });
+    expect(count()).toBe(2);
+
+    clock = new Date("2026-10-07T00:00:00.000Z");
+    expect(await request()).toMatchObject({ status: 200 });
+    expect(await settings()).toMatchObject({ usedPercent: 0, limit: { percent: 12, source: "default" } });
+    expect(count()).toBe(3);
+
+    await saveDailyUsageSettings(env, ACTOR, "account_a", {
+      action: "set-date", revision: "2", date: "2026-10-07", date_percent: "0"
+    }, () => clock);
+    expect(await request()).toMatchObject({ status: 429, code: "subscription_daily_usage_exhausted" });
+    expect(count()).toBe(3);
+
+    clock = new Date("2026-10-08T00:00:00.000Z");
+    read = async () => sample(95, "2026-10-13T12:00:00Z");
+    expect(await request()).toMatchObject({ status: 200 });
+    const forwardedBeforeExhaustion = forward.length;
+    // Both the full reading and a delayed lower reading must stop before debit or dispatch.
+    for (const percent of [100, 98]) {
+      read = async () => sample(percent, "2026-10-13T12:00:00Z");
+      expect(await request()).toMatchObject({ status: 503, code: "subscription_daily_usage_unavailable" });
+    }
+    expect(count()).toBe(4);
+    expect(forward).toHaveLength(forwardedBeforeExhaustion);
+    clock = new Date("2026-10-09T00:00:00.000Z");
+    read = async () => sample(98, "2026-10-13T12:00:00Z");
+    expect(await request()).toMatchObject({ status: 503 });
+    expect(await settings()).toMatchObject({ usedPercent: 0 });
+    read = async () => sample(1, "2026-10-15T00:00:00Z");
+    expect(await request()).toMatchObject({ status: 200 });
+    expect(await settings()).toMatchObject({ usedPercent: 1 });
+  });
+
+  it.each(["fits", "exceeds", "unavailable"])("returns a public denial when admin authority is lost during a %s read", async outcome => {
+    const { env, db } = fixture();
+    const session = await createConsoleSession(env, { id: "admin", email: "admin@example.test", sessionEpoch: 0 }, NOW);
+    env.CODEX_EGRESS = { fetch: async () => {
+      db.sqlite.exec("UPDATE users SET role='user' WHERE id='admin'");
+      return outcome === "unavailable" ? new Response(null, { status: 503 })
+        : sample(outcome === "fits" ? 30 : 99, "2026-10-07T20:00:00Z");
+    } } as unknown as Fetcher;
+    const response = await handleRequest(new Request("https://admin.example.test/admin/ui/codex-auths/account_a/daily-usage", {
+      method: "POST", headers: { Accept: "text/html", Origin: "https://admin.example.test", Cookie: `__Host-mini-console=${session}` },
+      body: new URLSearchParams({ action: "schedule", enabled: "1", revision: "0", default_percent: "10" })
+    }), env, { waitUntil() {} }, { now: () => NOW, fetch: async () => { throw new Error("Unexpected dispatch"); } });
+    expect(response.status).toBe(403);
+    const html = await response.text();
+    expect(html.includes("ChatGPT A")).toBe(false);
+    expect(html.includes("data-linked-key=")).toBe(false);
+    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 0 });
+    expect(audits(db.sqlite)).toEqual([]);
+  });
+
+  it("requires current admin authority and revisions, and rolls back if the audit cannot commit", async () => {
+    const { env, db } = fixture();
+    env.CODEX_EGRESS = { fetch: async () => sample(30, "2026-10-07T20:00:00Z") } as unknown as Fetcher;
+    const clock = () => NOW;
+    const schedule = { action: "schedule", revision: "0", enabled: "1", default_percent: "12", tue: "0" };
+    await expect(saveDailyUsageSettings(env, { ...ACTOR, userId: "owner", email: "owner@example.test" }, "account_a", schedule, clock))
+      .rejects.toMatchObject({ code: "admin_required" });
+    await expect(saveDailyUsageSettings(env, ACTOR, "account_a", { ...schedule, default_percent: "101" }, clock))
+      .rejects.toMatchObject({ code: "invalid_daily_usage_settings" });
+    await saveDailyUsageSettings(env, ACTOR, "account_a", schedule, clock);
+    const saved = (await getCodexAuth(env, "account_a"))!;
+    expect(await readDailyUsageSettings(env, saved, NOW)).toMatchObject({ limit: { percent: 0, source: "weekday" }, revision: 1 });
+    await expect(saveDailyUsageSettings(env, ACTOR, "account_a", schedule, clock))
+      .rejects.toMatchObject({ code: "daily_usage_settings_changed" });
+    db.sqlite.exec(`CREATE TRIGGER reject_daily_usage_audit BEFORE INSERT ON operator_mutation_audit
+      WHEN NEW.action='credential.codex_daily_usage' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
+    await expect(saveDailyUsageSettings(env, ACTOR, "account_a", { ...schedule, revision: "1", enabled: "0" }, clock))
+      .rejects.toThrow("synthetic audit failure");
+    expect(await getCodexAuth(env, "account_a")).toEqual(saved);
+    expect(audits(db.sqlite)).toMatchObject([{ target_id: "account_a", action: "credential.codex_daily_usage" }]);
+  });
+});
+
+function sample(usedPercent: number, reset: string): Response {
+  return Response.json({
+    plan_type: "synthetic",
+    rate_limit: {
+      primary_window: { used_percent: 90, limit_window_seconds: 18_000, reset_at: Date.parse(reset) / 1000 },
+      secondary_window: { used_percent: usedPercent, limit_window_seconds: 604_800, reset_at: Date.parse(reset) / 1000 }
+    }
+  });
+}
 
 function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const db = createTestD1(options);
