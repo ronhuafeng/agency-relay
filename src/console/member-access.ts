@@ -16,12 +16,12 @@ export interface MemberSurfaceFact {
   entitlement: Entitlement;
   default: DefaultCondition;
   existing: ReadFact<{ total: number; live: number; metadataReady: number; metadataUnknown: number }>;
-  reason: "unknown" | "unconfigured" | "disabled" | "zero" | "exhausted" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unavailable" | "binding-unknown" | "metadata-ready";
+  reason: "unknown" | "unconfigured" | "disabled" | "zero" | "exhausted" | "capacity" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unavailable" | "binding-unknown" | "metadata-ready";
 }
 export interface MemberKeyFact {
   key: PublicApiKey;
   bindings: Array<{ surface: MemberSurface; state: "ready" | "missing" | "unavailable" | "unknown" }>;
-  replacement: { allowed: boolean | null; reason: "revoked" | "scope" | "policy" | "binding" | "family" | "unknown" | null };
+  replacement: { allowed: boolean | null; reason: "revoked" | "scope" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
   family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: string }> };
   tasks: ReadFact<KeyClientVerificationRow[]>;
 }
@@ -97,6 +97,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
   const keys = inventory.known ? inventory.value : [];
   const live = keys.filter(key => keyIsLive(key, now.getTime()));
   const liveFamilies = inventory.known ? new Set(live.map(key => key.family_id).filter(Boolean)).size : null;
+  const atFamilyLimit = liveFamilies !== null && liveFamilies >= 5;
   const observations = inventory.known && keys.length ? verification : { known: true, value: [] } as const;
   const projected: MemberKeyFact[] = await Promise.all(keys.map(async key => {
     const keySurfaces = key.scopes.map(surfaceOf);
@@ -119,7 +120,8 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     else if (keySurfaces.some(surface => serviceFacts.find(fact => fact.id === surface)?.entitlement !== "eligible")) reason = "policy";
     else if (conditions.some(condition => condition.selectable === null) || key.family_id === null) reason = "unknown";
     else if (conditions.some(condition => !condition.selectable)) reason = "binding";
-    else if (liveSecrets >= 2 || (!liveSecrets && (liveFamilies ?? 5) >= 5)) reason = "family";
+    else if (liveSecrets >= 2) reason = "family";
+    else if (!liveSecrets && atFamilyLimit) reason = "capacity";
     return { key, bindings: conditions.map(({ surface, state }) => ({ surface, state })), replacement: { allowed: reason === "unknown" ? null : reason === null, reason },
       family: { id: key.family_id, liveSecrets, relatives: relatives.filter(other => other.id !== key.id).map(other => ({ id: other.id, prefix: other.key_prefix, state: other.lifecycle.state })) },
       tasks: observations.known ? { known: true, value: observations.value.filter(row => row.key_id === key.id && row.user_id === userId) } : unknown };
@@ -130,12 +132,13 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const ready = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "ready").length;
     const unobserved = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "unknown").length;
     fact.existing = inventory.known ? { known: true, value: { total: relevant.length, live: active.length, metadataReady: ready, metadataUnknown: unobserved } } : unknown;
+    const missingKeyReason = atFamilyLimit ? "capacity" : relevant.length ? "expired" : "no-key";
     fact.reason = fact.entitlement === "unknown" ? "unknown" : fact.entitlement === "unconfigured" ? "unconfigured" : fact.entitlement === "disabled" ? "disabled" : fact.entitlement === "zero" ? "zero"
       : fact.quota.known && fact.quota.value.mode === "limited" && (fact.quota.value.remaining_credits ?? 0) <= 0 ? "exhausted"
-      : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? (relevant.length ? "expired" : "no-key") : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : unobserved ? "binding-unknown" : "binding-unavailable";
+      : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : unobserved ? "binding-unknown" : "binding-unavailable";
   }
   return { keys: inventory.known ? { known: true, value: projected } : unknown, surfaces: serviceFacts, liveFamilies,
-    canCreate: liveFamilies !== null && liveFamilies < 5 && serviceFacts.some(fact => fact.entitlement === "eligible" && fact.default === "configured"), asOf: now.toISOString() };
+    canCreate: liveFamilies !== null && !atFamilyLimit && serviceFacts.some(fact => fact.entitlement === "eligible" && fact.default === "configured"), asOf: now.toISOString() };
 }
 
 export function verificationSurface(planId: string): MemberSurface | null {

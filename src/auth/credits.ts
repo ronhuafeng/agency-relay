@@ -583,7 +583,7 @@ function creditAdminRequired(): HttpError {
   return adminRequired();
 }
 
-function creditStateEntitlesIssuance(state: SurfaceCreditState): boolean {
+export function creditStateEntitlesIssuance(state: SurfaceCreditState): boolean {
   return state.mode === "unlimited" || (state.mode === "limited" && (state.monthly_allowance ?? 0) > 0);
 }
 

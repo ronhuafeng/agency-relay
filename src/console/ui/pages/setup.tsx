@@ -57,15 +57,16 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const files = configurationTargets(parseApiKeyScopes(key.scopes));
   const expired = keyIsExpired(key,model.nowMs);
   const justCreated = (model.mutationFlash?.kind==="key_created" || model.mutationFlash?.kind==="key_replacement_created") && model.mutationFlash.key_id===key.id;
-  const replace = !justCreated && key.status==="active" && !expired;
-  return <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
+  const canIssue = !justCreated && key.status === "active" && person.status === "active";
+  return <>{person.status !== "active" ? <p className="caption" data-issuance-blocker="account-disabled">账号已停用，无法创建或更换密钥。</p> : null}
+    <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
     id:key.id,owner:presentText(personLabel(person)),name:key.name ?? "未命名密钥",prefix:presentText(key.key_prefix),
     state:key.status!=="active"?"revoked":expired?"expired":person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs),files,hideTemplates:justCreated,
     verifications:files.map(file=>({client:file.client,...verificationText(Object.values(PRODUCT_ACCESS).find(access=>access.id===file.client)!.label,model.verifications,person.id,key.id)})),
     closeHref,heldHref:inventoryUrl(model.canonicalUrl,{task:"sync-configuration"},"setup-detail"),selectedHref:inventoryUrl(model.canonicalUrl,{task:null},"setup-detail"),manageHref:inventoryUrl(model.canonicalUrl,{view:"access",q:null,page:null,task:null}),
-    newKeyHref:!justCreated && key.status==="active" && expired ? freshAccessHref(person.id,model.canonicalUrl) : undefined,
-    replacement:replace ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
-  }}}/>;
+    newKeyHref:canIssue && expired ? freshAccessHref(person.id,model.canonicalUrl) : undefined,
+    replacement:canIssue && !expired ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
+  }}}/></>;
 }
 export function SyncTask({recoveryHref,client}: ConfigurationHelpProps & {client?:"codex"|"grok"|"xai"}) {
   return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,localFiles:localFiles(),recovery:recoveryHref?{keys:recoveryHref("keys"),quota:recoveryHref("quota")}:undefined}}/>;

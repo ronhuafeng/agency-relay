@@ -52,9 +52,11 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   const directory = mkdtempSync(join(process.cwd(), "tmp/mini-browser-"));
   let memberReadFailure: "quota" | "defaults" | "inventory" | "usage" | null = null;
   let quotaLayoutReadsUntilFailure: number | null = null;
+  let completionReadFails = false;
   let credentialCleanupFails = false;
   const credentialCleanupCalls: string[] = [];
   const db = createTestD1({onPrepare: sql => {
+    if (completionReadFails && sql.includes("completion_bucket")) throw new Error("synthetic completion read failure");
     if (quotaLayoutReadsUntilFailure !== null && sql.includes("SELECT surface_grant, monthly_allowance") && sql.includes("ORDER BY surface_grant") && quotaLayoutReadsUntilFailure-- <= 0) throw new Error("synthetic quota layout read failure");
     if (memberReadFailure === "usage" && /usage_daily/.test(sql)
       || memberReadFailure === "quota" && sql.startsWith("WITH surfaces")
@@ -400,6 +402,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         index === 27 ? "provider_upstream_transport_error" : null,
         index === 27 ? null : 125, index === 27 ? null : 10, null, NOW);
     },
+    failCompletionRead(fails: boolean) { completionReadFails = fails; },
     failRequestHistoryRead() { db.sqlite.exec("ALTER TABLE request_audit RENAME TO unavailable_request_audit"); },
     restoreRequestHistoryRead() { db.sqlite.exec("ALTER TABLE unavailable_request_audit RENAME TO request_audit"); },
     hold(match: RequestMatch) {

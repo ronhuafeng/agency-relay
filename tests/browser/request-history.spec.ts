@@ -1,7 +1,46 @@
 import { test, expect } from "./fixtures";
 
+for (const selected of [false, true]) test(`retrying the completion chart keeps the ${selected ? "selected request" : "filtered list"}`, async ({page, worker}) => {
+  worker.seedRequestHistory();
+  worker.failCompletionRead(true);
+  await page.goto("/admin?view=audit");
+  await page.getByLabel("服务与路由", {exact: true}).selectOption("codex.responses");
+  await page.getByRole("button", {name: "筛选请求"}).click();
+  if (selected) await page.getByRole("link", {name: "查看请求 history-27", exact: true}).click();
+  const chart = page.getByRole("region", {name: "完成时间"});
+  await expect(chart).toHaveAttribute("data-completion-state", "unavailable");
+  const detail = page.locator('[data-request-detail="history-27"]');
+  if (selected) await expect(detail).toBeVisible();
+  worker.failCompletionRead(false);
+  await chart.getByRole("link", {name: "重新读取"}).click();
+  await expect(chart).toHaveAttribute("data-completion-state", "ready");
+  await expect(page.getByLabel("服务与路由", {exact: true})).toHaveValue("codex.responses");
+  if (selected) await expect(detail).toBeVisible();
+  else await expect(page.locator("[data-request-detail]")).toHaveCount(0);
+});
+
 for (const script of [true, false]) test.describe(`request date correction ${script ? "enhanced" : "native"}`, () => {
   test.use({script, viewport:{width:390,height:900}});
+  test("lets the user correct a mistyped exact filter without losing the current query", async ({page, worker}) => {
+    worker.seedRequestHistory();
+    await page.goto("/admin?view=audit&audit_result=error&audit_user=member&audit_request=request-shared");
+    const form = page.getByRole("form", {name:"筛选请求记录"});
+    const row = page.locator('[data-request-record="history-27"]');
+    await expect(row).toBeVisible();
+    const request = form.getByRole("textbox", {name:"请求 ID"});
+    await request.fill("request shared");
+    await form.getByRole("button", {name:/精确定位/}).click();
+    const initialReads = worker.requests.filter(entry => entry.path === "/admin").length;
+    await form.getByRole("button", {name:"筛选请求"}).click();
+    await expect(request).toBeVisible();
+    expect(await request.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+    expect(worker.requests.filter(entry => entry.path === "/admin")).toHaveLength(initialReads);
+    await expect(form.getByRole("textbox", {name:"成员"})).toHaveValue("member");
+    await request.fill("request-shared");
+    await form.getByRole("button", {name:"筛选请求"}).click();
+    await expect(row).toBeVisible();
+    await expect(page).toHaveURL(/audit_request=request-shared/);
+  });
   test("keeps filters and lets the user correct a reversed date range", async ({page, worker}) => {
     worker.seedRequestHistory();
     await page.goto("/admin?view=audit");

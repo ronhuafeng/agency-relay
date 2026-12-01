@@ -5,6 +5,7 @@ import { Input } from "./components/input";
 import { NativeSelect } from "./components/native-select";
 import { Field, FieldError, FieldLabel } from "./components/field";
 import { InfoPopover } from "./components/info-popover";
+import { PUBLIC_ID_PATTERN } from "../return-target";
 
 export interface RequestFiltersControl {
   readonly action: string;
@@ -78,9 +79,11 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
         {filtered ? <Button asChild variant="ghost"><a data-dashboard-link="" href="?view=audit#request-history">清除筛选</a></Button> : null}
         <RequestScope retentionDays={control.retentionDays}/>
       </div>
-      <div id="request-exact-filters" className="request-exact-filters">
-        <Field><FieldLabel htmlFor="request-person">成员</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或成员 ID · 精确匹配" defaultValue={q.user} maxLength={254} /></Field>
-        <Field><FieldLabel htmlFor="request-correlation">请求 ID</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="精确匹配" defaultValue={q.request} maxLength={128} autoComplete="off" /></Field>
+      <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>
+        <Field><FieldLabel htmlFor="request-person">成员</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或成员 ID · 精确匹配" defaultValue={q.user} maxLength={254}
+          pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或成员 ID，中间不能有空格。" /></Field>
+        <Field><FieldLabel htmlFor="request-correlation">请求 ID</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="精确匹配" defaultValue={q.request} maxLength={128} autoComplete="off"
+          pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} title="请输入公开请求 ID，以字母或数字开头，可包含点、冒号、下划线和连字符。" /></Field>
       </div>
     </div>
   </form>;

@@ -40,6 +40,12 @@ interface ForwardInput {
 /** Maps a loopback request to the canonical fixture origin and injects the local session server-side. */
 export async function forwardPreviewRequest(input: ForwardInput): Promise<{ status: number; headers: Record<string, string>; content: Buffer }> {
   const canonical = new URL(input.url.pathname + input.url.search, PREVIEW_ORIGIN);
+  // Each forced palette needs its own immutable asset URL, including when a
+  // standalone tab loads its stylesheet after another tab changes the scenario.
+  const themeVariant = /^\?preview-theme=(light|dark)$/.exec(canonical.search)?.[1];
+  const stylesheetTheme = /^\/admin\/console-[a-f0-9]+\.css$/.test(canonical.pathname)
+    && (themeVariant === "light" || themeVariant === "dark") ? themeVariant : undefined;
+  if (stylesheetTheme) canonical.search = "";
   const headers = new Headers();
   for (const [name, value] of Object.entries(input.headers)) if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
   headers.set("Host", new URL(PREVIEW_ORIGIN).host);
@@ -57,16 +63,18 @@ export async function forwardPreviewRequest(input: ForwardInput): Promise<{ stat
     responseHeaders.set("Content-Security-Policy", (responseHeaders.get("Content-Security-Policy") ?? "").replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
     responseHeaders.set("X-Frame-Options", "SAMEORIGIN");
     content = Buffer.from(emulateTheme(content.toString().replaceAll(PREVIEW_ORIGIN, input.localOrigin), input.theme));
+  } else if (stylesheetTheme && responseHeaders.get("Content-Type")?.includes("text/css")) {
+    content = Buffer.from(emulateTheme(content.toString(), stylesheetTheme));
   }
   responseHeaders.delete("Content-Length");
   return { status: response.status, headers: Object.fromEntries(responseHeaders), content };
 }
 
 /** Forces the selected theme for both color-scheme media queries and native controls. */
-export function emulateTheme(html: string, theme: PreviewTheme): string {
-  if (theme === "system") return html;
-  return html.replace('name="color-scheme" content="light dark"', `name="color-scheme" content="${theme}"`)
+export function emulateTheme(source: string, theme: PreviewTheme): string {
+  if (theme === "system") return source;
+  return source.replace('name="color-scheme" content="light dark"', `name="color-scheme" content="${theme}"`)
+    .replace(/(href="\/admin\/console-[a-f0-9]+\.css)"/g, `$1?preview-theme=${theme}"`)
     .replaceAll(/color-scheme:\s*light dark/g, `color-scheme:${theme}`)
-    .replaceAll("prefers-color-scheme:dark", theme === "dark" ? "min-width:0px" : "min-width:999999px")
-    .replaceAll("prefers-color-scheme: dark", theme === "dark" ? "min-width:0px" : "min-width:999999px");
+    .replaceAll(/prefers-color-scheme:\s*(light|dark)/g, (_, scheme) => scheme === theme ? "min-width:0px" : "min-width:999999px");
 }

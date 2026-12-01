@@ -140,7 +140,13 @@ test.describe('native delegated recovery', () => {
   test.use({identity: 'member', script: false});
   test('native creation replay stays metadata-only and a disabled service remains revocable', async ({page, worker}) => {
     const id = await worker.seedDelegatedService(); const prefix = `/me/service-accounts/${id}`;
-    await page.goto(prefix + '?view=keys'); await createKey(page, false); expect(worker.countKeys(id)).toBe(1);
+    worker.setServiceStatus(id, 'disabled'); await page.goto(prefix + '?view=home');
+    const codex = page.locator('[data-surface=codex]');
+    await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-status','disabled');
+    await expect(codex.getByRole('link',{name:'创建密钥',exact:true})).toHaveCount(0);
+    worker.setServiceStatus(id, 'active'); await page.reload();
+    await codex.getByRole('link',{name:'创建密钥',exact:true}).click();
+    await createKey(page, false); expect(worker.countKeys(id)).toBe(1);
     await page.reload(); await expect.poll(() => page.locator('[data-member-result="confirmed"]').isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0); expect(worker.countKeys(id)).toBe(1);
     await page.getByRole('link', {name: '查看当前密钥', exact: true}).click();
@@ -148,6 +154,7 @@ test.describe('native delegated recovery', () => {
     worker.setServiceStatus(id, 'disabled'); await page.reload();
     await expect(page.locator('[data-member-key-create] button')).toBeDisabled();
     await expect(page.getByRole('button', {name: '更换', exact: true})).toHaveCount(0);
+    await expect(page.locator('[data-key-detail]:visible [data-replacement-state="service-disabled"]')).toBeVisible();
     const form = page.locator(`form[action="${prefix}/ui/keys/revoke-all"]`);
     await page.locator('thead .member-bulk-actions > button').click();
     await openNativeConfirmation(form);

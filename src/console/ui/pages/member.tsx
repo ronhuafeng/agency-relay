@@ -20,6 +20,7 @@ import { Progress } from "../components/progress";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { Icon } from "../icon";
+import { consoleErrorMessage } from "../messages";
 
 export type MemberView = "home" | "keys" | "usage" | "quota" | "setup" | "integrations";
 export const MEMBER_VIEWS: readonly MemberView[] = ["home", "keys", "usage", "quota", "setup", "integrations"];
@@ -32,7 +33,7 @@ function instant(value: string | null): string {
   const time = Date.parse(value);
   return Number.isFinite(time) ? `${new Date(time).toISOString().slice(0,16).replace("T"," ")} UTC` : value;
 }
-const serviceStatus: Record<MemberSurfaceFact["reason"],string> = {unknown:"状态无法读取",unconfigured:"待配置",disabled:"已停用",zero:"额度为 0",exhausted:"本月额度已用完","no-key":"待创建密钥","default-unavailable":"新建连接需管理员处理","default-unknown":"新建连接状态未知",expired:"密钥已失效","binding-unavailable":"连接需处理","binding-unknown":"连接状态未知","metadata-ready":"待任务验证"};
+const serviceStatus: Record<MemberSurfaceFact["reason"],string> = {unknown:"状态无法读取",unconfigured:"待配置",disabled:"已停用",zero:"额度为 0",exhausted:"本月额度已用完",capacity:"有效密钥组数已达上限","no-key":"待创建密钥","default-unavailable":"新建连接需管理员处理","default-unknown":"新建连接状态未知",expired:"密钥已失效","binding-unavailable":"连接需处理","binding-unknown":"连接状态未知","metadata-ready":"待任务验证"};
 function shortDate(value:string|null):string { return value ? instant(value).slice(0,10) : "无到期时间"; }
 function CreditUsage({state,service}: {state:SurfaceCreditState;service:string}) {
   const cap = state.mode === "unlimited" ? "不限" : state.mode === "disabled" ? "已停用" : formatNumber(state.monthly_allowance ?? 0);
@@ -44,16 +45,19 @@ export function MemberHomePage({model}: {model:MemberAccessModel}) {
   const scope = useMemberScope(); const memberHref = scope.href;
   return <><h1 className="sr-only">{scope.service ? scope.label("工作台") : "我的工作台"}</h1>
     <section className="member-workbench" aria-label="服务工作台">
-      <Table className="member-workbench-table" data-member-home="true" aria-label="服务、密钥与最近任务请求"><TableHeader><TableRow><TableHead className="member-service-head">服务</TableHead><TableHead>本月额度（credits）</TableHead><TableHead>关联密钥</TableHead><TableHead>最近任务请求结果</TableHead></TableRow></TableHeader><TableBody>{model.surfaces.map(fact=>{
+      <Table className="member-workbench-table" data-member-home="true" aria-label="服务、密钥与最近任务请求"><TableHeader><TableRow><TableHead>服务</TableHead><TableHead>本月额度（credits）</TableHead><TableHead>关联密钥</TableHead><TableHead>最近任务请求结果</TableHead></TableRow></TableHeader><TableBody>{model.surfaces.map(fact=>{
         const keys = model.keys.known ? model.keys.value.filter(item=>item.key.scopes.includes(`surface:${fact.id}:production`) && item.key.lifecycle.state === "active") : [];
         const observations = model.keys.known ? model.keys.value.flatMap(item => item.tasks.known ? item.tasks.value.filter(task=>verificationSurface(task.route_profile_id)===fact.id).flatMap(task=>[
           ...(task.last_success_at ? [{key:item.key,at:task.last_success_at,ok:true,evidence:executionPlanEvidence(task.route_profile_id)}] : []), ...(task.last_failure_at ? [{key:item.key,at:task.last_failure_at,ok:false,evidence:executionPlanEvidence(task.route_profile_id)}] : [])
         ]) : []).sort((a,b)=>b.at.localeCompare(a.at)) : [];
         const latest = observations[0]; const unknownTasks = model.keys.known && model.keys.value.some(item=>item.key.scopes.includes(`surface:${fact.id}:production`) && !item.tasks.known);
+        const needsNewKey = fact.reason === "no-key" || fact.reason === "expired" || fact.reason === "capacity";
+        const showBlocker = fact.reason !== "metadata-ready" && !(needsNewKey && scope.service?.status === "disabled");
+        const showHistoryLink = fact.existing.known && fact.existing.value.total > 0 && !(showBlocker && fact.reason === "capacity");
         return <TableRow key={fact.id} data-surface={fact.id} data-service-reason={fact.reason}>
-          <TableCell><strong>{label(fact.id)}</strong>{fact.reason!=="metadata-ready" ? <div className="record-subline" data-service-blocker="">{serviceStatus[fact.reason]}{fact.reason==="exhausted" && fact.quota.known ? <> · {fact.quota.value.reset_at.slice(0,10)} UTC 重置</> : null}{["unknown","default-unknown","binding-unknown"].includes(fact.reason) ? <> · <a href={memberHref("home")}>重新读取</a></> : ["no-key","expired"].includes(fact.reason) && model.canCreate ? <> · <a href={`${memberHref("keys")}#member-key-form`}>创建密钥</a></> : fact.reason==="binding-unavailable" ? <> · <a href={memberHref("keys")}>查看密钥</a></> : fact.reason!=="exhausted" ? " · 请联系管理员" : null}</div> : null}</TableCell>
+          <TableCell><strong>{label(fact.id)}</strong>{showBlocker ? <div className="record-subline" data-service-blocker="">{serviceStatus[fact.reason]}{fact.reason==="exhausted" && fact.quota.known ? <> · {fact.quota.value.reset_at.slice(0,10)} UTC 重置</> : null}{["unknown","default-unknown","binding-unknown"].includes(fact.reason) ? <> · <a href={memberHref("home")}>重新读取</a></> : needsNewKey && model.canCreate ? <> · <a href={`${memberHref("keys")}#member-key-form`}>创建密钥</a></> : fact.reason==="binding-unavailable" || fact.reason==="capacity" ? <> · <a href={memberHref("keys")}>查看密钥</a></> : fact.reason!=="exhausted" ? " · 请联系管理员" : null}</div> : null}</TableCell>
           <TableCell>{!fact.quota.known ? <span data-read-state="unknown">无法读取</span> : <CreditUsage state={fact.quota.value} service={label(fact.id)}/>}</TableCell>
-          <TableCell>{!model.keys.known ? <span data-read-state="unknown">密钥无法读取</span> : keys.length ? <ul className="workbench-key-links">{keys.map(item=><li key={item.key.id}><a href={memberHref("keys",item.key.id)}>{item.key.name ?? item.key.key_prefix}</a><Button asChild variant="ghost" size="icon"><a href={`${memberHref("setup")}&client=${fact.id}`} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button></li>)}</ul> : <><span className="caption">无有效密钥</span>{fact.existing.known && fact.existing.value.total > 0 ? <a className="record-subline" href={memberHref("keys")}>查看历史密钥</a> : null}</>}</TableCell>
+          <TableCell>{!model.keys.known ? <span data-read-state="unknown">密钥无法读取</span> : keys.length ? <ul className="workbench-key-links">{keys.map(item=><li key={item.key.id}><a href={memberHref("keys",item.key.id)}>{item.key.name ?? item.key.key_prefix}</a><Button asChild variant="ghost" size="icon"><a href={`${memberHref("setup")}&client=${fact.id}`} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button></li>)}</ul> : <><span className="caption">无有效密钥</span>{showHistoryLink ? <a className="record-subline" href={memberHref("keys")}>查看历史密钥</a> : null}</>}</TableCell>
           <TableCell>{unknownTasks || !model.keys.known ? <span data-read-state="unknown">结果无法读取</span> : latest ? <a className="member-task-result" href={memberHref("keys",latest.key.id)}><time dateTime={latest.at} data-tone={!latest.ok ? "bad" : latest.evidence === "http_acceptance" ? undefined : "ok"}><span className="member-task-outcome">{latest.ok ? latest.evidence === "http_acceptance" ? "请求已接受：" : "请求记录成功：" : "请求记录失败："}</span>{instant(latest.at)}</time><span className="record-subline">{latest.key.name ?? latest.key.key_prefix}</span></a> : <span className="caption" data-task-result="none">尚无任务请求记录</span>}</TableCell>
         </TableRow>;
       })}</TableBody></Table>
@@ -101,6 +105,14 @@ function TaskEvidence({item}: {item:MemberKeyFact}) {
 function KeyDetail({item,now}: {item:MemberKeyFact;now:Date}) {
   const scope = useMemberScope(); const memberHref = scope.href; const key = item.key;
   const hidden = {key_return: memberHref("keys",key.id)};
+  const serviceDisabled = scope.service?.status === "disabled";
+  const replacementReason = serviceDisabled ? "service-disabled" : item.replacement.reason ?? "unknown";
+  const replacementHint = serviceDisabled ? "服务账号已停用，无法更换密钥。"
+    : item.replacement.allowed === null ? "更换条件无法读取"
+    : item.replacement.reason === "capacity" ? consoleErrorMessage("key_family_cap")
+    : item.replacement.reason === "family" ? consoleErrorMessage("key_family_overlap")
+    : item.replacement.reason === "binding" ? "绑定连接需管理员处理"
+    : "当前额度政策不允许更换";
   const replaceMessage = `更换 ${key.key_prefix}？将创建一个新密钥替换它。`;
   const replaceDetails = key.lifecycle.state === "active" ? "旧密钥在到期或被撤销前仍然有效；确认新密钥可用后，再撤销旧密钥。" : "旧密钥不会恢复有效。";
   return <section className="member-key-detail" data-key-detail={key.id} aria-label={`管理密钥 ${key.name ?? key.key_prefix}`}>
@@ -111,7 +123,7 @@ function KeyDetail({item,now}: {item:MemberKeyFact;now:Date}) {
     <TaskEvidence item={item}/>
     <div className="key-edit-actions">
       <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",action:`${scope.prefix}/ui/keys/${encodeURIComponent(key.id)}/rename`,submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name ?? "",required:true,maxLength:64}],hidden}}/>
-      {item.replacement.allowed && scope.service?.status !== "disabled" ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",action:`${scope.prefix}/ui/keys/${encodeURIComponent(key.id)}/replace`,submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails}}/> : key.status === "active" ? <p className="caption" data-replacement-state={item.replacement.reason ?? "unknown"}>{item.replacement.allowed === null ? "更换条件无法读取" : item.replacement.reason === "family" ? "正在更换中：请先撤销新旧密钥中的一个" : item.replacement.reason === "binding" ? "绑定连接需管理员处理" : "当前额度政策不允许更换"}</p> : null}
+      {item.replacement.allowed && !serviceDisabled ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",action:`${scope.prefix}/ui/keys/${encodeURIComponent(key.id)}/replace`,submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails}}/> : key.status === "active" ? <p className="caption" data-replacement-state={replacementReason}>{replacementHint}</p> : null}
       {key.status !== "revoked" ? <ConfirmForm action={`${scope.prefix}/ui/keys/${encodeURIComponent(key.id)}/revoke`} keyId={key.id} message={`撤销 ${key.key_prefix}？此密钥立即且永久失效。`} details="已开始的请求或外部任务不保证中止。" submitLabel="撤销密钥" quiet/> : null}
     </div>
   </section>;
@@ -119,7 +131,7 @@ function KeyDetail({item,now}: {item:MemberKeyFact;now:Date}) {
 export function MemberKeysPage({model,now,selectedId}: {model:MemberAccessModel;now:Date;selectedId:string|null}) {
   const scope = useMemberScope(); const memberHref = scope.href;
   const surfaces:CheckControl[] = model.surfaces.map(fact=>({name:"surfaces",value:fact.id,label:label(fact.id),disabled:fact.entitlement!=="eligible"||fact.default!=="configured",checked:false}));
-  const capacity = model.liveFamilies === null ? "密钥数量暂时无法读取。" : model.liveFamilies >= 5 ? "已有 5 个有效密钥，达到上限。请先撤销不再使用的密钥。" : "";
+  const capacity = model.liveFamilies === null ? "密钥数量暂时无法读取。" : model.liveFamilies >= 5 ? consoleErrorMessage("key_family_cap") : "";
   const conditions = model.surfaces.filter(fact => fact.entitlement !== "eligible" || fact.default !== "configured").map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.entitlement === "disabled" || fact.entitlement === "unconfigured" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
   return <><h1 className="sr-only">{scope.label("密钥")}</h1><div className="member-key-workspace" data-selected-key={String(Boolean(selectedId))}>
     <section className="member-key-inventory" id="member-key-inventory" tabIndex={-1} aria-label="密钥列表" data-member-key-collection={memberHref("keys")}>

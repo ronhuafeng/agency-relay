@@ -83,6 +83,11 @@ test('local client drafts survive exact selection while held secrets and selecte
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');
   await expect(form.getByLabel('已有密钥',{exact:true})).toHaveValue('');
   await expect(page.locator('[data-client-verification]')).toHaveCount(0);
+  await page.getByRole('button',{name:'更换密钥',exact:true}).click();
+  await expect(page.getByRole('tab',{selected:true})).toHaveText('Codex CLI');
+  await page.getByRole('button',{name:'已有密钥',exact:true}).click();
+  await expect(page.getByRole('tab',{selected:true})).toHaveText('xAI API');
+  await expect(form.locator('select[name="client"]')).toHaveValue('xai');
   await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();
   await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');

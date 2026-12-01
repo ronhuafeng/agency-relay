@@ -17,21 +17,54 @@ import {larkPermissionMessage} from "../../../runtime/connectors/lark-doc/permis
 export {runtimeMemberHref};
 const installationState={enabled:"已启用",disabled:"已停用",retired:"已退役"};
 const utc=(value:string)=>`${value.slice(0,19).replace("T"," ")} UTC`;
-
-function ClientConsents({model,installation}:{readonly model:RuntimeMemberModel;readonly installation?:RuntimeMemberModel["installations"][number]}) {
-  const clients=installation?model.consents.filter(client=>client.installation===installation.id):model.consents;
-  return <section className={installation ? "runtime-member-panel" : "workspace-section"} aria-label="客户端授权">{installation ? <h2>客户端授权</h2> : null}{!clients.length?<p>尚无客户端授权。完成终端登录并在授权页确认客户端、服务和权限。</p>:<Table aria-label="已记录的客户端授权"><TableHeader><TableRow><TableHead>客户端 / 服务</TableHead><TableHead>授权状态</TableHead><TableHead>到期（UTC）</TableHead><TableHead>操作</TableHead></TableRow></TableHeader><TableBody>{clients.map(client=>{
-    const currentInstallation=model.installations.find(row=>row.id===client.installation);
-    const current=currentInstallation&&client.scope==="runtime.use"&&client.authority_revision===currentInstallation.authority_revision&&client.access_revision===currentInstallation.access_revision;
-    const message=`撤销 ${client.client_name} 的客户端授权？后续请求将被拒绝。`;const details=`${client.resource}。不会退出浏览器、撤销其他客户端或撤回已执行的上游操作。`;
-    return <TableRow key={client.id}><TableCell className="whitespace-normal">{client.client_name}<span className="record-subline">{currentInstallation?.label??"已无使用权限的服务"} · 名称由客户端自行提供</span></TableCell><TableCell className="whitespace-normal">{current?"已记录授权，未检查凭据":currentInstallation?"服务权限已变更，需要重新授权":"已无组织权限，后续调用被拒绝"}</TableCell><TableCell><time dateTime={client.expires_at}>{utc(client.expires_at)}</time></TableCell><TableCell>
-      <form className="member-form" method="post" action={`/me/ui/runtime-clients/${encodeURIComponent(client.id)}/revoke`} data-confirmation={message} data-confirmation-details={details}><input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/><ConfirmationFallback message={message} details={details}/><Button type="submit" variant="outline">撤销授权</Button></form>
-    </TableCell></TableRow>;
-  })}</TableBody></Table>}
-  <p className="caption">退出浏览器不撤销这些授权。管理员撤回组织权限或停用服务会拒绝后续调用；凭据退役由管理员处理。本地 token 过期、撤销或丢失时，在权限仍有效的前提下重新执行终端登录。</p></section>;
+type MemberInstallation = RuntimeMemberModel["installations"][number];
+function readyForLogin(installation: MemberInstallation) {
+  return installation.state === "enabled" && installation.phase === "ready" && installation.credential_ready;
 }
 
-type MemberInstallation = RuntimeMemberModel["installations"][number];
+function ClientConsents({model, installation}: {
+  readonly model: RuntimeMemberModel;
+  readonly installation?: MemberInstallation;
+}) {
+  const clients = installation ? model.consents.filter(client => client.installation === installation.id) : model.consents;
+  return <section className={installation ? "runtime-member-panel" : "workspace-section"} aria-label="客户端授权">
+    {installation ? <h2>客户端授权</h2> : null}
+    {!clients.length ? <p>尚无客户端授权。{installation && readyForLogin(installation)
+      ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> :
+      <Table className="runtime-client-table" role="table" aria-label="已记录的客户端授权">
+        <TableHeader role="rowgroup"><TableRow role="row">
+          <TableHead scope="col">客户端 / 服务</TableHead><TableHead scope="col">授权状态</TableHead>
+          <TableHead scope="col">到期（UTC）</TableHead><TableHead scope="col">操作</TableHead>
+        </TableRow></TableHeader>
+        <TableBody role="rowgroup">{clients.map(client => {
+          const currentInstallation = model.installations.find(row => row.id === client.installation);
+          const current = currentInstallation && client.scope === "runtime.use"
+            && client.authority_revision === currentInstallation.authority_revision
+            && client.access_revision === currentInstallation.access_revision;
+          const service = currentInstallation?.resource === client.resource ? currentInstallation.label : client.resource;
+          const message = `撤销 ${client.client_name} 的客户端授权？后续请求将被拒绝。`;
+          const details = `${client.resource}。不会退出浏览器、撤销其他客户端或撤回已执行的上游操作。`;
+          return <TableRow role="row" key={client.id}>
+            <TableCell role="cell">{client.client_name}<span className="record-subline">客户端自行提供的名称</span>
+              <span className="record-subline">{service}</span></TableCell>
+            <TableCell role="cell">{!currentInstallation ? "已无组织权限，后续调用被拒绝"
+              : currentInstallation.state === "retired" ? "服务已退役，此授权无法调用服务"
+              : currentInstallation.state === "disabled" ? "服务已停用，此授权当前无法调用服务"
+              : !readyForLogin(currentInstallation) ? "服务暂不可调用，请联系管理员"
+              : current ? "已记录授权，未检查凭据" : "服务权限已变更，需要重新授权"}</TableCell>
+            <TableCell role="cell"><span className="runtime-client-expiry-label" aria-hidden="true">到期 </span><time dateTime={client.expires_at}>{utc(client.expires_at)}</time></TableCell>
+            <TableCell role="cell"><form className="member-form" method="post"
+              action={`/me/ui/runtime-clients/${encodeURIComponent(client.id)}/revoke`} data-confirmation={message} data-confirmation-details={details}>
+              <input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/>
+              <ConfirmationFallback message={message} details={details}/><Button type="submit" variant="outline">撤销授权</Button>
+            </form></TableCell>
+          </TableRow>;
+        })}</TableBody>
+      </Table>}
+    <p className="caption">退出浏览器不撤销这些授权。管理员撤回组织权限或停用服务会拒绝后续调用；凭据退役由管理员处理。服务已启用且组织权限仍有效时，本地 token 过期、撤销或丢失可重新执行终端登录。</p>
+  </section>;
+}
+
 const memberSections = [
   ["configuration", "接入配置"], ["clients", "客户端授权"], ["diagnostics", "诊断"]
 ] as const;
@@ -86,6 +119,11 @@ function RuntimeSnippet({text, label}: {readonly text: string; readonly label: s
 }
 
 function RuntimeMemberConfiguration({installation, ready}: {readonly installation: MemberInstallation; readonly ready: boolean}) {
+  if (installation.state === "retired") return <section className="runtime-member-panel" aria-label="原有 Codex 配置">
+    <h2>原有 Codex 配置</h2>
+    <p>如果已配置此服务，可以从 Codex 配置文件中移除 <code>[mcp_servers.{installation.id}]</code> 条目。</p>
+    <p className="caption">原服务地址 <code>{installation.resource}</code></p>
+  </section>;
   return <>
     {ready && installation.personal_feishu !== "connected" ? <FeishuAccountActions installation={installation} /> : null}
     <section className="runtime-member-panel" aria-label="Codex MCP 配置">
@@ -109,18 +147,19 @@ function RuntimeMemberConfiguration({installation, ready}: {readonly installatio
 
 function RuntimeMemberDiagnostics({model, installation}: {readonly model: RuntimeMemberModel; readonly installation: MemberInstallation}) {
   const fact = model.activity.find(row => row.installation === installation.id);
+  const retired = installation.state === "retired";
   return <section className="runtime-member-panel" aria-label="最近传输">
     <h2>最近传输</h2>
     {fact ? <>
       <p><time dateTime={fact.finished_at}>{utc(fact.finished_at)}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
       <p className="caption">时长 {formatNumber(fact.duration_ms)} ms · 请求已观测 {formatNumber(fact.request_bytes_observed)} bytes · 响应已观测 {formatNumber(fact.response_bytes_observed)} bytes{fact.authority_revision !== installation.authority_revision ? " · 旧权限版本的记录" : ""}</p>
-      {fact.feishu_permissions?.length ? <ul aria-label="飞书权限提示">{fact.feishu_permissions.map(notice =>
+      {retired ? (fact.feishu_permissions?.length ? <p>该次传输记录了飞书权限问题。</p> : null) : fact.feishu_permissions?.length ? <ul aria-label="飞书权限提示">{fact.feishu_permissions.map(notice =>
         <li key={`${notice.tool}:${notice.kind}`}>{larkPermissionMessage(notice)}</li>)}</ul> :
         fact.error ? <p role="status">{fact.error === "lark_user_authorization_required" ? "请连接飞书账号并检查该工具所需的权限。" : fact.error === "upstream_credential_unavailable" ? "上游凭据不可用，请联系管理员，不需要反复登录。" : "传输没有正常结束。先查看当前授权与服务状态，不会自动重试工具操作。"}</p> : null}
-      {installation.personal_feishu && (fact.feishu_permissions?.length || fact.error === "lark_user_authorization_required") ?
+      {!retired && installation.personal_feishu && (fact.feishu_permissions?.length || fact.error === "lark_user_authorization_required") ?
         <Button asChild variant="outline"><a href={runtimeMemberHref(installation.id)}>查看飞书账号授权</a></Button> : null}
     </> : <p>尚无传输记录。</p>}
-    <p className="caption">上游凭据{installation.phase !== "ready" ? "正在由管理员处理，当前不可用" : installation.credential_ready ? "已保存，未进行上游健康探测" : "尚未配置，请联系管理员"}。</p>
+    {retired ? null : <p className="caption">上游凭据{installation.phase !== "ready" ? "正在由管理员处理，当前不可用" : installation.credential_ready ? "已保存，未进行上游健康探测" : "尚未配置，请联系管理员"}。</p>}
     <p className="caption">HTTP 状态和传输结束不是工具任务成功证明；这里不统计服务额度、模型用量或金额。</p>
   </section>;
 }
@@ -131,7 +170,7 @@ export function RuntimeMemberPage({model,selectedId,section}: {readonly model: R
   if (!selected) return <section className="gate" role="alert">
     <h1>没有这个工具服务</h1><p>该服务不存在或你目前无使用权限。</p><a href={runtimeMemberHref()}>查看我的工具服务</a>
   </section>;
-  const ready = selected.state === "enabled" && selected.phase === "ready" && selected.credential_ready;
+  const ready = readyForLogin(selected);
   const feishuStatus = selected.personal_feishu === "connected" ? "已连接" : selected.personal_feishu === "app_required" ? "等待管理员配置" : "未连接";
   return <section className="runtime-detail" id="runtime-detail" aria-labelledby="runtime-detail-title">
     <header className="runtime-member-heading">
@@ -141,9 +180,11 @@ export function RuntimeMemberPage({model,selectedId,section}: {readonly model: R
     <dl className="runtime-member-facts">
       <div><dt>组织权限</dt><dd>已授予{selected.access_expires_at ? `，${utc(selected.access_expires_at)} 到期` : ""}</dd></div>
       <div><dt>服务状态</dt><dd>{installationState[selected.state]}</dd></div>
-      {selected.personal_feishu ? <div><dt>飞书账号</dt><dd>{feishuStatus}</dd></div> : null}
+      {selected.personal_feishu && selected.state !== "retired" ? <div><dt>飞书账号</dt><dd>{feishuStatus}</dd></div> : null}
     </dl>
-    {!ready ? <p className="runtime-recovery" role="status">当前服务不可调用，请由管理员处理。重新做 OAuth 登录不能修复上游连接。</p> : null}
+    {!ready ? <p className="runtime-recovery" role="status">{selected.state === "retired"
+      ? "此服务已永久退役，客户端无法再调用。可查看已记录的授权和最近传输。"
+      : "当前服务不可调用，请由管理员处理。重新做 OAuth 登录不能修复上游连接。"}</p> : null}
     <nav data-slot="tabs-list" data-variant="line" aria-label="工具服务详情">
       {memberSections.map(([id, label]) => <a key={id} data-slot="tabs-trigger" aria-current={section === id ? "page" : undefined}
         href={runtimeMemberHref(selected.id, id)}>{label}</a>)}
@@ -243,12 +284,34 @@ export function RuntimeAdminPage({model}:{readonly model:RuntimeAdminModel}) {
         <section className="runtime-member-access" aria-label="成员使用权限"><header className="runtime-section-head"><h3>成员使用权限</h3><span className="caption">{feishu?"按工具授权 · 优先成员身份":"共享上游账号 · 可写入"}</span></header>
           {!feishu?<p className="caption">获准成员使用共享上游账号。资源不按成员隔离。</p>:null}
           <form method="get" action="/admin" role="search" aria-label="搜索可授权成员" data-dashboard-search="true" className="runtime-member-search"><input type="hidden" name="view" value="runtime"/><input type="hidden" name="section" value="members"/><input type="hidden" name="installation" value={selected.id}/><Field control={{label:"组织邮箱或成员 ID",name:"q",value:model.search,maxLength:256}}/><Button type="submit" variant="outline">搜索成员</Button></form>
+          {model.members === null ? <p role="alert" data-read-state="unavailable">成员权限暂时无法读取。 <a href={runtimeAdminHref(selected.id,"members",model.search,model.page)}>重新读取</a></p> : <>
           <Table className="runtime-member-table" aria-label="成员工具权限"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>组织权限</TableHead><TableHead>操作</TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
-            const confirmation=member.state==="granted"?`撤回 ${member.canonical_email??member.id} 的「${selected.label}」使用权限？后续调用被拒绝。`:`授予 ${member.canonical_email??member.id} 不设期限的「${selected.label}」使用权限？${feishu?"可申请使用所选飞书工具。":"可使用团队共享上游账号的工具。"}`;
-            const confirmationDetails=`${selected.resource}。${member.state==="granted"?"保留记录，不影响其他成员和浏览器登录。":feishu?"客户端需要通过 OAuth 授权所申请的工具。":"通过 OAuth 使用，不保证资源隔离。"}`;
-            return <TableRow key={member.id}><TableCell>{member.canonical_email??member.id}{member.status!=="active"?<span className="record-subline">成员已停用</span>:null}</TableCell><TableCell><Badge>{member.state==="granted"?"已授予":"未授予"}</Badge>{member.state==="granted"?<span className="record-subline">{member.expires_at?`${utc(member.expires_at)} 到期`:"不设期限"}</span>:null}</TableCell><TableCell>{selected.state!=="retired"&&selected.phase==="ready"?<form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`} data-confirmation={confirmation} data-confirmation-details={confirmationDetails}><input type="hidden" name="action" value="access"/><input type="hidden" name="returnSearch" value={model.search}/><input type="hidden" name="returnPage" value={model.page}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="subject" value={member.id}/><input type="hidden" name="expectedRevision" value={member.revision}/><input type="hidden" name="state" value={member.state==="granted"?"revoked":"granted"}/><input type="hidden" name="expiresAt" value=""/><ConfirmationFallback message={confirmation} details={confirmationDetails}/><Button type="submit" variant={member.state==="granted"?"outline":"default"}>{member.state==="granted"?"撤回权限":"授予权限"}</Button></form>:"当前不可修改"}</TableCell></TableRow>;
+            const expired = member.state === "expired";
+            const revoke = member.state === "granted" || (expired && !member.canGrant);
+            const subject = member.canonical_email ?? member.id;
+            const accessLabel = expired ? "已过期" : member.state === "granted" ? "已授予" : "未授予";
+            const confirmation = revoke
+              ? `撤回 ${subject} 的「${selected.label}」使用权限？${expired ? "此授权已过期。" : "后续调用被拒绝。"}`
+              : `授予 ${subject} 不设期限的「${selected.label}」使用权限？${feishu ? "可申请使用所选飞书工具。" : "可使用团队共享上游账号的工具。"}`;
+            const confirmationDetails = `${selected.resource}。${revoke ? "保留记录，不影响其他成员和浏览器登录。" : feishu ? "客户端需要通过 OAuth 授权所申请的工具。" : "通过 OAuth 使用，不保证资源隔离。"}`;
+            return <TableRow key={member.id}>
+              <TableCell>{subject}{member.status !== "active" ? <span className="record-subline">成员已停用</span> : null}</TableCell>
+              <TableCell><Badge data-access-state={member.state ?? "absent"}>{accessLabel}</Badge>{member.state === "granted" || expired
+                ? <span className="record-subline">{member.expires_at ? `${utc(member.expires_at)} 到期` : "不设期限"}</span> : null}</TableCell>
+              <TableCell>{selected.state !== "retired" && selected.phase === "ready" && (revoke || member.canGrant) ?
+                <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`}
+                  data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
+                  <input type="hidden" name="action" value="access"/><input type="hidden" name="returnSearch" value={model.search}/>
+                  <input type="hidden" name="returnPage" value={model.page}/><input type="hidden" name="confirm" value="1"/>
+                  <input type="hidden" name="subject" value={member.id}/><input type="hidden" name="expectedRevision" value={member.revision}/>
+                  <input type="hidden" name="state" value={revoke ? "revoked" : "granted"}/><input type="hidden" name="expiresAt" value=""/>
+                  <ConfirmationFallback message={confirmation} details={confirmationDetails}/>
+                  <Button type="submit" variant={revoke ? "outline" : "default"}>{revoke ? "撤回权限" : "授予权限"}</Button>
+                </form> : "当前不可修改"}</TableCell>
+            </TableRow>;
           })}</TableBody></Table>
           {!model.members.length?<p className="empty">{model.search?"没有匹配的成员。":"还没有可授权的成员。"}</p>:null}<nav className="runtime-member-pagination" aria-label="成员分页">{model.page>1?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page-1)}>上一页</TaskLink>:null}{model.more?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page+1)}>下一页</TaskLink>:null}</nav>
+          </>}
         </section>:null}
         {model.section==="settings"&&editable?<section className="runtime-configuration" aria-label="服务配置">
           <section className="runtime-credential-panel" aria-label="服务名称">

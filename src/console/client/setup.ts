@@ -1,3 +1,7 @@
+import { ISSUED_API_KEY_PATTERN } from "../../crypto";
+
+const completeKey = new RegExp(`^${ISSUED_API_KEY_PATTERN}$`);
+
 interface Template { client: string; filename: string; content: string }
 interface SetupConfig { templates: Template[]; placeholder: string }
 function readConfig(text: string): SetupConfig | null {
@@ -18,12 +22,26 @@ export function initializeSetup(): void {
     const form = event.target; if (!(form instanceof HTMLFormElement) || !form.matches('[data-local-config-sync="true"]')) return;
     event.preventDefault();
     let feedback = form.querySelector<HTMLElement>("[data-setup-feedback]");
-    if (!feedback) { feedback = document.createElement("p"); feedback.dataset.setupFeedback = ""; feedback.className = "setup-feedback"; feedback.setAttribute("role", "status"); form.append(feedback); }
+    if (!feedback) {
+      const status = document.createElement("p");
+      status.dataset.setupFeedback = "";
+      status.setAttribute("role", "status");
+      form.append(status);
+      const clear = (): void => { status.textContent = ""; status.dataset.setupFeedback = ""; status.hidden = true; };
+      for (const event of ["input", "change", "console:restore"]) form.addEventListener(event, clear);
+      feedback = status;
+    }
+    feedback.hidden = false;
     const data = new FormData(form); const rawToken = data.get("existing_key"); const client = data.get("client");
     const token = typeof rawToken === "string" ? rawToken.trim() : ""; const template = config.templates.find((item) => item.client === client);
-    if (!/^cfwd_[A-Za-z0-9_-]+$/.test(token) || !template) { feedback.textContent = "请粘贴完整的 Agency Relay 密钥，并选择客户端。"; return; }
+    if (!completeKey.test(token) || !template) {
+      feedback.dataset.setupFeedback = "error";
+      feedback.textContent = "请粘贴创建时保存的完整密钥，并选择客户端。";
+      return;
+    }
     const content = template.content.split(config.placeholder).join(token); const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = template.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    feedback.dataset.setupFeedback = "success";
     feedback.textContent = `已生成 ${template.filename}。请保存文件；生成文件不代表密钥已通过验证。`;
   });
 }

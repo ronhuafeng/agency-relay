@@ -52,6 +52,7 @@ export interface CreditPolicyControl {
   readonly clientLabel: string;
   readonly personId: string;
   readonly personLabel: string;
+  readonly personReturn?: string;
   readonly mode: CreditPolicyMode;
   readonly monthlyAllowance: string;
 }
@@ -64,6 +65,7 @@ export interface AddAccountControl {
 export interface AccessChoiceControl {
   readonly id: "codex" | "grok" | "xai";
   readonly accessLevel: "everyday" | "selected";
+  readonly disabled?: boolean;
   readonly label: string;
   readonly badge: string | null;
   readonly description: string;
@@ -199,6 +201,7 @@ export function readCreditPolicy(value: unknown): CreditPolicyControl | null {
   if (!isRecord(value) || !isCreditPolicyMode(value.mode)) return null;
   if (typeof value.id !== "string" || typeof value.action !== "string" || !value.action.startsWith("/admin/ui/users/")) return null;
   if (typeof value.clientLabel !== "string" || typeof value.personId !== "string" || typeof value.monthlyAllowance !== "string") return null;
+  if (value.personReturn !== undefined && typeof value.personReturn !== "string") return null;
   if (value.personLabel !== undefined && typeof value.personLabel !== "string") return null;
   if (value.monthlyAllowance !== "" && !/^\d+$/.test(value.monthlyAllowance)) return null;
   return {
@@ -206,6 +209,7 @@ export function readCreditPolicy(value: unknown): CreditPolicyControl | null {
     action: value.action,
     clientLabel: value.clientLabel,
     personId: value.personId,
+    ...(typeof value.personReturn === "string" ? {personReturn: value.personReturn} : {}),
     personLabel: typeof value.personLabel === "string" && value.personLabel.trim() ? value.personLabel : value.personId,
     mode: value.mode,
     monthlyAllowance: value.monthlyAllowance
@@ -226,6 +230,7 @@ export function readAccessChoice(value: unknown): AccessChoiceControl | null {
   return {
     id: value.id,
     accessLevel: value.accessLevel,
+    disabled: value.disabled === true,
     label: value.label,
     badge: value.badge,
     description: value.description

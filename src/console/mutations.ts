@@ -339,7 +339,7 @@ export async function routeDashboardUiMutation(
       mode: state.mode,
       monthly_allowance: state.monthly_allowance,
       source: state.source
-    });
+    }, 200, stringField(body, "person_return"));
     const action = stringField(body, "action") ?? "set";
     if (action === "inherit") {
       requireConfirmation(body, "Credit removal");
@@ -608,7 +608,7 @@ async function dashboardAfterMutation(
     if (person) pageUrl.searchParams.set("person", person);
     if (flash.kind === "user_create_error") pageUrl.searchParams.set("task", "add-person");
     if (flash.kind === "service_error" && flash.action === "create") pageUrl.searchParams.set("task", "add-service");
-    if (["user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
+    if (["credit_policy", "user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
       const destination = dashboardPersonReturnUrl(keyReturn, url, flash.user_id, new Date(requestContext.startedAt));
       if (destination) { pageUrl.pathname = destination.pathname; pageUrl.search = destination.search; }
     }

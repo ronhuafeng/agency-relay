@@ -108,6 +108,8 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
       // by the production Worker. Both profiles use the unchanged relay core.
       RUNTIME_PROFILES['synthetic.catalog']={revision:1,upstream:'https://catalog.example.test/rpc',credentialHeader:'X-Synthetic-Credential',transport:'request-scoped'};
       let installationReadFails=false;
+      let memberListReadFails=false;
+      let finalInstallationReadFails=false;
       let relayContentLength=null;
       export default {async fetch(request,env,ctx){
         if(new URL(request.url).hostname==='fixture.internal') {
@@ -115,6 +117,8 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
           if(kind==='mcp-logs')return Response.json(mcpLogs.splice(0));
           if(kind==='relay-framing')return Response.json({contentLength:relayContentLength});
           if(kind==='fail-installation-read'){installationReadFails=value==='true';return Response.json({done:true});}
+          if(kind==='fail-member-list-read'){memberListReadFails=value==='true';return Response.json({done:true});}
+          if(kind==='fail-final-installation-read'){finalInstallationReadFails=value==='true';return Response.json({done:true});}
           if(kind==='advance-lark-token-clock')return Response.json({done:await env.RUNTIME_CREDENTIALS.getByName('lark-doc').advanceClock(Number(value))});
           const secrets=env.RUNTIME_CREDENTIALS.getByName('design');
           if(kind==='fail-write')return Response.json({done:await secrets.failWrite(value==='true')});
@@ -131,10 +135,18 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
           if(kind==='clean')await owner.runCleanup();else await owner.expire(kind,value);
           return Response.json({done:true});
         }
-        // Fail only the installation-page read. Access writes and their readback
-        // still execute against real D1, as does the member's consumer endpoint.
-        const requestEnv=installationReadFails?{...env,DB:new Proxy(env.DB,{get(db,key){
-          if(key==='prepare')return sql=>{if(sql==='SELECT * FROM runtime_installations WHERE id = ?')throw new Error('Synthetic installation view unavailable');return db.prepare(sql);};
+        // Keep listing faults scoped to their reads on this request. Writes and
+        // the member's consumer endpoint still use real D1.
+        let reachedMemberList=false;
+        const requestEnv=installationReadFails||memberListReadFails||finalInstallationReadFails?{...env,DB:new Proxy(env.DB,{get(db,key){
+          if(key==='prepare')return sql=>{
+            if(sql.includes('FROM users u LEFT JOIN runtime_installation_access a')){
+              reachedMemberList=true;
+              if(memberListReadFails)throw new Error('Synthetic member list unavailable');
+            }
+            if(sql==='SELECT * FROM runtime_installations WHERE id = ?'&&(installationReadFails||reachedMemberList&&finalInstallationReadFails))throw new Error('Synthetic installation view unavailable');
+            return db.prepare(sql);
+          };
           const value=Reflect.get(db,key);return typeof value==='function'?value.bind(db):value;
         }})}:env;
         // In-isolate bytes distinguish definite framing from service-binding

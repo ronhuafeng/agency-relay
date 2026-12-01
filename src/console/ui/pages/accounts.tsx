@@ -330,10 +330,10 @@ function LinkedKeys(props: { readonly model: AccountsPageModel; readonly readOnl
   );
 }
 
-function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
+function DefaultAccounts({model, authorizing}: {readonly model: AccountsPageModel; readonly authorizing: boolean}) {
   return <section data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
     <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。xAI API 委托上游团队共享权限，个人权限不能隔离其资源。</p></InfoPopover></header>
-    {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。</p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
+    {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。{authorizing ? "完成或取消当前授权后可重新读取。" : <a href={model.canonicalUrl}>重新读取默认连接</a>}</p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
       const grant = `surface:${surface}:production`;
       const row = model.issuanceDefaults!.find(row => row.surface_grant === grant);
       const provider = surface === "codex" ? "codex" : "grok";
@@ -386,7 +386,7 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
             <Card className="workspace-section"><div className="task-card-head"><h2>没有这个连接</h2><TaskClose href={`${parentUrl}#accounts-list`} label="收起连接详情"/></div><p className="caption">这个连接已经不存在。</p></Card>
           )}
         </div>
-      ) : null}<fieldset className="oauth-task-controls" disabled={authorizing}><DefaultAccounts model={model}/></fieldset></div>} collection={<aside id="accounts-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">
+      ) : null}<fieldset className="oauth-task-controls" disabled={authorizing}><DefaultAccounts model={model} authorizing={Boolean(authorizing)}/></fieldset></div>} collection={<aside id="accounts-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">
         {detail ? <Button type="button" variant="ghost" hidden className="credential-catalog-toggle" data-credential-catalog-toggle="" data-catalog-initial-open={query ? "true" : "false"} aria-controls="credential-catalog" aria-expanded="false" disabled={authorizing}><span>{selected ? presentText(selected.label) : adding ? "正在添加上游连接" : "选择连接"}</span><span>切换<Icon name="expand"/></span></Button> : null}
         <div id="credential-catalog" className="credential-catalog">
         <div className="accounts-toolbar">

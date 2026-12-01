@@ -2,6 +2,11 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 const API_KEY_PREFIX_LENGTH = 18;
+const API_KEY_MARKER = "cfwd_";
+const API_KEY_BYTES = 32;
+// The final four bits of a 32-byte key occupy the high bits of the last base64url character.
+// Its two low bits must be zero. Escape the hyphen for HTML pattern syntax.
+export const ISSUED_API_KEY_PATTERN = `${API_KEY_MARKER}[A-Za-z0-9_\\-]{${Math.floor(API_KEY_BYTES * 8 / 6)}}[AEIMQUYcgkosw048]`;
 
 export function nowIso(now = new Date()): string {
   return now.toISOString();
@@ -24,9 +29,9 @@ export function generateId(prefix: string): string {
 }
 
 export function generateApiKey(): { plaintext: string; prefix: string } {
-  const bytes = new Uint8Array(32);
+  const bytes = new Uint8Array(API_KEY_BYTES);
   crypto.getRandomValues(bytes);
-  const plaintext = `cfwd_${base64UrlEncode(bytes)}`;
+  const plaintext = `${API_KEY_MARKER}${base64UrlEncode(bytes)}`;
   return { plaintext, prefix: keyPrefix(plaintext) };
 }
 

@@ -74,7 +74,8 @@ test('held-key configuration is local-only and clears its input on departure',as
   await expect(form.getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();
   await page.getByRole('tab',{name:'Codex CLI',exact:true}).click();
   // Deliberately invalid bearer; no corresponding hash exists in the fixture.
-  await form.getByLabel('已有密钥').fill('cfwd_invalid');
+  const heldValue='cfwd_' + Buffer.alloc(32, 37).toString('base64url');
+  await form.getByLabel('已有密钥').fill(heldValue);
   const download=page.waitForEvent('download');await form.getByRole('button',{name:'生成配置文件',exact:true}).click();await download;
   await expect(form.locator('[data-setup-feedback]')).toContainText('生成文件不代表密钥已通过验证');
   expect(worker.requests.filter(request=>request.method!=='GET')).toHaveLength(before);
@@ -109,7 +110,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   await expect(page.locator('.member-setup-config')).toBeVisible();
   await expect(page.locator('[data-setup-key]')).toHaveCount(0);
   expect(await page.locator('[name="existing_key"]').inputValue()==='').toBe(true);
-  expect(await page.evaluate(()=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes('cfwd_invalid'))))).toBe(true);
+  expect(await page.evaluate(held=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes(held))),heldValue)).toBe(true);
 });
 
 test('legacy setup key URLs stay local without selecting a substitute or depending on inventory reads',async({page,worker})=>{

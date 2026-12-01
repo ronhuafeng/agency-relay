@@ -1,3 +1,4 @@
+import { isAdministrativeTerminal } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
 import { markCodexAuthReauthRequiredIfMutable, projectCodexRefreshIfMutable, readCodexAuthStatus, updateCodexAuthAfterRefresh } from "../codex/credential-store";
@@ -584,10 +585,6 @@ function subscriptionReauthRequired(): HttpError {
 
 function generationValue(value: unknown): number {
   return nonNegativeIntegerOrNull(value) ?? 0;
-}
-
-function isAdministrativeTerminal(status: string | null): boolean {
-  return status === "revoked" || status === "disabled" || status === "retiring";
 }
 
 function lifecycleChanged(): HttpError {

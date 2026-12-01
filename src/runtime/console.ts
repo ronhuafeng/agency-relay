@@ -2,7 +2,7 @@ import type {RuntimeSection} from "../console/runtime-location";
 import {HttpError} from "../errors";
 import {copyBytes} from "../proxy/byte-stream";
 import {headerMediaType} from "../records";
-import {organizationDomain,type LifecycleActor} from "../auth/principal";
+import {isOrganizationLoginUser,organizationDomain,type LifecycleActor} from "../auth/principal";
 import {runtimeInstallations} from "./profiles";
 import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,setRuntimeAccess} from "./installations";
 import {readRuntimeMember,runtimeBrowserSessionHash} from "./member";
@@ -50,35 +50,47 @@ export interface RuntimeAdminModel {
   installations:Awaited<ReturnType<typeof readRuntimeInstallation>>[];
   selectedId:string|null;
   section:RuntimeSection;
-  members:Array<{id:string;canonical_email:string;status:string;state:"granted"|"revoked"|null;revision:number;expires_at:string|null}>;
+  members:Array<{id:string;canonical_email:string;status:string;state:"granted"|"revoked"|"expired"|null;revision:number;expires_at:string|null;canGrant:boolean}>|null;
   search:string;
   page:number;
   more:boolean;
   openApiDomains?:Awaited<ReturnType<typeof readLarkOpenApiDomains>>;
 }
-export async function readRuntimeAdmin(env:Env,actor:LifecycleActor,selectedId:string|null,requestedSection:RuntimeSection|null,search="",page=1):Promise<RuntimeAdminModel> {
+export async function readRuntimeAdmin(env:Env,actor:LifecycleActor,selectedId:string|null,requestedSection:RuntimeSection|null,search:string,page:number,now:Date):Promise<RuntimeAdminModel> {
   // Each read keeps its own authority checks; declared installations are independent of one another.
   const installations=await Promise.all(runtimeInstallations(env).map(declared=>readRuntimeInstallation(env,actor,declared.id)));
   // An unknown selection is a missing object, not a failed read: the page keeps the
   // declared services and names the absence without selecting a substitute.
-  const selected=installations.find(row=>row.id===selectedId);
+  const selectedIndex=installations.findIndex(row=>row.id===selectedId);
+  const selected=installations[selectedIndex];
   const configured=selected&&selected.state!=="unconfigured";
   const hasTools=configured&&selected.profile==="lark.doc"&&selected.phase==="ready"&&selected.state!=="retired";
   const section:RuntimeSection=requestedSection==="tools"&&hasTools?"tools":
     configured&&(requestedSection==="members"||(!requestedSection&&(search||page>1)))?"members":"settings";
-  const members:RuntimeAdminModel["members"]=[];
+  let members:RuntimeAdminModel["members"]=[];
   let more=false;
   if(selected&&section==="members") {
     const escaped=search.replace(/[\\%_]/g,value=>`\\${value}`);
-    const result=await env.DB.prepare(`SELECT u.id,u.canonical_email,u.status,a.state,COALESCE(a.revision,0) AS revision,a.expires_at
-      FROM users u LEFT JOIN runtime_installation_access a ON a.user_id=u.id AND a.installation_id=?
-      WHERE (u.account_kind='human' AND u.login_capable=1 AND u.status='active' AND substr(u.canonical_email,instr(u.canonical_email,'@')+1)=?
-        OR a.state='granted') AND (u.canonical_email LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')
-      ORDER BY u.canonical_email,u.id LIMIT 21 OFFSET ?`)
-      .bind(selected.id,organizationDomain(env)??"",`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<RuntimeAdminModel["members"][number]>();
-    more=result.results.length>20;members.push(...result.results.slice(0,20));
-    // Keep the final authorization check after the member read as well.
-    await readRuntimeInstallation(env,actor,selected.id);
+    type MemberRow = Omit<NonNullable<RuntimeAdminModel["members"]>[number],"canGrant"> & {account_kind:string;login_capable:number};
+    try {
+      const result=await env.DB.prepare(`SELECT u.id,u.canonical_email,u.status,u.account_kind,u.login_capable,
+        CASE WHEN a.state='granted' AND a.expires_at<=? THEN 'expired' ELSE a.state END AS state,
+        COALESCE(a.revision,0) AS revision,a.expires_at
+        FROM users u LEFT JOIN runtime_installation_access a ON a.user_id=u.id AND a.installation_id=?
+        WHERE (u.account_kind='human' AND u.login_capable=1 AND u.status='active' AND substr(u.canonical_email,instr(u.canonical_email,'@')+1)=?
+          OR a.state='granted') AND (u.canonical_email LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')
+        ORDER BY u.canonical_email,u.id LIMIT 21 OFFSET ?`)
+        .bind(now.toISOString(),selected.id,organizationDomain(env)??"",`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<MemberRow>();
+      more=result.results.length>20;
+      members=result.results.slice(0,20).map(row=>({
+        id:row.id,canonical_email:row.canonical_email,status:row.status,state:row.state,revision:row.revision,expires_at:row.expires_at,
+        canGrant:row.status==="active" && isOrganizationLoginUser(env,row),
+      }));
+    } catch {
+      members=null;
+    }
+    // Recheck administrator authority and use the current service state even if the member list failed.
+    installations[selectedIndex]=await readRuntimeInstallation(env,actor,selected.id);
   }
   const openApiDomains=section==="tools"
     ?await readLarkOpenApiDomains():undefined;

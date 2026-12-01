@@ -73,3 +73,32 @@ it.each(["unconfigured","disabled","zero","exhausted","unlimited"])("keeps %s po
     if(mode==="exhausted")expect(fact.reason).toBe("exhausted");
   }finally{db.close();}
 });
+
+it("distinguishes an expired key blocked by other live families from overlapping versions of one key", async () => {
+  const db = createTestD1();
+  try {
+    seed(db);
+    db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
+    const insert = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at)
+      VALUES (?,'owner',?,?,'active','["surface:grok:production"]',?,'t')`);
+    for (let i = 0; i < 5; i++) insert.run(`group-${i}`,`display-${i}`,`invalid-${i}`,`family-${i}`);
+    const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
+    const target = (model: Awaited<ReturnType<typeof read>>) => model.keys.known && model.keys.value.find(item => item.key.id === "key");
+    const full = await read();
+    expect(full.surfaces.find(fact => fact.id === "codex")?.reason).toBe("capacity");
+    expect(target(full)).toMatchObject({replacement:{allowed:false,reason:"capacity"},family:{liveSecrets:0}});
+    db.sqlite.exec("UPDATE api_keys SET status='revoked' WHERE id='group-0'");
+    const room = await read();
+    expect(room.surfaces.find(fact => fact.id === "codex")?.reason).toBe("expired");
+    expect(target(room)).toMatchObject({replacement:{allowed:true}});
+    const copy = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at)
+      SELECT ?,user_id,?,?,'active',scopes,family_id,'t' FROM api_keys WHERE id='key'`);
+    const binding = db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at)
+      SELECT ?,surface_grant,codex_auth_id,'t','t' FROM api_key_surface_credentials WHERE api_key_id='key'`);
+    for (const id of ["sibling-one", "sibling-two"]) {
+      copy.run(id, `display-${id}`, `invalid-${id}`);
+      binding.run(id);
+    }
+    expect(target(await read())).toMatchObject({replacement:{allowed:false,reason:"family"},family:{liveSecrets:2}});
+  } finally { db.close(); }
+});

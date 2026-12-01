@@ -51,9 +51,14 @@ function valueOf(row: UsageSeriesControl["rows"][number], metric: Metric): numbe
 function dayLabel(row: UsageSeriesControl["rows"][number]): string {
   return `${row.day} UTC${row.current ? " · 未结束" : ""}`;
 }
-function pointLabel(series: UsageSeriesControl, row: UsageSeriesControl["rows"][number], metric: Metric): string {
+function pointValue(row: UsageSeriesControl["rows"][number], metric: Metric): string {
+  if (metric === "tokens" && row.count === 0) return "没有请求记录";
+  if (metric === "tokens" && row.values[2]) return row.values[2];
   const value = valueOf(row, metric);
-  return `${series.title} · ${dayLabel(row)} · ${metricLabels[metric]}：${value === null ? "未记录" : formatNumber(value)}${metric === "tokens" ? ` · ${row.values[2]?.split(" · ")[1] ?? ""}` : ""}`;
+  return value === null ? "未记录" : formatNumber(value);
+}
+function pointLabel(series: UsageSeriesControl, row: UsageSeriesControl["rows"][number], metric: Metric): string {
+  return `${series.title} · ${dayLabel(row)} · ${metricLabels[metric]}：${pointValue(row, metric)}`;
 }
 /** Band and stack coordinates belong to the chart; categorical colors come from DTCG. */
 export function UsageComparison({control}: {readonly control: UsageComparisonControl}) {
@@ -61,7 +66,9 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
   const responses = control.series.some(series => !series.capability);
   const metric: Metric = responses ? "tokens" : "starts";
   const [hidden, setHidden] = useState<readonly string[]>([]);
+  const [inspectedDay, setInspectedDay] = useState<string | null>(null);
   const days = control.series[0]?.rows ?? control.days ?? [];
+  const inspectedIndex = days.findIndex(row => row.day === inspectedDay);
   const compatible = control.series.filter(series => metric === "starts" ? !!series.capability : !series.capability);
   const visible = compatible.filter(series => !hidden.includes(series.id));
   const colors = new Map(control.series.map((series, index) => [series.id, index % 6 + 1]));
@@ -82,12 +89,15 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
       <dl className="sr-only usage-metrics">{series.metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
     </div>)}{control.range ? <nav className="ranges usage-legend-range" aria-label="UTC 时间范围"><a href={control.range.href1} data-dashboard-link="" aria-current={control.range.key === "1d" ? "true" : undefined}>1 天</a><a href={control.range.href7} data-dashboard-link="" aria-current={control.range.key === "7d" ? "true" : undefined}>7 天</a><a href={control.range.href30} data-dashboard-link="" aria-current={control.range.key === "30d" ? "true" : undefined}>30 天</a></nav> : null}</div>
     <p className="usage-chart-context">{metricLabels[metric]} · UTC</p>
-    {days.length && visible.length ? <div className="usage-chart-frame">
+    {days.length && visible.length ? <div className="usage-chart-frame" onKeyDown={event => {
+      if (event.key === "Escape") setInspectedDay(null);
+    }}>
       <div className="usage-chart-y" aria-hidden="true">{ticks.map(tick => <span key={tick}>{formatNumber(tick)}</span>)}</div>
       <div className="usage-chart-body"><svg className="usage-bar-plot" viewBox="0 0 600 150" preserveAspectRatio="none" role="group" aria-label={`分组柱状图 · ${metricLabels[metric]}`}>
         {ticks.map(tick => <path key={tick} className="usage-chart-grid" d={`M0 ${y(tick)} H600`}/>)}
         {days.map((dayRow, dayIndex) => {
-          return <g key={dayRow.day} data-chart-day={dayRow.day}>
+          return <g key={dayRow.day} data-chart-day={dayRow.day} data-inspected={dayRow.day === inspectedDay || undefined}
+            onClick={() => setInspectedDay(dayRow.day)} onFocus={() => setInspectedDay(dayRow.day)}>
             <rect aria-hidden="true" className="usage-day-hit" x={dayIndex * band} y="8" width={band} height="134"/>
             {visible.map((series, seriesIndex) => {
               const row = series.rows[dayIndex];
@@ -102,6 +112,12 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
           </g>;
         })}
       </svg><div className="usage-chart-x" aria-hidden="true">{days.map((row, index) => <span key={row.day} data-tick-wide={tickAt(index,8)} data-tick-medium={tickAt(index,4)} data-tick-compact={tickAt(index,3)}><svg className="usage-day-tick" viewBox="0 0 12 6" width="12" height="6" focusable="false"><polygon points="3,1 9,1 11,5 1,5"/><polygon points="2,0 8,0 10,4 0,4"/></svg><span>{row.day.slice(5)}</span></span>)}</div></div>
+      {inspectedIndex >= 0 ? <section className="usage-day-detail" aria-label="当日用量">
+        <strong>{dayLabel(days[inspectedIndex])}</strong>
+        <dl>{visible.map(series => <div key={series.id}>
+          <dt>{series.title}</dt><dd>{pointValue(series.rows[inspectedIndex], metric)}</dd>
+        </div>)}</dl>
+      </section> : null}
     </div> : <p role="status">{days.length ? "选择上方服务以显示比较。" : "此范围暂无用量记录。"}</p>}
 
   </section>;

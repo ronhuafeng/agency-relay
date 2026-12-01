@@ -44,7 +44,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   await page.getByRole('alertdialog').getByRole('button', { name: '启用账号', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_status"]')).toContainText('已启用');
   expect(worker.status(id!)).toBe('active');
-  await page.goto(`/admin?view=access&person=${encodeURIComponent(id!)}`);
+  await page.goto(`/admin?view=access&kind=service&q=Nightly&person=${encodeURIComponent(id!)}`);
   await expect(page.getByRole('heading', { name: 'Nightly builds renamed', exact: true })).toBeVisible();
   expect(worker.serviceCount()).toBe(1);
   const creditRow = page.locator('[data-credit-surface="codex"]');
@@ -60,7 +60,10 @@ test('admin creates and renames the exact service, then disables and enables it 
   await page.getByRole('alertdialog').getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="credit_policy"]')).toContainText('Codex 额度已更新');
   expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex:production', monthly_allowance: 12 }]);
-  await page.goto('/admin?view=access&kind=service&q=Nightly');
+  await page.getByRole('link',{name:'收起账号详情'}).click();
+  await expect(page.locator('[data-person-detail]')).toHaveCount(0);
+  await expect(page.getByRole('searchbox',{name:'搜索邮箱、名称或 ID'})).toHaveValue('Nightly');
+  await expect(page.getByRole('navigation',{name:'账号类型'}).getByRole('link',{name:'服务账号'})).toHaveAttribute('aria-current','page');
   await expect(page.locator('[data-user-id]')).toHaveCount(1);
   await expect(page.locator('[data-user-id]')).toHaveAttribute('data-user-id', id!);
 });

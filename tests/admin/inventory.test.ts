@@ -167,20 +167,22 @@ describe("complete dashboard inventories", () => {
     f.db.sqlite.prepare(`INSERT INTO subscription_accounts
       (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
       VALUES ('grok-known','grok','production','Known Grok','active',1,?,?)`).run(at, at);
+    f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50 WHERE surface_grant='surface:grok:production'");
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("SELECT * FROM codex_auths") || sql.includes("LEFT JOIN user_surface_credit_modes AS explicit")) throw new Error("synthetic unrelated read failure");
+      if (sql.includes("SELECT * FROM codex_auths")) throw new Error("synthetic Codex inventory failure");
       return prepare(sql);
     });
     const result = await f.render("view=access&person=person-000&task=give-access");
     expect(result.status).toBe(200);
     const doc = new JSDOM(result.html).window.document;
-    const unknown = doc.querySelector('[data-credential-read-state="unknown"]');
+    const form = doc.querySelector('#give-access form[action="/admin/ui/keys"]')!;
+    const unknown = form.querySelector('[data-credential-read-state="unknown"]');
     expect(unknown?.textContent).toContain("Codex");
-    expect(unknown?.textContent).not.toContain("没有可用连接");
-    expect(doc.querySelector('[name="codex_credential_account_id"]')).toBeNull();
-    expect(doc.querySelector('[name="grok_credential_account_id"] option[value="grok-known"]')?.textContent).toContain("Known Grok");
-    expect(doc.querySelector('#give-access form[action="/admin/ui/keys"]')).not.toBeNull();
+    expect(form.querySelector('[name="clients"][value="codex"], [name="codex_credential_account_id"]')).toBeNull();
+    expect(form.querySelector('[name="clients"][value="grok"]:enabled')).not.toBeNull();
+    expect(form.querySelector('[name="grok_credential_account_id"] option[value="grok-known"]:enabled')?.textContent).toContain("Known Grok");
+    expect(form.querySelector('button[type="submit"]:enabled')).not.toBeNull();
   });
 
   it("preserves known key coverage while a failed quota read shows no fabricated zero or policy control", async () => {
@@ -190,11 +192,15 @@ describe("complete dashboard inventories", () => {
       if (sql.includes("LEFT JOIN user_surface_credit_modes AS explicit")) throw new Error("synthetic quota failure");
       return prepare(sql);
     });
-    const result = await f.render("view=access&person=person-000");
+    const result = await f.render("view=access&person=person-000&task=give-access");
     expect(result.status).toBe(200);
     const doc = new JSDOM(result.html).window.document;
     expect(doc.querySelector('[data-key-id="key-000"]')).not.toBeNull();
     expect(doc.querySelector('[data-access-client="codex"]')?.getAttribute("data-access-state")).toBe("granted");
+    const form = doc.querySelector('#give-access form[action="/admin/ui/keys"]')!;
+    expect(form.querySelector('button[type="submit"]:disabled')).not.toBeNull();
+    const retry = form.querySelector('[data-issuance-read-state="unknown"] a')!.getAttribute("href")!;
+    expect(Object.fromEntries(new URL(retry, "https://admin.example.test").searchParams)).toMatchObject({ view: "access", person: "person-000", task: "give-access" });
     const rows = [...doc.querySelectorAll('[data-credit-surface]')];
     expect(rows).toHaveLength(3);
     for (const row of rows) {
@@ -268,7 +274,9 @@ describe("complete dashboard inventories", () => {
     expect(doc.querySelector('.key-detail-head .eyebrow')?.textContent).toBe('person0@example.test');
     expect(html).toContain("2020-01-01 00:00 UTC");
     expect(doc.querySelector('.key-detail-head .key-state')?.textContent).toBe({ active: "有效", expired: "已过期", revoked: "已撤销", paused: "已暂停 — 账号已停用" }[state]);
-    expect(html.includes('data-action="replace-key"')).toBe(state === "active" || state === "paused");
+    const detail = doc.querySelector('[data-key-detail="key-000"]')!;
+    expect(Boolean(detail.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
+    expect(Boolean(detail.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
     expect(html.includes('data-action="credential-binding-set"')).toBe(state === "active" || state === "paused");
     expect(html.includes('data-action="revoke-key"')).toBe(state !== "revoked");
     if (state === "expired") {
@@ -418,11 +426,15 @@ describe("complete dashboard inventories", () => {
     if (state === "expired") f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-000'").run();
     if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE id='key-000'").run();
     const { html } = await f.render("view=setup&person=person-000&key=key-000");
-    const badge = new JSDOM(html).window.document.querySelector('.setup-config-card .key-state');
+    const doc = new JSDOM(html).window.document;
+    const selected = doc.querySelector('[data-setup-selected-key="key-000"]')!;
+    const badge = selected.querySelector('.key-state');
     expect(badge?.getAttribute('data-key-state')).toBe(state);
     expect(badge?.textContent).toBe({active:"有效",paused:"已暂停 — 账号已停用",expired:"已过期",revoked:"已撤销"}[state]);
-    expect(html.includes('data-action="create-setup-package"')).toBe(["active", "paused"].includes(state));
-    expect([...new JSDOM(html).window.document.querySelectorAll('.setup-config-card a')].some(link => link.textContent === "创建新密钥")).toBe(state === "expired");
+    expect(Boolean(selected.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
+    expect(Boolean(doc.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
+    expect(selected.querySelector('a[role="button"][href*="task=sync-configuration"]')).not.toBeNull();
+    expect([...selected.querySelectorAll('a')].some(link => link.textContent === "创建新密钥")).toBe(state === "expired");
     if (state === "expired") {
       const next = hrefs(html).find(url => url.searchParams.get("task") === "give-access");
       expect(next?.searchParams.get("person")).toBe("person-000");

@@ -101,3 +101,25 @@ test.describe('390px self-email confirmation', () => {
     await expect(page.getByRole('heading', { name: /登录/ })).toBeVisible();
   });
 });
+
+test('a disabled account keeps its existing key manageable without offering issuance', async ({page, worker}) => {
+  const person = '/admin?view=access&person=member';
+  await page.goto(person);
+  const detail = page.locator('[data-person-detail=member]');
+  await detail.getByRole('switch', {name:/启用账号/}).click();
+  await page.getByRole('alertdialog').getByRole('button', {name:'停用账号', exact:true}).click();
+  await expect(detail.getByRole('switch', {name:/启用账号/})).not.toBeChecked();
+  expect(worker.status('member')).toBe('disabled');
+  await page.goto(person + '&task=give-access');
+  await expect(detail.locator('[data-issuance-blocker=account-disabled]')).toBeVisible();
+  await expect(detail.getByRole('button', {name:'创建密钥', exact:true})).toHaveCount(0);
+  const key = detail.locator('[data-key-id=member-key]');
+  await key.getByRole('link', {name:'管理密钥', exact:true}).click();
+  const operations = page.getByRole('region', {name:'密钥操作'});
+  await expect(operations.getByRole('button', {name:'撤销密钥', exact:true})).toBeEnabled();
+  await expect(operations.locator('form[action$="/replace"]')).toHaveCount(0);
+  await key.getByRole('link', {name:'配置客户端', exact:true}).click();
+  const setup = page.locator('[data-setup-detail=member-key]');
+  await expect(setup.getByRole('button', {name:'已有密钥', exact:true})).toBeVisible();
+  await expect(setup.locator('form[action$="/replace"]')).toHaveCount(0);
+});

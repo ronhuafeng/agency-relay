@@ -43,14 +43,18 @@ function RouteList({ hostname, routes, hostIndex, tabbed = false }: { readonly h
         <div className="route-table"><Table scrollLabel={`${hostname} 上的路由`} role="table" aria-label={`${hostname} 上的路由`}><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">方法</TableHead><TableHead scope="col">请求路径</TableHead><TableHead scope="col">服务</TableHead><TableHead scope="col">最近结果</TableHead><TableHead scope="col"><span className="sr-only">详情</span></TableHead></TableRow></TableHeader><TableBody role="rowgroup">
           {routes.map((route) => {
             const health = healthOf(route);
+            const lastFailure = formatOperatorInstantOrDash(route.last_failure_at);
+            const lastSuccess = formatOperatorInstantOrDash(route.last_success_at);
+            const filterText = [route.method, route.path, route.grantLabel, healthLabel(health), route.slotLabel, lastFailure, lastSuccess].join(" ");
             return (
-              <TableRow role="row" key={route.id} data-route-id={route.id} data-route-health={health}>
+              <TableRow role="row" key={route.id} data-route-id={route.id} data-route-health={health} data-filter-text={filterText}>
                 <TableCell role="cell"><code className="route-method">{presentText(route.method)}</code></TableCell><TableCell role="cell"><code className="route-path">{presentText(route.path)}</code></TableCell><TableCell role="cell">{route.grantLabel}</TableCell>
                 <TableCell role="cell"><Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`}>{healthLabel(health)}</Badge></TableCell>
                 <TableCell role="cell"><InfoPopover id={`route-info-${hostIndex}-${encodeURIComponent(route.id)}`} label="请求与授权详情" iconOnly>
+                  <p><code className="route-path">{route.method} {route.path}</code><span className="record-subline">{hostname}</span></p>
                   <dl className="admin-facts">
-                    <div><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{formatOperatorInstantOrDash(route.last_failure_at)}</time></dd></div>
-                    <div><dt>最近成功</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
+                    <div><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{lastFailure}</time></dd></div>
+                    <div><dt>最近成功</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{lastSuccess}</time></dd></div>
                     <div><dt>需要的授权</dt><dd>{route.grantLabel}</dd></div>
                     <div><dt>使用的上游连接</dt><dd>{route.slotLabel}</dd></div>
                   </dl>

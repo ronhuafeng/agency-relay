@@ -118,6 +118,16 @@ test('administrator service switches stage only the reviewed new-key grants', as
   const form = page.locator('form[data-dashboard-draft=access]');
   const codex = form.getByRole('switch', {name:'新密钥包含 Codex',exact:true});
   const grok = form.getByRole('switch', {name:'新密钥包含 Grok',exact:true});
+  await expect(grok).toBeDisabled();
+  expect(await form.evaluate(node => new FormData(node as HTMLFormElement).getAll('clients'))).toEqual([]);
+  worker.seedCredentialTasks();
+  worker.setQuotaDefault('grok', 0);
+  await page.reload();
+  await expect(grok).toBeDisabled();
+  await expect(codex).toBeEnabled();
+  worker.setQuotaDefault('grok', 80);
+  await page.reload();
+  await expect(grok).toBeEnabled();
   await expect(codex).not.toBeChecked();
   await codex.click();
   await grok.click();

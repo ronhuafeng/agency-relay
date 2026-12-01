@@ -65,6 +65,7 @@ export function CreditPolicyForm({control, initialMode = control.mode}: {readonl
           />
         </Label>
       </div>
+      <input type="hidden" name="person_return" value={control.personReturn} />
       <input type="hidden" name="confirm" value="1" />
       <ConfirmationFallback message={warning.primary} details={warning.details} />
       <Button type="submit">保存</Button>
@@ -75,7 +76,7 @@ export function CreditPolicySwitch({control,onEnable}: {readonly control: Credit
   const enhanced = useEnhanced();
   if (control.mode === "disabled") return <Switch checked={false} disabled={!enhanced} aria-label={`${control.clientLabel} 请求准入`} onCheckedChange={onEnable}/>;
   const warning: Confirmation = {primary: `停用 ${control.personLabel} 的 ${control.clientLabel} 请求准入？新请求立即被拒绝。`, details: "包括不计额度的操作。密钥不会被撤销。"};
-  return <form className="inline-form" method="post" action={control.action} data-action="credit-set" {...confirmationAttributes(warning)}><input type="hidden" name="mode" value="disabled"/><input type="hidden" name="confirm" value="1"/><ConfirmationFallback message={warning.primary} details={warning.details}/><Switch type="submit" checked aria-label={`${control.clientLabel} 请求准入`} data-confirm-label={`停用 ${control.clientLabel}`} data-variant="destructive"/></form>;
+  return <form className="inline-form" method="post" action={control.action} data-action="credit-set" {...confirmationAttributes(warning)}><input type="hidden" name="person_return" value={control.personReturn}/><input type="hidden" name="mode" value="disabled"/><input type="hidden" name="confirm" value="1"/><ConfirmationFallback message={warning.primary} details={warning.details}/><Switch type="submit" checked aria-label={`${control.clientLabel} 请求准入`} data-confirm-label={`停用 ${control.clientLabel}`} data-variant="destructive"/></form>;
 }
 export function AddAccountView({ control }: { readonly control: AddAccountControl }) {
   const enhanced = useEnhanced();
@@ -135,7 +136,7 @@ export function AccessChoiceView({ choice }: { readonly choice: AccessChoiceCont
     return () => form.removeEventListener("console:restore", restore);
   }, [enhanced]);
   return <div className="access-choice" data-access-choice={choice.id} data-access-level={choice.accessLevel}>
-    {enhanced ? <><Label htmlFor={`access-${choice.id}`}>{choice.label}</Label><Switch id={`access-${choice.id}`} checked={checked} onCheckedChange={setChecked} aria-label={`新密钥包含 ${choice.label}`}/><input ref={input} type="checkbox" name="clients" value={choice.id} checked={checked} hidden readOnly/></> : <FormCheckbox option={{name: "clients", value: choice.id, label: choice.label, checked: false, disabled: false}} />}
+    {enhanced ? <><Label htmlFor={`access-${choice.id}`}>{choice.label}</Label><Switch id={`access-${choice.id}`} checked={!choice.disabled && checked} disabled={choice.disabled} onCheckedChange={setChecked} aria-label={`新密钥包含 ${choice.label}`}/><input ref={input} type="checkbox" name="clients" value={choice.id} checked={!choice.disabled && checked} disabled={choice.disabled} hidden readOnly/></> : <FormCheckbox option={{name: "clients", value: choice.id, label: choice.label, checked: false, disabled: Boolean(choice.disabled)}} />}
     <span className="access-choice-body">
       {choice.badge === null ? null : <span className="access-choice-badge">{choice.badge}</span>}
       <span className="access-choice-promise">{choice.description}</span>

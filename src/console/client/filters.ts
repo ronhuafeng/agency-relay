@@ -9,7 +9,7 @@ export function initializeVisibleRowFilters(root: Pick<ParentNode, "querySelecto
     const empty = filter.querySelector<HTMLElement>("[data-visible-row-filter-empty]");
     if (!input || (!table && !list) || !empty) return;
     const rows = table ? Array.from(table.tBodies).flatMap((body) => Array.from(body.rows)) : Array.from(list?.children ?? []).filter((row): row is HTMLElement => row instanceof HTMLElement);
-    const searchable = rows.map((row) => ({ row, text: (row.textContent ?? "").normalize("NFKC").toLocaleLowerCase() }));
+    const searchable = rows.map((row) => ({ row, text: (row.dataset.filterText ?? row.textContent ?? "").normalize("NFKC").toLocaleLowerCase() }));
     const apply = (): void => {
       const query = input.value.trim().normalize("NFKC").toLocaleLowerCase(); let visible = 0;
       searchable.forEach(({ row, text }) => { row.hidden = query !== "" && !text.includes(query); if (!row.hidden) visible++; });

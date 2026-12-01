@@ -729,7 +729,8 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .console-simple .gate { width:min(440px,100%); margin:0 auto; padding:28px 24px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; overflow-wrap:anywhere; }
 .shell:has(> .nav-rail) .gate,.shell:has(> .nav-rail) .unavailable-view { margin-inline:0; }
 .secret-copy [role=status] { color:var(--muted-foreground); }
-.setup-feedback { margin:0; color:var(--destructive); }
+[data-setup-feedback] { margin:0; }
+[data-setup-feedback=error] { color:var(--destructive); }
 .offline-page { min-height:85dvh; display:grid; place-items:center; padding:24px; }
 .offline-page main { display:grid; gap:16px; width:min(440px,100%); padding:28px 24px; border:1px solid var(--border); border-radius:var(--radius); background:var(--card); box-shadow:var(--shadow-soft); }
 .offline-page h1 { margin:0; font-size:clamp(24px,6vw,28px); letter-spacing:-.045em; line-height:1.2; }

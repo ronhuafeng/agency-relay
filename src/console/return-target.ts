@@ -19,8 +19,11 @@ const adminFields: Record<string, readonly string[]> = {
   audit: ['record', 'audit_from', 'audit_to', 'audit_plan', 'audit_user', 'audit_result', 'audit_request', 'audit_cursor', 'audit_direction'],
   surfaces: [], quotas: [], 'control-audit': [],runtime:['installation','section','q','page']
 };
+// Also used by the native request filter. HTML patterns use Unicode set syntax.
+export const PUBLIC_ID_PATTERN = /(?!(?:[Cc][Ff][Ww][Dd]_|[Ss][Kk]-|[Bb][Ee][Aa][Rr][Ee][Rr]))[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}/.source;
+const publicId = new RegExp("^(?:" + PUBLIC_ID_PATTERN + ")$");
 export function isSafePublicId(value: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value) && !/^(?:cfwd_|sk-|Bearer)/i.test(value);
+  return publicId.test(value);
 }
 export function isUtcDay(value: string): boolean {
   return isUtcCalendarDay(value) && value <= "9998-12-31";

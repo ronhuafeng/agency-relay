@@ -16,9 +16,10 @@ for (const scenario of [
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('API 费率折算');
     await expect(page.locator('.usage-record[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'}).locator('.usage-record-cost')).toContainText('$0.0007');
-    const usageDetail = page.getByRole('button', {name: /^查看用量详情：Codex · gpt-5\.5/}).first();
+    const usageDetail = page.getByRole('button', {name: '查看用量详情：Codex · gpt-5.5 · member@example.test', exact: true});
     await usageDetail.click();
     const detail = page.locator('.console-help-popover:popover-open');
+    await expect(detail.getByText('member@example.test', {exact: true})).toBeVisible();
     await expect(detail).toContainText('API 费率折算');
     await expect(detail).toContainText('令牌记录覆盖');
     await expect(detail).toContainText('费用记录覆盖');
@@ -36,6 +37,13 @@ for (const scenario of [
     await expect(page.locator('.usage-bar-plot text')).toHaveCount(0);
     await expect(page.locator('.usage-day-tick')).toHaveCount(await page.locator('[data-chart-day]').count());
     await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.production.responses"] .usage-chart-bar')).toHaveAttribute('aria-label', /已记录令牌：0/);
+    const dayDetail = page.getByRole('region', {name: '当日用量'});
+    await page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.production.responses"] .usage-chart-bar').focus();
+    await expect(dayDetail).toBeVisible();
+    await expect(dayDetail).toContainText('2026-06-24 UTC');
+    await expect(dayDetail.getByRole('definition').filter({hasText: /^0\D+1\s*\/\s*4\D*$/})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dayDetail).toHaveCount(0);
     await expect(page.locator('.usage-chart-description')).toHaveCount(0);
     await expect(page.locator('[data-text-plan]')).toHaveCount(0);
     await expect(page.locator('.usage-trend-endpoints')).toHaveCount(0);

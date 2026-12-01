@@ -68,7 +68,7 @@ export function ControlAuditPage({ rows, truncated = false }: { readonly rows: r
             : rows.map((row, index) => (
               <TableRow className="control-record" key={`${row.at}:${index}`}>
                 <TableCell className="control-record-object"><strong>{actionLabel(row.action)}</strong>
-                <div className="control-record-target">{row.target_href ? <DashLink className="action-link" href={row.target_href}>{presentText(row.target_label ?? targetTypeLabel(row.target_type))}</DashLink> : <span>{presentText(row.target_label ?? targetTypeLabel(row.target_type))}</span>}</div>
+                <div className="control-record-target">{row.target_href ? <DashLink className="action-link" href={row.target_href}>{presentText(recordTargetLabel(row))}</DashLink> : <span>{presentText(recordTargetLabel(row))}</span>}</div>
                 </TableCell><TableCell className="control-record-actor">{presentText(row.actor_email ?? "未记录邮箱")}<span>{row.actor_role === "admin" ? "管理员" : row.actor_role === "user" ? "成员" : "未记录角色"}</span></TableCell>
                 <TableCell className="control-record-time"><time dateTime={row.at} title={row.at}>{formatOperatorInstantOrDash(row.at).replace(" UTC","")}</time></TableCell>
                 <TableCell className="control-record-result"><ResultBadge result={row.result} /></TableCell>
@@ -99,6 +99,15 @@ function actorKindLabel(kind: string): string {
   return "未记录身份";
 }
 
+function recordTargetLabel(row: ControlAuditRow): string {
+  if (row.target_label) return row.target_label;
+  if (row.target_type === "surface_credit") {
+    const surface = CREDIT_SURFACE_IDS.find(id => row.target_id === `surface:${id}:production`);
+    if (surface) return `${surfaceTitle(surface)} 额度`;
+  }
+  return targetTypeLabel(row.target_type);
+}
+
 function targetTypeLabel(type: string): string {
   if (type === "user") return "成员";
   if (type === "surface_credit") return "服务额度";
@@ -117,6 +126,7 @@ function actionLabel(action: string): string {
     "key.create": "创建密钥", "key.replace.create": "更换密钥", "key.rename": "更改密钥名称", "key.revoke": "撤销密钥", "key.revoke_all": "撤销全部密钥", "key.credential_binding.set": "更改密钥的上游连接",
     "credit_policy.set": "设置个人额度", "credit_policy.delete": "恢复组织默认额度", "credit_default.set": "设置组织额度", "credential_default.set": "更改默认上游连接",
     "credential.retire": "断开上游连接", "credential.cleanup_retry": "重试清理旧凭据", "credential.migrate_bindings": "迁移密钥的上游连接", "credential.migrate_defaults": "迁移默认上游连接",
+    "credential.codex_pause": "暂停 ChatGPT 连接接收请求", "credential.codex_resume": "恢复 ChatGPT 连接接收请求",
     "credential.codex_daily_usage": "更新 ChatGPT 每日用量设置",
     "credential.codex_create": "添加 ChatGPT 连接", "subscription.grok_create": "添加 Grok 连接", "credential.codex_oauth_start": "开始连接 ChatGPT", "credential.codex_oauth_complete": "完成连接 ChatGPT", "credential.grok_oauth_start": "开始连接 Grok", "credential.grok_oauth_complete": "完成连接 Grok",
     "credential.codex_refresh": "刷新 ChatGPT 连接", "credential.grok_refresh": "刷新 Grok 连接", "credential.codex_import": "导入 ChatGPT 连接", "credential.grok_test": "检查 Grok 连接", "credential.grok_storage_purge": "清理 Grok 连接数据"

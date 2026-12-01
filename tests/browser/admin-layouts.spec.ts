@@ -73,9 +73,17 @@ test('route filtering, exact provider selection and Back retain context', async 
   await page.goto('/admin?view=surfaces');
   const host = page.locator('[data-surface-hostname="api.trustedtunnel.app"]');
   await expect(host.locator('[data-visible-row-filter-ready=true]')).toBeAttached();
+  await host.getByRole('searchbox').fill('最近失败');
+  await expect(host.locator('[data-route-id="codex.models"]')).toBeHidden();
   await host.getByRole('searchbox').fill('/backend-api/codex/responses');
   await expect(host.locator('[data-route-id="codex.responses"]')).toBeVisible();
   await expect(host.locator('[data-route-id="codex.models"]')).toBeHidden();
+  const websocket = host.locator('[data-route-id="codex.responses_websocket"]');
+  await websocket.getByRole('button', {name:'请求与授权详情'}).press('Enter');
+  const routeDetail = page.locator('aside:popover-open');
+  await expect(routeDetail).toContainText('GET /backend-api/codex/responses');
+  await expect(routeDetail).toContainText('api.trustedtunnel.app');
+  await page.keyboard.press('Escape');
   await page.goto('/admin?view=credentials&q=shared');
   await page.locator('[data-account-key="grok:fixture-codex"] a').click();
   await expect(page.locator('[data-account-detail="grok:fixture-codex"] h2').first()).toContainText('Synthetic Grok shared identifier');

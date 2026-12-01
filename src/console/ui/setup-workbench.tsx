@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ISSUED_API_KEY_PATTERN } from "../../crypto";
 import { Badge } from "./components/badge";
 import { Button } from "./components/button";
 import { Card } from "./components/card";
@@ -75,8 +76,9 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
   const enhanced = useEnhanced();
   const key = control.selected;
   const [mode,setMode] = useState<"selected" | "held">(key && control.initialMode !== "held" ? "selected" : "held");
-  const initialFiles = key && control.initialMode !== "held" ? key.files : control.localFiles;
-  const [client,setClient] = useState(control.initialClient ?? (mode === "selected" ? initialFiles[0]?.client : "") ?? "");
+  const [selectedClient,setSelectedClient] = useState(key?.files[0]?.client ?? "");
+  const [heldClient,setHeldClient] = useState<string>(control.initialClient ?? "");
+  const client = mode === "selected" ? selectedClient : heldClient;
   const [discardFocus,setDiscardFocus] = useState<string | null>(null);
   const localForm = useRef<HTMLFormElement | null>(null);
   const clientTabs = useRef<HTMLDivElement | null>(null);
@@ -89,7 +91,8 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
   },[client,discardFocus]);
   const chooseClient = (next: string): void => {
     setDiscardFocus(null);
-    setClient(next);
+    if (mode === "selected") { setSelectedClient(next); return; }
+    setHeldClient(next);
     const select = localForm.current?.elements.namedItem("client");
     if (select instanceof HTMLSelectElement) {
       select.value = next;
@@ -101,9 +104,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     if (!form) return;
     const restore = (): void => {
       const select = form.elements.namedItem("client");
-      if (select instanceof HTMLSelectElement) {
-        if (mode === "held") setClient(select.value);
-      }
+      if (select instanceof HTMLSelectElement) setHeldClient(select.value);
     };
     const discard = (): void => {
       const select = form.elements.namedItem("client");
@@ -111,12 +112,11 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     };
     form.addEventListener("console:restore",restore); form.addEventListener("console:discard",discard);
     return () => {form.removeEventListener("console:restore",restore); form.removeEventListener("console:discard",discard);};
-  },[mode]);
+  },[]);
   const chooseMode = (next: "selected" | "held"): void => {
-    const nextFiles = next === "selected" && key ? key.files : control.localFiles;
+    setDiscardFocus(null);
     const select = localForm.current?.elements.namedItem("client");
-    const preferred = next === "held" && select instanceof HTMLSelectElement ? select.value : client;
-    chooseClient(nextFiles.find(file=>file.client===preferred)?.client ?? (next === "held" ? "" : nextFiles[0]?.client ?? ""));
+    if (next === "held" && select instanceof HTMLSelectElement) setHeldClient(select.value);
     setMode(next);
   };
   const content = <>
@@ -131,9 +131,9 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     </div> : null}
     <form ref={localForm} className="board-form setup-held-form" data-local-config-sync="true" data-workbench-local="" autoComplete="off" data-dashboard-draft="sync" data-draft-scope={`sync-${control.initialClient ?? "choice"}`} hidden={mode !== "held"}>
       <fieldset disabled={!enhanced} className="setup-local-fields">
-      <div hidden><SelectView control={{id:"select-sync-client",name:"client",label:"客户端",required:true,value:control.initialClient ?? "",options:[{value:"",label:"请选择客户端",disabled:true},...control.localFiles.map(file=>({value:file.client,label:file.clientLabel,disabled:false}))]}} onValueChange={setClient}/></div>
-      <Field control={{label:"已有密钥",name:"existing_key",type:"password",autoComplete:"off",pattern:"cfwd_[A-Za-z0-9_-]+",required:true}}/>
-      <p className="caption">密钥仅在本机生成配置文件，不会上传。</p>
+      <div hidden><SelectView control={{id:"select-sync-client",name:"client",label:"客户端",required:true,value:control.initialClient ?? "",options:[{value:"",label:"请选择客户端",disabled:true},...control.localFiles.map(file=>({value:file.client,label:file.clientLabel,disabled:false}))]}} onValueChange={setHeldClient}/></div>
+      <Field control={{label:"已有密钥",name:"existing_key",type:"password",autoComplete:"off",pattern:ISSUED_API_KEY_PATTERN,required:true}}/>
+      <p className="caption">请粘贴创建时保存的完整密钥。密钥仅在本机生成配置文件，不会上传。</p>
       </fieldset>
       <div className="form-footer"><Button type="submit" disabled={!enhanced || !activeFile}>生成配置文件</Button>{mode === "held" ? <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/> : null}</div>
     </form>

@@ -98,6 +98,112 @@ test.describe("Feishu tool selection",()=>{
     }
   });
 });
+test("retries only the selected member list while the exact service remains authorized",async({page,worker})=>{
+  const fixture=worker.runtimeFixture!;
+  const target="/admin?view=runtime&installation=design&section=members&q=member";
+  const changeFault=async(kind:string,on:boolean)=>{
+    const response=await fixture.expire(kind,String(on));expect(response.status).toBe(200);await response.body?.cancel();
+  };
+  const heading=page.getByRole("heading",{name:"Design",exact:true});
+  const region=page.getByRole("region",{name:"成员使用权限"});
+  const row=region.getByRole("row").filter({hasText:"member@example.test"});
+  await page.goto(target);
+  await expect(row.getByRole("button",{name:"撤回权限"})).toBeVisible();
+  await changeFault("fail-member-list-read",true);
+  expect((await page.reload())?.status()).toBe(200);
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole("link",{name:"服务配置"})).toBeVisible();
+  await expect(region.getByRole("alert")).toContainText("成员权限暂时无法读取");
+  await expect(region.getByRole("textbox")).toHaveValue("member");
+  await expect(region.getByRole("button",{name:/授予权限|撤回权限/})).toHaveCount(0);
+  await expect(region.getByText("没有匹配的成员。")).toHaveCount(0);
+  const retry=region.getByRole("link",{name:"重新读取"});
+  await changeFault("fail-member-list-read",false);
+  const reloaded=page.waitForResponse(response=>response.request().isNavigationRequest()&&response.request().method()==="GET");
+  await retry.click();
+  const response=await reloaded;
+  expect(response.status()).toBe(200);
+  const actual=new URL(response.url()).searchParams;
+  for(const [key,value] of new URL(target,ORIGIN).searchParams)expect(actual.get(key)).toBe(value);
+  await expect(row.getByRole("button",{name:"撤回权限"})).toBeVisible();
+
+  // The selected installation and administrator must still be rechecked after the list attempt.
+  await changeFault("fail-member-list-read",true);
+  await changeFault("fail-final-installation-read",true);
+  expect((await page.reload())?.status()).toBe(503);
+  await expect(heading).toHaveCount(0);
+  await expect(region).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"重试",exact:true})).toBeVisible();
+});
+
+test("renews elapsed member access for the exact service without re-granting a disabled account",async({page,worker,context})=>{
+  const fixture=worker.runtimeFixture!;
+  const elapsed="2000-01-01T00:00:00.000Z";
+  await fixture.db.prepare("UPDATE runtime_installation_access SET expires_at=? WHERE installation_id='design' AND user_id='member'").bind(elapsed).run();
+  await fixture.db.prepare("INSERT INTO runtime_installation_access(installation_id,user_id,state,revision,expires_at,updated_at) VALUES('design','other','granted',1,?,?)").bind(elapsed,elapsed).run();
+  await fixture.db.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
+  const target="/admin?area=me&view=integrations&installation=design";
+  await authenticate(context,worker,"member");
+  expect((await page.goto(target))?.status()).toBe(404);
+  await authenticate(context,worker,"admin");
+  await page.goto("/admin?view=runtime&installation=design&section=members");
+  const table=page.getByRole("table",{name:"成员工具权限"});
+  const disabled=table.getByRole("row").filter({hasText:"other@example.test"});
+  await expect(disabled.getByRole("button",{name:"撤回权限",exact:true})).toBeVisible();
+  await expect(disabled.getByRole("button",{name:"授予权限",exact:true})).toHaveCount(0);
+  const member=table.getByRole("row").filter({hasText:"member@example.test"});
+  await expect(member.locator('[data-access-state="expired"]')).toBeVisible();
+  await confirm(page,member.locator("form"),"授予权限");
+  await expect(member.getByRole("button",{name:"撤回权限",exact:true})).toBeVisible();
+  await authenticate(context,worker,"member");
+  expect((await page.goto(target))?.status()).toBe(200);
+  await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+});
+
+test("retirement ends setup and preserves the member's own consent and transport history",async({page,worker,context})=>{
+  const fixture=worker.runtimeFixture!;
+  const target="/admin?area=me&view=integrations&installation=design";
+  const clients=page.getByRole("region",{name:"客户端授权"});
+  await authenticate(context,worker,"member");
+  await page.goto(target+"&section=clients");
+  await clients.getByRole("link",{name:"查看接入配置"}).click();
+  await expect(page.getByRole("button",{name:"复制命令"})).toBeVisible();
+  const authorization=await authorizedTokens(fixture);
+  const observed=await resourceRequest(fixture,authorization.tokens.access_token);
+  expect(observed.status).toBe(200);await observed.body?.cancel();
+  await authenticate(context,worker,"admin");
+  await page.goto("/admin?view=runtime&installation=design");
+  await confirm(page,page.locator("form").filter({has:page.getByRole("button",{name:"停用服务"})}),"停用服务");
+  await expect(page.getByRole("button",{name:"启用服务",exact:true})).toBeVisible();
+  await authenticate(context,worker,"member");
+  await page.goto(target);
+  await expect(page.getByText("服务恢复可用后，再在终端授权。")).toBeVisible();
+  await authenticate(context,worker,"admin");
+  await page.goto("/admin?view=runtime&installation=design");
+  await confirm(page,page.locator("form").filter({has:page.getByRole("button",{name:"永久退役服务"})}),"永久退役服务");
+  await expect(page.getByText(/服务已退役。此服务的路径仍保留/)).toBeVisible();
+  await authenticate(context,worker,"member");
+  await page.goto(target);
+  await expect(page.getByRole("status").filter({hasText:"永久退役"})).toBeVisible();
+  await expect(page.getByRole("region",{name:"原有 Codex 配置"})).toContainText("[mcp_servers.design]");
+  await expect(page.getByRole("button",{name:"复制命令"})).toHaveCount(0);
+  await expect(page.getByText("codex mcp login design",{exact:true})).toHaveCount(0);
+  await page.getByRole("link",{name:"客户端授权",exact:true}).click();
+  const consents=page.getByRole("table",{name:"已记录的客户端授权"});
+  await expect(consents).toContainText("服务已退役，此授权无法调用服务");
+  await expect(consents.getByRole("button",{name:"撤销授权"})).toBeVisible();
+  await page.getByRole("link",{name:"诊断",exact:true}).click();
+  const history=page.getByRole("region",{name:"最近传输"});
+  await expect(history).toContainText("上游 HTTP 200");
+  await expect(history).toContainText("旧权限版本的记录");
+  await expect(history.getByText(/尚未配置，请联系管理员/)).toHaveCount(0);
+  await page.getByRole("link",{name:"客户端授权",exact:true}).click();
+  await confirm(page,consents.locator("form"),"撤销授权");
+  await expect(clients).toBeVisible();
+  await expect(consents).toHaveCount(0);
+  await expect(clients.getByRole("link",{name:"查看接入配置"})).toHaveCount(0);
+});
+
 for(const script of [true,false])test.describe(`Runtime personal native form, script ${script}`,()=>{
   test.use({identity:"member",script,viewport:{width:script?1440:390,height:900}});
   test("URL setup and own revoke preserve other consent and member privacy",async({page,worker,context})=>{
