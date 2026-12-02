@@ -27,7 +27,7 @@ function surfaceTitle(surface: string): string {
 
 export function QuotasPage({ defaults }: { readonly defaults: readonly QuotaDefault[] }) {
   const warning: Confirmation = {
-    primary: "保存组织默认额度？继承它的账号立即使用新上限。xAI API 额度大于 0 时可使用团队共享资源。",
+    primary: "保存组织默认额度？继承它的账号立即使用新上限。",
     details: "个人额度和已用量保持不变，额度按 UTC 月重置。0 credits 只允许不计额度的操作。"
   };
   return (
@@ -46,7 +46,7 @@ export function QuotasPage({ defaults }: { readonly defaults: readonly QuotaDefa
           return (
             <div className="organization-policy-row" key={row.surface_grant} data-quota-default={surface}>
               <Label htmlFor={id}>{surfaceTitle(surface)}<span className="sr-only"> 每月额度</span></Label>
-              <div className="organization-policy-impact" id={`${id}-impact`}>{surface === "xai" ? <><span>额度大于 0 即可使用团队共享资源</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>额度大于 0 时，成员可以使用上游团队的共享资源和派生凭据。成员之间的资源不隔离。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
+              <div className="organization-policy-impact" id={`${id}-impact`}>{surface === "xai" ? <><span>访问权限按上游连接单独授予</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>在<a href="/admin?view=access">成员与服务</a>中为指定账号授予连接权限。此处只调整每月额度。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
               <div className="organization-policy-value"><input type="hidden" name={`expected_${surface}`} value={row.monthly_allowance}/><InputGroup><InputGroupInput id={id} aria-describedby={`${id}-impact ${id}-current`} name={surface} defaultValue={row.monthly_allowance} type="number" min="0" step="1" required inputMode="numeric"/><InputGroupAddon align="inline-end">credits / 月</InputGroupAddon></InputGroup><span className="caption" id={`${id}-current`}>当前额度：{formatNumber(row.monthly_allowance)}</span></div>
             </div>
           );
@@ -124,6 +124,7 @@ function actionLabel(action: string): string {
     "service.create": "创建服务账号", "service.rename": "更改服务账号名称", "service.classify": "确认为服务账号", "service.owner.change": "更改服务管理人",
     "user.create": "添加成员", "user.enable": "启用账号", "user.disable": "停用账号", "user.promote": "设为管理员", "user.demote": "设为成员", "user.email": "更改邮箱",
     "key.create": "创建密钥", "key.replace.create": "更换密钥", "key.rename": "更改密钥名称", "key.revoke": "撤销密钥", "key.revoke_all": "撤销全部密钥", "key.credential_binding.set": "更改密钥的上游连接",
+    "xai_access.grant": "授予 xAI 连接访问权限", "xai_access.revoke": "收回 xAI 连接访问权限",
     "credit_policy.set": "设置个人额度", "credit_policy.delete": "恢复组织默认额度", "credit_default.set": "设置组织额度", "credential_default.set": "更改默认上游连接",
     "credential.retire": "断开上游连接", "credential.cleanup_retry": "重试清理旧凭据", "credential.migrate_bindings": "迁移密钥的上游连接", "credential.migrate_defaults": "迁移默认上游连接",
     "credential.codex_pause": "暂停 ChatGPT 连接接收请求", "credential.codex_resume": "恢复 ChatGPT 连接接收请求",

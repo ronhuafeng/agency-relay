@@ -8,6 +8,7 @@ export const snapshotColumns: Record<string, string[]> = {
   subscription_accounts: "id,capability_source,environment,label,status,expires_at,refresh_available,last_refresh_at,reauth_required_at,last_success_at,last_failure_at,last_test_at,last_test_status,created_at,updated_at".split(","),
   api_keys: "id,user_id,status,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
   api_key_surface_credentials: "api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at".split(","),
+  xai_connection_access: "user_id,account_id,updated_at,granted,revision".split(","),
   organization_surface_credential_defaults: "surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at".split(","),
   organization_surface_credit_defaults: "surface_grant,monthly_allowance,created_at,updated_at".split(","),
   user_surface_credit_policies: "user_id,surface_grant,monthly_allowance,created_at,updated_at".split(","),
@@ -42,7 +43,7 @@ export function snapshotQueries(email?: string, requestLimit?: number): Snapshot
     api_keys: `user_id IN (${users})`,
     api_key_surface_credentials: `api_key_id IN (${keys})`,
     codex_auths: `id IN (${credentialReferences("codex_auth_id")})`,
-    subscription_accounts: `id IN (${credentialReferences("subscription_account_id")})`,
+    subscription_accounts: `id IN (${credentialReferences("subscription_account_id")} UNION SELECT account_id FROM xai_connection_access WHERE user_id IN (${users}))`,
     organization_surface_credential_defaults: "1",
     organization_surface_credit_defaults: "1",
     user_surface_credit_policies: `user_id IN (${users})`,
@@ -64,12 +65,27 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
     for (const [table, columns] of Object.entries({ ...snapshotColumns, ...reportSnapshotColumns })) {
       const rows = snapshot.tables[table];
       if (rows === undefined && Object.hasOwn(reportSnapshotColumns, table)) continue;
+      if (table === "xai_connection_access" && rows === undefined) {
+        if (snapshot.tables.api_key_surface_credentials?.some(binding => binding.surface_grant === "surface:xai:production")
+          || snapshot.tables.organization_surface_credential_defaults?.some(binding => binding.surface_grant === "surface:xai:production")) {
+          throw new Error("Refresh the preview snapshot to include xAI connection permissions");
+        }
+        continue;
+      }
       if (!Array.isArray(rows)) throw new Error("Incomplete preview snapshot");
       if (table === "organization_surface_credit_defaults") sqlite.exec(`DELETE FROM ${table}`);
       const extra = table === "api_keys" ? ["key_prefix", "key_hash"] : [];
       const names = [...columns, ...extra];
       const statement = sqlite.prepare(`INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(()=>"?").join(",")})`);
-      rows.forEach((row,index) => statement.run(...columns.map(name => row[name] ?? null), ...(extra.length ? [`preview_${index}`, `invalid-preview-hash-${index}`] : [])));
+      rows.forEach((row,index) => {
+        // A stored binding survives a subsequent revoke. Replay that sequence inside this
+        // isolated import transaction so its final access is exactly the captured grant set.
+        const historicXai = table === "api_key_surface_credentials" && row.surface_grant === "surface:xai:production";
+        const provisional = historicXai && sqlite.prepare(`INSERT INTO xai_connection_access (user_id,account_id,updated_at)
+          SELECT user_id, ?, ? FROM api_keys WHERE id = ? ON CONFLICT DO NOTHING`).run(row.subscription_account_id!, snapshot.capturedAt, row.api_key_id!);
+        statement.run(...columns.map(name => row[name] ?? null), ...(extra.length ? [`preview_${index}`, `invalid-preview-hash-${index}`] : []));
+        if (provisional && provisional.changes) sqlite.prepare(`DELETE FROM xai_connection_access WHERE user_id = (SELECT user_id FROM api_keys WHERE id = ?) AND account_id = ?`).run(row.api_key_id!, row.subscription_account_id!);
+      });
     }
     sqlite.exec("COMMIT");
   } catch (error) { sqlite.exec("ROLLBACK"); throw error; }

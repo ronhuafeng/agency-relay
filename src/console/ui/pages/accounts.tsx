@@ -120,7 +120,7 @@ function RetirementImpact({ model }: { readonly model: AccountsPageModel }) {
     <section data-retirement="true" className="account-retirement-strip" aria-label="停用影响">
       {migrating ? <p data-retirement-block="true">{`断开前需处理：${[keys.length ? `${formatNumber(keys.length)} 个未撤销密钥` : "", retirement.default_surfaces.length ? `${retirement.default_surfaces.length} 项默认连接` : ""].filter(Boolean).join("、")}。`}</p> : null}
       {retirement.status === "retiring" ? <p role="status">此连接正在停用，不能用于新绑定。请核对剩余绑定和默认连接，再断开旧连接。</p> : null}
-      <InfoPopover id="account-retirement-help" label="停用影响" iconOnly><p>成员停用或密钥到期不会自动解除绑定，这里包括所有尚未撤销的密钥。</p><p>更改组织默认连接不会迁移现有密钥。服务商持有的文件、响应、任务和历史不会随连接停用或密钥换绑而迁移。</p>{retirement.shared_provider_authority ? <p>xAI API 使用组织的上游团队共享权限。控制台的个人权限不会隔离共享资源。</p> : null}</InfoPopover>
+      <InfoPopover id="account-retirement-help" label="停用影响" iconOnly><p>成员停用或密钥到期不会自动解除绑定，这里包括所有尚未撤销的密钥。</p><p>更改组织默认连接不会迁移现有密钥。服务商持有的文件、响应、任务和历史不会随连接停用或密钥换绑而迁移。</p>{retirement.shared_provider_authority ? <p>迁移 xAI 密钥前，请在「成员与服务」为每个密钥的账号授予替代连接的权限。现有团队资源保留在原连接。</p> : null}</InfoPopover>
       {migrating && !["revoked","disabled"].includes(retirement.status) ? retirement.compatible_replacements.length ? (
         <section className="credential-migration-task">
           <h3 data-credential-migration-heading="">迁移绑定与默认连接</h3>
@@ -334,7 +334,7 @@ function LinkedKeys(props: { readonly model: AccountsPageModel }) {
 
 function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
   return <section id="issuance-defaults" tabIndex={-1} data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
-    <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。xAI API 委托上游团队共享权限，个人权限不能隔离其资源。</p></InfoPopover></header>
+    <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。使用 xAI 默认连接前，账号还需取得该连接的访问权限。</p></InfoPopover></header>
     {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。<a href={model.canonicalUrl}>重新读取默认连接</a></p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
       const grant = `surface:${surface}:production`;
       const row = model.issuanceDefaults!.find(row => row.surface_grant === grant);
@@ -344,7 +344,7 @@ function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
       const name = surface === "grok" ? "Grok" : surface === "xai" ? "xAI API" : "Codex";
       const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
       const formId = `default-${surface}`;
-      const warning: Confirmation = {primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥将使用团队共享资源。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "个人权限不能隔离团队共享资源。" : ""}`};
+      const warning: Confirmation = {primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥需获准使用所选连接。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "请在「成员与服务」查看账号是否已获准使用新连接。" : ""}`};
       return <div className="credential-default-row" key={surface} data-default-surface={surface === "codex" ? "chatgpt" : surface}><Label htmlFor={`${formId}-account`}>{name}<span className="sr-only"> 新密钥默认连接</span></Label>
         <form id={formId} className="credential-default-form" method="post" action={`/admin/ui/credential-defaults/${surface}`} data-action="credential-default" {...confirmationAttributes(warning)} data-confirm-credential="">
           <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>

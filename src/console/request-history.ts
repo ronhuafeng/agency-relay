@@ -158,7 +158,7 @@ export async function readRequestHistory(env: Env, url: URL): Promise<RequestHis
   if (query.user) { where.push("(a.user_id = ? OR u.email = ?)"); values.push(query.user, query.user); }
   if (query.result === "unknown") where.push("a.status NOT IN ('ok', 'error')");
   else if (query.result) filter("a.status = ?", query.result);
-  if (query.request) filter("a.request_id = ?", query.request);
+  if (query.request) { where.push("(a.request_id = ? OR a.id = ?)"); values.push(query.request, query.request); }
   const newer = query.direction === "newer";
   // The leading inclusive bound is implied by the keyset comparison. It lets the time index
   // seek to the cursor; the OR alone makes every later page walk from the newest record.

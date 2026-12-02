@@ -84,14 +84,14 @@ The xAI hostname exists because its `/v1/models` and `/v1/responses` have differ
 
 ```text
 Agency Relay key + surface:xai:production + current entitlement
- -> key's explicit xAI binding
+ -> key's explicit xAI binding and its owner's current grant to that connection
  -> fresh Grok production subscription authority
  -> exact api.x.ai plan
 ```
 
-**This surface is not per-Agency Relay-user resource-isolated.** It can list/control shared provider-team resources and obtain a derived short-lived provider credential through the admitted client-secret endpoint. Application RBAC and private `/me` pages do not change that upstream authority. Historically it was reserved for designated admin callers; the accepted organization design allows a member to request an xAI key only when an admin has deliberately enabled that member's effective xAI allowance. That allowance is an authority delegation, not merely a spending number. Initial xAI default is zero.
+**This surface is not per-Agency Relay-user resource-isolated.** It can list/control shared provider-team resources and obtain a derived short-lived provider credential through the admitted client-secret endpoint. Application RBAC and private `/me` pages do not change that upstream authority. An administrator separately grants a member or service account access to a named Relay connection. The server checks that grant at key issuance, replacement, connection migration and request admission. Changing the personal cap or organization default changes the spending policy only. Initial xAI default is zero.
 
-Changing an Agency Relay user's role or allowance cannot revoke a provider credential already derived and returned by the provider. Nor can it retroactively terminate an existing opaque WebSocket. Keep these residual boundaries visible in administrator approval and release review. Narrowing the xAI API to owner-isolated routes would be a separate product change, not an implicit consequence of RBAC.
+Revoking a connection grant or changing a user's role or allowance cannot revoke a provider credential already derived and returned by the provider. Nor can it retroactively terminate an existing opaque WebSocket. Keep these residual boundaries visible in administrator approval and release review. Narrowing the xAI API to owner-isolated routes would be a separate product change, not an implicit consequence of RBAC.
 
 The exact xAI allowlist is:
 

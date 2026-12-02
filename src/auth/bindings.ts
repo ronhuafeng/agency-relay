@@ -1,4 +1,5 @@
 import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_PRODUCTION_SQL, GROK_PRODUCTION_SQL } from "./credential-policy";
+import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { generateId, nowIso } from "../crypto";
@@ -257,6 +258,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, sourceId?: string
 export function mapKeyWriteError(error: unknown): Error {
   if (!(error instanceof Error)) return new Error("Key write failed");
   const message = error.message;
+  if (message.includes("xai_access_denied")) return xaiAccessDenied();
   if (message.includes("credential_not_selectable")) {
     return new HttpError(409, "That credential account can no longer be selected.", "invalid_request_error", "credential_not_selectable");
   }
@@ -344,7 +346,7 @@ export async function replaceApiKeySurfaceCredential(
        'api_key_surface_credential', ?, 'ok', ?, ?, ? WHERE changes() = 1`
   ).bind(generateId("oma"), timestamp, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
     `${input.api_key_id}:${input.surface_grant}`, actor.requestId,
-    JSON.stringify({api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}), timestamp)]);
+    JSON.stringify({api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}), timestamp)]).catch(error => { throw mapXaiBindingError(error); });
   if (d1ChangeCount(results[0]) !== 1) {
     const current = await env.DB.prepare(`SELECT ${serviceAdminAuthoritySql} AS allowed`)
       .bind(...authority).first<{allowed: number}>();

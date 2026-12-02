@@ -192,8 +192,15 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
    existing release directory. Compare `sha256sum` on the node with the checkout.
 4. Switch and restart:
    `ln -sfn ~/codex-egress-shim/releases/<SHA> ~/codex-egress-shim/current`, then
-   `sudo systemctl restart codex-egress-shim.service`. A restart ends in-flight SSE
-   streams, so choose a quiet window.
+   `sudo systemctl restart codex-egress-shim.service`. The outgoing shim closes its listener on
+   SIGTERM or SIGINT. It keeps admitted streams open until they finish or
+   `CODEX_EGRESS_DRAIN_TIMEOUT_MS` expires (default 25000 ms). New connections
+   are refused. Requests arriving on an existing connection, including
+   `/healthz`, receive 503 while draining. A clean drain exits 0. At the
+   deadline the shim closes the remaining connections and exits 1. Look for
+   `egress_drain_started` and, on timeout, `egress_drain_timeout` in the
+   journal. Keep the deadline below the supervisor stop timeout (30 seconds
+   in the supplied systemd unit).
 5. Verify: the unit is active, `/healthz` returns `ok`, `readlink current` names the
    new SHA, and one bounded request shows `egress_request_accepted` and
    `egress_transport_outcome` with `transport_trace_status: ok` in the shim journal.
@@ -204,6 +211,25 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
 When a unit file under `deploy/codex-egress-shim/` changes, install it to
 `/etc/systemd/system/` and run `sudo systemctl daemon-reload` before the restart.
 Record the deployed SHA and the readback in the owning issue.
+
+### xAI connection permission cutover
+
+Coordinate migration 0045 and the grant-aware Worker. During the transition,
+quiesce xAI traffic and writes that can change xAI access, bindings, defaults
+or effective policy. The migration snapshots previously eligible existing
+owners and their exact qualifying connections once. Check the projected grants
+against effective issuance and existing bindings before reopening. The lookup
+index migration 0046 must also be present before serving the new Worker.
+
+If an existing key has an ambiguous legacy expiry and its eligibility depends
+on that date, 0045 aborts with `xai_migration_requires_legacy_expiry_review`.
+Resolve that stored instant under the existing key expiry rules and use its
+equivalent UTC ISO representation before retrying the uncommitted migration.
+
+Keep a grant-aware Worker for rollback. A previous binary that only checks
+the allowance can admit a key after its connection grant has been revoked.
+Keep xAI traffic closed if that binary must run. Reapplying the snapshot would
+also risk restoring revoked grants.
 
 ## Rollback
 

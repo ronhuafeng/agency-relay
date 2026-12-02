@@ -36,6 +36,7 @@ async function fixture() {
   for (const id of ["old", "new"]) db.sqlite.prepare(`INSERT INTO subscription_accounts
     (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
     VALUES (?,'grok',?,'production','active',1,?,?)`).run(id, `Synthetic ${id}`, NOW.toISOString(), NOW.toISOString());
+  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
   for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
     (surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
   for (const id of ["move", "keep"]) {
@@ -139,6 +140,23 @@ describe("native credential task commit boundary", () => {
     expect(f.db.sqlite.prepare("SELECT subscription_account_id FROM api_key_surface_credentials WHERE api_key_id=? ORDER BY surface_grant").all(replacement.replacement.id)).toEqual([{subscription_account_id:"old"},{subscription_account_id:"old"}]);
     expect(replacement.old_key_remains_active).toBe(true);
     expect(f.bindings().filter(row => ["move","keep"].includes(String(row.api_key_id)))).toEqual(before);
+  });
+
+  it("rolls back all selected Grok, xAI and default changes if the destination grant was revoked", async () => {
+    const f = await fixture();
+    const bindings = f.bindings();
+    const defaults = f.defaults();
+    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND account_id='new'");
+    const response = await f.request("/admin/ui/subscriptions/old/migrate", [
+      ["replacement_account_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
+      ["default_surfaces[]", "grok"], ["default_surfaces[]", "xai"], ["confirm", "1"]
+    ], "application/json");
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({error: {code: "xai_access_denied"}});
+    expect(f.bindings()).toEqual(bindings);
+    expect(f.defaults()).toEqual(defaults);
+    expect(f.status()).toEqual({status: "active"});
+    expect(f.audits()).toEqual([]);
   });
 
   it("migrates explicit selections, then reports partial disconnect and explicit cleanup without restoring metadata", async () => {

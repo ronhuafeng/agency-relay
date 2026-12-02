@@ -22,7 +22,7 @@ export function SelectView({ control, onValueChange }: { readonly control: Selec
 export function CreditPolicyForm({control, initialMode = control.mode}: {readonly control: CreditPolicyControl; readonly initialMode?: CreditPolicyMode}) {
   const enhanced = useEnhanced(); const [mode,setMode] = useState<CreditPolicyMode>(initialMode); const form = useRef<HTMLFormElement | null>(null);
   const warning: Confirmation = {
-    primary: `更改 ${control.personLabel} 的 ${control.clientLabel} 额度？${control.clientLabel === "xAI API" ? "个人额度不能隔离团队共享资源。" : ""}`,
+    primary: `更改 ${control.personLabel} 的 ${control.clientLabel} 额度？`,
     details: "停用：拒绝所有新请求。0：只允许不计额度的操作。不限：取消每月上限。"
   };
   useEffect(() => {

@@ -6,14 +6,15 @@ import { revokeRuntimeClient } from "../runtime/console";
 import { runtimeMemberHref } from "./runtime-location";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { assertKeyActorAuthority } from "../auth/key-authority";
-import { consoleLoginHref, consoleReturnTarget } from "./return-target";
-import { memberHref } from "./member-href";
+import { consoleLoginHref, consoleReturnTarget, isSafePublicId } from "./return-target";
+import { admissionLookupHash } from "../usage/admission-receipts";
+import { memberHref, memberReceiptsHref } from "./member-href";
 import { requireOperator, verifyConsoleAccess, type AdminIdentity } from "../auth/authenticate";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
 import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type PublicApiKey } from "../auth/api-keys";
-import { memberConsoleResponse, memberSecretPage, memberUsageResponse, memberMutationPage } from "./member-console";
+import { memberConsoleResponse, memberReceiptQueryError, memberSecretPage, memberUsageResponse, memberMutationPage } from "./member-console";
 import { serviceAvailabilityResponse } from "../control/credential-control";
 import { consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { consoleClientResponse, dashboardAppResponse, isDashboardAppPath } from "./app";
@@ -61,6 +62,14 @@ export async function authorizeConsole(
       return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效，这次管理操作没有执行。重新登录后查看当前状态。" });
     }
     if (wantsHtml(request) && request.method === "POST") {
+      const lookup = receiptAddress(url.pathname);
+      if (lookup) {
+        const target = memberReceiptsHref(lookup.keyId, lookup.serviceId);
+        return new Response(null, {status: 303, headers: {
+          Location: consoleLoginHref(target), "Set-Cookie": clearConsoleSessionCookie(),
+          "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
+        }});
+      }
       const installation=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
       const client=/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(url.pathname);
       if(installation||client)return consoleLifecycleOutcome({rejected:true,href:"/login",returnTarget:installation?`/admin?view=runtime&installation=${installation[1]}`:runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
@@ -182,6 +191,15 @@ async function ownKeyResponse(
     sessionEpoch: principal.sessionEpoch
   };
   const body = request.method === "GET" ? {} : await readOwnBody(request);
+  const lookup = receiptAddress(url.pathname);
+  if (lookup && request.method === "POST") {
+    const {keyId} = lookup;
+    const hash = await admissionLookupHash(env, service?.id ?? principal.id, keyId, body.client_request_id);
+    if (!hash) return memberReceiptQueryError(principal, keyId, audit.requestId ?? "", service);
+    return new Response(null, { status: 303, headers: {
+      Location: memberReceiptsHref(keyId, service?.id, hash), "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
+    } });
+  }
   const pathKey = /^\/me\/(?:ui\/)?keys\/([^/]+)(?:\/(?:rename|revoke|replace))?$/.exec(url.pathname)?.[1];
   const keyId = pathKey && pathKey !== "revoke-all" ? decodeURIComponent(pathKey) : undefined;
   let issuanceId: string | undefined;
@@ -356,6 +374,19 @@ async function readOwnBody(request: Request): Promise<JsonObject> {
     throw jsonObjectRequired();
   }
   return parsed as JsonObject;
+}
+
+function receiptAddress(pathname: string): {keyId: string; serviceId?: string} | null {
+  const match = /^\/me(?:\/service-accounts\/([^/]+))?\/keys\/([^/]+)\/receipts$/.exec(pathname);
+  if (!match) return null;
+  let keyId: string;
+  let serviceId: string | undefined;
+  try {
+    keyId = decodeURIComponent(match[2]!);
+    serviceId = match[1] && decodeURIComponent(match[1]);
+  } catch { throw adminRouteNotFound(); }
+  if (!isSafePublicId(keyId) || (serviceId && !isSafePublicId(serviceId))) throw adminRouteNotFound();
+  return {keyId, serviceId};
 }
 
 function memberKeyActionReturn(pathname: string): string | undefined {

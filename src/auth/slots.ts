@@ -3,6 +3,7 @@
  * Slot is a code-owned plan reference — not a D1 table or pool.
  * Model traffic never bootstraps from Worker Secrets.
  */
+import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { credentialAccountId, getApiKeySurfaceCredential } from "./bindings";
 import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
@@ -65,6 +66,12 @@ export async function resolveCredentialSlot(
     );
   }
   const physicalAccountId = credentialAccountId(binding, slot);
+
+  if (input.surfaceGrant === XAI_SURFACE) {
+    const grant = await env.DB.prepare(`SELECT 1 FROM xai_connection_access g JOIN api_keys k ON k.user_id = g.user_id
+      WHERE k.id = ? AND g.granted = 1 AND g.account_id = ?`).bind(input.apiKeyId, physicalAccountId).first();
+    if (!grant) throw xaiAccessDenied();
+  }
 
   if (source === "chatgpt") {
     const account = await getCodexAuth(env, physicalAccountId);

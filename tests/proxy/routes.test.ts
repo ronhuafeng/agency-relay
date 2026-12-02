@@ -1909,6 +1909,9 @@ async function makeFixture(
       });
     }
   }
+  if (scopes.includes("surface:xai:production") && seedGrok) {
+    db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_grok','sub_grok_prod',?)").run(now);
+  }
   for (const scope of scopes.filter((value) => value === "surface:grok:production" || value === "surface:xai:production")) {
     db.sqlite.prepare(
       `INSERT INTO api_key_surface_credentials

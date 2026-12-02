@@ -102,3 +102,34 @@ it("distinguishes an expired key blocked by other live families from overlapping
     expect(target(await read())).toMatchObject({replacement:{allowed:false,reason:"family"},family:{liveSecrets:2}});
   } finally { db.close(); }
 });
+
+it("keeps incumbent xAI access, issuance on the default and dated task evidence independent", async () => {
+  const db = createTestD1();
+  try {
+    seed(db);
+    db.sqlite.exec(`INSERT INTO subscription_accounts(id,capability_source,label,environment,status,created_at,updated_at)
+      VALUES ('desk-a','grok','A','production','active','t','t'), ('desk-b','grok','B','production','active','t','t');
+      INSERT INTO xai_connection_access(user_id,account_id,updated_at) VALUES ('owner','desk-a','t'), ('other','desk-b','t');
+      INSERT INTO organization_surface_credential_defaults(surface_grant,subscription_account_id,created_at,updated_at)
+        VALUES ('surface:xai:production','desk-b','t','t');
+      INSERT INTO api_keys(id,user_id,key_hash,key_prefix,status,scopes,family_id,created_at)
+        VALUES ('work','owner','invalid-work','display-work','active','["surface:xai:production"]','family-work','t');
+      INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,subscription_account_id,created_at,updated_at)
+        VALUES ('work','surface:xai:production','desk-a','t','t');
+      INSERT INTO request_audit(id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+        VALUES ('historical','xai.production.responses','owner','work','ok',200,'2026-10-01T01:00:00Z')`);
+    const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
+    const current = await read();
+    expect(current.surfaces.find(fact => fact.id === "xai")).toMatchObject({reason:"metadata-ready",default:"not-granted"});
+    expect(current.keys.known && current.keys.value.find(fact => fact.key.id === "work")?.replacement.allowed).toBe(true);
+    db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='owner' AND account_id='desk-a'");
+    const revoked = await read();
+    expect(revoked.surfaces.find(fact => fact.id === "xai")).toMatchObject({reason:"access-denied",entitlement:"eligible"});
+    expect(revoked.keys.known && revoked.keys.value.find(fact => fact.key.id === "work")).toMatchObject({
+      replacement:{allowed:false,reason:"permission"}, bindings:[{surface:"xai",state:"not-granted"}],
+      tasks:{known:true,value:[{last_success_at:"2026-10-01T01:00:00Z"}]}
+    });
+    expect(JSON.stringify(revoked)).not.toContain("desk-a");
+    expect(JSON.stringify(revoked)).not.toContain("desk-b");
+  } finally { db.close(); }
+});

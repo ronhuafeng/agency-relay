@@ -12,7 +12,6 @@ import { loadDashboard, dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type Das
  * Feishu-authenticated Agency Relay product console.
  * Product authority: docs/product/experience.md
  */
-import { presentText } from "./format";
 import { base64UrlEncode } from "../crypto";
 
 
@@ -127,7 +126,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput): Promis
     if (unchanged) return unchanged;
     return htmlResponse(renderDashboardDocument(model, nonce, createElement(DashboardContent, {model}), revision), missing ? 404 : 200, nonce, true, input.url.origin);
   } catch (error) {
-    const requestId = presentText(input.requestId);
+    const requestId = crypto.randomUUID();
     console.error(JSON.stringify({
       event: "admin_dashboard_read_failed",
       request_id: requestId,

@@ -25,7 +25,7 @@ Defaults are D1 state controlled by admins, not Worker constants or environment 
 
 Zero is a finite cap, not a missing override and not the same as disabled. A user's explicit zero wins over a positive default. A missing override inherits; removing an override means **Use organization default**, not Unlimited. If no personal policy and no organization default remain, admission fails closed.
 
-The default is a per-member allowance, not one pooled organization budget. Changing it affects inheriting users, while explicit personal overrides stay unchanged. A positive xAI default delegates the explicit xAI team's provider authority to inheriting users; review [surfaces.md](../product/surfaces.md) before enabling it.
+The default is a per-member allowance, not one pooled organization budget. Changing it affects inheriting users, while explicit personal overrides stay unchanged. Using xAI requires a separate per-owner grant for the key's exact connection, including for zero-charge calls. A positive default changes only the allowance. See [product surfaces](../product/surfaces.md).
 
 ## Entitlement, remaining credit and changes
 
@@ -106,6 +106,25 @@ conservation and cap safety for two owners, two months and competing attempts.
 Its missing-receipt witness rejects a counter-only commit. It permits absent
 terminal confirmation and makes no provider-progress or unbounded refinement
 claim. Real SQL, deployed D1 readback and completed provider tasks remain required.
+
+### Member request lookup
+
+From the exact personal or delegated service key, open **最近计次请求** to
+see the last seven days of charged admissions in reverse time order, 20 per
+page. This includes admissions without a terminal confirmation. A saved error,
+HTTP acceptance, and a completed client task have different meanings. Audit
+retention may remove outcome details while the admission fact remains.
+
+For Codex Responses, the exact key owner can search with the UUID supplied in
+`X-Client-Request-Id`. Each attempt keeps its own charge. The optional search
+entry commits with the admission and contains an owner- and key-scoped HMAC.
+The search form posts the UUID. Its result URL carries the scoped digest.
+The query enforces the seven-day window even between cleanup runs. Scheduled
+cleanup deletes expired lookup entries and keeps durable charge facts. Other
+plans and admissions predating the index remain available by key and time.
+Administrators can use the displayed Relay record ID to find a retained outcome
+in Requests. An empty search cannot establish that a provider action is safe
+to repeat.
 
 ### Live acceptance
 

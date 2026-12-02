@@ -6,6 +6,8 @@ import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { HttpError, adminRequired, userNotFound } from "../errors";
 import { ISSUABLE_SURFACE_GRANTS, type ExecutionPlan } from "../plans/execution-plans";
 
+import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+
 export const CREDIT_SURFACE_IDS = ["codex", "grok", "xai"] as const;
 export type CreditSurfaceId = typeof CREDIT_SURFACE_IDS[number];
 export type SurfaceGrant = ExecutionPlan["surfaceGrant"];
@@ -14,7 +16,7 @@ export type CreditMode = "unlimited" | "limited" | "disabled";
 export type ExplicitCreditMode = "unlimited" | "disabled";
 
 export const XAI_SHARED_PROVIDER_AUTHORITY =
-  "A positive xAI allowance delegates the bound provider team's capabilities. It does not isolate those provider resources.";
+  "Access to the shared provider team requires a separate grant on the selected xAI connection. A quota does not isolate team resources.";
 
 export interface SurfaceCreditPolicyRow {
   user_id: string;
@@ -430,25 +432,45 @@ export async function consumeSurfaceCredits(
     plan_id: string;
     credit_charge: number;
     attempt_id?: string;
+    lookup_hash?: string | null;
     key_id?: string;
+    account_id?: string;
   },
   now = new Date()
 ): Promise<void> {
   if (!Number.isSafeInteger(input.credit_charge) || input.credit_charge < 0) {
     throw new Error(`Invalid Credit Charge for ${input.plan_id}`);
   }
+  // Recheck both the grant and the captured key binding at the admission
+  // snapshot. A concurrent rebind must never spend against the former team.
+  const xai = input.surface_grant === XAI_SURFACE;
+  const bound = [input.key_id ?? null, input.account_id ?? null];
+  const accessSql = (key: string, account: string) => `EXISTS (
+    SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
+    JOIN api_key_surface_credentials b ON b.api_key_id = k.id
+    JOIN xai_connection_access g ON g.user_id = k.user_id AND g.account_id = b.subscription_account_id AND g.granted = 1
+    WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
+      AND b.surface_grant = ?2 AND b.subscription_account_id = ${account}
+  )`;
+  const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant,
+    xai ? {sql: accessSql("?3", "?4"), bindings: bound} : undefined);
   if (input.credit_charge === 0) {
-    const resolved = await readResolvedCredit(env, input.user_id, input.surface_grant);
+    const resolved = await readState();
     if (resolved.mode === "disabled") throw surfaceDisabled();
     return;
   }
   const periodStart = monthlyPeriodStart(now);
   const timestamp = nowIso(now);
+  const attemptId = input.attempt_id ?? generateId("audit");
+  const lookup = input.lookup_hash ? [env.DB.prepare(
+    `INSERT INTO credit_admission_lookups (attempt_id, lookup_hash, admitted_at)
+     SELECT ?, ?, ? WHERE changes() = 1`
+  ).bind(attemptId, input.lookup_hash, timestamp)] : [];
   const [admission, receipt] = await env.DB.batch([env.DB.prepare(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at, opening_credits)
      SELECT ?1, ?2, ?3, ?4, 1, ?5, 0
-     WHERE ${UNLIMITED_MODE}
+     WHERE ${xai ? accessSql("?6", "?7") + " AND " : ""}(${UNLIMITED_MODE}
         OR (
           NOT ${PERSONAL_MODE}
           AND (${FINITE_ALLOWANCE}) IS NOT NULL
@@ -456,7 +478,7 @@ export async function consumeSurfaceCredits(
             SELECT consumed_credits FROM user_surface_credit_usage
             WHERE user_id = ?1 AND surface_grant = ?2 AND period_start = ?3
           ), 0)
-        )
+        ))
      ON CONFLICT(user_id, surface_grant, period_start) DO UPDATE SET
        opening_credits = COALESCE(user_surface_credit_usage.opening_credits, user_surface_credit_usage.consumed_credits),
        consumed_credits = user_surface_credit_usage.consumed_credits + excluded.consumed_credits,
@@ -469,15 +491,16 @@ export async function consumeSurfaceCredits(
     input.surface_grant,
     periodStart,
     input.credit_charge,
-    timestamp
+    timestamp,
+    ...(xai ? bound : [])
   ), env.DB.prepare(
     `INSERT INTO credit_admissions
        (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
-  ).bind(input.attempt_id ?? generateId("audit"), input.user_id, input.key_id ?? null,
-    input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp)]);
+  ).bind(attemptId, input.user_id, input.key_id ?? null,
+    input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp), ...lookup]);
   if (d1ChangeCount(admission) === 1 && d1ChangeCount(receipt) === 1) return;
-  const resolved = await readResolvedCredit(env, input.user_id, input.surface_grant);
+  const resolved = await readState();
   if (resolved.mode !== "limited" || (resolved.monthly_allowance ?? 0) <= 0) throw surfaceDisabled();
   throw surfaceExhausted(input, now);
 }
@@ -487,7 +510,7 @@ export async function consumeExecutionPlanCredits(
   userId: string,
   plan: ExecutionPlan,
   now: Date,
-  identity: { attemptId: string; keyId: string }
+  identity: { attemptId: string; keyId: string; accountId: string; lookupHash?: string | null }
 ): Promise<void> {
   await consumeSurfaceCredits(env, {
     user_id: userId,
@@ -495,7 +518,9 @@ export async function consumeExecutionPlanCredits(
     plan_id: plan.id,
     credit_charge: plan.creditCharge,
     attempt_id: identity.attemptId,
-    key_id: identity.keyId
+    key_id: identity.keyId,
+    lookup_hash: identity.lookupHash,
+    account_id: identity.accountId
   }, now);
 }
 
@@ -590,7 +615,8 @@ export function creditStateEntitlesIssuance(state: SurfaceCreditState): boolean 
 async function readResolvedCredit(
   env: Env,
   userId: string,
-  surfaceGrant: SurfaceGrant
+  surfaceGrant: SurfaceGrant,
+  access?: {sql: string; bindings: Array<string | null>}
 ): Promise<{ mode: CreditMode; monthly_allowance: number | null }> {
   const row = await env.DB.prepare(
     `SELECT
@@ -606,8 +632,9 @@ async function readResolvedCredit(
        CASE
          WHEN ${PERSONAL_MODE} THEN NULL
          ELSE (${FINITE_ALLOWANCE})
-       END AS monthly_allowance`
-  ).bind(userId, surfaceGrant).first<{ mode: CreditMode; monthly_allowance: number | null }>();
+       END AS monthly_allowance, ${access?.sql ?? "1"} AS granted`
+  ).bind(userId, surfaceGrant, ...(access?.bindings ?? [])).first<{ mode: CreditMode; monthly_allowance: number | null; granted: number }>();
+  if (row && row.mode !== "disabled" && !row.granted) throw xaiAccessDenied();
   if (!row || (row.mode !== "unlimited" && row.mode !== "limited" && row.mode !== "disabled")) {
     throw creditReadUnavailable();
   }

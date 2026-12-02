@@ -82,7 +82,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
       <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>
         <Field><FieldLabel htmlFor="request-person">成员</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或成员 ID · 精确匹配" defaultValue={q.user} maxLength={254}
           pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或成员 ID，中间不能有空格。" /></Field>
-        <Field><FieldLabel htmlFor="request-correlation">请求 ID</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="精确匹配" defaultValue={q.request} maxLength={128} autoComplete="off"
+        <Field><FieldLabel htmlFor="request-correlation">请求 ID</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="客户端请求 ID 或 Relay 记录编号" defaultValue={q.request} maxLength={128} autoComplete="off"
           pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} title="请输入公开请求 ID，以字母或数字开头，可包含点、冒号、下划线和连字符。" /></Field>
       </div>
     </div>

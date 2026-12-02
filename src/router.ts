@@ -2,10 +2,11 @@
  * Thin request entry: hostname → auth → Execution Plan → codex/grok execute or admin.
  * K3: admin / execute-codex / execute-grok live in separate modules (no plugin registry).
  */
+import { receiptCutoff } from "./usage/admission-receipts";
 import { authenticateEndUser } from "./auth/authenticate";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
-import { errorMessage, HttpError, jsonResponse, routeNotFound } from "./errors";
+import { HttpError, jsonResponse, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
@@ -34,8 +35,10 @@ export async function handleRequest(
   ctx: Pick<ExecutionContext, "waitUntil">,
   deps: ExecutionDependencies = defaultDependencies()
 ): Promise<Response> {
+  const clientRequestId = request.headers.get("X-Client-Request-Id") || undefined;
   const requestContext: RequestContext = {
-    requestId: request.headers.get("X-Client-Request-Id") || crypto.randomUUID(),
+    requestId: clientRequestId ?? crypto.randomUUID(),
+    clientRequestId,
     startedAt: deps.now().getTime()
   };
   let plan: ExecutionPlan | undefined;
@@ -132,11 +135,10 @@ export function handleScheduled(
           ...result
         }));
       })
-      .catch((error) => {
+      .catch(() => {
         console.error(JSON.stringify({
           trigger: "scheduled_identity_version_failed",
-          cron: controller.cron,
-          error: errorMessage(error)
+          cron: controller.cron
         }));
       });
     ctx.waitUntil(adoption);
@@ -154,11 +156,10 @@ export function handleScheduled(
         cutoff: result.cutoff
       }));
     })
-    .catch((error) => {
+    .catch(() => {
       console.error(JSON.stringify({
         trigger: "scheduled_retention_cleanup_failed",
-        cron: controller.cron,
-        error: errorMessage(error)
+        cron: controller.cron
       }));
     });
   ctx.waitUntil(cleanup);
@@ -183,10 +184,12 @@ async function runRetentionCleanup(
   cutoff: string;
 }> {
   const retentionDays = requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS);
-  const cutoff = new Date(deps.now().getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const now = deps.now();
+  const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
   const [requestAuditDeleted, videoJobsDeleted] = await Promise.all([
     cleanupRequestAudit(env, cutoff),
-    cleanupVideoJobs(env, cutoff)
+    cleanupVideoJobs(env, cutoff),
+    env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receiptCutoff(now)).run()
   ]);
   return {
     request_audit_deleted: requestAuditDeleted,

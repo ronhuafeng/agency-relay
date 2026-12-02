@@ -79,6 +79,34 @@ function ClassifyService({model, personUrl}: {readonly model: AdminDashboardAcce
     </form>
   </section>;
 }
+function XaiConnectionAccess({model, personUrl}: {readonly model: AdminDashboardAccessModel; readonly personUrl: string}) {
+  const user = model.selectedUser!;
+  const subject = personLabel(user);
+  return <section className="workspace-section" id="xai-access" tabIndex={-1} aria-label="xAI 连接权限">
+    <h2>xAI 连接权限</h2>
+    <p className="caption">每个上游连接单独授权。获准账号可操作该连接的团队共享资源，并取得短期派生凭据。</p>
+    {model.xaiAccess === null ? <p role="alert" data-read-state="unknown">连接权限暂时无法读取。<a href={`${personUrl}#xai-access`}>重新读取</a></p>
+      : model.xaiAccess.length === 0 ? <p className="empty">没有可授权或收回的 xAI 连接。</p>
+      : <Table className="xai-access-table" scrollLabel="xAI 连接权限" aria-label="账号的 xAI 连接权限"><TableHeader><TableRow><TableHead>上游连接</TableHead><TableHead>权限</TableHead><TableHead>操作</TableHead></TableRow></TableHeader><TableBody>
+        {model.xaiAccess.map(connection => {
+          const action = connection.granted ? "收回权限" : "授予权限";
+          const confirmation: Confirmation = {
+            primary: connection.granted ? `收回 ${subject} 对「${connection.label}」的 xAI 访问权限？` : `授予 ${subject} 对「${connection.label}」的 xAI 访问权限？`,
+            details: connection.granted ? `连接 ${connection.account_id} 将拒绝此账号之后的 xAI 请求。已签发的上游凭据可能在到期前继续有效，已经建立的连接可能继续工作。`
+              : `此账号将能通过连接 ${connection.account_id} 操作上游团队共享资源。月额度仍按当前政策执行。`
+          };
+          return <TableRow key={connection.account_id} data-xai-connection={connection.account_id} data-granted={String(connection.granted)}>
+            <TableCell><strong>{connection.label}</strong><code className="record-subline">{connection.account_id}</code></TableCell>
+            <TableCell>{connection.granted ? "已授权" : "未授权"}</TableCell>
+            <TableCell><form method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/xai-access/${encodeURIComponent(connection.account_id)}`} className="inline-form" {...confirmationAttributes(confirmation)}>
+              <input type="hidden" name="expected_revision" value={connection.revision}/><input type="hidden" name="action" value={connection.granted ? "revoke" : "grant"}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="person_return" value={personUrl}/>
+              <ConfirmationFallback message={confirmation.primary} details={confirmation.details}/><Button type="submit" variant="outline" disabled={!connection.granted && user.status !== "active"}>{action}</Button>
+            </form></TableCell>
+          </TableRow>;
+        })}
+      </TableBody></Table>}
+  </section>;
+}
 function GiveAccess({model, personId, cancelHref}: {readonly model: AdminDashboardAccessModel; readonly personId: string; readonly cancelHref: string}) {
   const services = capabilityView.surfaces.map(access => {
     const state = model.creditStates?.find(row => row.user_id === personId && row.surface_grant === access.grant);
@@ -154,12 +182,12 @@ function PersonDetail({model, giving, personUrl}: {readonly model: AdminDashboar
   return <><header className="person-detail-head"><div className="person-detail-identity"><div className="person-title"><h2>{user.account_kind === "legacy_unresolved" ? "待确认账号" : name}</h2><Badge>{user.account_kind === "service" ? "服务账号" : user.account_kind === "legacy_unresolved" ? "待确认" : user.role === "admin" ? "管理员" : "成员"}</Badge></div></div>
     <div className="task-head-actions"><form className="inline-form person-status-form" id="person-status" aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" {...confirmationAttributes(warning)}><ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" /><StatusSwitch enabled={user.status === "active"} label={name} /></form><TaskClose href={inventoryUrl(personUrl, {person:null,key_q:null,key_page:null}, "people-list")} label="收起账号详情"/></div>
     </header>
-    <nav className="section-links" aria-label="账号内容"><a href="#keys">密钥</a><a href="#credits">额度</a><a href="#identity">{user.account_kind === "service" ? "身份与管理人" : "身份与权限"}</a>{model.assignedServiceImpact && (!model.assignedServiceImpact.known || model.assignedServiceImpact.services.length > 0) ? <a href="#assigned-services">管理的服务</a> : null}</nav>
+    <nav className="section-links" aria-label="账号内容"><a href="#keys">密钥</a><a href="#credits">额度</a><a href="#xai-access">xAI 连接权限</a><a href="#identity">{user.account_kind === "service" ? "身份与管理人" : "身份与权限"}</a>{model.assignedServiceImpact && (!model.assignedServiceImpact.known || model.assignedServiceImpact.services.length > 0) ? <a href="#assigned-services">管理的服务</a> : null}</nav>
     <section className="workspace-section"><div className="person-access-head"><h2>密钥</h2>{giving || user.status !== "active" ? null : <Button asChild><TaskLink href={inventoryUrl(personUrl,{task:"give-access"},"give-access")}><Icon name="plus"/>创建密钥</TaskLink></Button>}</div>
       {user.status !== "active" ? <p className="caption" data-issuance-blocker="account-disabled">账号已停用，无法创建或更换密钥。</p>
         : giving ? <GiveAccess model={model} personId={user.id} cancelHref={`${personUrl}#keys`} /> : null}
       <PersonKeys model={model} personId={user.id} base={personUrl}/></section>
-    <section className="workspace-section" id="credits" tabIndex={-1} data-credit-allowances="true"><PersonCredits model={model} personId={user.id} personReturn={personUrl} /></section><PersonIdentity model={model} personUrl={personUrl} /><AssignedServices model={model} personUrl={personUrl} />
+    <section className="workspace-section" id="credits" tabIndex={-1} data-credit-allowances="true"><PersonCredits model={model} personId={user.id} personReturn={personUrl} /></section><XaiConnectionAccess model={model} personUrl={personUrl}/><PersonIdentity model={model} personUrl={personUrl} /><AssignedServices model={model} personUrl={personUrl} />
   </>;
 }
 function PeopleRow({model, user, selected, href}: {

@@ -26,6 +26,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={href}>{flash.section === "daily-usage" ? "查看每日限额" : flash.surface_grant && !flash.account_id ? "查看默认连接" : "查看当前连接"}</a></section>;
   }
   if (flash?.kind === "codex_refresh_error") return <section className="panel mutation-flash" role="alert" data-mutation-flash={flash.kind}><p data-error-code={flash.error_code}>{flash.message}</p></section>;
+  if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-error-code={flash.error_code}>{flash.message} <a href={`/admin?view=access&person=${encodeURIComponent(flash.user_id)}#xai-access`}>查看连接权限</a></p>;
   if (flash?.kind === "credit_default_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href="/admin?view=quotas">查看当前组织额度</a></section>;
   if (flash?.kind === "service_error") return flash.action === "create" ? null : <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "user_lifecycle_error") return <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
@@ -53,6 +54,9 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "user_role": title = "角色已更新"; detail = `当前角色为${flash.role === "admin" ? "管理员" : "普通成员"}。密钥的权限和额度未改变。`; break;
     case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email ?? "未确认邮箱"} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
     case "user_status": title = "成员已更新"; detail = `${personLabel({ id: flash.user_id, email: flash.email })} 的访问${flash.status === "active" ? "已启用" : "已停用"}。`; break;
+    case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
+      {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.account_id}</code> 的 xAI 访问权限。 <a href={`/admin?view=access&person=${encodeURIComponent(flash.user_id)}#xai-access`}>查看当前权限</a>
+    </p>;
     case "credit_policy": return <p className="mutation-confirmation" role="status" data-mutation-flash="credit_policy">{flash.surface === "codex" ? "Codex" : flash.surface === "grok" ? "Grok" : "xAI API"} 额度已更新</p>;
     case "codex_created": title = "已添加 ChatGPT 连接"; break;
     case "codex_imported": title = "ChatGPT 已连接"; break;

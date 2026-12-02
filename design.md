@@ -353,7 +353,7 @@ organization and the decisions a reader could not infer, with their reason.
 | Usage | Filter and export, one chart, then one detail table, all scoped by the same committed server query so the three never disagree. No date picker, metric switch or expandable data table: the 1/7/30-day ranges and the table already answer those questions. |
 | Routes | Service tabs over a method/path/recorded-result table, with exact native hash links retained so links work without scripts. |
 | Management records | An operation/object, historical actor, time and result table; secondary recorded identifiers on demand. |
-| Organization allowance | One settings surface with three aligned service rows and one confirmed Save, because the three values form one organization decision. xAI shared-team consequences sit beside that service. |
+| Organization allowance | One settings surface with three aligned service rows and one confirmed Save, because the three values form one organization decision. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
 | My workspace | One service table linking used/cap progress, own keys and the latest dated task result. A failed read stays unknown rather than empty. |
 | My allowance | One service table of cap, used and remaining credits. Finite zero, exhausted, unlimited, disabled and unavailable remain distinct. |
 | My keys | One table of the whole known inventory, including historical keys; management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |

@@ -4,6 +4,7 @@ import http.server
 import json
 import os
 import pathlib
+import select
 import socket
 import struct
 import subprocess
@@ -239,7 +240,8 @@ def unused_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def start_shim(upstream_port: int, secret: str, stderr: object) -> tuple[subprocess.Popen[str], int]:
+def start_shim(upstream_port: int, secret: str, stderr: object,
+               drain_timeout_ms: int = 25_000) -> tuple[subprocess.Popen[str], int]:
     shim_port = unused_port()
     shim = subprocess.Popen(
         ["node", str(SHIM_DIR / "server.mjs")],
@@ -247,6 +249,7 @@ def start_shim(upstream_port: int, secret: str, stderr: object) -> tuple[subproc
             **os.environ,
             "BIND_HOST": "127.0.0.1",
             "PORT": str(shim_port),
+            "CODEX_EGRESS_DRAIN_TIMEOUT_MS": str(drain_timeout_ms),
             "CODEX_EGRESS_SECRET": secret,
             "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
             "CODEX_UPSTREAM_BASE_URL": f"http://127.0.0.1:{upstream_port}",
@@ -269,6 +272,103 @@ def wait_until_healthy(port: int) -> None:
         except Exception:
             time.sleep(0.02)
     raise AssertionError("egress shim did not become healthy")
+
+
+class DrainUpstream(http.server.BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        read_request_body(self)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(CREATED) + len(COMPLETED)))
+        self.end_headers()
+        self.wfile.write(CREATED)
+        self.wfile.flush()
+        if self.server.hold_until_eof:
+            self.connection.settimeout(8)
+            if self.connection.recv(1) == b"":
+                self.server.eof_seen.set()
+        elif self.server.release.wait(8):
+            self.wfile.write(COMPLETED)
+            self.wfile.flush()
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+
+class EgressDrainTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.upstream = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DrainUpstream)
+        self.upstream.release = threading.Event()
+        self.upstream.eof_seen = threading.Event()
+        self.thread = threading.Thread(target=self.upstream.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.upstream.server_close)
+        self.addCleanup(self.thread.join, 3)
+        self.addCleanup(self.upstream.shutdown)
+        self.addCleanup(self.upstream.release.set)
+
+    def stream_while_stopping(self, deadline_ms: int) -> tuple[subprocess.Popen[str], socket.socket, bytes]:
+        process, port = start_shim(self.upstream.server_port, "drain-fixture", subprocess.PIPE, deadline_ms)
+        def stop() -> None:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=3)
+        self.addCleanup(process.stderr.close)
+        self.addCleanup(stop)
+        client = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.addCleanup(client.close)
+        headers = protected_headers("drain-fixture", {"Content-Type": "application/json"})
+        request = "POST /responses HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n"
+        request += "".join(f"{name}: {value}\r\n" for name, value in headers.items())
+        client.sendall((request + "\r\n{}").encode())
+        received = b""
+        while CREATED not in received:
+            chunk = client.recv(4096)
+            self.assertTrue(chunk, "stream ended before SIGTERM")
+            received += chunk
+        process.terminate()
+        until = time.monotonic() + 3
+        events = b""
+        while b'"event":"egress_drain_started"' not in events:
+            ready, _, _ = select.select([process.stderr], [], [], max(0, until - time.monotonic()))
+            self.assertTrue(ready, "no shutdown acknowledgement before deadline")
+            chunk = os.read(process.stderr.fileno(), 4096)
+            self.assertTrue(chunk, "shim exited before accepting SIGTERM")
+            events += chunk
+        with self.assertRaises(ConnectionRefusedError):
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                pass
+        return process, client, received
+
+    def test_finishes_stream_and_rejects_readiness_on_its_existing_connection(self) -> None:
+        self.upstream.hold_until_eof = False
+        process, client, received = self.stream_while_stopping(5000)
+        client.sendall(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        self.upstream.release.set()
+        while chunk := client.recv(4096):
+            received += chunk
+        self.assertIn(CREATED, received)
+        self.assertIn(COMPLETED, received)
+        self.assertTrue(received.index(COMPLETED) < received.index(b"HTTP/1.1 503"))
+        self.assertEqual(process.wait(timeout=3), 0)
+
+    def test_completed_response_releases_newly_idle_keepalive_before_deadline(self) -> None:
+        self.upstream.hold_until_eof = False
+        process, client, received = self.stream_while_stopping(2000)
+        self.upstream.release.set()
+        while chunk := client.recv(4096):
+            received += chunk
+        self.assertIn(COMPLETED, received)
+        self.assertEqual(process.wait(timeout=3), 0)
+
+    def test_deadline_terminates_both_sides_and_exits_with_failure(self) -> None:
+        self.upstream.hold_until_eof = True
+        process, client, received = self.stream_while_stopping(500)
+        while chunk := client.recv(4096):
+            received += chunk
+        self.assertNotIn(COMPLETED, received)
+        self.assertEqual(process.wait(timeout=3), 1)
+        self.assertTrue(self.upstream.eof_seen.wait(3), "upstream socket stayed open after deadline")
 
 
 class EgressStreamingTest(unittest.TestCase):

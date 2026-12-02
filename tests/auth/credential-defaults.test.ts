@@ -469,6 +469,7 @@ function seedGrok(sqlite: DatabaseSync, id: string, status: string): void {
 
 function seedSurfaceBinding(sqlite: DatabaseSync, id: string, surface: "codex" | "grok" | "xai", accountId: string): void {
   const grant = `surface:${surface}:production`;
+  if (surface === "xai") sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_a',?,?)").run(accountId, NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at)
     VALUES (?,'user_a',?,'synthetic-hash','active',?,?)`).run(id, `display_${id}`, JSON.stringify([grant]), NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_key_surface_credentials

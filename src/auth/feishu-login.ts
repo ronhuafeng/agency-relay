@@ -105,11 +105,14 @@ async function finishLogin(
   const now = deps.now();
   const target = await consumeLoginState(env, state, now);
   if (target === null) return loginError(env, "expired", "/", true);
+  let stage: "token" | "profile" | "session" = "token";
   try {
     const accessToken = await exchangeCode(deps, config, code, redirectUri(env));
+    stage = "profile";
     const profile = await readProfile(deps, accessToken);
     const email = organizationMailbox(profile, config.domain);
     if (!email || !nonEmpty(profile.tenant)) return loginError(env, "denied", target, true);
+    stage = "session";
     const principal = await resolveConsolePrincipal(env, email, now, {
       subject: null,
       requestId: requestContext.requestId
@@ -123,7 +126,7 @@ async function finishLogin(
     if (error instanceof HttpError && error.code && LOGIN_ERRORS[error.code]) {
       return loginError(env, error.code, target, true);
     }
-    console.error(JSON.stringify({ event: "feishu_login_failed", stage: failureStage(error) }));
+    console.error(JSON.stringify({ event: "feishu_login_failed", stage }));
     return loginError(env, "denied", target, true);
   }
 }
@@ -178,7 +181,7 @@ async function exchangeCode(
   });
   const body = await readJson(response);
   const token = accessToken(body);
-  if (!response.ok || !token) throw feishuFailure("token", response, body);
+  if (!response.ok || !token) throw new Error("Feishu token exchange failed");
   return token;
 }
 
@@ -189,27 +192,13 @@ async function readProfile(deps: AppDependencies, accessTokenValue: string): Pro
   const body = await readJson(response);
   const data = record(body) && record(record(body)?.data) ? record(record(body)?.data) : record(body);
   if (!response.ok || !data || (typeof record(body)?.code === "number" && record(body)?.code !== 0)) {
-    throw feishuFailure("profile", response, body);
+    throw new Error("Feishu profile read failed");
   }
   return {
     email: data.email,
     enterprise: data.enterprise_email,
     tenant: data.tenant_key
   };
-}
-
-function feishuFailure(stage: "token" | "profile", response: Response, body: unknown): Error {
-  const root = record(body);
-  const numeric = typeof root?.code === "number" ? String(root.code) : "";
-  const oauth = typeof root?.error === "string" ? root.error.replace(/[^a-zA-Z0-9_]/g, "") : "";
-  const safe = [numeric, oauth].filter(Boolean).join("_").slice(0, 60) || "rejected";
-  return new Error(`feishu_${stage}_${response.status}_${safe}`);
-}
-
-function failureStage(error: unknown): string {
-  if (error instanceof HttpError && error.code && /^[a-z0-9_]{1,40}$/.test(error.code)) return error.code;
-  if (error instanceof Error && /^feishu_[a-z0-9_]{1,80}$/.test(error.message)) return error.message;
-  return "unknown";
 }
 
 function organizationMailbox(profile: FeishuProfile, domain: string): string | null {

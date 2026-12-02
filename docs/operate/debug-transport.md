@@ -35,11 +35,15 @@ verification and grant storage. Provider failures include an HTTP status and a
 numeric provider code when available. The event excludes authorization codes,
 tokens, user identifiers and provider response text.
 
+For an unexpected Worker request failure, look up the response's `x-relay-error-id` in
+`internal_error_redacted.error_id`. The Worker generates this reference independently
+of the client request ID. The event contains the error category and stage.
+
 ## Codex 502 and transport
 
-Check Worker `codex_upstream_transport_error` and sanitized error name/message; determine whether upstream status is absent. Confirm whether the bound account's `getFreshAccessToken` succeeded before classifying credential versus transport failure.
+Check the Worker `codex_upstream_transport_error` event, its fetch stage and transport trace ID. Check whether an upstream status was received. Confirm whether the bound account's `getFreshAccessToken` succeeded before classifying credential versus transport failure.
 
-Codex egress uses only the `CODEX_EGRESS` VPC binding. A sanitized `ProxyError: <code>` in the transport error (for example `connection_refused`, `destination_unavailable`, `dns_error`, `connection_read_timeout`) locates the failure between the Worker and the shim, and the VPC Service Metrics show connection errors. Check shim/cloudflared service health and `egress_request_accepted` in the relevant window. Correlate Worker `worker_request_outcome` with egress outcome using the transport trace ID when available.
+Codex egress uses only the `CODEX_EGRESS` VPC binding. A recognized `vpc_error` code in the transport event (for example `connection_refused`, `destination_unavailable`, `dns_error`, `connection_read_timeout`) locates the failure between the Worker and the shim, and the VPC Service Metrics show connection errors. Check shim/cloudflared service health and `egress_request_accepted` in the relevant window. Correlate Worker `worker_request_outcome` with egress outcome using the transport trace ID when available.
 
 Do not blame the ChatGPT account when the egress never accepted the request. Health proves reachability, not a completed model task. Current egress infrastructure and rollback are owned by [release.md](release.md).
 

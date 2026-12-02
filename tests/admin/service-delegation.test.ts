@@ -4,7 +4,7 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { resolveConsolePrincipal } from "../../src/auth/principal";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
-import { handleRequest } from "../../src/router";
+import { handleRequest, handleScheduled } from "../../src/router";
 import { authenticateEndUser } from "../../src/auth/authenticate";
 import { readAssignedServiceImpact } from "../../src/console/service-owner-impact";
 import { makeFixture } from "../router/fixture";
@@ -295,4 +295,114 @@ it("bounds the administrator impact projection and distinguishes truncation from
     expect(Object.keys(service.keys![0]!).sort()).toEqual(['expires_at','id','key_prefix','name','status']);
     const empty=await readAssignedServiceImpact(f.f.env,f.other.id);expect(empty).toEqual({known:true,services:[],moreServices:false});
   }finally{f.db.close();}
+});
+
+it("looks up each charged Codex attempt for an exact service key and keeps missing terminal evidence distinct", async () => {
+  const f = await fixture();
+  try {
+    const key = await f.create();
+    const clientId = crypto.randomUUID();
+    await f.db.binding.prepare("INSERT OR REPLACE INTO upstream_identity_version (identity,version) VALUES ('codex_cli','0.164.0')").run();
+    async function callProvider() {
+      const request = new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
+        method: "POST", headers: {Authorization: "Bearer " + key.api_key, "X-Client-Request-Id": clientId},
+        body: JSON.stringify({ input: "with-usage" })
+      });
+      const response = await handleRequest(request, f.f.env, f.f.ctx, f.f.deps);
+      await response.arrayBuffer();
+      await f.f.ctx.flush();
+      return response.status;
+    }
+    // A failed correlation insert must roll back the debit and the charge fact
+    // before contacting the provider. A clean retry can then be charged once.
+    f.db.sqlite.exec("CREATE TRIGGER missing_lookup BEFORE INSERT ON credit_admission_lookups BEGIN SELECT RAISE(ABORT,'synthetic lookup failure'); END");
+    const outgoing = f.f.fetchCalls.length;
+    expect(await callProvider()).toBe(500);
+    expect(f.f.fetchCalls.length).toBe(outgoing);
+    expect(f.db.sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage WHERE user_id=?").get(f.service.id)).toBeUndefined();
+    expect(f.db.sqlite.prepare("SELECT attempt_id FROM credit_admissions WHERE key_id=?").get(key.key.id)).toBeUndefined();
+    f.db.sqlite.exec("DROP TRIGGER missing_lookup");
+    expect(await callProvider()).toBe(200);
+    // Fail the terminal write independently after a successful credit admission.
+    f.db.sqlite.exec("CREATE TRIGGER missing_outcome BEFORE INSERT ON request_audit BEGIN SELECT RAISE(ABORT,'synthetic missing outcome'); END");
+    await callProvider();
+    const facts = f.db.sqlite.prepare("SELECT attempt_id, terminal_confirmed FROM credit_admissions WHERE key_id=? ORDER BY terminal_confirmed DESC").all(key.key.id);
+    expect(facts.map(row => row.terminal_confirmed)).toEqual([1, 0]);
+    const lookupForm = f.prefix + "/keys/" + key.key.id + "/receipts";
+    const lookup = await f.call(lookupForm, {method: "POST", html: true, body: {client_request_id: clientId}});
+    expect(lookup.status).toBe(303);
+    const path = lookup.headers.get("Location")!;
+    expect(path).not.toContain(clientId);
+    const read = await f.call(path, {html: true});
+    expect(read.status).toBe(200);
+    const doc = new JSDOM(await read.text()).window.document;
+    expect(doc.querySelectorAll("main tbody tr")).toHaveLength(2);
+    expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="false"] input[readonly]')?.value).toBe(facts[1]!.attempt_id);
+    expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="true"] input[readonly]')?.value).toBe(facts[0]!.attempt_id);
+    const adminRead = await f.call("/admin?view=audit&audit_request=" + facts[0]!.attempt_id, {person: f.admin.id, html: true});
+    expect(new JSDOM(await adminRead.text()).window.document.querySelector("[data-request-record]")).not.toBeNull();
+    expect((await f.call(path, {person: f.other.id, html: true})).status).toBe(404);
+    expect((await f.call("/admin?area=me&view=keys&key=" + key.key.id + "&receipts=recent", {html: true})).status).toBe(404);
+    const bad = await f.call(lookupForm, {method: "POST", html: true, body: {client_request_id: "invalid"}});
+    expect(bad.status).toBe(400);
+    const absent = await f.call(lookupForm, {method: "POST", html: true, body: {client_request_id: crypto.randomUUID()}});
+    const empty = await f.call(absent.headers.get("Location")!, {html: true});
+    expect(new JSDOM(await empty.text()).window.document.querySelector('[data-empty="receipts"]')).not.toBeNull();
+    f.db.sqlite.exec("DELETE FROM console_sessions");
+    for (const prefix of ["/me", f.prefix]) {
+      const expired = await f.call(prefix + "/keys/" + key.key.id + "/receipts", {method: "POST", html: true, body: {client_request_id: clientId}});
+      expect(expired.status).toBe(303);
+      const login = new URL(expired.headers.get("Location")!, origin);
+      expect(login.pathname).toBe("/login");
+      const recovery = login.searchParams.get("return")!;
+      expect(recovery).toBe((prefix === "/me" ? "/admin?area=me&view=keys" : prefix + "?view=keys") + "&key=" + key.key.id + "&receipts=recent");
+      expect(login.href).not.toContain(clientId);
+    }
+  } finally { f.db.close(); }
+});
+
+it("paginates same-time admissions and expires only their lookup index after seven days", async () => {
+  const f = await fixture();
+  try {
+    const key = (await f.create()).key;
+    const lookup = await f.call(f.prefix + "/keys/" + key.id + "/receipts", {
+      method: "POST", html: true, body: {client_request_id: crypto.randomUUID()}
+    });
+    const path = lookup.headers.get("Location")!;
+    const hash = new URL(path, origin).searchParams.get("receipts")!;
+    const insert = f.db.sqlite.prepare(`INSERT INTO credit_admissions
+      (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
+      VALUES (?,?,?,'surface:codex:production',?,'codex.responses',1,?)`);
+    const index = f.db.sqlite.prepare("INSERT INTO credit_admission_lookups VALUES (?,?,?)");
+    const boundary = f.now.getTime() - 7 * 86400000;
+    function seed(id: string, when: number) {
+      const time = new Date(when).toISOString();
+      insert.run(id, f.service.id, key.id, time.slice(0, 7) + "-01", time);
+      index.run(id, hash, time);
+    }
+    seed("too-old", boundary - 1);
+    seed("on-boundary", boundary);
+    for (let i = 0; i < 20; i++) seed("attempt-" + i.toString().padStart(2,"0"), f.now.getTime());
+    const load = async (url: string) => {
+      const read = await f.call(url, {html: true});
+      expect(read.status).toBe(200);
+      return new JSDOM(await read.text()).window.document;
+    };
+    const first = await load(path);
+    const ids = (doc: Document) => Array.from(doc.querySelectorAll<HTMLInputElement>("tbody input[readonly]"), el => el.value);
+    expect(ids(first)).toHaveLength(20);
+    expect(new Set(ids(first)).size).toBe(20);
+    expect(ids(first)).not.toContain("on-boundary");
+    const next = first.querySelector('a[href*="before="]')?.getAttribute("href");
+    expect(next).toBeTruthy();
+    const second = await load(next!);
+    expect(ids(second)).toEqual(["on-boundary"]);
+    expect(second.querySelector('a[href*="before="]')).toBeNull();
+    handleScheduled({cron: "0 4 * * *", scheduledTime: f.now.getTime()} as ScheduledController, f.f.env, f.f.ctx, f.f.deps);
+    await f.f.ctx.flush();
+    expect(f.db.sqlite.prepare("SELECT attempt_id FROM credit_admission_lookups WHERE attempt_id IN ('too-old','on-boundary')").all())
+      .toEqual([{attempt_id: "on-boundary"}]);
+    expect(f.db.sqlite.prepare("SELECT credit_charge FROM credit_admissions WHERE attempt_id='too-old'").get())
+      .toEqual({credit_charge: 1});
+  } finally { f.db.close(); }
 });

@@ -4,6 +4,7 @@ import { parseUsageTrendRange, parseUsageQuery } from "./usage-query";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import { readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
+import { listXaiAccess } from "../auth/xai-access";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
@@ -80,6 +81,8 @@ export type DashboardMutationFlash =
   | { kind: "service_changed"; user_id: string; action: "create" | "rename" | "classify"; display_name: string }
   | { kind: "service_error"; user_id?: string; action: string; display_name: string; message: string; error_code?: string }
   | { kind: "user_create_error"; email: string; message: string; error_code?: string }
+  | { kind: "xai_access"; user_id: string; account_id: string; granted: boolean }
+  | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
   | { kind: "credit_policy"; user_id: string; email?: string | null; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" | "unconfigured" }
@@ -211,6 +214,7 @@ export interface AdminDashboardAccessModel extends AdminDashboardPageModelBase {
   users: Array<{ id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service" | "legacy_unresolved"; display_name?: string | null; status: string; created_at: string }>;
   keys: DashboardKey[];
   creditStates: SurfaceCreditState[] | null;
+  xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
   codexAuths: CodexAuthRow[] | null;
   subscriptionAccounts: ReturnType<typeof publicSubscriptionAccount>[] | null;
   credentialBindings: ApiKeySurfaceCredentialRow[];
@@ -386,7 +390,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const personOverview = selectedUser;
     // Everything that depends only on the selected account is read together; only the
     // reads that need the confirmed key (its bindings and their choices) follow it.
-    const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact] = await Promise.all([
+    const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess] = await Promise.all([
       dashboardAccessKeys(input.env, userIds),
       personOverview ? dashboardKeyPage(input.env, { person: selectedUser.id, search: inventoryQuery.get("key_q") ?? "", page: Number(inventoryQuery.get("key_page") ?? 1) }).catch(() => null) : { rows: [], page: 1, hasNext: false },
       personOverview ? listSurfaceCreditStates(input.env, input.now, selectedUser.id).catch(() => null) : [],
@@ -396,7 +400,8 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         (async () => (await input.env.DB.prepare(`SELECT id, canonical_email FROM users WHERE account_kind = 'human' AND status = 'active' AND login_capable = 1 AND substr(canonical_email, instr(canonical_email, '@') + 1) = ? ORDER BY canonical_email`).bind(organizationDomain(input.env) ?? "").all<{id:string;canonical_email:string}>()).results)().catch(() => null),
         listMemberKeys(input.env, selectedUser.id, input.now).catch(() => null)
       ]) : null,
-      selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null
+      selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null,
+      selectedUser ? listXaiAccess(input.env, selectedUser.id).catch(() => null) : []
     ]);
     const needsAccounts = Boolean(selectedKey || selectedUser && task === "give-access");
     const [credentialBindings, codexAuths, subscriptionAccounts] = await Promise.all([
@@ -424,6 +429,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       givingAccess: input.url.searchParams.get("task") === "give-access",
       keys: keyPage?.rows ?? [],
       creditStates,
+      xaiAccess,
       codexAuths,
       subscriptionAccounts: subscriptionAccounts?.map(publicSubscriptionAccount) ?? null,
       credentialBindings

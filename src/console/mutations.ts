@@ -1,4 +1,5 @@
 import {runtimeAdminHref} from "./runtime-location";
+import { setXaiAccess } from "../auth/xai-access";
 import { wantsHtml } from "./request";
 import { type JsonObject, ownerInput, publicService, publicCreditState, readJsonObject, publicCodexAuth, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, codexTokenAuthority } from "../control/input";
 import { invalidRuntimeOperation } from "../runtime/installations";
@@ -112,7 +113,9 @@ export async function routeDashboardUiMutation(
       if (retirementTask?.[3] === "cleanup" && error instanceof HttpError && error.status === 403 && wantsHtml(request)) {
         return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
       }
-      assertHtmlMutationError(error, request, [400, 409, 422]);
+      if (!(error instanceof HttpError && error.code === "xai_access_denied" && wantsHtml(request))) {
+        assertHtmlMutationError(error, request, [400, 409, 422]);
+      }
       return dashboardAfterMutation(env,url,admin,requestContext,{kind:"credential_task_error",provider,account_id:accountId,surface_grant:grant,...consoleError(error.code)},error.status,undefined,...mutationReturn(body));
     }
   }
@@ -324,6 +327,30 @@ export async function routeDashboardUiMutation(
       monthly_allowance: requiredNonNegativeIntegerField(body, "monthly_allowance")
     });
     return jsonResponse(result);
+  }
+
+  const xaiAccess = /^\/admin\/ui\/users\/([^/]+)\/xai-access\/([^/]+)$/.exec(url.pathname);
+  if (xaiAccess) {
+    const userId = decodeURIComponent(xaiAccess[1]!);
+    const accountId = decodeURIComponent(xaiAccess[2]!);
+    const target = `/admin?view=access&person=${encodeURIComponent(userId)}#xai-access`;
+    requireConfirmation(body, "xAI connection permission change");
+    const action = stringField(body, "action");
+    if (action !== "grant" && action !== "revoke") throw new HttpError(400, "Choose a permission action.", "invalid_request_error", "invalid_xai_access");
+    const granted = action === "grant";
+    const expectedRevision = requiredNonNegativeIntegerField(body, "expected_revision");
+    try {
+      await setXaiAccess(env, credentialActor(operator), {user_id: userId, account_id: accountId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
+    } catch (error) {
+      if (!wantsHtml(request)) throw error;
+      if (error instanceof HttpError && error.code === "xai_access_changed") {
+        return dashboardAfterMutation(env, url, admin, requestContext, {kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status, stringField(body, "person_return"));
+      }
+      if (error instanceof HttpError && error.status === 403) throw error;
+      return consoleUnknownOutcome(target, "xAI 访问权限的保存结果尚未确认。请重新读取这个账号的连接权限。");
+    }
+    if (wantsHtml(request)) return dashboardAfterMutation(env, url, admin, requestContext, {kind:"xai_access", user_id:userId, account_id:accountId, granted}, 200, stringField(body, "person_return"));
+    return jsonResponse({user_id:userId, account_id:accountId, granted});
   }
 
   const userCreditMatch = /^\/admin\/ui\/users\/([^/]+)\/credits\/(codex|grok|xai)$/.exec(url.pathname);
@@ -608,7 +635,7 @@ async function dashboardAfterMutation(
     if (person) pageUrl.searchParams.set("person", person);
     if (flash.kind === "user_create_error") pageUrl.searchParams.set("task", "add-person");
     if (flash.kind === "service_error" && flash.action === "create") pageUrl.searchParams.set("task", "add-service");
-    if (["credit_policy", "user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
+    if (["xai_access", "xai_access_error", "credit_policy", "user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
       const destination = dashboardPersonReturnUrl(keyReturn, url, flash.user_id, new Date(requestContext.startedAt));
       if (destination) { pageUrl.pathname = destination.pathname; pageUrl.search = destination.search; }
     }

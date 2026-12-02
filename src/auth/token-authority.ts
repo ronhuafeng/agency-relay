@@ -2,7 +2,7 @@ import { isAdministrativeTerminal } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
 import { markCodexAuthReauthRequiredIfMutable, projectCodexRefreshIfMutable, readCodexAuthStatus, updateCodexAuthAfterRefresh } from "../codex/credential-store";
-import { errorMessage, HttpError } from "../errors";
+import { HttpError } from "../errors";
 import { nonNegativeIntegerOrNull } from "../records";
 import { refreshCodexToken } from "../codex/oauth";
 import {
@@ -326,11 +326,10 @@ export class TokenAuthority extends DurableObject<Env> {
         last_refresh_at: refreshed.last_refresh_at,
         status: refreshed.status
       }, this.deps.now());
-    } catch (projectionError) {
+    } catch {
       console.error(JSON.stringify({
         event: "token_authority_d1_projection_failed",
-        auth_id: refreshed.auth_id,
-        error: errorMessage(projectionError)
+        auth_id: refreshed.auth_id
       }));
       projected = !await this.terminalCodex(refreshed.auth_id);
     }
@@ -366,11 +365,10 @@ export class TokenAuthority extends DurableObject<Env> {
         last_refresh_at: refreshed.last_refresh_at ?? null,
         reauth_required_at: refreshed.status === "reauth_required" ? nowIso(this.deps.now()) : null
       }, this.deps.now());
-    } catch (projectionError) {
+    } catch {
       console.error(JSON.stringify({
         event: "subscription_d1_projection_failed",
-        account_id: refreshed.account_id,
-        error: errorMessage(projectionError)
+        account_id: refreshed.account_id
       }));
       projected = !await this.terminalSubscription(refreshed.account_id);
     }

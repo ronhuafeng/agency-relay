@@ -58,6 +58,8 @@ const bindHost = process.env.BIND_HOST ?? "127.0.0.1";
 const port = Number.parseInt(process.env.PORT ?? "8789", 10);
 const upstreamBaseUrl = readUpstreamBaseUrl();
 const egressSecret = process.env.CODEX_EGRESS_SECRET ?? "";
+const drainTimeoutMs = Number(process.env.CODEX_EGRESS_DRAIN_TIMEOUT_MS ?? 25_000);
+let draining = false;
 
 function readUpstreamBaseUrl() {
   const configured = process.env.CODEX_UPSTREAM_BASE_URL?.trim();
@@ -102,6 +104,11 @@ if (!egressSecret) {
 }
 if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
   process.stderr.write("PORT must be a valid TCP port\n");
+  process.exit(1);
+}
+
+if (!Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 1 || drainTimeoutMs > 2_147_483_647) {
+  process.stderr.write("CODEX_EGRESS_DRAIN_TIMEOUT_MS must be a positive timer interval in milliseconds\n");
   process.exit(1);
 }
 
@@ -452,6 +459,15 @@ function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
 
 function createRequestHandler(outcomeSink) {
   return (request, response) => {
+    // A connection with an admitted response can still receive pipelined requests.
+    if (draining) {
+      response.setHeader("Connection", "close");
+      sendEmpty(response, 503);
+      return;
+    }
+    response.once("finish", () => {
+      if (draining) setImmediate(() => server.closeIdleConnections());
+    });
     const parsed = new URL(request.url ?? "/", "http://egress.invalid");
     if (request.method === "GET" && parsed.pathname === "/healthz") {
       const body = Buffer.from("ok\n");
@@ -494,6 +510,23 @@ function createRequestHandler(outcomeSink) {
 }
 
 const server = http.createServer(createRequestHandler(transportOutcomeSink));
+
+function startDrain() {
+  if (draining) return;
+  draining = true;
+  const deadline = setTimeout(() => {
+    process.stderr.write('{"event":"egress_drain_timeout"}\n');
+    server.closeAllConnections();
+    http.globalAgent.destroy();
+    https.globalAgent.destroy();
+    process.exit(1);
+  }, drainTimeoutMs);
+  server.close(() => clearTimeout(deadline));
+  process.stderr.write('{"event":"egress_drain_started"}\n');
+}
+
+process.on("SIGTERM", startDrain);
+process.on("SIGINT", startDrain);
 
 server.listen(port, bindHost, () => {
   process.stderr.write(`codex-egress-shim listening on ${bindHost}:${port}\n`);

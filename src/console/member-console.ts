@@ -7,7 +7,9 @@ import { listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
 import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
-import { memberHref } from "./member-href";
+import { readKeyReceipts } from "../usage/admission-receipts";
+import { KeyReceiptsPage } from "./ui/pages/key-receipts";
+import { memberHref, memberReceiptsHref } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles, buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "./client-setup";
 import { queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
@@ -53,6 +55,28 @@ export async function memberConsoleResponse(input: {
     return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
   }
   const view = requested;
+  const receipts = input.url.searchParams.get("receipts");
+  const before = input.url.searchParams.get("before");
+  if (receipts !== null || before !== null) {
+    const keyId = input.url.searchParams.get("key") ?? "";
+    const target = memberReceiptsHref(keyId, input.service?.id, receipts ?? "", before ?? undefined);
+    if (view !== "keys" || !receipts || before === "" || !consoleReturnTarget(target) ||
+        [...input.url.searchParams].some(([field]) => !["area", "view", "key", "receipts", "before"].includes(field) || input.url.searchParams.getAll(field).length !== 1)) {
+      return html(400, input.requestId, createElement(MemberMissingPage), input.principal, view, input.service);
+    }
+    let report: Awaited<ReturnType<typeof readKeyReceipts>>;
+    try {
+      report = await readKeyReceipts(input.env, input.service?.id ?? input.principal.id, keyId, input.now, receipts === "recent" ? null : receipts, before);
+    } catch {
+      return html(503, input.requestId, createElement(MemberUnavailablePage, {retryUrl: target}), input.principal, view, input.service);
+    }
+    if (input.service) await delegatedService(input.env, input.principal, input.service.id);
+    await assertMemberPageActor(input);
+    if (!report) return html(404, input.requestId, createElement(MemberMissingPage), input.principal, view, input.service);
+    const revision = await consoleDataRevision({ target, report, actor: input.principal.id });
+    return unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id) ??
+      html(200, input.requestId, createElement(KeyReceiptsPage, {report, keyId, match: receipts}), input.principal, view, input.service, target, {url: target, revision});
+  }
   const installation = input.url.searchParams.get("installation");
   const section = input.url.searchParams.get("section");
   const runtimeSection = section === null ? "configuration" : isRuntimeMemberSection(section) ? section : null;
@@ -74,7 +98,7 @@ export async function memberConsoleResponse(input: {
   const readUrl = view==="setup" && input.url.searchParams.has("client") ? `${memberHref("setup",undefined,input.service?.id)}&client=${encodeURIComponent(input.url.searchParams.get("client")!)}` : view==="integrations"?runtimeMemberHref(installation??undefined,runtimeSection??undefined):trend ? `${memberHref("usage", undefined, input.service?.id)}&range=${trend.key}${search ? `&q=${encodeURIComponent(search)}` : ""}` : memberHref(view, view === "keys" ? input.url.searchParams.get("key") ?? undefined : undefined, input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
-    if(view==="integrations")await assertRuntimePageActor(input);
+    if(view==="integrations")await assertMemberPageActor(input);
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
@@ -84,7 +108,7 @@ export async function memberConsoleResponse(input: {
     return html(missing?404:200, input.requestId, createElement("div",null,notice,body), input.principal, view, input.service, trend||view==="integrations" ? readUrl : undefined, {url: readUrl, revision},input.runtimeRevoked?"runtime_revoked":undefined);
   } catch (error) {
     if(view==="integrations") {
-      try {await assertRuntimePageActor(input);}
+      try {await assertMemberPageActor(input);}
       catch {
         if(input.runtimeRevoked)return consoleLifecycleOutcome({title:"客户端授权已撤销",href:"/login",returnTarget:readUrl,label:"重新登录",message:"撤销已经完成，但当前登录无法确认。请重新登录后查看当前状态，不要重复提交。"});
         throw consoleAuthorityChanged();
@@ -99,7 +123,7 @@ function consoleAuthorityChanged(): HttpError {
   return new HttpError(403,"Console authority changed.","authentication_error","console_identity_changed");
 }
 
-async function assertRuntimePageActor(input:{request:Request;env:Env;principal:ConsolePrincipal;now:Date}) {
+async function assertMemberPageActor(input:{request:Request;env:Env;principal:ConsolePrincipal;now:Date}) {
   const current=await verifyConsoleAccess(input.request,input.env,input.now);
   if(!current||current.id!==input.principal.id||current.email!==input.principal.email||current.role!==input.principal.role||current.sessionEpoch!==input.principal.sessionEpoch)
     throw consoleAuthorityChanged();
@@ -264,6 +288,13 @@ function memberIcon(view: MemberView): IconName {
 
 function label(view: MemberView): string {
   return memberNavigation[view].label;
+}
+
+export function memberReceiptQueryError(principal: ConsolePrincipal, keyId: string, requestId: string, service?: ServiceContext): Response {
+  const target = memberReceiptsHref(keyId, service?.id);
+  return html(400, requestId, createElement(ReadError, {
+    title: "请求编号格式不正确", message: "请输入完整的 Codex 客户端 UUID。", retryUrl: target, retryLabel: "返回计次请求", requestId
+  }), principal, "keys", service);
 }
 
 /** Acknowledged writes render without any optional list/quota/default reads. */

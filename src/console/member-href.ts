@@ -5,3 +5,9 @@ export function memberHref(view: "home" | "keys" | "usage" | "quota" | "setup" |
   if (serviceId) { query.delete("area"); return `/me/service-accounts/${encodeURIComponent(serviceId)}?${query}`; }
   return `/admin?${query}`;
 }
+
+export function memberReceiptsHref(keyId: string, serviceId?: string, match = "recent", before?: string): string {
+  const query = new URLSearchParams({ receipts: match });
+  if (before) query.set("before", before);
+  return memberHref("keys", keyId, serviceId) + "&" + query;
+}

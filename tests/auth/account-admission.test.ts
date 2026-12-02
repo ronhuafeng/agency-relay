@@ -591,6 +591,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
       VALUES ('owner','${CODEX}','2026-09-01',7,7,'2026-09-05T00:00:00.000Z');
     INSERT INTO usage_daily (user_id,day,route_profile_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
       VALUES ('owner','2026-09-05','codex.responses','synthetic-model',7,7,100,'2026-09-05T00:00:00.000Z');`);
+  if (!options.migrations) db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('owner','account_a','t')");
   for (const [id, grants] of [["key_a", [CODEX]], ["key_b", [CODEX]], ["key_grok", [GROK, XAI]]] as const) {
     db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,status,scopes,family_id,expires_at,last_used_at,created_at)
       VALUES (?,'owner',?,?,'Work','active',?,?,'2099-01-01T00:00:00.000Z',?,'t')`)

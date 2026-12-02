@@ -26,7 +26,7 @@ Start with the [organization access contract](docs/product/organization-access.m
 
 Exact hostname, method, and path select an immutable Execution Plan. Codex reaches the ChatGPT Codex backend through the egress shim where declared by its plan. Grok and xAI use their exact plan-owned origins and credential slots. No client-selected upstream, arbitrary route fallback, or general provider-dialect converter is introduced by organization access.
 
-The explicit xAI surface carries shared provider-team authority. It does not isolate provider resources per relay user. An organization administrator must understand that distinction before granting positive xAI allowance. See [surfaces](docs/product/surfaces.md).
+The explicit xAI surface carries shared provider-team authority. It does not isolate provider resources per relay user. An administrator grants a member or service account access to the specific xAI connection separately from its monthly allowance. See [surfaces](docs/product/surfaces.md).
 
 ## Development
 

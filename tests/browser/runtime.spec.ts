@@ -281,30 +281,63 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
   });
 });
 
-test("real consent Allow returns to the native client and records its own authorization",async({page,worker,context})=>{
+test("the same client needs fresh member consent after an administrator rebinds the shared upstream",async({page,worker,context})=>{
   const f=worker.runtimeFixture!;
-  const pending=await pendingConsent(f);
-  const binding=pending.cookie.split("; ").find(value=>value.startsWith("__Host-runtime-transaction="))!;
-  await authenticate(context,worker,"member");
-  await context.addCookies([{name:"__Host-runtime-transaction",value:binding.slice(binding.indexOf("=")+1),url:ORIGIN,httpOnly:true,secure:true,sameSite:"Lax"}]);
-  let exchanged=false;
-  let callbackHasReferrer:boolean|null=null;
-  const clearCallback=worker.acceptRuntimeCallback(async(url,hasReferrer)=>{
-    callbackHasReferrer=hasReferrer;
-    const code=url.searchParams.get("code");
-    if(code){const response=await tokenRequest(f,{grant_type:"authorization_code",client_id:pending.clientId,code,redirect_uri:pending.query.get("redirect_uri")!,resource:pending.query.get("resource")!,code_verifier:pending.verifier});exchanged=response.status===200;await response.body?.cancel();}
-  });
-  try {
-    await page.goto(pending.target.pathname);
-    await expect(page.getByRole("heading",{name:"允许这个客户端使用服务？",exact:true})).toBeVisible();
-    await expect(page.locator("main")).toContainText("使用此服务的全部工具");
-    await page.getByRole("button",{name:"允许",exact:true}).click();
-    await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
-    expect(exchanged).toBe(true);
-    expect(callbackHasReferrer).toBe(false);
-    await page.getByRole("link",{name:"客户端授权",exact:true}).click();
-    await expect(page.getByRole("table",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
-  } finally {clearCallback();}
+  const settings="/admin?view=runtime&installation=design";
+  // The normal fixture starts granted. Start this subject before that decision.
+  await f.db.prepare("DELETE FROM runtime_installation_access WHERE installation_id='design' AND user_id='member'").run();
+  await page.goto(settings+"&section=members");
+  const member=page.getByRole("table",{name:"成员工具权限"}).getByRole("row").filter({hasText:"member@example.test"});
+  await confirm(page,member.locator("form"),"授予权限");
+  await expect(member.getByRole("button",{name:"撤回权限",exact:true})).toBeVisible();
+
+  async function consent(clientId?:string) {
+    const pending=await pendingConsent(f,undefined,clientId);
+    const binding=pending.cookie.split("; ").find(value=>value.startsWith("__Host-runtime-transaction="))!;
+    await authenticate(context,worker,"member");
+    await context.addCookies([{name:"__Host-runtime-transaction",value:binding.slice(binding.indexOf("=")+1),url:ORIGIN,httpOnly:true,secure:true,sameSite:"Lax"}]);
+    let accessToken="";
+    let callbackHasReferrer:boolean|null=null;
+    const clearCallback=worker.acceptRuntimeCallback(async(url,hasReferrer)=>{
+      callbackHasReferrer=hasReferrer;
+      const code=url.searchParams.get("code");
+      if(!code) return;
+      const response=await tokenRequest(f,{grant_type:"authorization_code",client_id:pending.clientId,code,redirect_uri:pending.query.get("redirect_uri")!,resource:pending.query.get("resource")!,code_verifier:pending.verifier});
+      if(response.ok) accessToken=(await response.json() as {access_token:string}).access_token;
+      else await response.body?.cancel();
+    });
+    try {
+      await page.goto(pending.target.pathname);
+      await expect(page.getByRole("heading",{name:"允许这个客户端使用服务？",exact:true})).toBeVisible();
+      await expect(page.locator("main")).toContainText("使用此服务的全部工具");
+      await page.getByRole("button",{name:"允许",exact:true}).click();
+      await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+      expect(Boolean(accessToken)).toBe(true);
+      expect(callbackHasReferrer).toBe(false);
+      await page.getByRole("link",{name:"客户端授权",exact:true}).click();
+      await expect(page.getByRole("table",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
+      return {clientId:pending.clientId,accessToken};
+    } finally {clearCallback();}
+  }
+  async function useTools(token:string) {
+    const result=await resourceRequest(f,token);
+    await result.body?.cancel();
+    return result.status;
+  }
+  const first=await consent();
+  expect(await useTools(first.accessToken)).toBe(200);
+  await authenticate(context,worker,"admin");
+  await page.goto(settings);
+  await page.getByRole("radio",{name:"更改请求头或账号",exact:true}).click();
+  const rebind=page.locator('form:has(input[name="authority"][value="rebind"])');
+  await rebind.locator('input[name="material"]').fill("synthetic-different-account");
+  await confirm(page,rebind,"绑定上游凭据");
+  await expect(page.getByRole("link",{name:"查看当前工具服务",exact:true})).toBeVisible();
+  expect(await useTools(first.accessToken)).toBe(403);
+  const next=await consent(first.clientId);
+  expect(await useTools(next.accessToken)).toBe(200);
+  // Renewing the same client consent replaces its old token family.
+  expect(await useTools(first.accessToken)).toBe(401);
 });
 
 test("uncertain credential write clears input and recovers without repeating supply",async({page,worker})=>{

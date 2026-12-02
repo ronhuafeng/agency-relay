@@ -434,6 +434,7 @@ describe("admin pages, accounts, and audit", () => {
       "surface:grok:production",
       "surface:xai:production"
     ]);
+    await fixture.env.DB.prepare("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(user.user.id, fixture.deps.now().toISOString()).run();
     const form = new URLSearchParams({ user_id: user.user.id, name: "Board key" });
     form.append("clients", "codex");
     form.append("clients", "grok");

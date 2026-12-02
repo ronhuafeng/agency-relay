@@ -273,7 +273,7 @@ production account mutation.
 
 ## New-key defaults
 
-Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. A positive xAI allowance plus an xAI key delegates shared team authority; see [surfaces](../product/surfaces.md).
+Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. Using an xAI connection requires a separate grant for the key owner. Provision a distinct connection when changing upstream teams. A connection label alone cannot establish that two teams are the same. For shared team authority, see [surfaces](../product/surfaces.md).
 
 For ordinary `POST /me/keys`, accept a safe name, eligible services and finite expiry. Resolve the current default for each selected surface on the server, validate compatibility/usability, and commit the key/family, complete bindings and success audit together. No internal credential identifier is accepted from or returned to the member. Missing or unusable defaults fail the entire creation, never a subset of its bindings.
 

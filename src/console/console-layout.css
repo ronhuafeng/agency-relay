@@ -93,6 +93,20 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .account-list li { border-bottom-color:var(--line-soft); }
 .account-list li:last-child { border-bottom:0; }
 .account-link,.linked-key-link { min-height:64px; padding-block:10px; }
+/* Keep the access decision in the same row before and after native confirmation
+   is enhanced. A separate action row leaves long connection names readable on mobile. */
+.xai-access-table { table-layout:fixed; }
+.xai-access-table th:nth-child(2) { width:15%; }
+.xai-access-table th:last-child { width:40%; }
+.xai-access-table .inline-form { display:flex; align-items:center; gap:var(--space-2); }
+.xai-access-table td { overflow-wrap:anywhere; }
+@media (max-width:639px) {
+  .xai-access-table,.xai-access-table tbody { display:block; }
+  .xai-access-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .xai-access-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:var(--space-2); padding:var(--space-3) 0; border-bottom:1px solid var(--line-soft); }
+  .xai-access-table tbody td { display:block; padding:0; border:0; }
+  .xai-access-table tbody td:last-child { grid-column:1/-1; }
+}
 .people-table { table-layout:fixed; }
 .people-table th:first-child { width:42%; }
 .people-table th:nth-child(2) { width:36%; }
@@ -403,6 +417,18 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--accen
 .console-simple .services>li { padding:16px; border:1px solid var(--border); background:var(--card); border-radius:var(--radius); }
 .member-key-create,.member-key-inventory { padding:20px; background:var(--card); border:1px solid var(--border); border-radius:var(--radius); }
 .member-key-create h2,.member-key-inventory h2 { font-size:18px; margin:0; }
+.key-receipts { min-width:0; overflow-wrap:anywhere; }
+.key-receipts>.action-link { justify-self:start; }
+.receipt-search { display:grid; grid-template-columns:minmax(0,42ch) auto; justify-content:start; align-items:end; gap:var(--space-2); }
+.receipt-search label,.receipt-search a { grid-column:1/-1; }
+.receipt-label { display:none; }
+@media (max-width:680px) {
+  .receipt-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .receipt-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); padding-block:var(--space-3); }
+  .receipt-table tbody td { display:block; min-width:0; border:0; padding:0; }
+  .receipt-table tbody td:first-child,.receipt-table tbody td:nth-child(4),.receipt-table tbody td:last-child { grid-column:1/-1; }
+  .receipt-table .receipt-label { display:block; color:var(--muted-foreground); }
+}
 .console-simple .keys li { padding:12px 0; border-bottom:1px solid var(--border); }
 .console-simple .keys li>p { font-size:13px; margin:4px 0 0; }
 .console-simple .keys .key-head { align-items:center; }

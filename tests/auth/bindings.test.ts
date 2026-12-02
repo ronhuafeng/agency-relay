@@ -149,5 +149,6 @@ function fixture() {
        VALUES (?, 'grok', 'production', ?, 'active', 1, ?, ?)`
     ).run(id, label, timestamp, timestamp);
   }
+  testDb.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_binding','sub_a','t'), ('user_binding','sub_b','t')");
   return { env: { DB: testDb.binding, API_KEY_HASH_PEPPER: "binding-test-pepper" } as Env, sqlite: testDb.sqlite };
 }
