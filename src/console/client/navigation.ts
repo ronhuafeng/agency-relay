@@ -21,6 +21,22 @@ function readEntry(value: unknown): Entry | null {
 function required<T>(value: T | null, name: string): T { if (value === null) throw new Error(name); return value; }
 const shellSelector = '.shell[data-dashboard-nav]';
 
+// Native fragment links also work on the server-rendered page. History API
+// transitions do not update CSS :target, so project the same section on swaps.
+function selectCredentialSection(url: URL): void {
+  const nav = document.querySelector<HTMLElement>(".credential-sections");
+  if (!nav) return;
+  const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>("a[href]"));
+  const current = links.find(link => link.hash === url.hash) ?? links[0];
+  for (const link of links) {
+    const active = link === current;
+    if (active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+    const panel = document.getElementById(link.hash.slice(1));
+    if (panel) panel.hidden = !active;
+  }
+}
+
 function navigationShape(nav: HTMLElement): string {
   const shape = nav.cloneNode(true) as HTMLElement;
   // Account controls own their hydrated DOM. Their server identity is checked
@@ -122,11 +138,13 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     document.querySelectorAll<HTMLInputElement>("[data-visible-row-filter-input]").forEach((input, index) => { input.value = context.filters[index] ?? ""; input.dispatchEvent(new Event("input", { bubbles: true })); });
   };
   const position = (url: URL, context?: Context): void => {
+    selectCredentialSection(url);
     updateInset(); const target = url.hash ? document.getElementById(url.hash.slice(1)) : null; const section = visible(target) ? target : null;
     const link = context?.focusLink ? Array.from(main().querySelectorAll<HTMLAnchorElement>("a[data-dashboard-link]")).find((link) => link.href === context.focusLink && visible(link)) : undefined;
     const destination = link ?? section ?? main().querySelector<HTMLElement>("[data-person-detail] [autofocus],[data-account-detail] [autofocus]") ?? heading();
     if (section instanceof HTMLDetailsElement) section.open = true; focus(destination);
-    if (context) scrollTo({ top: context.scroll, behavior: "instant" }); else if (section) section.scrollIntoView(); else scrollTo({ top: 0, behavior: "instant" });
+    const scrollTarget = section?.matches(".credential-pane") ? section.closest(".credential-card") : section;
+    if (context) scrollTo({ top: context.scroll, behavior: "instant" }); else if (scrollTarget) scrollTarget.scrollIntoView(); else scrollTo({ top: 0, behavior: "instant" });
     if (link || (context?.focusLink && !section)) destination.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
   const sectionNavigation = (url: URL, next: Entry | null = null): void => {
@@ -220,6 +238,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     void navigateTask(url, "back", next);
   }, { signal });
   window.addEventListener("pagehide", () => { contexts.clear(); paneFocus = null; drafts.clear(); }, { signal });
+  selectCredentialSection(currentUrl);
   updateInset(); drafts.restore(shell());
   return {
     notice, currentUrl: () => new URL(currentUrl), discardDraft: (form) => drafts.discard(form),
@@ -232,13 +251,17 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     showMutationResult: (doc, form) => {
       const result = required(doc.querySelector<HTMLElement>(shellSelector), "result missing"); const resultMain = required(result.querySelector<HTMLElement>("main#content"), "main missing");
       const url = new URL(resultMain.dataset.dashboardUrl ?? "", location.href); const inputError = resultMain.dataset.dashboardMutation === "user_create_error";
+      const section = new URL(form.getAttribute("action") ?? "", location.href).hash;
+      if (section && result.querySelector(".credential-sections")) url.hash = section;
       if (!inputError) drafts.discard(form); integrate(doc, result); currentUrl = url; contexts.clear(); history.replaceState(state(), "", url);
+      selectCredentialSection(url);
       if (drafts.restore(shell(), inputError ? form : null)) notice("部分表单选项已改变，请检查当前值。", "stale"); updateInset();
       const destination = main().querySelector<HTMLElement>('[aria-invalid="true"],[data-one-time-key],[data-oauth-open],[data-mutation-flash]') ?? heading(); focus(destination); destination.scrollIntoView({ block: "nearest" });
     },
     acceptBackground: (doc) => {
       const replacement = required(doc.querySelector<HTMLElement>(shellSelector), "shell missing");
       drafts.capture(shell()); integrate(doc, replacement);
+      selectCredentialSection(currentUrl);
       paneFocus = null; drafts.restore(shell()); updateInset();
     },
     dispose: () => { sequence++; listeners.abort(); controller?.abort(); contexts.clear(); drafts.dispose(); }

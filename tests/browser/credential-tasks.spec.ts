@@ -44,6 +44,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     expect(worker.credentialDefaults().every(row => row.subscription_account_id === 'task-old')).toBe(true);
     await submit(page, form, save, script, '保存');
     await expect(page.locator('[data-mutation-flash="credential_default"]')).toContainText('Grok 默认连接已更新');
+    await expect(page.getByRole("combobox", {name:"xAI API 新密钥默认连接"})).toBeVisible();
     expect(worker.credentialBindings()).toEqual(before);
     expect(worker.credentialDefaults()).toEqual([
       {surface_grant: 'surface:grok:production', subscription_account_id: 'task-new'},

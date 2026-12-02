@@ -100,7 +100,7 @@ export type DashboardMutationFlash =
   | { kind: "credential_migrated"; provider: "codex" | "grok"; account_id: string; bindings: number; defaults: number }
   | { kind: "credential_disconnected"; provider: "codex" | "grok"; account_id: string; token_cleanup: "cleared" | "failed" }
   | { kind: "credential_cleanup"; provider: "codex" | "grok"; account_id: string; token_cleanup: "cleared" | "failed" }
-  | { kind: "credential_task_error"; provider?: "codex" | "grok"; account_id?: string; surface_grant?: string; message: string; error_code?: string }
+  | { kind: "credential_task_error"; provider?: "codex" | "grok"; account_id?: string; surface_grant?: string; section?: "daily-usage"; message: string; error_code?: string }
   | { kind: "credential_binding"; key_id: string; surface_grant: string };
 
 export interface AdminDashboardInput {
@@ -356,7 +356,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
     const [linkedKeys, issuanceDefaults, retirement, snapshot] = await Promise.all([
       selected ? dashboardAccountKeys(input.env, selected.provider, selected.id, Number(inventoryQuery.get("page") ?? 1)) : null,
-      readIssuanceDefaults(input.env),
+      requestedAccount === null && !task ? readIssuanceDefaults(input.env) : null,
       selected ? readRetirement(input.env, selected.provider, selected.id) : null,
       selected?.provider === "codex" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "codex_admission" ? input.loadCodexAccount(selected.id) : null
     ]);

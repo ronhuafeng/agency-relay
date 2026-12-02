@@ -16,7 +16,7 @@ async function fixture() {
   const cleanup: string[] = [];
   const purged: string[] = [];
   const db = createTestD1({onPrepare: sql => {
-    if (failedRead && sql.includes("FROM api_keys AS k")) throw new Error("Synthetic linked-key read unavailable");
+    if (failedRead && sql.includes("FROM codex_auths") && sql.includes("ORDER BY created_at ASC")) throw new Error("Synthetic connection catalog unavailable");
   }});
   onTestFinished(() => db.close());
   const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
