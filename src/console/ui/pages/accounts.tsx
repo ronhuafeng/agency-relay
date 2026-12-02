@@ -226,7 +226,7 @@ function AuthorizingStrip(props: {
 
 function IdentityCard(props: {
   readonly account: AccountRecord;
-  readonly linkedTotal: number | null;
+  readonly sections: readonly { id: string; label: string; content: React.ReactNode }[];
   readonly query: string;
   readonly page: string;
   readonly cancelUrl: string;
@@ -275,42 +275,44 @@ function IdentityCard(props: {
         </div>
         <div className="task-head-actions"><Badge data-credential-status="" className={`credential-status-meta tone-${statusToneForState(projection.state)}`}>{presentText(projection.statusLabel)}</Badge><TaskClose href={props.closeHref} label={projection.state === "authorizing" ? "放弃授权并收起连接详情" : "收起连接详情"}/></div>
       </div>
-      <div className="credential-body">
-        <p className="credential-callout" data-operator-hint="true" data-credential-hint="" role="status" hidden={!hint}>{hint}</p>
-        <a data-credential-read-current="" data-dashboard-link="" data-task-link="" href={props.cancelUrl} hidden>查看当前连接</a>
-        <dl className="data-list compact credential-status" data-credential-dates="" hidden={!(projection.email || projection.expiresAt || projection.lastRefreshAt)}>
-          {projection.email ? <div><dt>邮箱</dt><dd>{presentText(projection.email)}</dd></div> : null}
-          <div data-credential-expiry="" hidden={!projection.expiresAt}><dt>{projection.state === "expired" ? "已过期" : "到期时间"}</dt><dd>{projection.expiresAt ? formatOperatorInstant(projection.expiresAt) : ""}</dd></div>
-          <div data-credential-last-refresh="" hidden={!projection.lastRefreshAt}><dt>上次刷新</dt><dd>{projection.lastRefreshAt ? formatOperatorInstant(projection.lastRefreshAt) : ""}</dd></div>
-        </dl>
-        <fieldset className="oauth-task-controls credential-admission-control" disabled={projection.state === "authorizing"}>{props.admission}</fieldset>
-        {props.linkedTotal === null ? null : (
-          <nav className="section-links account-access-link" aria-label="连接访问">
-            <a href="#account-keys">{`${formatNumber(props.linkedTotal)} 个关联密钥 `}<Icon name="arrow" /></a>
-          </nav>
-        )}
-        {projection.state === "authorizing" ? (
-          <AuthorizingStrip projection={projection} routes={routes} placeholder={placeholder} cancelUrl={props.cancelUrl} query={props.query} page={props.page} />
-        ) : (
-          <div className="credential-actions" data-mgmt-actions={order.join(" ")}>
-            {order.map((action) => (
-              <SteadyAction key={action} action={action} routes={routes} secondary={projection.secondaryActions.includes(action)} logoutConfirm={logoutConfirm} reauthConfirm={reauthConfirm} query={props.query} page={props.page} disconnectBlock={action === "logout" ? props.disconnectBlock : null} />
-            ))}
-          </div>
-        )}
+      <p className="credential-callout" data-operator-hint="true" data-credential-hint="" role="status" hidden={!hint}>{hint}</p>
+      <a data-credential-read-current="" data-dashboard-link="" data-task-link="" href={props.cancelUrl} hidden>查看当前连接</a>
+      {props.sections.length > 0 && <nav className="section-links credential-sections" aria-label="连接详情分区">
+        <a href="#connection-management">连接管理</a>
+        {props.sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.label}</a>)}
+      </nav>}
+      <div id="connection-management" className="credential-pane credential-management" role="region" aria-label="连接管理" tabIndex={-1}>
+        <div className="credential-body">
+          <dl className="data-list compact credential-status" data-credential-dates="" hidden={!(projection.email || projection.expiresAt || projection.lastRefreshAt)}>
+            {projection.email ? <div><dt>邮箱</dt><dd>{presentText(projection.email)}</dd></div> : null}
+            <div data-credential-expiry="" hidden={!projection.expiresAt}><dt>{projection.state === "expired" ? "已过期" : "到期时间"}</dt><dd>{projection.expiresAt ? formatOperatorInstant(projection.expiresAt) : ""}</dd></div>
+            <div data-credential-last-refresh="" hidden={!projection.lastRefreshAt}><dt>上次刷新</dt><dd>{projection.lastRefreshAt ? formatOperatorInstant(projection.lastRefreshAt) : ""}</dd></div>
+          </dl>
+          <fieldset className="oauth-task-controls credential-admission-control" disabled={projection.state === "authorizing"}>{props.admission}</fieldset>
+          {projection.state === "authorizing" ? (
+            <AuthorizingStrip projection={projection} routes={routes} placeholder={placeholder} cancelUrl={props.cancelUrl} query={props.query} page={props.page} />
+          ) : (
+            <div className="credential-actions" data-mgmt-actions={order.join(" ")}>
+              {order.map((action) => (
+                <SteadyAction key={action} action={action} routes={routes} secondary={projection.secondaryActions.includes(action)} logoutConfirm={logoutConfirm} reauthConfirm={reauthConfirm} query={props.query} page={props.page} disconnectBlock={action === "logout" ? props.disconnectBlock : null} />
+              ))}
+            </div>
+          )}
+        </div>
+        <fieldset className="oauth-task-controls" disabled={projection.state === "authorizing"}>{props.retirement}</fieldset>
       </div>
-      <fieldset className="oauth-task-controls" disabled={projection.state === "authorizing"}>{props.retirement}</fieldset>
+      {props.sections.map(section => <div key={section.id} id={section.id} className="credential-pane" role="region" aria-label={section.label} tabIndex={-1}>{section.content}</div>)}
     </Card>
   );
 }
 
-function LinkedKeys(props: { readonly model: AccountsPageModel; readonly readOnly: boolean }) {
+function LinkedKeys(props: { readonly model: AccountsPageModel }) {
   const linked = props.model.linkedKeys;
   if (!linked) return null;
   return (
-    <section id="account-keys" className="workspace-section account-linked-keys">
-      <h2>关联的密钥</h2>
-      {props.readOnly ? null : <InventoryPages base={props.model.canonicalUrl} page={linked.page.page} hasNext={linked.page.hasNext} field="page" label="关联密钥" anchor="account-keys" />}
+    <section className="workspace-section account-linked-keys">
+      <h2>{formatNumber(linked.total)} 个关联密钥</h2>
+      <InventoryPages base={props.model.canonicalUrl} page={linked.page.page} hasNext={linked.page.hasNext} field="page" label="关联密钥" anchor="account-keys" />
       {linked.page.rows.length === 0 ? <p className="empty" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p> : (
         <ul className="linked-key-list" aria-label="关联密钥">
           {linked.page.rows.map((key) => {
@@ -320,7 +322,7 @@ function LinkedKeys(props: { readonly model: AccountsPageModel; readonly readOnl
             const identity = <><span className="linked-key-identity"><strong>{presentText(personLabel({ id: key.user_id, email: key.user_email }))}</strong><span><code>{presentText(key.key_prefix)}</code> · {presentText(clients)}</span></span><span className="key-state">{keyStateLabel(key, key.user_status ? { status: key.user_status } : undefined, props.model.nowMs)}</span></>;
             return (
               <li key={key.id} data-linked-key={key.id}>
-                {props.readOnly ? <span className="linked-key-link" aria-disabled="true">{identity}</span> : <TaskLink className="linked-key-link" href={href}>{identity}</TaskLink>}
+                <TaskLink className="linked-key-link" href={href}>{identity}</TaskLink>
               </li>
             );
           })}
@@ -330,10 +332,10 @@ function LinkedKeys(props: { readonly model: AccountsPageModel; readonly readOnl
   );
 }
 
-function DefaultAccounts({model, authorizing}: {readonly model: AccountsPageModel; readonly authorizing: boolean}) {
-  return <section data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
+function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
+  return <section id="issuance-defaults" tabIndex={-1} data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
     <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。xAI API 委托上游团队共享权限，个人权限不能隔离其资源。</p></InfoPopover></header>
-    {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。{authorizing ? "完成或取消当前授权后可重新读取。" : <a href={model.canonicalUrl}>重新读取默认连接</a>}</p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
+    {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。<a href={model.canonicalUrl}>重新读取默认连接</a></p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
       const grant = `surface:${surface}:production`;
       const row = model.issuanceDefaults!.find(row => row.surface_grant === grant);
       const provider = surface === "codex" ? "codex" : "grok";
@@ -369,29 +371,35 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
   const matches = model.accounts.filter((account) => `${account.label} ${account.provider === "codex" ? "ChatGPT" : "Grok"} ${account.projection.statusLabel} ${account.projection.admissionState === "paused" ? "已暂停" : ""}`.toLowerCase().includes(query.toLowerCase()));
   const parentUrl = inventoryUrl(model.canonicalUrl, { account: null, task: null, page: null });
   const detail = adding || model.selectedAccountKey !== null;
+  const sections = [];
+  if (selected && !authorizing) {
+    if (selected.provider === "codex" && model.dailyUsage !== undefined) sections.push({
+      id: "daily-usage", label: "每日限额", content: <AccountDailyUsage accountId={selected.id} {...model.dailyUsage} query={query} page={page} />
+    });
+    if (model.linkedKeys) sections.push({
+      id: "account-keys", label: "关联密钥", content: <LinkedKeys model={model} />
+    });
+    if (model.snapshot) sections.push({
+      id: "upstream-usage", label: "上游用量", content: <section className="account-snapshot"><AccountDossier accountId={selected.id} snapshot={model.snapshot}/></section>
+    });
+  }
   return (
     <section aria-label="上游连接" className="accounts-workspace" data-view-role="accounts" data-credential-admin="true" data-auth-management="lifecycle" data-show-detail={detail ? "true" : "false"}>
       <ObjectWorkspace className="credential-object-workspace" task={<div className="credential-workspace-body">{detail ? (
         <div className="account-detail" id="account-detail" tabIndex={-1} data-account-detail={model.selectedAccountKey ?? ""}>
           {adding ? <Card className="account-create-task"><header className="task-card-head"><h2>添加上游连接</h2><TaskClose href={`${parentUrl}#accounts-list`} label="收起添加上游连接"/></header><AddAccountIsland control={{ query, page }} /></Card> : selected ? (
-            <>
-              <IdentityCard account={selected} linkedTotal={model.linkedKeys ? model.linkedKeys.total : null} query={query} page={page} cancelUrl={accountDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#accounts-list`} admission={<AccountAdmission model={model}/>} retirement={<RetirementImpact model={model}/>} disconnectBlock={model.retirement === null ? "请先重新读取停用影响" : model.retirement.live_keys.length > 0 ? "请先处理未撤销密钥绑定" : model.retirement.default_surfaces.length > 0 ? "请先处理默认连接" : null}/>
-              {selected.provider === "codex" && model.dailyUsage !== undefined
-                ? <AccountDailyUsage accountId={selected.id} {...model.dailyUsage} query={query} page={page} readOnly={authorizing}/>
-                : null}
-              <LinkedKeys model={model} readOnly={authorizing}/>
-              {model.snapshot ? <section className="account-snapshot"><AccountDossier accountId={selected.id} snapshot={model.snapshot}/></section> : null}
-            </>
+            <IdentityCard account={selected} sections={sections} query={query} page={page} cancelUrl={accountDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#accounts-list`} admission={<AccountAdmission model={model}/>} retirement={<RetirementImpact model={model}/>} disconnectBlock={model.retirement === null ? "请先重新读取停用影响" : model.retirement.live_keys.length > 0 ? "请先处理未撤销密钥绑定" : model.retirement.default_surfaces.length > 0 ? "请先处理默认连接" : null}/>
           ) : (
             <Card className="workspace-section"><div className="task-card-head"><h2>没有这个连接</h2><TaskClose href={`${parentUrl}#accounts-list`} label="收起连接详情"/></div><p className="caption">这个连接已经不存在。</p></Card>
           )}
         </div>
-      ) : null}<fieldset className="oauth-task-controls" disabled={authorizing}><DefaultAccounts model={model} authorizing={Boolean(authorizing)}/></fieldset></div>} collection={<aside id="accounts-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">
+      ) : <DefaultAccounts model={model}/>}</div>} collection={<aside id="accounts-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">
         {detail ? <Button type="button" variant="ghost" hidden className="credential-catalog-toggle" data-credential-catalog-toggle="" data-catalog-initial-open={query ? "true" : "false"} aria-controls="credential-catalog" aria-expanded="false" disabled={authorizing}><span>{selected ? presentText(selected.label) : adding ? "正在添加上游连接" : "选择连接"}</span><span>切换<Icon name="expand"/></span></Button> : null}
         <div id="credential-catalog" className="credential-catalog">
         <div className="accounts-toolbar">
           {authorizing ? <Button variant="outline" disabled><Icon name="plus" />添加上游连接</Button> : <Button asChild variant={model.accounts.length ? "outline" : "default"}><TaskLink href={inventoryUrl(parentUrl, { task: "add-account" }, "account-detail")}><Icon name="plus" />添加上游连接</TaskLink></Button>}
         </div>
+        {detail && !authorizing && <TaskLink className="action-link" href={`${parentUrl}#issuance-defaults`}>新密钥默认连接</TaskLink>}
         {authorizing ? <p role="status" className="caption">请先完成或取消当前授权。连接列表与其他设置暂时只读。</p> : null}
         <fieldset className="oauth-task-controls" disabled={authorizing}><InventorySearchView control={{...inventorySearchControl(model.canonicalUrl, "q", "page", "搜索连接", "accounts-list"),...(authorizing ? {clearHref:null} : {})}} /></fieldset>
         {query ? <p className="inventory-scope">{`${formatNumber(matches.length)} / ${formatNumber(model.accounts.length)} 个连接`}</p> : null}

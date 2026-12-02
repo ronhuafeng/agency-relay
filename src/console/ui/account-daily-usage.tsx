@@ -30,21 +30,20 @@ function RemainingAllowance({ allowance, remainingPercent }: { readonly allowanc
   </p>;
 }
 
-export function AccountDailyUsage({ accountId, settings, allowance, query, page, readOnly }: {
+export function AccountDailyUsage({ accountId, settings, allowance, query, page }: {
   readonly accountId: string;
   readonly settings: DailyUsageSettings | null;
   readonly allowance: CodexLongAllowance | null;
   readonly query: string;
   readonly page: string;
-  readonly readOnly: boolean;
 }) {
-  if (!settings) return <section className="workspace-section" id="daily-usage" aria-labelledby="daily-usage-title">
+  if (!settings) return <section className="workspace-section" aria-labelledby="daily-usage-title">
     <h2 id="daily-usage-title">每日用量控制</h2>
     <RemainingAllowance allowance={allowance}/>
     <p className="caption" data-read-state="unavailable">暂时无法读取每日用量设置。请重新打开当前连接。</p>
   </section>;
 
-  const endpoint = `/admin/ui/codex-auths/${encodeURIComponent(accountId)}/daily-usage`;
+  const endpoint = `/admin/ui/codex-auths/${encodeURIComponent(accountId)}/daily-usage#daily-usage`;
   const fields = <><ReturnFields query={query} page={page}/><input type="hidden" name="revision" value={settings.revision}/></>;
   const limit = settings.limit;
   const reached = limit !== null && (limit.percent === 0 ||
@@ -52,7 +51,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page,
   const period = settings.periodDays === null ? "订阅周期" : settings.periodDays === 7 ? "周额度" : `${settings.periodDays} 天额度`;
   const observed = settings.usedPercent === null ? "今日用量待观测" : `今日已观测用量 ${settings.usedPercent}%`;
   const plan = settings.plan;
-  return <section className="workspace-section" id="daily-usage" aria-labelledby="daily-usage-title">
+  return <section className="workspace-section" aria-labelledby="daily-usage-title">
     <h2 id="daily-usage-title">每日用量控制</h2>
     <RemainingAllowance allowance={allowance} remainingPercent={plan?.remainingPercent}/>
     {plan ? <p data-daily-usage-plan={plan.exceedsAllowance ? "exceeds" : "fits"}>
@@ -68,7 +67,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page,
     <p className="caption">保存时会用上游剩余额度校验计划。计划合计包括今天尚未使用的部分，以及上游重置前各天的上限。</p>
     <form className="board-form" action={endpoint} method="post" data-action="codex-daily-usage-schedule">
       {fields}<input type="hidden" name="action" value="schedule"/>
-      <fieldset className="grid min-w-0 gap-3" disabled={readOnly}>
+      <fieldset className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor="codex-daily-usage-mode">用量控制</Label>
           <NativeSelect id="codex-daily-usage-mode" name="enabled" defaultValue={settings.enabled ? "1" : "0"}>
@@ -93,7 +92,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page,
       <p className="caption">指定日期优先于每周规则。同一日期再次保存时，以新比例为准。</p>
       <form className="board-form" action={endpoint} method="post" data-action="codex-daily-usage-set-date">
         {fields}<input type="hidden" name="action" value="set-date"/>
-        <fieldset className="grid min-w-0 gap-3" disabled={readOnly}>
+        <fieldset className="grid min-w-0 gap-3">
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field control={{ label: "日期（UTC）", name: "date", type: "date", value: settings.day, min: settings.day, required: true }}/>
             <PercentField label="该日上限（%）" name="date_percent" required/>
@@ -106,7 +105,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page,
           <form className="flex flex-wrap items-center gap-3" action={endpoint} method="post" data-action="codex-daily-usage-remove-date">
             {fields}<input type="hidden" name="action" value="remove-date"/><input type="hidden" name="date" value={date}/>
             <span><time dateTime={date}>{date}</time> · {percent}%</span>
-            <Button type="submit" variant="ghost" disabled={readOnly} aria-label={`移除 ${date} 的上限`}>移除</Button>
+            <Button type="submit" variant="ghost" aria-label={`移除 ${date} 的上限`}>移除</Button>
           </form>
         </li>)}
       </ul> : null}

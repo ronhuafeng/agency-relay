@@ -36,7 +36,6 @@ function invalidDashboardQuery(): DashboardInputError {
 }
 
 export function dashboardAccountForMutation(flash: DashboardMutationFlash | null | undefined): string | null {
-  if (flash?.kind === "credential_default") return `${flash.surface_grant === "surface:codex:production" ? "codex" : "grok"}:${flash.account_id}`;
   if (flash && "provider" in flash && flash.provider && "account_id" in flash && flash.account_id) return `${flash.provider}:${flash.account_id}`;
   if (flash?.kind.startsWith("codex_") && "auth_id" in flash) return `codex:${flash.auth_id}`;
   if (flash?.kind.startsWith("grok_") && "account_id" in flash) return `grok:${flash.account_id}`;

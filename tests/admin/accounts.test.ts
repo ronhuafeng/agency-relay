@@ -30,7 +30,7 @@ function fixture(failure?: string) {
 }
 
 const detail = (html: string) => new JSDOM(html).window.document.querySelector('.account-detail')?.outerHTML ?? "";
-const linkedSection = (html: string) => html.match(/<section id="account-keys"[\s\S]*?<\/section>/)?.[0] ?? "";
+const linkedSection = (html: string) => new JSDOM(html).window.document.getElementById('account-keys')?.outerHTML ?? "";
 
 function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { person?: string; status?: string; expires?: string; personStatus?: string; grants?: string[]; rawScopes?: string; provider?: "codex" | "grok"; account?: string; bound?: string[] } = {}) {
   const person = input.person ?? `Person ${id}`;
@@ -101,7 +101,7 @@ describe("account linked access", () => {
     f.db.sqlite.prepare("UPDATE api_key_surface_credentials SET subscription_account_id='grok-only' WHERE api_key_id='grok-both' AND surface_grant='surface:xai:production'").run();
     const { html } = await f.render("&account=grok%3Acollision&q=not-matching");
     const list = linkedSection(html);
-    expect(html).toContain('href="#account-keys">1 个关联密钥');
+    expect(new JSDOM(list).window.document.querySelector('h2')?.textContent).toBe('1 个关联密钥');
     expect(list.match(/data-linked-key=/g)).toHaveLength(1);
     expect(list).toContain("People / &lt;team&gt; &amp; 中文");
     expect(list).toContain("Grok");
@@ -137,7 +137,7 @@ describe("account linked access", () => {
     const f = fixture();
     for (let i = 0; i < 65; i++) seedLinkedKey(f, `key-${String(i).padStart(3, "0")}`);
     const first = await f.render("&account=grok%3Acollision&q=ChatGPT");
-    expect(first.html).toContain('href="#account-keys">65 个关联密钥');
+    expect(new JSDOM(linkedSection(first.html)).window.document.querySelector('h2')?.textContent).toBe('65 个关联密钥');
     expect(linkedSection(first.html).match(/data-linked-key=/g)).toHaveLength(40);
     expect(linkedSection(first.html)).toContain('q=ChatGPT&amp;page=2#account-keys');
     const second = await f.render("&account=grok%3Acollision&q=ChatGPT&page=2");
@@ -151,7 +151,7 @@ describe("account linked access", () => {
     const beyond = await f.render("&account=grok%3Acollision&page=3");
     expect(beyond.html).toContain('data-empty="page"');
     expect(beyond.html).not.toContain('data-empty="none"');
-    expect(beyond.html).toContain("65 个关联密钥");
+    expect(new JSDOM(linkedSection(beyond.html)).window.document.querySelector("h2")?.textContent).toBe("65 个关联密钥");
     expect(f.load).not.toHaveBeenCalled();
   });
 
@@ -373,7 +373,8 @@ describe("ChatGPT admission presentation", () => {
     expect(task.querySelector('[data-action="codex-resume"]')?.getAttribute("action")).toBe("/admin/ui/codex-auths/collision/resume");
     expect(task.querySelector('[data-admission-impact]')?.textContent).toContain("1 个未撤销密钥、1 项绑定");
     expect(task.querySelector('[data-admission-impact]')?.textContent).toContain("当前默认连接保留");
-    const option = document.querySelector<HTMLOptionElement>('#default-codex-account option[value="collision"]')!;
+    const defaults = new JSDOM((await f.render()).html).window.document;
+    const option = defaults.querySelector<HTMLOptionElement>('#default-codex-account option[value="collision"]')!;
     expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.textContent).toContain("已暂停");
     expect(document.querySelector('[data-account-key="grok:collision"]')?.textContent).not.toContain("已暂停");
     expect(f.load).not.toHaveBeenCalled();

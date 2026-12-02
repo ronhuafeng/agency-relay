@@ -45,9 +45,11 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     await expect(form).toHaveAttribute("action", "/admin/ui/codex-auths/fixture-codex/resume");
     await expect(page.locator('[data-codex-admin] [data-credential-status]')).toHaveText("已连接");
     await expect(page.locator('[data-account-key="grok:fixture-codex"]')).not.toContainText("已暂停");
+    await page.getByRole("link", {name:"新密钥默认连接",exact:true}).click();
     const currentDefault = page.locator('#default-codex-account option[value="fixture-codex"]');
     await expect(currentDefault).toHaveJSProperty("selected", true);
     await expect(currentDefault).toBeDisabled();
+    await page.goto(target);
     expect(worker.codexAdmissionFacts()).toEqual({...before,account:{...before.account,admission_state:"paused"}});
     expect(worker.keyMetadata()).toEqual(keys);
     const read = await page.request.get("/admin/codex-auths");
@@ -67,16 +69,30 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
   test("checks the shared connection plan against remaining allowance", async ({page, worker}) => {
     worker.stubCodexAllowance(70, "2026-06-26T00:00:00Z");
     await page.goto(target);
+    const sections = page.getByRole("navigation", {name:"连接详情分区"});
+    const management = admission(page).getByRole("switch");
+    await expect(management).toBeVisible();
+    const dailyLink = sections.getByRole("link", {name:"每日限额"});
+    await dailyLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(management).toBeHidden();
     const section = page.getByRole("region", { name: "每日用量控制", exact: true });
     const state = section.locator("[data-daily-usage-state]");
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
     await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
-    await section.getByRole("spinbutton", { name: "默认每日上限（%）" }).fill("35");
+    const limit = section.getByRole("spinbutton", { name: "默认每日上限（%）" });
+    await limit.fill("35");
+    await sections.getByRole("link", {name:"关联密钥"}).click();
+    await expect(section).toBeHidden();
+    await expect(page.getByRole("heading", {name:/个关联密钥$/})).toBeVisible();
+    await page.goBack();
+    await expect(limit).toHaveValue("35");
     await section.getByRole("button", { name: "保存每日规则" }).click();
     const rejection = page.locator('[data-error-code="daily_usage_plan_exceeds_allowance"]');
     await expect(rejection).toContainText("70%");
     await expect(rejection).toContainText("30%");
-    await page.goto(target);
+    await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
+    await expect(rejection).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
 
     await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
@@ -93,7 +109,8 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     await section.getByRole("button", { name: "保存指定日期" }).click();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
     await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("12%");
-    await page.goto(target);
+    await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
+    await expect(page.locator('[data-mutation-flash="codex_daily_usage"]')).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
 
     await section.getByRole("button", { name: "移除 2026-06-24 的上限" }).click();
@@ -102,7 +119,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
     worker.stubCodexAllowance(71, "2026-06-26T00:00:00Z");
-    await page.goto(target);
+    await page.goto(target + "#daily-usage");
     await expect(section.locator('[data-daily-usage-plan="exceeds"]')).toContainText("30%");
     await expect(section.locator('[data-subscription-remaining="available"]')).toContainText("29%");
     await section.getByRole("button", { name: "保存每日规则" }).click();

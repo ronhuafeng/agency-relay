@@ -400,7 +400,7 @@ export async function routeDashboardUiMutation(
           ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
           : consoleError(error.code).message;
         return dashboardAfterMutation(env, url, admin, requestContext, {
-          kind: "credential_task_error", provider: "codex", account_id: authId, message, error_code: error.code
+          kind: "credential_task_error", provider: "codex", account_id: authId, section: "daily-usage", message, error_code: error.code
         }, error.status, undefined, ...returnFields);
       }
       if (error instanceof HttpError && error.status < 500) throw error;
