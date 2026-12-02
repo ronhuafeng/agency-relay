@@ -11,7 +11,7 @@ export function AppHead() {
 export function ConsoleHeader({email}: {readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null}) {
   return email ? <header className="site-header console-status-header"><span className="console-page-status" data-console-status="" role="status" aria-live="polite" hidden/></header> : <header className="site-header"><ConsoleBrand/></header>;
 }
-function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark">A</span><strong>Agency Relay</strong></a>; }
+export function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark">A</span><strong>Agency Relay</strong></a>; }
 /** Native checkbox disclosure works before JavaScript, with one set of links.
  * The panel is in document flow, so neither keyboard nor enlarged text is trapped. */
 export function ConsoleNavigation({member = false, current, children, email, role, actorId, switches = []}: {readonly member?: boolean; readonly current: string; readonly children: ReactNode; readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null; readonly switches?: readonly AccountMenuSwitch[]}) {

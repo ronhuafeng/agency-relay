@@ -1,4 +1,96 @@
 import { test, expect } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+
+test('the public login uses desktop width and stacks the sign-in action before the diagram on a phone', async ({page, context}) => {
+  await context.clearCookies();
+  await page.setViewportSize({width:1440, height:900});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/login');
+  const login = page.getByRole('button', {name:'使用飞书继续', exact:true});
+  const diagram = page.getByRole('img', {name:/Codex CLI/});
+  const feature = page.getByRole('heading', {name:'配置客户端', exact:true});
+  await expect(login).toBeInViewport();
+  await expect(diagram).toBeVisible();
+  const [action, picture] = await Promise.all([login.boundingBox(), diagram.boundingBox()]);
+  expect(action!.x + action!.width).toBeLessThanOrEqual(picture!.x);
+  expect(action!.y + action!.height).toBeGreaterThan(picture!.y);
+  expect(action!.y).toBeLessThan(picture!.y + picture!.height);
+  // Two columns inside the old, narrow login card would still leave most of the desktop empty.
+  expect(picture!.x + picture!.width - action!.x).toBeGreaterThan(1440 / 2);
+  const moving = await diagram.evaluate(el => el.getAnimations({subtree:true}).some(animation => animation.pending || animation.playState === 'running'));
+  expect(moving).toBe(false);
+  await expect(page.getByRole('checkbox', {name:'播放动画', exact:true})).toBeHidden();
+
+  await page.setViewportSize({width:390, height:844});
+  await expect(login).toBeInViewport();
+  const [mobileAction, mobilePicture, firstFeature] = await Promise.all([login.boundingBox(), diagram.boundingBox(), feature.boundingBox()]);
+  expect(mobileAction!.y + mobileAction!.height).toBeLessThanOrEqual(mobilePicture!.y);
+  expect(mobilePicture!.y + mobilePicture!.height).toBeLessThanOrEqual(firstFeature!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+async function tabTo(page:Page, target:Locator, key = 'Tab') {
+  const count = await page.locator('a[href], button, input, select, textarea, [tabindex]').count();
+  for (let step = 0; step <= count; step++) {
+    await page.keyboard.press(key);
+    if (await target.evaluate(el => el === document.activeElement)) break;
+  }
+  await expect(target).toBeFocused();
+}
+
+test.describe('public sign-in without JavaScript', () => {
+  test.use({script:false, viewport:{width:390, height:844}});
+  test('keyboard users can pause and resume the service diagram', async ({page, context}) => {
+    await context.clearCookies();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto('/login');
+    const play = page.getByRole('checkbox', {name:'播放动画', exact:true});
+    const diagram = page.getByRole('img', {name:/Codex CLI/});
+    const times = () => diagram.evaluate(el => el.getAnimations({subtree:true}).map(a => Number(a.currentTime)));
+
+    await expect(play).toBeChecked();
+    await tabTo(page, play);
+    await page.keyboard.press('Space');
+    await expect(play).not.toBeChecked();
+    await expect.poll(() => diagram.evaluate(el => {
+      const animations = el.getAnimations({subtree:true});
+      return animations.length > 0 && animations.every(a => !a.pending && a.playState === 'paused');
+    })).toBe(true);
+
+    const paused = await times();
+    // Observe a later document frame so that equal times prove a real pause.
+    const frame = () => page.evaluate(() => Number(document.timeline.currentTime));
+    await expect.poll(frame).toBeGreaterThan(await frame());
+    expect(await times()).toEqual(paused);
+    await page.keyboard.press('Space');
+    await expect(play).toBeChecked();
+    const resumed = await times();
+    expect(paused.every((time, i) => resumed[i] >= time)).toBe(true);
+    await expect.poll(async () => {
+      const current = await times();
+      return paused.every((time, i) => current[i] > time);
+    }).toBe(true);
+  });
+
+  test('keyboard users can visit the features and submit the native Feishu form', async ({page, context, worker, browserName}) => {
+    await context.clearCookies();
+    worker.loginAs('member');
+    await page.goto('/login');
+    // macOS WebKit uses Option-Tab to include links in keyboard navigation.
+    const linkTab = process.platform === 'darwin' && browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await tabTo(page, page.getByRole('link', {name:'工作台功能', exact:true}), linkTab);
+    await page.keyboard.press('Enter');
+    const feature = page.getByRole('heading', {name:'配置客户端', exact:true});
+    await expect(feature).toBeInViewport();
+    expect(await feature.evaluate(el => document.querySelector(':target')?.contains(el))).toBe(true);
+
+    await page.goto('/login');
+    await tabTo(page, page.getByRole('button', {name:'使用飞书继续', exact:true}));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-member-home]')).toBeVisible();
+    expect(worker.requests.filter(request => request.method === 'POST').map(request => request.path)).toEqual(['/login']);
+  });
+});
 
 for (const identity of ['member', 'admin'] as const) {
   test.describe(`${identity} login return`, () => {

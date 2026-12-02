@@ -98,7 +98,7 @@ test.describe('390px self-email confirmation', () => {
     expect(worker.person('other@example.test')?.role).toBe('user');
     await page.getByRole('link', { name: '重新登录' }).click();
     await expect(page).toHaveURL(`${ORIGIN}/login`);
-    await expect(page.getByRole('heading', { name: /登录/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: '使用飞书继续', exact: true })).toBeVisible();
   });
 });
 

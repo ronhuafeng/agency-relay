@@ -58,7 +58,8 @@ async function loginPage(request: Request, env: Env, now: Date): Promise<Respons
   const code = new URL(request.url).searchParams.get("error");
   const message = code ? LOGIN_ERRORS[code] ?? null : null;
   const html = consoleDocument({
-    title: "登录 · Mini",
+    title: "登录 · Agency Relay",
+    layout: "standalone",
     main: createElement(LoginEntry, {message, action: consoleLoginHref(target)}),
     // A fragment inherited through the initial HTTP redirect never reaches the
     // server. Carry only a bounded section ID into the checked return target.
@@ -139,7 +140,7 @@ function htmlPage(html: string, referrer: "same-origin" | "no-referrer"): Respon
 
 function logoutPage(): Response {
   const html = consoleDocument({
-    title: "退出 · Mini",
+    title: "退出 · Agency Relay",
     main: createElement(LogoutEntry)
   });
   return htmlPage(html, "no-referrer");

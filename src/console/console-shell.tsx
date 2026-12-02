@@ -7,6 +7,7 @@ import { SidebarProvider } from "./ui/components/sidebar";
 
 interface ConsoleDocumentInput {
   readonly title: string;
+  readonly layout?: "standalone";
   readonly navigationUrl?: string;
   readonly readUrl?: string;
   readonly dataRevision?: string;
@@ -27,6 +28,7 @@ interface ConsoleDocumentInput {
 
 /** Shared document chrome for sign-in, member pages and read errors. */
 export function consoleDocument(input: ConsoleDocumentInput): string {
+  const standalone = input.layout === "standalone";
   return "<!doctype html>" + renderToString(
     <html lang="zh-CN">
       <head>
@@ -38,15 +40,20 @@ export function consoleDocument(input: ConsoleDocumentInput): string {
         {input.appEnabled ? <AppHead /> : null}
         <link rel="stylesheet" href={consoleStylesheetPath()} />
       </head>
-      <body className="console-simple">
+      <body className={standalone ? undefined : "console-simple"}>
         <a className="skip-link" href="#content">跳到正文</a>
-        <ConsoleHeader email={input.email} role={input.role} actorId={input.actorId} />
-        <SidebarProvider className="shell" data-dashboard-nav={input.navigationUrl ? "vertical" : undefined}>
-          {input.nav ? <ConsoleNavigation member current={input.current ?? input.title} email={input.email} role={input.role} actorId={input.actorId} switches={input.switches}><div className="primary-nav">{input.nav}</div></ConsoleNavigation> : null}
-          <main id="content" className="console-main" tabIndex={-1} data-dashboard-view={input.view ?? (input.navigationUrl ? "usage" : undefined)} data-dashboard-url={input.navigationUrl} data-dashboard-mutation={input.mutation} data-console-read-url={input.readUrl} data-console-revision={input.dataRevision}>
-            {input.navigationUrl ? <div className="dashboard-notice" data-dashboard-notice="" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-message=""/><a hidden>打开页面</a></div> : null}
-            {input.main}</main>
-        </SidebarProvider>
+        {standalone ? input.main : (
+          <>
+            <ConsoleHeader email={input.email} role={input.role} actorId={input.actorId} />
+            <SidebarProvider className="shell" data-dashboard-nav={input.navigationUrl ? "vertical" : undefined}>
+              {input.nav ? <ConsoleNavigation member current={input.current ?? input.title} email={input.email} role={input.role} actorId={input.actorId} switches={input.switches}><div className="primary-nav">{input.nav}</div></ConsoleNavigation> : null}
+              <main id="content" className="console-main" tabIndex={-1} data-dashboard-view={input.view ?? (input.navigationUrl ? "usage" : undefined)} data-dashboard-url={input.navigationUrl} data-dashboard-mutation={input.mutation} data-console-read-url={input.readUrl} data-console-revision={input.dataRevision}>
+                {input.navigationUrl ? <div className="dashboard-notice" data-dashboard-notice="" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-message=""/><a hidden>打开页面</a></div> : null}
+                {input.main}
+              </main>
+            </SidebarProvider>
+          </>
+        )}
         {input.extra}
         {input.confirm ? (
           <>
