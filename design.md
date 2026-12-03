@@ -292,7 +292,12 @@ current role appear in the sidebar footer trigger; the menu contains full identi
 and keyboard reachable. Organization and personal areas retain visible context. An administrator switches between them from the account menu, not from a separate navigation row.
 The desktop shell uses a compact fixed rail, with its brand at the top and account
 menu at the bottom. Its accepted exact width belongs to the canonical component
-token, not a second number in this prose. There is no separate reserved header. Narrow organization screens keep the same links in a capsule centered on the navigation line. When that line cannot also show the brand name, only the mark remains. The capsule opens downward into one set of fixed icon tiles. Each tile keeps its short page name, the gaps stay constant, and the tiles wrap to the width. Domain names are not shown. The wide rail is one vertical list, without domain headings. The tile keeps the console pixel shape. Personal screens show their short task links
+token, not a second number in this prose. There is no separate reserved header.
+Organization navigation uses one vertical list in the same order at every width.
+Each row pairs an icon with its page name and highlights the full row for the
+current page. On narrow screens, a menu icon and the current page name form one
+control beside the brand. It opens the list below the header in document flow. When space is
+tight, the brand mark remains visible. Personal screens show their short task links
 in one horizontal row, with the complete accessible names retained.
 
 Narrow screens place the brand and account menu in one compact navigation line. There is no global refresh
@@ -372,8 +377,7 @@ Depth is printed, never blurred. A sheet has a calm boundary and a surface-toned
 offset, so it reads as lying on the canvas. Do not add another frame around the page
 or around a section that only groups sheets; internal rows use the dashed divider.
 The ink shadow (`--shadow-soft`, DTCG `shadow.pixel`) is reserved for what the user
-presses or is on: primary and destructive buttons, the current navigation entry and
-the phone navigation capsule. Pressed buttons move into it and lose it. Secondary
+presses or is on: primary and destructive buttons and the current navigation entry. Pressed buttons move into it and lose it. Secondary
 buttons have an ink hairline and a surface-toned offset, never the ink shadow. Overview
 tiles are links: an ink outline, whose offset turns cyan on hover. The page heading has no
 enclosing frame. Menus, popovers and dialogs use an ink outline and `--shadow-overlay`. Exact values come from

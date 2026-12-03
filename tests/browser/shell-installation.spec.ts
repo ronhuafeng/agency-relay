@@ -77,6 +77,96 @@ for (const identity of ['member', 'admin'] as const) {
   });
 }
 
+test.describe('native organization navigation without JavaScript', () => {
+  test.use({ identity: 'admin', script: false, viewport: { width: 390, height: 460 } });
+  test('a short screen can open and close the list and reach its last destination', async ({ page }) => {
+    await page.goto('/admin?view=overview');
+    const navigation = page.getByRole('navigation', { name: '控制台页面' });
+    const toggle = navigation.getByRole('checkbox', { name: '显示导航' });
+    const records = navigation.getByRole('link', { name: '管理记录', exact: true });
+    const label = navigation.locator('.nav-toggle-label');
+    await expect(records).toBeHidden();
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(records).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(records).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await label.getByText('组织概览', {exact:true}).click();
+    await expect(navigation.locator('[data-dashboard-link]').first()).toHaveAccessibleName('组织概览');
+    await label.locator('svg').click();
+    await expect(records).toBeHidden();
+    await label.click();
+
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 460 });
+      if (width === 768) {
+        const [brand, menu, account] = await Promise.all([
+          navigation.getByRole('link', {name:'Agency Relay 首页'}).boundingBox(), label.boundingBox(),
+          navigation.getByRole('button', {name:'账号菜单'}).boundingBox()
+        ]);
+        const gapFromBrand = menu!.x - (brand!.x + brand!.width);
+        const gapToAccount = account!.x - (menu!.x + menu!.width);
+        expect(gapFromBrand).toBeGreaterThanOrEqual(0);
+        expect(gapFromBrand).toBeLessThan(gapToAccount);
+      }
+      const rows = await navigation.locator('[data-dashboard-link]').evaluateAll(links => links.map(link => {
+        const rect = link.getBoundingClientRect();
+        const icon = link.querySelector('.ui-icon')!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(link.querySelector('span')!);
+        const text = range.getBoundingClientRect();
+        return {
+          top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
+          inlineLabel: icon.width > 0 && icon.right <= text.left && icon.top < text.bottom && text.top < icon.bottom && text.right <= rect.right
+        };
+      }));
+      await expect(navigation.locator('[data-dashboard-link]')).toHaveText([
+        '组织概览', '成员与服务', '客户端配置', '上游连接', '工具服务',
+        '额度政策', '请求记录', '用量报告', '服务路由', '管理记录'
+      ]);
+      if (width < 1000) {
+        const list = await navigation.locator('.console-navigation-items').boundingBox();
+        const content = await page.locator('main').boundingBox();
+        expect(rows.every(row => Math.abs(row.left - list!.x) <= 1
+          && Math.abs(row.right - (list!.x + list!.width)) <= 1), 'links span the list').toBe(true);
+        expect(content!.y).toBeGreaterThanOrEqual(list!.y + list!.height - 1);
+      }
+      expect(rows.every(row => row.inlineLabel), `visible text beside its icon at ${width}px`).toBe(true);
+      expect(rows.slice(1).every((row, i) => row.top >= rows[i].bottom), `one column at ${width}px`).toBe(true);
+    }
+
+    await records.click();
+    await expect(page.locator('main[data-dashboard-view="control-audit"]')).toBeVisible();
+    await expect(toggle).not.toBeChecked();
+    await navigation.locator('.nav-toggle-label').click();
+    await expect(records).toHaveAttribute('aria-current', 'page');
+
+    await page.setViewportSize({ width: 320, height: 460 });
+    await navigation.getByRole('link', { name: '成员与服务', exact: true }).click();
+    await expect(toggle).toHaveAccessibleDescription('成员与服务');
+    // Double the text inside each of the three header controls without changing the viewport.
+    await navigation.locator('.brand-mark, .nav-toggle-label strong, [data-slot=avatar-fallback]').evaluateAll(elements => {
+      for (const element of elements as HTMLElement[]) element.style.fontSize = (parseFloat(getComputedStyle(element).fontSize) * 2) + 'px';
+    });
+    const fits = await label.locator('strong').evaluate(title => {
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const bounds = title.getBoundingClientRect();
+      const lines = Array.from(range.getClientRects());
+      return lines.length > 0 && lines.every(line => line.left >= bounds.left - 1 && line.right <= bounds.right + 1
+        && line.top >= bounds.top - 1 && line.bottom <= bounds.bottom + 1);
+    });
+    expect(fits, 'each line of the current page name is visible').toBe(true);
+    const [brand, menu, account] = await Promise.all([
+      navigation.getByRole('link', { name: 'Agency Relay 首页' }).boundingBox(), label.boundingBox(),
+      navigation.getByRole('button', { name: '账号菜单' }).boundingBox()
+    ]);
+    expect(brand!.x + brand!.width).toBeLessThanOrEqual(menu!.x + 1);
+    expect(menu!.x + menu!.width).toBeLessThanOrEqual(account!.x + 1);
+  });
+});
+
 test.describe('native member navigation without JavaScript', () => {
   test.use({ identity: 'member', script: false, viewport: { width: 320, height: 740 }, colorScheme: 'dark' });
   test('opens personal deep links and remains usable with enlarged text', async ({ page }) => {

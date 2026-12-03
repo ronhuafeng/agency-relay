@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { consoleTheme } from "../generated/console-styles";
 import type { AccountMenuSwitch } from "./account-menu";
 import { AccountMenuIsland } from "./islands";
+import { Icon } from "./icon";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarFooter } from "./components/sidebar";
 
 /** Installation metadata is identical for every authenticated role. */
@@ -17,8 +18,8 @@ export function ConsoleBrand() { return <a className="brand" href="/" aria-label
 export function ConsoleNavigation({member = false, current, children, email, role, actorId, switches = []}: {readonly member?: boolean; readonly current: string; readonly children: ReactNode; readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null; readonly switches?: readonly AccountMenuSwitch[]}) {
   return <Sidebar collapsible="none" className="nav-rail" role="navigation" aria-label={member ? "成员页面" : "控制台页面"} data-member-nav={member ? "true" : undefined} data-dashboard-nav={member ? undefined : "vertical"} data-nav-grouped={member ? undefined : "workspace-resources-observation-advanced"}>
     <SidebarHeader className="console-nav-brand"><ConsoleBrand/></SidebarHeader>
-    <input className="nav-toggle" type="checkbox" id="console-navigation-toggle" aria-label="显示导航" aria-controls="console-navigation-items" />
-    <label className="nav-toggle-label" htmlFor="console-navigation-toggle"><span>导航</span><strong>{current}</strong><span className="nav-toggle-indicator" aria-hidden="true">＋</span></label>
+    <input className="nav-toggle" type="checkbox" id="console-navigation-toggle" aria-label="显示导航" aria-controls="console-navigation-items" aria-describedby="console-current-page" />
+    <label className="nav-toggle-label" htmlFor="console-navigation-toggle"><Icon name="menu" /><strong id="console-current-page">{current}</strong></label>
     <SidebarContent className="console-navigation-items" id="console-navigation-items">{children}</SidebarContent>
     {email ? <SidebarFooter className="console-nav-account"><div className="identity" data-console-actor-id={actorId ?? undefined} data-console-email={email} data-console-role={role}><div className="identity-person"><AccountMenuIsland control={{email,role:role ?? "user",switches}}/></div></div></SidebarFooter> : null}
   </Sidebar>;
