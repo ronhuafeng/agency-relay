@@ -1,3 +1,4 @@
+import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { generateId, nowIso } from "../crypto";
 import { CODEX_SHARED_PRODUCTION_SQL, GROK_PRODUCTION_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
@@ -87,6 +88,7 @@ export interface RetirementPreview {
   live_keys: Array<{ id: string; key_prefix: string; family_id: string; surface_grant: string }>;
   default_surfaces: OrganizationSurface[];
   compatible_replacements: Array<{ id: string; label: string }>;
+  token_cleanup?: "cleared" | "failed" | "unknown";
   provider_resources_not_migrated: string;
   shared_provider_authority?: string;
 }
@@ -173,12 +175,14 @@ export async function selectIssuanceDefaults(
   env: Env,
   surfaces: readonly OrganizationSurface[],
   probe: UsabilityProbe,
-  now = new Date()
+  now = new Date(),
+  userId?: string
 ): Promise<SurfaceCredentialSelection[]> {
   const selected = await readDefaultRows(env);
   const selections: SurfaceCredentialSelection[] = [];
   for (const surface of surfaces) {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
+    if (userId && surface === XAI_SURFACE && row?.subscription_account_id && !await hasXaiAccess(env, userId, row.subscription_account_id)) throw xaiAccessDenied();
     const accountId = row && await rowUsable(env, row, probe, now) ? accountIdOf(row) : null;
     if (!accountId) {
       throw new HttpError(503, "A service needed for a new key is unavailable.", "server_error", "credential_default_unavailable");
@@ -190,9 +194,15 @@ export async function selectIssuanceDefaults(
 
 export async function previewCredentialRetirement(env: Env, kind: CredentialKind, accountId: string): Promise<RetirementPreview> {
   const account = await requireAccount(env, kind, accountId);
-  // A read-only preview: its three facts are independent once the account is known to exist.
-  const [liveKeys, defaultRows, replacements] = await Promise.all([
-    liveBindings(env, kind, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId)
+  const [liveKeys, defaultRows, replacements, cleanup] = await Promise.all([
+    liveBindings(env, kind, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId),
+    account.status === "revoked" ? env.DB.prepare(`
+      SELECT CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(meta,'$.token_cleanup') END AS outcome
+      FROM operator_mutation_audit
+      WHERE target_type = 'credential' AND target_id = ? AND action IN ('credential.disconnect','credential.force_disconnect','credential.cleanup','credential.cleanup_retry')
+        AND CASE WHEN json_valid(meta) THEN json_extract(meta,'$.kind') END = ?
+      ORDER BY at DESC, rowid DESC LIMIT 1
+    `).bind(accountId, kind).first<{outcome: string | null}>() : null
   ]);
   const defaults = defaultRows
     .filter((row) => (kind === "codex" ? row.codex_auth_id : row.subscription_account_id) === accountId)
@@ -205,6 +215,7 @@ export async function previewCredentialRetirement(env: Env, kind: CredentialKind
     live_keys: liveKeys,
     default_surfaces: defaults,
     compatible_replacements: replacements,
+    ...(account.status === "revoked" ? { token_cleanup: cleanup?.outcome === "cleared" || cleanup?.outcome === "failed" ? cleanup.outcome : "unknown" as const } : {}),
     provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY,
     ...(xai ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {})
   };
@@ -230,48 +241,59 @@ export async function migrateCredentialBindings(
   const at = nowIso(now);
   const accountColumn = input.kind === "codex" ? "codex_auth_id" : "subscription_account_id";
   const table = accountTable(input.kind);
-  // Every write has its own committing predicate. A zero-row first UPDATE does
-  // not roll back valid later statements in a D1 batch.
-  const eligible = `EXISTS (SELECT 1 FROM ${table}
-    WHERE id = ? AND ${migrationReplacementSql(input.kind)})
-    AND EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND status NOT IN ('revoked', 'disabled'))
-    AND ${serviceAdminAuthoritySql}`;
-  const eligibilityBindings = [input.replacement_account_id, input.account_id, ...serviceAdminAuthorityBindings(env, actor)];
-  const migrationMeta = { kind: input.kind, replacement_account_id: input.replacement_account_id };
-  const statements: D1PreparedStatement[] = [
-    env.DB.prepare(`${statusSql(input.kind, "retiring")} AND ${eligible}`).bind(at, input.account_id, ...eligibilityBindings),
-    auditStatement(env, actor, {
-      action: "credential.retire",
-      targetId: input.account_id,
-      meta: migrationMeta
-    }, at, true)
-  ];
-  const queueMove = (table: "api_key_surface_credentials" | "organization_surface_credential_defaults", idColumn: "api_key_id" | "surface_grant", ids: readonly string[], action: string) => {
-    if (ids.length === 0) return;
-    const placeholders = ids.map(() => "?").join(", ");
-    statements.push(env.DB.prepare(
-      `UPDATE ${table}
-       SET ${accountColumn} = ?, updated_at = ?
-       WHERE ${accountColumn} = ?
-         AND ${idColumn} IN (${placeholders}) AND ${eligible}`
-    ).bind(input.replacement_account_id, at, input.account_id, ...ids, ...eligibilityBindings));
-    statements.push(auditStatement(env, actor, {
-      action,
-      targetId: input.account_id,
-      meta: migrationMeta
-    }, at, true, true));
+  if (input.account_id === input.replacement_account_id) {
+    throw new HttpError(409, "Select a different replacement connection.", "invalid_request_error", "retirement_unchanged");
+  }
+
+  // Freeze the complete selection before the first write. An old form must
+  // not retire a connection or partially migrate other rows if one key/default
+  // has since moved. Each subsequent write follows a successful audit insert.
+  const selected = `SELECT 1 WHERE
+    EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND ${migrationReplacementSql(input.kind)})
+    AND EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND status NOT IN ('revoked','disabled'))
+    AND ${serviceAdminAuthoritySql}
+    AND NOT EXISTS (
+      SELECT 1 FROM json_each(?) k WHERE NOT EXISTS (
+        SELECT 1 ${liveBindingRowsSql(input.kind)} AND ak.id = k.value
+      )
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM json_each(?) d WHERE NOT EXISTS (
+        SELECT 1 FROM organization_surface_credential_defaults
+        WHERE ${accountColumn} = ? AND surface_grant = d.value
+      )
+    )`;
+  const selectedValues = [input.replacement_account_id, input.account_id, ...serviceAdminAuthorityBindings(env, actor),
+    JSON.stringify(input.key_ids), input.account_id, JSON.stringify(input.default_surfaces), input.account_id];
+  const meta = {kind: input.kind, replacement_account_id: input.replacement_account_id};
+  const statements: D1PreparedStatement[] = [];
+  const queueMove = (
+    targetTable: "api_key_surface_credentials" | "organization_surface_credential_defaults",
+    idColumn: "api_key_id" | "surface_grant",
+    ids: readonly string[],
+    action: string
+  ) => {
+    if (!ids.length) return null;
+    const first = statements.length === 0;
+    const index = statements.length;
+    statements.push(env.DB.prepare(`${first ? `WITH selection AS MATERIALIZED (${selected})` : ""}
+      UPDATE ${targetTable} SET ${accountColumn} = ?, updated_at = ?
+      WHERE ${accountColumn} = ? AND ${idColumn} IN (SELECT value FROM json_each(?))
+        AND ${first ? "EXISTS (SELECT 1 FROM selection)" : "changes() = 1"}`)
+      .bind(...(first ? selectedValues : []), input.replacement_account_id, at, input.account_id, JSON.stringify(ids)));
+    statements.push(auditStatement(env, actor, {action, targetId: input.account_id, meta}, at, true, true));
+    return index;
   };
-  queueMove("api_key_surface_credentials", "api_key_id", input.key_ids, "credential.migrate_bindings");
-  queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
-  const results = await env.DB.batch(statements);
-  const statusChanged = d1ChangeCount(results[0]);
-  let cursor = 2;
-  const migratedBindings = input.key_ids.length > 0 ? d1ChangeCount(results[cursor]) : 0;
-  if (input.key_ids.length > 0) cursor += 2;
-  const migratedDefaults = input.default_surfaces.length > 0 ? d1ChangeCount(results[cursor]) : 0;
-  if (statusChanged + migratedBindings + migratedDefaults === 0) {
+  const bindingsIndex = queueMove("api_key_surface_credentials", "api_key_id", input.key_ids, "credential.migrate_bindings");
+  const defaultsIndex = queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
+  statements.push(env.DB.prepare(`${statusSql(input.kind, "retiring")} AND changes() = 1`).bind(at, input.account_id));
+  statements.push(auditStatement(env, actor, {action: "credential.retire", targetId: input.account_id, meta}, at, true));
+  const results = await env.DB.batch(statements).catch(error => { throw mapXaiBindingError(error); });
+  const migratedBindings = bindingsIndex === null ? 0 : d1ChangeCount(results[bindingsIndex]);
+  const migratedDefaults = defaultsIndex === null ? 0 : d1ChangeCount(results[defaultsIndex]);
+  if (migratedBindings + migratedDefaults === 0) {
     await assertServiceAdmin(env, actor);
-    throw new HttpError(409, "Nothing was migrated.", "invalid_request_error", "retirement_unchanged");
+    throw new HttpError(409, "The selected bindings or defaults changed. Read current assignments before retrying.", "invalid_request_error", "retirement_unchanged");
   }
   return { migrated_bindings: migratedBindings, migrated_defaults: migratedDefaults };
 }
@@ -317,7 +339,9 @@ export async function disconnectCredential(
     }
   }
   await assertServiceAdmin(env, actor);
-  return finishCleanup(cleanup, live.length);
+  const outcome = await recordCredentialCleanup(env, actor, input, cleanup, at, "credential.cleanup");
+  return { ...outcome, d1_status: "revoked", live_bindings: live.length,
+    ...(outcome.token_cleanup === "failed" ? { recovery: "retry_cleanup" as const } : {}) };
 }
 
 export async function retryCredentialCleanup(
@@ -335,24 +359,9 @@ export async function retryCredentialCleanup(
   // TokenAuthority is a separate store: authorize immediately before starting
   // cleanup and record its actual outcome, without claiming a cross-store batch.
   await assertServiceAdmin(env, actor);
-  try {
-    await cleanup();
-  } catch {
-    await insertAudit(env, actor, {
-      action: "credential.cleanup_retry",
-      targetId: input.account_id,
-      result: "error",
-      meta: { kind: input.kind, token_cleanup: "failed" }
-    }, at);
-    return { completion: "partial", d1_status: account.status, token_cleanup: "failed" };
-  }
-  await insertAudit(env, actor, {
-    action: "credential.cleanup_retry",
-    targetId: input.account_id,
-    meta: { kind: input.kind, token_cleanup: "cleared" }
-  }, at);
-  const after = await requireAccount(env, input.kind, input.account_id);
-  return { completion: "complete", d1_status: after.status, token_cleanup: "cleared" };
+  const outcome = await recordCredentialCleanup(env, actor, input, cleanup, at, "credential.cleanup_retry");
+  const after = outcome.completion === "complete" ? await requireAccount(env, input.kind, input.account_id) : account;
+  return { ...outcome, d1_status: after.status };
 }
 
 export function defaultCredentialProbe(env: Env): UsabilityProbe {
@@ -535,18 +544,18 @@ function auditStatement(
   );
 }
 
-async function finishCleanup(cleanup: () => Promise<void>, liveBindingsCount: number) {
+async function recordCredentialCleanup(
+  env: Env, actor: CredentialActor, input: { kind: CredentialKind; account_id: string },
+  cleanup: () => Promise<void>, at: string, action: "credential.cleanup" | "credential.cleanup_retry"
+) {
+  let cleared = true;
   try {
     await cleanup();
-    return { completion: "complete" as const, d1_status: "revoked" as const, token_cleanup: "cleared" as const, live_bindings: liveBindingsCount };
   } catch {
-    return {
-      completion: "partial" as const,
-      d1_status: "revoked" as const,
-      token_cleanup: "failed" as const,
-      recovery: "retry_cleanup" as const,
-      live_bindings: liveBindingsCount
-    };
+    cleared = false;
   }
+  const token_cleanup = cleared ? "cleared" as const : "failed" as const;
+  await insertAudit(env, actor, { action, targetId: input.account_id,
+    result: cleared ? "ok" : "error", meta: { kind: input.kind, token_cleanup } }, at);
+  return { completion: cleared ? "complete" as const : "partial" as const, token_cleanup };
 }
-

@@ -11,8 +11,8 @@ import { HomePage, type HomeModel } from '../../src/console/ui/pages/home';
 import { parseUsageTrendRange } from '../../src/console/usage-query';
 
 const at = '2026-06-24T12:00:00.000Z';
-function fixture() {
-  const db = createTestD1(); onTestFinished(() => db.close());
+function fixture(onPrepare?: (sql: string) => void) {
+  const db = createTestD1({onPrepare}); onTestFinished(() => db.close());
   const f = makeFixture({env:{DB:db.binding}});
   for (const id of ['admin','member','other']) db.sqlite.prepare(`INSERT INTO users
     (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
@@ -109,7 +109,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelectorAll('.member-setup-config [popover]')).toHaveLength(1);
     const keys=await f.open('/admin?area=me&view=keys&key=second','member');
     const detail=keys.querySelector('[data-key-detail="second"]')!;
-    expect(detail.querySelector('.key-task-evidence')?.textContent).toContain('未记录成功请求');
+    expect(detail.querySelector('section[aria-label="这个密钥的任务记录"]')?.textContent).toContain('未记录成功请求');
     expect(detail.textContent).not.toContain('Workstation first');
     expect(detail.querySelector('[data-member-key-close]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
   });
@@ -133,11 +133,13 @@ describe('task-oriented console layouts',()=>{
       expect(table.querySelector('[data-surface="codex"] td:first-child')?.querySelector('strong')?.textContent).toBe('Codex');
       expect(table.querySelector('[data-surface="xai"] td:first-child')?.querySelector('strong')?.textContent).toBe('xAI API');
       if(view==='quota') {
-        const help=table.querySelector('thead [popover]')!;
-        expect(help.textContent).toContain('Codex：个人额度');
-        expect(help.querySelectorAll('time[datetime]')).toHaveLength(1);
-        expect(help.querySelector('time')?.getAttribute('datetime')).toBe('2026-07-01T00:00:00.000Z');
-        expect(doc.querySelector('.credit-table-footer')).toBeNull();
+        for (const [surface,remaining] of [['codex','0'],['grok','不限'],['xai','已停用']]) {
+          const row=table.querySelector(`[data-surface="${surface}"]`)!;
+          expect(row.querySelector('[data-credit-remaining] strong')?.textContent).toBe(remaining);
+          expect(row.querySelector('.record-subline')?.textContent).toBe('个人额度');
+          expect(row.querySelector('time')?.getAttribute('datetime')).toBe('2026-07-01T00:00:00.000Z');
+        }
+        expect(table.querySelector('[data-surface="codex"] [data-credit-remaining]')?.textContent).toContain('仅限零计次操作');
       }
     }
   });
@@ -161,20 +163,118 @@ describe('task-oriented console layouts',()=>{
       expect(row.getAttribute('data-state')).toBe('selected');
       expect(row.querySelector('code')?.textContent).toBe(`display_${id}`);
       expect(selected.querySelector(`a[href="/admin?area=me&view=keys&key=${other}"]`)?.textContent).toBe(`display_${other}`);
-      expect(selected.querySelector('.key-task-evidence')?.textContent).not.toContain(`display_${other}`);
+      const observation=selected.querySelector('section[aria-label="这个密钥的任务记录"]');
+      expect(observation?.querySelector('[data-key-task=codex]')).not.toBeNull();
+      expect(observation?.textContent).not.toContain(`display_${other}`);
+      const related=selected.querySelector('section[aria-label="同一密钥的其他版本"] a');
+      expect(related?.textContent).toBe(`display_${other}`);
+      expect(related?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${other}`);
       expect(selected.querySelector('form[action$="/revoke"]')?.getAttribute('action')).toBe(`/me/ui/keys/${id}/revoke`);
       expect(row.querySelector('.key-manage-link')?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${id}`);
       expect(doc.body.textContent).not.toContain('invalid-display-only-hash');
     }
   });
+  it('distinguishes the assigned owner, a disabled owner and an unassigned service on the correct page',async()=>{
+    const f=fixture();
+    for(let i=0;i<12;i++) f.db.sqlite.prepare("INSERT INTO users (id,account_kind,display_name,login_capable,role,status,created_at,updated_at) VALUES (?,'service','Build',0,'user','active',?,?)").run('service-'+String(i).padStart(2,'0'),at,at);
+    f.db.sqlite.prepare("INSERT INTO service_account_owners VALUES ('service-10','member',1,?)").run(at);
+    const page=()=>f.open('/admin?view=access&kind=service&page_size=10&page=2');
+    expect((await page()).querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('管理人：member@example.com');
+    f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='member'").run();
+    const doc=await page();
+    expect(doc.querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('member@example.com · 已停用');
+    expect(doc.querySelector('[data-user-id=service-11] .person-identity')?.textContent).toContain('管理人：未分配');
+    expect((await f.open('/admin?view=access&kind=human')).querySelector('[data-user-id=service-10]')).toBeNull();
+  });
+  it('anchors a renamed member and maps defaults by both provider and stable connection',async()=>{
+    const f=fixture();
+    for(const email of ['member@example.com','renamed@example.com']){
+      f.db.sqlite.prepare("UPDATE users SET email=?,canonical_email=? WHERE id='member'").run(email,email);
+      const identity=(await f.open('/admin?view=access&person=member')).querySelector('.person-detail-identity')!;
+      expect(identity.querySelector('h2')?.textContent).toBe(email);
+      expect(identity.querySelector('code')?.textContent).toBe('member');
+    }
+    f.db.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('layout-account','grok','Display only','production','active',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,subscription_account_id,created_at,updated_at) VALUES ('surface:xai:production','layout-account',?,?)").run(at,at);
+    const doc=await f.open('/admin?view=credentials');
+    expect(doc.querySelector('[data-account-key="codex:layout-account"] .account-identity')?.textContent).toContain('默认：Codex');
+    expect(doc.querySelector('[data-account-key="grok:layout-account"] .account-identity')?.textContent).toContain('默认：xAI API');
+    expect(doc.querySelector('[data-account-key="grok:layout-account"] .account-identity')?.textContent).not.toContain('默认：Codex');
+  });
+  it('separates a key’s original binding from account, quota and explicit xAI permission when replacing',async()=>{
+    const f=fixture();
+    f.db.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('team','grok','Team','production','active',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,account_id,granted,revision,updated_at) VALUES ('member','team',1,1,?)").run(at);
+    f.db.sqlite.prepare("UPDATE api_keys SET scopes=? WHERE id='first'").run('["surface:codex:production","surface:xai:production"]');
+    f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,subscription_account_id,created_at,updated_at) VALUES ('first','surface:xai:production','team',?,?)").run(at,at);
+    f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND account_id='team'").run();
+    const doc=await f.open('/admin?view=setup&person=member&key=first');
+    const checks=doc.querySelector('[aria-label="换发前核对"]')!;
+    const fact=(label:string)=>[...checks.querySelectorAll('dt')].find(node=>node.textContent===label)?.nextElementSibling?.textContent;
+    expect(fact('xAI 连接授权')).toBe('未获原绑定连接授权');
+    expect(fact('原绑定连接')).toContain('xAI API：可换发');
+    expect(fact('服务额度政策')).toContain('xAI API：允许换发');
+    expect(doc.querySelector('[data-issuance-blocker]')?.textContent).toContain('缺少原绑定');
+    expect(doc.querySelector('[data-action=create-setup-package]')).toBeNull();
+    f.db.sqlite.exec("ALTER TABLE xai_connection_access RENAME TO unavailable_connection_access");
+    const unknown=await f.open('/admin?view=setup&person=member&key=first');
+    expect(unknown.querySelector('[aria-label="换发前核对"]')?.textContent).toContain('xAI 连接授权未知');
+  });
+  it('counts active inheritors independently for each service and preserves unknown impact',async()=>{
+    const f=fixture();
+    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('member','surface:codex:production',0,?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO user_surface_credit_modes VALUES ('admin','surface:codex:production','disabled',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO user_surface_credit_modes VALUES ('member','surface:grok:production','unlimited',?,?)").run(at,at);
+    f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
+    const doc=await f.open('/admin?view=quotas');const impact=doc.querySelector('[aria-label="当前组织默认影响范围"]')!;
+    const fact=(label:string)=>[...impact.querySelectorAll('dt')].find(node=>node.textContent===label)?.nextElementSibling?.textContent;
+    expect(fact('Codex')).toBe('继承 0 · 个人覆盖 2');expect(fact('Grok')).toBe('继承 1 · 个人覆盖 1');expect(fact('xAI API')).toBe('继承 2 · 个人覆盖 0');
+    f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
+    const partial=await f.open('/admin?view=quotas');
+    expect(partial.querySelector('.quota-impact [role=alert]')?.textContent).toContain('暂时无法读取');
+    expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
+  });
   it('links Home failures to the observed plan, UTC date and failure result',()=>{
-    const model:HomeModel={canonicalUrl:'/admin',userCount:2,keyCount:3,accounts:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{route_profile_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
+    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},range:{from:'2026-06-18',to:'2026-06-24'},userCount:2,keyCount:3,accounts:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{route_profile_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
     const doc=new JSDOM(renderToStaticMarkup(createElement(HomePage,{model}))).window.document;
     const link=doc.querySelector('[data-attention="client-failure"] a')!;
     const url=new URL(link.getAttribute('href')!,'https://console.invalid');
     expect(url.pathname).toBe('/admin');expect(url.searchParams.get('audit_plan')).toBe('codex.responses');expect(url.searchParams.get('audit_result')).toBe('error');
-    expect(url.searchParams.get('audit_from')).toBe('2026-06-24');expect(url.searchParams.get('audit_to')).toBe('2026-06-24');expect(url.hash).toBe('#request-history');
+    expect(url.searchParams.get('audit_from')).toBe('2026-06-18');expect(url.searchParams.get('audit_to')).toBe('2026-06-24');expect(url.hash).toBe('#request-history');
+    const sparse=renderToStaticMarkup(createElement(HomePage,{model:{...model, requestTrend:{...model.requestTrend,rows:[{day:'2026-06-24',observed:5000,failed:1}]}}}));
+    expect(new JSDOM(sparse).window.document.querySelector('[data-request-day="2026-06-24"] .daily-errors')?.textContent).toBe('1 次失败 · <0.1%');
     expect(new JSDOM(renderToStaticMarkup(createElement(HomePage,{model:{...model,attempts:[]}}))).window.document.querySelector('[data-attention-queue]')).toBeNull();
+  });
+  it('opens the UTC day observations and explicit failures that produced each rate',async()=>{
+    const f=fixture(); const insert=f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses','member','first',?,?)");
+    for(const [id,status,when] of [
+      ['before','error','2026-06-17T23:59:59.999Z'],['first-day','ok','2026-06-18T00:00:00.000Z'],
+      ['uncertain','historical','2026-06-24T00:00:00.000Z'],['final','error','2026-06-24T23:59:59.999Z'],
+      ['next-day','error','2026-06-25T00:00:00.000Z']]) insert.run(id,status,when);
+    const doc=await f.open('/admin?view=overview&range=7d');
+    const trend=doc.querySelector('[data-panel=daily-requests]')!;
+    expect(trend.textContent).toContain('保留记录 3　·　明确失败 1　·　失败率 33.3%');
+    expect(trend.querySelectorAll('[data-request-day]')).toHaveLength(7);
+    expect(trend.querySelector('[data-request-day="2026-06-18"] .daily-errors')?.textContent).toBe('0 次失败 · 0%');
+    expect(trend.querySelector('[data-request-day="2026-06-19"] .daily-errors')?.textContent).toBe('无记录 · —');
+    const day=trend.querySelector('[data-request-day="2026-06-24"]')!;
+    expect(day.querySelector('.daily-errors')?.textContent).toBe('1 次失败 · 50%');
+    for(const [selector,ids] of [['.daily-day',['final','uncertain']],['.daily-errors',['final']]] as const){
+      const list=await f.open(day.querySelector(selector)!.getAttribute('href')!);
+      expect([...list.querySelectorAll('[data-request-record]')].map(row=>row.getAttribute('data-request-record'))).toEqual(ids);
+    }
+  });
+  it('keeps resource and usage evidence visible when retained observations cannot be read',async()=>{
+    const f=fixture(sql=>{
+      if(sql.includes("COUNT(*) AS observed") && sql.includes("FROM request_audit")) throw new Error("daily aggregate unavailable");
+    });
+    f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES ('known-failure','codex.responses','member','first','error',?)").run(at);
+    const doc=await f.open('/admin?view=overview&range=7d');
+    expect(doc.querySelector('[data-panel=daily-requests] [role=alert]')?.textContent).toContain('暂时无法读取');
+    expect(doc.querySelector('[data-attention="client-failure"] a')?.textContent).toContain('查看这 1 次失败');
+    expect(doc.querySelector('[data-request-day]')).toBeNull();
+    expect(doc.querySelector('[data-home-summary]')).not.toBeNull();
+    expect(doc.querySelector('#usage-trends')).not.toBeNull();
   });
   it('uses one server request filter and retains exact record details without independent summaries',async()=>{
     const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,route_profile_id,route,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','/v1/responses','member','first','error',NULL,?)`).run(at);

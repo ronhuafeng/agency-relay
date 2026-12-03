@@ -229,6 +229,9 @@ export async function createKey(fixture: Fixture, userId: string, scopes: string
   const issuable = scopes.length > 0 && scopes.every((s) => surfaceGrant.test(s));
   const bodyScopes = issuable ? scopes : ["surface:codex:production"];
   fixture.db.ensureCredentialAccountsForScopes(bodyScopes);
+  if (bodyScopes.includes("surface:xai:production")) {
+    await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
+  }
   const credential_bindings = bodyScopes.map((scope) => ({
     surface_grant: scope,
     credential_account_id: scope === "surface:codex:production" ? SHARED_CODEX_AUTH_ID : "sub_grok_test"

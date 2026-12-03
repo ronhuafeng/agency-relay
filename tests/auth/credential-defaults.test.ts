@@ -88,7 +88,7 @@ describe("credential defaults and retirement", () => {
     else await expect(outcome).resolves.toMatchObject({ d1_status: "revoked", completion: "complete", token_cleanup: "cleared" });
     expect(cleared).toBe(!demoted);
     expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id='old'").get()).toEqual({ status: "revoked" });
-    expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual(demoted ? [] : [{ action: "credential.cleanup" }]);
   });
 
   it("rolls back metadata and does not clear tokens when the disconnect success audit fails", async () => {
@@ -376,7 +376,8 @@ describe("credential default routes", () => {
     const table = kind === "codex" ? "codex_auths" : "subscription_accounts";
     expect(sqlite.prepare(`SELECT status FROM ${table} WHERE id='old'`).get()).toEqual({ status: "revoked" });
     expect(sqlite.prepare("SELECT action,result FROM operator_mutation_audit ORDER BY rowid").all()).toEqual([
-      { action: "credential.disconnect", result: "ok" }, { action: "credential.cleanup_retry", result: "ok" }
+      { action: "credential.disconnect", result: "ok" }, { action: "credential.cleanup", result: "error" },
+      { action: "credential.cleanup_retry", result: "ok" }
     ]);
   });
 
@@ -469,6 +470,7 @@ function seedGrok(sqlite: DatabaseSync, id: string, status: string): void {
 
 function seedSurfaceBinding(sqlite: DatabaseSync, id: string, surface: "codex" | "grok" | "xai", accountId: string): void {
   const grant = `surface:${surface}:production`;
+  if (surface === "xai") sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_a',?,?)").run(accountId, NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at)
     VALUES (?,'user_a',?,'synthetic-hash','active',?,?)`).run(id, `display_${id}`, JSON.stringify([grant]), NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_key_surface_credentials

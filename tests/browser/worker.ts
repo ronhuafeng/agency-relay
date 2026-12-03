@@ -94,6 +94,10 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       idFromName: (name: string) => name,
       get: (id: string) => ({
         getFreshAccessToken: async () => ({ ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } }),
+        getFreshSubscriptionCredential: async () => {
+          if (id !== "subscription:task-old") throw new Error("No synthetic credential for the selected connection");
+          return {ok:true as const,value:{access_token:"synthetic-local-provider"}};
+        },
         revokeSubscription: async () => {
           credentialCleanupCalls.push(String(id));
           if (credentialCleanupFails) throw new Error("Synthetic credential cleanup unavailable");
@@ -284,6 +288,41 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         }
       } as unknown as Fetcher;
     },
+    async probeCodexModels(token: string) {
+      let calls = 0;
+      const pending: Promise<unknown>[] = [];
+      const fetchEgress = async (input: RequestInfo | URL) => {
+        const target = new URL(input instanceof Request ? input.url : String(input));
+        if (target.origin !== "http://codex-egress.internal" || target.pathname !== "/models") throw new Error("Unexpected synthetic egress operation");
+        calls++;
+        return Response.json({models:[]});
+      };
+      const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/models?client_version=0.149.0", {
+        headers:{Authorization:"Bearer " + token, Originator:"codex_cli_rs", "User-Agent":"codex_cli_rs/0.149.0 (Linux 6.6; x86_64) unknown"}
+      }), {...env, CODEX_EGRESS:{fetch:fetchEgress} as unknown as Fetcher}, {waitUntil: promise => {pending.push(promise);}}, {
+        now:() => new Date(clock), fetch:async () => {throw new Error("Unexpected external request");}
+      });
+      await response.arrayBuffer();
+      await Promise.all(pending);
+      return {status:response.status,calls};
+    },
+    async probeXaiBatches(token: string, owner: string) {
+      let calls = 0;
+      const pending: Promise<unknown>[] = [];
+      const response = await handleRequest(new Request("https://xai.trustedtunnel.app/v1/batches", {headers:{Authorization:"Bearer " + token}}),
+        env, {waitUntil:promise => {pending.push(promise);}}, {
+          now:() => new Date(clock),
+          fetch:async input => {
+            if (String(input) !== "https://api.x.ai/v1/batches") throw new Error("Unexpected synthetic provider operation");
+            calls++;
+            return new Response(null,{status:204});
+          }
+        });
+      await response.arrayBuffer();
+      await Promise.all(pending);
+      const rows = db.sqlite.prepare("SELECT COUNT(*) AS count FROM credit_admissions WHERE user_id=? AND surface_grant='surface:xai:production'").get(owner);
+      return {status:response.status, calls, charges:Number(rows?.count)};
+    },
     credentialCleanupCalls,
     credentialStatus(id: string) { return db.sqlite.prepare("SELECT status FROM subscription_accounts WHERE id=?").get(id)?.status; },
     credentialBindings() { return db.sqlite.prepare("SELECT api_key_id,surface_grant,subscription_account_id FROM api_key_surface_credentials WHERE api_key_id IN ('task-move','task-keep') ORDER BY api_key_id,surface_grant").all(); },
@@ -293,6 +332,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       for (const id of ['task-old','task-new']) db.sqlite.prepare(`INSERT INTO subscription_accounts
         (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
         VALUES (?,'grok',?,'production','active',1,?,?)`).run(id,`Synthetic ${id}`,NOW,NOW);
+      for (const id of ['task-old', 'task-new']) db.sqlite.prepare("INSERT INTO xai_connection_access(user_id,account_id,updated_at) VALUES ('member',?,?)").run(id, NOW);
       for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
         (surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}:production`,NOW,NOW);
       for (const id of ['task-move','task-keep']) {
@@ -316,6 +356,10 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     expireKey(id: string) { db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").run(new Date(clock.getTime()-1).toISOString(),id); },
     expireSessions() { clock = new Date(new Date(NOW).getTime() + 9 * 60 * 60 * 1000); },
     advanceClock(milliseconds: number) { clock = new Date(clock.getTime() + milliseconds); },
+    seedPriorXaiTask() {
+      db.sqlite.prepare(`INSERT INTO request_audit(id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+        VALUES ('past-xai-task','xai.production.responses','member','task-keep','ok',200,'2026-06-23T12:00:00.000Z')`).run();
+    },
     recordObservedRequest(owner: string = "member") {
       db.sqlite.prepare("UPDATE usage_daily SET requests = requests + 1, ok_requests = ok_requests + 1 WHERE user_id = ? AND route_profile_id = 'grok.production.responses' AND response_model = 'grok-observed-zero'").run(owner);
     },
@@ -390,6 +434,14 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta,created_at)
         VALUES (?,?,'access','display-only-long-operator-address@example.test','admin','credential.grok_refresh','subscription_account','fixture-codex',?,'display-only','{}',?)`)
         .run(`layout-${String(index).padStart(3,'0')}`, NOW, index === 104 ? 'denied' : 'ok', NOW);
+    },
+    seedMemberReceipt(recordId: string) {
+      db.sqlite.prepare(`INSERT INTO credit_admissions
+        (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
+        VALUES (?,'member','member-key','surface:codex:production','2026-06-01','codex.responses',1,?)`).run(recordId, NOW);
+      db.sqlite.prepare(`INSERT INTO request_audit
+        (id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+        VALUES (?,'codex.responses','member','member-key','error',503,?)`).run(recordId, NOW);
     },
     seedRequestHistory() {
       const statement = db.sqlite.prepare(`INSERT INTO request_audit

@@ -1,4 +1,4 @@
-import { retainConsoleActor, endConsoleRuntime, recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
+import { consoleDenialReason, retainConsoleActor, endConsoleRuntime, recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
 import type { TaskController } from "./navigation";
 import { consoleErrorCode, readConsoleRejection } from "../ui/messages";
 import { consoleLoginTarget, consoleReturnTarget } from "../return-target";
@@ -35,7 +35,7 @@ export function initializeMutations(navigation: TaskController): () => void {
       });
     });
     const readUrl = navigation.currentUrl(); readUrl.searchParams.delete("task");
-    navigation.notice("操作结果尚未确认，请先查看当前状态。不要重复提交。", "error", readUrl, "查看当前状态"); focusNotice();
+    navigation.notice("操作结果尚未确认，请先查看当前状态。不要重复提交。", "error", readUrl, form.dataset.reconcileLabel ?? "查看当前状态"); focusNotice();
   };
   const submit = async (form: HTMLFormElement, submitter: HTMLElement | null, body: URLSearchParams): Promise<void> => {
     recordConsoleOutcome("unknown");
@@ -91,7 +91,7 @@ export function initializeMutations(navigation: TaskController): () => void {
           recordConsoleOutcome("rejected");
           const code = consoleErrorCode(value); const errorCode = typeof code === "string" ? code : "unknown";
           if ([401, 403].includes(response.status) && ["admin_auth_required", "admin_required", "console_identity_changed"].includes(String(code))) {
-            document.dispatchEvent(new CustomEvent("console:actor-changed", { detail: { outcome: "rejected", changed: false, reason: "authority" } }));
+            document.dispatchEvent(new CustomEvent("console:actor-changed", { detail: { outcome: "rejected", changed: false, reason: consoleDenialReason(response.status, code) } }));
             return;
           }
           if ([401, 403].includes(response.status)) {

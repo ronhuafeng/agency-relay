@@ -1,4 +1,7 @@
 const errors: Readonly<Record<string, string>> = {
+  xai_access_denied: "账号尚未获准使用所选 xAI 连接。管理员可在「成员与服务」检查连接权限。",
+  xai_access_changed: "连接或授权已变化。请查看当前状态，再决定是否更改。",
+  invalid_xai_access: "请重新打开账号详情，选择要更改的 xAI 连接权限。",
   credit_defaults_changed: "组织额度已变化，这次没有保存。请先查看当前额度，再确认修改。",
   credit_policy_rejected: "额度修改未执行，请重新查看当前权限和额度后再操作。",
   service_not_found: "没有这个服务账号，或当前管理权限已改变。请返回我的空间重新查看。",

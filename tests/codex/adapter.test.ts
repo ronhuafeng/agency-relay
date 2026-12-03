@@ -856,7 +856,11 @@ describe("codex adapter", () => {
     });
     expect(unavailable).toHaveBeenCalledTimes(1);
 
-    const transport = vi.fn(async () => { throw new Error("network reset"); });
+    const transport = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+      const error = new Error("fixture-private-transport", { cause: new Error("fixture-private-cause") });
+      error.name = "fixture-private-name";
+      throw error;
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       await expect(forwardResponses(
@@ -866,13 +870,11 @@ describe("codex adapter", () => {
         code: "codex_upstream_transport_error",
         message: "Codex upstream request failed"
       });
-      expect(errorSpy).toHaveBeenCalledWith(JSON.stringify({
-        event: "codex_upstream_transport_error",
-        error_name: "Error",
-        error_message: "network reset",
-        cause_name: null,
-        cause_message: null
-      }));
+      const sentTrace = new Headers(transport.mock.calls[0]![1]?.headers).get(egressProtocol.transportTrace.header);
+      expect(sentTrace).toMatch(/^[0-9a-f-]{36}$/);
+      expect(errorSpy.mock.calls.map(([line]) => JSON.parse(line))).toEqual([{
+        event: "codex_upstream_transport_error", stage: "upstream_fetch", transport_trace_id: sentTrace, vpc_error: null
+      }]);
     } finally {
       errorSpy.mockRestore();
     }

@@ -75,7 +75,7 @@ function AccountAdmission({ model }: { readonly model: AccountsPageModel }) {
   const impact = model.retirement;
   const blocked = !impact ? "暂时无法读取影响，请先查看当前状态。"
     : ["revoked", "absent"].includes(account.projection.state) ? "连接后可更改是否接收请求，重新连接不会自动解除暂停。"
-    : impact.status === "retiring" ? "此连接正在停用，请先核对剩余绑定和默认连接并完成停用。" : null;
+    : impact.status === "retiring" ? "此连接正在退役，请核对剩余绑定和默认连接，再断开旧连接。" : null;
   const count = impact ? new Set(impact.live_keys.map(key => key.id)).size : null;
   const impactText = impact ? `${count} 个未撤销密钥、${impact.live_keys.length} 项绑定使用此连接。${impact.default_surfaces.length ? "当前默认连接保留；暂停期间，新密钥不能使用这个默认连接。" : ""}` : "";
   const effect = paused
@@ -114,32 +114,34 @@ function RetirementImpact({ model }: { readonly model: AccountsPageModel }) {
     ...retirement.live_keys.find(key => key.id === id)!,
     grants: retirement.live_keys.filter(key => key.id === id).map(key => key.surface_grant)
   }));
-  const migrationWarning: Confirmation = {primary: `迁移 ${account.label} 的所选项目？旧连接随即进入停用，不能撤回。`, details: "所选绑定和默认连接之后改用替代连接。旧连接不能再用于新绑定，未选的项目保持不变。服务商持有的文件、响应、任务和历史不会迁移。完成后还需单独断开旧连接。"};
+  const migrationWarning: Confirmation = {primary: `迁移「${account.label}」的所选项目？旧连接将进入退役阶段。`, details: "所选绑定和默认连接之后改用替代连接。旧连接不能再用于新绑定，未选的项目保持不变。服务商持有的文件、响应、任务和历史不会迁移。完成后还需单独断开旧连接。"};
   const cleanupWarning: Confirmation = {primary: `重试清理 ${account.label} 的旧凭据？`, details: "此操作不会恢复连接或更改密钥绑定。"};
   return (
     <section data-retirement="true" className="account-retirement-strip" aria-label="停用影响">
       {migrating ? <p data-retirement-block="true">{`断开前需处理：${[keys.length ? `${formatNumber(keys.length)} 个未撤销密钥` : "", retirement.default_surfaces.length ? `${retirement.default_surfaces.length} 项默认连接` : ""].filter(Boolean).join("、")}。`}</p> : null}
-      {retirement.status === "retiring" ? <p role="status">此连接正在停用，不能用于新绑定。请核对剩余绑定和默认连接，再断开旧连接。</p> : null}
-      <InfoPopover id="account-retirement-help" label="停用影响" iconOnly><p>成员停用或密钥到期不会自动解除绑定，这里包括所有尚未撤销的密钥。</p><p>更改组织默认连接不会迁移现有密钥。服务商持有的文件、响应、任务和历史不会随连接停用或密钥换绑而迁移。</p>{retirement.shared_provider_authority ? <p>xAI API 使用组织的上游团队共享权限。控制台的个人权限不会隔离共享资源。</p> : null}</InfoPopover>
+      {retirement.status === "retiring" ? <p role="status">此连接正在退役，已停止接受新绑定。保留的旧绑定可继续使用原连接，直到迁移、撤销或断开。</p> : null}
+      <InfoPopover id="account-retirement-help" label="停用影响" iconOnly><p>成员停用或密钥到期不会自动解除绑定，这里包括所有尚未撤销的密钥。</p><p>更改组织默认连接不会迁移现有密钥。服务商持有的文件、响应、任务和历史不会随连接停用或密钥换绑而迁移。</p>{retirement.shared_provider_authority ? <p>迁移 xAI 密钥前，请在「成员与服务」为每个密钥的账号授予替代连接的权限。现有团队资源保留在原连接。</p> : null}</InfoPopover>
       {migrating && !["revoked","disabled"].includes(retirement.status) ? retirement.compatible_replacements.length ? (
         <section className="credential-migration-task">
           <h3 data-credential-migration-heading="">迁移绑定与默认连接</h3>
           <Button type="button" variant="outline" hidden data-credential-migration-toggle="" aria-controls="credential-migration-fields" aria-expanded="false">迁移绑定与默认连接<Icon name="expand"/></Button>
-          <form id="credential-migration-fields" method="post" action={`${path}/migrate`} data-action="credential-migrate" {...confirmationAttributes(migrationWarning)} data-confirm-credential="">
+          <form id="credential-migration-fields" method="post" action={`${path}/migrate`} data-action="credential-migrate" data-approval-heading="本次迁移" {...confirmationAttributes(migrationWarning)} data-confirm-credential="">
             {fields}<input type="hidden" name="confirm" value="1"/>
             <Label htmlFor="retirement-replacement">替代连接</Label>
             <NativeSelect id="retirement-replacement" name="replacement_account_id" defaultValue="" required>
               <NativeSelectOption value="" disabled>请选择兼容连接</NativeSelectOption>
               {retirement.compatible_replacements.map(replacement => <NativeSelectOption key={replacement.id} value={replacement.id}>{presentText(replacement.label)} · {replacement.id}</NativeSelectOption>)}
             </NativeSelect>
-            {keys.length ? <fieldset><legend>未撤销密钥及其在此连接的绑定</legend>{keys.map(key => <Label key={key.id} className="credential-migration-choice"><input type="checkbox" name="key_ids[]" value={key.id}/><span><code>{presentText(key.key_prefix)}</code> · {productAccessLabels(key.grants).join(" · ")}<span className="record-subline">{presentText(key.id)}</span></span></Label>)}</fieldset> : null}
-            {retirement.default_surfaces.length ? <fieldset><legend>新密钥默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="credential-migration-choice"><input type="checkbox" name="default_surfaces[]" value={surface.split(":")[1]}/><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
-            <ConfirmationFallback message={migrationWarning.primary} details={migrationWarning.details}/>
+            {keys.length ? <fieldset><legend>未撤销密钥及其在此连接的绑定</legend>{keys.map(key => <Label key={key.id} className="credential-migration-choice"><input type="checkbox" name="key_ids[]" data-migration-choice={`密钥 ${key.key_prefix} · ${key.id} · ${productAccessLabels(key.grants).join("、")}`} value={key.id}/><span><code>{presentText(key.key_prefix)}</code> · {productAccessLabels(key.grants).join(" · ")}<span className="record-subline">{presentText(key.id)}</span></span></Label>)}</fieldset> : null}
+            {retirement.default_surfaces.length ? <fieldset><legend>新密钥默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="credential-migration-choice"><input type="checkbox" name="default_surfaces[]" data-migration-choice={`新密钥默认连接 · ${productAccessLabels([surface])[0]}`} value={surface.split(":")[1]}/><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
+            <ConfirmationFallback message={migrationWarning.primary} details={"请核对上面已勾选的密钥和默认连接。" + migrationWarning.details}/>
             <Button type="submit">迁移所选项目</Button>
           </form>
         </section>
       ) : <span className="caption">暂无可替换连接</span> : null}
-      {retirement.status === "revoked" ? <form className="credential-cleanup-task" method="post" action={`${path}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>{fields}<input type="hidden" name="confirm" value="1"/><p>连接已断开。如上次旧凭据清理未确认，可继续清理。</p><ConfirmationFallback message={cleanupWarning.primary} details={cleanupWarning.details}/><Button type="submit" variant="outline">重试清理</Button></form> : null}
+      {retirement.status === "revoked" && retirement.token_cleanup === "cleared" ? <p role="status">连接已断开，旧凭据已清理。</p> : null}
+      {retirement.status === "revoked" && retirement.token_cleanup !== "cleared" ? <form className="credential-cleanup-task" method="post" action={`${path}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>{fields}<input type="hidden" name="confirm" value="1"/><p>{retirement.token_cleanup === "failed" ? "连接已断开，旧凭据清理待处理。重试仅清理旧凭据。" : "连接已断开。当时未记录清理结果，可重新确认旧凭据清理。"}</p><ConfirmationFallback message={cleanupWarning.primary} details={cleanupWarning.details}/><Button type="submit" variant="outline">重试清理</Button></form> : null}
+      <a className="action-link" href="/admin?view=control-audit" data-dashboard-link="">查看组织管理记录</a>
     </section>
   );
 }
@@ -271,7 +273,7 @@ function IdentityCard(props: {
       <div className="panel-head credential-card-head">
         <div className="credential-title-stack">
           <h2 id={titleId}>{presentText(props.account.label)}</h2>
-          {projection.label?.trim() ? <span className="credential-title-label">{presentText(projection.label.trim())}</span> : null}
+          <span className="record-subline">{projection.label?.trim() ? <span className="credential-title-label">{presentText(projection.label.trim())}</span> : props.account.provider === "codex" ? "ChatGPT" : "Grok"} · <code>{presentText(props.account.id)}</code></span>
         </div>
         <div className="task-head-actions"><Badge data-credential-status="" className={`credential-status-meta tone-${statusToneForState(projection.state)}`}>{presentText(projection.statusLabel)}</Badge><TaskClose href={props.closeHref} label={projection.state === "authorizing" ? "放弃授权并收起连接详情" : "收起连接详情"}/></div>
       </div>
@@ -334,7 +336,7 @@ function LinkedKeys(props: { readonly model: AccountsPageModel }) {
 
 function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
   return <section id="issuance-defaults" tabIndex={-1} data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
-    <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。xAI API 委托上游团队共享权限，个人权限不能隔离其资源。</p></InfoPopover></header>
+    <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。使用 xAI 默认连接前，账号还需取得该连接的访问权限。</p></InfoPopover></header>
     {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。<a href={model.canonicalUrl}>重新读取默认连接</a></p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
       const grant = `surface:${surface}:production`;
       const row = model.issuanceDefaults!.find(row => row.surface_grant === grant);
@@ -344,7 +346,7 @@ function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
       const name = surface === "grok" ? "Grok" : surface === "xai" ? "xAI API" : "Codex";
       const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
       const formId = `default-${surface}`;
-      const warning: Confirmation = {primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥将使用团队共享资源。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "个人权限不能隔离团队共享资源。" : ""}`};
+      const warning: Confirmation = {primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥需获准使用所选连接。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "请在「成员与服务」查看账号是否已获准使用新连接。" : ""}`};
       return <div className="credential-default-row" key={surface} data-default-surface={surface === "codex" ? "chatgpt" : surface}><Label htmlFor={`${formId}-account`}>{name}<span className="sr-only"> 新密钥默认连接</span></Label>
         <form id={formId} className="credential-default-form" method="post" action={`/admin/ui/credential-defaults/${surface}`} data-action="credential-default" {...confirmationAttributes(warning)} data-confirm-credential="">
           <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>
@@ -405,7 +407,11 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
         {query ? <p className="inventory-scope">{`${formatNumber(matches.length)} / ${formatNumber(model.accounts.length)} 个连接`}</p> : null}
         <ul className="account-list" aria-label="上游连接">
           {matches.length === 0 ? <li><p className="empty" data-empty={model.accounts.length ? "filter" : "none"}>{model.accounts.length ? "没有匹配的连接。" : "还没有上游连接。"}</p></li> : matches.map((account) => {
-            const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"}{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停</span> : null}</small></span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
+            const defaultLabels = (["codex", "grok", "xai"] as const).filter(surface =>
+              account.provider === (surface === "codex" ? "codex" : "grok") && model.issuanceDefaults?.some(row =>
+                row.surface_grant === `surface:${surface}:production` && row.account_id === account.id))
+              .map(surface => surface === "xai" ? "xAI API" : surface === "codex" ? "Codex" : "Grok");
+            const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"} · <code>{presentText(account.id)}</code>{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
             return (
             <li key={account.key} data-account-key={account.key} data-credential-key={account.key}>
               {authorizing ? <span className="account-link" aria-disabled="true" aria-current={account.key === model.selectedAccountKey ? "true" : undefined}>{identity}</span> : <TaskLink className="account-link" href={`${accountDashboardUrl(model.canonicalUrl, account.key)}#account-detail`} current={account.key === model.selectedAccountKey}>{identity}</TaskLink>}

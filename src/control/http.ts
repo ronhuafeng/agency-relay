@@ -1,4 +1,6 @@
-import { authorizeConsole, consoleAuthorityChanged, assertUnchangedReadAuthority } from "../console/http";
+import { credentialActor } from "../auth/credential-defaults";
+import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
+import { authorizeConsole, consoleAuthorityChanged, assertConsoleReadAuthority } from "../console/http";
 import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams, codexTokenAuthority } from "./input";
@@ -87,7 +89,7 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
         }
       }
     });
-    if (response.status === 204) await assertUnchangedReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now());
+    if (admin.kind === "console") await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now());
     return response;
   }
 
@@ -181,6 +183,25 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
   if (revokeKeyMatch && request.method === "DELETE") {
     const keyId = decodeURIComponent(revokeKeyMatch[1]);
     return jsonResponse(await revokeApiKey(operator, keyId));
+  }
+
+  const xaiAccess = /^\/admin\/users\/([^/]+)\/xai-access(?:\/([^/]+))?$/.exec(url.pathname);
+  if (xaiAccess) {
+    const userId = decodeURIComponent(xaiAccess[1]!);
+    if (!xaiAccess[2] && request.method === "GET") {
+      return jsonResponse({connections: await listXaiAccess(env, userId)}, {headers: {"Cache-Control": "no-store"}});
+    }
+    if (xaiAccess[2] && request.method === "PUT") {
+      const body = await readJsonObject(request);
+      if (typeof body.granted !== "boolean" || typeof body.expected_granted !== "boolean" || !Number.isSafeInteger(body.expected_revision) || Number(body.expected_revision) < 0) {
+        throw new HttpError(400, "Supply the expected and requested grant states.", "invalid_request_error", "invalid_xai_access");
+      }
+      await setXaiAccess(env, credentialActor(operator), {
+        user_id: userId, account_id: decodeURIComponent(xaiAccess[2]), granted: body.granted, expected_granted: body.expected_granted, expected_revision: Number(body.expected_revision)
+      }, deps.now());
+      return new Response(null, {status: 204});
+    }
+    throw methodNotAllowed();
   }
 
   const userCreditsMatch = /^\/admin\/users\/([^/]+)\/credits(?:\/(codex|grok|xai))?$/.exec(url.pathname);

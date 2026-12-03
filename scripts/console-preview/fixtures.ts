@@ -104,6 +104,10 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     }
     insert.run("usr_6a0cd219-4b33-4279-8696-29445903d07e", null, null, "user", "active", "legacy_unresolved", 0, null, stamp, stamp);
     db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('preview-codex','shared','团队 Codex','production','active',?,?)`).run(stamp, stamp);
+    db.sqlite.prepare(`INSERT INTO subscription_accounts (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
+      VALUES ('preview-xai','grok','共享团队连接','production','active',0,?,?)`).run(stamp,stamp);
+    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,subscription_account_id,created_at,updated_at)
+      VALUES ('surface:xai:production','preview-xai',?,?)`).run(stamp,stamp);
     db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','preview-codex',?,?)`).run(stamp, stamp);
     db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex:production'");
     for (const id of ["member", "person-01", "person-02", "service-build"]) {

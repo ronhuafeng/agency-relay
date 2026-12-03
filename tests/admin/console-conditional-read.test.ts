@@ -55,12 +55,29 @@ it("returns changed server data as HTML, and binds the acknowledgement to actor 
   const changed = await model(await f.read(initial.path, "member-a", initial.revision));
   expect(changed.revision).not.toBe(initial.revision); expect(changed.doc.body.textContent).toContain("123");
 });
-it.each(["admin-a", "member-a"])("rechecks %s authority after read-model awaits before acknowledging retained private content", async actor => {
+it.each([
+  ["admin-a", "current"], ["admin-a", "stale"], ["admin-a", "none"],
+  ["member-a", "current"], ["member-a", "stale"], ["member-a", "none"]
+])("checks %s authority after reads with a %s revision before returning any private projection", async (actor, revision) => {
   const f = await fixture(); const initial = await model(await f.read(actor === "admin-a" ? "/admin?view=quotas" : "/admin?area=me&view=quota", actor));
-  f.duringRead(() => f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(actor));
-  const response = await f.read(initial.path, actor, initial.revision);
+  let betweenReads = false;
+  f.duringRead(() => { betweenReads = true; f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(actor); });
+  const response = await f.read(initial.path, actor, revision === "current" ? initial.revision : revision === "stale" ? "stale" : undefined);
+  expect(betweenReads).toBe(true);
   expect(response.status).toBe(403); expect(await response.json()).toMatchObject({error: {code: "console_identity_changed"}});
   expect(response.headers.get("X-Console-Revision")).toBeNull();
+});
+it("rechecks service delegation before returning a fresh owner's page", async () => {
+  const f = await fixture();
+  const operator = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "setup"};
+  const service = await commitServiceAccount(f.env,operator,"Transferred",now);
+  await commitServiceOwner(f.env,operator,service.id,{owner_user_id:"member-a",expected_revision:0},now);
+  f.duringRead(() => f.db.sqlite.prepare("UPDATE service_account_owners SET owner_user_id='member-b',revision=revision+1 WHERE service_user_id=?").run(service.id));
+  const path = `/me/service-accounts/${service.id}?view=quota`;
+  const denied = await f.read(path,"member-a","force-private-html");
+  expect(denied.status).toBe(404);expect(await denied.json()).toMatchObject({error:{code:"service_not_found"}});
+  expect(denied.headers.get("X-Console-Revision")).toBeNull();
+  await model(await f.read(path,"member-b"));
 });
 it("does not acknowledge a former delegated owner or conflate same-label service scopes", async () => {
   const f = await fixture();

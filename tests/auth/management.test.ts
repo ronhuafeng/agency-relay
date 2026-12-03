@@ -21,6 +21,7 @@ describe("account auth-management projection", () => {
       active: { primary: ["refresh"], secondary: ["reauth", "logout"] },
       expiring_soon: { primary: ["refresh"], secondary: ["reauth", "logout"] },
       expired: { primary: ["refresh"], secondary: ["reauth", "logout"] },
+      retiring: { primary: ["refresh"], secondary: ["reauth", "logout"] },
       degraded: { primary: ["refresh"], secondary: ["reauth", "logout"] },
       reauth_required: { primary: ["reauth"], secondary: ["logout"] },
       authorizing: {
@@ -281,6 +282,7 @@ describe("account auth-management projection", () => {
     expect(statusToneForState("reauth_required")).toBe("bad");
     expect(statusToneForState("degraded")).toBe("bad");
     expect(statusToneForState("expiring_soon")).toBe("warn");
+    expect(statusToneForState("retiring")).toBe("warn");
     expect(statusToneForState("absent")).toBe("neutral");
     expect(statusToneForState("revoked")).toBe("neutral");
     expect(statusToneForState("authorizing")).toBe("neutral");

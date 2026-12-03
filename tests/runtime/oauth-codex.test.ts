@@ -13,7 +13,7 @@ import {oauthFixture,ISSUER,RESOURCE} from "./oauth-fixture";
 
 // A real client consumes production metadata/authorize/model/token and
 // protected admission. Only the identity and remote MCP task are synthetic.
-it("lets Codex complete production OAuth consent and read the protected catalogue",async()=>{
+it("lets Codex complete production OAuth consent and invoke a protected synthetic tool",async()=>{
   const bin=process.env.CODEX_TEST_BIN??"codex";
   await promisify(execFile)(bin,["--version"],{timeout:10000,maxBuffer:1024});
   const directory=await mkdtemp(join(tmpdir(),"relay-oauth-client-"));
@@ -85,8 +85,8 @@ it("lets Codex complete production OAuth consent and read the protected catalogu
       await Promise.race([closed,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("Native OAuth login exceeded its bounded test")),25000);})]);
       expect(output.trim()==="success").toBe(true);
     } finally {if(timer!==undefined)clearTimeout(timer);if(child.exitCode===null&&child.signalCode===null&&child.pid)process.kill(-child.pid,"SIGKILL");await closed;}
-    const status=await catalogue(bin,env);
-    expect(status.authenticated).toBe(true);expect(status.tools).toContain("synthetic_probe");
+    const status=await catalogue(bin,env,true);
+    expect(status.authenticated).toBe(true);expect(status.tools).toContain("synthetic_probe");expect(status.completed).toBe(true);
     const inventory=await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}});
     const grants=await inventory.json() as {consents:{id:string}[]};
     expect(grants.consents.length).toBe(1);
@@ -105,7 +105,7 @@ async function listen(server:ReturnType<typeof httpServer>):Promise<void> {await
 function port(server:ReturnType<typeof httpServer>):number {const address=server.address();if(!address||typeof address==="string")throw new Error("Fixture has no port");return address.port;}
 async function body(request:IncomingMessage):Promise<Buffer> {const chunks:Buffer[]=[];let size=0;for await(const chunk of request){size+=chunk.length;if(size>16384)throw new Error();chunks.push(Buffer.from(chunk));}return Buffer.concat(chunks);}
 
-async function catalogue(bin:string,env:NodeJS.ProcessEnv):Promise<{authenticated:boolean;tools:string[]}> {
+async function catalogue(bin:string,env:NodeJS.ProcessEnv,invoke=false):Promise<{authenticated:boolean;tools:string[];completed:boolean}> {
   const child=spawn(bin,["app-server"],{cwd:tmpdir(),env,stdio:["pipe","pipe","ignore"]});
   const closed=once(child,"close");let pending="";
   const messages=new Map<number,(value:Record<string,unknown>)=>void>();
@@ -123,7 +123,17 @@ async function catalogue(bin:string,env:NodeJS.ProcessEnv):Promise<{authenticate
     if(result.error||!result.result)throw new Error("Native MCP status failed");
     let authenticated=false;const tools:string[]=[];
     const walk=(value:unknown)=>{if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==="object")for(const [key,item] of Object.entries(value)){if(key==="authStatus"&&item==="oAuth")authenticated=true;if(key==="name"&&typeof item==="string")tools.push(item);else walk(item);}};
-    walk(result.result);return {authenticated,tools};
+    walk(result.result);
+    let completed=false;
+    if(invoke) {
+      const started=await call(3,"thread/start",{ephemeral:true,cwd:tmpdir(),approvalPolicy:"never"});
+      const threadId=(started.result as {thread?:{id?:string}}|undefined)?.thread?.id;
+      if(!threadId)throw new Error("Native MCP probe could not start an ephemeral thread");
+      const reply=await call(4,"mcpServer/tool/call",{threadId,server:"probe",tool:"synthetic_probe",arguments:{}});
+      const outcome=reply.result as {isError?:boolean|null;content?:{text?:string}[]}|undefined;
+      completed=!reply.error&&!outcome?.isError&&outcome?.content?.[0]?.text==="Synthetic task completed";
+    }
+    return {authenticated,tools,completed};
   } finally {child.stdout.off("data",onData);child.kill("SIGKILL");await closed;}
 }
 

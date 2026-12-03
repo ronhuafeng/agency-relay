@@ -214,7 +214,7 @@ Retirement with live bindings requires explicit migration, impact acknowledgemen
 
 Effective allowance is personal override, then organization default, then zero. Disabled-surface checks apply to zero-charge plans too. Database failure is not Unlimited. Atomic admission prevents concurrent overspend of Agency Relay credits, but those credits are not a hard provider-cost budget.
 
-The explicit xAI surface deliberately delegates shared provider-team authority. It does not isolate provider resources per relay user and includes derived client-secret creation. Console RBAC does not prevent an authorized xAI caller from acting on those team resources. Initial xAI allowance is zero; any positive delegation requires administrator understanding of [the surface boundary](docs/product/surfaces.md).
+The explicit xAI surface deliberately delegates shared provider-team authority. It does not isolate provider resources per relay user and includes derived client-secret creation. Console RBAC does not prevent an authorized xAI caller from acting on those team resources. A current grant for the key owner's exact xAI connection and a credit policy permitting the operation are both required. The initial allowance is zero. [Surface boundary](docs/product/surfaces.md).
 
 Disabling a user rejects subsequent Agency Relay authorization/admission. It does not retroactively cancel already-admitted operations, close every opaque WebSocket, or revoke a provider-derived credential already returned outside Agency Relay. Offboarding also requires removing Feishu app availability and, where necessary, permanent Agency Relay-key/provider-side revocation.
 

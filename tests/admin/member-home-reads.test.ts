@@ -34,10 +34,35 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const open = (path = "/admin?area=me&view=home") => handleRequest(new Request(origin + path, {
     headers: {Cookie: `__Host-mini-console=${cookie}`, Accept: "text/html"}
   }), fixture.env, fixture.ctx, fixture.deps);
-  return {db, fixture, owner, open};
+  return {db, fixture, owner, foreign, open};
 }
 
 describe("independent member Home reads", () => {
+  it("links only to the current member's granted tool and keeps known keys when those grants cannot be read", async () => {
+    const {db, fixture, owner, foreign, open} = await homeFixture();
+    fixture.env.RUNTIME_MCP_ORIGIN = "https://tools.example.test";
+    const stamp = fixture.deps.now().toISOString();
+    const install = db.sqlite.prepare(`INSERT INTO runtime_installations
+      (id,resource,profile,profile_revision,label,state,revision,authority_revision,credential_ref,credential_revision,created_at,updated_at)
+      VALUES (?, ?, ?, 1, ?, 'enabled', 1, 1, 'synthetic-ref', 1, ?, ?)`);
+    install.run("google-stitch", "https://tools.example.test/google-stitch", "google.stitch", "Design workspace", stamp, stamp);
+    install.run("lark-doc", "https://tools.example.test/feishu-docs", "lark.doc", "Foreign documents", stamp, stamp);
+    const grant = db.sqlite.prepare("INSERT INTO runtime_installation_access VALUES (?, ?, 1, 'granted', NULL, ?)");
+    grant.run("google-stitch", owner.user.id, stamp);
+    grant.run("lark-doc", foreign.user.id, stamp);
+    const main = async () => {
+      const response = await open();
+      expect(response.status).toBe(200);
+      return new JSDOM(await response.text()).window.document.querySelector("main")!;
+    };
+    const own = await main();
+    expect(own.querySelector('a[href="/admin?area=me&view=integrations&installation=google-stitch"]')?.textContent).toContain("Design workspace");
+    expect(own.textContent).not.toContain("Foreign documents");
+    db.sqlite.exec("DROP TABLE runtime_installation_access");
+    const partial = await main();
+    expect(partial.querySelector('[data-tool-read-state="unknown"] a')?.getAttribute("href")).toBe("/admin?area=me&view=home");
+    expect(partial.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')?.textContent).toContain("Personal desk");
+  });
   it("keeps known personal keys, quota and task results when the delegated inventory SQL read fails", async () => {
     const {db, open} = await homeFixture();
     db.sqlite.exec("DROP TABLE service_account_owners");

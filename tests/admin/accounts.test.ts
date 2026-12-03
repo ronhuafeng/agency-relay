@@ -41,6 +41,7 @@ function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { perso
     .run(id, person, `prefix_${id}`, `private_hash_${id}`, input.status ?? "active", input.rawScopes ?? JSON.stringify(grants), input.expires ?? null, at);
   for (const grant of input.bound ?? grants) {
     const codex = (input.provider ?? "grok") === "codex";
+    if (grant === "surface:xai:production") f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES(?,?,?)").run(person, input.account ?? "collision", at);
     f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at) VALUES(?,?,?,?,?,?)")
       .run(id, grant, codex ? input.account ?? "collision" : null, codex ? null : input.account ?? "collision", at, at);
   }
@@ -98,6 +99,7 @@ describe("account linked access", () => {
     seedLinkedKey(f, "grok-both", { person: "People / <team> & 中文" });
     seedLinkedKey(f, "codex-only", { provider: "codex", grants: ["surface:codex:production"] });
     seedLinkedKey(f, "grok-other", { account: "grok-only" });
+    f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES (?, 'grok-only', 't')").run("People / <team> & 中文");
     f.db.sqlite.prepare("UPDATE api_key_surface_credentials SET subscription_account_id='grok-only' WHERE api_key_id='grok-both' AND surface_grant='surface:xai:production'").run();
     const { html } = await f.render("&account=grok%3Acollision&q=not-matching");
     const list = linkedSection(html);

@@ -7,6 +7,7 @@ import {runtimeInstallations} from "./profiles";
 import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,setRuntimeAccess} from "./installations";
 import {readRuntimeMember,runtimeBrowserSessionHash} from "./member";
 import {readLarkOpenApiDomains} from "./connectors/lark-doc/openapi";
+import {isLarkToolSelection} from "./connectors/lark-doc/profile";
 
 const invalid=()=>new HttpError(400,"Reopen the Runtime form and check its fields.","invalid_request_error","runtime_invalid_operation");
 
@@ -97,6 +98,15 @@ export async function readRuntimeAdmin(env:Env,actor:LifecycleActor,selectedId:s
   return {installations,selectedId,section,members,search,page,more,openApiDomains};
 }
 
+/** Native preview and commit decode exactly the same bounded set. */
+export function runtimeToolNames(body:Record<string,string>):string[] {
+  const choices=Object.keys(body).filter(key=>key.startsWith("tool."));
+  fields(body,["action","confirm","expectedRevision","operationId",...choices]);
+  const names=choices.map(key=>key.slice(5));
+  if(choices.some(key=>body[key]!=="1")||!isLarkToolSelection(names))throw invalid();
+  return names;
+}
+
 /** HTML is an adapter to the existing lifecycle, not a second mutation service. */
 export async function mutateRuntimeInstallation(env:Env,actor:LifecycleActor,id:string,body:Record<string,string>,now:Date) {
   if(body.action==="configure") {fields(body,["action","confirm","path"]);return configureRuntimeInstallation(env,actor,id,now,body.path);}
@@ -123,10 +133,7 @@ export async function mutateRuntimeInstallation(env:Env,actor:LifecycleActor,id:
     return changeRuntimeInstallation(env,actor,id,{...common,action:"rename",label:body.label},now);
   }
   if(body.action==="tools") {
-    const choices=Object.keys(body).filter(key=>key.startsWith("tool."));
-    fields(body,[...allowed,...choices]);
-    if(choices.some(key=>body[key]!=="1"))throw invalid();
-    return changeRuntimeInstallation(env,actor,id,{...common,action:"tools",names:choices.map(key=>key.slice(5))},now);
+    return changeRuntimeInstallation(env,actor,id,{...common,action:"tools",names:runtimeToolNames(body)},now);
   }
   fields(body,allowed);
   if(!["enable","disable","retire","recover"].includes(body.action??""))throw invalid();

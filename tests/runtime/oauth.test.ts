@@ -260,6 +260,9 @@ it("preserves authority through same-account rotation, but rejects pre-login reb
     expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(403);
     const stale=await f.runtime.dispatchFetch(anonymous.target.href,{headers:{Cookie:`${f.cookies.get("member")}; ${anonymous.cookie}`}});
     expect(stale.status).toBe(403);
+    const invalidReview=await stale.text();
+    expect(invalidReview.includes(anonymous.clientId)).toBe(false);
+    expect(invalidReview.includes(RESOURCE)).toBe(false);
     const fresh=await authorizedTokens(f);
     const status=(value:string)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/users/member/status",{method:"POST",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({status:value})});
     expect((await status("disabled")).status).toBe(200);
@@ -322,7 +325,9 @@ it("keeps a pending consent usable after a member frees a client authorization s
     const pending=await pendingConsent(f);
     const full=await pending.decide();
     expect(full.status).toBe(429);
-    expect(await full.text()).toContain(`href="${pending.target.pathname}"`);
+    const limited=await full.text();
+    expect(limited.includes(`href="${pending.target.pathname}"`)).toBe(true);
+    for(const value of [pending.clientId,RESOURCE,"member@example.test"])expect(limited.includes(value)).toBe(true);
     const headers={Cookie:f.cookies.get("member")!,Origin:ISSUER};
     const inventory=await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers});
     const {consents}=await inventory.json() as {consents:{id:string}[]};
@@ -379,6 +384,9 @@ it("requires explicit member consent before the library issues a resource-bound 
     expect(shown.headers.get("Referrer-Policy")).toBe("same-origin");
     expect(html.includes("Synthetic &lt;client&gt;")&&!html.includes("<client>")).toBe(true);
     expect(html.includes(RESOURCE)&&html.includes("runtime.use")&&html.includes("允许")&&html.includes("拒绝")).toBe(true);
+    for(const value of [client.client_id,"http://127.0.0.1:1234","member@example.test"])expect(html.includes(value)).toBe(true);
+    expect(html.includes("http://127.0.0.1:1234/callback")).toBe(false);
+    expect(html.includes("synthetic-state")).toBe(false);
     const decide=(cookies:string)=>f.runtime.dispatchFetch(target.href,{method:"POST",headers:{Cookie:cookies,Origin:ISSUER,"Content-Type":"application/x-www-form-urlencoded"},body:"decision=allow",redirect:"manual"});
     expect((await decide(f.cookies.get("member")!)).status).toBe(403);
     const allowed=await decide(cookie);

@@ -1,4 +1,4 @@
-import { consoleActorId, retainConsoleActor } from "./authority";
+import { consoleDenialReason, consoleActorId, retainConsoleActor } from "./authority";
 import { consoleErrorCode } from "../ui/messages";
 
 export function setConsoleStatus(message: string, state: "pending" | "stale" | "error" = "pending"): void {
@@ -99,8 +99,8 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
         const value: unknown = await response.json();
         if (!current()) return;
         const code = consoleErrorCode(value);
-        if (["admin_required", "admin_auth_required", "user_inactive", "console_identity_changed", "service_not_found"].includes(String(code))) {
-          document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed: false, reason: "authority"}}));
+        if ([401, 403, 404].includes(response.status) && ["admin_required", "admin_auth_required", "user_inactive", "console_identity_changed", "service_not_found"].includes(String(code))) {
+          document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed: false, reason: consoleDenialReason(response.status, code)}}));
           return;
         }
         throw new Error("read unavailable");

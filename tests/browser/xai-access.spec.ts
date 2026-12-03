@@ -1,0 +1,152 @@
+import { authenticate, expect, openNativeConfirmation, test } from "./fixtures";
+
+test.describe("xAI connection permission on mobile", () => {
+  test.use({viewport: {width: 390, height: 844}, colorScheme: "dark"});
+  test("cancel, revoke, reconcile a lost grant response and inspect the member's exact key", async ({page, context, worker}) => {
+    worker.seedCredentialTasks();
+    worker.seedPriorXaiTask();
+    worker.setQuotaDefault("xai", 50);
+    worker.setQuotaDefault("grok", 50);
+    const url = "/admin?view=access&person=member";
+    const route = "/admin/ui/users/member/xai-access/task-old";
+    const row = page.locator('[data-xai-connection="task-old"]');
+    await page.goto(url + "#xai-access");
+    await expect(row).toHaveAttribute("data-granted", "true");
+    await expect(row.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
+    const revoke = row.getByRole("button", {name:"收回权限"});
+    await revoke.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("alertdialog").getByRole("button", {name:"取消"}).click();
+    await expect(revoke).toBeFocused();
+    expect(worker.requests.filter(item => item.method === "POST" && item.path === route)).toHaveLength(0);
+    await revoke.click();
+    await page.getByRole("alertdialog").getByRole("button", {name:"收回权限"}).click();
+    await expect(row).toHaveAttribute("data-granted", "false");
+    await expect(page.locator('[data-xai-connection="task-new"]')).toHaveAttribute("data-granted", "true");
+    await page.getByRole("link",{name:"查看账号的管理记录"}).click();
+    await expect(page).toHaveURL(/view=control-audit&person=member$/);
+    const record=page.locator(".control-record").filter({hasText:"收回 xAI 连接访问权限"}).first();
+    await expect(record.locator(".control-record-object")).toContainText("task-old");
+    await record.getByRole("button",{name:"操作详情"}).click();
+    await expect(record.locator("[popover]")).toContainText("已授权 → 已收回");
+    await page.keyboard.press("Escape");
+    await page.getByRole("link",{name:"返回账号",exact:true}).click();
+    await expect(row).toHaveAttribute("data-granted","false");
+    await authenticate(context, worker, "member");
+    await page.goto("/admin?area=me&view=home");
+    const service = page.locator('[data-member-home] [data-surface="xai"]');
+    await expect(service).toHaveAttribute("data-service-reason", "access-denied");
+    await expect(service.locator('time[datetime="2026-06-23T12:00:00.000Z"]')).toBeVisible();
+    await expect(service.getByRole("link", {name:"配置客户端：task-keep"})).toHaveCount(0);
+    await service.getByRole("link", {name:"task-keep",exact:true}).click();
+    await expect(page.locator('[data-key-detail="task-keep"] [data-replacement-state]')).toHaveAttribute("data-replacement-state", "permission");
+    await expect(page.locator('[data-key-detail="task-keep"]').getByRole("button", {name:"撤销密钥"})).toBeEnabled();
+    await authenticate(context, worker, "admin");
+    await page.goto(url + "#xai-access");
+    // The origin commits, but the response is lost exactly at the browser boundary.
+    // Closing a reused HTTP socket here can make Chromium resend the POST on its own.
+    await page.route(worker.origin + route, async intercepted => {
+      const committed = await intercepted.fetch({maxRetries: 0});
+      try { expect(committed.status()).toBe(200); }
+      finally { await committed.dispose(); }
+      await intercepted.abort("failed");
+    }, {times:1});
+    await row.getByRole("button", {name:"授予权限"}).click();
+    await page.getByRole("alertdialog").getByRole("button", {name:"授予权限"}).click();
+    await expect(page.getByRole("link", {name:"查看当前状态"})).toBeVisible();
+    const recovery = page.getByRole("link", {name:"查看当前状态"});
+    const target = (await recovery.getAttribute("href"))!;
+    expect(new URL(target, worker.origin).searchParams.get("person")).toBe("member");
+    page.once("dialog", prompt => prompt.accept());
+    await recovery.click();
+    await expect(row).toHaveAttribute("data-granted", "true");
+    expect(worker.requests.filter(item => item.method === "POST" && item.path === route)).toHaveLength(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+
+test.describe("native xAI grant for a service account", () => {
+  test.use({script:false,viewport:{width:390,height:844}});
+  test("inherited allowance and the manager's own grant leave service access independent", async ({page, worker, context}) => {
+    worker.seedCredentialTasks();
+    const serviceId = await worker.seedDelegatedService();
+    await page.goto("/admin?view=quotas");
+    const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
+    await quotas.locator('input[name="xai"]').fill("90");
+    await quotas.locator("[data-confirmation-fallback] input").check();
+    await quotas.getByRole("button",{name:"保存额度"}).click();
+    await expect(page.locator('[data-mutation-flash="credit_default"]')).toBeVisible();
+    expect(worker.quotaDefault("xai")).toBe(90);
+    await page.goto(`/admin?view=access&person=${serviceId}#xai-access`);
+    const stale = await context.newPage();
+    await stale.goto(page.url());
+    const row = page.locator('[data-xai-connection="task-old"]');
+    await expect(row).toHaveAttribute("data-granted","false");
+    await row.getByRole("button",{name:"授予权限"}).click();
+    await expect(row).toHaveAttribute("data-granted","false");
+    await openNativeConfirmation(row.locator("form"));
+    await row.getByRole("checkbox").check();
+    await row.getByRole("button",{name:"授予权限"}).click();
+    await expect(row).toHaveAttribute("data-granted","true");
+    await authenticate(context,worker,"member");
+    await page.goto(`/me/service-accounts/${serviceId}?view=home`);
+    const service = page.locator('[data-member-home] [data-surface="xai"]');
+    await expect(service).toBeVisible();
+    await expect(service).toHaveAttribute("data-service-reason","disabled");
+    await expect(service.locator("[data-xai-connection]")).toHaveCount(0);
+    await authenticate(context,worker,"admin");
+    await page.goto(`/admin?view=access&person=${serviceId}#xai-access`);
+    await row.getByRole("checkbox").check();
+    await row.getByRole("button",{name:"收回权限"}).click();
+    await expect(row).toHaveAttribute("data-granted","false");
+    // The old native form still carries the original access decision.
+    const oldRow = stale.locator('[data-xai-connection="task-old"]');
+    await oldRow.getByRole("checkbox").check();
+    await oldRow.getByRole("button",{name:"授予权限"}).click();
+    await expect(stale.locator('[data-error-code="xai_access_changed"]')).toBeVisible();
+    await stale.getByRole("link",{name:"查看连接权限",exact:true}).click();
+    await expect(oldRow).toHaveAttribute("data-granted","false");
+    await stale.close();
+  });
+});
+
+test("an organization allowance and an admin grant reach the exact member key and its next provider call", async ({page, worker, context}) => {
+  worker.seedCredentialTasks();
+  await page.goto("/admin?view=quotas");
+  const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
+  await quotas.locator('input[name="xai"]').fill("7");
+  await expect(quotas.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
+  await quotas.getByRole("button",{name:"保存额度"}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"保存额度"}).click();
+  await expect(page.locator('[data-mutation-flash="credit_default"]')).toBeVisible();
+  const own = "/admin?area=me&view=keys";
+  await authenticate(context,worker,"other");
+  await page.goto("/admin?area=me&view=home");
+  await expect(page.locator('[data-surface="xai"]')).toHaveAttribute("data-service-reason","access-denied");
+  const adminUrl = "/admin?view=access&person=other#xai-access";
+  const row = page.locator('[data-xai-connection="task-old"]');
+  await authenticate(context,worker,"admin");
+  await page.goto(adminUrl);
+  await row.getByRole("button",{name:"授予权限"}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"授予权限"}).click();
+  await expect(row).toHaveAttribute("data-granted","true");
+  await authenticate(context,worker,"other");
+  await page.goto(own);
+  const open = page.locator("a[data-member-create-toggle]");
+  if (await open.getAttribute("aria-expanded") !== "true") await open.click();
+  const form = page.locator("[data-member-key-create]");
+  await form.getByRole("textbox",{name:"名称",exact:true}).fill("Selected device");
+  await form.getByRole("checkbox",{name:"xAI API",exact:true}).check();
+  await form.getByRole("button",{name:"创建密钥",exact:true}).click();
+  // Keep the one-time value in memory. Never render or pass it into assertion diagnostics.
+  await expect.poll(() => page.locator("[data-created-token]").isVisible()).toBe(true);
+  const token = await page.locator("[data-created-token]").evaluate(node => node.textContent ?? "");
+  await page.goto(own);
+  expect(await worker.probeXaiBatches(token,"other")).toEqual({status:204,calls:1,charges:1});
+  await authenticate(context,worker,"admin");
+  await page.goto(adminUrl);
+  await row.getByRole("button",{name:"收回权限"}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"收回权限"}).click();
+  await expect(row).toHaveAttribute("data-granted","false");
+  expect(await worker.probeXaiBatches(token,"other")).toEqual({status:403,calls:0,charges:1});
+});

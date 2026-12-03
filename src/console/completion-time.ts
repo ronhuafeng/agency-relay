@@ -43,9 +43,9 @@ export type CompletionTimeModel =
 type Applicability = "ready" | "needs-plan" | "result" | "request";
 
 /** Incompatible filters win over a missing Responses plan, so the page does not imply that choosing a plan would chart them. */
-export function completionApplicability(query: Pick<RequestHistoryQuery, "plan" | "result" | "request">): Applicability {
+export function completionApplicability(query: Pick<RequestHistoryQuery, "plan" | "result" | "request" | "recordId">): Applicability {
   if (query.result === "error" || query.result === "unknown") return "result";
-  if (query.request) return "request";
+  if (query.request || query.recordId) return "request";
   const plan = listExecutionPlans().find(item => item.id === query.plan);
   return plan?.usageObserver === "responses" ? "ready" : "needs-plan";
 }

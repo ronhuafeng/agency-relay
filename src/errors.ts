@@ -117,18 +117,6 @@ export function invalidApiKey(): HttpError {
   return new HttpError(401, "Invalid API key", "authentication_error", "invalid_api_key");
 }
 
-/**
- * Map unknown failures to a stable public HttpError.
- * Raw exception strings, stack traces, and configuration details stay out of client bodies.
- */
-export function errorCause(error: Error | null): Error | null {
-  return error && "cause" in error && error.cause instanceof Error ? error.cause : null;
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "unknown";
-}
-
 export function requiredTrimmedString(body: Record<string, unknown>, field: string): string {
   const value = body[field];
   if (typeof value !== "string" || !value.trim()) {
@@ -185,20 +173,16 @@ export function normalizeError(error: unknown): HttpError {
   if (error instanceof HttpError) {
     return error;
   }
-  if (error instanceof Error) {
-    console.error(JSON.stringify({
-      event: "internal_error_redacted",
-      error_name: error.name,
-      // message logged server-side only; never returned to clients for unknown failures
-      error_message: error.message.slice(0, 500)
-    }));
-    return publicInternalError();
-  }
+  // The client request ID and exception fields can both contain caller input.
+  // Only this Relay-issued ID links the failure response to the server event.
+  const reference = crypto.randomUUID();
   console.error(JSON.stringify({
-    event: "internal_error_redacted",
-    error_name: "unknown"
+    event: "internal_error_redacted", category: PUBLIC_INTERNAL_CODE,
+    stage: "request_dispatch", error_id: reference
   }));
-  return publicInternalError();
+  return new HttpError(500, PUBLIC_INTERNAL_MESSAGE, "server_error", PUBLIC_INTERNAL_CODE, {
+    headers: new Headers({ "x-relay-error-id": reference })
+  });
 }
 
 export interface ErrorBody {

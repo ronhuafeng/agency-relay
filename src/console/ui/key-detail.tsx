@@ -21,7 +21,7 @@ function KeyAccount({model, keyId, grant, client, editable}: {readonly model: Ad
   const prefix = model.selectedKey?.key_prefix ?? keyId;
   const warning: Confirmation = {
     primary: `更改 ${prefix} 的 ${label} 上游连接？之后的请求立即改用所选连接。${client === "xai" ? "将使用所选连接的团队共享资源。" : ""}`,
-    details: "其他密钥、服务权限和额度不变；上游的资源和历史不会迁移。可以随时改回原连接。"
+    details: "密钥之后使用所选连接。已有资源和历史保留在原连接。"
   };
   return <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}${model.selectedPersonId ? `?person=${encodeURIComponent(model.selectedPersonId)}` : ""}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
     <input type="hidden" name="key_return" value={model.canonicalUrl} />

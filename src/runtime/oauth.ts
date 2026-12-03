@@ -153,7 +153,8 @@ export class RuntimeOAuth extends DurableObject<Env> {
       }
       const serviceTag=authority.feishu_tools&&decision!=="deny"
         ?await this.hash(`feishu-service-consent:${id}`):undefined;
-      if(!decision)return {status:200,body:{id,client_name:client.name,resource:authority.resource,scope:RUNTIME_SCOPE,email:principal.email,redirect_uri:pending.query.redirect_uri!,
+      const review={client_id:client.id,client_name:client.name,resource:authority.resource,email:principal.email};
+      if(!decision)return {status:200,body:{id,...review,scope:RUNTIME_SCOPE,redirect_uri:pending.query.redirect_uri!,
         ...(authority.feishu_tools&&serviceTag?{feishu_installation:authority.installation_id,feishu_tools:authority.feishu_tools,feishu_service_tag:serviceTag}:{})}};
       if(decision==="allow"&&authority.feishu_tools&&(!authority.feishu_tools.length||
         reviewedService!==serviceTag))return invalid(403,"access_denied");
@@ -166,7 +167,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
         const count=this.ctx.storage.sql.exec<{count:number}>(`SELECT count(*) AS count FROM consents
           WHERE subject=? AND installation=? AND client<>? AND revoked=0 AND deadline>?
             AND access_revision=? AND authority_revision=?`,principal.id,pending.installation,client.id,Date.now(),authority.access_revision,authority.authority_revision).one().count;
-        if(decision!=="deny"&&count>=5)return invalid(429,"client_consent_limit");
+        if(decision!=="deny"&&count>=5)return {status:429,body:{error:"client_consent_limit",...review}};
         this.ctx.storage.sql.exec("DELETE FROM pending WHERE id=?",id);
         this.ctx.storage.sql.exec(`UPDATE consents SET revoked=1 WHERE subject=? AND installation=?
           AND (access_revision<>? OR authority_revision<>?)`,principal.id,pending.installation,authority.access_revision,authority.authority_revision);

@@ -93,6 +93,8 @@ test('local client drafts survive exact selection while held secrets and selecte
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');
   await expect(form.getByLabel('已有密钥',{exact:true})).toHaveValue('');
   await page.locator('[data-setup-key-id="task-move"] a').click();
+  await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);
+  await page.getByRole('tab',{name:'Grok Build',exact:true}).click();
   await expect(page.getByRole('tab',{name:'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
   await page.getByRole('button',{name:'已有密钥',exact:true}).click();
   await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveAttribute('aria-selected','true');

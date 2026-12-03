@@ -144,8 +144,15 @@ describe("role-aware console", () => {
     expect(created.status).toBe(200);
     const quota = new JSDOM(await (await open("/admin?view=quota")).text()).window.document;
     expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
-    expect([...quota.querySelectorAll('[data-surface="codex"] td')].slice(1).map(n=>n.textContent)).toEqual(["1","已用 / 上限：1 / 1","0"]);
-    expect(quota.querySelector('[data-surface="codex"] [role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
+    const codex = quota.querySelector('[data-surface="codex"]')!;
+    expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
+    expect(codex.querySelector('time')?.dateTime).toBe('2026-07-01T00:00:00.000Z');
+    expect(codex.querySelector('.credit-used')?.textContent).toContain('1 / 1');
+    expect(quota.querySelector('a[href="/admin?area=me&view=usage"]')?.textContent).toContain('用量');
+    const remainingBar = codex.querySelector('[data-credit-remaining] [role="progressbar"]');
+    expect(remainingBar?.getAttribute('aria-valuenow')).toBe('0');
+    expect(remainingBar?.getAttribute('aria-valuetext')).toBe('0 / 1 credits');
+    expect(codex.querySelector('.credit-used [role="progressbar"]')).toBeNull();
   });
 
   it("shows a member only their own pages and usage", async () => {
@@ -288,6 +295,8 @@ describe("role-aware console", () => {
     expect(document.querySelectorAll('.usage-record')).toHaveLength(100);
     expect(document.querySelector('.usage-report-tools')?.textContent).toContain('未显示全部记录');
     expect(document.querySelector('.usage-report>.caption')?.textContent).toContain('分别显示最多 100 条');
+    const scopeId = document.querySelector("a[download]")?.getAttribute("aria-describedby");
+    expect(scopeId && document.getElementById(scopeId)?.textContent).toContain("导出文件使用相同上限");
     const exported: unknown = await (await open('/me/usage')).json();
     if (typeof exported !== 'object' || exported === null || !('usage' in exported) || typeof exported.usage !== 'object' || exported.usage === null || !('rows' in exported.usage)) throw new Error('Usage export missing');
     expect(exported.usage.rows).toHaveLength(100);
@@ -303,7 +312,7 @@ describe("role-aware console", () => {
     const amount = quotaDoc.querySelector('[data-quota-default="codex"] input[name="codex"]');
     expect(amount?.getAttribute("min")).toBe("0");
     expect(amount?.hasAttribute("required")).toBe(true);
-    expect(quotaDoc.querySelector('.organization-policy-form')?.getAttribute("data-confirmation-details")).toContain("0 credits 只允许不计额度的操作");
+    expect(quotaDoc.querySelector('.organization-policy-form')?.getAttribute("data-confirmation-details")).toContain("0 credits 只允许原本获准的零计次操作");
     expect(quotasHtml).not.toContain(">Unlimited<");
     const audit = await admin(fixture, "https://admin.example.test/admin?view=control-audit", { method: "GET" });
     expect(audit.status).toBe(200);

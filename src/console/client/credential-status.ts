@@ -1,6 +1,7 @@
 import type { AuthManagementState, StatusTone } from "../auth-management";
 import { formatOperatorInstant } from "../format";
-import { consoleActorId } from "./authority";
+import { consoleErrorCode } from "../ui/messages";
+import { consoleActorId, consoleDenialReason, type ConsoleDenial } from "./authority";
 
 interface CredentialStatus {
   key: string;
@@ -13,9 +14,9 @@ interface CredentialStatus {
   lastRefreshAt: string | null;
 }
 
-const states = new Set<AuthManagementState>(["absent", "active", "expiring_soon", "expired", "degraded", "reauth_required", "revoked", "authorizing"]);
+const states = new Set<AuthManagementState>(["absent", "active", "expiring_soon", "expired", "retiring", "degraded", "reauth_required", "revoked", "authorizing"]);
 const tones = ["ok", "warn", "bad", "neutral"] as const;
-const refreshable = new Set<AuthManagementState>(["active", "expiring_soon", "expired", "degraded"]);
+const refreshable = new Set<AuthManagementState>(["active", "expiring_soon", "expired", "retiring", "degraded"]);
 const nullableText = (value: unknown, limit: number): boolean => value === null || typeof value === "string" && value.length <= limit;
 
 function readStatuses(value: unknown): Map<string, CredentialStatus> | null {
@@ -58,9 +59,9 @@ export function initializeCredentialStatus(): () => void {
   const ready = (): boolean => !disposed && admin() && consoleActorId() === actor && document.visibilityState === "visible"
     && Boolean(document.querySelector("main#content [data-credential-key]")) && navigator.onLine
     && !document.documentElement.hasAttribute("data-console-authority-pending") && !writing();
-  const authorityChanged = (changed = false): void => {
+  const authorityChanged = (reason: ConsoleDenial | "verify-session", changed = false, denial?: Promise<ConsoleDenial>): void => {
     stop();
-    document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed, reason: "authority"}}));
+    document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed, reason, denial}}));
   };
   const submits = (form: HTMLFormElement): Array<HTMLButtonElement | HTMLInputElement> => Array.from(form.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button[type="submit"],button:not([type]),input[type="submit"]'));
   const restrictRefresh = (root: HTMLElement, blocked: boolean): void => {
@@ -190,12 +191,21 @@ export function initializeCredentialStatus(): () => void {
     try {
       const response = await fetch("/admin/credential-status", {headers: {Accept: "application/json"}, credentials: "same-origin", cache: "no-store", redirect: "error", signal: controller.signal});
       if (!current()) return;
-      if (response.status === 401 || response.status === 403) { authorityChanged(); return; }
+      if (response.status === 401) { authorityChanged("login"); return; }
+      if (response.status === 403) {
+        // The headers already withdraw access. Transfer this bounded body read to
+        // recovery so the private task is discarded before the reason arrives.
+        request = null;
+        const denial = response.json().then(error => consoleDenialReason(response.status, consoleErrorCode(error))).catch(() => "authority" as const);
+        authorityChanged("verify-session", false, denial);
+        await denial;
+        return;
+      }
       if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) return;
       const value: unknown = await response.json();
       if (!current()) return;
       if (!value || typeof value !== "object" || !("actorId" in value) || typeof value.actorId !== "string") return;
-      if (value.actorId !== actor) { authorityChanged(true); return; }
+      if (value.actorId !== actor) { authorityChanged("authority", true); return; }
       const accounts = readStatuses(value);
       if (accounts) apply(accounts);
     } catch {
@@ -234,7 +244,7 @@ export function initializeCredentialStatus(): () => void {
     connection.addEventListener("close", event => {
       if (!active()) return;
       socket = null; clearTimeout(connecting); connecting = undefined;
-      if (event.code === 4403) { if (ready()) authorityChanged(); return; }
+      if (event.code === 4403) { if (ready()) authorityChanged("verify-session"); return; }
       retry();
     });
   };

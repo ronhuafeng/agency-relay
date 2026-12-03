@@ -4,7 +4,7 @@
  */
 import { generateId, nowIso } from "../crypto";
 import { firstString } from "../records";
-import { ADMINISTRATIVE_TERMINAL_SQL } from "./credential-policy";
+import { CREDENTIAL_REFRESH_ALLOWED_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { HttpError, requiredTrimmedString, subscriptionNotFound } from "../errors";
 import {
@@ -24,6 +24,7 @@ export type SubscriptionAccountStatus =
   | "pending_credential"
   | "active"
   | "reauth_required"
+  | "retiring"
   | "revoked"
   | "disabled"
   | "degraded";
@@ -185,14 +186,14 @@ export async function projectSubscriptionRefreshIfMutable(
 ): Promise<boolean> {
   const result = await env.DB.prepare(
     `UPDATE subscription_accounts SET
-       status = ?,
+       status = CASE WHEN status = 'retiring' THEN status ELSE ? END,
        provider_account_ref = ?,
        expires_at = ?,
        refresh_available = ?,
        last_refresh_at = ?,
        reauth_required_at = ?,
        updated_at = ?
-     WHERE id = ? AND ${ADMINISTRATIVE_TERMINAL_SQL}`
+     WHERE id = ? AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(
     patch.status,
     patch.provider_account_ref,
@@ -210,8 +211,8 @@ export async function markSubscriptionReauthRequiredIfMutable(env: Env, id: stri
   const at = nowIso(now);
   const result = await env.DB.prepare(
     `UPDATE subscription_accounts
-     SET status = 'reauth_required', reauth_required_at = ?, updated_at = ?
-     WHERE id = ? AND ${ADMINISTRATIVE_TERMINAL_SQL}`
+     SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, reauth_required_at = ?, updated_at = ?
+     WHERE id = ? AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(at, at, id).run();
   return d1ChangeCount(result) > 0;
 }
@@ -239,7 +240,7 @@ export async function updateSubscriptionAccountMetadata(
   }
   await env.DB.prepare(
     `UPDATE subscription_accounts SET
-      status = ?,
+      status = CASE WHEN status = 'retiring' AND ?1 NOT IN ('revoked','disabled') THEN status ELSE ?1 END,
       provider_account_ref = ?,
       expires_at = ?,
       refresh_available = ?,

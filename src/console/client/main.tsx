@@ -26,7 +26,7 @@ import { TaskEditorView, readTaskEditor } from "../ui/task-editor";
 import { RoutesView, readRoutes } from "../ui/pages/routes";
 import { CreditTableView, readCreditTable } from "../ui/credit-table";
 import { PeopleCreateView, readPeopleCreate } from "../ui/people-create";
-import { FeishuToolTree, readNativeFeishuToolTree } from "../ui/feishu-tool-tree";
+import { FeishuToolTree, readNativeFeishuToolTree, ReviewCounts } from "../ui/feishu-tool-tree";
 
 // Radix locks document scroll under a modal by injecting a <style>. The document
 // policy admits only this response's nonce, which the nonce-bound bootstrap carries.
@@ -38,6 +38,8 @@ interface PendingConfirmation {
   submitter: HTMLElement | null;
   message: string;
   details: string;
+  counts: Array<{label:string;value:string}>;
+  items: string[];
   label: string;
   destructive: boolean;
 }
@@ -53,6 +55,21 @@ function hideFallbacks(root: ParentNode): void {
     const prompt = node.closest<HTMLElement>("[data-confirmation-prompt]");
     if (prompt) prompt.hidden = true;
   });
+}
+
+function confirmationItems(form: HTMLFormElement): string[] {
+  if (form.dataset.action === "credential-migrate") {
+    return Array.from(form.querySelectorAll<HTMLInputElement>("input[data-migration-choice]:checked"), input => input.dataset.migrationChoice!);
+  }
+  const rows = form.querySelectorAll<HTMLElement>("[data-quota-default][data-quota-label]");
+  if (rows.length) {
+    const fields = new FormData(form);
+    return Array.from(rows, row => {
+      const surface = row.dataset.quotaDefault!;
+      return `${row.dataset.quotaLabel}　${fields.get("expected_" + surface)} → ${fields.get(surface)} credits / 月`;
+    });
+  }
+  return Array.from(form.querySelectorAll("[data-approval-item]"), item => item.textContent ?? "");
 }
 
 function ConfirmDialog() {
@@ -85,6 +102,10 @@ function ConfirmDialog() {
           + (form.hasAttribute("data-confirm-service-owner") ? ` 新的管理人：${form.querySelector<HTMLSelectElement>('select[name="owner_selection"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : "")
           + (form.hasAttribute("data-confirm-credential") ? ` 选择的连接：${form.querySelector<HTMLSelectElement>('select[name="credential_account_id"],select[name="replacement_account_id"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : ""),
         details: form.dataset.confirmationDetails ?? "",
+        counts: Array.from(form.querySelectorAll<HTMLElement>("[data-approval-summary] [data-review-label]"), item => ({
+          label:item.dataset.reviewLabel!,value:item.dataset.reviewValue!
+        })),
+        items: confirmationItems(form),
         label: submitter?.dataset.confirmLabel || submitter?.textContent?.trim() || "确认",
         destructive: submitter?.dataset.variant === "destructive"
       });
@@ -112,7 +133,10 @@ function ConfirmDialog() {
       <AlertDialogHeader>
         <AlertDialogTitle>{pending?.label ?? "确认操作"}</AlertDialogTitle>
         {/* The dialog is the on-demand surface: the primary sentence leads and the details stay visible below it. */}
-        <AlertDialogDescription asChild data-tone={pending?.destructive ? "bad" : undefined}><div><p>{pending?.message}</p>{pending?.details ? <p className="confirmation-details" data-confirmation-details="">{pending.details}</p> : null}</div></AlertDialogDescription>
+        <AlertDialogDescription asChild data-tone={pending?.destructive ? "bad" : undefined}><div><p>{pending?.message}</p>
+          {pending?.counts.length ? <ReviewCounts counts={pending.counts}/> : null}
+          {pending?.items.length ? <><p>{pending.form.dataset.approvalHeading ?? "新增高风险写入"}</p><ul>{pending.items.map(item=><li key={item}><code>{item}</code></li>)}</ul></> : null}
+          {pending?.details ? <p className="confirmation-details" data-confirmation-details="">{pending.details}</p> : null}</div></AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel className="confirmation-cancel" autoFocus>取消</AlertDialogCancel>

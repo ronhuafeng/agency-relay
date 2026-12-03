@@ -55,6 +55,7 @@ export function isOwnConsolePath(pathname: string, method: string): boolean {
     return /^\/(?:credits|usage|keys(?:\/|$)|ui\/keys(?:\/|$))/.test(suffix) && isOwnConsolePath(`/me${suffix}`, method);
   }
   if (pathname === "/me" || pathname === "/me/credits" || pathname === "/me/service-availability" || pathname === "/me/usage") return method === "GET";
+  if (/^\/me\/keys\/[^/]+\/receipts$/.test(pathname)) return method === "POST";
   if (pathname === "/me/keys") return method === "GET" || method === "POST";
   if (pathname === "/me/keys/revoke-all" || pathname === "/me/ui/keys" || pathname === "/me/ui/keys/revoke-all") return method === "POST";
   if (/^\/me\/keys\/[^/]+$/.test(pathname)) return method === "PATCH" || method === "DELETE";

@@ -1,4 +1,4 @@
-import type { WebSocketRoute } from "@playwright/test";
+import type { Page, WebSocketRoute } from "@playwright/test";
 import { authenticate, test, expect } from "./fixtures";
 
 test("a credential notification updates the open exact detail while retaining its task and search draft", async ({ page, worker }) => {
@@ -102,28 +102,46 @@ test("a restored connection offers a current exact GET for newly available contr
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
 });
 
-for (const authority of ["demoted", "different actor"] as const) test(`metadata recovery clears the former administrator when ${authority}`, async ({ page, context, worker }) => {
-  let channel: WebSocketRoute | undefined;
-  await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex");
+async function openObservedCredential(page: Page): Promise<void> {
+  await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === "/admin/credential-status" && r.status() === 200),
+    page.goto("/admin?view=credentials&account=codex%3Afixture-codex")
+  ]);
   await expect(page.locator("[data-credential-refresh] button")).toBeVisible();
-  await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
+}
+
+for (const authority of ["expired", "demoted", "different actor"] as const) test(`metadata recovery clears the former administrator when ${authority}`, async ({ page, context, worker }) => {
+  let channel: WebSocketRoute | undefined;
+  await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; });
+  await openObservedCredential(page);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  if (authority === "demoted") worker.setRole("admin", "user"); else await authenticate(context, worker, "backup");
+  if (authority === "expired") worker.expireSessions();
+  else if (authority === "demoted") worker.setRole("admin", "user");
+  else await authenticate(context, worker, "backup");
+  const read = page.waitForResponse(r => new URL(r.url()).pathname === "/admin/credential-status");
   channel!.send(JSON.stringify({type: "credentials-changed"}));
-  await expect(page.locator("[data-console-recovery]")).toBeVisible();
+  const response = await read;
+  expect(response.status()).toBe(authority === "different actor" ? 200 : 403);
+  if (authority !== "different actor") expect((await response.json()).error.code).toBe(authority === "expired" ? "admin_auth_required" : "admin_required");
+  await expect(page.locator("[data-console-recovery]")).toHaveAttribute("data-recovery-state", authority === "expired" ? "login" : "authority");
   expect(await page.locator(".shell,.identity,input,[data-credential-key]").count()).toBe(0);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
 });
 
-test("websocket authorization loss uses the same fresh-read recovery", async ({ page, worker }) => {
+for (const session of ["active", "expired", "unavailable"] as const) test(`websocket authorization loss checks the current session when ${session}`, async ({ page, worker }) => {
   let channel: WebSocketRoute | undefined;
-  await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex");
-  await expect(page.locator("[data-credential-refresh] button")).toBeVisible();
+  await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; });
+  await openObservedCredential(page);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  channel!.close({code: 4403});
-  await expect(page.locator("[data-console-recovery]")).toBeVisible();
-  expect(await page.locator(".shell,.identity,input,[data-credential-key]").count()).toBe(0);
+  if (session === "expired") worker.expireSessions();
+  const identity = worker.hold({method: "GET", path: "/me"});
+  try {
+    channel!.close({code: 4403});
+    await expect.poll(() => page.locator(".shell,.identity,input,[data-credential-key]").count()).toBe(0);
+    await expect.poll(() => worker.requests.some(r => r.path === "/me")).toBe(true);
+    await expect(page.getByRole("status")).toHaveText("正在确认当前账号和权限…");
+  } finally { identity.release(session === "unavailable" ? 503 : undefined); }
+  const expected = {active: "authority", expired: "login", unavailable: "unavailable"}[session];
+  await expect(page.locator("[data-console-recovery]")).toHaveAttribute("data-recovery-state", expected);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
 });

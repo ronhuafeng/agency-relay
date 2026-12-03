@@ -28,6 +28,7 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO subscription_accounts
     (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
     VALUES (?,'grok','production',?,'active',1,?,?)`).run(id, id, at, at);
+  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
   for (const surface of GRANTS) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
     (api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at)
     VALUES ('key-bound',?,?,?,?,?)`).run(surface,

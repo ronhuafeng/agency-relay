@@ -1,3 +1,4 @@
+import { memberHref } from "../../member-href";
 import { ConsoleBrand } from "../console-chrome";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
@@ -32,7 +33,7 @@ function ServiceMap() {
   </div>;
 }
 
-export function LoginEntry({ message, action = "/login" }: { readonly message: string | null; readonly action?: string }) {
+export function LoginEntry({ action = "/login" }: { readonly action?: string }) {
   return <div className="login-landing">
     <header className="site-header login-header">
       <ConsoleBrand />
@@ -44,8 +45,8 @@ export function LoginEntry({ message, action = "/login" }: { readonly message: s
           <h1 id="login-heading"><span>接入团队的</span><span>AI 服务。</span></h1>
           <p className="login-lead">使用组织的飞书账号登录，查看你可以使用的服务与额度。</p>
           <form method="post" action={action} className="login-action">
-            {message && <p className="login-error" role="alert">{message}</p>}
             <Button type="submit" size="lg">使用飞书继续<Icon name="arrow" /></Button>
+            <p className="login-handoff">下一步将前往飞书核对组织身份。</p>
           </form>
         </div>
         <ServiceMap />
@@ -62,6 +63,29 @@ export function LoginEntry({ message, action = "/login" }: { readonly message: s
   </div>;
 }
 
+export function LoginRecovery({ heading, message, action, buttonLabel }: {
+  readonly heading: string;
+  readonly message: string;
+  readonly action: string;
+  readonly buttonLabel: string;
+}) {
+  return <section className="gate">
+    <h1>{heading}</h1>
+    <p className="lede" role="alert">{message}</p>
+    <form className="member-form" method="post" action={action}>
+      <Button type="submit">{buttonLabel}</Button>
+    </form>
+  </section>;
+}
+
 export function LogoutEntry() {
-  return <section className="gate"><h1>退出</h1><p className="lede">这只结束浏览器会话，不会撤销密钥。</p><form className="member-form" method="post" action="/logout"><Button type="submit" variant="outline">退出</Button></form></section>;
+  return <section className="gate">
+    <h1>退出</h1>
+    <p className="lede">退出后，此浏览器需要重新登录。已签发的密钥和已授权的工具客户端仍可按原权限使用。</p>
+    <p>要停止客户端访问，可在<a href={memberHref("keys")}>我的密钥</a>撤销密钥，或在<a href={memberHref("integrations")}>我的工具服务</a>撤销对应客户端的授权。</p>
+    <form className="member-form" method="post" action="/logout">
+      <Button type="submit" variant="outline">退出</Button>
+    </form>
+    <a href={memberHref("home")}>返回工作台</a>
+  </section>;
 }

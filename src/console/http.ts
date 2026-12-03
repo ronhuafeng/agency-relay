@@ -6,14 +6,15 @@ import { revokeRuntimeClient } from "../runtime/console";
 import { runtimeMemberHref } from "./runtime-location";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { assertKeyActorAuthority } from "../auth/key-authority";
-import { consoleLoginHref, consoleReturnTarget } from "./return-target";
-import { memberHref } from "./member-href";
+import { consoleLoginHref, consoleReturnTarget, isSafePublicId } from "./return-target";
+import { admissionLookupHash } from "../usage/admission-receipts";
+import { memberHref, memberReceiptsHref, memberSubmissionKeyId } from "./member-href";
 import { requireOperator, verifyConsoleAccess, type AdminIdentity } from "../auth/authenticate";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
 import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type PublicApiKey } from "../auth/api-keys";
-import { memberConsoleResponse, memberSecretPage, memberUsageResponse, memberMutationPage } from "./member-console";
+import { memberConsoleResponse, memberReceiptQueryError, memberSecretPage, memberUsageResponse, memberMutationPage } from "./member-console";
 import { serviceAvailabilityResponse } from "../control/credential-control";
 import { consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { consoleClientResponse, dashboardAppResponse, isDashboardAppPath } from "./app";
@@ -61,13 +62,26 @@ export async function authorizeConsole(
       return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效，这次管理操作没有执行。重新登录后查看当前状态。" });
     }
     if (wantsHtml(request) && request.method === "POST") {
+      const lookup = receiptAddress(url.pathname);
+      if (lookup) {
+        const target = memberReceiptsHref(lookup.keyId, lookup.serviceId);
+        return new Response(null, {status: 303, headers: {
+          Location: consoleLoginHref(target), "Set-Cookie": clearConsoleSessionCookie(),
+          "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
+        }});
+      }
       const installation=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
       const client=/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(url.pathname);
       if(installation||client)return consoleLifecycleOutcome({rejected:true,href:"/login",returnTarget:installation?`/admin?view=runtime&installation=${installation[1]}`:runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
     }
     throw adminAuthRequired();
   }
-  if (url.pathname === "/me/service-accounts" && request.method === "GET") return jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}});
+  const finishRead = async (pending: Response | Promise<Response>): Promise<Response> => {
+    const response = await pending;
+    await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime());
+    return response;
+  };
+  if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
   const delegated = /^\/me\/service-accounts\/([^/]+)(.*)$/.exec(url.pathname);
   if (delegated) {
     const service = await delegatedService(env, principal, decodeURIComponent(delegated[1]!));
@@ -84,24 +98,26 @@ export async function authorizeConsole(
     else response = await ownKeyResponse(request,env,scopedUrl,principal,{subject:null,requestId:requestContext.requestId},now,service);
     // Read projections cannot return an old delegation after intervening awaits.
     // Writes are authorized by the committing operation and retain truthful outcomes.
-    if (request.method === "GET") await delegatedService(env,principal,service.id);
-    if (response.status === 204) await assertUnchangedReadAuthority(request,env,principal.id,principal.email,principal.role,principal.sessionEpoch,currentTime());
+    if (request.method === "GET") {
+      await finishRead(response);
+      await delegatedService(env, principal, service.id);
+    }
     return response;
   }
   if (url.pathname === "/me" && request.method === "GET") return meResponse(principal);
   if (url.pathname === "/me/credits" && request.method === "GET") {
-    return meCreditResponse(await listSurfaceCreditStates(env, new Date(requestContext.startedAt), principal.id));
+    return finishRead(meCreditResponse(await listSurfaceCreditStates(env, new Date(requestContext.startedAt), principal.id)));
   }
   if (url.pathname === "/me/service-availability" && request.method === "GET") {
-    return serviceAvailabilityResponse(env, new Date(requestContext.startedAt));
+    return finishRead(serviceAvailabilityResponse(env, new Date(requestContext.startedAt)));
   }
   if (url.pathname === "/me/usage" && request.method === "GET") {
-    return memberUsageResponse({
+    return finishRead(memberUsageResponse({
       env,
       url,
       principal,
       now: new Date(requestContext.startedAt)
-    });
+    }));
   }
   if (isOwnConsolePath(url.pathname, request.method)) {
     const client=/^\/me\/ui\/runtime-clients\/([a-f0-9-]{36})\/revoke$/.exec(url.pathname);
@@ -115,10 +131,11 @@ export async function authorizeConsole(
       }
       return memberConsoleResponse({request,env,url:new URL(runtimeMemberHref(installation,"clients"),url),principal,now:currentTime(),requestId:requestContext.requestId,runtimeRevoked:true});
     }
-    return ownKeyResponse(request, env, url, principal, {
+    const response = ownKeyResponse(request, env, url, principal, {
       subject: null,
       requestId: requestContext.requestId
     }, new Date(requestContext.startedAt));
+    return request.method === "GET" ? finishRead(response) : response;
   }
   if (url.pathname === "/admin/console.js" && request.method === "GET") return consoleClientResponse();
   // Exact non-personal installation resources share the active-session boundary.
@@ -128,8 +145,7 @@ export async function authorizeConsole(
       throw new HttpError(404, "Console area not found", "invalid_request_error", "not_found");
     }
     const response = await memberConsoleResponse({ request,env, url, principal, now: new Date(requestContext.startedAt), requestId: requestContext.requestId, unchangedRevision: request.headers.get("X-Console-Revision") });
-    if (response.status === 204) await assertUnchangedReadAuthority(request,env,principal.id,principal.email,principal.role,principal.sessionEpoch,currentTime());
-    return response;
+    return finishRead(response);
   }
   if (principal.role !== "admin") {
     if (request.method === "GET" && isAdminDashboardPage(url, env)) {
@@ -142,8 +158,7 @@ export async function authorizeConsole(
         now: new Date(requestContext.startedAt),
         requestId: requestContext.requestId
       });
-      if (response.status === 204) await assertUnchangedReadAuthority(request,env,principal.id,principal.email,principal.role,principal.sessionEpoch,currentTime());
-      return response;
+      return finishRead(response);
     }
     if (wantsHtml(request) && request.method === "POST" && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) {
       return consoleLifecycleOutcome({ rejected: true, href: "/admin?view=keys", label: "打开我的密钥", message: "你当前没有管理员权限，这次管理操作没有执行。个人密钥仍可在我的密钥中管理。" });
@@ -182,6 +197,15 @@ async function ownKeyResponse(
     sessionEpoch: principal.sessionEpoch
   };
   const body = request.method === "GET" ? {} : await readOwnBody(request);
+  const lookup = receiptAddress(url.pathname);
+  if (lookup && request.method === "POST") {
+    const {keyId} = lookup;
+    const hash = await admissionLookupHash(env, service?.id ?? principal.id, keyId, body.client_request_id);
+    if (!hash) return memberReceiptQueryError(principal, keyId, audit.requestId ?? "", service);
+    return new Response(null, { status: 303, headers: {
+      Location: memberReceiptsHref(keyId, service?.id, hash), "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
+    } });
+  }
   const pathKey = /^\/me\/(?:ui\/)?keys\/([^/]+)(?:\/(?:rename|revoke|replace))?$/.exec(url.pathname)?.[1];
   const keyId = pathKey && pathKey !== "revoke-all" ? decodeURIComponent(pathKey) : undefined;
   let issuanceId: string | undefined;
@@ -193,8 +217,7 @@ async function ownKeyResponse(
       }
       // Public, owner-scoped submission identity; the existing key PK is the
       // atomic at-most-once boundary. No plaintext or separate receipt is stored.
-      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${principal.id}\0${body.submission_id}`));
-      issuanceId = `key_ui_${bytesToHex(new Uint8Array(hash))}`;
+      issuanceId = await memberSubmissionKeyId(principal.id, body.submission_id);
       rejectMemberCredentialChoice(body, Boolean(service));
       const canonical = JSON.stringify({ actor: principal.id, ...(service ? {service:service.id} : {}), action: url.pathname,
         name: typeof body.name === "string" ? body.name.trim() : body.name ?? null,
@@ -236,7 +259,7 @@ async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, req
   let matched = false;
   try { matched = key.user_id === (service?.id ?? principal.id) && JSON.parse(audit?.meta ?? "null")?.member_submission_fingerprint === fingerprint; } catch { /* no trusted receipt */ }
   if (!matched) throw new HttpError(409, "This submission identity belongs to a different operation.", "invalid_request_error", "key_submission_mismatch");
-  return memberMutationPage({principal,service,requestId,keyId,message:"这次提交之前已经完成，不会再次创建或显示密钥。请查看当前密钥状态。"});
+  return memberMutationPage({principal,service,requestId,keyId,message:"这次提交之前已经完成。请查看当前密钥状态。如果未保存完整密钥，请撤销这把密钥，再创建新密钥。"});
 }
 
 async function ownKeyOperation(request: Request, env: Env, url: URL, principal: ConsolePrincipal,
@@ -293,7 +316,7 @@ async function ownKeyOperation(request: Request, env: Env, url: URL, principal: 
   if ((revoke && request.method === "POST") || (/^\/me\/keys\/[^/]+$/.test(url.pathname) && request.method === "DELETE")) {
     const keyId = decodeURIComponent((revoke ?? /^\/me\/keys\/([^/]+)$/.exec(url.pathname))![1]!);
     const result = await revokeMemberKey(env, actor, service?.id ?? principal.id, keyId, now);
-    if (wantsHtml(request)) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: result.already_revoked ? "密钥原本已撤销，本次没有再次变更。" : "密钥已撤销。之后的新认证将被拒绝，既有流和外部任务不受此承诺覆盖。"});
+    if (wantsHtml(request)) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: result.already_revoked ? `密钥原本已撤销（${result.key_prefix}）。本次没有再次变更。` : `密钥已撤销（${result.key_prefix}）。这把密钥的后续新请求将被拒绝。已开始的任务可能继续。`});
     return jsonResponse(result, privateJson);
   }
   throw adminRouteNotFound();
@@ -358,6 +381,19 @@ async function readOwnBody(request: Request): Promise<JsonObject> {
   return parsed as JsonObject;
 }
 
+function receiptAddress(pathname: string): {keyId: string; serviceId?: string} | null {
+  const match = /^\/me(?:\/service-accounts\/([^/]+))?\/keys\/([^/]+)\/receipts$/.exec(pathname);
+  if (!match) return null;
+  let keyId: string;
+  let serviceId: string | undefined;
+  try {
+    keyId = decodeURIComponent(match[2]!);
+    serviceId = match[1] && decodeURIComponent(match[1]);
+  } catch { throw adminRouteNotFound(); }
+  if (!isSafePublicId(keyId) || (serviceId && !isSafePublicId(serviceId))) throw adminRouteNotFound();
+  return {keyId, serviceId};
+}
+
 function memberKeyActionReturn(pathname: string): string | undefined {
   const action = /^\/me(?:\/service-accounts\/([^/]+))?\/ui\/keys(?:\/([^/]+)\/(?:rename|revoke|replace)|\/revoke-all)?$/.exec(pathname);
   if (!action) return undefined;
@@ -370,7 +406,7 @@ export function consoleAuthorityChanged(): HttpError {
   return new HttpError(403, "Console authority changed", "authentication_error", "console_identity_changed");
 }
 
-export async function assertUnchangedReadAuthority(request: Request, env: Env, id: string | null | undefined, email: string | null | undefined, role: string, epoch: number | undefined, now: Date): Promise<void> {
+export async function assertConsoleReadAuthority(request: Request, env: Env, id: string | null | undefined, email: string | null | undefined, role: string, epoch: number | undefined, now: Date): Promise<void> {
   const current = await verifyConsoleAccess(request, env, now);
   if (!current || current.id !== id || current.email !== email || current.role !== role || current.sessionEpoch !== epoch) {
     throw consoleAuthorityChanged();

@@ -1,4 +1,4 @@
-import { errorCause, HttpError } from "../errors";
+import { HttpError } from "../errors";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import { assertProviderBaseUrl } from "./origin";
 import {
@@ -184,8 +184,8 @@ async function fetchManualProvider(
       redirect: "manual",
       signal: request.signal
     });
-  } catch (error) {
-    throw classifyUpstreamFetchError(request, error);
+  } catch {
+    throw classifyUpstreamFetchError(request);
   }
 }
 
@@ -276,19 +276,11 @@ function requestProjection(
   return { headers, search: projected.search };
 }
 
-function classifyUpstreamFetchError(request: Request, error: unknown): ProxyUpstreamError {
+function classifyUpstreamFetchError(request: Request): ProxyUpstreamError {
   if (request.signal.aborted) {
     return new ProxyUpstreamError(499, "Client aborted request", "client_request_aborted");
   }
-  const err = error instanceof Error ? error : null;
-  const cause = errorCause(err);
-  console.error(JSON.stringify({
-    event: "provider_upstream_transport_error",
-    error_name: err?.name ?? "unknown",
-    error_message: err?.message?.replace(/\s+/g, " ").trim().slice(0, 200).replace(/Bearer\s+\S+/gi, "Bearer [redacted]") ?? null,
-    cause_name: cause?.name ?? null,
-    cause_message: cause?.message?.replace(/\s+/g, " ").trim().slice(0, 200) ?? null
-  }));
+  console.error(JSON.stringify({ event: "provider_upstream_transport_error", stage: "upstream_fetch" }));
   return new ProxyUpstreamError(502, "Provider upstream request failed", "provider_upstream_transport_error");
 }
 

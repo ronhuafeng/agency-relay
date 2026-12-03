@@ -2,10 +2,10 @@
 import { executionPlanPresentation, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
 import { inventoryUrl } from "./ui/href";
 import { isSafePublicId, isUtcDay } from "./return-target";
-import { nonNegativeIntegerOrNull } from "../records";
+import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
 
 export const REQUEST_HISTORY_PAGE_SIZE = 25;
-export const REQUEST_HISTORY_FIELDS = ["record", "audit_from", "audit_to", "audit_plan", "audit_user", "audit_result", "audit_request", "audit_cursor", "audit_direction"] as const;
+export const REQUEST_HISTORY_FIELDS = ["record", "audit_from", "audit_to", "audit_plan", "audit_user", "audit_result", "audit_request", "audit_request_type", "audit_record_id", "audit_cursor", "audit_direction"] as const;
 const diagnosticUrl = "https://github.com/ronhuafeng/agency-relay/blob/main/docs/operate/debug-transport.md";
 const plans = listExecutionPlans();
 const canonicalPaths = new Set(plans.map(publicExecutionPlanPath));
@@ -19,6 +19,8 @@ export interface RequestHistoryQuery {
   user: string;
   result: string;
   request: string;
+  requestType: "" | "correlation";
+  recordId: string;
   cursor: { at: string; id: string } | null;
   direction: "older" | "newer";
 }
@@ -34,6 +36,10 @@ export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
   }
   const get = (field: string) => url.searchParams.get(field)?.trim() ?? "";
   const from = get("audit_from"), to = get("audit_to"), plan = get("audit_plan"), user = get("audit_user"), result = get("audit_result"), request = get("audit_request"), record = get("record");
+  const recordId = get("audit_record_id");
+  if (recordId && !safeId(recordId)) throw new Error("invalid audit record identifier");
+  const requestType = get("audit_request_type");
+  if (requestType !== "" && requestType !== "correlation") throw new Error("invalid request identifier type");
   for (const date of [from, to]) if (date && !isUtcDay(date)) throw new Error("invalid request history date");
   if (plan && !safeId(plan) || record && !safeId(record) || request && !safeId(request) || user.length > 254 || /[\u0000-\u0020\u007f]/.test(user) || !["", "ok", "error", "unknown"].includes(result)) throw new Error("invalid request history filter");
   const direction = get("audit_direction") || "older";
@@ -47,7 +53,7 @@ export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
     if (!Array.isArray(decoded) || decoded.length !== 2 || typeof decoded[0] !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(decoded[0]) || !Number.isFinite(Date.parse(decoded[0])) || new Date(decoded[0]).toISOString() !== decoded[0] || !safeId(decoded[1])) throw new Error("invalid request history cursor");
     cursor = { at: decoded[0], id: decoded[1] };
   } else if (url.searchParams.has("audit_direction")) throw new Error("missing request history cursor");
-  const query: RequestHistoryQuery = { record: record || null, from, to, plan, user, result, request, cursor, direction };
+  const query: RequestHistoryQuery = { record: record || null, from, to, plan, user, result, request, requestType, recordId, cursor, direction };
   if (from && to && from > to) throw new RequestHistoryDateRangeError(query);
   return query;
 }
@@ -136,6 +142,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
 export interface RequestHistoryModel {
   query: RequestHistoryQuery; listUrl: string; retentionDays: number | null;
   rows: RequestHistoryRecord[]; detail: RequestHistoryRecord | null;
+  detailAdmission: {credit_charge: number} | null | "unavailable";
   previousUrl: string | null; nextUrl: string | null;
   services: Array<{ id: string; label: string }>;
 }
@@ -146,19 +153,29 @@ export function requestHistoryFilterOptions(env: Env): Pick<RequestHistoryModel,
     services: plans.map(plan => ({id: plan.id, label: `${executionPlanPresentation(plan.id).usageLabel} · ${plan.method} ${publicExecutionPlanPath(plan)}`}))};
 }
 
+async function requestAdmission(env: Env, row: StoredRequest) {
+  return env.DB.prepare(`SELECT credit_charge FROM credit_admissions
+    WHERE attempt_id = ? AND user_id = ? AND key_id IS ? AND plan_id = ? LIMIT 1`)
+    .bind(row.id, row.user_id, row.key_id, row.route_profile_id).first<{credit_charge: number}>();
+}
+
 export async function readRequestHistory(env: Env, url: URL): Promise<RequestHistoryModel> {
   const query = parseRequestHistoryQuery(url);
   const listUrl = inventoryUrl(`${url.pathname}${url.search}`, { record: null });
-  const base: RequestHistoryModel = { query, listUrl, ...requestHistoryFilterOptions(env), rows: [], detail: null, previousUrl: null, nextUrl: null };
+  const base: RequestHistoryModel = { query, listUrl, ...requestHistoryFilterOptions(env), rows: [], detail: null, detailAdmission: null, previousUrl: null, nextUrl: null };
   const where: string[] = [], values: unknown[] = [];
   const filter = (sql: string, value: unknown) => { where.push(sql); values.push(value); };
-  if (query.from) filter("a.created_at >= ?", `${query.from}T00:00:00.000Z`);
-  if (query.to) filter("a.created_at < ?", new Date(Date.parse(query.to) + 86_400_000).toISOString());
+  if (query.from) filter("a.created_at >= ?", utcDayStart(query.from));
+  if (query.to) filter("a.created_at < ?", nextUtcDayStart(query.to));
   if (query.plan) filter("a.route_profile_id = ?", query.plan);
   if (query.user) { where.push("(a.user_id = ? OR u.email = ?)"); values.push(query.user, query.user); }
   if (query.result === "unknown") where.push("a.status NOT IN ('ok', 'error')");
   else if (query.result) filter("a.status = ?", query.result);
-  if (query.request) filter("a.request_id = ?", query.request);
+  if (query.recordId) filter("a.id = ?", query.recordId);
+  if (query.request) {
+    if (query.requestType === "correlation") filter("a.request_id = ?", query.request);
+    else { where.push("(a.request_id = ? OR a.id = ?)"); values.push(query.request, query.request); }
+  }
   const newer = query.direction === "newer";
   // The leading inclusive bound is implied by the keyset comparison. It lets the time index
   // seek to the cursor; the OR alone makes every later page walk from the newest record.
@@ -167,12 +184,13 @@ export async function readRequestHistory(env: Env, url: URL): Promise<RequestHis
     env.DB.prepare(`${selection} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY a.created_at ${newer ? "ASC" : "DESC"}, a.id ${newer ? "ASC" : "DESC"} LIMIT ?`).bind(...values, REQUEST_HISTORY_PAGE_SIZE + 1).all<StoredRequest>(),
     query.record ? env.DB.prepare(`${selection} WHERE a.id = ? LIMIT 1`).bind(query.record).first<StoredRequest>() : Promise.resolve(null)
   ]);
+  const detailAdmission = selected ? await requestAdmission(env, selected).catch(() => "unavailable" as const) : null;
   const stored = result.results ?? [];
   const hasMore = stored.length > REQUEST_HISTORY_PAGE_SIZE;
   const rows = stored.slice(0, REQUEST_HISTORY_PAGE_SIZE).map(row => project(row, listUrl));
   if (newer) rows.reverse();
   const pageUrl = (row: RequestHistoryRecord, direction: "older" | "newer") => inventoryUrl(listUrl, { audit_cursor: btoa(JSON.stringify([row.at, row.id])).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, ""), audit_direction: direction });
-  return { ...base, rows, detail: selected ? project(selected, listUrl) : null,
+  return { ...base, rows, detailAdmission, detail: selected ? project(selected, listUrl) : null,
     previousUrl: rows.length && (newer ? hasMore : query.cursor) ? pageUrl(rows[0]!, "newer") : null,
     nextUrl: rows.length && (newer ? query.cursor : hasMore) ? pageUrl(rows.at(-1)!, "older") : null };
 }

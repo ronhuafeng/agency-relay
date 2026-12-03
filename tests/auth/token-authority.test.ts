@@ -287,7 +287,7 @@ describe("TokenAuthority", () => {
     });
   });
 
-  it("silently refreshes Grok once for concurrent callers and commits rotation", async () => {
+  it.each(["active","retiring"])("refreshes a %s Grok connection without changing binding eligibility", async status => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
     const fixture = makeTokenAuthorityFixture({
@@ -304,6 +304,7 @@ describe("TokenAuthority", () => {
       }
     });
     await fixture.authority.saveSubscriptionCredential(grokCredential());
+    await fixture.db.binding.prepare("UPDATE subscription_accounts SET status=? WHERE id='sub_grok'").bind(status).run();
 
     const results = await Promise.all([
       fixture.authority.getFreshSubscriptionCredential(),
@@ -317,6 +318,7 @@ describe("TokenAuthority", () => {
       "new-grok-access"
     ]);
     expect(fixture.fetchMock).toHaveBeenCalledTimes(2);
+    expect(fixture.db.subscriptionStatus).toBe(status);
     const encrypted = await fixture.storage.get<TokenCiphertext>("subscription_credential");
     const stored = await decryptJson<SubscriptionCredential>("secret", encrypted!);
     expect(stored).toMatchObject({
@@ -326,7 +328,7 @@ describe("TokenAuthority", () => {
       status: "active"
     });
     expect(fixture.db.subscriptionAccounts.get("sub_grok")).toMatchObject({
-      status: "active",
+      status,
       last_refresh_at: "2026-07-26T00:00:00.000Z"
     });
   });

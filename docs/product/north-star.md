@@ -29,7 +29,7 @@ The client data plane is:
 Agency Relay API key
  -> active key and active user
  -> exact host/surface grant and Execution Plan
- -> current surface entitlement and atomic credit admission
+ -> current surface entitlement, exact xAI connection grant where applicable, and atomic credit admission
  -> stored key/surface credential binding and fresh TokenAuthority
  -> header isolation and plan-owned compatibility projection
  -> one provider attempt

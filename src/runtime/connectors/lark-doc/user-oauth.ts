@@ -27,14 +27,13 @@ type TokenRequest = {grant_type:"authorization_code";code:string;redirect_uri:st
   | {grant_type:"refresh_token";refresh_token:string};
 
 export class LarkUserOAuthError extends Error {
-  constructor(readonly reason:"provider_rejected"|"token_shape"|"refresh_unavailable"|"missing_scopes",
+  constructor(readonly reason:"provider_rejected"|"token_shape"|"refresh_unavailable"|"missing_scopes"|"identity_unavailable",
     readonly status?:number,readonly providerCode?:number) {super(reason);}
 }
 
-export function logLarkUserFailure(stage:"callback_input"|"session"|"state"|"authority"|"app_credential"|"token"|"identity"|"grant",cause?:unknown):false {
+export function logLarkUserFailure(stage:"callback_input"|"session"|"state"|"authority"|"app_credential"|"token"|"identity"|"grant",cause?:unknown):void {
   const failure=cause instanceof LarkUserOAuthError?cause:undefined;
   console.log({event:"runtime_lark_user",stage,reason:failure?.reason,http_status:failure?.status,provider_code:failure?.providerCode});
-  return false;
 }
 
 export async function larkUserToken(app:LarkAppCredential, request:TokenRequest, send:(request:Request)=>Promise<Response>):Promise<LarkUserTokens> {
@@ -59,9 +58,11 @@ export async function verifyLarkMember(accessToken:string, email:string, send:(r
   }));
   const body=await readResponse(response);
   const profile=body.data as {tenant_key?:unknown;email?:unknown;enterprise_email?:unknown}|null|undefined;
-  if(typeof profile?.tenant_key!=="string"||!profile.tenant_key.trim())return false;
+  if(typeof profile?.tenant_key!=="string"||!profile.tenant_key.trim())throw new LarkUserOAuthError("identity_unavailable");
   const domain=email.slice(email.lastIndexOf("@")+1);
-  const mailbox=[profile.enterprise_email,profile.email].map(canonicalMailbox).find(value=>value?.endsWith(`@${domain}`));
+  const mailboxes=[profile.enterprise_email,profile.email].map(canonicalMailbox).filter((value):value is string=>value!==null);
+  if(!mailboxes.length)throw new LarkUserOAuthError("identity_unavailable");
+  const mailbox=mailboxes.find(value=>value.endsWith(`@${domain}`));
   return mailbox===email;
 }
 

@@ -12,6 +12,8 @@ V1 has one organization and two application roles, `admin` and `user`. The dashb
 
 The browser leaves the dashboard only for the Feishu authorization page and returns to `/login/callback`. Do not keep Cloudflare Access in front of that host. Client hosts continue using Agency Relay bearer API keys. Do not add browser redirects to API client surfaces. `ADMIN_SECRET` remains a separate operator identity, not a browser login.
 
+An expired or unbound callback asks the browser to start a fresh login. A provider or session-store failure offers a retry. A confirmed foreign mailbox asks for the organization account, while an incomplete profile asks the administrator to check identity and mailbox access. A callback bound to a valid one-use state preserves the validated read-only destination. The next request checks current authority before showing it. Browser logout ends that session. API keys and tool-client authorizations retain their own revocation controls.
+
 ## 2. Email-first identity
 
 Exchange the Feishu authorization code on the server, then read the mailbox from the user-info response. Prefer `enterprise_email` when its domain matches; otherwise use `email`. Missing, malformed, expired, or non-organization identity fails closed. An unsigned email header, request body, query parameter, cookie forged without a server session, or service token cannot identify a console user. Feishu `open_id` is not an account key. Do not store the Feishu access token or refresh token.
@@ -180,13 +182,21 @@ personal override ?? organization default ?? 0
 
 A personal policy is explicit Unlimited, a finite cap, or disabled. It overrides the organization default. Removing a personal override means inherit, never Unlimited. A missing final policy fails closed. Defaults live in D1 and are administrator-managed. Initial Codex, Grok and xAI defaults are all zero; an operator explicitly configures access before enabling the new runtime.
 
-A positive effective allowance grants issuance entitlement for that surface. Explicit Disabled denies the surface; finite zero permits only otherwise-authorized zero-charge operations and grants no issuance entitlement. A positive allowance with no remaining credits is exhausted, not a removal of entitlement. All keys and families owned by the same user share one UTC-month surface allowance. Creating, replacing, or revoking a key never resets consumption.
+A positive effective allowance satisfies the credit requirement for issuance. xAI also requires a current grant to the exact connection used by the new or replacement key. Explicit Disabled denies the surface; finite zero permits only otherwise-authorized zero-charge operations and grants no issuance entitlement. A positive allowance with no remaining credits is exhausted, not a removal of entitlement. All keys and families owned by the same user share one UTC-month surface allowance. Creating, replacing, or revoking a key never resets consumption.
 
 Every request still needs a valid key, active user, matching exact key grant, a supported plan, usable bound credentials, and admission. An explicit Disabled mode denies the surface. A finite zero cap denies positive-charge admission but still permits otherwise-authorized zero-charge operations; it is not issuance entitlement. Raising the cap can restore positive-charge use without rewriting scopes. Issuing or replacing a key requires positive current entitlement for every requested/copied surface. Reject rather than silently omit disallowed scopes.
 
 Entitlement checks apply even when a plan's `creditCharge` is zero. A free catalog, poll, file, or control operation is not an exception to disabled-surface authorization. With a positive but exhausted allowance, a zero-charge supported operation may remain usable. Chargeable requests use atomic admission; database failure is not Unlimited.
 
 Credits are Agency Relay admission units, not tokens, dollars, settlement, provider balance, rate limits, or a hard provider-cost budget. Existing plan charges and metering semantics remain owned by the proxy contract. See [credit operations](../operate/credits.md).
+
+The administrator can inspect `GET /admin/users/:id/xai-access` and conditionally set one
+connection through `PUT /admin/users/:id/xai-access/:account` with the last read
+`expected_revision`, boolean `expected_granted` and desired boolean `granted`.
+A connection with no prior decision starts at revision zero. Revoking a grant
+retains its revision so that replaying an older form cannot restore access. People exposes the same decision to browser
+administrators. A delegated service manager cannot grant xAI access. The
+authoritative change and its successful audit record commit together.
 
 ## 5. API-key lifecycle
 

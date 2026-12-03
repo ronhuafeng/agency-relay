@@ -4,6 +4,7 @@
  * this Module owns gate order, account identity, persistence order,
  * exactly-once scheduling, failure isolation, and Subscription Account stamps.
  */
+import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
 import { resolveCredentialSlot } from "./slots";
 import { commitProviderAttemptAccounting } from "../usage/accounting";
@@ -77,12 +78,14 @@ export async function admitProviderAttempt(input: {
     }, admissionStartedAt, input.now, input.signal);
   }
   const attemptId = generateId("audit");
+  const lookupHash = input.plan.id === "codex.responses"
+    ? await admissionLookupHash(input.env, input.auth.user.id, input.auth.apiKey.id, input.requestContext.clientRequestId) : null;
   await consumeExecutionPlanCredits(
     input.env,
     input.auth.user.id,
     input.plan,
     admissionStartedAt,
-    { attemptId, keyId: input.auth.apiKey.id }
+    { attemptId, keyId: input.auth.apiKey.id, accountId: slot.physicalAccountId, lookupHash }
   );
   const admittedAt = input.now().getTime();
 

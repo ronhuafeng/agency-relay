@@ -78,13 +78,13 @@ it('does not restore stale DOM if an earlier authority read finishes after depar
   expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
 });
 
-it.each([['unchanged',200,'active'],['transferred',404,'active'],['disabled',200,'disabled'],['unavailable',503,'active']] as const)('checks delegated service authority separately from the human: %s', async (scenario,status,currentStatus) => {
+it.each([['unchanged',200,'active'],['transferred',404,'active'],['expired',403,'active'],['disabled',200,'disabled'],['unavailable',503,'active']] as const)('checks delegated service authority separately from the human: %s', async (scenario,status,currentStatus) => {
   const target = '/me/service-accounts/svc_one?view=usage&range=30d#content';
   history.replaceState(null, '', target);
   document.querySelector('main')!.setAttribute('data-service-id','svc_one');
   document.querySelector('main')!.setAttribute('data-service-status','active');
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({user:{id:'actor-A',email:'viewer@example.test',role:'user',status:'active'}}))
-    .mockResolvedValueOnce(Response.json({service:{id:'svc_one',status:currentStatus}},{status}));
+    .mockResolvedValueOnce(Response.json(scenario === 'expired' ? {error:{code:'admin_auth_required'}} : {service:{id:'svc_one',status:currentStatus}},{status}));
   vi.stubGlobal('fetch',fetch); const dispose = vi.fn(); stop = initializeRecovery(dispose); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   expect(fetch).toHaveBeenLastCalledWith('/me/service-accounts/svc_one',expect.objectContaining({headers:{Accept:'application/json'},cache:'no-store',redirect:'error'}));
@@ -94,8 +94,15 @@ it.each([['unchanged',200,'active'],['transferred',404,'active'],['disabled',200
   } else {
     await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
     expect(dispose).toHaveBeenCalledTimes(1); expect(document.querySelector('.shell,.identity')).toBeNull();
-    expect(document.querySelector('main a')?.getAttribute('href')).toBe(target);
-    expect(document.body.textContent).toContain(scenario === 'unavailable' ? '无法确认' : '当前服务账号或管理权限已经改变');
+    const action = new URL(document.querySelector<HTMLAnchorElement>('main a')!.href);
+    if (scenario === 'expired') {
+      expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('login');
+      expect(action.pathname).toBe('/login'); expect(action.searchParams.get('return')).toBe(target);
+      expect(document.body.textContent).toContain('登录已失效');
+    } else {
+      expect(action.pathname+action.search+action.hash).toBe(target);
+      expect(document.body.textContent).toContain(scenario === 'unavailable' ? '无法确认' : '当前服务账号或管理权限已经改变');
+    }
     if (scenario === 'unavailable') expect(document.body.textContent).not.toContain('已经改变');
   }
 });

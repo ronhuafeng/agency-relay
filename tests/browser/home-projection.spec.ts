@@ -1,4 +1,23 @@
+import type { Locator } from "@playwright/test";
 import { test, expect, expectAccountRole } from "./fixtures";
+
+async function expectTokenEvidence(chart: Locator) {
+  const point = (day: string, plan: string) => chart.locator(`[data-chart-day="${day}"] [data-daily-plan="${plan}"]`).getByRole("img");
+  const measured = point("2026-06-24", "grok.production.responses");
+  await expect(measured).toHaveAccessibleName(/已记录令牌：0 · 已记录 1\/4/);
+  expect((await measured.boundingBox())!.height).toBeGreaterThan(0);
+  await expect(measured).not.toHaveCSS("fill", "rgba(0, 0, 0, 0)");
+
+  const missing = point("2026-06-23", "codex.responses");
+  await expect(missing).toHaveAccessibleName(/未记录 · 覆盖 0\/2/);
+  await expect(missing).not.toHaveCSS("stroke", "none");
+  await expect(missing).not.toHaveCSS("stroke-dasharray", "none");
+
+  const empty = point("2026-06-21", "grok.production.responses");
+  await expect(empty).toHaveAccessibleName(/没有请求记录/);
+  await expect(empty).toHaveCSS("stroke", "none");
+  await expect(empty).toHaveCSS("fill", "rgba(0, 0, 0, 0)");
+}
 
 for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}px`, () => {
   test.use({identity: "admin", viewport: {width, height: 900}, colorScheme: width === 390 ? "dark" : "light"});
@@ -16,18 +35,23 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
 
-    await trends.getByRole("link", {name: "30 天", exact: true}).click();
+    await page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true}).click();
     await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
-    await expect(trends.getByRole("link", {name: "30 天", exact: true})).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true})).toHaveAttribute("aria-current", "true");
     await expect(page).toHaveURL(/view=overview&range=30d/);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
     await expectAccountRole(page, "管理员");
     const homeDays = await trends.locator("[data-chart-day]").count();
     expect(homeDays).not.toBe(initialDays);
+    await expectTokenEvidence(trends);
     const homeBars = await trends.locator(".usage-chart-bar").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})));
 
     await expect(trends.locator("[data-chart-day]")).toHaveCount(30);
+    const lastDay = page.locator('[data-request-day]').last().locator('.daily-errors');
+    await lastDay.focus();
+    await expect(lastDay).toBeInViewport();
+    await expect(lastDay).toBeFocused();
     await expect(trends.locator(".usage-trend-endpoints")).toHaveCount(0);
 
     const geometry = await page.evaluate(() => {
@@ -43,15 +67,15 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
         const plot = comparison.querySelector<HTMLElement>(".usage-chart-frame")!.getBoundingClientRect();
         if (fields.some(field => overlaps(field.getBoundingClientRect(), plot))) overlapping++;
       }
-      const controls = Array.from(document.querySelectorAll<HTMLElement>('#usage-trends .ranges a,[data-home-summary] a,.home-overview-grid .action-link')).filter(control => control.checkVisibility());
+      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] .ranges a,[data-home-summary] a,.home-overview-grid .action-link')).filter(control => control.checkVisibility());
       return {
         overflowing: document.documentElement.scrollWidth > innerWidth + 1,
         overlapping,
         clippedComparisons: boxes.filter(comparison => {const box = comparison.getBoundingClientRect(); return box.left < -1 || box.right > innerWidth + 1;}).length,
-        // Legend range links are the usage text-sized controls; other Home actions stay 44px.
+        // Range links are the shared text-sized controls; other Home actions stay 44px.
         smallOrClippedControls: controls.filter(control => {
           const box = control.getBoundingClientRect();
-          const textSizedRange = control.matches("#usage-trends .ranges a");
+          const textSizedRange = control.matches("[data-panel=daily-requests] .ranges a");
           const clipped = box.left < -1 || box.right > innerWidth + 1;
           const undersized = textSizedRange ? box.width < 24 || box.height < 24 : box.width < 44 || box.height < 44;
           return clipped || undersized;
@@ -72,6 +96,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await page.getByRole("navigation", {name: "控制台页面"}).getByRole("link", {name: "用量报告", exact: true}).click();
     await expect(page.locator('main[data-dashboard-view="usage"]')).toBeVisible();
     await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
+    await expectTokenEvidence(page.locator("#usage-trends"));
     expect(await page.locator("#usage-trends [data-chart-day]").count()).toBe(homeDays);
     expect(await page.locator("#usage-trends .usage-chart-bar").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})))).toEqual(homeBars);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
@@ -118,7 +143,8 @@ test.describe('member connection recovery',()=>{
     await page.goto(`/me/service-accounts/${service}?view=home`);
     const row=page.locator('[data-member-home] [data-surface=codex]');
     await expect(row).toHaveAttribute('data-service-reason','default-unavailable');
-    await expect(row).toContainText('请联系管理员');
+    await expect(row).toContainText('新建连接需管理员处理');
+    await expect(page.getByText('如需开通或调整受限服务，请联系管理员。', {exact:true})).toBeVisible();
     await expect(row.getByRole('link',{name:'创建密钥',exact:true})).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath('safe-member-connection-recovery.png'),fullPage:true,animations:'disabled'});
     await page.goto('/admin?area=me&view=home');

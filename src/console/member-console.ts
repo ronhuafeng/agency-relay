@@ -7,7 +7,9 @@ import { listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
 import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
-import { memberHref } from "./member-href";
+import { readKeyReceipts } from "../usage/admission-receipts";
+import { KeyReceiptsPage } from "./ui/pages/key-receipts";
+import { memberHref, memberReceiptsHref } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles, buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "./client-setup";
 import { queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
@@ -18,6 +20,7 @@ import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, Sideba
 import { Badge } from "./ui/components/badge";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import {readRuntimeMember} from "../runtime/member";
+import {readRuntimeMemberInstallations} from "../runtime/installations";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {isRuntimeMemberSection,runtimeMemberHref,type RuntimeMemberSection} from "./runtime-location";
 import {verifyConsoleAccess} from "../auth/authenticate";
@@ -53,6 +56,28 @@ export async function memberConsoleResponse(input: {
     return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
   }
   const view = requested;
+  const receipts = input.url.searchParams.get("receipts");
+  const before = input.url.searchParams.get("before");
+  if (receipts !== null || before !== null) {
+    const keyId = input.url.searchParams.get("key") ?? "";
+    const target = memberReceiptsHref(keyId, input.service?.id, receipts ?? "", before ?? undefined);
+    if (view !== "keys" || !receipts || before === "" || !consoleReturnTarget(target) ||
+        [...input.url.searchParams].some(([field]) => !["area", "view", "key", "receipts", "before"].includes(field) || input.url.searchParams.getAll(field).length !== 1)) {
+      return html(400, input.requestId, createElement(MemberMissingPage), input.principal, view, input.service);
+    }
+    let report: Awaited<ReturnType<typeof readKeyReceipts>>;
+    try {
+      report = await readKeyReceipts(input.env, input.service?.id ?? input.principal.id, keyId, input.now, receipts === "recent" ? null : receipts, before);
+    } catch {
+      return html(503, input.requestId, createElement(MemberUnavailablePage, {retryUrl: target}), input.principal, view, input.service);
+    }
+    if (input.service) await delegatedService(input.env, input.principal, input.service.id);
+    await assertMemberPageActor(input);
+    if (!report) return html(404, input.requestId, createElement(MemberMissingPage), input.principal, view, input.service);
+    const revision = await consoleDataRevision({ target, report, actor: input.principal.id });
+    return unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id) ??
+      html(200, input.requestId, createElement(KeyReceiptsPage, {report, keyId, match: receipts}), input.principal, view, input.service, target, {url: target, revision});
+  }
   const installation = input.url.searchParams.get("installation");
   const section = input.url.searchParams.get("section");
   const runtimeSection = section === null ? "configuration" : isRuntimeMemberSection(section) ? section : null;
@@ -74,7 +99,7 @@ export async function memberConsoleResponse(input: {
   const readUrl = view==="setup" && input.url.searchParams.has("client") ? `${memberHref("setup",undefined,input.service?.id)}&client=${encodeURIComponent(input.url.searchParams.get("client")!)}` : view==="integrations"?runtimeMemberHref(installation??undefined,runtimeSection??undefined):trend ? `${memberHref("usage", undefined, input.service?.id)}&range=${trend.key}${search ? `&q=${encodeURIComponent(search)}` : ""}` : memberHref(view, view === "keys" ? input.url.searchParams.get("key") ?? undefined : undefined, input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
-    if(view==="integrations")await assertRuntimePageActor(input);
+    if(view==="integrations" || view==="home" && !input.service) await assertMemberPageActor(input);
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
@@ -84,13 +109,13 @@ export async function memberConsoleResponse(input: {
     return html(missing?404:200, input.requestId, createElement("div",null,notice,body), input.principal, view, input.service, trend||view==="integrations" ? readUrl : undefined, {url: readUrl, revision},input.runtimeRevoked?"runtime_revoked":undefined);
   } catch (error) {
     if(view==="integrations") {
-      try {await assertRuntimePageActor(input);}
+      try {await assertMemberPageActor(input);}
       catch {
         if(input.runtimeRevoked)return consoleLifecycleOutcome({title:"客户端授权已撤销",href:"/login",returnTarget:readUrl,label:"重新登录",message:"撤销已经完成，但当前登录无法确认。请重新登录后查看当前状态，不要重复提交。"});
         throw consoleAuthorityChanged();
       }
     }
-    if (error instanceof HttpError && (error.status === 400 || error.status === 404)) throw error;
+    if (error instanceof HttpError && [400,403,404].includes(error.status)) throw error;
     return html(503, input.requestId, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(MemberUnavailablePage, {retryUrl: consoleReturnTarget(readUrl) ?? "/"})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
   }
 }
@@ -99,7 +124,7 @@ function consoleAuthorityChanged(): HttpError {
   return new HttpError(403,"Console authority changed.","authentication_error","console_identity_changed");
 }
 
-async function assertRuntimePageActor(input:{request:Request;env:Env;principal:ConsolePrincipal;now:Date}) {
+async function assertMemberPageActor(input:{request:Request;env:Env;principal:ConsolePrincipal;now:Date}) {
   const current=await verifyConsoleAccess(input.request,input.env,input.now);
   if(!current||current.id!==input.principal.id||current.email!==input.principal.email||current.role!==input.principal.role||current.sessionEpoch!==input.principal.sessionEpoch)
     throw consoleAuthorityChanged();
@@ -166,7 +191,7 @@ async function renderView(input: {
 }, view: MemberView, trend: UsageTrendRange | undefined, runtimeSection: RuntimeMemberSection): Promise<{body: ReactNode; data: unknown}> {
   if(view==="integrations") {
     const model=await readRuntimeMember(input.env,input.request);
-    return {body:createElement(RuntimeMemberPage,{model,selectedId:input.url.searchParams.get("installation"),section:runtimeSection}),data:model};
+    return {body:createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:input.url.searchParams.get("installation"),section:runtimeSection}),data:model};
   }
   if (view === "quota") {
     let states: ReadFact<Awaited<ReturnType<typeof listSurfaceCreditStates>>>;
@@ -180,16 +205,18 @@ async function renderView(input: {
     return {body:createElement(MemberSetupPage,{client:client as "codex"|"grok"|"xai"|undefined}),data:{client}};
   }
   if (view === "home" || view === "keys") {
-    // Home's delegated-service list is independent of the member's own access facts.
-    const [model, services] = await Promise.all([
+    const ownHome = view === "home" && !input.service;
+    const [model, services, tools] = await Promise.all([
       readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now),
-      view === "home" && !input.service ? listDelegatedServices(input.env, input.principal).catch((): ServiceContext[] | null => null) : [] as ServiceContext[] | null
+      ownHome ? listDelegatedServices(input.env, input.principal).catch(() => null) : [],
+      ownHome ? readRuntimeMemberInstallations(input.env, input.principal.id, input.now)
+        .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch(() => null) : []
     ]);
     const selectedId = input.url.searchParams.get("key");
     if (view === "home") {
-      return {body: createElement("div", null, createElement(MemberHomePage, { model }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services}};
+      return {body: createElement("div", null, createElement(MemberHomePage, { model, tools }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools}};
     }
-    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId }), data: model};
+    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email }), data: model};
   }
   if (view === "usage") {
     const range = trend!;
@@ -199,7 +226,7 @@ async function renderView(input: {
     const [usage, media, daily] = await Promise.all([queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query)]);
     const model = {
       search, searchUrl,
-      trends: {range, daily, search, scopeLabel: input.service ? `${input.service.display_name} · 用量` : "我的用量", navigationUrl: searchUrl},
+      trends: {range, daily, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
       rows: usage.rows.slice(0, 100), mediaRows: media.rows.slice(0, 100),
       rowsTruncated: usage.rows.length > 100, mediaRowsTruncated: media.rows.length > 100,
       range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? `/me/service-accounts/${encodeURIComponent(input.service.id)}/usage` : "/me/usage"}?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},
@@ -264,6 +291,13 @@ function memberIcon(view: MemberView): IconName {
 
 function label(view: MemberView): string {
   return memberNavigation[view].label;
+}
+
+export function memberReceiptQueryError(principal: ConsolePrincipal, keyId: string, requestId: string, service?: ServiceContext): Response {
+  const target = memberReceiptsHref(keyId, service?.id);
+  return html(400, requestId, createElement(ReadError, {
+    title: "请求编号格式不正确", message: "请输入完整的 Codex 客户端 UUID。", retryUrl: target, retryLabel: "返回计次请求", requestId
+  }), principal, "keys", service);
 }
 
 /** Acknowledged writes render without any optional list/quota/default reads. */

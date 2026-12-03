@@ -183,3 +183,29 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     expect(db.sqlite.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant='surface:codex:production'").get()?.monthly_allowance).toBe(100);
   } finally { db.close(); }
 });
+
+it("restores a retained xAI binding after revoke and grants with no bound keys, scoped to the selected person", () => {
+  const source = createTestD1(), local = createTestD1();
+  try {
+    const stamp = "2026-10-04T00:00:00Z";
+    source.sqlite.exec(`INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at)
+      VALUES ('person','person@example.test','person@example.test','human','user','active',1,'t','t'),
+             ('other','other@example.test','other@example.test','human','user','active',1,'t','t');
+      INSERT INTO subscription_accounts(id,capability_source,label,environment,status,created_at,updated_at)
+        VALUES ('previous','grok','A','production','active','t','t'),('current','grok','B','production','active','t','t'),('foreign','grok','C','production','active','t','t');
+      INSERT INTO xai_connection_access(user_id,account_id,updated_at) VALUES ('person','previous','t'),('person','current','t'),('other','foreign','t');
+      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at)
+        VALUES ('desk','person','invalid-preview','invalid','active','["surface:xai:production"]','f','t');
+      INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,subscription_account_id,created_at,updated_at)
+        VALUES ('desk','surface:xai:production','previous','t','t');
+      UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='person' AND account_id='previous'`);
+    const snapshot: PreviewSnapshot = {capturedAt:stamp,domain:"example.test",tables:{}};
+    for (const query of snapshotQueries("person@example.test")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
+    importSnapshot(local.sqlite,snapshot);
+    expect(local.sqlite.prepare("SELECT account_id,granted,revision FROM xai_connection_access ORDER BY account_id").all()).toEqual([
+      {account_id:"current",granted:1,revision:1},{account_id:"previous",granted:0,revision:2}
+    ]);
+    expect(local.sqlite.prepare("SELECT subscription_account_id FROM api_key_surface_credentials").get()).toEqual({subscription_account_id:"previous"});
+    expect(local.sqlite.prepare("SELECT id FROM subscription_accounts ORDER BY id").all()).toEqual([{id:"current"},{id:"previous"}]);
+  } finally { source.close(); local.close(); }
+});

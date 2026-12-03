@@ -1,9 +1,11 @@
 import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "./authenticate";
 import {
   insertBoundApiKey,
+  getApiKeySurfaceCredential,
   assertCopiedBindingsUsable,
   type SurfaceCredentialSelection
 } from "./bindings";
+import { XAI_SURFACE, hasXaiAccess, xaiAccessDenied } from "./xai-access";
 import { assertIssuanceEntitlement } from "./credits";
 import {
   defaultCredentialProbe,
@@ -120,7 +122,7 @@ export async function issueMemberKey(
   submissionFingerprint?: string
 ): Promise<IssuedApiKey> {
   const grants = memberSurfaces(input.surfaces);
-  const selections = await selectIssuanceDefaults(env, grants, defaultCredentialProbe(env), now);
+  const selections = await selectIssuanceDefaults(env, grants, defaultCredentialProbe(env), now, userId);
   return commitIssuedKey(env, actor, {
     user_id: userId,
     name: normalizeKeyName(input.name),
@@ -234,6 +236,10 @@ export async function commitIssuedKey(
   await assertIssuanceEntitlement(env, input.user_id, grants, now);
   if (input.copy_bindings_from_api_key_id) {
     await assertCopiedBindingsUsable(env, input.copy_bindings_from_api_key_id, grants);
+    if (grants.includes(XAI_SURFACE)) {
+      const binding = await getApiKeySurfaceCredential(env, input.copy_bindings_from_api_key_id, XAI_SURFACE);
+      if (!binding?.subscription_account_id || !await hasXaiAccess(env, input.user_id, binding.subscription_account_id)) throw xaiAccessDenied();
+    }
   }
   const { plaintext, prefix } = generateApiKey();
   const row = await insertBoundApiKey(env, {

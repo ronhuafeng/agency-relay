@@ -30,9 +30,9 @@ function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
     case "setup": return <SetupPage model={model} />;
     case "audit": return <RequestHistory model={model.history} completion={model.completion} retryHref={model.canonicalUrl} />;
     case "usage": return <UsagePage model={model} />;
-    case "surfaces": return <RoutesIsland routes={model.routes} />;
-    case "quotas": return <QuotasPage defaults={model.defaults} />;
-    case "control-audit": return <ControlAuditPage rows={model.rows} truncated={model.truncated} />;
+    case "surfaces": return <><RoutesIsland routes={model.routes} /><p className="field-help">查看独立 MCP 地址、启用状态和 OAuth 授权，请前往<a href="/admin?view=runtime">工具服务</a>。</p></>;
+    case "quotas": return <QuotasPage defaults={model.defaults} impact={model.impact} />;
+    case "control-audit": return <ControlAuditPage rows={model.rows} truncated={model.truncated} person={model.person} />;
   }
 }
 export function DashboardContent({model}: {readonly model: AdminDashboardPageModel}) {

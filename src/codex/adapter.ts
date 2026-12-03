@@ -1,5 +1,5 @@
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
-import { errorCause, HttpError } from "../errors";
+import { HttpError } from "../errors";
 import { connectionHeaderNames } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
@@ -128,8 +128,8 @@ export async function forwardModels(
   // Resolve the only allowed egress transport before any credential material is attached.
   const egress = resolveCodexEgressTransport(env);
   const target = codexEgressTarget("/models", projected.search);
-  const headers = egressRequestHeaders(projected.headers, env);
   const observation = createTransportObservation();
+  const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
   const reportTerminal = createTerminalReporter(observation, options, () => true);
 
   let upstream: Response;
@@ -141,7 +141,7 @@ export async function forwardModels(
       signal: request.signal
     });
   } catch (error) {
-    const projected = upstreamTransportError(request, error);
+    const projected = upstreamTransportError(request, error, observation.transport_trace_id);
     reportTerminal(null, projected.code ?? null);
     throw projected;
   }
@@ -353,7 +353,7 @@ async function fetchCodex(
       signal: request.signal
     });
   } catch (error) {
-    throw upstreamTransportError(request, error);
+    throw upstreamTransportError(request, error, observation.transport_trace_id);
   }
 
   observation.upstream_headers_ms = elapsedMs(deps, requestContext);
@@ -534,19 +534,13 @@ function observedClientBody(
   });
 }
 
-function upstreamTransportError(request: Request, error: unknown): HttpError {
+function upstreamTransportError(request: Request, error: unknown, traceId: string): HttpError {
   if (request.signal.aborted) {
     return new HttpError(499, "Client aborted request", "invalid_request_error", "client_request_aborted");
   }
-  // Metadata only — never log headers, tokens, secrets, or bodies.
-  const err = error instanceof Error ? error : null;
-  const cause = errorCause(err);
   console.error(JSON.stringify({
-    event: "codex_upstream_transport_error",
-    error_name: err?.name ?? "unknown",
-    error_message: sanitizeTransportErrorMessage(err?.message),
-    cause_name: cause?.name ?? null,
-    cause_message: sanitizeTransportErrorMessage(cause?.message)
+    event: "codex_upstream_transport_error", stage: "upstream_fetch", transport_trace_id: traceId,
+    vpc_error: vpcFailureCode(error)
   }));
   return new HttpError(
     502,
@@ -556,14 +550,18 @@ function upstreamTransportError(request: Request, error: unknown): HttpError {
   );
 }
 
-/** Keep log lines short and free of credential-shaped substrings. */
-function sanitizeTransportErrorMessage(message: string | undefined): string | null {
-  if (!message) {
-    return null;
+// Workers VPC can identify a transport failure with a finite service error code.
+function vpcFailureCode(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  for (const candidate of [error, error.cause]) {
+    if (!(candidate instanceof Error)) continue;
+    if (typeof candidate.message !== "string") continue;
+    const prefix = candidate.name === "ProxyError" ? "ProxyError: " : "";
+    const message = prefix + candidate.message.slice(0, 80);
+    const code = /^ProxyError: (connection_refused|destination_unavailable|dns_error|connection_read_timeout)(?=\s|$)/.exec(message)?.[1];
+    if (code) return code;
   }
-  const collapsed = message.replace(/\s+/g, " ").trim().slice(0, 200);
-  // Drop anything that looks like a bearer/token fragment if present.
-  return collapsed.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+  return null;
 }
 
 async function rejectCodexRedirect(response: Response): Promise<Response> {

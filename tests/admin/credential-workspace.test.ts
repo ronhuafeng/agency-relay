@@ -36,6 +36,7 @@ async function fixture() {
   for (const id of ["old", "new"]) db.sqlite.prepare(`INSERT INTO subscription_accounts
     (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
     VALUES (?,'grok',?,'production','active',1,?,?)`).run(id, `Synthetic ${id}`, NOW.toISOString(), NOW.toISOString());
+  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
   for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
     (surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
   for (const id of ["move", "keep"]) {
@@ -141,6 +142,40 @@ describe("native credential task commit boundary", () => {
     expect(f.bindings().filter(row => ["move","keep"].includes(String(row.api_key_id)))).toEqual(before);
   });
 
+  it("rolls back all selected Grok, xAI and default changes if the destination grant was revoked", async () => {
+    const f = await fixture();
+    const bindings = f.bindings();
+    const defaults = f.defaults();
+    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND account_id='new'");
+    const response = await f.request("/admin/ui/subscriptions/old/migrate", [
+      ["replacement_account_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
+      ["default_surfaces[]", "grok"], ["default_surfaces[]", "xai"], ["confirm", "1"]
+    ], "application/json");
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({error: {code: "xai_access_denied"}});
+    expect(f.bindings()).toEqual(bindings);
+    expect(f.defaults()).toEqual(defaults);
+    expect(f.status()).toEqual({status: "active"});
+    expect(f.audits()).toEqual([]);
+  });
+
+  it("gates administrator setup on eligibility of the selected key's current connection", async () => {
+    const f = await fixture();
+    f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50");
+    const open = async () => new JSDOM(await (await f.request('/admin?view=setup&person=member&key=move')).text()).window.document;
+    const active = await open();
+    const replace = active.querySelector<HTMLFormElement>('form[data-action="create-setup-package"]');
+    expect(replace?.getAttribute('action')).toBe('/admin/ui/keys/move/replace');
+    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND account_id='old'");
+    const blocked = await open();
+    expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
+    expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=access&person=member#xai-access');
+    expect(blocked.querySelector('form[data-local-config-sync]')).not.toBeNull();
+    const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['key_return','/admin?view=setup&person=member&key=move']]);
+    expect(stale.status).toBe(403);
+    expect(f.db.sqlite.prepare("SELECT count(*) AS n FROM api_keys WHERE user_id='member'").get()).toEqual({n:2});
+  });
+
   it("migrates explicit selections, then reports partial disconnect and explicit cleanup without restoring metadata", async () => {
     const f = await fixture();
     const before = f.bindings();
@@ -169,6 +204,11 @@ describe("native credential task commit boundary", () => {
     expect(partial.querySelector('[data-action="credential-cleanup"]')?.getAttribute("action")).toBe("/admin/ui/subscriptions/old/cleanup");
     expect(f.status()).toEqual({status: "revoked"}); expect(f.cleanup).toEqual(["subscription:old"]);
     const beforeCleanup = f.audits();
+    expect(beforeCleanup).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action:"credential.retire",result:"ok" }),
+      expect.objectContaining({ action:"credential.disconnect",result:"ok" }),
+      expect.objectContaining({ action:"credential.cleanup",result:"error" })
+    ]));
     expect((await f.request("/admin/ui/subscriptions/old/cleanup", [])).status).toBe(400);
     expect(f.audits()).toEqual(beforeCleanup); expect(f.cleanup).toHaveLength(1);
     f.failCleanup(false);
@@ -177,6 +217,14 @@ describe("native credential task commit boundary", () => {
     expect(new JSDOM(await completed.text()).window.document.querySelector('[data-mutation-flash="credential_cleanup"][data-token-cleanup="cleared"]')).not.toBeNull();
     expect(f.status()).toEqual({status: "revoked"}); expect(f.bindings()).toEqual(moved); expect(f.defaults()).toEqual(defaults);
     expect(f.audits().filter(row => row.action === "credential.cleanup_retry")).toHaveLength(1);
+    const audit = new JSDOM(await (await f.request("/admin?view=control-audit")).text()).window.document;
+    const recorded = new Map([...audit.querySelectorAll(".control-record")].map(row => [
+      row.querySelector(".control-record-object>strong")?.textContent, row.querySelector(".control-record-result")?.textContent
+    ]));
+    expect(recorded.get("开始退役")).toBe("操作成功");
+    expect(recorded.get("断开上游连接")).toBe("操作成功");
+    expect(recorded.get("清理旧凭据")).toBe("清理待处理");
+    expect(recorded.get("重试清理旧凭据")).toBe("已清理");
   });
 
   it("preserves the confirmed default result when the later dashboard read fails and recovers with GET", async () => {

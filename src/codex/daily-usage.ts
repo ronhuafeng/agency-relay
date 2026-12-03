@@ -297,7 +297,7 @@ export async function enforceCodexDailyUsage(
       .bind(accountId, day, window.resetsAt, window.seconds, window.usedBps, observedAt.toISOString()),
     observationQuery(env, accountId, day, window),
     env.DB.prepare(`SELECT daily_usage_policy FROM codex_auths WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
-      AND status = 'active' AND admission_state = 'enabled'`).bind(accountId)
+      AND status IN ('active','retiring') AND admission_state = 'enabled'`).bind(accountId)
   ]);
   const current = results[3]?.results?.[0] as Pick<CodexAuthRow, "daily_usage_policy"> | undefined;
   if (!current || day !== dailyUsageDate(now())) throw usageUnavailable();

@@ -61,8 +61,10 @@ when their Feishu identity has the required permissions.
 
 The Feishu tool tree uses the same MCP URL and shows the pinned upstream
 `AllToolsZh` catalog. Search by API name, business domain, or scope. Group
-checkboxes select the matching tools while a search is active. Save the
-complete selection once. Relay enables JSON endpoints when the tool definition matches a
+checkboxes select every matching configurable tool while a search is active,
+including results on later pages. Review the selected and high-risk totals, the
+names of newly enabled high-risk writes and the number being disabled. Confirm
+to save the complete selection. Relay enables JSON endpoints when the tool definition matches a
 documented permission and supported identity. Entries without that evidence and
 tools that need custom SDK or file handlers remain visible without enable
 controls. To rebuild the pinned catalog, run
@@ -75,8 +77,9 @@ in the bound Feishu app. Publish `contact:user.email:readonly`,
 `contact:user.employee:readonly`, `offline_access` and the user scopes for the
 enabled tools. Include the members in the app's availability range. Enable
 user token refresh if Feishu exposes that setting. Members connect or update
-their Feishu authorization under **My tool services → Feishu Docs**, then approve
-the tool list in their MCP client's existing login flow.
+their Feishu authorization under **My tool services → Feishu Docs**, then grant
+their MCP client access to that service in its login flow. Existing clients can
+use tools enabled later, subject to the Feishu identity and resource permissions.
 
 Relay prefers UAT when it carries the tool's required scopes. A dual-identity
 tool may use TAT when the member token lacks those scopes. An existing binding
@@ -273,7 +276,7 @@ production account mutation.
 
 ## New-key defaults
 
-Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. A positive xAI allowance plus an xAI key delegates shared team authority; see [surfaces](../product/surfaces.md).
+Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. Using an xAI connection requires a separate grant for the key owner. Provision a distinct connection when changing upstream teams. A connection label alone cannot establish that two teams are the same. For shared team authority, see [surfaces](../product/surfaces.md).
 
 For ordinary `POST /me/keys`, accept a safe name, eligible services and finite expiry. Resolve the current default for each selected surface on the server, validate compatibility/usability, and commit the key/family, complete bindings and success audit together. No internal credential identifier is accepted from or returned to the member. Missing or unusable defaults fail the entire creation, never a subset of its bindings.
 

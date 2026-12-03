@@ -194,7 +194,7 @@ export async function issueApiKey(
   if (!user) throw userNotFound();
   await assertIssuanceEntitlement(ctx.env, input.user_id, grants, ctx.now);
   const selections = input.credential_bindings === undefined
-    ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), ctx.now)
+    ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), ctx.now, input.user_id)
     : input.credential_bindings;
   if (input.credential_bindings) assertCompleteCredentialSelections(grants, selections);
   const issued = await commitIssuedKey(ctx.env, credentialActor(ctx), {

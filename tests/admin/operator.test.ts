@@ -434,6 +434,12 @@ describe("admin pages, accounts, and audit", () => {
       "surface:grok:production",
       "surface:xai:production"
     ]);
+    await fixture.env.DB.batch([
+      fixture.env.DB.prepare("UPDATE codex_auths SET status='active' WHERE id = ?").bind(SHARED_CODEX_AUTH_ID),
+      fixture.env.DB.prepare("UPDATE subscription_accounts SET status='active' WHERE id='sub_grok_test'"),
+      fixture.env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12")
+    ]);
+    await fixture.env.DB.prepare("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(user.user.id, fixture.deps.now().toISOString()).run();
     const form = new URLSearchParams({ user_id: user.user.id, name: "Board key" });
     form.append("clients", "codex");
     form.append("clients", "grok");

@@ -81,7 +81,7 @@ describe("organization Home usage projection", () => {
     expect(metric(video, "时长")).toBe("1.5 秒 · 已记录 1/3 次终态");
     expect(metric(video, "上游计量金额")).toBeUndefined();
     expect(metric(home.document.querySelector('[data-trend-capability="image_generation"]')!, "输出")).toBe("未记录 · 覆盖 0/2");
-    const rangeLinks = [...home.document.querySelectorAll('#usage-trends a[data-dashboard-link]')];
+    const rangeLinks = [...home.document.querySelectorAll('[data-panel=daily-requests] nav a[data-dashboard-link]')];
     expect(rangeLinks.map(link => new URL(link.getAttribute("href")!, "https://console.invalid").searchParams.get("view"))).toEqual(["overview", "overview", "overview"]);
     expect(rangeLinks.find(link => link.getAttribute("aria-current") === "true")?.textContent).toBe(range === "7d" ? "7 天" : "30 天");
     expect(fixture.fetchCalls).toHaveLength(0);
@@ -95,7 +95,7 @@ describe("organization Home usage projection", () => {
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
     expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
     expect(document.querySelector("[data-trend-plan]")).toBeNull();
-    expect(document.querySelectorAll('#usage-trends nav[aria-label="UTC 时间范围"] a')).toHaveLength(3);
+    expect(document.querySelectorAll('[data-panel=daily-requests] nav[aria-label="UTC 时间范围"] a')).toHaveLength(3);
     expect(document.querySelector("[data-home-usage=unavailable]")).toBeNull();
   });
 
@@ -116,7 +116,7 @@ describe("organization Home usage projection", () => {
     const failureUrl = new URL(failure.getAttribute("href")!, "https://console.invalid");
     expect(failureUrl.searchParams.get("audit_plan")).toBe("codex.responses");
     expect(failureUrl.searchParams.get("audit_result")).toBe("error");
-    expect(failureUrl.searchParams.get("audit_from")).toBe("2026-06-24");
+    expect(failureUrl.searchParams.get("audit_from")).toBe("2026-05-26");
     expect(failureUrl.searchParams.get("audit_to")).toBe("2026-06-24");
   });
 

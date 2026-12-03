@@ -1,4 +1,4 @@
-import { d1ChangeCount, nonNegativeIntegerOrZero, stringOrNull } from "../records";
+import { d1ChangeCount, nextUtcDayStart, nonNegativeIntegerOrZero, stringOrNull, utcDayStart } from "../records";
 import type { UsageSummaryTotals, UsageSummaryRow, MediaUsageSummaryTotals, MediaUsageSummaryRow, MediaUsageSummaryResult, UsageSummaryResult, MediaUsageDailyPoint, UsageDailyResult } from "./types";
 import type { UsageDailyPoint } from "./types";
 import { HttpError } from "../errors";
@@ -194,7 +194,22 @@ export async function queryClientVerification(env: Env, keyIds?: readonly string
   return result.results ?? [];
 }
 
-export async function queryRequestAttemptState(env: Env): Promise<RequestAttemptStateRow[]> {
+export interface DailyRequestObservation {
+  day: string;
+  observed: number;
+  failed: number;
+}
+
+export async function queryDailyRequestObservations(env: Env, range: { from: string; to: string }): Promise<DailyRequestObservation[]> {
+  const result = await env.DB.prepare(`SELECT substr(created_at, 1, 10) AS day,
+      COUNT(*) AS observed, SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS failed
+    FROM request_audit WHERE created_at >= ? AND created_at < ?
+    GROUP BY substr(created_at, 1, 10) ORDER BY day`)
+    .bind(utcDayStart(range.from), nextUtcDayStart(range.to)).all<DailyRequestObservation>();
+  return result.results;
+}
+
+export async function queryRequestAttemptState(env: Env, range?: { from: string; to: string }): Promise<RequestAttemptStateRow[]> {
   const result = await env.DB.prepare(
     `SELECT
        route_profile_id AS route_profile_id,
@@ -206,9 +221,10 @@ export async function queryRequestAttemptState(env: Env): Promise<RequestAttempt
        AVG(latency_ms) AS avg_latency_ms,
        GROUP_CONCAT(DISTINCT upstream_status) AS upstream_status_sample
      FROM request_audit
+     ${range ? "WHERE created_at >= ? AND created_at < ?" : ""}
      GROUP BY route_profile_id
      ORDER BY route_profile_id ASC`
-  ).all<RequestAttemptStateRow>();
+  ).bind(...(range ? [utcDayStart(range.from), nextUtcDayStart(range.to)] : [])).all<RequestAttemptStateRow>();
   return (result.results ?? []).map((row) => ({
     route_profile_id: String(row.route_profile_id ?? ""),
     request_count: nonNegativeIntegerOrZero(row.request_count),

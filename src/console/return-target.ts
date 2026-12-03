@@ -6,7 +6,7 @@ import { isDashboardPageToken } from './dashboard-page';
 import { DASHBOARD_PEOPLE_PAGE_SIZES } from './ui/href';
 import { isUtcCalendarDay } from '../records';
 export const CONSOLE_RETURN_SECTIONS = [
-  '#content', '#top', '#keys', '#credits', '#connection-management', '#daily-usage', '#account-keys', '#upstream-usage', '#issuance-defaults', '#people-list', '#accounts-list', '#setup-list', '#request-history', '#add-person', '#give-access', '#capabilities', '#add-chatgpt', '#add-grok',
+  '#content', '#top', '#keys', '#credits', '#xai-access', '#connection-management', '#daily-usage', '#account-keys', '#upstream-usage', '#issuance-defaults', '#people-list', '#accounts-list', '#setup-list', '#request-history', '#add-person', '#give-access', '#capabilities', '#add-chatgpt', '#add-grok',
   '#person-detail', '#key-detail', '#account-detail', '#setup-detail', '#sync-configuration', '#request-detail', '#person-status', '#identity', '#assigned-services', '#member-key-form', '#member-key-inventory', '#usage-filter', '#usage-trends', '#usage-details',
   // Exact headings for the current three-host catalog, verified against rendered links.
   '#route-host-0-title', '#route-host-1-title', '#route-host-2-title'
@@ -16,8 +16,8 @@ const adminFields: Record<string, readonly string[]> = {
   overview: [], credentials: ['account', 'task', 'q', 'page'],
   access: ['kind', 'person', 'key', 'task', 'q', 'page', 'page_size', 'key_q', 'key_page'],
   setup: ['person', 'key', 'task', 'q', 'page'], usage: ['person', 'plan', 'model', 'q'],
-  audit: ['record', 'audit_from', 'audit_to', 'audit_plan', 'audit_user', 'audit_result', 'audit_request', 'audit_cursor', 'audit_direction'],
-  surfaces: [], quotas: [], 'control-audit': [],runtime:['installation','section','q','page']
+  audit: ['record', 'audit_from', 'audit_to', 'audit_plan', 'audit_user', 'audit_result', 'audit_request', 'audit_request_type', 'audit_record_id', 'audit_cursor', 'audit_direction'],
+  surfaces: [], quotas: [], 'control-audit': ['person'],runtime:['installation','section','q','page']
 };
 // Also used by the native request filter. HTML patterns use Unicode set syntax.
 export const PUBLIC_ID_PATTERN = /(?!(?:[Cc][Ff][Ww][Dd]_|[Ss][Kk]-|[Bb][Ee][Aa][Rr][Ee][Rr]))[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}/.source;
@@ -52,7 +52,9 @@ export function consoleReturnTarget(value: string): string | null {
   // setup/usage addresses use the union of their actual owning HTML grammars.
   const personal = (): boolean => memberViews.has(view)
     && !(service&&view==='integrations')
-    && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup'?['client']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section']:[])].includes(field))
+    && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup'?['client']:[]), ...(view==='keys'?['receipts','before']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section']:[])].includes(field))
+    && (!query.has('receipts') || isSafePublicId(query.get('key') ?? '') && /^(?:recent|[0-9a-f]{64})$/.test(query.get('receipts')!))
+    && (!query.has('before') || query.has('receipts') && isSafePublicId(query.get('before')!))
     && (!query.has('client') || ['codex','grok','xai'].includes(query.get('client')!))
     && (!query.has('installation')||/^[a-z][a-z0-9-]{0,63}$/.test(query.get('installation')!))
     && (!query.has('section') || query.has('installation') && isRuntimeMemberSection(query.get('section')!))
@@ -62,7 +64,7 @@ export function consoleReturnTarget(value: string): string | null {
   if (personal()) return value;
   const fields = Object.hasOwn(adminFields, view) ? adminFields[view] : undefined;
   if (!fields || [...query.keys()].some(field => !['view', 'range', ...fields].includes(field))) return null;
-  if (query.has('kind') && !['all', 'human', 'admin', 'service', 'legacy_unresolved'].includes(query.get('kind')!)) return null;
+  if (query.has('kind') && !['all', 'everyone', 'human', 'admin', 'service', 'legacy_unresolved'].includes(query.get('kind')!)) return null;
   if(query.has('installation')&&!/^[a-z][a-z0-9-]{0,63}$/.test(query.get('installation')!))return null;
   if(view==='runtime'&&(query.has('q')||query.has('page')||query.has('section'))&&!query.has('installation'))return null;
   if(query.has('section')&&!isRuntimeSection(query.get('section')!))return null;
@@ -82,8 +84,10 @@ export function consoleReturnTarget(value: string): string | null {
       : view === 'credentials' ? task !== 'add-account' || query.has('person')
       : view !== 'setup' || task !== 'sync-configuration' || query.has('person')) return null;
   }
+  if (view === 'control-audit' && query.has('person') && (query.get('person')!.length > 256 || /[\u0000-\u001f\u007f]/.test(query.get('person')!))) return null;
   if (view === 'audit') {
-    for (const field of ['record', 'audit_plan', 'audit_request']) if (query.get(field) && !isSafePublicId(query.get(field)!.trim())) return null;
+    if (!['','correlation'].includes(query.get('audit_request_type') ?? '')) return null;
+    for (const field of ['record', 'audit_plan', 'audit_request', 'audit_record_id']) if (query.get(field) && !isSafePublicId(query.get(field)!.trim())) return null;
     for (const field of ['audit_from', 'audit_to']) if (query.get(field) && !isUtcDay(query.get(field)!.trim())) return null;
     if (query.get('audit_from') && query.get('audit_to') && query.get('audit_from')! > query.get('audit_to')!) return null;
     if ((query.get('audit_user')?.length ?? 0) > 254 || /[\u0000-\u0020\u007f]/.test(query.get('audit_user') ?? '') || !['', 'ok', 'error', 'unknown'].includes(query.get('audit_result') ?? '')) return null;

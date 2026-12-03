@@ -1,3 +1,4 @@
+import type { MemberKeyFact } from "../../member-access";
 import type { DashboardMutationFlash } from "../../dashboard-data";
 import { MutationNotice } from "../mutation-notice";
 import { parseApiKeyScopes } from "../../../auth/authenticate";
@@ -31,14 +32,18 @@ export interface SetupPageModel {
   readonly users: readonly SetupUser[];
   readonly keys: readonly DashboardKey[];
   readonly keyPage: Pick<DashboardPage<DashboardKey>, "page" | "hasNext">;
-  readonly verifications: readonly KeyClientVerificationRow[];
+  readonly verifications: readonly KeyClientVerificationRow[] | null;
+  readonly replacement: MemberKeyFact["replacement"] | null;
+  readonly preflight: MemberKeyFact["preflight"] | null;
+  readonly canCreate: boolean;
   readonly mutationFlash?: DashboardMutationFlash | null;
 }
 
 function freshAccessHref(userId: string, base: string): string {
   return inventoryUrl(base, {view:"access",range:null,person:userId,task:"give-access",key:null,q:null,page:null}, "give-access");
 }
-function verificationText(client: string, verifications: readonly KeyClientVerificationRow[], userId: string, keyId: string) {
+function verificationText(client: string, verifications: readonly KeyClientVerificationRow[] | null, userId: string, keyId: string) {
+  if (!verifications) return {result:"not-verified" as const,text:"请求记录暂时无法读取"};
   const rows = verifications.filter(row=>row.user_id===userId && row.key_id===keyId && executionPlanPresentation(row.route_profile_id).clientLabel===client);
   const latestSuccess = rows.map(row=>row.last_success_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
   const latestFailure = rows.map(row=>row.last_failure_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
@@ -57,16 +62,43 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const files = configurationTargets(parseApiKeyScopes(key.scopes));
   const expired = keyIsExpired(key,model.nowMs);
   const justCreated = (model.mutationFlash?.kind==="key_created" || model.mutationFlash?.kind==="key_replacement_created") && model.mutationFlash.key_id===key.id;
-  const canIssue = !justCreated && key.status === "active" && person.status === "active";
-  return <>{person.status !== "active" ? <p className="caption" data-issuance-blocker="account-disabled">账号已停用，无法创建或更换密钥。</p> : null}
-    <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
+  const subject = "/admin?view=access&person=" + encodeURIComponent(person.id);
+  const reason = person.status !== "active" ? "account-disabled" : key.status !== "active" ? "revoked"
+    : model.replacement?.reason ?? (!model.replacement ? "unknown" : null);
+  const blockers = {
+    "account-disabled": ["账号已停用，无法创建或更换密钥。","核对账号状态",subject+"#identity"],
+    revoked: ["此密钥已撤销。","核对账号密钥",subject+"#keys"],
+    permission: ["此账号缺少原绑定 xAI 连接的访问权限。","核对 xAI 连接权限",subject+"#xai-access"],
+    policy: ["当前服务额度政策不允许换发这把密钥。","核对额度政策",subject+"#credits"],
+    binding: ["原绑定连接当前无法用于换发。","核对密钥绑定",subject+"&key="+encodeURIComponent(key.id)],
+    family: ["此密钥组已有两把有效密钥。","核对同组密钥",subject+"#keys"],
+    capacity: ["此账号已达到有效密钥组上限。","核对账号密钥",subject+"#keys"],
+    scope: ["此密钥包含无法换发的服务范围。","核对密钥服务",subject+"&key="+encodeURIComponent(key.id)],
+    unknown: ["暂时无法确认换发资格。","重新读取配置页",model.canonicalUrl]
+  } as const;
+  const blocked = reason ? blockers[reason] : null;
+  const canReplace = !justCreated && !expired && !reason && model.replacement?.allowed === true;
+  const checkNames = {codex:"Codex", grok:"Grok", xai:"xAI API"};
+  const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unconfigured:"未配置", unknown:"未知"};
+  const checks = model.preflight;
+  const scoped = checks?.find(item => item.surface === "xai");
+  const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai:production");
+  const preflight = [
+    {label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
+    {label:"服务额度政策", value:checks?.map(item => `${checkNames[item.surface]}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},
+    {label:"原绑定连接", value:checks?.map(item => `${checkNames[item.surface]}：${item.replaceable === null ? "未知" : item.replaceable ? "可换发" : "不可换发"}`).join("；") || "未知"},
+    {label:"xAI 连接授权", value:!xaiIncluded ? "此密钥未包含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
+  ];
+  return <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
     id:key.id,owner:presentText(personLabel(person)),name:key.name ?? "未命名密钥",prefix:presentText(key.key_prefix),
+    preflight: justCreated ? undefined : preflight,
+    replacementBlocker: !justCreated && reason && blocked ? {reason, message:blocked[0], action:blocked[1], href:blocked[2]} : undefined,
     state:key.status!=="active"?"revoked":expired?"expired":person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs),files,hideTemplates:justCreated,
     verifications:files.map(file=>({client:file.client,...verificationText(Object.values(PRODUCT_ACCESS).find(access=>access.id===file.client)!.label,model.verifications,person.id,key.id)})),
     closeHref,heldHref:inventoryUrl(model.canonicalUrl,{task:"sync-configuration"},"setup-detail"),selectedHref:inventoryUrl(model.canonicalUrl,{task:null},"setup-detail"),manageHref:inventoryUrl(model.canonicalUrl,{view:"access",q:null,page:null,task:null}),
-    newKeyHref:canIssue && expired ? freshAccessHref(person.id,model.canonicalUrl) : undefined,
-    replacement:canIssue && !expired ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
-  }}}/></>;
+    newKeyHref:!justCreated && person.status === "active" && key.status === "active" && expired && model.canCreate ? freshAccessHref(person.id,model.canonicalUrl) : undefined,
+    replacement:canReplace ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
+  }}}/>;
 }
 export function SyncTask({recoveryHref,client}: ConfigurationHelpProps & {client?:"codex"|"grok"|"xai"}) {
   return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,localFiles:localFiles(),recovery:recoveryHref?{keys:recoveryHref("keys"),quota:recoveryHref("quota")}:undefined}}/>;

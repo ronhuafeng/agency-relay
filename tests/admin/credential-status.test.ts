@@ -18,7 +18,11 @@ async function fixture() {
   const db = createTestD1({ onPrepare: sql => {
     if (!sql.includes("SELECT 'codex:' || id AS key")) return;
     atMetadataRead?.();
-    if (metadataFailure) throw new Error("Synthetic metadata read failure");
+    if (metadataFailure) {
+      const error = new Error("fixture-private-message", { cause: new Error("fixture-private-cause") });
+      error.name = "fixture-private-name";
+      throw error;
+    }
   } });
   onTestFinished(() => db.close());
   const providerFetch = vi.fn(async () => { throw new Error("Status must not probe a provider"); });
@@ -127,11 +131,18 @@ describe("administrator credential status metadata", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     f.failMetadata();
-    const failed = await f.read();
+    const failed = await f.read(f.admin, { headers: { "X-Client-Request-Id": "fixture-caller-reference" } });
     const body = await failed.json() as FailurePayload;
     expect(failed.status).toBe(500);
     expect(Object.keys(body)).toEqual(["error"]);
     expect(body.error.code).toBe("internal_error");
+    expect(failed.headers.get("x-request-id")).toBe("fixture-caller-reference");
+    const reference = failed.headers.get("x-relay-error-id");
+    expect(reference).toMatch(/^[0-9a-f-]{36}$/);
+    expect(log.mock.calls.flat().map(line => JSON.parse(line))).toEqual([{
+      event: "internal_error_redacted", category: "internal_error", stage: "request_dispatch", error_id: reference
+    }]);
+    expect(JSON.stringify([body, [...failed.headers]])).not.toContain("fixture-private");
     f.recover();
     const recovered = await f.read();
     expect(recovered.status).toBe(200);

@@ -53,8 +53,8 @@
   line-height: 1.75;
 }
 .login-action { margin-top: var(--space-6); }
+.login-handoff { margin: var(--space-3) 0 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; }
 .login-action button .ui-icon { width: 18px; height: 18px; }
-.login-error { max-width: 32em; margin: 0 0 var(--space-3); color: var(--destructive); }
 
 .login-features {
   flex: 1;

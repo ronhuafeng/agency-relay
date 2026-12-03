@@ -52,11 +52,6 @@ class SqliteD1 {
     }
   ) {}
 
-  // All queries on this test database use its one SQLite connection.
-  withSession(): SqliteD1 {
-    return this;
-  }
-
   prepare(sql: string): SqliteD1Statement {
     this.hooks.onPrepare?.(sql);
     return new SqliteD1Statement(this.sqlite.prepare(sql), sql, this.hooks);

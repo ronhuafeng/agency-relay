@@ -12,7 +12,6 @@ import { loadDashboard, dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type Das
  * Feishu-authenticated Agency Relay product console.
  * Product authority: docs/product/experience.md
  */
-import { presentText } from "./format";
 import { base64UrlEncode } from "../crypto";
 
 
@@ -90,14 +89,14 @@ export async function adminDashboardResponse(input: AdminDashboardInput): Promis
 
   const dataAsOf = input.now.toISOString();
   const setupResult = view === "setup" && (input.mutationFlash?.kind === "key_created" || input.mutationFlash?.kind === "key_replacement_created") ? input.mutationFlash : null;
-  const requestedPerson = ["access", "setup", "usage"].includes(view) ? input.url.searchParams.get("person") ?? setupResult?.user_id ?? null : null;
+  const requestedPerson = ["access", "setup", "usage", "control-audit"].includes(view) ? input.url.searchParams.get("person") ?? setupResult?.user_id ?? null : null;
   const task = input.url.searchParams.get("task");
   const requestedKey = input.url.searchParams.get("key") ?? setupResult?.key_id ?? null;
   const requestedAccount = view === "credentials" ? input.url.searchParams.get("account") ?? dashboardAccountForMutation(input.mutationFlash) : null;
   const inventoryQuery = new URLSearchParams();
   for (const key of ["kind", "q", "page", "page_size", "key_q", "key_page", ...(view === "usage" ? ["plan", "model"] : []), ...REQUEST_HISTORY_FIELDS]) {
     const value = input.url.searchParams.get(key)?.trim();
-    if (value) inventoryQuery.set(key, key === "kind" && value === "all" ? "human" : value);
+    if (value && (key !== "audit_request_type" || input.url.searchParams.get("audit_request")?.trim())) inventoryQuery.set(key, key === "kind" && value === "all" ? "human" : value);
   }
   const runtimeQuery = new URLSearchParams();
   if (view === "runtime") for (const key of ["installation", "section"]) {
@@ -127,7 +126,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput): Promis
     if (unchanged) return unchanged;
     return htmlResponse(renderDashboardDocument(model, nonce, createElement(DashboardContent, {model}), revision), missing ? 404 : 200, nonce, true, input.url.origin);
   } catch (error) {
-    const requestId = presentText(input.requestId);
+    const requestId = crypto.randomUUID();
     console.error(JSON.stringify({
       event: "admin_dashboard_read_failed",
       request_id: requestId,
@@ -158,10 +157,11 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
     || (["overview", "usage"].includes(url.searchParams.get("view") ?? "overview") && url.searchParams.getAll("range").length > 1)
     || url.searchParams.getAll("view").length > 1
     || url.searchParams.getAll("person").length > 1
+    || (url.searchParams.get("view") === "control-audit" && url.searchParams.has("person") && (!url.searchParams.get("person")?.trim() || url.searchParams.get("person")!.length > 256 || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("person")!)))
     || url.searchParams.getAll("task").length > 1
     || url.searchParams.getAll("key").length > 1
     || url.searchParams.getAll("account").length > 1
-    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["all", "human", "admin", "service", "legacy_unresolved"].includes(url.searchParams.get("kind")!)))
+    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["all", "everyone", "human", "admin", "service", "legacy_unresolved"].includes(url.searchParams.get("kind")!)))
     || (url.searchParams.has("page_size") && (url.searchParams.getAll("page_size").length !== 1 || url.searchParams.get("view") !== "access" || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === url.searchParams.get("page_size"))))
     || (url.searchParams.has("account") && (url.searchParams.get("view") !== "credentials" || !/^(codex|grok):\S[\s\S]*$/.test(url.searchParams.get("account")!) || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("account")!) || url.searchParams.has("task")))
     || (url.searchParams.has("key") && (!["access", "setup"].includes(url.searchParams.get("view") ?? "") || !url.searchParams.get("person")?.trim() || !url.searchParams.get("key")?.trim() || url.searchParams.has("task") && !(url.searchParams.get("view") === "setup" && url.searchParams.get("task") === "sync-configuration")))
@@ -264,13 +264,13 @@ export function consoleLifecycleOutcome(input: { message: string; href: "/login"
 }
 
 /** Loss of authority after a staged write does not establish that it rolled back. */
-export function consoleUnknownOutcome(href: string,description="当前访问条件已改变。请重新打开页面，检查当前权限和操作状态。"): Response {
+export function consoleUnknownOutcome(href: string,description="当前访问条件已改变。请重新打开页面，检查当前权限和操作状态。",actionLabel?:string): Response {
   const target = consoleReturnTarget(href);
   const next = target ?? "/";
   const nonce = randomNonce();
   return htmlResponse(consoleDocument({title:"请重新打开页面 · Agency Relay",nonce,
     main:createElement("section",{"data-console-terminal-result":"unknown","data-console-next":next},
-      createElement(RecoveryPage,{state:"reopen",description,href:next,outcome:"unknown",brand:false}))
+      createElement(RecoveryPage,{state:"reopen",description,href:next,actionLabel,outcome:"unknown",brand:false}))
   }),403,nonce);
 }
 

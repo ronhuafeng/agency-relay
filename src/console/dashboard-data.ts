@@ -4,6 +4,8 @@ import { parseUsageTrendRange, parseUsageQuery } from "./usage-query";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import { readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
+import { listXaiAccess } from "../auth/xai-access";
+import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
@@ -12,16 +14,16 @@ import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
 import type { AdminIdentity } from "../auth/authenticate";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
-import { queryUsageDaily, queryClientVerification, queryRequestAttemptState, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
+import { queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
 import { listCodexAuths } from "../codex/credential-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import type { CodexAuthRow } from "../codex/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
-import { isChatgptProductionSlot, listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath } from "../plans/execution-plans";
+import { isChatgptProductionSlot, listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath, type IngressProtocol } from "../plans/execution-plans";
 import { projectCodexIdentity, projectGrokIdentity, type AuthManagementProjection } from "./auth-management";
 import { listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/subscription-accounts";
-import { dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardAccountKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
+import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardAccountKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { defaultCredentialMetadataUsable, ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
@@ -80,6 +82,8 @@ export type DashboardMutationFlash =
   | { kind: "service_changed"; user_id: string; action: "create" | "rename" | "classify"; display_name: string }
   | { kind: "service_error"; user_id?: string; action: string; display_name: string; message: string; error_code?: string }
   | { kind: "user_create_error"; email: string; message: string; error_code?: string }
+  | { kind: "xai_access"; user_id: string; account_id: string; granted: boolean }
+  | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
   | { kind: "credit_policy"; user_id: string; email?: string | null; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" | "unconfigured" }
@@ -149,6 +153,7 @@ export interface AdminDashboardOverviewModel extends AdminDashboardPageModelBase
   userCount: number;
   keyCount: number;
   attempts: RequestAttemptStateRow[];
+  requestTrend: { range: UsageTrendsModel["range"]; rows: DailyRequestObservation[] | null };
   accounts: Array<{ key: string; label: string; client: "Codex" | "Grok"; projection: AuthManagementProjection }>;
   trends: UsageTrendsModel | null;
 }
@@ -172,6 +177,8 @@ export interface AdminDashboardSurfacesModel extends AdminDashboardPageModelBase
 
 export interface SurfaceRow {
   id: string;
+  protocol: IngressProtocol;
+  grant: string;
   hostname: string;
   method: string;
   path: string;
@@ -208,9 +215,10 @@ export interface AdminDashboardAccessModel extends AdminDashboardPageModelBase {
   peoplePage: DashboardPage<AdminDashboardAccessModel["users"][number]>;
   keyPage: DashboardPage<DashboardKey> | null;
   accessKeys: DashboardAccessKey[];
-  users: Array<{ id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service" | "legacy_unresolved"; display_name?: string | null; status: string; created_at: string }>;
+  users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service" | "legacy_unresolved"; display_name?: string | null; status: string; created_at: string }>;
   keys: DashboardKey[];
   creditStates: SurfaceCreditState[] | null;
+  xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
   codexAuths: CodexAuthRow[] | null;
   subscriptionAccounts: ReturnType<typeof publicSubscriptionAccount>[] | null;
   credentialBindings: ApiKeySurfaceCredentialRow[];
@@ -224,7 +232,10 @@ export interface AdminDashboardSetupModel extends AdminDashboardPageModelBase {
   users: AdminDashboardAccessModel["users"];
   keys: AdminDashboardAccessModel["keys"];
   keyPage: DashboardPage<DashboardKey>;
-  verifications: KeyClientVerificationRow[];
+  verifications: KeyClientVerificationRow[] | null;
+  replacement: MemberKeyFact["replacement"] | null;
+  preflight: MemberKeyFact["preflight"] | null;
+  canCreate: boolean;
 }
 
 export interface AdminDashboardAuditModel extends AdminDashboardPageModelBase {
@@ -235,11 +246,13 @@ export interface AdminDashboardAuditModel extends AdminDashboardPageModelBase {
 
 export interface AdminDashboardQuotasModel extends AdminDashboardPageModelBase {
   view: "quotas";
+  impact: Awaited<ReturnType<typeof dashboardCreditImpact>> | null;
   defaults: Array<{ surface_grant: string; monthly_allowance: number; shared_provider_authority?: string }>;
 }
 
 export interface AdminDashboardControlAuditModel extends AdminDashboardPageModelBase {
   view: "control-audit";
+  person: string | null;
   rows: ControlAuditRow[];
   truncated: boolean;
 }
@@ -269,17 +282,19 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "overview": {
     const trendRange = parseUsageTrendRange(input.url, input.now);
-    const [attempts, counts, codexAuths, daily, accounts] = await Promise.all([
-      queryRequestAttemptState(input.env),
+    const [attempts, counts, codexAuths, daily, accounts, requestRows] = await Promise.all([
+      queryRequestAttemptState(input.env, trendRange),
       dashboardInventoryCounts(input.env),
       listCodexAuths(input.env),
       queryUsageDaily(input.env, { mode: "range", from: trendRange.from, to: trendRange.to, limit: LEDGER_QUERY_LIMIT }).catch(() => null),
-      listSubscriptionAccounts(input.env)
+      listSubscriptionAccounts(input.env),
+      queryDailyRequestObservations(input.env, trendRange).catch(() => null)
     ]);
     model = {
       ...base,
       view,
       ...counts,
+      requestTrend: {range: trendRange, rows: requestRows},
       attempts,
       trends: daily ? {range: trendRange, daily, scopeLabel: "组织用量", navigationUrl: base.canonicalUrl} : null,
       accounts: [
@@ -312,7 +327,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       view,
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
-      trends: {range: parseUsageTrendRange(input.url, input.now), daily, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
+      trends: {range: parseUsageTrendRange(input.url, input.now), initialMetric: "tokens", daily, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
         filterLabel: [requestedPerson ? `账号：${requestedPerson}` : "", usageQuery.route_profile_id ? `执行计划：${usageQuery.route_profile_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
@@ -327,6 +342,8 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       const attempt = attempts.find((row) => row.route_profile_id === plan.id);
       return {
       id: plan.id,
+      protocol: plan.protocol,
+      grant: plan.surfaceGrant,
       hostname: plan.hostname,
       method: plan.method,
       path: publicExecutionPlanPath(plan),
@@ -386,7 +403,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const personOverview = selectedUser;
     // Everything that depends only on the selected account is read together; only the
     // reads that need the confirmed key (its bindings and their choices) follow it.
-    const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact] = await Promise.all([
+    const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess] = await Promise.all([
       dashboardAccessKeys(input.env, userIds),
       personOverview ? dashboardKeyPage(input.env, { person: selectedUser.id, search: inventoryQuery.get("key_q") ?? "", page: Number(inventoryQuery.get("key_page") ?? 1) }).catch(() => null) : { rows: [], page: 1, hasNext: false },
       personOverview ? listSurfaceCreditStates(input.env, input.now, selectedUser.id).catch(() => null) : [],
@@ -396,7 +413,8 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         (async () => (await input.env.DB.prepare(`SELECT id, canonical_email FROM users WHERE account_kind = 'human' AND status = 'active' AND login_capable = 1 AND substr(canonical_email, instr(canonical_email, '@') + 1) = ? ORDER BY canonical_email`).bind(organizationDomain(input.env) ?? "").all<{id:string;canonical_email:string}>()).results)().catch(() => null),
         listMemberKeys(input.env, selectedUser.id, input.now).catch(() => null)
       ]) : null,
-      selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null
+      selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null,
+      selectedUser ? listXaiAccess(input.env, selectedUser.id).catch(() => null) : []
     ]);
     const needsAccounts = Boolean(selectedKey || selectedUser && task === "give-access");
     const [credentialBindings, codexAuths, subscriptionAccounts] = await Promise.all([
@@ -424,6 +442,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       givingAccess: input.url.searchParams.get("task") === "give-access",
       keys: keyPage?.rows ?? [],
       creditStates,
+      xaiAccess,
       codexAuths,
       subscriptionAccounts: subscriptionAccounts?.map(publicSubscriptionAccount) ?? null,
       credentialBindings
@@ -435,11 +454,13 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       dashboardKeyPage(input.env, { search: inventoryQuery.get("q") ?? "", page: Number(inventoryQuery.get("page") ?? 1), activeOnly: true }),
       requestedPerson !== null && requestedKey !== null ? dashboardPersonKey(input.env, requestedPerson, requestedKey) : null
     ]);
-    const [users, verifications] = await Promise.all([
+    const [users, access] = await Promise.all([
       dashboardKeyOwners(input.env, [...new Set([...keyPage.rows.map(key => key.user_id), ...(selectedKey ? [selectedKey.user_id] : [])])]),
-      selectedKey ? queryClientVerification(input.env, [selectedKey.id]) : []
+      selectedKey ? readMemberAccess(input.env, selectedKey.user_id, input.now) : null
     ]);
-    model = { ...base, view, users, keys: keyPage.rows, keyPage, verifications, selectedKey, selectedKeyId: requestedKey, selectedPersonId: requestedPerson };
+    const fact = access?.keys.known ? access.keys.value.find(entry => entry.key.id === selectedKey?.id) : null;
+    model = { ...base, view, users, keys: keyPage.rows, keyPage, verifications: fact?.tasks.known ? fact.tasks.value : null,
+      replacement: fact?.replacement ?? null, preflight: fact?.preflight ?? null, canCreate: access?.canCreate ?? false, selectedKey, selectedKeyId: requestedKey, selectedPersonId: requestedPerson };
     break;
     }
     case "audit": {
@@ -456,12 +477,12 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "quotas": {
-    const defaults = await listOrganizationCreditDefaults(input.env);
-    model = { ...base, view, defaults, documentTitle: "额度政策 · Agency Relay 控制台" };
+    const [defaults, impact] = await Promise.all([listOrganizationCreditDefaults(input.env), dashboardCreditImpact(input.env).catch(() => null)]);
+    model = { ...base, view, defaults, impact, documentTitle: "额度政策 · Agency Relay 控制台" };
     break;
     }
     case "control-audit": {
-    model = { ...base, view, ...await readControlAudit(input.env, base.canonicalUrl) };
+    model = { ...base, view, person: requestedPerson, ...await readControlAudit(input.env, base.canonicalUrl, requestedPerson) };
     break;
     }
   }

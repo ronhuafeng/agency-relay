@@ -19,17 +19,42 @@ export async function dashboardInventoryCounts(env: Env): Promise<{ userCount: n
   return counts;
 }
 
-export async function dashboardPeoplePage(env: Env, search: string, page: number, kind = "human", pageSize = DASHBOARD_PEOPLE_PAGE_SIZE): Promise<DashboardPage<UserRow>> {
-  const filter = kind === "human" ? "account_kind = 'human' AND role = 'user'"
+export interface DashboardPerson extends UserRow {
+  owner_user_id: string | null;
+  owner_email: string | null;
+  owner_status: string | null;
+}
+
+export async function dashboardCreditImpact(env: Env) {
+  const result = await env.DB.prepare(`WITH overrides AS (
+    SELECT user_id, surface_grant FROM user_surface_credit_modes
+    UNION SELECT user_id, surface_grant FROM user_surface_credit_policies
+  ), active_overrides AS (
+    SELECT surface_grant, COUNT(*) AS count FROM overrides
+    JOIN users ON users.id = overrides.user_id WHERE users.status = 'active' GROUP BY surface_grant
+  ), active AS (SELECT COUNT(*) AS count FROM users WHERE status = 'active')
+  SELECT d.surface_grant, active.count - COALESCE(o.count, 0) AS inherited, COALESCE(o.count, 0) AS overridden
+  FROM organization_surface_credit_defaults d CROSS JOIN active
+  LEFT JOIN active_overrides o ON o.surface_grant = d.surface_grant ORDER BY d.surface_grant`)
+    .all<{surface_grant: string; inherited: number; overridden: number}>();
+  return result.results;
+}
+
+export async function dashboardPeoplePage(env: Env, search: string, page: number, kind = "human", pageSize = DASHBOARD_PEOPLE_PAGE_SIZE): Promise<DashboardPage<DashboardPerson>> {
+  const filter = kind === "everyone" ? "1" : kind === "human" ? "account_kind = 'human' AND role = 'user'"
     : kind === "admin" ? "account_kind = 'human' AND role = 'admin'"
     : kind === "service" ? "account_kind = 'service'"
     : kind === "legacy_unresolved" ? "account_kind = 'legacy_unresolved'" : null;
   if (!filter || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => size === pageSize)) throw new Error("Invalid people inventory query");
   const result = await env.DB.prepare(
-    `SELECT ${USER_ROW_COLUMNS} FROM users
+    `WITH page AS (SELECT ${USER_ROW_COLUMNS} FROM users
      WHERE ${filter} AND (instr(lower(id), lower(?)) > 0 OR instr(lower(COALESCE(email, '')), lower(?)) > 0 OR instr(lower(COALESCE(display_name, '')), lower(?)) > 0)
-     ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-  ).bind(search, search, search, pageSize + 1, (page - 1) * pageSize).all<UserRow>();
+     ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?)
+     SELECT page.*, assignment.owner_user_id, manager.email AS owner_email, manager.status AS owner_status
+     FROM page LEFT JOIN service_account_owners AS assignment ON assignment.service_user_id = page.id
+     LEFT JOIN users AS manager ON manager.id = assignment.owner_user_id
+     ORDER BY page.created_at DESC, page.id ASC`
+  ).bind(search, search, search, pageSize + 1, (page - 1) * pageSize).all<DashboardPerson>();
   return { rows: result.results.slice(0, pageSize), page, hasNext: result.results.length > pageSize };
 }
 

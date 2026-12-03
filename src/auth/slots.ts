@@ -3,6 +3,7 @@
  * Slot is a code-owned plan reference — not a D1 table or pool.
  * Model traffic never bootstraps from Worker Secrets.
  */
+import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { credentialAccountId, getApiKeySurfaceCredential } from "./bindings";
 import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
@@ -33,7 +34,7 @@ export function assertSlotAccountMetadata(slot: CredentialSlotId, account: SlotA
   }
   if (source === "chatgpt" && account.admission_state === "paused") throw new HttpError(503, "This ChatGPT account is paused by an administrator. Ask an administrator to resume it.", "server_error", "credential_paused");
   if (account.status === "reauth_required") throw new HttpError(401, source === "chatgpt" ? "ChatGPT credential requires reauthorization" : "Subscription requires reauthorization", "authentication_error", "reauth_required");
-  if (source === "chatgpt" ? account.status !== "active" : ["revoked", "disabled", "pending_credential"].includes(account.status)) {
+  if (source === "chatgpt" ? account.status !== "active" && account.status !== "retiring" : ["revoked", "disabled", "pending_credential"].includes(account.status)) {
     throw new HttpError(401, source === "chatgpt" ? "ChatGPT Credential Account is not active" : "Subscription account is not active", "authentication_error", source === "chatgpt" ? "credential_inactive" : "subscription_inactive");
   }
 }
@@ -65,6 +66,12 @@ export async function resolveCredentialSlot(
     );
   }
   const physicalAccountId = credentialAccountId(binding, slot);
+
+  if (input.surfaceGrant === XAI_SURFACE) {
+    const grant = await env.DB.prepare(`SELECT 1 FROM xai_connection_access g JOIN api_keys k ON k.user_id = g.user_id
+      WHERE k.id = ? AND g.granted = 1 AND g.account_id = ?`).bind(input.apiKeyId, physicalAccountId).first();
+    if (!grant) throw xaiAccessDenied();
+  }
 
   if (source === "chatgpt") {
     const account = await getCodexAuth(env, physicalAccountId);

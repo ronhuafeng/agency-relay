@@ -1,4 +1,4 @@
-import { errorMessage, HttpError } from "../errors";
+import { HttpError } from "../errors";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import type { UpstreamClientIdentity } from "./execution-plans";
 import type { AppDependencies } from "../types";
@@ -71,11 +71,10 @@ async function adoptChannel(
   let version: string | null;
   try {
     version = await read();
-  } catch (error) {
+  } catch {
     console.error(JSON.stringify({
       event: "identity_version_channel_failed",
-      identity,
-      error: errorMessage(error)
+      identity
     }));
     return "kept";
   }

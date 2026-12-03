@@ -206,11 +206,14 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
 /** External task seam only. Authentication and projection remain production. */
 async function syntheticMcp(request:Request):Promise<Response> {
   if(!["https://stitch.googleapis.com/mcp","https://catalog.example.test/rpc"].includes(request.url))throw new Error("Unexpected synthetic upstream");
-  const body=await request.json() as {id?:number;method:string};
+  const body=await request.json() as {id?:number;method:string;params?:{name?:string}};
   if(body.method==="initialize")return Response.json({jsonrpc:"2.0",id:body.id,result:{protocolVersion:"2025-11-25",capabilities:{tools:{}},serverInfo:{name:"synthetic-runtime",version:"1"}}});
   if(body.method==="notifications/initialized")return new Response(null,{status:202});
   if(body.method==="tools/list")return Response.json({jsonrpc:"2.0",id:body.id,result:{tools:[{name:"synthetic_probe",description:"Synthetic admission proof",inputSchema:{type:"object",properties:{}}}]}});
-  return Response.json({jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:"Synthetic task completed"}]}});
+  if(body.method==="tools/call"&&body.params?.name==="synthetic_probe") {
+    return Response.json({jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:"Synthetic task completed"}]}});
+  }
+  return Response.json({jsonrpc:"2.0",id:body.id,error:{code:-32601,message:"Unknown synthetic operation"}});
 }
 
 export type OAuthFixture=Awaited<ReturnType<typeof oauthFixture>>;
