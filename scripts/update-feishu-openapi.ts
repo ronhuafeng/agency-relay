@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createRequire} from "node:module";
 import {build} from "esbuild";
-import {z,type ZodRawShape} from "zod";
+import {z,type ZodRawShape} from "zod/v3";
 import {zodToJsonSchema} from "zod-to-json-schema";
 
 const version="0.5.1";
@@ -90,8 +90,9 @@ try {
   const archive=join(scratch,"catalog.tgz");
   await writeFile(archive,release);
   execFileSync("tar",["-xzf",archive,"-C",scratch,"package/dist/mcp-tool/tools","package/docs/tools-zh.md"]);
+  // The pinned Lark definitions and JSON Schema converter share the Zod 3 API.
   const bundle=await build({entryPoints:[join(scratch,"package/dist/mcp-tool/tools/index.js")],
-    bundle:true,write:false,platform:"node",format:"cjs",external:["zod","@larksuiteoapi/node-sdk"]});
+    bundle:true,write:false,platform:"node",format:"cjs",alias:{zod:"zod/v3"},external:["zod/v3","@larksuiteoapi/node-sdk"]});
   // Extract definitions only. The SDK is used by custom handlers, which are
   // never invoked by this build and are not executable by the JSON adapter.
   const exports:Record<string,unknown>={};

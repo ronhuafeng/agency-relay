@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { pluginUpdateProposal, proposalFailure } from './plugin-update-proposal.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { pluginUpdateProposal, proposalFailure, publishPluginUpdate } from './plugin-update-proposal.mjs';
 
 test('an unchanged marketplace does not open a pull request', () => {
   assert.deepEqual(pluginUpdateProposal({ changed: false, openHeadRefs: [] }), { action: 'skip', reason: 'unchanged' });
@@ -82,7 +82,8 @@ function remote({ lostResponse = false, rejectCreate = false, readError = false,
     for (const { command, args } of state.commands) {
       assert.equal(command, 'gh');
       if (args[0] === 'api') {
-        assert.equal(args.length, 2, 'readback must not include mutation options');
+        assert.equal(args.length, 5);
+        assert.deepEqual(args.slice(2, 4), ['--paginate', '--jq']);
         const query = new URL(args[1], 'https://api.github.com');
       assert.equal(query.origin, 'https://api.github.com');
         assert.equal(query.pathname, '/repos/example/relay/pulls');
@@ -223,4 +224,181 @@ process.stdout.write(fs.existsSync(process.env.TEST_CREATED) ? process.env.TEST_
       assert.match(result.stderr, /preserved/);
     }
   }
+});
+
+const stable = 'automation/plugin-revisions';
+const market = '.agents/plugins/marketplace.json';
+
+// Two real Git repositories exercise atomic ref leases, ancestry and commit
+// ownership. Only the GitHub PR service is simulated, independently of Git.
+function publication(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'relay-plugin-remote-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const work = join(directory, 'work'), origin = join(directory, 'origin.git');
+  const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git(directory, ['init', '--bare', '--initial-branch=main', origin]);
+  git(directory, ['init', '--initial-branch=main', work]);
+  const local = (...args) => git(work, args);
+  const server = (...args) => git(origin, args);
+  local('config', 'user.email', 'maintainer@example.test');
+  local('config', 'user.name', 'Maintainer');
+  local('remote', 'add', 'origin', origin);
+  mkdirSync(join(work, '.agents/plugins'), { recursive: true });
+  const select = rev => writeFileSync(join(work, market), JSON.stringify({ plugins: [{ name: 'fixture', source: { sha: rev.repeat(40) } }] }) + '\n');
+  select('a');
+  local('add', market);
+  local('commit', '-m', 'initial catalog');
+  local('push', 'origin', 'main');
+  const refs = () => server('for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n');
+  const tip = () => server('rev-parse', 'refs/heads/' + stable);
+  const state = { prs: [], createCount: 0, reject: false, failReadAfterCreate: false, losePushReply: false, racingTip: null };
+  const run = (command, args, options) => {
+    if (command === 'git') {
+      if (args.includes('push') && state.racingTip) {
+        server('update-ref', 'refs/heads/' + stable, state.racingTip);
+        state.racingTip = null;
+      }
+      const result = execFileSync(command, args, { ...options, cwd: work });
+      if (args.includes('push') && state.losePushReply) {
+        state.losePushReply = false;
+        throw new Error('lost push response');
+      }
+      return result;
+    }
+    assert.equal(command, 'gh');
+    if (args[0] === 'pr') {
+      assert.deepEqual(args.slice(0, 2), ['pr', 'create']);
+      assert.equal(args[args.indexOf('--head') + 1], stable);
+      assert.ok(args.includes('--draft'));
+      ++state.createCount;
+      if (state.reject) throw { stderr: 'GitHub Actions is not permitted to create or approve pull requests', status: 1 };
+      const sha = tip();
+      state.prs.unshift({ number: state.createCount, state: 'open', merged_at: null,
+        head: { ref: stable, sha, repo: { full_name: identity.repository } },
+        base: { ref: 'main', repo: { full_name: identity.repository } }, fileBlob: server('rev-parse', sha + ':' + market) });
+      return '';
+    }
+    assert.equal(args[0], 'api');
+    const url = new URL(args[1], 'https://api.github.com');
+    if (!url.searchParams.has('head') && url.searchParams.get('state') === 'open') {
+      if (state.openResponse !== undefined) return state.openResponse;
+      return JSON.stringify(state.prs.filter(pr => pr.state === 'open').map(pr => ({ head: pr.head.ref, repo: pr.head.repo.full_name })));
+    }
+    if (url.searchParams.has('head')) {
+      if (state.failReadAfterCreate && state.createCount) throw new Error('read unavailable');
+      const status = url.searchParams.get('state');
+      const count = Number(url.searchParams.get('per_page'));
+      assert.ok(status === 'open' || (status === 'closed' && count === 1));
+      return JSON.stringify(state.prs.filter(pr => pr.head.ref === stable && pr.state === status).slice(0, count));
+    }
+    const n = Number(url.pathname.match(/\/pulls\/(\d+)\/files$/)?.[1]);
+    assert.ok(n);
+    return JSON.stringify([{ filename: market, sha: state.prs.find(pr => pr.number === n).fileBlob }]);
+  };
+  const publish = () => publishPluginUpdate({ repository: identity.repository, base: local('rev-parse', 'HEAD'), run });
+  return { work, origin, local, server, select, state, refs, tip, publish };
+}
+
+test('rejected creation over several days uses one ref, reuses the same SHA and advances only for changed input', t => {
+  const f = publication(t);
+  assert.match(f.publish(), /No upstream/);
+  f.select('b'); f.state.reject = true;
+  assert.throws(f.publish, /actions-pr-creation-disabled/);
+  const first = f.tip();
+  assert.throws(f.publish, /actions-pr-creation-disabled/);
+  assert.equal(f.tip(), first);
+  f.select('c');
+  f.state.losePushReply = true;
+  assert.throws(f.publish, /actions-pr-creation-disabled/);
+  assert.notEqual(f.tip(), first);
+  assert.deepEqual(f.refs().sort(), [stable, 'main'].sort());
+  f.state.reject = false;
+  assert.match(f.publish(), /Confirmed an open review PR/);
+  const reviewed = f.tip();
+  f.select('d');
+  assert.match(f.publish(), /review head was left/);
+  assert.equal(f.tip(), reviewed);
+  assert.equal(f.state.prs.length, 1);
+});
+
+test('existing legacy PR holds publication, and an unconfirmed create is reconciled on the next day', t => {
+  const f = publication(t);
+  f.select('b');
+  f.state.prs.push({ state: 'open', head: { ref: 'automation/plugin-revisions-888-1', repo: {full_name: identity.repository} } });
+  assert.match(f.publish(), /review head was left/);
+  assert.deepEqual(f.refs(), ['main']);
+  f.state.prs[0].head.repo.full_name = 'someone/fork';
+  f.state.failReadAfterCreate = true;
+  assert.throws(f.publish, /PR readback failed/);
+  const original = f.tip();
+  f.state.failReadAfterCreate = false;
+  f.select('c');
+  assert.match(f.publish(), /review head was left/);
+  assert.equal(f.tip(), original);
+  assert.equal(f.state.createCount, 1);
+});
+
+test('a closed selection stays closed after branch deletion and main movement; subsequent selections get a new review', t => {
+  const f = publication(t);
+  f.select('b');
+  f.publish();
+  f.state.prs[0].state = 'closed';
+  f.server('update-ref', '-d', 'refs/heads/' + stable);
+  f.local('reset', '--hard', 'HEAD');
+  f.local('commit', '--allow-empty', '-m', 'unrelated main change');
+  f.local('push', 'origin', 'main');
+  f.select('b');
+  assert.match(f.publish(), /latest review closed/);
+  assert.deepEqual(f.refs(), ['main']);
+  f.select('c');
+  assert.match(f.publish(), /Confirmed an open review PR/);
+  const second = f.tip();
+  f.state.prs[0].state = 'closed';
+  f.state.prs[0].merged_at = '2026-12-04T00:00:00Z';
+  f.local('commit', '-m', 'merge second selection on main');
+  f.local('push', 'origin', 'main');
+  assert.match(f.publish(), /No upstream/);
+  f.select('d');
+  assert.match(f.publish(), /Confirmed an open review PR/);
+  assert.notEqual(f.tip(), second);
+  assert.equal(f.state.prs.length, 3);
+});
+
+test('preserve a human update even if it changes just the catalog; a racing update defeats the Git lease', t => {
+  const f = publication(t);
+  f.select('b');
+  f.state.reject = true;
+  assert.throws(f.publish, /actions-pr-creation-disabled/);
+  const authored = f.tip();
+  f.local('fetch', 'origin', stable);
+  const manual = f.local('commit-tree', f.local('rev-parse', authored + '^{tree}'), '-p', f.local('rev-parse','HEAD'),
+    '-m', 'chore(plugins): update upstream plugin revisions', '-m', 'Agency-Relay-Plugin-Proposal: v1');
+  // Publish the fixture object without putting it on the automation ref yet.
+  f.local('push', 'origin', manual + ':refs/heads/maintainer-work');
+  f.state.racingTip = manual;
+  f.select('c');
+  assert.throws(f.publish, /publication was not confirmed/);
+  assert.equal(f.tip(), manual);
+  assert.throws(f.publish, /unrecognized head/);
+  assert.equal(f.tip(), manual);
+  assert.equal(f.state.createCount, 1);
+});
+
+test('a later page can hold an active review; unreadable metadata and a superseded main cannot authorize a write', t => {
+  const f = publication(t);
+  f.select('b');
+  f.state.openResponse = JSON.stringify([{head: 'some-feature', repo: identity.repository}]) + '\n'
+    + JSON.stringify([{head: 'automation/plugin-revisions-110-1', repo: identity.repository}]) + '\n';
+  assert.match(f.publish(), /review head was left/);
+  for (const bad of ['', 'null', '{}', JSON.stringify([{head: 'automation/plugin-revisions-110-1'}])]) {
+    f.state.openResponse = bad;
+    assert.throws(f.publish, /metadata unavailable/);
+  }
+  delete f.state.openResponse;
+  const oldMain = f.local('rev-parse', 'HEAD');
+  const moved = f.local('commit-tree', oldMain + '^{tree}', '-p', oldMain, '-m', 'main advances');
+  f.local('push', 'origin', moved + ':refs/heads/main');
+  assert.throws(f.publish, /superseded/);
+  assert.deepEqual(f.refs(), ['main']);
+  assert.equal(f.state.createCount, 0);
 });
