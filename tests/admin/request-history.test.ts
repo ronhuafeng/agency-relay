@@ -53,6 +53,37 @@ describe("retained request SQL projection", () => {
     expect(f.reads.filter(sql => sql.includes("FROM request_audit a")).every(sql => /LIMIT \?|WHERE a.id = \? LIMIT 1/.test(sql))).toBe(true);
   });
 
+  it("shows only a receipt with the same attempt, principal, key and plan, and preserves endpoint evidence on receipt failure", async () => {
+    const f = setup();
+    const receipt = f.db.sqlite.prepare("INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at) VALUES (?,?,?,'surface:codex:production','2026-06-01',?,3,?)");
+    const facts = async(id: string) => {
+      const response = await f.open('/admin?view=audit&record=' + id);
+      expect(response.status).toBe(200);
+      return new JSDOM(await response.text()).window.document.querySelector('[aria-label="本次请求的证据"]')!;
+    };
+    f.seed('match'); receipt.run('match','other','historical-key','codex.responses',at);
+    expect((await facts('match')).textContent).toContain('准入计次3 credits上游 HTTP 状态200Relay 终态记录成功客户端结果需在客户端核对');
+    for(const [id,user,key,plan] of [['owner','member','historical-key','codex.responses'],['key','other','other-key','codex.responses'],['plan','other','historical-key','codex.models']]){
+      f.seed(id!);receipt.run(id,user,key,plan,at);
+      expect((await facts(id!)).textContent).toContain('未读到计次回执');
+    }
+    f.seed('no-receipt',{status:'error',upstream_status:null});
+    expect((await facts('no-receipt')).textContent).toContain('未读到计次回执上游 HTTP 状态未记录Relay 终态记录失败');
+    f.db.sqlite.exec('ALTER TABLE credit_admissions RENAME TO unavailable_admissions');
+    expect((await facts('match')).textContent).toContain('暂时无法读取回执上游 HTTP 状态200');
+  });
+
+  it("keeps a copied Relay record number distinct from the same client-supplied correlation", async () => {
+    const f = setup();
+    const id = 'audit_23ad034c-ed24-4bf8-8843-bb105c3a6f25';
+    f.seed(id, {request_id:'ordinary-client-correlation'});
+    f.seed('different-record', {request_id:id});
+    const lookup = async (type: string) => (await readRequestHistory(f.env, f.url(`&audit_request=${id}${type}`))).rows.map(row => row.id);
+    expect((await readRequestHistory(f.env,f.url('&audit_record_id='+id))).rows.map(row=>row.id)).toEqual([id]);
+    expect(await lookup('&audit_request_type=correlation')).toEqual(['different-record']);
+    expect(new Set(await lookup(''))).toEqual(new Set([id,'different-record']));
+  });
+
   it("reads the exact audit record despite duplicate correlations, renamed and deleted objects", async () => {
     const f = setup(); f.seed("audit-a", { latency_ms: 42, total_tokens: 0, provider_cost_usd_ticks: 0 }); f.seed("audit-b", { status: "error", upstream_status: null, error_code: "provider_upstream_transport_error" });
     const detail = await readRequestHistory(f.env, f.url("&record=audit-b&audit_request=request-duplicate"));

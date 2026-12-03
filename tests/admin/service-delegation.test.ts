@@ -161,6 +161,10 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
     expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
     const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",person_return:`/admin?view=access&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
     const result=await transfer.text();expect(result.includes("密钥没有更改")).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
+    const transferDoc = new JSDOM(result).window.document;
+    const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;
+    expect(rotate.textContent).toBe("核对并轮换服务密钥");
+    expect(rotate.getAttribute("href")).toBe("/me/service-accounts/" + encodeURIComponent(f.service.id) + "?view=keys");
     expect((await f.call(f.prefix+"/keys")).status).toBe(404);expect((await f.call(f.prefix+"/keys",{person:f.other.id})).status).toBe(200);
     const stale=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.owner.id,expected_revision:"1",confirm:"1"},html:true});expect(stale.status).toBe(409);
     expect(f.db.sqlite.prepare("SELECT owner_user_id FROM service_account_owners WHERE service_user_id=?").get(f.service.id)).toEqual({owner_user_id:f.other.id});
@@ -180,6 +184,11 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
       expect(response.status).toBe(200);const text=await response.text();const doc=new JSDOM(text).window.document;
       expect(doc.querySelector('main')?.getAttribute('data-dashboard-url')).toBe(f.prefix+`?view=usage&range=${range}`);
       expect(doc.querySelector('h1')?.textContent).toBe("Nightly automation · 用量");
+      const scope=doc.querySelector("#usage-export-scope")?.textContent;
+      expect(scope).toContain("Nightly automation");expect(scope).toContain(f.service.id);
+      expect(scope).toContain("分别显示最多 100 条");expect(scope).toContain("导出文件使用相同上限");
+      expect(doc.querySelector("a[download]")?.getAttribute("aria-describedby")).toBe("usage-export-scope");
+      expect(doc.querySelector('[aria-label="按服务计量"]')?.textContent).toContain("未记录");
       expect(doc.querySelector('[data-trend-plan="codex.responses"] .usage-metrics')?.textContent).toContain(`请求${requests}`);
       expect(doc.querySelectorAll('[data-daily-plan="codex.responses"]')).toHaveLength(days);
       const hrefs=[...doc.querySelectorAll('nav[aria-label="UTC 时间范围"] a')].map(a=>a.getAttribute('href'));
@@ -337,6 +346,9 @@ it("looks up each charged Codex attempt for an exact service key and keeps missi
     expect(read.status).toBe(200);
     const doc = new JSDOM(await read.text()).window.document;
     expect(doc.querySelectorAll("main tbody tr")).toHaveLength(2);
+    const pending = doc.querySelector('tr[data-terminal-confirmed=false] [data-slot=badge]');
+    expect(pending?.textContent).toBe('上游结果未知');
+    expect(pending?.hasAttribute('data-tone')).toBe(false);
     expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="false"] input[readonly]')?.value).toBe(facts[1]!.attempt_id);
     expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="true"] input[readonly]')?.value).toBe(facts[0]!.attempt_id);
     const adminRead = await f.call("/admin?view=audit&audit_request=" + facts[0]!.attempt_id, {person: f.admin.id, html: true});

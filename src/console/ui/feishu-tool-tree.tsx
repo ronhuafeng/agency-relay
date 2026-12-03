@@ -1,3 +1,4 @@
+import {feishuToolChanges} from "../feishu-tool-changes";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ban, BookOpen, CalendarDays, ChevronDown, ContactRound, FileText, Folder, Grid3X3, MessagesSquare, Search, Table2, Workflow } from "lucide-react";
 import { Button } from "./components/button";
@@ -15,6 +16,7 @@ export interface FeishuChoice {
   alternatives?: boolean;
   supplementalScopes?: string[];
   authority: string;
+  highRisk?: boolean;
   enabled?: boolean;
 }
 export interface FeishuGroup { name: string; title: string; tools: FeishuChoice[] }
@@ -60,7 +62,7 @@ function ToolIdentity({ tool, titleId, group, checked }: {
 function NativeToolRow({ tool }: { tool: FeishuChoice }) {
   const titleId = useId();
   return <li className="feishu-tool-row" data-feishu-choice={tool.name} data-feishu-title={tool.title}
-    data-feishu-alternatives={tool.alternatives || undefined}>
+    data-feishu-alternatives={tool.alternatives || undefined} data-feishu-high-risk={tool.highRisk || undefined}>
     <div className="feishu-tool-line">
       {tool.enabled !== undefined
         ? <input id={`${titleId}-check`} type="checkbox" aria-labelledby={titleId} name={`tool.${tool.name}`} value="1" defaultChecked={tool.enabled}/>
@@ -81,7 +83,7 @@ export function NativeFeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
       <summary>{group.title} · {group.tools.length} 项</summary>
       <ul className="feishu-tool-results">{group.tools.map(tool => <NativeToolRow key={tool.name} tool={tool}/>)}</ul>
     </details>)}
-    <div className="feishu-tool-actions"><Button type="submit">保存工具设置</Button></div>
+    <div className="feishu-tool-actions"><Button type="submit" name="review" value="1" formNoValidate>预览工具变更</Button></div>
   </div>;
 }
 
@@ -99,6 +101,7 @@ export function readNativeFeishuToolTree(root: HTMLElement): FeishuGroup[] {
       scopes: list(row, "[data-feishu-scope]"),
       supplementalScopes: list(row, "[data-feishu-extra-scope]"),
       alternatives: row.dataset.feishuAlternatives === "true",
+      highRisk: row.dataset.feishuHighRisk === "true",
       authority: row.querySelector("[data-feishu-authority]")?.textContent ?? "",
       enabled: row.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
     })),
@@ -143,9 +146,25 @@ function ToolRow({ tool, group, checked, open, onOpen, onChecked }: {
   </li>;
 }
 
-function ToolChanges({ enabled, added, removed }: { enabled: number; added: number; removed: number }) {
-  const changes = [added && `新增 ${added} 项`, removed && `关闭 ${removed} 项`].filter(Boolean);
-  return <span>已启用 <strong>{enabled}</strong> 项{changes.length > 0 && ` · ${changes.join("、")}待保存`}</span>;
+interface ReviewCount {label:string;value:string}
+
+export function ReviewCounts({counts}:{readonly counts:readonly ReviewCount[]}) {
+  return <dl className="feishu-review-counts" aria-label="工具变更摘要">{counts.map(({label,value})=>
+    <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+  )}</dl>;
+}
+
+export function FeishuChangeSummary({changes,review=false}:{changes:ReturnType<typeof feishuToolChanges>;review?:boolean}) {
+  const counts:ReviewCount[]=[
+    {label:"草稿已选",value:`${changes.selected} 项`},
+    {label:"含高风险写入",value:`${changes.highRisk} 项`},
+    {label:"新增",value:`${changes.added} 项`},
+    {label:"关闭",value:`${changes.removed} 项`},
+  ];
+  if(review)return <ReviewCounts counts={counts}/>;
+  return <span>{counts.map(({label,value},index)=><span key={label}>{index?" · ":""}
+    <span data-review-label={label} data-review-value={value}>{label} {value}</span>
+  </span>)}</span>;
 }
 
 export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
@@ -183,9 +202,8 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
   const selectable = results.filter(({ tool }) => tool.enabled !== undefined);
   const selectedCount = selectable.filter(({ tool }) => selected.has(tool.name)).length;
   const bulkState = selectedCount === 0 ? false : selectedCount === selectable.length ? true : "indeterminate";
-  const added = [...selected].filter(name => !saved.has(name)).length;
-  const removed = [...saved].filter(name => !selected.has(name)).length;
-  const dirty = added + removed > 0;
+  const changes=useMemo(()=>feishuToolChanges(groups.flatMap(group=>group.tools),saved,selected),[groups,saved,selected]);
+  const dirty=changes.added+changes.removed>0;
   const domainTitle = groups.find(group => group.name === domain)?.title ?? "全部工具";
 
   function changeTools(tools: FeishuChoice[], checked: boolean) {
@@ -204,7 +222,7 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
     setVisibleCount(RESULT_LIMIT);
   }
   const visibleResults = results.slice(0, visibleCount);
-  const changeSummary = <ToolChanges enabled={saved.size} added={added} removed={removed}/>;
+  const changeSummary = <FeishuChangeSummary changes={changes}/>;
 
   return <div className="feishu-tool-picker">
     <div className="feishu-tool-toolbar">
@@ -278,7 +296,10 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
       </div>
     </div>
     <div className="feishu-tool-actions">
-      <p role="status">{changeSummary}</p>
+      <p role="status" data-approval-summary="">{changeSummary}</p>
+      {changes.addedHighRisk.length ? <details><summary>新增高风险写入（{changes.addedHighRisk.length}）</summary>
+        <ul>{changes.addedHighRisk.map(name=><li key={name}><code data-approval-item="">{name}</code></li>)}</ul>
+      </details> : null}
       <div>
         <Button type="button" variant="ghost" data-discard-draft="" disabled={!dirty} onClick={() => setSelected(saved)}>放弃更改</Button>
         <Button type="submit" disabled={!dirty}>保存工具设置</Button>

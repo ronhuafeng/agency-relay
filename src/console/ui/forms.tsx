@@ -108,6 +108,7 @@ export function AddAccountView({ control }: { readonly control: AddAccountContro
 function FormCheckbox({ option }: { readonly option: CheckControl }) {
   const enhanced = useEnhanced();
   const id = `check-${option.name}-${option.value}`;
+  const explanation = option.name === "surfaces" && option.value === "xai" ? "member-xai-impact" : undefined;
   const [checked, setChecked] = useState(option.checked);
   const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
@@ -119,7 +120,7 @@ function FormCheckbox({ option }: { readonly option: CheckControl }) {
     return () => form.removeEventListener("console:restore", restore);
   }, []);
   return <>
-    {enhanced ? <Checkbox id={id} aria-label={option.label} checked={checked} disabled={option.disabled} onCheckedChange={(state) => setChecked(state === true)} /> : <input ref={input} id={id} type="checkbox" name={option.name} value={option.value} defaultChecked={option.checked} disabled={option.disabled} />}
+    {enhanced ? <Checkbox id={id} aria-label={option.label} aria-describedby={explanation} checked={checked} disabled={option.disabled} onCheckedChange={(state) => setChecked(state === true)} /> : <input ref={input} id={id} aria-describedby={explanation} type="checkbox" name={option.name} value={option.value} defaultChecked={option.checked} disabled={option.disabled} />}
     {enhanced ? <input ref={input} type="checkbox" name={option.name} value={option.value} checked={checked} disabled={option.disabled} hidden readOnly /> : null}
     <Label htmlFor={id}>{option.label}</Label>
   </>;
@@ -159,6 +160,7 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
         <Input name="name" required maxLength={64} autoComplete="off" />
       </Label>
       <div className="choices">{model.surfaces.map((option) => <CheckboxView key={option.value} option={option} />)}</div>
+      <p id="member-xai-impact" className="caption member-xai-impact">xAI API 可访问上游团队共享资源，并可签发短期凭据。撤销此 Relay 密钥后，已签发的上游凭据仍可能有效。</p>
       <SelectView control={model.expiry} />
       <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref ?? "/admin?area=me&view=keys"} data-member-create-close>取消</a></Button></div>
     </form>

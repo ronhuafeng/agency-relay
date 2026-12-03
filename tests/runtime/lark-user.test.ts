@@ -1,8 +1,9 @@
 import {createHash} from "node:crypto";
-import {expect,it} from "vitest";
+import {expect,it,vi} from "vitest";
 import {authorizedTokens,ISSUER,oauthFixture,pendingConsent,RESOURCE,tokenRequest} from "./oauth-fixture";
 import {larkToolPage} from "../../src/runtime/connectors/lark-doc/mcp";
 import {larkTools} from "../../src/runtime/connectors/lark-doc/profile";
+import {readLarkOpenApiDomains} from "../../src/runtime/connectors/lark-doc/openapi";
 
 const resource=`${new URL(RESOURCE).origin}/feishu-docs`;
 const callbackPath="/runtime/feishu-user/callback";
@@ -36,6 +37,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
   let finishInitialize:(()=>void)|undefined;
   let calendarScope=false;
   let appCalendarScope=false;
+  let deleteScopes=false;
   let calendarProviderDenial=false;
   const calls:Array<{actor:string;method:string;tool?:string}>=[];
   let holdRotation=false;
@@ -45,7 +47,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
   const untilReleased=new Promise<void>(resolve=>{release=resolve;});
   const credentials=(member:string,version:number)=>({code:0,access_token:`fixture-access-${member}-${version}`,
     refresh_token:`fixture-refresh-${member}-${version}`,expires_in:version===0?30:version===1?120:7200,refresh_token_expires_in:86400,
-    scope:member==="member"?`${scopes} docx:document:readonly task:task:read im:chat:read${calendarScope?" calendar:calendar:read":""}`:scopes});
+    scope:member==="member"?`${scopes} docx:document:readonly task:task:read im:chat:read${calendarScope?" calendar:calendar:read":""}${deleteScopes?" calendar:exchange.bindings:delete":""}`:scopes});
   const f=await oauthFixture(undefined,{editablePaths:true,captureMcpLogs:true,upstream:async request=>{
     const path=new URL(request.url).pathname;
     if(path.endsWith("/tenant_access_token/internal"))return Response.json({code:0,tenant_access_token:tenantGrant,expire:7200});
@@ -54,7 +56,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
       expect(body.grant_type).toBe("client_credentials");
       expect(body.client_id==="cli_journey"&&body.client_secret==="fixture-app-secret").toBe(true);
       return Response.json({code:0,access_token:"fixture-openapi-tenant",expires_in:10,
-        scope:appCalendarScope?"calendar:calendar:readonly":""});
+        scope:[appCalendarScope?"calendar:calendar:readonly":"",deleteScopes?"calendar:time_off:delete":""].filter(Boolean).join(" ")});
     }
     if(request.url==="https://open.feishu.cn/open-apis/authen/v2/oauth/token") {
       expect(request.headers.get("Content-Type")).toBe("application/json");
@@ -64,6 +66,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
         exchanges.push(form.code!);
         expect(createHash("sha256").update(form.code_verifier!).digest("base64url")===challenges.get(form.code!)).toBe(true);
         expect(form.redirect_uri).toBe(ISSUER+callbackPath);
+        if(form.code==="exchange-failed")return Response.json({code:1},{status:503});
         return Response.json(credentials(form.code!,0));
       }
       const match=/^fixture-refresh-(member|other)-(\d+)$/.exec(form.refresh_token??"");
@@ -76,6 +79,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     }
     if(path.endsWith("/user_info")) {
       const member=request.headers.get("Authorization")?.replace(/^Bearer fixture-access-|-0$/g,"");
+      if(member==="no-email")return Response.json({code:0,data:{tenant_key:"fixture-tenant"}});
       return Response.json({code:0,data:{tenant_key:"fixture-tenant",enterprise_email:`${member==="wrong-account"?"other":member}@example.test`}});
     }
     if(path.startsWith("/open-apis/calendar/")) {
@@ -178,17 +182,45 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
       expect(await status(response)).toBe(200);
     }
     expect(await status(await write("member","connect","https://foreign.example.test"))).toBe(403);
+    const catalogOnly="apaas.v1.approvalInstance.cancel";
+    const catalog=(await readLarkOpenApiDomains()).flatMap(([,tools])=>tools);
+    expect(catalog.find(tool=>tool.name===catalogOnly)?.executable).toBe(false);
+    expect(await status(await f.admin("lark-doc",{action:"tools",expectedRevision:3,operationId:"catalog-only",names:[catalogOnly]}))).toBe(400);
     const premature=await pendingConsent(f,resource);
     expect(await status(await premature.decide())).toBe(403);
-    const wrong=await start("member","wrong-account");
-    expect(await finish(wrong,"member")).toBe(memberPath+"/failed");
+    async function recovery(url:string,member:string|undefined,reason:string,href:string,action:string) {
+      const response=await f.runtime.dispatchFetch(url,{headers:member?session(member):{},redirect:"manual"});
+      const target=response.headers.get("Location");
+      expect(response.status).toBe(303);await response.body?.cancel();
+      expect(target).toBe(memberPath+"/failed?recovery="+reason);
+      const safe=await f.runtime.dispatchFetch(ISSUER+target,{headers:member?session(member):{}});
+      const page=await safe.text();
+      expect(page.includes(`href="${href.replaceAll("&","&amp;")}"`)).toBe(true);
+      expect(page.includes(action)).toBe(true);
+      expect(page.includes(new URL(url).searchParams.get("state")!)).toBe(false);
+    }
+    const view="/admin?area=me&view=integrations";
+    const settingsHref=view+"&installation=lark-doc";
+    await recovery(await start("member"),undefined,"session","/login?"+new URLSearchParams({return:settingsHref}),"重新登录");
+    await recovery(await start("member","exchange-failed"),"member","exchange",settingsHref,"重新发起授权");
+    await recovery(await start("member","no-email"),"member","unknown",settingsHref,"查看当前配置");
+    await recovery(await start("member","wrong-account"),"member","account",settingsHref,"核对飞书账号");
+    const withdrawn=await start("member");
+    const changeAccess=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/lark-doc/access/member",{
+      method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},
+      body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})
+    });
+    expect(await status(await changeAccess("revoked",1))).toBe(200);
+    await recovery(withdrawn,"member","authority",view,"请联系组织管理员");
+    expect(await status(await changeAccess("granted",2))).toBe(200);
     const own=await start("member");
-    expect(await finish(own,"other")).toBe(memberPath+"/failed");
-    expect(exchanges).toEqual(["wrong-account"]);
+    expect(await finish(own,"other")).toBe(memberPath+"/failed?recovery=restart");
+    expect(exchanges).toEqual(["exchange-failed","no-email","wrong-account"]);
     expect(await finish(own,"member")).toContain("installation=lark-doc");
-    expect(await finish(own,"member")).toBe(memberPath+"/failed");
+    expect(await finish(own,"member")).toBe(memberPath+"/failed?recovery=restart");
     const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations&installation=lark-doc`,{headers:session("member")});
-    expect((await page.text()).includes("断开飞书账号")).toBe(true);
+    const configuredAccount=await page.text();
+    expect(configuredAccount.includes('id="feishu-account"')&&configuredAccount.includes("member@example.test")&&configuredAccount.includes("断开飞书账号")).toBe(true);
     expect(await finish(await start("other"),"other")).toContain("installation=lark-doc");
     const grant=await authorizedTokens(f,resource,"member");
     const refreshed=await tokenRequest(f,{grant_type:"refresh_token",client_id:grant.clientId,resource,refresh_token:grant.tokens.refresh_token});
@@ -263,6 +295,14 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
       for(const word of required)expect(text).toContain(word);
       expect(text).not.toContain(unwanted);
       expect(text).not.toContain("synthetic");
+      const kind=query==="missing-app-scope"?"app_scope":query==="missing-member-scope"?"member_scope":"document_access";
+      await vi.waitFor(async()=>{
+        const diagnostics=await f.runtime.dispatchFetch(ISSUER+settingsHref+"&section=diagnostics",{headers:session("member")});
+        const html=await diagnostics.text();
+        expect(html.includes(`data-feishu-resolution="${kind}"`)).toBe(true);
+        expect(html.includes('href="https://open.feishu.cn/app"')).toBe(kind==="app_scope");
+        expect(html.includes('href="'+settingsHref.replaceAll("&","&amp;")+'#feishu-account"')).toBe(kind==="member_scope");
+      });
     }
     const memberPage=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations&installation=lark-doc&section=diagnostics`,{headers:session("member")});
     const memberHtml=await memberPage.text();
@@ -362,7 +402,26 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(await providerDenial.json()).toMatchObject({result:{isError:true,content:[{type:"text",
       text:expect.stringContaining("请管理员在飞书开放平台开通用户身份权限")}]}});
 
-    const all=new URLSearchParams({action:"tools",confirm:"1",expectedRevision:"5",operationId:"all-tools"});
+    const beforeCatalogOnly=calls.length;
+    expect(await status(await rpc(reviewedMember,"tools/call",catalogOnly))).toBe(400);
+    expect(calls).toHaveLength(beforeCatalogOnly);
+    // The same two writes were outside the first 25 results in the browser review.
+    const highRisk=["calendar.v4.exchangeBinding.delete","calendar.v4.timeoffEvent.delete"];
+    const bulk=await f.admin("lark-doc",{action:"tools",expectedRevision:5,operationId:"calendar-bulk",names:highRisk});
+    expect(await status(bulk)).toBe(200);
+    const withoutScopes=await names(await rpc(reviewedMember,"tools/list"));
+    expect(highRisk.every(name=>!withoutScopes.includes(name))).toBe(true);
+    const attemptsBefore=apiActors.length;
+    const rejectedTool=await rpc(reviewedMember,"tools/call",highRisk[0]);
+    expect(await rejectedTool.json()).toMatchObject({result:{isError:true}});
+    expect(apiActors).toHaveLength(attemptsBefore);
+    deleteScopes=true;
+    await status(await f.expire("advance-lark-token-clock",String(11_000)));
+    expect(await finish(await start("member","member",["offline_access","calendar:calendar"]),"member")).toContain("installation=lark-doc");
+    expect((await names(await rpc(reviewedMember,"tools/list"))).sort()).toEqual([...highRisk].sort());
+    expect(await names(await rpc(reviewedOther,"tools/list"))).toEqual([highRisk[1]]);
+
+    const all=new URLSearchParams({action:"tools",confirm:"1",expectedRevision:"6",operationId:"all-tools"});
     for(const tool of larkTools)all.set(`tool.${tool.name}`,"1");
     expect(all.toString().length).toBeGreaterThan(16*1024);
     const savedAll=await f.runtime.dispatchFetch(`${ISSUER}/admin/ui/runtime-installations/lark-doc`,{
@@ -371,5 +430,10 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(await status(savedAll)).toBe(200);
     const settings=await f.db.prepare("SELECT json_array_length(feishu_tools) AS count FROM runtime_installations WHERE id='lark-doc'").first();
     expect(settings?.count).toBe(larkTools.length);
+    expect(await status(await f.admin("lark-doc",{action:"disable",expectedRevision:7,operationId:"pause-with-account"}))).toBe(200);
+    const paused=await f.runtime.dispatchFetch(ISSUER+settingsHref,{headers:session("member")});
+    const pausedPage=await paused.text();
+    expect(pausedPage.includes("未读取账号状态")).toBe(true);
+    expect(pausedPage.includes("等待管理员配置")||pausedPage.includes("断开飞书账号")).toBe(false);
   } finally {finishInitialize?.();release();await f.dispose();}
 },20000);

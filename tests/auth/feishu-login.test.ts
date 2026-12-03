@@ -136,10 +136,10 @@ it("binds the callback to the browser that started login", async () => {
   };
 
   const missing = await callback(fixture, firstState, null);
-  expect(missing.headers.get("Location")).toBe(`${HOST}/login?error=denied`);
+  expect(missing.headers.get("Location")).toBe(`${HOST}/login?error=restart`);
   expect(providerCalls).toBe(0);
   const mismatched = await callback(fixture, firstState, secondState);
-  expect(mismatched.headers.get("Location")).toBe(`${HOST}/login?error=denied`);
+  expect(mismatched.headers.get("Location")).toBe(`${HOST}/login?error=restart`);
   expect(mismatched.headers.get("Set-Cookie")).toBeNull();
   expect(providerCalls).toBe(0);
 
@@ -151,7 +151,7 @@ it("binds the callback to the browser that started login", async () => {
   expect(replay.headers.get("Location")).toBe(`${HOST}/login?error=expired`);
 
   const stale = await callback(fixture, firstState, secondState);
-  expect(stale.headers.get("Location")).toBe(`${HOST}/login?error=denied`);
+  expect(stale.headers.get("Location")).toBe(`${HOST}/login?error=restart`);
   expect(stale.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-mini_login=") && cookie.includes("Max-Age=0"))).toBe(false);
 });
 
@@ -165,6 +165,35 @@ async function start(fixture: Fixture, target: string): Promise<string> {
   expect(authorize.searchParams.has("return")).toBe(false);
   return state;
 }
+
+it.each(["token", "profile"] as const)("preserves the read-only target after a temporary %s failure", async stage => {
+  const f = makeFixture();
+  const target = "/admin?area=me&view=keys&key=expected-key";
+  const state = await start(f, target);
+  f.deps.fetch = async input => stage === "profile" && String(input).endsWith("/token")
+    ? Response.json({access_token: "fixture-token"}) : new Response(null, {status: 503});
+  const result = await callback(f, state);
+  const location = new URL(result.headers.get("Location")!);
+  expect(location.searchParams.get("error")).toBe("unavailable");
+  expect(location.searchParams.get("return")).toBe(target);
+  const screen = await handleRequest(new Request(location), f.env, f.ctx, f.deps);
+  expect(await screen.text()).toContain("请稍后重试");
+  expect((await callback(f, state)).headers.get("Location")).toBe(`${HOST}/login?error=expired`);
+  expect(f.db.users.size).toBe(0);
+});
+
+it("keeps cancellation distinct from an incomplete Feishu identity", async () => {
+  const f = makeFixture();
+  const state = await start(f, "/admin");
+  const cancelled = await handleRequest(new Request(`${HOST}/login/callback?state=${state}&error=access_denied`, {
+    headers: {Cookie: `__Host-mini_login=${state}`}
+  }), f.env, f.ctx, f.deps);
+  expect(new URL(cancelled.headers.get("Location")!).searchParams.get("error")).toBe("cancelled");
+  const nextState = await start(f, "/admin");
+  installFeishu(f, {email: "", enterprise_email: "", tenant_key: "tenant-a"});
+  expect(new URL((await callback(f, nextState)).headers.get("Location")!).searchParams.get("error")).toBe("identity_incomplete");
+  expect(f.db.users.size).toBe(0);
+});
 
 it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-use state and rechecks current role", async role => {
   const f = makeFixture();

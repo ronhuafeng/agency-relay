@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson,encryptJson,hmacSha256Hex } from "../crypto";
 import { isLarkAppCredential,LarkTenantTokenCache,type LarkAppCredential } from "./connectors/lark-doc/credentials";
-import {fingerprint,LarkUserGrants,type LarkUserAuthority} from "./connectors/lark-doc/user-grants";
+import {fingerprint,LarkUserGrants,type LarkUserAuthority,type LarkConnectionResult} from "./connectors/lark-doc/user-grants";
 import {larkUserAuthority,readRuntimeAuthority} from "./installations";
 import type {LarkUserAccess} from "./connectors/lark-doc/user-oauth";
 
@@ -123,6 +123,10 @@ export class RuntimeCredentials extends DurableObject<Env> {
   }
 
   async finishLarkUser(authority:LarkUserAuthority,browser:{sessionHash:string;email:string},callback:string,state:string,code:string):Promise<boolean> {
+    return await this.finishLarkUserResult(authority,browser,callback,state,code)==="connected";
+  }
+
+  async finishLarkUserResult(authority:LarkUserAuthority,browser:{sessionHash:string;email:string},callback:string,state:string,code:string):Promise<LarkConnectionResult> {
     this.identity(authority.installation);
     return this.personal().finish(authority,browser,callback,state,code,async()=>{
       const current=await readRuntimeAuthority(this.env,authority.subject,authority.installation,new Date(),

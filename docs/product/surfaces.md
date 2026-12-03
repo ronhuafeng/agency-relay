@@ -174,9 +174,11 @@ derives `X-Lark-MCP-Allowed-Tools` from current policy. An incoming path,
 query, body, header or client version cannot set the upstream URL, header or
 credential. No query is allowed. A present Origin must equal the resource origin.
 
-Feishu tool discovery and execution share one policy. The candidate tools are
-those currently enabled by the administrator and covered by this client's
-consent. Each tool uses UAT if the member token has the required scopes.
+Feishu tool discovery and execution share one policy. The member grants the client
+access to the named service. Its candidate tools are those currently enabled by
+the administrator, including tools added after consent. The catalogue can also
+list tools without an execution mapping; those cannot be enabled. For a tool that
+supports member identity, Relay uses UAT when the member token has the required scopes.
 When those scopes are absent, a dual-identity tool can use TAT. A binding with
 only a manual TAT can use application tools. A disconnected or expired UAT
 does not establish missing scopes. Each call uses one identity with no retry
@@ -191,8 +193,7 @@ the same tool policy to both backends. Scope evidence comes from the selected
 token. Resource access remains a Feishu decision. The combined tool list uses
 bounded pages so authorized schemas do not need to fit in one response.
 
-The supported envelope headers declare `2024-11-05`, `2025-06-18`, `2025-11-25`, or `2026-07-28`.
-Any other `Mcp-Protocol-Version` is rejected before dispatch. An absent version
+Both connector profiles accept `2024-11-05`, `2025-06-18`, `2025-11-25`, and `2026-07-28` in the envelope's `Mcp-Protocol-Version` header. The Feishu profile also accepts `2025-03-26`, the version its hosted service can negotiate during initialization. Other versions are rejected before dispatch. An absent version
 during initialization is forwarded, not synthesized. The
 2025 compatibility subset forwards initialize and notifications but supports
 only stateless POST exchanges. Modern requests do not need a relay-owned
@@ -258,8 +259,9 @@ tool count, semantic success, token/cost measurement or Provider ledger entry is
 created. HTTP 200 or clean SSE EOF is not a tool outcome.
 
 The local Worker fixture tests connector isolation and exact header projection.
-Deployed reachability, native-client interoperability and completed vendor tasks
-require evidence from the corresponding deployed surface.
+The native Codex fixture uses real OAuth and MCP handlers to discover and call a
+synthetic tool. Its completion marker comes from the local upstream. Deployed
+reachability and completed vendor tasks require evidence from the deployed surface.
 
 Codex may still authenticate to the existing Provider surface with a static API key or access token. Those Provider plans stay unchanged.
 

@@ -1,10 +1,10 @@
 import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from "../console/return-target";
 import { createElement } from "react";
-import { LoginEntry, LogoutEntry } from "../console/ui/pages/login";
+import { LoginEntry, LoginRecovery, LogoutEntry } from "../console/ui/pages/login";
 import { assertConsoleBrowserWrite } from "../console/browser-write";
 import { consoleDocument } from "../console/console-shell";
 import { base64UrlEncode, nowIso } from "../crypto";
-import { HttpError, invalidConsoleReturn, publicInternalError } from "../errors";
+import { HttpError, invalidConsoleReturn } from "../errors";
 import { asRecord as record } from "../records";
 import type { AppDependencies, RequestContext } from "../types";
 import {
@@ -25,7 +25,11 @@ const SCOPE = "contact:user.email:readonly contact:user.employee:readonly";
 const STATE_SECONDS = 10 * 60;
 
 const LOGIN_ERRORS: Record<string, string> = {
-  denied: "这次登录没有获得组织邮箱。",
+  denied: "这个飞书账号的邮箱不属于当前组织。请使用组织账号重新登录。",
+  identity_incomplete: "飞书未返回可核对的组织身份。请联系组织管理员核对账号与邮箱权限。",
+  cancelled: "已取消飞书登录。需要进入控制台时，可重新登录。",
+  restart: "无法核对此次登录。请在当前浏览器重新发起登录。",
+  unavailable: "登录服务暂时无法完成验证。请稍后重试。",
   user_inactive: "这个账号已停用。请管理员重新启用。再登录也不会恢复。",
   ambiguous_identity: "这个邮箱对应了多个账号。请管理员分开处理。",
   console_identity_changed: "账号信息已变更，请重新登录。",
@@ -56,16 +60,21 @@ async function loginPage(request: Request, env: Env, now: Date): Promise<Respons
     return redirect(`https://${env.ADMIN_DASHBOARD_HOST}${target}`);
   }
   const code = new URL(request.url).searchParams.get("error");
-  const message = code ? LOGIN_ERRORS[code] ?? null : null;
+  const message = code && Object.hasOwn(LOGIN_ERRORS, code) ? LOGIN_ERRORS[code] : null;
+  const requiresAdmin = code === "identity_incomplete" || code === "user_inactive" || code === "ambiguous_identity";
+  const heading = requiresAdmin ? "需要管理员处理" : "登录未完成";
+  const action = consoleLoginHref(target);
   const html = consoleDocument({
-    title: "登录 · Agency Relay",
-    layout: "standalone",
-    main: createElement(LoginEntry, {message, action: consoleLoginHref(target)}),
+    title: message ? `${heading} · Agency Relay` : "登录 · Agency Relay",
+    layout: message ? undefined : "standalone",
+    main: message
+      ? createElement(LoginRecovery, { heading, message, action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
+      : createElement(LoginEntry, { action }),
     // A fragment inherited through the initial HTTP redirect never reaches the
     // server. Carry only a bounded section ID into the checked return target.
     extra: createElement("script", {dangerouslySetInnerHTML: {__html: `const f=document.querySelector('form[action^="/login"]');if(f&&${JSON.stringify(CONSOLE_RETURN_SECTIONS)}.includes(location.hash)){const u=new URL(f.action);const t=u.searchParams.get("return")||"/";if(!t.includes("#")){u.searchParams.set("return",t+location.hash);f.action=u.pathname+u.search;}}`}})
   });
-  return htmlPage(html, "same-origin");
+  return htmlPage(html);
 }
 
 async function startLogin(request: Request, env: Env, url: URL, now: Date): Promise<Response> {
@@ -74,13 +83,18 @@ async function startLogin(request: Request, env: Env, url: URL, now: Date): Prom
   const config = feishuConfig(env);
   if (!config) {
     console.error(JSON.stringify({ event: "feishu_login_unconfigured" }));
-    throw publicInternalError();
+    return loginError(env, "unavailable", target);
   }
   const state = randomToken();
-  await env.DB.prepare(`DELETE FROM console_login_states WHERE expires_at <= ?`).bind(nowIso(now)).run();
-  await env.DB.prepare(
-    `INSERT INTO console_login_states (state, expires_at, created_at, return_path) VALUES (?, ?, ?, ?)`
-  ).bind(state, nowIso(new Date(now.getTime() + STATE_SECONDS * 1000)), nowIso(now), target).run();
+  try {
+    await env.DB.prepare(`DELETE FROM console_login_states WHERE expires_at <= ?`).bind(nowIso(now)).run();
+    await env.DB.prepare(
+      `INSERT INTO console_login_states (state, expires_at, created_at, return_path) VALUES (?, ?, ?, ?)`
+    ).bind(state, nowIso(new Date(now.getTime() + STATE_SECONDS * 1000)), nowIso(now), target).run();
+  } catch {
+    console.error(JSON.stringify({ event: "feishu_login_failed", stage: "start" }));
+    return loginError(env, "unavailable", target);
+  }
   const authorize = new URL(AUTHORIZE_URL);
   authorize.searchParams.set("client_id", config.appId);
   authorize.searchParams.set("response_type", "code");
@@ -101,17 +115,25 @@ async function finishLogin(
   const code = url.searchParams.get("code")?.trim() ?? "";
   const state = url.searchParams.get("state")?.trim() ?? "";
   const browserState = readLoginState(request);
-  if (!config || !code || !state || !browserState || browserState !== state) return loginError(env, "denied");
+  if (!state || !browserState || browserState !== state) return loginError(env, "restart");
   const now = deps.now();
-  const target = await consumeLoginState(env, state, now);
-  if (target === null) return loginError(env, "expired", "/", true);
-  let stage: "token" | "profile" | "session" = "token";
+  let target = "/";
+  let stage: "state" | "token" | "profile" | "session" = "state";
   try {
+    const savedTarget = await consumeLoginState(env, state, now);
+    if (savedTarget === null) return loginError(env, "expired", "/", true);
+    target = savedTarget;
+    if (!config) return loginError(env, "unavailable", target, true);
+    if (!code) return loginError(env, url.searchParams.get("error") === "access_denied" ? "cancelled" : "restart", target, true);
+    stage = "token";
     const accessToken = await exchangeCode(deps, config, code, redirectUri(env));
     stage = "profile";
     const profile = await readProfile(deps, accessToken);
     const email = organizationMailbox(profile, config.domain);
-    if (!email || !nonEmpty(profile.tenant)) return loginError(env, "denied", target, true);
+    if (!nonEmpty(profile.tenant) || (!canonicalMailbox(profile.enterprise) && !canonicalMailbox(profile.email))) {
+      return loginError(env, "identity_incomplete", target, true);
+    }
+    if (!email) return loginError(env, "denied", target, true);
     stage = "session";
     const principal = await resolveConsolePrincipal(env, email, now, {
       subject: null,
@@ -123,20 +145,20 @@ async function finishLogin(
       clearLoginStateCookie()
     ]);
   } catch (error) {
-    if (error instanceof HttpError && error.code && LOGIN_ERRORS[error.code]) {
+    if (error instanceof HttpError && error.code && Object.hasOwn(LOGIN_ERRORS, error.code)) {
       return loginError(env, error.code, target, true);
     }
     console.error(JSON.stringify({ event: "feishu_login_failed", stage }));
-    return loginError(env, "denied", target, true);
+    return loginError(env, "unavailable", target, true);
   }
 }
 
-function htmlPage(html: string, referrer: "same-origin" | "no-referrer"): Response {
+function htmlPage(html: string): Response {
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Referrer-Policy": referrer
+      "Referrer-Policy": "same-origin"
     }
   });
 }
@@ -146,7 +168,7 @@ function logoutPage(): Response {
     title: "退出 · Agency Relay",
     main: createElement(LogoutEntry)
   });
-  return htmlPage(html, "no-referrer");
+  return htmlPage(html);
 }
 
 async function logout(request: Request, env: Env, url: URL): Promise<Response> {

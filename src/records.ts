@@ -22,6 +22,14 @@ export function utcDay(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+export function utcDayStart(day: string): string {
+  return day + "T00:00:00.000Z";
+}
+
+export function nextUtcDayStart(day: string): string {
+  return new Date(Date.parse(utcDayStart(day)) + 86_400_000).toISOString();
+}
+
 export function isUtcCalendarDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);

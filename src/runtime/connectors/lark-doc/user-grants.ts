@@ -12,6 +12,8 @@ export interface LarkUserAuthority {
   credentialRevision: number;
 }
 
+export type LarkConnectionResult = "connected" | "restart" | "account" | "authority" | "exchange" | "unknown";
+
 interface Browser { sessionHash:string; email:string }
 type Grant = {
   generation:string;
@@ -53,24 +55,36 @@ export class LarkUserGrants {
     return destination;
   }
 
-  async finish(authority:LarkUserAuthority,browser:Browser,callback:string,state:string,code:string,stillAuthorized:()=>Promise<boolean>):Promise<boolean> {
+  async finish(authority:LarkUserAuthority,browser:Browser,callback:string,state:string,code:string,stillAuthorized:()=>Promise<boolean>):Promise<LarkConnectionResult> {
     const [hash,verifier]=await Promise.all([this.derive("state",state),this.derive("pkce",state,browser.sessionHash)]);
     const fingerprintValue=fingerprint(authority);
     const reserved=this.storage.sql.exec(`UPDATE lark_user_flows SET exchanging=1
       WHERE subject=? AND state_hash=? AND session_hash=? AND fingerprint=? AND expires>? AND exchanging=0 RETURNING subject`,
     authority.subject,hash,browser.sessionHash,fingerprintValue,Date.now()).toArray();
-    if(!reserved.length)return logLarkUserFailure("state");
+    if(!reserved.length){
+      logLarkUserFailure("state");
+      return "restart";
+    }
     let stage:"app_credential"|"token"|"identity"|"grant"="app_credential";
     try {
       const app=await this.loadApp(authority);
-      if(!app)return logLarkUserFailure(stage);
+      if(!app){
+        logLarkUserFailure(stage);
+        return "unknown";
+      }
       stage="token";
       const material=await larkUserToken(app,{grant_type:"authorization_code",code,redirect_uri:callback,code_verifier:verifier},this.send);
       stage="identity";
-      if(!await verifyLarkMember(material.accessToken,browser.email,this.send))return logLarkUserFailure(stage);
+      if(!await verifyLarkMember(material.accessToken,browser.email,this.send)){
+        logLarkUserFailure(stage);
+        return "account";
+      }
       stage="grant";
       const encrypted=await this.seal(authority,hash,material);
-      if(!await stillAuthorized())return logLarkUserFailure("authority");
+      if(!await stillAuthorized()){
+        logLarkUserFailure("authority");
+        return "authority";
+      }
       const saved=this.storage.sql.exec(`INSERT INTO lark_user_grants
         (subject,generation,fingerprint,app_revision,access_expires,refresh_expires,iv,ciphertext)
         SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM lark_user_flows WHERE subject=? AND state_hash=? AND expires>?)
@@ -78,9 +92,12 @@ export class LarkUserGrants {
           access_expires=excluded.access_expires,refresh_expires=excluded.refresh_expires,refreshing=0,iv=excluded.iv,ciphertext=excluded.ciphertext
         RETURNING subject`,authority.subject,hash,fingerprintValue,authority.credentialRevision,material.accessExpiresAt,material.refreshExpiresAt,
       encrypted.iv,encrypted.ciphertext,authority.subject,hash,Date.now()).toArray();
-      return saved.length===1||logLarkUserFailure(stage);
+      if(saved.length===1)return "connected";
+      logLarkUserFailure(stage);
+      return "unknown";
     } catch(error) {
-      return logLarkUserFailure(stage,error);
+      logLarkUserFailure(stage,error);
+      return stage==="token"?"exchange":"unknown";
     } finally {
       this.storage.sql.exec("DELETE FROM lark_user_flows WHERE subject=? AND state_hash=?",authority.subject,hash);
     }

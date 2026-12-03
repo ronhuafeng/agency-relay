@@ -21,6 +21,15 @@ function inventoryFixture(populated = true) {
     for (let i = 0; i < 101; i++) person(`person-${String(i).padStart(3, "0")}`, `person${i}@example.test`, i ? instant : "2020-01-01T00:00:00.000Z");
     for (let i = 0; i < 201; i++) key(`key-${String(i).padStart(3, "0")}`, i ? "person-100" : "person-000", i > 1 ? "grok" : "codex", i > 1 ? instant : "2020-01-01T00:00:00.000Z");
   }
+  const enableCodexSetup = () => db.sqlite.exec(`
+    INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at)
+      VALUES ('inventory-codex','shared','Inventory Codex','production','active','2026-01-01','2026-01-01');
+    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at)
+      VALUES ('key-000','surface:codex:production','inventory-codex','2026-01-01','2026-01-01');
+    INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at)
+      VALUES ('surface:codex:production','inventory-codex','2026-01-01','2026-01-01');
+    UPDATE organization_surface_credit_defaults SET monthly_allowance=20 WHERE surface_grant='surface:codex:production';
+  `);
   const render = async (query: string) => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test"}}).env,
@@ -31,7 +40,7 @@ function inventoryFixture(populated = true) {
     });
     return { status: response.status, html: await response.text() };
   };
-  return { db, person, key, render };
+  return { db, person, key, render, enableCodexSetup };
 }
 
 const ids = (html: string, attribute: string) => [...html.matchAll(new RegExp(`${attribute}="([^"]+)"`, "g"))].map(match => match[1]);
@@ -86,6 +95,23 @@ describe("complete dashboard inventories", () => {
     expect(ids((await f.render("view=access&kind=admin&q=person-005")).html, "data-user-id")).toEqual(["person-005"]);
     expect(ids((await f.render("view=access&kind=human&q=person-005")).html, "data-user-id")).toEqual([]);
     expect(ids((await f.render("view=access&kind=service&q=Nightly")).html, "data-user-id")).toEqual(["build-service"]);
+    const overview = new JSDOM((await f.render("view=overview")).html).window.document;
+    const totalLink = overview.querySelector<HTMLAnchorElement>('[data-home-summary] a[href*="view=access"]')!;
+    const categories = new URL(totalLink.href, "https://example.test").searchParams;
+    expect(categories.get("kind")).toBe("everyone");
+    const listed: string[] = [];
+    const total = Number(totalLink.querySelector("strong")!.textContent);
+    for (let page = 1; page <= Math.ceil(total/40); page++) {
+      categories.set("page", String(page));
+      categories.set("page_size", "40");
+      const doc = new JSDOM((await f.render(categories.toString())).html).window.document;
+      expect(doc.querySelector('.people-kinds [aria-current="page"]')?.textContent).toBe("全部账号");
+      const rows = [...doc.querySelectorAll<HTMLTableRowElement>("tr[data-user-id]")];
+      listed.push(...rows.map(row => row.dataset.userId!));
+    }
+    expect(listed).toHaveLength(total);
+    expect(new Set(listed).size).toBe(total);
+    expect(listed).toEqual(expect.arrayContaining(["person-000","person-005","person-025","build-service"]));
     const legacyAll = await f.render("view=access&kind=all");
     const members = await f.render("view=access");
     expect(ids(legacyAll.html, "data-user-id")).toEqual(ids(members.html, "data-user-id"));
@@ -307,7 +333,7 @@ describe("complete dashboard inventories", () => {
     const home = await f.render("view=overview");
     expect(home.status).toBe(200);
     const homeDoc = new JSDOM(home.html).window.document;
-    const summaries = [...homeDoc.querySelectorAll('[data-home-summary] a')];
+    const summaries = [...homeDoc.querySelectorAll('[data-home-summary] .magnitude')];
     expect(summaries.find(link => link.querySelector('span')?.textContent === '成员与服务账号')?.querySelector('strong')?.textContent).toBe('101');
     expect(summaries.find(link => link.querySelector('span')?.textContent === '密钥')?.querySelector('strong')?.textContent).toBe('201');
     for (const [view, attribute, pages, total] of [
@@ -377,6 +403,7 @@ describe("complete dashboard inventories", () => {
 
   it("keeps Setup inventory read-only and selects an exact key beyond its search and page", async () => {
     const f = inventoryFixture();
+    f.enableCodexSetup();
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     const reads = vi.spyOn(f.db.binding, "prepare");
     const list = await f.render("view=setup");
@@ -407,9 +434,10 @@ describe("complete dashboard inventories", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
     const failed = await f.render("view=setup&person=person-000&key=key-000");
-    expect(failed.status).toBe(503);
-    expect(failed.html).toContain("data-dashboard-unavailable");
-    expect(failed.html).not.toContain('data-result="not-verified"');
+    expect(failed.status).toBe(200);
+    const observation = new JSDOM(failed.html).window.document.querySelector('[data-setup-selected-key="key-000"] [data-client-verification]');
+    expect(observation?.textContent).toContain("请求记录暂时无法读取");
+    expect(observation?.textContent).not.toContain("尚无任务请求记录");
   });
 
   it.each(["missing", "key-001"])("does not substitute a Setup key for missing or foreign selection %s", async key => {
@@ -422,6 +450,7 @@ describe("complete dashboard inventories", () => {
 
   it.each(["active", "paused", "expired", "revoked"])("keeps Setup state and actions accurate for %s", async state => {
     const f = inventoryFixture();
+    f.enableCodexSetup();
     if (state === "paused") f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='person-000'").run();
     if (state === "expired") f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-000'").run();
     if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE id='key-000'").run();

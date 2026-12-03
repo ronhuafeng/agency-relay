@@ -68,6 +68,30 @@ for (const width of [320,390,768,999,1000,1024,1199,1200,1440,1920,2560]) {
   });
 }
 
+test('desktop route inspection follows the selected path and filter using local read-only facts', async ({page,worker}) => {
+  worker.seedAdminLayouts();
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/admin?view=surfaces');
+  const host=page.locator('[data-surface-hostname="api.trustedtunnel.app"]');
+  const inspector=host.getByRole('complementary',{name:'所选路由详情'});
+  await expect(inspector).toBeVisible();
+  const row=host.locator('[data-route-id="codex.responses_websocket"]');
+  await row.locator('.route-inspect-path').press('Enter');
+  await expect(row.locator('.route-inspect-path')).toHaveAttribute('aria-pressed','true');
+  await expect(inspector).toContainText('GET /backend-api/codex/responses');
+  await expect(inspector).toContainText('surface:codex:production');
+  await host.getByRole('searchbox').fill('/models');
+  await expect(inspector).toHaveAttribute('data-inspected-route','codex.models');
+  await host.getByRole('searchbox').fill('zero_matching_path');
+  await expect(inspector).toHaveCount(0);
+  await host.getByRole('searchbox').fill('');
+  await page.setViewportSize({width:390,height:844});
+  await expect(inspector).toBeHidden();
+  await row.getByRole('button',{name:'请求与授权详情'}).click();
+  await expect(row.locator('aside:popover-open')).toContainText('GET /backend-api/codex/responses');
+  expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
+});
+
 test('route filtering, exact provider selection and Back retain context', async ({ page, worker }) => {
   worker.seedAdminLayouts();
   await page.goto('/admin?view=surfaces');
@@ -196,7 +220,13 @@ test('one quota save commits all three confirmed values in the enhanced workspac
   await page.locator('[data-quota-default="grok"]').getByRole('spinbutton').fill('456');
   await page.locator('[data-quota-default="xai"]').getByRole('spinbutton').fill('0');
   await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
-  await page.getByRole('alertdialog').getByRole('button',{name:'保存额度',exact:true}).click();
+  const review = page.getByRole('alertdialog');
+  await expect(review.getByText('本次保存的三项月额度')).toBeVisible();
+  await expect(review.getByRole('listitem')).toHaveCount(3);
+  for (const [name,value] of [['Codex','123'],['Grok','456'],['xAI API','0']]) {
+    await expect(review.getByRole('listitem').filter({hasText:name})).toContainText('→ '+value+' credits / 月');
+  }
+  await review.getByRole('button',{name:'保存额度',exact:true}).click();
   await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('组织额度已更新');
   await expect(quota.getByRole('spinbutton')).toHaveValue('123');
   await expect(page).toHaveURL(/\/admin\?view=quotas/);

@@ -21,6 +21,9 @@ add a parallel product-design configuration or hand-maintained design mirror mer
 to restate those facts, and do not project the console's runtime, component system
 or evidence tooling onto another surface without that surface's authority.
 
+Use the Stitch Design plugin to design every Agency Relay page. Before implementing
+or revising a page, create or update its Stitch screen and link it from the task.
+
 ## Design-system changes
 
 Read [Design System Governance Loop](docs/develop/design-system.md) before frontend

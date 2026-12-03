@@ -288,6 +288,24 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         }
       } as unknown as Fetcher;
     },
+    async probeCodexModels(token: string) {
+      let calls = 0;
+      const pending: Promise<unknown>[] = [];
+      const fetchEgress = async (input: RequestInfo | URL) => {
+        const target = new URL(input instanceof Request ? input.url : String(input));
+        if (target.origin !== "http://codex-egress.internal" || target.pathname !== "/models") throw new Error("Unexpected synthetic egress operation");
+        calls++;
+        return Response.json({models:[]});
+      };
+      const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/models?client_version=0.149.0", {
+        headers:{Authorization:"Bearer " + token, Originator:"codex_cli_rs", "User-Agent":"codex_cli_rs/0.149.0 (Linux 6.6; x86_64) unknown"}
+      }), {...env, CODEX_EGRESS:{fetch:fetchEgress} as unknown as Fetcher}, {waitUntil: promise => {pending.push(promise);}}, {
+        now:() => new Date(clock), fetch:async () => {throw new Error("Unexpected external request");}
+      });
+      await response.arrayBuffer();
+      await Promise.all(pending);
+      return {status:response.status,calls};
+    },
     async probeXaiBatches(token: string, owner: string) {
       let calls = 0;
       const pending: Promise<unknown>[] = [];

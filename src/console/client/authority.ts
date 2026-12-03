@@ -2,6 +2,10 @@
  * These checks only discard browser state; server session/role checks remain the
  * authority for every read and write. */
 export type ConsoleOutcome = 'read' | 'confirmed' | 'rejected' | 'unknown';
+export type ConsoleDenial = 'login' | 'authority';
+export function consoleDenialReason(status: number, code: unknown): ConsoleDenial {
+  return status === 401 || status === 403 && (code === 'admin_auth_required' || code === 'console_identity_changed') ? 'login' : 'authority';
+}
 /** Only the current task's known write outcome is retained in this document.
  * Fresh GET replacement and document disposal discard it with the task. */
 export function recordConsoleOutcome(outcome: Exclude<ConsoleOutcome, 'read'>): void {

@@ -62,6 +62,19 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await migration.getByRole('combobox', {name: '替代连接', exact: true}).selectOption('task-new');
     await migration.locator('input[name="key_ids[]"][value="task-move"]').check();
     await migration.locator('input[name="default_surfaces[]"][value="grok"]').check();
+    if (script) {
+      await migration.getByRole('button',{name:'迁移所选项目'}).click();
+      const dialog = page.getByRole('alertdialog');
+      const selection = dialog.getByRole('list');
+      await expect(selection.getByRole('listitem')).toHaveCount(2);
+      await expect(selection).toContainText('task-move');
+      await expect(selection).toContainText('默认连接');
+      await expect(selection).not.toContainText('task-keep');
+      await expect(dialog).toContainText('task-new');
+      await expect(dialog).toContainText('文件');
+      await dialog.getByRole('button',{name:'取消',exact:true}).click();
+      expect(worker.credentialBindings()).toEqual(before);
+    }
     await submit(page, migration, migration.getByRole('button', {name: '迁移所选项目', exact: true}), script, '迁移所选项目');
     await expect(page.locator('[data-mutation-flash="credential_migrated"]')).toContainText('2 项密钥绑定、1 项默认连接已迁移');
     expect(worker.credentialStatus('task-old')).toBe('retiring');
@@ -92,6 +105,9 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await expect(page.locator('[data-mutation-flash="credential_cleanup"]')).toHaveAttribute('data-token-cleanup','cleared');
     expect(worker.credentialStatus('task-old')).toBe('revoked');
     expect(worker.credentialBindings()).toEqual(moved);
+    await page.goto('/admin?view=credentials&account=grok%3Atask-old');
+    await expect(page.locator('[data-retirement]')).toContainText('旧凭据已清理');
+    await expect(page.locator('[data-action="credential-cleanup"]')).toHaveCount(0);
     expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/subscriptions/task-old/logout')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

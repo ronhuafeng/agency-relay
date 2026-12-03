@@ -32,6 +32,8 @@ export interface SetupWorkbenchKey {
   readonly selectedHref: string;
   readonly newKeyHref?: string;
   readonly hideTemplates?: boolean;
+  readonly replacementBlocker?: {reason: string; message: string; action: string; href: string};
+  readonly preflight?: readonly {label: string; value: string}[];
   readonly replacement?: { readonly action: string; readonly returnHref: string; readonly confirmation: string; readonly confirmationDetails: string };
 }
 export interface SetupWorkbenchControl {
@@ -54,6 +56,12 @@ export function readSetupWorkbench(value: unknown): SetupWorkbenchControl | null
     if (!key || typeof key !== "object" || !["id","owner","name","prefix","state","status","manageHref","closeHref","heldHref","selectedHref"].every(name => name in key && typeof key[name as keyof typeof key] === "string") || !("files" in key) || !("verifications" in key) || !Array.isArray(key.verifications)) return null;
     const files = readSetupFiles({id:value.id,files:key.files});
     if (!files || key.verifications.some(row => !row || typeof row.client !== "string" || typeof row.text !== "string" || !["works","failed","not-verified"].includes(row.result))) return null;
+    if ("replacementBlocker" in key && key.replacementBlocker !== undefined) {
+      const blocker = key.replacementBlocker;
+      if (!blocker || typeof blocker !== "object" || !["reason","message","action","href"].every(field => typeof blocker[field as keyof typeof blocker] === "string")) return null;
+    }
+    if ("preflight" in key && key.preflight !== undefined && (!Array.isArray(key.preflight) ||
+      !key.preflight.every(row => row && typeof row.label === "string" && typeof row.value === "string"))) return null;
     if ("replacement" in key && key.replacement !== undefined) {
       const replacement = key.replacement;
       if (!replacement || typeof replacement !== "object" || !["action","returnHref","confirmation","confirmationDetails"].every(name => name in replacement && typeof replacement[name as keyof typeof replacement] === "string")) return null;
@@ -76,7 +84,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
   const enhanced = useEnhanced();
   const key = control.selected;
   const [mode,setMode] = useState<"selected" | "held">(key && control.initialMode !== "held" ? "selected" : "held");
-  const [selectedClient,setSelectedClient] = useState(key?.files[0]?.client ?? "");
+  const [selectedClient,setSelectedClient] = useState(key?.files.length === 1 ? key.files[0]!.client : "");
   const [heldClient,setHeldClient] = useState<string>(control.initialClient ?? "");
   const client = mode === "selected" ? selectedClient : heldClient;
   const [discardFocus,setDiscardFocus] = useState<string | null>(null);
@@ -123,6 +131,9 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <p className="empty">请选择客户端。</p>}
     {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式"><Button asChild variant={mode === "selected" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.selectedHref} aria-pressed={mode === "selected"} onClick={event=>{event.preventDefault();chooseMode("selected");}}>{key.replacement ? "更换密钥" : "所选密钥"}</a></Button><Button asChild variant={mode === "held" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.heldHref} aria-pressed={mode === "held"} onClick={event=>{event.preventDefault();chooseMode("held");}}>已有密钥</a></Button></div> : null}
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
+      {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}
+      {key.preflight && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
+        <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
       {key.replacement ? <><p className="caption">更换会创建新密钥，不会自动撤销原密钥。配置包只包含此密钥获准使用的客户端。</p><form className="board-form" method="post" action={key.replacement.action} data-action="create-setup-package" autoComplete="off" data-dashboard-draft="replacement" data-draft-scope="setup" data-confirmation={key.replacement.confirmation} data-confirmation-details={key.replacement.confirmationDetails}>
         <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="key_return" value={key.replacement.returnHref}/><KeyExpiryField/>
         <div className="form-footer"><Button type="submit">更换密钥并下载配置包</Button><TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink></div>

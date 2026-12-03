@@ -115,6 +115,23 @@ it.each([401, 403])("routes rejected metadata authority (%s) through privacy rec
   const dispose = vi.fn(); const recovery = initializeRecovery(dispose); const clientStop = stop; stop = () => { clientStop(); recovery(); }; await settle();
   expect(dispose).toHaveBeenCalledOnce(); expect(document.querySelector(".shell,input")).toBeNull(); expect(document.querySelector("[data-console-recovery]")).not.toBeNull(); expect(connection().close).toHaveBeenCalled();
 });
+it("discards the private document when 403 headers arrive, before the reason body finishes", async () => {
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({start(controller) { body = controller; }});
+  fetchMock.mockResolvedValueOnce(new Response(stream, {status: 403, headers: {"Content-Type": "application/json"}}));
+  const client = initializeCredentialStatus();
+  const recovery = initializeRecovery(client); stop = () => { client(); recovery(); };
+  try {
+    await settle();
+    expect(document.querySelector(".shell,.identity,input")).toBeNull();
+    expect(document.querySelector("[role=status]")?.textContent).toContain("正在确认");
+  } finally {
+    body.enqueue(new TextEncoder().encode(JSON.stringify({error:{code:"admin_auth_required"}}))); body.close();
+  }
+  await settle();
+  expect(document.querySelector("[data-console-recovery]")?.getAttribute("data-recovery-state")).toBe("login");
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
 it("rejects another actor's metadata and never displays its account state", async () => {
   const changed = vi.fn(); document.addEventListener("console:actor-changed", changed, {once: true}); fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")], "actor-B"))); stop = initializeCredentialStatus(); await settle();
   expect(changed).toHaveBeenCalledOnce(); expect((changed.mock.calls[0][0] as CustomEvent).detail).toEqual({outcome: "read", changed: true, reason: "authority"}); expect(badge().textContent).toBe("已连接"); expect(connection().close).toHaveBeenCalled();

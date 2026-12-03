@@ -88,6 +88,7 @@ export interface RetirementPreview {
   live_keys: Array<{ id: string; key_prefix: string; family_id: string; surface_grant: string }>;
   default_surfaces: OrganizationSurface[];
   compatible_replacements: Array<{ id: string; label: string }>;
+  token_cleanup?: "cleared" | "failed" | "unknown";
   provider_resources_not_migrated: string;
   shared_provider_authority?: string;
 }
@@ -193,9 +194,15 @@ export async function selectIssuanceDefaults(
 
 export async function previewCredentialRetirement(env: Env, kind: CredentialKind, accountId: string): Promise<RetirementPreview> {
   const account = await requireAccount(env, kind, accountId);
-  // A read-only preview: its three facts are independent once the account is known to exist.
-  const [liveKeys, defaultRows, replacements] = await Promise.all([
-    liveBindings(env, kind, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId)
+  const [liveKeys, defaultRows, replacements, cleanup] = await Promise.all([
+    liveBindings(env, kind, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId),
+    account.status === "revoked" ? env.DB.prepare(`
+      SELECT CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(meta,'$.token_cleanup') END AS outcome
+      FROM operator_mutation_audit
+      WHERE target_type = 'credential' AND target_id = ? AND action IN ('credential.disconnect','credential.force_disconnect','credential.cleanup','credential.cleanup_retry')
+        AND CASE WHEN json_valid(meta) THEN json_extract(meta,'$.kind') END = ?
+      ORDER BY at DESC, rowid DESC LIMIT 1
+    `).bind(accountId, kind).first<{outcome: string | null}>() : null
   ]);
   const defaults = defaultRows
     .filter((row) => (kind === "codex" ? row.codex_auth_id : row.subscription_account_id) === accountId)
@@ -208,6 +215,7 @@ export async function previewCredentialRetirement(env: Env, kind: CredentialKind
     live_keys: liveKeys,
     default_surfaces: defaults,
     compatible_replacements: replacements,
+    ...(account.status === "revoked" ? { token_cleanup: cleanup?.outcome === "cleared" || cleanup?.outcome === "failed" ? cleanup.outcome : "unknown" as const } : {}),
     provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY,
     ...(xai ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {})
   };
@@ -331,7 +339,9 @@ export async function disconnectCredential(
     }
   }
   await assertServiceAdmin(env, actor);
-  return finishCleanup(cleanup, live.length);
+  const outcome = await recordCredentialCleanup(env, actor, input, cleanup, at, "credential.cleanup");
+  return { ...outcome, d1_status: "revoked", live_bindings: live.length,
+    ...(outcome.token_cleanup === "failed" ? { recovery: "retry_cleanup" as const } : {}) };
 }
 
 export async function retryCredentialCleanup(
@@ -349,24 +359,9 @@ export async function retryCredentialCleanup(
   // TokenAuthority is a separate store: authorize immediately before starting
   // cleanup and record its actual outcome, without claiming a cross-store batch.
   await assertServiceAdmin(env, actor);
-  try {
-    await cleanup();
-  } catch {
-    await insertAudit(env, actor, {
-      action: "credential.cleanup_retry",
-      targetId: input.account_id,
-      result: "error",
-      meta: { kind: input.kind, token_cleanup: "failed" }
-    }, at);
-    return { completion: "partial", d1_status: account.status, token_cleanup: "failed" };
-  }
-  await insertAudit(env, actor, {
-    action: "credential.cleanup_retry",
-    targetId: input.account_id,
-    meta: { kind: input.kind, token_cleanup: "cleared" }
-  }, at);
-  const after = await requireAccount(env, input.kind, input.account_id);
-  return { completion: "complete", d1_status: after.status, token_cleanup: "cleared" };
+  const outcome = await recordCredentialCleanup(env, actor, input, cleanup, at, "credential.cleanup_retry");
+  const after = outcome.completion === "complete" ? await requireAccount(env, input.kind, input.account_id) : account;
+  return { ...outcome, d1_status: after.status };
 }
 
 export function defaultCredentialProbe(env: Env): UsabilityProbe {
@@ -549,18 +544,18 @@ function auditStatement(
   );
 }
 
-async function finishCleanup(cleanup: () => Promise<void>, liveBindingsCount: number) {
+async function recordCredentialCleanup(
+  env: Env, actor: CredentialActor, input: { kind: CredentialKind; account_id: string },
+  cleanup: () => Promise<void>, at: string, action: "credential.cleanup" | "credential.cleanup_retry"
+) {
+  let cleared = true;
   try {
     await cleanup();
-    return { completion: "complete" as const, d1_status: "revoked" as const, token_cleanup: "cleared" as const, live_bindings: liveBindingsCount };
   } catch {
-    return {
-      completion: "partial" as const,
-      d1_status: "revoked" as const,
-      token_cleanup: "failed" as const,
-      recovery: "retry_cleanup" as const,
-      live_bindings: liveBindingsCount
-    };
+    cleared = false;
   }
+  const token_cleanup = cleared ? "cleared" as const : "failed" as const;
+  await insertAudit(env, actor, { action, targetId: input.account_id,
+    result: cleared ? "ok" : "error", meta: { kind: input.kind, token_cleanup } }, at);
+  return { completion: cleared ? "complete" as const : "partial" as const, token_cleanup };
 }
-

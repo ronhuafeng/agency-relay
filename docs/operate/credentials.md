@@ -61,8 +61,10 @@ when their Feishu identity has the required permissions.
 
 The Feishu tool tree uses the same MCP URL and shows the pinned upstream
 `AllToolsZh` catalog. Search by API name, business domain, or scope. Group
-checkboxes select the matching tools while a search is active. Save the
-complete selection once. Relay enables JSON endpoints when the tool definition matches a
+checkboxes select every matching configurable tool while a search is active,
+including results on later pages. Review the selected and high-risk totals, the
+names of newly enabled high-risk writes and the number being disabled. Confirm
+to save the complete selection. Relay enables JSON endpoints when the tool definition matches a
 documented permission and supported identity. Entries without that evidence and
 tools that need custom SDK or file handlers remain visible without enable
 controls. To rebuild the pinned catalog, run
@@ -75,8 +77,9 @@ in the bound Feishu app. Publish `contact:user.email:readonly`,
 `contact:user.employee:readonly`, `offline_access` and the user scopes for the
 enabled tools. Include the members in the app's availability range. Enable
 user token refresh if Feishu exposes that setting. Members connect or update
-their Feishu authorization under **My tool services → Feishu Docs**, then approve
-the tool list in their MCP client's existing login flow.
+their Feishu authorization under **My tool services → Feishu Docs**, then grant
+their MCP client access to that service in its login flow. Existing clients can
+use tools enabled later, subject to the Feishu identity and resource permissions.
 
 Relay prefers UAT when it carries the tool's required scopes. A dual-identity
 tool may use TAT when the member token lacks those scopes. An existing binding

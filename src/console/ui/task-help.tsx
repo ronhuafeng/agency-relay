@@ -1,10 +1,9 @@
 import { buildClientSetupFiles, CLIENT_SETUP_TOKEN_PLACEHOLDER, PRODUCT_ACCESS } from "../client-setup";
 import { SetupFilesIsland } from "./islands";
 import { ConfigurationInstructions, type ConfigurationHelpProps } from "./configuration-instructions";
-import type { SetupFileTarget } from "./setup-files";
 
 /** Public previews always use the placeholder, never newly issued or user input keys. */
-export function configurationTargets(scopes: readonly string[]): SetupFileTarget[] {
+export function configurationTargets(scopes: readonly string[]) {
   return buildClientSetupFiles({token:CLIENT_SETUP_TOKEN_PLACEHOLDER,scopes}).map(({client,clientLabel,filename,installTarget,content})=>({
     client,clientLabel,filename,installTarget,template:content.split("\n").filter(line=>!line.startsWith("#")).join("\n").trim()
   }));

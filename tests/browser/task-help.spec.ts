@@ -14,7 +14,7 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
   test('opens task help with keyboard and returns to the same account without privileged documentation', async ({page, worker}) => {
     await page.goto('/admin?area=me&view=keys');
     await page.locator('[data-key-id="member-key"]').getByRole('link',{name:/配置客户端：/}).click();
-    await page.waitForURL(/\/admin\?area=me&view=setup$/, {waitUntil: 'load'});
+    await page.waitForURL('/admin?area=me&view=setup&client=codex', {waitUntil: 'load'});
     const configuration = page.locator('[data-task-help="configuration"]');
     const files = buildClientSetupFiles({token: CLIENT_SETUP_TOKEN_PLACEHOLDER, scopes: Object.values(PRODUCT_ACCESS).map(item => item.grant)});
     for (const file of files) {

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { initializeRecovery } from "../../src/console/client/recovery";
 import { initializeMemberMutations } from "../../src/console/client/member-mutations";
 import { browserLayout, element, submit } from "../support/browser-dom";
 let dispose: (() => void) | null = null;
@@ -42,7 +43,21 @@ describe("member mutation outcomes", () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({id: "preview", revoked: true}), {headers: {"Content-Type": "application/json"}}))
       .mockResolvedValueOnce(new Response(html('<div data-member-view="keys"><h1>我的密钥</h1><p>已撤销</p></div>'), {headers: {"Content-Type": "text/html"}}));
     vi.stubGlobal("fetch", fetch); dispose = initializeMemberMutations(); submit(form);
-    await vi.waitFor(() => expect(element("[data-member-feedback]", HTMLElement).dataset.state).toBe("success")); expect(fetch).toHaveBeenCalledTimes(2); expect(fetch.mock.calls[1]?.[0]).toBe("/admin?area=me&view=keys"); expect(document.body.textContent).toContain("已撤销");
+    await vi.waitFor(() => expect(element("[data-member-feedback]", HTMLElement).dataset.state).toBe("success")); expect(fetch).toHaveBeenCalledTimes(2); expect(fetch.mock.calls[1]?.[0]).toBe("/admin?area=me&view=keys&key=preview"); expect(document.body.textContent).toContain("已撤销");
+  });
+  it.each(["html","json"])("reconciles the selected key when a %s acknowledgement names another key", async format => {
+    const form = element("form", HTMLFormElement);
+    form.action = "/me/ui/keys/selected/revoke";
+    const wrongReturn = "/admin?area=me&view=keys&key=another";
+    form.insertAdjacentHTML("beforeend", '<input name="key_return" value="' + wrongReturn + '">');
+    const response = format === "html"
+      ? new Response(html('<section data-member-result="confirmed" data-member-return="' + wrongReturn + '"><p>密钥已撤销。</p></section>'), {headers: {"Content-Type":"text/html"}})
+      : Response.json({id:"another",revoked:true});
+    const fetch = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal("fetch",fetch); dispose = initializeMemberMutations(); submit(form);
+    await vi.waitFor(() => expect(document.querySelector('[data-member-feedback][data-state="error"] a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=selected'));
+    expect(element("main",HTMLElement).dataset.consoleOutcome).toBe("unknown");
+    expect(fetch).toHaveBeenCalledOnce();
   });
   it("blocks a second write after an unknown network result", async () => {
     const form = element("form", HTMLFormElement); form.action = "/me/ui/keys/preview/revoke"; const fetch = vi.fn();
@@ -95,14 +110,25 @@ describe("member mutation outcomes", () => {
     dispose = initializeMemberMutations(); submit(element("form", HTMLFormElement)); await vi.waitFor(() => expect(document.querySelector(`[data-member-feedback][role="alert"][data-error-code="${code}"]`)?.textContent).toBeTruthy()); expect(document.body.textContent).not.toContain("Rejected object operation"); expect(element("input", HTMLInputElement).value).toBe("测试密钥"); expect(element('button[type=submit]', HTMLButtonElement).disabled).toBe(false);
     expect(element("main",HTMLElement).dataset.memberMutationBlocked).not.toBe("true");
   });
-  it.each([[404,"service_not_found"],[403,"admin_auth_required"],[403,"console_identity_changed"]])("discards the current scope on a known %i %s authority rejection",async(status,code)=>{
-    const changed=vi.fn();document.addEventListener("console:actor-changed",changed,{once:true});
-    const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({error:{message:"Authority rejected",code}}),{status,headers:{"Content-Type":"application/json"}}));
-    vi.stubGlobal("fetch",fetch);dispose=initializeMemberMutations();submit(element("form",HTMLFormElement));
-    await vi.waitFor(()=>expect(changed).toHaveBeenCalledOnce());
-    expect((changed.mock.calls[0]![0] as CustomEvent).detail).toEqual({outcome:"rejected",changed:false,reason:"authority"});
-    expect(document.querySelector('[data-member-feedback][data-state="error"]')).toBeNull();
+  it.each([[404,"service_not_found","authority"],[403,"admin_auth_required","login"],[403,"console_identity_changed","login"]] as const)("discards the current scope on a known %i %s rejection",async(status,code,state)=>{
+    history.replaceState(null,"","/admin?area=me&view=keys");
+    const shell=document.createElement("div");shell.className="shell";
+    shell.append(element("nav",HTMLElement),element("main",HTMLElement));document.body.append(shell);
+    const fetch=vi.fn().mockResolvedValue(Response.json({error:{message:"Authority rejected",code}},{status}));
+    vi.stubGlobal("fetch",fetch);
+    const stopMember=initializeMemberMutations();const stopRecovery=initializeRecovery(stopMember);
+    dispose=()=>{stopMember();stopRecovery();};
+    const form=element("form",HTMLFormElement);submit(form);submit(form);
+    await vi.waitFor(()=>expect(document.querySelector("[data-console-recovery]")?.getAttribute("data-recovery-state")).toBe(state));
+    const action=new URL(element("main a",HTMLAnchorElement).href);
+    if(state==="login"){
+      expect(action.pathname).toBe("/login");
+      expect(action.searchParams.get("return")).toBe("/admin?area=me&view=keys");
+    }else expect(action.pathname+action.search).toBe("/admin?area=me&view=keys");
+    expect(document.querySelector(".shell,.identity,input,form,[data-member-feedback]")).toBeNull();
+    expect(document.querySelector("[data-console-outcome]")?.getAttribute("data-console-outcome")).toBe("rejected");
     expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({method:"POST"}));
   });
 });
 

@@ -1,5 +1,5 @@
-import { retainConsoleActor, endConsoleRuntime, recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
-import { memberHref as personalHref } from "../member-href";
+import { consoleDenialReason, consoleActorId, retainConsoleActor, endConsoleRuntime, recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
+import { memberHref as personalHref, memberSubmissionKeyId } from "../member-href";
 import { consoleLoginTarget } from "../return-target";
 import { buttonVariants } from "../ui/components/button";
 import { consoleErrorCode, readConsoleRejection } from "../ui/messages";
@@ -13,10 +13,10 @@ function writable(value: EventTarget | null): HTMLFormElement | null {
   const url = new URL(value.action, location.href);
   return url.origin === location.origin && /^\/me(?:\/service-accounts\/[^/]+)?\/ui\/keys(?:\/revoke-all|\/[^/]+\/(?:replace|revoke|rename))?$/.test(url.pathname) ? value : null;
 }
-function confirmedRevocation(value: unknown): boolean {
+function confirmedRevocation(value: unknown, selected: string | null, bulk: boolean): boolean {
   if (typeof value !== "object" || value === null || !("revoked" in value)) return false;
-  return value.revoked === true && "id" in value && typeof value.id === "string"
-    || typeof value.revoked === "number" && Number.isSafeInteger(value.revoked) && value.revoked >= 0;
+  if (selected !== null) return value.revoked === true && "id" in value && value.id === selected;
+  return bulk && typeof value.revoked === "number" && Number.isSafeInteger(value.revoked) && value.revoked >= 0;
 }
 function memberDocument(html: string): {document: Document; main: HTMLElement} | null {
   const document = new DOMParser().parseFromString(html, "text/html");
@@ -39,7 +39,7 @@ export function initializeMemberMutations(): () => void {
     main.querySelectorAll<HTMLButtonElement>("form button").forEach(button => {if (button.type === "submit") button.disabled = true;});
   };
   /** Stable hooks describe the outcome so tests and styling do not depend on the copy. */
-  const feedback = (message: string, state: "pending" | "error" | "success", focus = false, recoveryHref?: string, hooks: {errorCode?: string; refresh?: "current" | "stale"} = {}): void => {
+  const feedback = (message: string, state: "pending" | "error" | "success", focus = false, recoveryHref?: string, hooks: {errorCode?: string; refresh?: "current" | "stale"; recoveryLabel?: string} = {}): void => {
     const main = document.querySelector<HTMLElement>("main#content"); if (!main) return;
     let notice = main.querySelector<HTMLElement>("[data-member-feedback]");
     if (!notice) { notice = document.createElement("div"); notice.dataset.memberFeedback = ""; main.prepend(notice); }
@@ -51,7 +51,7 @@ export function initializeMemberMutations(): () => void {
     if (state === "pending") {
       const stop = document.createElement("button"); stop.type = "button"; stop.dataset.slot = "button"; stop.className = buttonVariants({variant: "outline"}); stop.textContent = "停止等待"; stop.addEventListener("click", () => pending?.abort(), {signal}); notice.append(stop);
     }
-    if (recoveryHref) { const link = document.createElement("a"); link.href = recoveryHref; link.textContent = "查看当前密钥"; notice.append(link); }
+    if (recoveryHref) { const link = document.createElement("a"); link.href = recoveryHref; link.textContent = hooks.recoveryLabel ?? "查看当前密钥"; notice.append(link); }
     if (focus) { notice.tabIndex = -1; notice.focus(); notice.scrollIntoView({block: "nearest"}); }
   };
   const show = (result: {document: Document; main: HTMLElement}, href = memberHref("keys")): void => {
@@ -78,6 +78,13 @@ export function initializeMemberMutations(): () => void {
     const parsedReturn = new URL(submittedReturn || memberHref("keys"), location.href);
     let href = validReturn(parsedReturn)
       ? memberHref("keys", parsedReturn.searchParams.get("key") ?? undefined) : memberHref("keys");
+    const path = new URL(form.action).pathname;
+    const revokedId = /\/keys\/([^/]+)\/revoke$/.exec(path)?.[1];
+    const selected = revokedId ? decodeURIComponent(revokedId) : null;
+    const bulk = path.endsWith("/keys/revoke-all");
+    const submissionId = body.get("submission_id");
+    const actorId = consoleActorId();
+    if (selected !== null) href = memberHref("keys", selected);
     const refresh = async (): Promise<boolean> => {
       const read = await fetch(href, {headers: {Accept: "text/html"}, credentials: "same-origin", cache: "no-store", signal: controller.signal});
       const result = read.ok ? memberDocument(await read.text()) : null;
@@ -103,11 +110,13 @@ export function initializeMemberMutations(): () => void {
           document.querySelectorAll(".identity").forEach(node => node.remove());
           return;
         }
+        const confirmedTarget = result?.main.querySelector<HTMLElement>('[data-member-result="confirmed"]')?.dataset.memberReturn;
+        const matchesOperation = selected !== null ? confirmedTarget === href : !bulk || confirmedTarget === memberHref("keys");
         const authorityOutcome = result?.main.querySelector('[data-member-result="rejected"]') && [400,403,404,409,422,503].includes(response.status) ? "rejected"
-          : response.ok && result?.main.querySelector('[data-one-time-key],[data-member-result="confirmed"]') ? "confirmed" : "unknown";
+          : response.ok && matchesOperation && result?.main.querySelector('[data-one-time-key],[data-member-result="confirmed"]') ? "confirmed" : "unknown";
         recordConsoleOutcome(authorityOutcome);
         if (result && !retainConsoleActor(result.document, authorityOutcome)) return;
-        if (response.ok && result?.main.querySelector("[data-one-time-key]")) {
+        if (response.ok && selected === null && !bulk && result?.main.querySelector("[data-one-time-key]")) {
           const target = new URL(result.main.querySelector<HTMLElement>("[data-one-time-key]")?.dataset.memberReturn ?? href, location.href);
           if (validReturn(target)) href = memberHref("keys", target.searchParams.get("key") ?? undefined);
           show(result, href); recordConsoleOutcome("confirmed"); return;
@@ -117,6 +126,7 @@ export function initializeMemberMutations(): () => void {
           feedback(outcome.querySelector("p")?.textContent ?? "操作未执行，请查看当前状态。", "error", true, href, {errorCode: outcome.querySelector<HTMLElement>("[data-error-code]")?.dataset.errorCode}); return;
         }
         if (response.ok && outcome?.dataset.memberResult === "confirmed" && result) {
+          if (!matchesOperation) throw new Error("Key acknowledgement does not match");
           acknowledged = outcome.querySelector("p")?.textContent ?? "操作已完成。";
           const target = new URL(outcome.dataset.memberReturn ?? href, location.href);
           if (validReturn(target)) href = memberHref("keys", target.searchParams.get("key") ?? undefined);
@@ -132,13 +142,13 @@ export function initializeMemberMutations(): () => void {
             const code = consoleErrorCode(value);
             if (response.status === 404 && code === "service_not_found"
               || response.status === 403 && ["admin_auth_required", "console_identity_changed"].includes(String(code))) {
-              document.dispatchEvent(new CustomEvent("console:actor-changed", {detail:{outcome:"rejected",changed:false,reason:"authority"}}));
+              document.dispatchEvent(new CustomEvent("console:actor-changed", {detail:{outcome:"rejected",changed:false,reason:consoleDenialReason(response.status, code)}}));
               return;
             }
             feedback(message, "error", true, response.status === 403 ? href : undefined, {errorCode: typeof code === "string" ? code : "unknown"}); return;
           }
         }
-        if (response.ok && confirmedRevocation(value)) {
+        if (response.ok && confirmedRevocation(value, selected, bulk)) {
           recordConsoleOutcome("confirmed");
           acknowledged = typeof value === "object" && value !== null && "already_revoked" in value && value.already_revoked === true ? "密钥原本已撤销。" : "密钥已撤销。";
           if (await refresh()) return;
@@ -157,7 +167,15 @@ export function initializeMemberMutations(): () => void {
       if (unknown) {
         blockDocument();
         blocked.add(form); form.querySelectorAll<HTMLButtonElement>('button[type="submit"]').forEach(button => {button.disabled = true;});
-        feedback("操作结果尚未确认。请先查看当前密钥，不要重复提交。", "error", true, href);
+        recordConsoleOutcome("unknown");
+        if (selected !== null) {
+          feedback("撤销结果尚未确认。请先读取这把密钥的状态，不要重复提交。", "error", true, href, {recoveryLabel:"查看这把密钥的当前状态"});
+        } else if (submissionId && actorId && (path.endsWith("/keys") || path.endsWith("/replace"))) {
+          const key = await memberSubmissionKeyId(actorId, submissionId);
+          if (!disposed) feedback("操作结果尚未确认。请核对本次签发的密钥，不要重复提交。如果已创建且未保存完整密钥，请撤销这把密钥，再创建新密钥。", "error", true, memberHref("keys", key));
+        } else {
+          feedback("操作结果尚未确认。请先查看当前密钥，不要重复提交。", "error", true, href);
+        }
       }
     }
   };

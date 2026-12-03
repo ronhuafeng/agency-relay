@@ -1,4 +1,4 @@
-import { test, expect, openKeyEditor, openMemberCreate, acceptUnknownOutcomeRead } from './fixtures';
+import { test, expect, authenticate, openKeyEditor, openMemberCreate, acceptUnknownOutcomeRead } from './fixtures';
 import { NOW } from './worker';
 
 test.use({identity: 'member'});
@@ -132,4 +132,23 @@ test('a known withdrawn service owner rejection removes the old service scope wi
   await expect(page.locator('[data-console-recovery]')).toContainText('刚才的操作未执行');
   expect(worker.countKeys(service)).toBe(0);
   expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(1);
+});
+test.describe("first visit with tool access and no provider allowance", () => {
+  test.use({runtime:true, identity:"member", viewport:{width:390,height:844}});
+  test("opens the exact permitted tool in one step and hides it from another member", async ({page,context,worker}) => {
+    await page.goto("/admin?area=me&view=home");
+    const main = page.getByRole("main");
+    await expect(main.locator('[data-service-reason="zero"]')).toHaveCount(3);
+    const destination = "/admin?area=me&view=integrations&installation=design";
+    const tool = main.locator(`a[href="${destination}"]`);
+    await expect(tool).toContainText("Design");
+    await tool.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(destination);
+    await expect(main.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+    await authenticate(context,worker,"other");
+    await page.goto("/admin?area=me&view=home");
+    await expect(main.locator(`a[href="${destination}"]`)).toHaveCount(0);
+    expect((await page.goto(destination))?.status()).toBe(404);
+  });
 });

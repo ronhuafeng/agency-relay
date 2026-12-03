@@ -1,4 +1,4 @@
-import { isAdministrativeTerminal } from "./credential-policy";
+import { credentialDisconnected } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
 import { markCodexAuthReauthRequiredIfMutable, projectCodexRefreshIfMutable, readCodexAuthStatus, updateCodexAuthAfterRefresh } from "../codex/credential-store";
@@ -491,11 +491,11 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   private async terminalCodex(authId: string): Promise<boolean> {
-    return isAdministrativeTerminal(await readCodexAuthStatus(this.env, authId));
+    return credentialDisconnected(await readCodexAuthStatus(this.env, authId));
   }
 
   private async terminalSubscription(accountId: string): Promise<boolean> {
-    return isAdministrativeTerminal(await readSubscriptionAccountStatus(this.env, accountId));
+    return credentialDisconnected(await readSubscriptionAccountStatus(this.env, accountId));
   }
 
   private async syncD1(token: CodexToken): Promise<void> {

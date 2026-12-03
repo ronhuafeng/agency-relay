@@ -12,6 +12,8 @@ V1 has one organization and two application roles, `admin` and `user`. The dashb
 
 The browser leaves the dashboard only for the Feishu authorization page and returns to `/login/callback`. Do not keep Cloudflare Access in front of that host. Client hosts continue using Agency Relay bearer API keys. Do not add browser redirects to API client surfaces. `ADMIN_SECRET` remains a separate operator identity, not a browser login.
 
+An expired or unbound callback asks the browser to start a fresh login. A provider or session-store failure offers a retry. A confirmed foreign mailbox asks for the organization account, while an incomplete profile asks the administrator to check identity and mailbox access. A callback bound to a valid one-use state preserves the validated read-only destination. The next request checks current authority before showing it. Browser logout ends that session. API keys and tool-client authorizations retain their own revocation controls.
+
 ## 2. Email-first identity
 
 Exchange the Feishu authorization code on the server, then read the mailbox from the user-info response. Prefer `enterprise_email` when its domain matches; otherwise use `email`. Missing, malformed, expired, or non-organization identity fails closed. An unsigned email header, request body, query parameter, cookie forged without a server session, or service token cannot identify a console user. Feishu `open_id` is not an account key. Do not store the Feishu access token or refresh token.

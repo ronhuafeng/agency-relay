@@ -52,22 +52,38 @@ test.describe('delegated service management', () => {
     await page.getByRole('alertdialog').getByRole('button', {name: '更换', exact: true}).click();
     await expect.poll(() => page.locator('[data-one-time-key]').isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').evaluate(node => node.textContent?.includes('仍可认证'))).toBe(true);
+    const saveResult=page.getByRole('region',{name:'现在保存一次性密钥',exact:true});
+    await expect.poll(()=>saveResult.locator('[data-created-token]').isVisible()).toBe(true);
+    await expect.poll(()=>saveResult.locator('[data-client-setup]').count()).toBe(0);
     await leaveSecret(page);
     const replacement = worker.keyMetadata(id).find(row => row.id !== first.id)!;
+    const relatedVersions=page.locator(`[data-key-detail="${replacement.id}"]`).getByRole('region',{name:'同一密钥的其他版本',exact:true});
+    await expect(relatedVersions.getByRole('link')).toHaveAttribute('href',prefix+'?view=keys&key='+first.id);
+    await expect(relatedVersions.locator('[data-related-key-state]')).toHaveAttribute('data-related-key-state','active');
     expect(replacement.family_id).toBe(first.family_id); expect(replacement.expires_at).toBe('2026-07-24T12:00:00.000Z');
     expect(await page.locator(`[data-key-detail="${replacement.id}"] [data-key-task]`).textContent()).toContain('未记录成功请求');
     await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link', {name: /配置客户端：/}).click();
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
-    await expect(page).toHaveURL(prefix+'?view=setup');
+    await expect(page).toHaveURL(prefix+'?view=setup&client=codex');
     await expect(page.locator('.member-setup-config')).toBeVisible();
     await expect(page.locator('[data-setup-key]')).toHaveCount(0);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
     await page.goto(prefix + '?view=quota');
-    await expect(page.locator('[data-member-quota] [data-surface=codex] td.number')).toHaveText(['12','12']);
-    await page.goto(prefix + '?view=usage'); await expect(page.getByRole('heading', {name: 'Nightly build · 用量', exact: true, level: 1})).toBeVisible();
+    const codexQuota = page.locator('[data-member-quota] [data-surface=codex]');
+    await expect(codexQuota.locator('[data-credit-remaining] strong')).toHaveText('12');
+    await expect(codexQuota.locator('.credit-used')).toContainText('0 / 12');
+    const available = codexQuota.locator('[data-credit-remaining]').getByRole('progressbar');
+    await expect(available).toHaveAttribute('aria-valuenow','100');
+    await expect(available).toHaveAttribute('aria-valuetext','12 / 12 credits');
+    await expect(codexQuota.locator('time')).toHaveAttribute('datetime','2026-07-01T00:00:00.000Z');
+    await page.getByRole('link',{name:'查看用量',exact:true}).click(); await expect(page.getByRole('heading', {name: 'Nightly build · 用量', exact: true, level: 1})).toBeVisible();
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
     await expect(page).toHaveURL(prefix + '?view=usage&range=30d');
+    const serviceMetric = page.getByRole('combobox', {name: '图表指标', exact: true});
+    await expect(serviceMetric).toHaveValue('count');
+    await serviceMetric.selectOption('starts');
+    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] .usage-chart-bar')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id', id);
     await expect(page.locator('a[download]')).toHaveAttribute('href', prefix + '/usage?from=2026-05-26&to=2026-06-24');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -77,10 +93,16 @@ test.describe('delegated service management', () => {
 
   test('transfer warns that bearers remain, rejects a stale owner write, and offers separate admin revocation', async ({page, browser, worker}) => {
     const id = await worker.seedDelegatedService(); const prefix = `/me/service-accounts/${id}`;
-    await page.goto(prefix + '?view=keys'); await createKey(page); await leaveSecret(page);
+    await page.goto(prefix + '?view=keys'); await createKey(page);
+    const oldToken = await page.locator('[data-created-token]').evaluate(node => node.textContent ?? '');
+    await leaveSecret(page);
     const keyId = String(worker.keyMetadata(id)[0]!.id);
+    const oldConfirmation = await page.context().newPage();
     const admin = await browser.newContext({baseURL: ORIGIN, proxy: {server: worker.proxy}, ignoreHTTPSErrors: true});
     try {
+      await oldConfirmation.goto(prefix + '?view=keys&key=' + keyId);
+      await oldConfirmation.locator(`[data-key-detail="${keyId}"]`).getByRole('button', {name:'撤销密钥', exact:true}).click();
+      await expect(oldConfirmation.getByRole('alertdialog')).toContainText(id);
       await authenticate(admin, worker, 'admin'); const manager = await admin.newPage();
       await manager.goto(`/admin?view=access&person=${id}`);
       const form = manager.locator(`form[action="/admin/ui/services/${id}/owner"]`);
@@ -94,6 +116,12 @@ test.describe('delegated service management', () => {
       await manager.getByRole('alertdialog').getByRole('button', {name: '更新管理人', exact: true}).click();
       await expect(manager.locator('[data-mutation-flash="service_owner_changed"]')).toContainText('密钥没有更改');
       expect(worker.serviceOwner(id)?.owner_user_id).toBe('other'); expect(worker.keyMetadata(id)[0]?.status).toBe('active');
+      const staleRevoke = oldConfirmation.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname===`${prefix}/ui/keys/${keyId}/revoke`);
+      await oldConfirmation.getByRole('alertdialog').getByRole('button', {name:'撤销密钥',exact:true}).click();
+      expect((await staleRevoke).status()).toBe(404);
+      await expect(oldConfirmation.locator('[data-console-recovery]')).toBeVisible();
+      expect((await oldConfirmation.goto(prefix + '?view=keys&key=' + keyId))?.status()).toBe(404);
+      expect(await worker.probeCodexModels(oldToken)).toEqual({status:200,calls:1});
       await openKeyEditor(page, 'rename');
       await page.locator(`[data-key-detail="${keyId}"]`).getByRole('textbox', {name: '密钥名称', exact: true}).fill('Rejected former-owner rename');
       const rejected = page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===`${prefix}/ui/keys/${keyId}/rename`);
@@ -109,12 +137,24 @@ test.describe('delegated service management', () => {
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
       expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/ui/keys/${keyId}/rename`)).toHaveLength(1);
       await manager.getByRole('link', {name: '管理服务密钥', exact: true}).click();
+      await authenticate(admin,worker,'other');
+      await manager.goto(prefix + '?view=keys&key=' + keyId);
+      await openKeyEditor(manager,'replace');
+      await manager.locator(`[data-key-detail="${keyId}"]`).getByRole('button',{name:'更换',exact:true}).click();
+      await manager.getByRole('alertdialog').getByRole('button',{name:'更换',exact:true}).click();
+      await expect.poll(() => manager.locator('[data-created-token]').isVisible()).toBe(true);
+      const newToken = await manager.locator('[data-created-token]').evaluate(node=>node.textContent ?? '');
+      await leaveSecret(manager);
+      expect(await worker.probeCodexModels(newToken)).toEqual({status:200,calls:1});
+      expect(await worker.probeCodexModels(oldToken)).toEqual({status:200,calls:1});
       await manager.goto(prefix + '?view=keys&key=' + keyId);
       await manager.locator(`[data-key-detail="${keyId}"]`).getByRole('button', {name: '撤销密钥', exact: true}).click();
       await manager.getByRole('alertdialog').getByRole('button', {name: '撤销密钥', exact: true}).click();
       await expect(manager.locator('[data-member-feedback]')).toContainText('当前列表已更新');
-      expect(worker.keyMetadata(id)[0]?.status).toBe('revoked');
-    } finally { await admin.close(); }
+      expect(worker.keyMetadata(id).find(key => key.id === keyId)?.status).toBe('revoked');
+      expect(await worker.probeCodexModels(oldToken)).toEqual({status:401,calls:0});
+      expect(await worker.probeCodexModels(newToken)).toEqual({status:200,calls:1});
+    } finally { await oldConfirmation.close(); await admin.close(); }
   });
 
   test('stopping the wait for service creation leads to readback without a repeated write', async ({page, worker}) => {
@@ -129,8 +169,9 @@ test.describe('delegated service management', () => {
     await expect(page.locator('[data-member-feedback]')).toContainText('不要重复提交');
     await expect(form.getByRole('button', {name: '创建密钥', exact: true})).toBeDisabled();
     await acceptUnknownOutcomeRead(page, page.getByRole('link', {name: '查看当前密钥', exact: true}));
-    await expect(page).toHaveURL(prefix + '?view=keys');
-    await expect(page.locator('[data-key-id]')).toHaveCount(1);
+    const issued = worker.keyMetadata(id)[0]!;
+    await expect(page).toHaveURL(prefix + '?view=keys&key=' + issued.id);
+    await expect(page.locator(`[data-key-detail="${issued.id}"]`)).toBeVisible();
     expect(worker.requests.filter(request => request.method === 'POST' && request.path === prefix + '/ui/keys')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0);
   });
@@ -140,6 +181,10 @@ test.describe('native delegated recovery', () => {
   test.use({identity: 'member', script: false});
   test('native creation replay stays metadata-only and a disabled service remains revocable', async ({page, worker}) => {
     const id = await worker.seedDelegatedService(); const prefix = `/me/service-accounts/${id}`;
+    const namesake = await worker.seedDelegatedService();
+    await page.goto(`/me/service-accounts/${namesake}?view=keys`);
+    await createKey(page, false);
+    const namesakeToken = await page.locator('[data-created-token]').evaluate(node => node.textContent ?? '');
     worker.setServiceStatus(id, 'disabled'); await page.goto(prefix + '?view=home');
     const codex = page.locator('[data-surface=codex]');
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-status','disabled');
@@ -158,11 +203,15 @@ test.describe('native delegated recovery', () => {
     const form = page.locator(`form[action="${prefix}/ui/keys/revoke-all"]`);
     await page.locator('thead .member-bulk-actions > button').click();
     await openNativeConfirmation(form);
+    await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));
+    await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(namesake));
     await form.getByRole('checkbox').check(); await form.locator('button[type=submit]').click();
     await expect(page.locator('[data-member-result="confirmed"]')).toContainText('已撤销 1 个密钥');
     worker.setServiceStatus(id, 'active'); await page.getByRole('link', {name: '查看当前密钥', exact: true}).click();
     await expect(page.locator('[data-key-state="revoked"]')).toHaveCount(1);
     expect(worker.keyMetadata(id)[0]?.status).toBe('revoked'); expect(worker.keyMetadata()[0]?.status).toBe('active');
+    expect(worker.keyMetadata(namesake)[0]?.status).toBe('active');
+    expect(await worker.probeCodexModels(namesakeToken)).toEqual({status:200,calls:1});
   });
 });
 

@@ -4,7 +4,7 @@ import { setXaiAccess, XAI_SURFACE } from "../../src/auth/xai-access";
 import { replaceMemberKey } from "../../src/auth/api-keys";
 import { migrateCredentialBindings } from "../../src/auth/credential-defaults";
 import { handleRequest } from "../../src/router";
-import { admin, createUser, makeFixture } from "../router/fixture";
+import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const operator = {kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
@@ -41,6 +41,25 @@ async function setup() {
 }
 
 describe("connection-specific xAI access", () => {
+  it("ends the owner's browser session while the separately issued key still reaches its bound provider", async () => {
+    const f = await setup();
+    await admin(f, api + "/credit-defaults/xai", {method: "PUT", body: {monthly_allowance: 3}});
+    expect((await f.access(f.owner, true)).status).toBe(204);
+    const issued = await f.issue(f.owner);
+    expect(issued.status).toBe(201);
+    const {api_key: token} = await issued.json() as {api_key: string};
+    const origin = `https://${f.env.ADMIN_DASHBOARD_HOST}`;
+    const cookie = `__Host-mini-console=${await consoleCookie(f, "owner@example.com")}`;
+    const readAccount = () => handleRequest(new Request(origin + "/me", {headers: {Cookie: cookie}}), f.env, f.ctx, f.deps);
+    expect((await readAccount()).status).toBe(200);
+    expect(await f.call(token, "/v1/batches", "GET")).toBe(204);
+    const signedOut = await handleRequest(new Request(origin + "/logout", {method: "POST", headers: {Cookie: cookie, Origin: origin}}), f.env, f.ctx, f.deps);
+    expect(signedOut.headers.get("Location")).toBe(origin + "/login");
+    expect((await readAccount()).status).toBe(403);
+    expect(await f.call(token, "/v1/batches", "GET")).toBe(204);
+    expect(f.calls).toEqual(["/v1/batches", "/v1/batches"]);
+  });
+
   it("separates the quota, the owner grant, each key binding, and actual forwarding", async () => {
     const f = await setup();
     const defaults = await admin(f, api + "/credit-defaults/xai", {method: "PUT", body: {monthly_allowance: 2}});

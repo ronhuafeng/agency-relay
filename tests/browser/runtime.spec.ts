@@ -3,6 +3,7 @@ import {test,expect,openNativeConfirmation,authenticate} from "./fixtures";
 import {authorizedTokens,pendingConsent,resourceRequest,tokenRequest} from "../runtime/oauth-fixture";
 import {ORIGIN} from "./worker";
 import {createConsoleSession} from "../../src/auth/console-session";
+import {readFileSync} from "node:fs";
 
 test.use({runtime:true});
 async function confirm(page:Page,form:Locator,label:string,script=true) {
@@ -17,8 +18,8 @@ test.describe("Feishu tool selection",()=>{
     expect(configured.status).toBe(200);
     await configured.body?.cancel();
     await page.goto("/admin?view=runtime&installation=lark-doc");
-    await page.getByRole("link",{name:"工具权限",exact:true}).click();
-    await expect(page.getByRole("link",{name:"工具权限",exact:true})).toHaveAttribute("aria-current","page");
+    await page.getByRole("link",{name:"飞书工具",exact:true}).click();
+    await expect(page.getByRole("link",{name:"飞书工具",exact:true})).toHaveAttribute("aria-current","page");
     await expect(page.getByRole("region",{name:"服务配置",exact:true})).toHaveCount(0);
     const section=page.getByRole("region",{name:"飞书工具",exact:true});
     const search=section.getByRole("searchbox",{name:"搜索飞书工具"});
@@ -42,9 +43,9 @@ test.describe("Feishu tool selection",()=>{
     await expect(fetchDoc).toBeChecked();
     await expect(save).toBeDisabled();
     await fetchDoc.uncheck();
-    await page.getByRole("link",{name:"成员权限",exact:true}).click();
-    await expect(page.getByRole("table",{name:"成员工具权限"})).toBeVisible();
-    await page.getByRole("link",{name:"工具权限",exact:true}).click();
+    await page.getByRole("link",{name:"成员资格",exact:true}).click();
+    await expect(page.getByRole("table",{name:"成员服务资格"})).toBeVisible();
+    await page.getByRole("link",{name:"飞书工具",exact:true}).click();
     await expect(search).toBeVisible();
     await expect(fetchDoc).not.toBeChecked();
     await search.fill("add-comments");
@@ -72,6 +73,73 @@ test.describe("Feishu tool selection",()=>{
     await expect(addComment).toBeChecked();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   });
+  test("reviews new high-risk tools outside the first page before saving a complete filtered set",async({page,worker})=>{
+    const fixture=worker.runtimeFixture!;
+    const configured=await fixture.admin("lark-doc",{action:"configure"});
+    expect(configured.status).toBe(200);await configured.body?.cancel();
+    const targets=["calendar.v4.exchangeBinding.delete","calendar.v4.timeoffEvent.delete"];
+    const definitions=JSON.parse(readFileSync(new URL("../../src/runtime/connectors/lark-doc/openapi-executable.json",import.meta.url),"utf8")) as {name:string;domain:string;risk:string}[];
+    const calendar=definitions.filter(tool=>tool.domain==="calendar");
+    const initial=calendar.filter(tool=>tool.risk==="high-risk-write"&&!targets.includes(tool.name)).map(tool=>tool.name);
+    initial.push(...calendar.filter(tool=>tool.risk!=="high-risk-write").slice(0,6).map(tool=>tool.name),"calendar.v4.timeoffEvent.create");
+    const stored=await fixture.admin("lark-doc",{action:"tools",names:initial,expectedRevision:1,operationId:"initial-calendar"});
+    expect(stored.status).toBe(200);await stored.body?.cancel();
+    const read=async()=>{
+      const row=await fixture.db.prepare("SELECT feishu_tools FROM runtime_installations WHERE id='lark-doc'").first<{feishu_tools:string}>();
+      return (JSON.parse(row!.feishu_tools) as string[]).sort();
+    };
+    await page.goto("/admin?view=runtime&installation=lark-doc&section=tools");
+    const tools=page.getByRole("region",{name:"飞书工具",exact:true});
+    await tools.getByRole("combobox",{name:"业务域"}).selectOption("calendar");
+    await tools.getByRole("combobox",{name:"工具状态"}).selectOption("disabled");
+    await expect(tools.getByRole("list",{name:"飞书工具列表"}).getByRole("listitem")).toHaveCount(25);
+    for(const name of targets)await expect(tools.getByRole("checkbox",{name,exact:true})).toHaveCount(0);
+    await tools.getByRole("checkbox",{name:"批量启停当前结果 30 项"}).check();
+    const save=tools.getByRole("button",{name:"保存工具设置",exact:true});
+    await save.click();
+    const dialog=page.getByRole("alertdialog");
+    const counts=dialog.locator('dl[aria-label="工具变更摘要"]');
+    for(const [label,value] of [["草稿已选","41 项"],["含高风险写入","6 项"],["新增","30 项"],["关闭","0 项"]]) {
+      await expect(counts.getByText(label,{exact:true}).locator("xpath=following-sibling::dd[1]")).toHaveText(value);
+    }
+    for(const name of targets)await expect(dialog).toContainText(name);
+    await expect(dialog).not.toContainText("calendar.v4.calendar.delete");
+    await page.keyboard.press("Escape");await expect(save).toBeFocused();
+    expect(await read()).toEqual([...initial].sort());
+    await save.click();
+    await dialog.getByRole("button",{name:"保存工具设置",exact:true}).click();
+    await expect(page.getByRole("status").filter({hasText:"工具服务已更新"})).toBeVisible();
+    expect(await read()).toEqual(calendar.map(tool=>tool.name).sort());
+  });
+  test("reconciles a lost tool save response by reading the installation once",async({page,worker})=>{
+    const fixture=worker.runtimeFixture!;
+    const configured=await fixture.admin("lark-doc",{action:"configure"});
+    expect(configured.status).toBe(200);await configured.body?.cancel();
+    const target="/admin?view=runtime&installation=lark-doc&section=tools";
+    await page.goto(target);
+    const section=page.getByRole("region",{name:"飞书工具",exact:true});
+    const add=section.getByRole("checkbox",{name:/添加文档评论/});
+    await add.check();
+    const held=worker.hold({method:"POST",path:"/admin/ui/runtime-installations/lark-doc"});
+    try {
+      await confirm(page,section.locator("form"),"保存工具设置");
+      await held.entered;
+      held.disconnect();
+    } finally {held.release();}
+    const read=page.getByRole("link",{name:"查看当前配置",exact:true});
+    await expect(read).toBeVisible();
+    const attempts=()=>worker.requests.filter(request=>request.method==="POST"&&request.path==="/admin/ui/runtime-installations/lark-doc").length;
+    const beforeReading=attempts();
+    expect(await read.evaluate((node:HTMLAnchorElement)=>node.href)).toBe(ORIGIN+target);
+    await expect(page.getByText(/结果尚未确认/).first()).toBeVisible();
+    await expect(section.locator('button[type="submit"]:not([disabled])')).toHaveCount(0);
+    await read.click();
+    await expect(add).toBeChecked();
+    await expect(section.getByRole("button",{name:"保存工具设置",exact:true})).toBeDisabled();
+    expect(attempts()).toBe(beforeReading);
+    const writes=await fixture.db.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='runtime.tools' AND target_id='lark-doc'").first();
+    expect(writes?.count).toBe(1);
+  });
   test("saves the union of two bulk-selected domains in one submission",async({page,worker})=>{
     const fixture=worker.runtimeFixture!;
     const configured=await fixture.admin("lark-doc",{action:"configure"});
@@ -98,6 +166,43 @@ test.describe("Feishu tool selection",()=>{
     }
   });
 });
+test.describe("Native Feishu tool review",()=>{
+  test.use({runtime:"connectors",script:false,viewport:{width:390,height:900}});
+  test("preserves the uncommitted selection through native review and rejects a stale confirmation",async({page,worker})=>{
+    const fixture=worker.runtimeFixture!;
+    const configured=await fixture.admin("lark-doc",{action:"configure"});
+    expect(configured.status).toBe(200);await configured.body?.cancel();
+    const target="/admin?view=runtime&installation=lark-doc&section=tools";
+    const name="calendar.v4.calendar.delete";
+    await page.goto(target);
+    async function selectRisk() {
+      const group=page.locator('details[data-feishu-group="calendar"]');
+      await group.locator("summary").first().click();
+      await group.getByRole("checkbox",{name,exact:true}).check();
+    }
+    await selectRisk();
+    await page.getByRole("button",{name:"预览工具变更",exact:true}).click();
+    const review=page.getByRole("region",{name:"确认工具变更",exact:true});
+    await expect(review).toContainText(name);
+    const lookup=()=>fixture.db.prepare("SELECT revision,feishu_tools FROM runtime_installations WHERE id='lark-doc'").first<{revision:number;feishu_tools:string|null}>();
+    expect((await lookup())?.revision).toBe(1);
+    await page.getByText("继续调整草稿",{exact:true}).click();
+    await expect(page.locator('details[data-feishu-group="calendar"]').locator('input[name="tool.calendar.v4.calendar.delete"]')).toBeChecked();
+    const concurrent=await fixture.admin("lark-doc",{action:"tools",expectedRevision:1,operationId:"other-admin",names:["search-user"]});
+    expect(concurrent.status).toBe(200);await concurrent.body?.cancel();
+    await review.getByRole("button",{name:"确认保存工具设置",exact:true}).click();
+    const read=page.getByRole("link",{name:"查看当前配置",exact:true});
+    await expect(read).toHaveAttribute("href",target);
+    expect(JSON.parse((await lookup())!.feishu_tools!)).toEqual(["search-user"]);
+    await read.click();
+    await selectRisk();
+    await page.getByRole("button",{name:"预览工具变更",exact:true}).click();
+    await page.getByRole("region",{name:"确认工具变更",exact:true}).getByRole("button",{name:"确认保存工具设置",exact:true}).click();
+    await expect(page.locator('main[data-dashboard-mutation="runtime_changed"]')).toBeVisible();
+    expect(JSON.parse((await lookup())!.feishu_tools!).sort()).toEqual([name,"search-user"]);
+  });
+});
+
 test("retries only the selected member list while the exact service remains authorized",async({page,worker})=>{
   const fixture=worker.runtimeFixture!;
   const target="/admin?view=runtime&installation=design&section=members&q=member";
@@ -105,17 +210,17 @@ test("retries only the selected member list while the exact service remains auth
     const response=await fixture.expire(kind,String(on));expect(response.status).toBe(200);await response.body?.cancel();
   };
   const heading=page.getByRole("heading",{name:"Design",exact:true});
-  const region=page.getByRole("region",{name:"成员使用权限"});
+  const region=page.getByRole("region",{name:"成员使用资格"});
   const row=region.getByRole("row").filter({hasText:"member@example.test"});
   await page.goto(target);
-  await expect(row.getByRole("button",{name:"撤回权限"})).toBeVisible();
+  await expect(row.getByRole("button",{name:"撤回资格"})).toBeVisible();
   await changeFault("fail-member-list-read",true);
   expect((await page.reload())?.status()).toBe(200);
   await expect(heading).toBeVisible();
   await expect(page.getByRole("link",{name:"服务配置"})).toBeVisible();
-  await expect(region.getByRole("alert")).toContainText("成员权限暂时无法读取");
+  await expect(region.getByRole("alert")).toContainText("成员资格暂时无法读取");
   await expect(region.getByRole("textbox")).toHaveValue("member");
-  await expect(region.getByRole("button",{name:/授予权限|撤回权限/})).toHaveCount(0);
+  await expect(region.getByRole("button",{name:/授予资格|撤回资格/})).toHaveCount(0);
   await expect(region.getByText("没有匹配的成员。")).toHaveCount(0);
   const retry=region.getByRole("link",{name:"重新读取"});
   await changeFault("fail-member-list-read",false);
@@ -125,7 +230,7 @@ test("retries only the selected member list while the exact service remains auth
   expect(response.status()).toBe(200);
   const actual=new URL(response.url()).searchParams;
   for(const [key,value] of new URL(target,ORIGIN).searchParams)expect(actual.get(key)).toBe(value);
-  await expect(row.getByRole("button",{name:"撤回权限"})).toBeVisible();
+  await expect(row.getByRole("button",{name:"撤回资格"})).toBeVisible();
 
   // The selected installation and administrator must still be rechecked after the list attempt.
   await changeFault("fail-member-list-read",true);
@@ -147,14 +252,18 @@ test("renews elapsed member access for the exact service without re-granting a d
   expect((await page.goto(target))?.status()).toBe(404);
   await authenticate(context,worker,"admin");
   await page.goto("/admin?view=runtime&installation=design&section=members");
-  const table=page.getByRole("table",{name:"成员工具权限"});
+  const table=page.getByRole("table",{name:"成员服务资格"});
   const disabled=table.getByRole("row").filter({hasText:"other@example.test"});
-  await expect(disabled.getByRole("button",{name:"撤回权限",exact:true})).toBeVisible();
-  await expect(disabled.getByRole("button",{name:"授予权限",exact:true})).toHaveCount(0);
+  await expect(disabled.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
+  await expect(disabled.getByRole("button",{name:"授予资格",exact:true})).toHaveCount(0);
   const member=table.getByRole("row").filter({hasText:"member@example.test"});
   await expect(member.locator('[data-access-state="expired"]')).toBeVisible();
-  await confirm(page,member.locator("form"),"授予权限");
-  await expect(member.getByRole("button",{name:"撤回权限",exact:true})).toBeVisible();
+  await member.getByRole("button",{name:"授予资格",exact:true}).click();
+  const confirmation=page.getByRole("alertdialog");
+  await expect(confirmation).toContainText("不设期限");
+  await confirmation.getByRole("button",{name:"授予资格",exact:true}).click();
+  await expect(member.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
+  expect(await fixture.db.prepare("SELECT state,expires_at FROM runtime_installation_access WHERE installation_id='design' AND user_id='member'").first()).toEqual({state:"granted",expires_at:null});
   await authenticate(context,worker,"member");
   expect((await page.goto(target))?.status()).toBe(200);
   await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
@@ -209,6 +318,7 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
   test("URL setup and own revoke preserve other consent and member privacy",async({page,worker,context})=>{
     const f=worker.runtimeFixture!;
     const auth=await authorizedTokens(f);
+    const sibling=await authorizedTokens(f);
     await page.goto("/admin?area=me&view=integrations");
     await page.getByRole("link",{name:"打开 Design",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
@@ -221,11 +331,15 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await expect(page.getByRole("region",{name:"Codex MCP 配置"})).toHaveCount(0);
     await page.getByRole("link",{name:"客户端授权",exact:true}).click();
     await expect(page.getByRole("table",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
-    const revoke=page.getByRole("table",{name:"已记录的客户端授权"}).locator("form");
+    const table=page.getByRole("table",{name:"已记录的客户端授权"});
+    const selected=table.getByRole("row").filter({hasText:auth.clientId.slice(0,8)});
+    await expect(table.getByRole("row").filter({hasText:sibling.clientId.slice(0,8)})).toBeVisible();
+    const revoke=selected.locator("form");
     if(script){
       await revoke.getByRole("button",{name:"撤销授权",exact:true}).click();
       const dialog=page.getByRole("alertdialog");
       await expect(dialog).toContainText("Synthetic client");
+      await expect(dialog).toContainText(auth.clientId.slice(0,8));
       await expect(dialog).toContainText("https://design.example.test/google-stitch");
       await dialog.getByRole("button",{name:"取消",exact:true}).click();
     }
@@ -235,6 +349,7 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await page.getByRole("link",{name:"返回我的工具服务",exact:true}).click();
     await expect(page.getByRole("link",{name:"打开 Design",exact:true})).toBeVisible();
     const denied=await resourceRequest(f,auth.tokens.access_token);expect(denied.status).toBe(401);await denied.body?.cancel();
+    const kept=await resourceRequest(f,sibling.tokens.access_token);expect(kept.status).toBe(200);await kept.body?.cancel();
     expect(worker.requests.filter(r=>r.method==="POST"&&r.path.startsWith("/me/ui/runtime-clients/")).length).toBe(1);
     await authenticate(context,worker,"other");
     await page.goto("/admin?area=me&view=integrations");
@@ -287,9 +402,9 @@ test("the same client needs fresh member consent after an administrator rebinds 
   // The normal fixture starts granted. Start this subject before that decision.
   await f.db.prepare("DELETE FROM runtime_installation_access WHERE installation_id='design' AND user_id='member'").run();
   await page.goto(settings+"&section=members");
-  const member=page.getByRole("table",{name:"成员工具权限"}).getByRole("row").filter({hasText:"member@example.test"});
-  await confirm(page,member.locator("form"),"授予权限");
-  await expect(member.getByRole("button",{name:"撤回权限",exact:true})).toBeVisible();
+  const member=page.getByRole("table",{name:"成员服务资格"}).getByRole("row").filter({hasText:"member@example.test"});
+  await confirm(page,member.locator("form"),"授予资格");
+  await expect(member.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
 
   async function consent(clientId?:string) {
     const pending=await pendingConsent(f,undefined,clientId);
@@ -320,8 +435,13 @@ test("the same client needs fresh member consent after an administrator rebinds 
     } finally {clearCallback();}
   }
   async function useTools(token:string) {
-    const result=await resourceRequest(f,token);
-    await result.body?.cancel();
+    const result=await f.runtime.dispatchFetch("https://design.example.test/google-stitch",{method:"POST",
+      headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+      body:JSON.stringify({jsonrpc:"2.0",id:19,method:"tools/call",params:{name:"synthetic_probe",arguments:{}}})});
+    if(result.ok){
+      const body=await result.json() as {id:number;result?:{content?:{text?:string}[]}};
+      expect(body.id===19&&body.result?.content?.[0]?.text==="Synthetic task completed").toBe(true);
+    }else await result.body?.cancel();
     return result.status;
   }
   const first=await consent();
@@ -338,16 +458,29 @@ test("the same client needs fresh member consent after an administrator rebinds 
   expect(await useTools(next.accessToken)).toBe(200);
   // Renewing the same client consent replaces its old token family.
   expect(await useTools(first.accessToken)).toBe(401);
+  const oldSession=f.cookies.get("member")!;
+  const memberRead=()=>f.runtime.dispatchFetch(ORIGIN+"/runtime/integrations",{headers:{Cookie:oldSession}});
+  const beforeLogout=await memberRead();expect(beforeLogout.status).toBe(200);await beforeLogout.body?.cancel();
+  await page.goto("/logout");
+  const [logout]=await Promise.all([
+    page.waitForResponse(response=>response.url()===ORIGIN+"/logout"&&response.request().method()==="POST"),
+    page.getByRole("button",{name:"退出",exact:true}).click(),
+  ]);
+  expect(logout.status()).toBe(302);
+  await page.waitForURL(ORIGIN+"/login");
+  const afterLogout=await memberRead();expect(afterLogout.status).toBe(401);await afterLogout.body?.cancel();
+  expect(await useTools(next.accessToken)).toBe(200);
+  expect(worker.requests.filter(request=>request.method==="POST"&&request.path==="/logout")).toHaveLength(1);
 });
 
 test("uncertain credential write clears input and recovers without repeating supply",async({page,worker})=>{
   const f=worker.runtimeFixture!;
   const failure=await f.expire("fail-write","true");await failure.body?.cancel();
   await page.goto("/admin?view=runtime&installation=design");
-  await page.getByRole("link",{name:"成员权限",exact:true}).click();
-  await expect(page.getByRole("link",{name:"工具权限",exact:true})).toHaveCount(0);
-  const member=page.getByRole("table",{name:"成员工具权限"}).getByRole("row").filter({hasText:"other@example.test"});
-  await member.getByRole("button",{name:"授予权限",exact:true}).click();
+  await page.getByRole("link",{name:"成员资格",exact:true}).click();
+  await expect(page.getByRole("link",{name:"飞书工具",exact:true})).toHaveCount(0);
+  const member=page.getByRole("table",{name:"成员服务资格"}).getByRole("row").filter({hasText:"other@example.test"});
+  await member.getByRole("button",{name:"授予资格",exact:true}).click();
   const accessConfirmation=page.getByRole("alertdialog");
   await expect(accessConfirmation).toContainText("other@example.test");
   await expect(accessConfirmation).toContainText("Design");

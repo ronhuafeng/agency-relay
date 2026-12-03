@@ -1,4 +1,4 @@
-import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_PRODUCTION_SQL } from "../auth/credential-policy";
+import { CREDENTIAL_REFRESH_ALLOWED_SQL, CODEX_SHARED_PRODUCTION_SQL } from "../auth/credential-policy";
 import { d1ChangeCount } from "../records";
 import type { CodexAuthRow } from "./types";
 import { generateId, nowIso } from "../crypto";
@@ -63,7 +63,7 @@ type CodexRefreshProjection = {
 
 const CODEX_REFRESH_ASSIGNMENTS = `upstream_email = COALESCE(?, upstream_email),
          upstream_account_id = COALESCE(?, upstream_account_id),
-         status = COALESCE(?, status),
+         status = CASE WHEN status = 'retiring' THEN status ELSE COALESCE(?, status) END,
          expires_at = COALESCE(?, expires_at),
          last_refresh_at = COALESCE(?, last_refresh_at),
          updated_at = ?`;
@@ -107,15 +107,15 @@ export async function projectCodexRefreshIfMutable(
 ): Promise<boolean> {
   const result = await env.DB.prepare(
     `UPDATE codex_auths SET ${CODEX_REFRESH_ASSIGNMENTS}
-     WHERE id = ? AND kind = 'shared' AND ${ADMINISTRATIVE_TERMINAL_SQL}`
+     WHERE id = ? AND kind = 'shared' AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(...codexRefreshBindings(input, now, authId)).run();
   return d1ChangeCount(result) > 0;
 }
 
 export async function markCodexAuthReauthRequiredIfMutable(env: Env, authId: string, now = new Date()): Promise<boolean> {
   const result = await env.DB.prepare(
-    `UPDATE codex_auths SET status = 'reauth_required', updated_at = ?
-     WHERE id = ? AND kind = 'shared' AND ${ADMINISTRATIVE_TERMINAL_SQL}`
+    `UPDATE codex_auths SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
+     WHERE id = ? AND kind = 'shared' AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(nowIso(now), authId).run();
   return d1ChangeCount(result) > 0;
 }

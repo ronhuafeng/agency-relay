@@ -21,9 +21,9 @@ function Record({record, costColumn}: {readonly record: UsageRecord; readonly co
           <Button type="button" variant="ghost" popoverTarget={detailId} popoverTargetAction="hide">关闭</Button>
         </header>{cost ? <p data-cost-basis={cost.basis}><strong>{cost.label}</strong> · {cost.value}<br/>{cost.explanation}</p> : null}<dl className="usage-facts">{record.details.map((fact,index)=><div key={index}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl></aside>{record.note ? <span className="record-subline">{record.note}</span> : null}</TableCell>
       <TableCell role="cell" className="number usage-record-count"><span className="mobile-field-label">{count?.label === "请求" ? "次请求" : count?.label}</span><strong>{count?.value ?? "—"}</strong></TableCell>
-      <TableCell role="cell" className="number usage-record-measurement"><span className="mobile-field-label">{measured?.label}</span><strong>{measured?.value ?? "未记录"}</strong></TableCell>
+      <TableCell role="cell" className="number usage-record-measurement"><span className="mobile-field-label">{measured?.label}</span><strong>{measured?.value ?? "未记录"}</strong>{measured?.coverage ? <small className="record-subline">已测 {measured.coverage.recorded}/{measured.coverage.total}</small> : null}</TableCell>
       <TableCell role="cell" className="number usage-record-failure"><span className="mobile-field-label">失败</span><span data-tone={failed && failed.value !== "0" ? "bad" : undefined}>{failed?.value ?? "—"}</span></TableCell>
-      {costColumn ? <TableCell role="cell" className="number usage-record-cost"><span className="mobile-field-label">参考费用</span><strong>{cost?.value ?? "—"}</strong></TableCell> : null}
+      {costColumn ? <TableCell role="cell" className="number usage-record-cost"><span className="mobile-field-label">参考费用</span><strong>{cost?.value ?? "—"}</strong>{cost ? <small className="record-subline">{cost.label}{cost.coverage ? ` · ${cost.coverage.recorded}/${cost.coverage.total}` : ""}</small> : null}</TableCell> : null}
     </TableRow>
   );
 }

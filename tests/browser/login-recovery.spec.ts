@@ -10,6 +10,7 @@ test('the public login uses desktop width and stacks the sign-in action before t
   const diagram = page.getByRole('img', {name:/Codex CLI/});
   const feature = page.getByRole('heading', {name:'配置客户端', exact:true});
   await expect(login).toBeInViewport();
+  await expect(page.getByText('下一步将前往飞书核对组织身份。')).toBeInViewport();
   await expect(diagram).toBeVisible();
   const [action, picture] = await Promise.all([login.boundingBox(), diagram.boundingBox()]);
   expect(action!.x + action!.width).toBeLessThanOrEqual(picture!.x);
@@ -173,4 +174,33 @@ for (const identity of ['admin', 'member'] as const) test.describe(`${identity} 
     }
     expect(worker.requests.filter(request=>request.method==='POST').map(request=>request.path)).toEqual(['/login']);
   });
+});
+
+test('callback recovery identifies who can resolve the failure and preserves the return target', async ({page, context}) => {
+  await context.clearCookies();
+  await page.goto('/login/callback');
+  await expect(page.getByRole('heading', {name:'登录未完成'})).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('在当前浏览器重新发起登录');
+  await expect(page.getByRole('button', {name:'使用飞书继续'})).toBeVisible();
+
+  const target = '/admin?area=me&view=quota';
+  await page.goto('/login?' + new URLSearchParams({error:'user_inactive', return:target}));
+  await expect(page.getByRole('heading', {name:'需要管理员处理'})).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('请管理员重新启用');
+  await expect(page.getByRole('button', {name:'处理后重新登录'})).toBeVisible();
+  await expect(page.locator('form')).toHaveAttribute('action', '/login?' + new URLSearchParams({return:target}));
+
+  await page.goto('/login?error=toString');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', {name:'使用飞书继续'})).toBeVisible();
+});
+
+test('logout confirmation links to the two personal access controls and can return without ending the session', async ({page, worker}) => {
+  await page.goto('/logout');
+  const confirmation = page.getByRole('main');
+  await expect(confirmation.getByRole('link', {name:'我的密钥', exact:true})).toHaveAttribute('href', '/admin?area=me&view=keys');
+  await expect(confirmation.getByRole('link', {name:'我的工具服务', exact:true})).toHaveAttribute('href', '/admin?area=me&view=integrations');
+  await confirmation.getByRole('link', {name:'返回工作台'}).click();
+  await expect(page.locator('[data-member-home]')).toBeVisible();
+  expect(worker.requests.filter(r => r.method === 'POST' && r.path === '/logout')).toHaveLength(0);
 });

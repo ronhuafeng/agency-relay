@@ -1,10 +1,26 @@
-import { consoleActorId, type ConsoleOutcome } from './authority';
+import { consoleActorId, consoleDenialReason, type ConsoleDenial, type ConsoleOutcome } from './authority';
 import { consoleLoginHref, consoleReturnTarget, CONSOLE_RETURN_SECTIONS } from '../return-target';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { RecoveryPage, type RecoveryState } from '../ui/recovery-page';
 import { consoleErrorCode } from '../ui/messages';
+
+const loginMessage = '当前登录已失效。重新登录后，将打开原页面并检查访问权限。';
+const authorityMessage = '当前账号或页面权限已改变。请重新打开以读取获准访问的内容。';
+const unavailableMessage = '无法确认当前账号和权限。请连接网络后重试；没有排队或重复提交操作。';
+
+async function readIdentity(signal: AbortSignal) {
+  const response = await fetch('/me', {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal});
+  if (!response.ok && response.status !== 401 && response.status !== 403) throw new Error('Authority unavailable');
+  const data: unknown = response.ok || response.headers.get('Content-Type')?.includes('application/json') ? await response.json() : null;
+  if (!response.ok) return {reason: consoleDenialReason(response.status, consoleErrorCode(data))};
+  const user = data && typeof data === 'object' && 'user' in data ? data.user : null;
+  if (!user || typeof user !== 'object' || !('id' in user) || typeof user.id !== 'string' || !user.id
+    || !('email' in user) || typeof user.email !== 'string' || !('role' in user) || !['admin', 'user'].includes(String(user.role))
+    || !('status' in user) || !['active', 'disabled'].includes(String(user.status))) throw new Error('Invalid authority projection');
+  return {user};
+}
 
 function recoveryTarget(): string {
   const current = new URL(location.href);
@@ -84,7 +100,7 @@ export function initializeRecovery(dispose: () => void): () => void {
     document.title = `${heading?.textContent ?? '重新打开页面'} · Agency Relay`;
     heading?.focus({preventScroll: true});
   };
-  const clear = (message: string, state: RecoveryState = 'unavailable', outcome: ConsoleOutcome = 'read'): void => {
+  const clear = (message: string, state: RecoveryState | 'verify-session' = 'unavailable', outcome: ConsoleOutcome = 'read', denial?: Promise<ConsoleDenial>): void => {
     if (ended) return;
     const target = recoveryTarget(); const result = currentOutcome(outcome);
     ended = true; invalidate(); dispose();
@@ -93,11 +109,33 @@ export function initializeRecovery(dispose: () => void): () => void {
     document.querySelectorAll('script[type="application/json"],[data-ui-props],#console-dialog-root').forEach(node => node.remove());
     returnFocus = null; returnScroll = null;
     mask(false);
-    show(message, target, state, result);
+    if (state !== 'verify-session') { show(message, target, state, result); return; }
+    // A 403 body can arrive after its headers. A socket close carries no reason
+    // at all. The private task is already gone while the denial body or /me
+    // establishes which public action the current session can take.
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status'); status.textContent = '正在确认当前账号和权限…'; document.body.append(status);
+    checking = status;
+    const controller = new AbortController(); check = controller;
+    const finish = (state: RecoveryState, description: string): void => {
+      if (!status.isConnected) return;
+      invalidate();
+      show(description, target, state, result);
+    };
+    const leave = (): void => finish('reopen', '页面已离开。请重新打开以读取当前账号和权限。');
+    window.addEventListener('pagehide', leave, {once: true});
+    const timeout = window.setTimeout(() => finish('unavailable', unavailableMessage), 10000);
+    const reason = denial ?? readIdentity(controller.signal).then(identity => identity.reason ?? 'authority');
+    void reason.then(state => {
+      finish(state, state === 'login' ? loginMessage : authorityMessage);
+    }).catch(() => finish('unavailable', unavailableMessage)).finally(() => {
+      clearTimeout(timeout); window.removeEventListener('pagehide', leave);
+    });
   };
   document.addEventListener('console:actor-changed', event => {
-    const {outcome, changed, reason} = (event as CustomEvent<{outcome: ConsoleOutcome; changed: boolean; reason?: "authority"}>).detail;
-    clear(reason === "authority" ? '当前登录或页面权限已改变。请重新打开以读取获准访问的内容。' : changed ? '当前账号已改变。请重新打开页面；原账号的内容和草稿已清除。' : '无法确认页面的当前账号。请重新打开；原内容和草稿已清除。', reason === 'authority' || changed ? 'authority' : 'unavailable', outcome);
+    const {outcome, changed, reason, denial} = (event as CustomEvent<{outcome: ConsoleOutcome; changed: boolean; reason?: ConsoleDenial | "verify-session"; denial?: Promise<ConsoleDenial>}>).detail;
+    if (reason) { clear(reason === 'login' ? loginMessage : authorityMessage, reason, outcome, denial); return; }
+    clear(changed ? '当前账号已改变。请重新打开页面；原账号的内容和草稿已清除。' : '无法确认页面的当前账号。请重新打开；原内容和草稿已清除。', changed ? 'authority' : 'unavailable', outcome);
   }, {signal});
   const stop = (): void => { ended = true; invalidate(); listeners.abort(); returnFocus = null; returnScroll = null; publicRoot?.unmount(); publicRoot = null; mask(false); };
   document.addEventListener('console:document-ended', () => { stop(); dispose(); }, {signal});
@@ -122,24 +160,15 @@ export function initializeRecovery(dispose: () => void): () => void {
     const controller = new AbortController(); check = controller;
     const current = (): boolean => !ended && epoch === generation && check === controller && document.visibilityState === 'visible';
     checking = document.createElement('p'); checking.dataset.consoleAuthorityStatus = ''; checking.setAttribute('role', 'status'); checking.textContent = '正在确认当前账号和权限…'; document.body.append(checking);
-    const timeout = window.setTimeout(() => { if (current()) clear('无法确认当前账号和权限。请连接网络后重试；没有排队或重复提交操作。'); }, 10000);
+    const timeout = window.setTimeout(() => { if (current()) clear(unavailableMessage); }, 10000);
     try {
-      const response = await fetch('/me', {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal});
-      if (!response.ok && response.status !== 401 && response.status !== 403) throw new Error('Authority unavailable');
-      const data: unknown = response.ok || response.headers.get('Content-Type')?.includes('application/json') ? await response.json() : null;
+      const {user, reason} = await readIdentity(controller.signal);
       if (!current()) return;
-      if (!response.ok) {
-        const code = consoleErrorCode(data);
-        const login = response.status === 401 || ['admin_auth_required', 'console_identity_changed'].includes(String(code));
-        clear(login ? '当前登录已失效。重新登录后，将打开原页面并检查访问权限。' : '当前登录或页面权限已经改变。请重新打开以读取获准访问的内容。', login ? 'login' : 'authority'); return;
-      }
-      const user = data && typeof data === 'object' && 'user' in data ? data.user : null;
-      if (response.ok && (!user || typeof user !== 'object' || !('id' in user) || typeof user.id !== 'string' || !user.id || !('email' in user) || typeof user.email !== 'string'
-        || !('role' in user) || !['admin', 'user'].includes(String(user.role)) || !('status' in user) || !['active', 'disabled'].includes(String(user.status)))) throw new Error('Invalid authority projection');
+      if (reason) { clear(reason === 'login' ? loginMessage : authorityMessage, reason); return; }
       // Accepted navigation can replace the header for the same actor. Compare
       // with that current server projection, not a detached former header.
       const identity = document.querySelector<HTMLElement>('[data-console-email][data-console-role]');
-      const same = identity && user && typeof user === 'object' && 'id' in user && 'email' in user && 'role' in user && 'status' in user
+      const same = identity && user
         && user.id === actorId && user.email === identity.dataset.consoleEmail && user.role === identity.dataset.consoleRole && user.status === 'active';
       if (!same) { clear('当前登录或权限已经改变。请重新打开以查看获准访问的页面。', 'authority'); return; }
       if (serviceId) {
@@ -147,21 +176,22 @@ export function initializeRecovery(dispose: () => void): () => void {
         // service delegation, which may change without changing that human.
         const response = await fetch(`/me/service-accounts/${encodeURIComponent(serviceId)}`, {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal});
         if (!response.ok && ![401, 403, 404].includes(response.status)) throw new Error('Service authority unavailable');
-        const data: unknown = response.ok ? await response.json() : null;
+        const data: unknown = response.ok || response.headers.get('Content-Type')?.includes('application/json') ? await response.json() : null;
         if (!current()) return;
-        const actual = data && typeof data === 'object' && 'service' in data ? data.service : null;
-        if (response.ok && (!actual || typeof actual !== 'object' || !('id' in actual) || actual.id !== serviceId
-          || !('status' in actual) || !['active', 'disabled'].includes(String(actual.status)))) throw new Error('Invalid service projection');
-        if (!actual || typeof actual !== 'object' || !('id' in actual) || actual.id !== serviceId
-          || !('status' in actual) || actual.status !== serviceStatus) {
-          clear('当前服务账号或管理权限已经改变。请重新打开以查看获准访问的页面。', response.status === 401 ? 'login' : 'authority'); return;
+        if (!response.ok) {
+          const reason = consoleDenialReason(response.status, consoleErrorCode(data));
+          clear(reason === 'login' ? loginMessage : '当前服务账号或管理权限已经改变。请重新打开以查看获准访问的页面。', reason); return;
         }
+        const actual = data && typeof data === 'object' && 'service' in data ? data.service : null;
+        if (!actual || typeof actual !== 'object' || !('id' in actual) || actual.id !== serviceId
+          || !('status' in actual) || !['active', 'disabled'].includes(String(actual.status))) throw new Error('Invalid service projection');
+        if (actual.status !== serviceStatus) { clear('当前服务账号或管理权限已经改变。请重新打开以查看获准访问的页面。', 'authority'); return; }
       }
       mask(false); restoreScroll();
       if (returnFocus?.isConnected && returnFocus.getClientRects().length) returnFocus.focus({preventScroll: true});
       returnFocus = null;
     } catch {
-      if (current()) clear('无法确认当前账号和权限。请连接网络后重试；没有排队或重复提交操作。');
+      if (current()) clear(unavailableMessage);
     } finally {
       clearTimeout(timeout);
       if (current()) { check = null; checking?.remove(); checking = null; }

@@ -9,7 +9,7 @@ import { PUBLIC_ID_PATTERN } from "../return-target";
 
 export interface RequestFiltersControl {
   readonly action: string;
-  readonly query: {readonly from: string; readonly to: string; readonly plan: string; readonly user: string; readonly result: string; readonly request: string};
+  readonly query: {readonly from: string; readonly to: string; readonly plan: string; readonly user: string; readonly result: string; readonly request: string; readonly recordId?: string};
   readonly services: readonly {readonly id: string; readonly label: string}[];
   readonly retentionDays: number | null;
 }
@@ -20,13 +20,14 @@ export function readRequestFilters(value: unknown): RequestFiltersControl | null
     || !("retentionDays" in value) || value.retentionDays !== null && typeof value.retentionDays !== "number") return null;
   const q = value.query as Record<string, unknown>;
   if (["from", "to", "plan", "user", "result", "request"].some(field => typeof q[field] !== "string")) return null;
+  if (q.recordId !== undefined && typeof q.recordId !== "string") return null;
   if (q.result !== "" && q.result !== "ok" && q.result !== "error" && q.result !== "unknown") return null;
   const services: {id: string; label: string}[] = [];
   for (const service of value.services) {
     if (!service || typeof service !== "object" || typeof service.id !== "string" || typeof service.label !== "string") return null;
     services.push({id: service.id, label: service.label});
   }
-  return {action: value.action, services, retentionDays: value.retentionDays, query: {from:q.from as string,to:q.to as string,plan:q.plan as string,user:q.user as string,result:q.result,request:q.request as string}};
+  return {action: value.action, services, retentionDays: value.retentionDays, query: {from:q.from as string,to:q.to as string,plan:q.plan as string,user:q.user as string,result:q.result,request:q.request as string,recordId:q.recordId as string | undefined}};
 }
 
 export function RequestScope({retentionDays, id = "request-history-scope"}: {readonly retentionDays: number | null; readonly id?: string}) {
@@ -35,7 +36,7 @@ export function RequestScope({retentionDays, id = "request-history-scope"}: {rea
 
 export function RequestFiltersView({control}: {readonly control: RequestFiltersControl}) {
   const q = control.query;
-  const [expanded, setExpanded] = useState(Boolean(q.user || q.request));
+  const [expanded, setExpanded] = useState(Boolean(q.user || q.request || q.recordId));
   const [enhanced, setEnhanced] = useState(false);
   const disclosure = useRef<HTMLDetailsElement | null>(null);
   useLayoutEffect(() => {if (disclosure.current) setExpanded(disclosure.current.open); setEnhanced(true);}, []);
@@ -46,13 +47,13 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
     const values = new FormData(current);
     setDates({from:String(values.get("audit_from") ?? ""), to:String(values.get("audit_to") ?? "")});
   };
-  const exactCount = Number(Boolean(q.user)) + Number(Boolean(q.request));
-  const filtered = Boolean(q.from || q.to || q.plan || q.user || q.result || q.request);
+  const exactCount = Number(Boolean(q.user)) + Number(Boolean(q.request)) + Number(Boolean(q.recordId));
+  const filtered = Boolean(q.from || q.to || q.plan || q.user || q.result || q.request || q.recordId);
   useEffect(() => {
     const current = form.current;
     if (!current) return;
     const restore = () => {
-      if (new FormData(current).get("audit_user") || new FormData(current).get("audit_request")) setExpanded(true);
+      if (new FormData(current).get("audit_user") || new FormData(current).get("audit_request") || new FormData(current).get("audit_record_id")) setExpanded(true);
       readDates(current);
     };
     restore();
@@ -82,7 +83,10 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
       <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>
         <Field><FieldLabel htmlFor="request-person">成员</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或成员 ID · 精确匹配" defaultValue={q.user} maxLength={254}
           pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或成员 ID，中间不能有空格。" /></Field>
-        <Field><FieldLabel htmlFor="request-correlation">请求 ID</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="客户端请求 ID 或 Relay 记录编号" defaultValue={q.request} maxLength={128} autoComplete="off"
+        <Field><FieldLabel htmlFor="request-record-number">Relay 记录编号</FieldLabel><Input id="request-record-number" name="audit_record_id" placeholder="成员回执中的完整记录编号" defaultValue={q.recordId ?? ""} maxLength={128} autoComplete="off"
+          pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} /></Field>
+        <input type="hidden" name="audit_request_type" value="correlation"/>
+        <Field><FieldLabel htmlFor="request-correlation">请求关联编号</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="同一编号可对应多次尝试" defaultValue={q.request} maxLength={128} autoComplete="off"
           pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} title="请输入公开请求 ID，以字母或数字开头，可包含点、冒号、下划线和连字符。" /></Field>
       </div>
     </div>

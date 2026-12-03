@@ -1,9 +1,14 @@
+import {createElement} from "react";
+import {consoleDocument} from "./console-shell";
+import {RuntimeToolsReview} from "./ui/pages/runtime";
+import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
+import {readRuntimeInstallation} from "../runtime/installations";
 import {runtimeAdminHref} from "./runtime-location";
 import { setXaiAccess } from "../auth/xai-access";
 import { wantsHtml } from "./request";
 import { type JsonObject, ownerInput, publicService, publicCreditState, readJsonObject, publicCodexAuth, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, codexTokenAuthority } from "../control/input";
 import { invalidRuntimeOperation } from "../runtime/installations";
-import { readRuntimeForm, mutateRuntimeInstallation } from "../runtime/console";
+import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
 import {runtimeInstallations} from "../runtime/profiles";
 import { isDashboardPageToken } from "./dashboard-page";
 import { type AdminIdentity } from "../auth/authenticate";
@@ -12,7 +17,7 @@ import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { userRole, userStatus } from "../auth/principal";
 import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
-import { adminDashboardResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
+import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, assertGrokCapability, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
@@ -62,13 +67,37 @@ export async function routeDashboardUiMutation(
     let flash:DashboardMutationFlash;
     let status=200;
     try {
+      if(body.action==="tools"&&body.review==="1") {
+        delete body.review;
+        const selected=runtimeToolNames(body);
+        const domains=await readLarkOpenApiDomains();
+        const installation=await readRuntimeInstallation(env,credentialActor(operator),runtime[1]!);
+        if(installation.profile!=="lark.doc"||installation.phase!=="ready"||!installation.feishu_tools
+          ||installation.state==="unconfigured"||installation.state==="retired"||String(installation.revision)!==body.expectedRevision) {
+          throw new HttpError(409,"Read current tool settings.","invalid_request_error","runtime_changed");
+        }
+        const nonce=crypto.randomUUID();
+        const main=createElement(RuntimeToolsReview,{installation,domains,selected,operationId:crypto.randomUUID()});
+        return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",nonce,main}),200,nonce);
+      }
       await mutateRuntimeInstallation(env,credentialActor(operator),runtime[1]!,body,operator.now);
       flash={kind:"runtime_changed",return_url,message:"工具服务已更新。"};
     } catch(error) {
+      if(body.action==="tools"&&error instanceof HttpError&&error.code==="runtime_changed") {
+        // A browser can repeat a POST after losing the socket before the response headers.
+        const current=await readRuntimeInstallation(env,credentialActor(operator),runtime[1]!).catch(()=>null);
+        if(!current||current.operation_id===body.operationId) {
+          return consoleUnknownOutcome(return_url,"这次工具变更结果尚未确认。请读取当前配置，核对开放的工具。","查看当前配置");
+        }
+        return dashboardAfterMutation(env,url,admin,requestContext,{kind:"runtime_error",return_url,
+          error_code:"runtime_changed",message:"服务配置版本已变化。请核对当前工具选择后重新确认。"},409);
+      }
       // Actor/revision rejection can occur after staging across D1 and the DO.
       // Only input validation is known not to have written; all other uncertain
       // outcomes require a GET, never an automatic repeat of this POST.
-      if(!(error instanceof HttpError)||(error.status!==400&&error.code!=="runtime_path_taken"))return consoleUnknownOutcome(return_url,"工具服务操作结果尚未确认。请重新打开页面读取当前状态；不会自动重复提交。");
+      if(!(error instanceof HttpError)||(error.status!==400&&error.code!=="runtime_path_taken")) {
+        return consoleUnknownOutcome(return_url,"工具服务操作结果尚未确认。请重新打开页面读取当前状态。",body.action==="tools"?"查看当前配置":undefined);
+      }
       status=error.status;flash={kind:"runtime_error",return_url,error_code:error.code ?? "unknown",message:error.code==="runtime_path_taken"?"此路径已被占用或保留。请使用其他路径。":"输入无效，请检查表单。"};
     }
     return dashboardAfterMutation(env,url,admin,requestContext,flash,status);

@@ -20,6 +20,7 @@ import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, Sideba
 import { Badge } from "./ui/components/badge";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import {readRuntimeMember} from "../runtime/member";
+import {readRuntimeMemberInstallations} from "../runtime/installations";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {isRuntimeMemberSection,runtimeMemberHref,type RuntimeMemberSection} from "./runtime-location";
 import {verifyConsoleAccess} from "../auth/authenticate";
@@ -98,7 +99,7 @@ export async function memberConsoleResponse(input: {
   const readUrl = view==="setup" && input.url.searchParams.has("client") ? `${memberHref("setup",undefined,input.service?.id)}&client=${encodeURIComponent(input.url.searchParams.get("client")!)}` : view==="integrations"?runtimeMemberHref(installation??undefined,runtimeSection??undefined):trend ? `${memberHref("usage", undefined, input.service?.id)}&range=${trend.key}${search ? `&q=${encodeURIComponent(search)}` : ""}` : memberHref(view, view === "keys" ? input.url.searchParams.get("key") ?? undefined : undefined, input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
-    if(view==="integrations")await assertMemberPageActor(input);
+    if(view==="integrations" || view==="home" && !input.service) await assertMemberPageActor(input);
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
@@ -114,7 +115,7 @@ export async function memberConsoleResponse(input: {
         throw consoleAuthorityChanged();
       }
     }
-    if (error instanceof HttpError && (error.status === 400 || error.status === 404)) throw error;
+    if (error instanceof HttpError && [400,403,404].includes(error.status)) throw error;
     return html(503, input.requestId, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(MemberUnavailablePage, {retryUrl: consoleReturnTarget(readUrl) ?? "/"})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
   }
 }
@@ -190,7 +191,7 @@ async function renderView(input: {
 }, view: MemberView, trend: UsageTrendRange | undefined, runtimeSection: RuntimeMemberSection): Promise<{body: ReactNode; data: unknown}> {
   if(view==="integrations") {
     const model=await readRuntimeMember(input.env,input.request);
-    return {body:createElement(RuntimeMemberPage,{model,selectedId:input.url.searchParams.get("installation"),section:runtimeSection}),data:model};
+    return {body:createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:input.url.searchParams.get("installation"),section:runtimeSection}),data:model};
   }
   if (view === "quota") {
     let states: ReadFact<Awaited<ReturnType<typeof listSurfaceCreditStates>>>;
@@ -204,16 +205,18 @@ async function renderView(input: {
     return {body:createElement(MemberSetupPage,{client:client as "codex"|"grok"|"xai"|undefined}),data:{client}};
   }
   if (view === "home" || view === "keys") {
-    // Home's delegated-service list is independent of the member's own access facts.
-    const [model, services] = await Promise.all([
+    const ownHome = view === "home" && !input.service;
+    const [model, services, tools] = await Promise.all([
       readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now),
-      view === "home" && !input.service ? listDelegatedServices(input.env, input.principal).catch((): ServiceContext[] | null => null) : [] as ServiceContext[] | null
+      ownHome ? listDelegatedServices(input.env, input.principal).catch(() => null) : [],
+      ownHome ? readRuntimeMemberInstallations(input.env, input.principal.id, input.now)
+        .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch(() => null) : []
     ]);
     const selectedId = input.url.searchParams.get("key");
     if (view === "home") {
-      return {body: createElement("div", null, createElement(MemberHomePage, { model }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services}};
+      return {body: createElement("div", null, createElement(MemberHomePage, { model, tools }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools}};
     }
-    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId }), data: model};
+    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email }), data: model};
   }
   if (view === "usage") {
     const range = trend!;
@@ -223,7 +226,7 @@ async function renderView(input: {
     const [usage, media, daily] = await Promise.all([queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query)]);
     const model = {
       search, searchUrl,
-      trends: {range, daily, search, scopeLabel: input.service ? `${input.service.display_name} · 用量` : "我的用量", navigationUrl: searchUrl},
+      trends: {range, daily, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
       rows: usage.rows.slice(0, 100), mediaRows: media.rows.slice(0, 100),
       rowsTruncated: usage.rows.length > 100, mediaRowsTruncated: media.rows.length > 100,
       range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? `/me/service-accounts/${encodeURIComponent(input.service.id)}/usage` : "/me/usage"}?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},

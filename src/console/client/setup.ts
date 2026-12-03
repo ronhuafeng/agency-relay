@@ -42,7 +42,7 @@ export function initializeSetup(): void {
     const content = template.content.split(config.placeholder).join(token); const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = template.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     feedback.dataset.setupFeedback = "success";
-    feedback.textContent = `已生成 ${template.filename}。请保存文件；生成文件不代表密钥已通过验证。`;
+    feedback.textContent = `配置文件已生成（${template.filename}）。请保存文件。生成文件不代表密钥已通过验证。`;
   });
 }
 export function initializeView(root: ParentNode): void {

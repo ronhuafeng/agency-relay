@@ -83,6 +83,8 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
 }
 export function UsagePage({model}: {readonly model: UsagePageModel}) {
   const url = new URL(model.searchUrl ?? model.trends?.navigationUrl ?? "/admin?view=usage", "https://console.invalid");
+  const limitNote = model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。";
+  const range = model.trends?.range;
   return <div className="usage-page view-stack"><form id="usage-filter" method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
     {[...url.searchParams].filter(([key]) => key !== "q").map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
     <div className="usage-search">
@@ -91,13 +93,13 @@ export function UsagePage({model}: {readonly model: UsagePageModel}) {
         <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={inventoryUrl(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
       </InputGroup>
     </div>
-    <div className="usage-export"><Button asChild variant="ghost" size="icon"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据"><Download className="ui-icon" aria-hidden="true"/></a></Button></div>
-  </form>{model.trends ? <UsageTrends model={model.trends}/> : null}<section id="usage-details" tabIndex={-1} aria-label="用量明细"><div id="usage-report"><UsageReport control={{
+    <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>
+  </form><p id="usage-export-scope" className="caption usage-query-dates">{[model.trends?.scopeLabel,model.trends?.filterLabel,model.search ? `搜索「${model.search}」` : null,range ? `${range.from} 至 ${range.to} UTC` : null].filter(Boolean).join(" · ")}。{limitNote}</p>{model.trends ? <UsageTrends model={model.trends} visibleSummary/> : null}<section id="usage-details" tabIndex={-1} aria-label="用量明细"><div id="usage-report"><UsageReport control={{
     records: [...model.rows.map(responseRecord), ...model.mediaRows.map(mediaRecord)],
     emptyLabel: model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0 ? "" : model.range.emptyLabel,
     exportUrl: model.range.rawUsageUrl,
     truncated: model.rowsTruncated || model.mediaRowsTruncated,
     filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
-    limitNote: model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。"
+    limitNote
   }} /></div></section></div>;
 }

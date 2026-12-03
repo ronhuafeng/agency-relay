@@ -379,6 +379,9 @@ describe("Dashboard", () => {
   it("preserves the exact person in fresh-access links and never defaults a missing person to someone else", async () => {
     const { env, db } = dashboardFixture();
     const person = "张 & Morgan / Ops ".repeat(7).trim();
+    db.seedCodexAuth("fresh-default");
+    await env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12 WHERE surface_grant='surface:codex:production'").run();
+    await env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','fresh-default','t','t')").run();
     db.seedUser({ id: person });
     db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
     db.seedApiKeys({ id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex:production"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
@@ -630,6 +633,9 @@ describe("Dashboard", () => {
       { plan: "grok.production.responses", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 },
       { plan: "grok.production.responses", status: "ok", at: "2026-07-29T10:30:00.000Z", upstream: 200 },
       { plan: "grok.production.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 },
+      { plan: "codex.responses", status: "error", at: "2026-07-22T23:59:59.999Z", upstream: 500 },
+      { plan: "codex.responses", status: "error", at: "2026-07-27T00:00:00.000Z", upstream: 500 },
+      { plan: "codex.responses", status: "error", at: "2026-07-28T23:59:59.999Z", upstream: 500 },
       { plan: "codex.responses", status: "ok", at: "2026-07-29T09:00:00.000Z", upstream: 200 },
       { plan: "codex.responses", status: "error", at: "2026-07-29T11:30:00.000Z", upstream: 500 }
     );
@@ -643,14 +649,18 @@ describe("Dashboard", () => {
     });
     const html = await response.text();
     const attention = new JSDOM(html).window.document.querySelector('[data-panel="attention"]')!;
-    expect(attention.textContent).toContain("Codex1 次失败");
+    expect(attention.textContent).toContain("Codex3 次失败");
     expect(attention.textContent).not.toContain("Grok1 次失败");
     const attentionLink = attention.querySelector('a')!;
     const failureUrl = new URL(attentionLink.getAttribute('href')!, 'https://console.invalid');
     expect(failureUrl.searchParams.get('audit_plan')).toBe('codex.responses');
     expect(failureUrl.searchParams.get('audit_result')).toBe('error');
-    expect(failureUrl.searchParams.get('audit_from')).toBe('2026-07-29');
+    expect(failureUrl.searchParams.get('audit_from')).toBe('2026-07-23');
     expect(failureUrl.searchParams.get('audit_to')).toBe('2026-07-29');
+    const history = await adminDashboardResponse({env,url:failureUrl,identity:{kind:"console",email:"op@example.com",subject:"sub"},
+      now:new Date("2026-07-29T12:00:00.000Z"),requestId:"bounded-history",loadCodexAccount:async()=>softFailAccount});
+    const doc = new JSDOM(await history.text()).window.document;
+    expect([...doc.querySelectorAll('[data-request-record]')].map(row => row.getAttribute('data-request-record'))).toEqual(['audit_8','audit_6','audit_5']);
   });
 
   it("keeps Home account recovery distinct from observed request failures", async () => {
@@ -964,8 +974,14 @@ describe("Dashboard", () => {
     expect([...catalog.querySelectorAll('th')].map(node => node.textContent)).toContain('最近结果');
     expect(codex.querySelector('button[popovertarget]')?.getAttribute('aria-label')).toBe('请求与授权详情');
     expect(codex.querySelector('[popover]')?.getAttribute('popover')).toBe('auto');
-    expect([...codex.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['最近失败', '最近成功', '需要的授权', '使用的上游连接']);
+    expect([...codex.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['最近失败', '最近 HTTP 接受', '需要的授权', '上游连接类型']);
     expect(codex.querySelector('[popover]')?.textContent).toContain('ChatGPT');
+    expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex:production');
+    for (const id of ['codex.live', 'codex.audio_transcriptions']) {
+      expect(catalog.querySelector(`[data-route-id="${id}"] [popover]`)?.textContent).toContain('当前没有经验证的业务完成结果');
+    }
+    expect(catalog.querySelector('[data-surface-hostname="xai.trustedtunnel.app"]')?.textContent).toContain('上游资源由同一团队共享');
+    expect(catalog.querySelector('[data-surface-hostname="grok.trustedtunnel.app"]')?.textContent).toContain('规定的文件和视频操作');
     expect(catalog.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('本页：过滤路由');
     expect(catalog.textContent).toContain('只搜索当前列表');
     expect(catalog.textContent).toContain('/v1/batches/{batch_id}');

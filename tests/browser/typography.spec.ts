@@ -32,9 +32,19 @@ for (const width of [390, 1440]) test.describe(`semantic typography ${width}px`,
     await expectTypography(page.locator('[data-slot="field-label"]').first(), "label");
   });
   test("uses the full canonical title role after authority expires", async ({page,worker}) => {
-    await page.goto('/admin?view=overview');
+    // The native document renders before client enhancement. Its first authorized
+    // credential read proves that the foreground listener has been installed.
+    await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/admin/credential-status' && r.status() === 200),
+      page.goto('/admin?view=overview')
+    ]);
     worker.expireSessions();
-    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    const [identity] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/me'),
+      page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    ]);
+    expect(identity.status()).toBe(403);
+    expect((await identity.json()).error.code).toBe('admin_auth_required');
     const recovery = page.locator('[data-console-recovery]');
     await expect(recovery).toHaveAttribute('data-recovery-state','login');
     await expectTypography(recovery.getByRole('heading',{level:1}), 'page-title');

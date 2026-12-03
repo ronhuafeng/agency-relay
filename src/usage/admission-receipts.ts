@@ -1,4 +1,5 @@
 import { hmacSha256Hex } from "../crypto";
+import { parseApiKeyScopes } from "../auth/authenticate";
 
 const windowMs = 7 * 86_400_000;
 const pageSize = 20;
@@ -25,8 +26,8 @@ export interface AdmissionReceipt {
 }
 
 export async function readKeyReceipts(env: Env, owner: string, key: string, now: Date, hash: string | null, before: string | null) {
-  const ownedKey = await env.DB.prepare("SELECT name, key_prefix FROM api_keys WHERE id = ? AND user_id = ?")
-    .bind(key, owner).first<{ name: string | null; key_prefix: string }>();
+  const ownedKey = await env.DB.prepare("SELECT name, key_prefix, scopes FROM api_keys WHERE id = ? AND user_id = ?")
+    .bind(key, owner).first<{ name: string | null; key_prefix: string; scopes: string }>();
   if (!ownedKey) return null;
   // An exact lookup starts at the scoped hash, including for a busy key
   // with no matching attempts. Both indexes have the same ordering suffix.
@@ -48,6 +49,8 @@ export async function readKeyReceipts(env: Env, owner: string, key: string, now:
       ...(before ? [before, owner, key] : []), pageSize + 1).all<AdmissionReceipt>();
   return {
     keyLabel: ownedKey.name || ownedKey.key_prefix,
+    keyPrefix: ownedKey.key_prefix,
+    includesCodex: parseApiKeyScopes(ownedKey.scopes).includes("surface:codex:production"),
     rows: results.slice(0, pageSize),
     next: results.length > pageSize ? results[pageSize - 1]!.attempt_id : null
   };

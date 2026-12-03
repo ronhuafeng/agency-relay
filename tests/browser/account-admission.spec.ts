@@ -91,7 +91,28 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     const rejection = page.locator('[data-error-code="daily_usage_plan_exceeds_allowance"]');
     await expect(rejection).toContainText("70%");
     await expect(rejection).toContainText("30%");
-    await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
+    const recover = page.getByRole("link", {name:"查看每日限额",exact:true});
+    if (script) {
+      const read = worker.hold({method:"GET",path:"/admin"});
+      const navigation = recover.click();
+      try {
+        await read.entered;
+        const mode = section.getByRole("combobox", {name:"用量控制"});
+        if (await mode.count()) {
+          await mode.focus();
+          await expect(mode).not.toBeFocused();
+        }
+      } finally {
+        read.release(503);
+        await navigation;
+      }
+      const retry = page.getByRole("link", {name:"重试",exact:true});
+      await expect(retry).toBeVisible();
+      await expect(limit).toBeEditable();
+      await expect(limit).toHaveValue("35");
+      await retry.click();
+      await expect(limit).toHaveValue("");
+    } else await recover.click();
     await expect(rejection).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
 

@@ -2,6 +2,7 @@ import type { DashboardMutationFlash } from "../dashboard-data";
 import { buildClientSetupFiles, productAccessLabels } from "../client-setup";
 import { Button } from "./components/button";
 import { DisclosureIsland } from "./islands";
+import { memberHref } from "../member-href";
 import { personLabel } from "../format";
 import { Icon } from "./icon";
 export type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
@@ -19,7 +20,7 @@ export function SetupPackage({result}: {readonly result: SetupResult}) {
   </section>;
 }
 export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash | null | undefined}) {
-  if(flash?.kind==="runtime_changed"||flash?.kind==="runtime_error")return <section className="mutation-flash" role={flash.kind==="runtime_error"?"alert":"status"}><p data-error-code={flash.kind==="runtime_error" ? flash.error_code : undefined}>{flash.message}</p><a data-dashboard-link="" href={flash.return_url}>查看当前工具服务</a></section>;
+  if(flash?.kind==="runtime_changed"||flash?.kind==="runtime_error")return <section className="mutation-flash" role={flash.kind==="runtime_error"?"alert":"status"}><p data-error-code={flash.kind==="runtime_error" ? flash.error_code : undefined}>{flash.message}</p><a data-dashboard-link="" href={flash.return_url}>{flash.kind==="runtime_error"&&flash.error_code==="runtime_changed"?"查看当前配置":"查看当前工具服务"}</a></section>;
   if (flash?.kind === "key_replacement_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><h2>密钥没有更换</h2><p data-error-code={flash.error_code}>{flash.message}</p><p className="panel-caption">请修改到期时间后重新确认。原密钥和绑定没有更改。</p></section>;
   if (flash?.kind === "credential_task_error") {
     const href = `/admin?view=credentials${flash.provider && flash.account_id ? `&account=${encodeURIComponent(`${flash.provider}:${flash.account_id}`)}` : ""}${flash.section ? `#${flash.section}` : ""}`;
@@ -45,10 +46,14 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   let title: string; let detail: string | null = null;
   switch (flash.kind) {
     case "credential_default": title = `${productAccessLabels([flash.surface_grant])[0]} 默认连接已更新`; detail = "新密钥将使用当前默认连接。现有密钥保持原绑定，替换密钥复制原绑定。"; break;
-    case "credential_migrated": title = flash.bindings + flash.defaults > 0 ? "所选项目已迁移" : "旧连接已进入停用阶段"; detail = `${flash.bindings} 项密钥绑定、${flash.defaults} 项默认连接已迁移。${flash.bindings + flash.defaults === 0 ? "本次没有移动绑定或默认连接。" : ""}旧连接正在停用；请核对剩余项目后，单独断开旧连接。服务商持有的文件、响应、任务和历史没有迁移。`; break;
+    case "credential_migrated": title = flash.bindings + flash.defaults > 0 ? "所选项目已迁移" : "旧连接已进入退役阶段"; detail = `${flash.bindings} 项密钥绑定、${flash.defaults} 项默认连接已迁移。${flash.bindings + flash.defaults === 0 ? "本次没有移动绑定或默认连接。" : ""}旧连接正在退役。请核对剩余项目后，单独断开旧连接。服务商持有的文件、响应、任务和历史没有迁移。`; break;
     case "credential_disconnected": title = flash.token_cleanup === "failed" ? "连接已断开，旧凭据清理未确认" : "连接已断开，旧凭据已清理"; detail = flash.token_cleanup === "failed" ? "旧连接不能用于新绑定。请使用此连接的“重试清理”继续处理。" : null; break;
     case "credential_cleanup": title = flash.token_cleanup === "failed" ? "旧凭据清理仍未确认" : "旧凭据已清理"; detail = flash.token_cleanup === "failed" ? "连接没有恢复。请核对当前状态后重试清理。" : "旧连接的凭据已清理，密钥绑定没有更改。"; break;
-    case "service_owner_changed": title = "服务管理人已更新"; detail = "控制台管理权限已按当前分配更新。密钥没有更改：原管理人保存的密钥仍可能用于 API 调用。请按需要另行撤销旧密钥，或先更换、验证新密钥后再撤销旧密钥。额度、绑定、用量和历史保留。"; break;
+    case "service_owner_changed": return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
+      <div className="panel-head"><h2>服务管理人已更新</h2></div>
+      <p className="panel-caption">服务账号 <code>{flash.user_id}</code> 的密钥没有更改。原管理人保存的密钥仍可能调用 API。需要轮换时，请先验证新密钥，再撤销旧密钥。</p>
+      <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>核对并轮换服务密钥</a>
+    </section>;
     case "service_changed": title = flash.action === "create" ? "服务账号已创建" : flash.action === "classify" ? "已确认为服务账号" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务额度均为停用，请明确配置额度后再创建密钥。" : "原有密钥、绑定、额度、消耗和历史保留。"}服务账号不能登录或成为管理员。`; break;
     case "key_revoked": title = flash.already_revoked ? "已经撤销" : "密钥已撤销"; detail = `密钥 ${flash.key_prefix ?? "未记录前缀"}${flash.already_revoked ? "之前已经撤销。" : "已撤销。正在使用它的客户端会立刻失败。"}`; break;
     case "user_role": title = "角色已更新"; detail = `当前角色为${flash.role === "admin" ? "管理员" : "普通成员"}。密钥的权限和额度未改变。`; break;

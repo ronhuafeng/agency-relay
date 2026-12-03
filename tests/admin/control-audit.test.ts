@@ -2,6 +2,7 @@ import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { setXaiAccess, hasXaiAccess } from "../../src/auth/xai-access";
 import { readControlAudit } from "../../src/console/control-audit";
 import { ControlAuditPage } from "../../src/console/ui/pages/organization";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -65,6 +66,50 @@ describe('bounded human control audit', () => {
     expect(doc.querySelector('.control-record [popover]')?.textContent).toContain('future.unknown');
     expect(doc.querySelectorAll('.control-record [popover]')).toHaveLength(4);
     for (const popup of doc.querySelectorAll('[popover]')) expect(doc.querySelector(`button[popovertarget="${popup.id}"]`)).not.toBeNull();
+  });
+  it('distinguishes same-name xAI connections and preserves immutable grant decisions after a rename', async () => {
+    const f = fixture();
+    const actor = {kind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
+    const at = new Date('2026-06-25T12:00:00.000Z');
+    const insert = f.db.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES (?,'grok','同名连接','production','active',?,?)");
+    for (const id of ['conn-A','conn-B']) {
+      insert.run(id,at.toISOString(),at.toISOString());
+      await setXaiAccess(f.env, actor, {user_id:'person',account_id:id,granted:true,expected_granted:false,expected_revision:0}, at);
+    }
+    await setXaiAccess(f.env, actor, {user_id:'person',account_id:'conn-A',granted:false,expected_granted:true,expected_revision:1}, at);
+    f.db.sqlite.exec("UPDATE subscription_accounts SET label='已更名' WHERE id='conn-B'");
+    f.add('legacy','user','person','xai_access.grant');
+    f.add('missing','user','deleted-person','xai_access.grant');
+    f.db.sqlite.prepare("UPDATE operator_mutation_audit SET meta=? WHERE id='legacy'").run(JSON.stringify({never_render:"private-canary"}));
+    for (let i = 0; i < 105; i++) f.add("unrelated-" + i,"user","other","user.email");
+    f.db.sqlite.exec("UPDATE operator_mutation_audit SET at='2026-07-01T00:00:00.000Z' WHERE target_id='other'");
+    const organization = await readControlAudit(f.env,'/admin?view=control-audit');
+    expect(organization.truncated).toBe(true);
+    expect(organization.rows.every(row=>row.target_id === "other")).toBe(true);
+    const {rows,truncated} = await readControlAudit(f.env,'/admin?view=control-audit','person');
+    expect(truncated).toBe(false);
+    expect(rows).toHaveLength(4);
+    const changes = rows.map(row => row.xai);
+    expect(changes).toEqual([
+      {accountId:'conn-A',currentLabel:'同名连接',before:true,after:false,revision:2},
+      {accountId:'conn-B',currentLabel:'已更名',before:false,after:true,revision:1},
+      {accountId:'conn-A',currentLabel:'同名连接',before:false,after:true,revision:1},
+      {accountId:null,currentLabel:null,before:null,after:null,revision:null}
+    ]);
+    const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, {rows,truncated,person:"person"}))).window.document;
+    expect(doc.querySelector('a[href="/admin?view=access&person=person"]')?.textContent).toBe('返回账号');
+    expect(doc.querySelector('a[href="/admin?view=control-audit"]')?.textContent).toBe('查看组织记录');
+    const records = [...doc.querySelectorAll('.control-record')];
+    expect(records[0]?.textContent).toContain('conn-A');
+    expect(records[0]?.querySelector('.control-record-object')?.textContent).toContain('已授权 → 已收回 · 版本 2');
+    expect(records[0]?.textContent).toContain('2');
+    expect(records[1]?.textContent).toContain('conn-B');
+    expect(records[1]?.textContent).toContain('已更名');
+    expect(records[3]?.querySelector('.control-record-object')?.textContent).toContain('当时未记录');
+    expect(doc.body.textContent).not.toContain('private-canary');
+    expect(JSON.stringify(rows)).not.toContain('private-canary');
+    expect(await hasXaiAccess(f.env,'person','conn-A')).toBe(false);
+    expect(await hasXaiAccess(f.env,'person','conn-B')).toBe(true);
   });
   it('caps rendering at 100 with explicit truncation and renders an honest empty state', async () => {
     const f = fixture();

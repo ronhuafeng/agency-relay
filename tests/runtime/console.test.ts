@@ -230,12 +230,16 @@ it("revokes only the member's own client with a native form and keeps other auth
   const f=await oauthFixture();
   try {
     const design=await authorizedTokens(f);
+    const sameService=await authorizedTokens(f);
     const other=await authorizedTokens(f,OTHER_RESOURCE);
     const read=async(member="member")=>{
       const r=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get(member)!}});
-      return await r.json() as {consents:Array<{id:string;installation:string}>;activity:unknown[]};
+      return await r.json() as {consents:Array<{id:string;client_id:string;client_name:string;installation:string}>;activity:unknown[]};
     };
-    const id=(await read()).consents.find(c=>c.installation==="design")!.id;
+    const named=(await read()).consents.filter(c=>c.installation==="design");
+    expect(named).toHaveLength(2);
+    expect(named[0]!.client_name).toBe(named[1]!.client_name);
+    const id=named.find(c=>c.client_id===design.clientId)!.id;
     const revoke=(member:string,origin=ISSUER)=>f.runtime.dispatchFetch(`${ISSUER}/me/ui/runtime-clients/${id}/revoke`,{
       method:"POST",headers:{Cookie:f.cookies.get(member)!,Origin:origin,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},
       body:new URLSearchParams({installation:"design",confirm:"1"}).toString()
@@ -246,7 +250,8 @@ it("revokes only the member's own client with a native form and keeps other auth
     const before=await resourceRequest(f,design.tokens.access_token);expect(before.status).toBe(200);await before.body?.cancel();
     const result=await revoke("member");const html=await result.text();
     expect(result.status).toBe(200);expect(html.includes('data-dashboard-mutation="runtime_revoked"')).toBe(true);
-    expect((await read()).consents.map(c=>c.installation)).toEqual(["other"]);
+    expect((await read()).consents.map(c=>c.client_id).sort()).toEqual([sameService.clientId,other.clientId].sort());
+    const sibling=await resourceRequest(f,sameService.tokens.access_token);expect(sibling.status).toBe(200);await sibling.body?.cancel();
     const denied=await resourceRequest(f,design.tokens.access_token);expect(denied.status).toBe(401);await denied.body?.cancel();
     const unaffected=await resourceRequest(f,other.tokens.access_token,OTHER_RESOURCE);expect(unaffected.status).toBe(200);await unaffected.body?.cancel();
     expect((await read("other")).activity).toEqual([]);

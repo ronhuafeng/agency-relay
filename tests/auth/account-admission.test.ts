@@ -188,6 +188,40 @@ describe("ChatGPT account admission", () => {
     } finally { await Promise.all(waits); }
   });
 
+  it("keeps the unmoved Codex key on its retiring connection through refresh while the moved key uses its replacement", async () => {
+    vi.useFakeTimers(); vi.setSystemTime(NOW);
+    const f = fixture();
+    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET codex_auth_id='account_a' WHERE api_key_id='key_b'");
+    const old = tokenAuthority(f.env).authority;
+    readTokenResult(await old.saveToken({auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
+    const used: string[] = [];
+    const previous = f.env.TOKEN_AUTHORITY;
+    f.env.TOKEN_AUTHORITY = {idFromName:(id:string)=>id,get:(id:DurableObjectId)=>{
+      used.push(String(id)); return String(id) === 'account_a' ? old : previous.get(id);
+    }} as unknown as Env["TOKEN_AUTHORITY"];
+    vi.stubGlobal("fetch", async () => Response.json({access_token:'synthetic-next',refresh_token:'synthetic-r2',expires_in:3600}));
+    await migrateCredentialBindings(f.env, OPERATOR, {kind:'codex',account_id:'account_a',replacement_account_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
+    readTokenResult(await old.refreshNow());
+    expect(await getCodexAuth(f.env, 'account_a')).toMatchObject({status:'retiring'});
+    await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{},NOW)).rejects.toMatchObject({code:'credential_default_unavailable'});
+    const waits: Promise<unknown>[] = [];
+    const upstream = vi.fn(async () => Response.json({data:[]}));
+    f.env.CODEX_EGRESS = {fetch:upstream} as unknown as Fetcher;
+    try {
+      for (const id of ['key_a','key_b']) {
+        const token = 'cfwd_'+id+'_synthetic_retirement';
+        f.db.sqlite.prepare('UPDATE api_keys SET key_prefix=?,key_hash=? WHERE id=?')
+          .run(keyPrefix(token), await hmacSha256Hex(f.env.API_KEY_HASH_PEPPER,token), id);
+        const result = await handleRequest(new Request('https://api.trustedtunnel.app/v1/models',{headers:{Authorization:'Bearer '+token}}),
+          f.env,{waitUntil:work=>{waits.push(work);}},{now:()=>NOW,fetch:upstream});
+        expect(result.status).toBe(200);
+        await result.arrayBuffer();
+      }
+    } finally { await Promise.all(waits); }
+    expect(used).toEqual(['account_a','account_b']);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
   it("resume removes only admission and cannot revive revoked or reauthorization-required credentials", async () => {
     const f = fixture();
     await commitCodexAdmission(f.env, OPERATOR, "account_a", "paused", NOW);

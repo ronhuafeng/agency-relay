@@ -15,6 +15,7 @@ export type AuthManagementState =
   | "expiring_soon"
   | "expired"
   | "degraded"
+  | "retiring"
   | "reauth_required"
   | "revoked"
   | "authorizing";
@@ -118,6 +119,7 @@ export function actionsForState(state: AuthManagementState): {
     case "active":
     case "expiring_soon":
     case "expired":
+    case "retiring":
     case "degraded":
       return { primaryActions: ["refresh"], secondaryActions: ["reauth", "logout"] };
     case "reauth_required":
@@ -145,6 +147,7 @@ export function projectStoredState(
   if (status === "revoked" || status === "disabled") {
     return "revoked";
   }
+  if (status === "retiring") return "retiring";
   if (status === "reauth_required") {
     return "reauth_required";
   }
@@ -202,11 +205,11 @@ function boundForReauth(auth: CodexAuthProjectionInput["auth"]): boolean {
   if (!auth) {
     return false;
   }
-  return auth.status === "active" || auth.status === "degraded" || auth.status === "reauth_required";
+  return boundForReauthGrok(auth.status);
 }
 
 function boundForReauthGrok(status: string): boolean {
-  return status === "active" || status === "degraded" || status === "reauth_required";
+  return status === "active" || status === "degraded" || status === "reauth_required" || status === "retiring";
 }
 
 function authorizingProjection(
@@ -264,6 +267,8 @@ export function humanStatusLabel(state: AuthManagementState, raw: string = state
       return "即将过期";
     case "expired":
       return "访问已过期";
+    case "retiring":
+      return "正在退役";
     case "degraded":
       return "需要处理";
     case "reauth_required":
@@ -315,6 +320,8 @@ export function operatorHintForState(state: AuthManagementState): string | null 
     case "expired":
     case "authorizing":
       return null;
+    case "retiring":
+      return "请核对剩余绑定和默认连接，再断开旧连接。";
     case "degraded":
       return "先刷新连接。刷新失败时，再重新连接。";
     case "reauth_required":
@@ -332,6 +339,7 @@ export function statusToneForState(state: AuthManagementState): StatusTone {
     case "active":
       return "ok";
     case "expiring_soon":
+    case "retiring":
       return "warn";
     case "reauth_required":
     case "degraded":

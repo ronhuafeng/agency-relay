@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished } from "vitest";
-import { commitOrganizationCreditDefaults, type CreditAuditActor, type OrganizationCreditDefaultChange } from "../../src/auth/credits";
+import { commitServiceAccount } from "../../src/auth/service-accounts";
+import { listSurfaceCreditStates, commitOrganizationCreditDefaults, type CreditAuditActor, type OrganizationCreditDefaultChange } from "../../src/auth/credits";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-05T00:00:00Z");
@@ -32,6 +33,22 @@ describe("one organization-default commit", () => {
     expect(db.audits()).toEqual(CHANGES.map(row => ({target_id:row.surface_grant,meta:JSON.stringify({surface_grant:row.surface_grant,previous_monthly_allowance:0,monthly_allowance:row.monthly_allowance})})));
     expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual(policies);
     expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_usage").all()).toEqual(usage);
+  });
+
+  it("applies the saved amounts only to inheriting subjects and preserves independent service modes", async () => {
+    const db = fixture();
+    const service = await commitServiceAccount(db.env,ACTOR,"Nightly service",NOW);
+    for (const id of ["inheriting","custom"]) db.sqlite.prepare(
+      "INSERT INTO users(id,account_kind,role,status,created_at,updated_at) VALUES (?,'human','user','active',?,?)"
+    ).run(id,NOW.toISOString(),NOW.toISOString());
+    const grant = 'surface:xai:production';
+    db.sqlite.prepare("INSERT INTO user_surface_credit_policies(user_id,surface_grant,monthly_allowance,created_at,updated_at) VALUES ('custom',?,17,?,?)").run(grant,NOW.toISOString(),NOW.toISOString());
+    await commitOrganizationCreditDefaults(db.env,ACTOR,CHANGES,NOW);
+    const effective = async (id: string) => (await listSurfaceCreditStates(db.env,NOW,id)).find(row => row.surface_grant === grant);
+    expect(await effective('inheriting')).toMatchObject({source:'organization',mode:'limited',monthly_allowance:12});
+    expect(await effective('custom')).toMatchObject({source:'personal',mode:'limited',monthly_allowance:17});
+    expect(await effective(service.id)).toMatchObject({source:'personal',mode:'disabled'});
+    expect(db.sqlite.prepare("SELECT count(*) AS n FROM xai_connection_access WHERE granted=1").get()).toEqual({n:0});
   });
 
   it("rejects one stale value without updating the other services or recording success", async () => {
