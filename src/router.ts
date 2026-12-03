@@ -66,6 +66,11 @@ export async function handleRequest(
       throw routeNotFound();
     }
     surfaceProbe = hostPlans[0]!;
+    if (surfaceProbe.surfaceGrant === "surface:xai:production" && await xaiCutoverClosed(env.DB)) {
+      throw new HttpError(503, "xAI is temporarily unavailable.", "server_error", "xai_cutover_maintenance", {
+        headers: new Headers({"Retry-After": "60", "Cache-Control": "no-store"})
+      });
+    }
     const auth = await authenticateEndUser(request, env, ctx, {
       requiredSurfaceGrant: surfaceProbe.surfaceGrant
     }, deps.now());
@@ -113,6 +118,18 @@ export async function handleRequest(
     return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
   } catch (error) {
     return renderPlanError(error, requestContext.requestId);
+  }
+}
+
+// The 0045 fence and this check use the same primary. An unreadable fence stays closed.
+async function xaiCutoverClosed(db: D1Database): Promise<boolean> {
+  try {
+    const marker = await db.withSession("first-primary").prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type = 'trigger' AND name = 'relay_cutover_0045_user_status'"
+    ).first();
+    return marker !== null;
+  } catch {
+    return true;
   }
 }
 
