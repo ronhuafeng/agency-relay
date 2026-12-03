@@ -1,6 +1,7 @@
 import { isOrganizationLoginUser, organizationDomain } from "./principal";
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
+import { XAI_CUTOVER_CLOSED_SQL, xaiCutoverUnavailable } from "./xai-cutover";
 import { getUser } from "./access-store";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { HttpError, adminRequired, userNotFound } from "../errors";
@@ -444,11 +445,15 @@ export async function consumeSurfaceCredits(
   }
   const periodStart = monthlyPeriodStart(now);
   const timestamp = nowIso(now);
-  const [admission, receipt] = await env.DB.batch([env.DB.prepare(
+  // Credential resolution may have waited across activation. Decide eligibility and charge in one primary transaction.
+  const xai = input.surface_grant === "surface:xai:production";
+  const db = xai ? env.DB.withSession("first-primary") : env.DB;
+  const admissionOpen = xai ? `NOT ${XAI_CUTOVER_CLOSED_SQL} AND ` : "";
+  const statements = [db.prepare(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at, opening_credits)
      SELECT ?1, ?2, ?3, ?4, 1, ?5, 0
-     WHERE ${UNLIMITED_MODE}
+     WHERE ${admissionOpen}(${UNLIMITED_MODE}
         OR (
           NOT ${PERSONAL_MODE}
           AND (${FINITE_ALLOWANCE}) IS NOT NULL
@@ -456,7 +461,7 @@ export async function consumeSurfaceCredits(
             SELECT consumed_credits FROM user_surface_credit_usage
             WHERE user_id = ?1 AND surface_grant = ?2 AND period_start = ?3
           ), 0)
-        )
+        ))
      ON CONFLICT(user_id, surface_grant, period_start) DO UPDATE SET
        opening_credits = COALESCE(user_surface_credit_usage.opening_credits, user_surface_credit_usage.consumed_credits),
        consumed_credits = user_surface_credit_usage.consumed_credits + excluded.consumed_credits,
@@ -470,12 +475,15 @@ export async function consumeSurfaceCredits(
     periodStart,
     input.credit_charge,
     timestamp
-  ), env.DB.prepare(
+  ), db.prepare(
     `INSERT INTO credit_admissions
        (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
   ).bind(input.attempt_id ?? generateId("audit"), input.user_id, input.key_id ?? null,
-    input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp)]);
+    input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp)];
+  if (xai) statements.push(db.prepare(`SELECT ${XAI_CUTOVER_CLOSED_SQL} AS closed`));
+  const [admission, receipt, fence] = await db.batch<{closed: number}>(statements);
+  if (xai && fence?.results[0]?.closed !== 0) throw xaiCutoverUnavailable();
   if (d1ChangeCount(admission) === 1 && d1ChangeCount(receipt) === 1) return;
   const resolved = await readResolvedCredit(env, input.user_id, input.surface_grant);
   if (resolved.mode !== "limited" || (resolved.monthly_allowance ?? 0) <= 0) throw surfaceDisabled();
@@ -592,7 +600,10 @@ async function readResolvedCredit(
   userId: string,
   surfaceGrant: SurfaceGrant
 ): Promise<{ mode: CreditMode; monthly_allowance: number | null }> {
-  const row = await env.DB.prepare(
+  // A zero-charge xAI request has no admission write. Read its policy and the fence in the same primary statement.
+  const xai = surfaceGrant === "surface:xai:production";
+  const db = xai ? env.DB.withSession("first-primary") : env.DB;
+  const row = await db.prepare(
     `SELECT
        CASE
          WHEN ${UNLIMITED_MODE} THEN 'unlimited'
@@ -606,8 +617,9 @@ async function readResolvedCredit(
        CASE
          WHEN ${PERSONAL_MODE} THEN NULL
          ELSE (${FINITE_ALLOWANCE})
-       END AS monthly_allowance`
-  ).bind(userId, surfaceGrant).first<{ mode: CreditMode; monthly_allowance: number | null }>();
+       END AS monthly_allowance${xai ? `, ${XAI_CUTOVER_CLOSED_SQL} AS closed` : ""}`
+  ).bind(userId, surfaceGrant).first<{ mode: CreditMode; monthly_allowance: number | null; closed?: number }>();
+  if (xai && row?.closed !== 0) throw xaiCutoverUnavailable();
   if (!row || (row.mode !== "unlimited" && row.mode !== "limited" && row.mode !== "disabled")) {
     throw creditReadUnavailable();
   }
