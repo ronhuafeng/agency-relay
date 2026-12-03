@@ -3,6 +3,7 @@
  * K3: admin / execute-codex / execute-grok live in separate modules (no plugin registry).
  */
 import { authenticateEndUser } from "./auth/authenticate";
+import { checkXaiIngress } from "./auth/xai-cutover";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
 import { errorMessage, HttpError, jsonResponse, routeNotFound } from "./errors";
@@ -66,6 +67,7 @@ export async function handleRequest(
       throw routeNotFound();
     }
     surfaceProbe = hostPlans[0]!;
+    if (surfaceProbe.surfaceGrant === "surface:xai:production") await checkXaiIngress(env.DB);
     const auth = await authenticateEndUser(request, env, ctx, {
       requiredSurfaceGrant: surfaceProbe.surfaceGrant
     }, deps.now());

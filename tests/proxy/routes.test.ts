@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
+import { matchExecutionPlan, plansForHostname, publicExecutionPlanPath, XAI_API_HOSTNAME } from "../../src/plans/execution-plans";
 import type { ExecutionDependencies } from "../../src/types";
 import { seedIdentityVersions, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
@@ -1379,6 +1380,110 @@ describe("Grok Route Profile", () => {
 });
 
 describe("xAI API admin surface", () => {
+  it("closes every xAI route on the primary fence and resumes the same free request after removal", async () => {
+    const fixture = await makeFixture(async () => new Response("{}"), ["surface:xai:production", "surface:grok:production"]);
+    const headers = {Authorization: `Bearer ${MINI_KEY}`};
+    const primary = vi.spyOn(fixture.env.DB, "withSession");
+    const models = () => profileRequest(fixture, XAI_API_HOSTNAME, "/v1/models", "GET", headers);
+    const initial = await models();
+    expect(initial.status).toBe(200);
+    await fixture.ctx.flush();
+    const upstreamBefore = fixture.fetchMock.mock.calls.length;
+    const authBefore = fixture.db.authLookupCount;
+    const credentialBefore = fixture.slotResolveCount();
+    fixture.db.sqlite.exec(`CREATE TRIGGER relay_cutover_0045_user_status
+      BEFORE UPDATE OF status ON users BEGIN SELECT RAISE(ABORT, 'fixture_cutover'); END`);
+
+    const plans = plansForHostname(XAI_API_HOSTNAME)!;
+    expect(plans.some(plan => plan.creditCharge === 0 && plan.pathname === "/v1/models")).toBe(true);
+    for (const plan of plans) {
+      const path = publicExecutionPlanPath(plan).replaceAll("{file_id}", "file_fixture").replace(/\{[^}]+\}/g, "fixture");
+      const request = new Request(`https://${XAI_API_HOSTNAME}${path}`, {
+        method: plan.method, headers: {...headers, ...(plan.mode === "websocket_transparent" ? {Upgrade: "websocket"} : {})}
+      });
+      expect(matchExecutionPlan(request, plans)?.id).toBe(plan.id);
+      const blocked = await handleRequest(request, fixture.env, fixture.ctx, fixture.deps);
+      await expectOpenAIError(blocked, 503, "xai_cutover_maintenance");
+      expect(blocked.headers.get("retry-after")).toBe("60");
+      expect(blocked.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(primary.mock.calls.every(([constraint]) => constraint === "first-primary")).toBe(true);
+    expect(fixture.fetchMock.mock.calls.length).toBe(upstreamBefore);
+    expect(fixture.db.authLookupCount).toBe(authBefore);
+    expect(fixture.slotResolveCount()).toBe(credentialBefore);
+
+    primary.mockClear();
+    const grok = await profileRequest(fixture, "grok.trustedtunnel.app", "/v1/models", "GET", headers);
+    expect(grok.status).toBe(200);
+    expect(primary).not.toHaveBeenCalled();
+    await fixture.ctx.flush();
+    fixture.db.sqlite.exec("DROP TRIGGER relay_cutover_0045_user_status");
+    expect((await models()).status).toBe(200);
+    await fixture.ctx.flush();
+    expect(fixture.fetchMock.mock.calls.length).toBe(upstreamBefore + 2);
+  });
+
+  it.each([["GET", "/v1/models"], ["POST", "/v1/responses"]])(
+    "declines %s %s without a charge if the fence activates during credential resolution",
+    async (method, path) => {
+      let resume!: () => void;
+      const held = new Promise<void>(resolve => { resume = resolve; });
+      const waiting = vi.fn(() => held);
+      const fixture = await makeFixture(async () => new Response("{}"), ["surface:xai:production"], {beforeCredential: waiting});
+      const pending = profileRequest(fixture, XAI_API_HOSTNAME, path, method, {Authorization: `Bearer ${MINI_KEY}`},
+        method === "POST" ? "{}" : undefined);
+      try {
+        await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
+        fixture.db.sqlite.exec(`CREATE TRIGGER relay_cutover_0045_user_status BEFORE UPDATE OF status ON users
+          BEGIN SELECT RAISE(ABORT, 'fixture_cutover'); END`);
+      } finally {
+        resume();
+        await pending;
+        await fixture.ctx.flush();
+      }
+      await expectOpenAIError(await pending, 503, "xai_cutover_maintenance");
+      expect(fixture.fetchMock).not.toHaveBeenCalled();
+      for (const table of ["credit_admissions", "user_surface_credit_usage"]) {
+        expect(fixture.db.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({n: 0});
+      }
+    }
+  );
+
+  it("finishes a paid attempt already admitted, then rejects new xAI work after migration and fence removal", async () => {
+    const fixture = await makeFixture(async () => {
+      fixture.db.sqlite.exec(`CREATE TRIGGER relay_cutover_0045_user_status BEFORE UPDATE OF status ON users
+        BEGIN SELECT RAISE(ABORT, 'fixture_cutover'); END`);
+      return new Response("{}");
+    }, ["surface:xai:production"]);
+    const headers = {Authorization: `Bearer ${MINI_KEY}`};
+    const accepted = await profileRequest(fixture, XAI_API_HOSTNAME, "/v1/responses", "POST", headers, "{}");
+    expect(accepted.status).toBe(200);
+    await fixture.ctx.flush();
+    fixture.db.sqlite.exec("CREATE TABLE xai_connection_access (user_id TEXT); DROP TRIGGER relay_cutover_0045_user_status");
+    const lookups = fixture.db.authLookupCount;
+    const blocked = await profileRequest(fixture, XAI_API_HOSTNAME, "/v1/models", "GET", headers);
+    await expectOpenAIError(blocked, 503, "xai_cutover_maintenance");
+    expect(fixture.db.authLookupCount).toBe(lookups);
+    expect(fixture.fetchMock).toHaveBeenCalledOnce();
+    expect(fixture.db.sqlite.prepare("SELECT count(*) AS n, sum(credit_charge) AS total FROM credit_admissions").get()).toEqual({n: 1, total: 1});
+  });
+
+  it("fails closed when the xAI fence cannot be read, without adding a check to other hosts", async () => {
+    const fixture = await makeFixture(async () => new Response("{}"), ["surface:xai:production"]);
+    const primary = vi.spyOn(fixture.env.DB, "withSession").mockImplementation(() => { throw new Error("unavailable"); });
+    fixture.env.ADMIN_DASHBOARD_HOST = "admin.example.test";
+    const before = fixture.slotResolveCount();
+    const blocked = await profileRequest(fixture, XAI_API_HOSTNAME, "/v1/responses", "POST", {}, "{}");
+    await expectOpenAIError(blocked, 503, "xai_cutover_maintenance");
+    expect((await profileRequest(fixture, "api.trustedtunnel.app", "/v1/models", "GET", {})).status).toBe(401);
+    expect((await profileRequest(fixture, "admin.example.test", "/login", "GET", {})).status).toBe(200);
+    expect((await profileRequest(fixture, XAI_API_HOSTNAME, "/healthz", "GET", {})).status).toBe(200);
+    expect(primary.mock.calls).toEqual([["first-primary"]]);
+    expect(fixture.slotResolveCount()).toBe(before);
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+  });
+
+
   it("observes provider usage on the exact Responses plan after unchanged bytes are drained", async () => {
     const upstreamBytes = new TextEncoder().encode(JSON.stringify({
       id: "resp_xai_metered",
@@ -1816,7 +1921,7 @@ interface Fixture {
 async function makeFixture(
   fetchImpl: typeof fetch,
   scopes = ["surface:grok:production"],
-  options: { seedGrok?: boolean;beforeRun?:(sql:string)=>void|Promise<void> } = {}
+  options: { seedGrok?: boolean; beforeRun?: (sql: string) => void | Promise<void>; beforeCredential?: () => Promise<void> } = {}
 ): Promise<Fixture> {
   const seedGrok = options.seedGrok !== false;
   const now = "2026-07-23T00:00:00.000Z";
@@ -1861,6 +1966,7 @@ async function makeFixture(
     },
     async getFreshSubscriptionCredential() {
       grokSlotResolutions += 1;
+      await options.beforeCredential?.();
       const slot = subscriptionByName.get(currentName);
       if (!slot?.credential) {
         const { HttpError } = await import("../../src/errors");

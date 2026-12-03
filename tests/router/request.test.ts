@@ -13,6 +13,25 @@ import {
 } from "./fixture";
 
 describe("router admission", () => {
+  it("reports a fenced operator policy write as failed and applies it after removal", async () => {
+    const fixture = makeFixture();
+    const {user} = await createUser(fixture, "policy-window@example.com");
+    const setAllowance = () => admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.id}/credits/xai`, {
+      method: "PUT", body: {monthly_allowance: 7}
+    });
+    const allowance = fixture.env.DB.prepare(
+      "SELECT monthly_allowance FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:xai:production'"
+    );
+    const original = await allowance.bind(user.id).first();
+    await fixture.env.DB.prepare(`CREATE TRIGGER relay_cutover_0045_credit_insert BEFORE INSERT ON user_surface_credit_policies
+      WHEN NEW.surface_grant = 'surface:xai:production' BEGIN SELECT RAISE(ABORT, 'fixture_cutover'); END`).run();
+    expect((await setAllowance()).status).toBeGreaterThanOrEqual(400);
+    expect(await allowance.bind(user.id).first()).toEqual(original);
+    await fixture.env.DB.prepare("DROP TRIGGER relay_cutover_0045_credit_insert").run();
+    expect((await setAllowance()).status).toBe(200);
+    expect(await allowance.bind(user.id).first()).toEqual({monthly_allowance: 7});
+  });
+
   it("rejects an unknown model hostname before D1 authentication", async () => {
     const fixture = makeFixture();
     const preparedBefore = fixture.db.preparedSql.length;
