@@ -343,8 +343,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
   .nav-rail .nav-toggle-label { display:flex; align-items:center; width:100%; min-height:44px; border-radius:var(--radius); cursor:pointer; }
   .nav-toggle-label strong { min-width:0; flex:1; font-weight:600; overflow-wrap:anywhere; }
   .nav-toggle:focus-visible + .nav-toggle-label { outline:3px solid var(--ring); outline-offset:3px; }
-  .nav-toggle-indicator { font-size:20px; line-height:1; }
-  .nav-toggle:checked + .nav-toggle-label .nav-toggle-indicator { transform:rotate(45deg); }
+  .nav-toggle:checked + .nav-toggle-label { background:var(--accent); }
   .nav-toggle:not(:checked) ~ .console-navigation-items { display:none; }
   .console-navigation-items { padding-block:8px; }
   .primary-nav,.advanced-nav { position:static; display:grid; grid-template-columns:1fr; gap:0; padding:0; }
