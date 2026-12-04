@@ -25,7 +25,7 @@
         "url": "https://github.com/google-labs-code/stitch-skills.git",
         "path": "./plugins/stitch-design",
         "ref": "main",
-        "sha": "347cd50212b2a293fadb84f106f5f5b79fabf4d8"
+        "sha": "74b8bcf98757c27ba6038f08e79ce5c901c11f71"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -40,7 +40,7 @@
         "url": "https://github.com/google-labs-code/stitch-skills.git",
         "path": "./plugins/stitch-build",
         "ref": "main",
-        "sha": "347cd50212b2a293fadb84f106f5f5b79fabf4d8"
+        "sha": "74b8bcf98757c27ba6038f08e79ce5c901c11f71"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -55,7 +55,7 @@
         "url": "https://github.com/google-labs-code/stitch-skills.git",
         "path": "./plugins/stitch-utilities",
         "ref": "main",
-        "sha": "347cd50212b2a293fadb84f106f5f5b79fabf4d8"
+        "sha": "74b8bcf98757c27ba6038f08e79ce5c901c11f71"
       },
       "policy": {
         "installation": "AVAILABLE",
