@@ -12,7 +12,7 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 | Member/admin journeys and safe actions | [Product experience](product/experience.md) |
 | Design-token authority, runtime generation, source policy and architectural rationale | [Design System Governance Loop](develop/design-system.md) |
 | Agent-facing design context: reviewed visual/interaction guidance plus generated design-token projection | [Console design](../design.md) |
-| Project-agnostic procedure for resolving UI execution context, evidence-driven design/repair and proposed process improvements | [Product design loop](../.agents/skills/product-design-loop/SKILL.md) |
+| Project-agnostic procedure for resolving UI execution context, evidence-driven design, review and repair | [Product design loop](../.agents/skills/product-design-loop/SKILL.md) |
 | Hosts, grants, exact provider authority and xAI risk | [Product surfaces](product/surfaces.md) |
 | Executable route registration | [`src/plans/execution-plans.ts`](../src/plans/execution-plans.ts) |
 | Frontend debug/review workflow, local scenarios and private metadata snapshots | [Console preview](develop/console-preview.md) |
