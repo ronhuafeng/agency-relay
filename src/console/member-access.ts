@@ -86,7 +86,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
           : "SELECT status, capability_source, environment FROM subscription_accounts WHERE id = ?").bind(id).first<AccountMetadata>();
         if (meta?.kind !== "personal") return meta;
         const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=? AND client_id=?")
-          .bind(id,userId,env.CODEX_CLIENT_ID).first();
+          .bind(id,userId,env.CODEX_CLIENT_ID ?? null).first();
         return usable ? meta : {...meta,status:"reauth_required"};
       });
       accounts.set(key, pending);
