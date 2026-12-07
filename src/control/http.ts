@@ -148,7 +148,7 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
     }
   }
 
-  const lifecycleMatch = /^\/admin\/users\/([^/]+)\/(role|status|email)$/.exec(url.pathname);
+  const lifecycleMatch = /^\/admin\/users\/([^/]+)\/(role|status|email|admin-protection)$/.exec(url.pathname);
   if (lifecycleMatch && request.method === "POST") {
     return jsonResponse(await commitLifecycle(operator, decodeURIComponent(lifecycleMatch[1]!), lifecycleMatch[2]!, await readJsonObject(request)));
   }
