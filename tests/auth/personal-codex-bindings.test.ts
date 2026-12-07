@@ -15,14 +15,13 @@ function fixture(onBatch?: () => void) {
   onTestFinished(() => db.close());
   const sql = db.sqlite;
   const env = { DB: db.binding, API_KEY_HASH_PEPPER:"synthetic-pepper", CONSOLE_EMAIL_DOMAIN:"example.test",
-    ADMIN_DASHBOARD_HOST:"admin.example.test", SIWC_CLIENT_ID:"synthetic-client", SIWC_REDIRECT_URI:"https://admin.example.test/me/subscriptions/callback",
-    SIWC_TOKEN_AUTH_METHOD:"none", SIWC_HOSTED_PLAN_APPROVED:"true", SIWC_PLAN_ACCOUNT_SCOPE:"personal_account" } as unknown as Env;
+    ADMIN_DASHBOARD_HOST:"admin.example.test", CODEX_CLIENT_ID:"synthetic-client" } as unknown as Env;
   for (const name of ["a","b","admin"]) {
     sql.prepare("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES (?,?,?,1,'human',?,'active','t','t')")
       .run(name,name+"@example.test",name+"@example.test",name==="admin"?"admin":"user");
     sql.prepare("INSERT INTO codex_auths (id,kind,status,created_at,updated_at) VALUES (?,'personal','active','t','t')").run("plan_"+name);
-    sql.prepare("INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,session_epoch,issuer,client_id,subject,credential_generation,vault_id) VALUES (?,?,0,?,?,?,1,?)")
-      .run("plan_"+name,name,"https://issuer.example.test","synthetic-client","sub_"+name,"vault_"+name);
+    sql.prepare("INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id) VALUES (?,?,0,?,?,?,1,?)")
+      .run("plan_"+name,name,"synthetic-client","sub_"+name,"account_"+name,"vault_"+name);
   }
   sql.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=10; INSERT INTO codex_auths(id,kind,status,created_at,updated_at) VALUES ('shared','shared','active','t','t')");
   const issue = (actor:KeyActor,owner:string,id:string, surfaces = ["codex"]) =>
@@ -91,7 +90,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
     f.sql.exec("UPDATE personal_codex_connections SET session_epoch=1,credential_generation=2 WHERE codex_auth_id='plan_a'");
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
-    const changedClient = {...f.env, SIWC_CLIENT_ID:"different-client"};
+    const changedClient = {...f.env, CODEX_CLIENT_ID:"different-client"};
     await expect(issueMemberKey(changedClient, {...member("a"),email:"new@example.test",sessionEpoch:1}, "a",
       { name:"laptop",surfaces:["codex"],personal_codex_id:"plan_a" }, NOW)).rejects.toMatchObject({code:"personal_codex_unavailable"});
     expect(f.sql.prepare("SELECT count(*) AS n FROM credit_admissions").get()).toEqual({n:0});

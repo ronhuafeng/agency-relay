@@ -1,5 +1,4 @@
-import { personalCodexOperation } from "../codex/personal-interface";
-import { hostedConfig, vault } from "../codex/personal-subscriptions";
+import { vault } from "../codex/personal-subscriptions";
 /**
  * Current Credential Slot resolution.
  * Slot is a code-owned plan reference — not a D1 table or pool.
@@ -43,7 +42,6 @@ export function assertSlotAccountMetadata(slot: CredentialSlotId, account: SlotA
 
 export interface ResolvedSlotCredential {
   accessToken: string;
-  personalPlan?: true;
   personalCredentialGeneration?: number;
   accountId?: string;
   /** Bound physical ChatGPT or Grok Credential Account id. */
@@ -57,7 +55,7 @@ export interface ResolvedSlotCredential {
 export async function resolveCredentialSlot(
   env: Env,
   slot: CredentialSlotId,
-  input: { apiKeyId: string; surfaceGrant: string; planId?:string; beforeCredential?:(personalPlan:boolean)=>Promise<void> }
+  input: { apiKeyId: string; surfaceGrant: string; planId?:string }
 ): Promise<ResolvedSlotCredential> {
   const { source, environment } = slotSourceEnvironment(slot);
   const binding = await getApiKeySurfaceCredential(env, input.apiKeyId, input.surfaceGrant);
@@ -80,22 +78,17 @@ export async function resolveCredentialSlot(
   if (source === "chatgpt") {
     const account = await getCodexAuth(env, physicalAccountId);
     if(!account) {
-      const cfg = hostedConfig(env);
-      // A missing or misconfigured personal connection is never reinterpreted as shared.
-      if(!cfg) assertSlotAccountMetadata(slot,account);
       const owned = await env.DB.prepare(`SELECT c.vault_id, p.credential_generation FROM usable_personal_codex_connections p
         JOIN personal_codex_connections c USING(codex_auth_id) JOIN api_keys k ON k.user_id=p.owner_user_id
         JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.codex_auth_id=p.codex_auth_id
         WHERE p.codex_auth_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
-        .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,cfg!.clientId).first<{vault_id:string;credential_generation:number}>();
+        .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,env.CODEX_CLIENT_ID).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
-      if(!personalCodexOperation(input.planId))
+      if (input.planId !== "codex.models" && input.planId !== "codex.responses")
         throw new HttpError(403,"This operation is not supported by the personal ChatGPT plan.","invalid_request_error","personal_plan_unsupported");
-      await input.beforeCredential?.(true);
       const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(physicalAccountId,owned.vault_id,input.apiKeyId,owned.credential_generation));
-      return {accessToken:fresh.access_token,physicalAccountId,credentialSlot:slot,source,environment,personalPlan:true,personalCredentialGeneration:owned.credential_generation};
+      return { accessToken: fresh.access_token, accountId: fresh.account_id, physicalAccountId, credentialSlot: slot, source, environment, personalCredentialGeneration: owned.credential_generation };
     }
-    await input.beforeCredential?.(false);
     assertSlotAccountMetadata(slot, account);
     const fresh = readTokenResult(await env.TOKEN_AUTHORITY
       .get(env.TOKEN_AUTHORITY.idFromName(physicalAccountId))

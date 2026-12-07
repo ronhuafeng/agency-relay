@@ -6,7 +6,7 @@ import { type PublicApiKey } from "../auth/api-keys";
 import { listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
 import { readPersonalSubscriptions } from "../codex/personal-subscriptions";
-import { PersonalSubscriptionsPage } from "./ui/pages/personal-subscriptions";
+import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./ui/pages/personal-subscriptions";
 import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { readKeyReceipts } from "../usage/admission-receipts";
@@ -161,6 +161,23 @@ export async function memberUsageResponse(input: {
     if (error instanceof HttpError && (error.status === 400 || error.status === 404)) throw error;
     throw new HttpError(503, "Usage is unavailable.", "server_error", "usage_unavailable");
   }
+}
+
+export function personalSubscriptionAuthorizationPage(
+  principal: ConsolePrincipal, requestId: string,
+  flow: { pending: React.ComponentProps<typeof PersonalSubscriptionAuthorization>["pending"] } | { error: HttpError }
+) {
+  if ("pending" in flow) {
+    return html(200, requestId, createElement(PersonalSubscriptionAuthorization, { pending: flow.pending }), principal, "subscriptions");
+  }
+  const body = createElement(ReadError, {
+    title: "请检查 ChatGPT 授权",
+    message: flow.error.code === "personal_change_unconfirmed"
+      ? "这次授权结果尚未确认。请返回我的订阅检查连接状态，再决定是否重新授权。"
+      : "无法完成授权。请返回我的订阅，重新打开 ChatGPT 授权并提交完整回调地址。",
+    retryUrl: memberHref("subscriptions"), retryLabel: "返回我的订阅", requestId
+  });
+  return html(flow.error.status, requestId, body, principal, "subscriptions");
 }
 
 export function memberSecretPage(input: {

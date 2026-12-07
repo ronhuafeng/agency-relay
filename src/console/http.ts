@@ -1,4 +1,4 @@
-import {completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
+import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
 import { formProductScopes } from "./mutations";
 import { wantsHtml, isAdminDashboardPage, isOwnConsolePath } from "./request";
 import { type JsonObject, nullableStringField } from "../control/input";
@@ -15,7 +15,7 @@ import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
 import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type PublicApiKey } from "../auth/api-keys";
-import { memberConsoleResponse, memberReceiptQueryError, memberSecretPage, memberUsageResponse, memberMutationPage } from "./member-console";
+import { memberConsoleResponse, memberReceiptQueryError, memberSecretPage, memberUsageResponse, memberMutationPage, personalSubscriptionAuthorizationPage } from "./member-console";
 import { serviceAvailabilityResponse } from "../control/credential-control";
 import { consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { consoleClientResponse, dashboardAppResponse, isDashboardAppPath } from "./app";
@@ -43,8 +43,6 @@ export async function authorizeConsole(
   assertConsoleBrowserWrite(request, env, url);
   const principal = await verifyConsoleAccess(request, env, new Date(requestContext.startedAt));
   if (!principal) {
-    // Never preserve an OpenAI code or state through a new Relay login.
-    if(url.pathname==="/me/subscriptions/callback") throw new HttpError(401,"Your Relay session changed. Restart from My subscriptions.","authentication_error","console_identity_changed");
     const accept = request.headers.get("Accept") ?? "";
     if (request.method === "GET" && (request.headers.get("Sec-Fetch-Dest") === "document" || accept.includes("text/html"))) {
       if ((["/", "/admin", "/admin/"].includes(url.pathname) || /^\/me\/service-accounts\/[^/]+$/.test(url.pathname)) && !consoleReturnTarget(url.pathname + url.search)) {
@@ -58,6 +56,10 @@ export async function authorizeConsole(
           "Referrer-Policy": "no-referrer"
         }
       });
+    }
+    if (wantsHtml(request) && request.method === "POST" && url.pathname.startsWith("/me/subscriptions/")) {
+      return consoleLifecycleOutcome({rejected:true,href:"/login",returnTarget:memberHref("subscriptions"),
+        label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，请重新打开我的订阅。"});
     }
     if (wantsHtml(request) && request.method === "POST" && /^\/me(?:\/service-accounts\/[^/]+)?\/ui\/keys/.test(url.pathname)) {
       return consoleLifecycleOutcome({rejected:true,href:"/login",returnTarget:memberKeyActionReturn(url.pathname),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次密钥操作没有执行。重新登录后查看当前状态。"});
@@ -85,19 +87,42 @@ export async function authorizeConsole(
     await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime());
     return response;
   };
-  if (url.pathname.startsWith("/me/subscriptions") && isOwnConsolePath(url.pathname,request.method)) {
-    const deps={fetch:fetcher,now:currentTime};
-    const done=()=>new Response(null,{status:303,headers:{Location:"/admin?area=me&view=subscriptions","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
-    if(url.pathname==="/me/subscriptions") return finishRead(jsonResponse(await readPersonalSubscriptions(env,principal,currentTime()),{headers:{"Cache-Control":"private, no-store"}}));
-    if(url.pathname==="/me/subscriptions/callback") { await completePersonalSignIn(env,deps,principal,request,requestContext.requestId);return done(); }
-    const id=/^\/me\/subscriptions\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1]??null;
-    if(id&&url.pathname.endsWith("/disconnect")){
-      const body=await readOwnBody(request);
-      if(body.confirm!=="1"&&body.confirm!==true) throw new HttpError(400,"Confirm disconnecting the connection and its bound keys.","invalid_request_error","confirmation_required");
-      await disconnectPersonal(env,principal,request,id,currentTime(),requestContext.requestId);return done();
+  if (url.pathname.startsWith("/me/subscriptions") && isOwnConsolePath(url.pathname, request.method)) {
+    const deps = { fetch: fetcher, now: currentTime };
+    const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+    const done = () => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("subscriptions") } });
+    if (url.pathname === "/me/subscriptions") {
+      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
     }
-    const location=await startPersonalSignIn(env,deps,principal,request,id);
-    return new Response(null,{status:303,headers:{Location:location,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
+    if (url.pathname === "/me/subscriptions/complete") {
+      try {
+        const body = await readOwnBody(request);
+        const callbackUrl = nullableStringField(body, "callback_url");
+        if (!callbackUrl) throw new HttpError(400, "Submit the Codex callback address.", "invalid_request_error", "missing_oauth_code");
+        await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId);
+        return done();
+      } catch (error) {
+        if (!wantsHtml(request) || !(error instanceof HttpError)) throw error;
+        return personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { error });
+      }
+    }
+    if (url.pathname === "/me/subscriptions/cancel") {
+      const state = nullableStringField(await readOwnBody(request), "state");
+      if (state) await cancelPersonalSignIn(env, principal, request, state, currentTime());
+      return done();
+    }
+    const id = /^\/me\/subscriptions\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1] ?? null;
+    if (id && url.pathname.endsWith("/disconnect")) {
+      const body = await readOwnBody(request);
+      if (body.confirm !== "1" && body.confirm !== true) {
+        throw new HttpError(400, "Confirm disconnecting the connection and its bound keys.", "invalid_request_error", "confirmation_required");
+      }
+      await disconnectPersonal(env, principal, request, id, currentTime(), requestContext.requestId);
+      return done();
+    }
+    const pending = await startPersonalSignIn(env, principal, request, id, currentTime());
+    if (wantsHtml(request)) return finishRead(personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { pending }));
+    return finishRead(jsonResponse({ authorizeUrl: pending.authorizeUrl, redirectUri: pending.redirectUri }, { headers }));
   }
   if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
   const delegated = /^\/me\/service-accounts\/([^/]+)(.*)$/.exec(url.pathname);

@@ -108,7 +108,6 @@ model_provider = "mini_codex"
 name = "Agency Relay Codex"
 base_url = "${CODEX_BASE_URL}"
 wire_api = "responses"
-supports_websockets = false
 experimental_bearer_token = ${token}
 `
     });

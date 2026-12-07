@@ -72,13 +72,14 @@ interface StoredRequest {
 const selection = `SELECT a.id, a.request_id, a.route_profile_id, a.route, a.user_id,
   CASE WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS current_email,
   a.key_id, CASE WHEN length(k.name) > 256 THEN substr(k.name, 1, 255) || '…' ELSE k.name END AS current_key_name,
-  CASE WHEN a.egress_profile_id IS NOT 'chatgpt_plan_public_api' THEN a.codex_auth_id END AS codex_auth_id,
-  CASE WHEN a.egress_profile_id IS NOT 'chatgpt_plan_public_api' THEN a.subscription_account_id END AS subscription_account_id,
+  CASE WHEN c.codex_auth_id IS NULL THEN a.codex_auth_id END AS codex_auth_id,
+  CASE WHEN c.codex_auth_id IS NULL THEN a.subscription_account_id END AS subscription_account_id,
   a.status, a.upstream_status,
   a.error_code, a.latency_ms, a.total_tokens, a.input_tokens, a.cached_input_tokens,
   a.output_tokens, a.reasoning_tokens, a.provider_cost_usd_ticks, a.created_at
   FROM request_audit a LEFT JOIN users u ON u.id = a.user_id
-  LEFT JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id`;
+  LEFT JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
+  LEFT JOIN personal_codex_connections c ON c.codex_auth_id = a.codex_auth_id`;
 
 const reasons: Record<string, { reason: string; check: "key" | "person" | "diagnosis" }> = {
   invalid_api_key: { reason: "Mini 记录了密钥验证拒绝", check: "key" },

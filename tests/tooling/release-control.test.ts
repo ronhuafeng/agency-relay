@@ -11,19 +11,6 @@ it("adds only production deployment values to the verified local configuration",
   expect(productionConfig(base,settings)).toMatchObject({name:"relay-primary",routes:settings.routes,
     vars:{...settings.vars,RUNTIME_INSTALLATIONS:"[]"},compatibility_flags:["global_fetch_strictly_public"],
     d1_databases:[{binding:"DB",database_id:settings.databaseId,migrations_dir:"migrations"}]});
-  const hostedVars = {
-    SIWC_CLIENT_ID:"oaiapp_review_fixture", SIWC_REDIRECT_URI:"https://console.example.test/me/subscriptions/callback",
-    SIWC_TOKEN_AUTH_METHOD:"client_secret_basic", SIWC_HOSTED_PLAN_APPROVED:"true", SIWC_PLAN_ACCOUNT_SCOPE:"personal_account"
-  };
-  const hostedConfig = productionConfig(base,{...settings, vars:{...settings.vars,...hostedVars}});
-  expect(hostedConfig.vars).toMatchObject(hostedVars);
-  expect(hostedConfig.secrets.required).toEqual(["KEY", "SIWC_CLIENT_SECRET"]);
-  expect(productionConfig(base,{...settings, vars:{...settings.vars,...hostedVars, SIWC_TOKEN_AUTH_METHOD:"none"}})
-    .secrets.required).toEqual(["KEY"]);
-  expect(() => productionConfig(base,{...settings, vars:{...settings.vars, SIWC_CLIENT_ID:hostedVars.SIWC_CLIENT_ID}})).toThrow();
-  expect(() => productionConfig(base,{...settings, vars:{...settings.vars,...hostedVars,
-    SIWC_REDIRECT_URI:"https://other.example.test/me/subscriptions/callback"}})).toThrow();
-  expect(() => productionConfig(base,{...settings, vars:{...settings.vars,...hostedVars, SIWC_CLIENT_SECRET:"fixture"}})).toThrow();
   expect(base.routes).toEqual([]);
   expect(() => productionConfig(base,{...settings,vars:{...settings.vars,RUNTIME_INSTALLATIONS:"[]"}})).toThrow();
   expect(() => productionConfig(base,{...settings,routes:[settings.routes[0],settings.routes[1],settings.routes[1]]})).toThrow();

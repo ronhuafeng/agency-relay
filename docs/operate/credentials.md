@@ -294,31 +294,14 @@ Default changes are issuance-time only: old keys keep A, future new keys use B. 
 
 ## Personal ChatGPT connections
 
-Use the approved hosted [Sign in with ChatGPT](https://developers.openai.com/siwc)
-registration, not an existing shared Codex OAuth client or its credentials.
-Leave the feature unconfigured unless the registration is approved for direct
-ChatGPT plan use scoped to the personal account. A configuration flag does
-not grant provider approval.
-
-| Setting | Required value |
-| --- | --- |
-| `SIWC_CLIENT_ID` | Preregistered hosted client ID, distinct from the shared Codex client. |
-| `SIWC_REDIRECT_URI` | Exact registered `https://<ADMIN_DASHBOARD_HOST>/me/subscriptions/callback`. |
-| `SIWC_TOKEN_AUTH_METHOD` | The registered method: `none` or `client_secret_basic`. |
-| `SIWC_CLIENT_SECRET` | Secret binding only for `client_secret_basic`; omit for `none`. |
-| `SIWC_HOSTED_PLAN_APPROVED` | `true` only after confirming approval for direct ChatGPT plan use. |
-| `SIWC_PLAN_ACCOUNT_SCOPE` | `personal_account` only if the approved registration guarantees this scope; workspace selection is not supported. |
-
-Set the five non-secret variables as a complete set in
-`WRANGLER_PRODUCTION_SETTINGS.vars`. Omit the set to keep the feature closed.
-For `client_secret_basic`, provision the client secret in the Worker secret
-binding. The release checks the exact callback and required secret binding.
-
-The verified upstream issuer, client and subject establish which personal account
-this Relay member authorized. Reconnect the same connection after a Relay login
-email change or disconnect; use the same issuer/client/account. A different
-account or registration needs its own connection and explicit selection on a
-new key. Organization defaults, shared-account controls and Grok/xAI are unchanged.
+Members use the existing Codex OAuth client and fixed loopback redirect
+`http://localhost:1455/auth/callback`. Start in **我的订阅**, authorize in
+ChatGPT, then paste the returned callback address into the active Relay task.
+The original Relay login and one-use PKCE challenge must still match.
+The verified upstream user and account/workspace from the token exchange
+identify the selected authorization. Reconnect with the same identity to
+restore eligible bindings. A different identity needs a new connection and
+an explicit selection on a new key.
 
 Before disconnect, review the member's affected Codex keys. Relay withdraws
 and clears the local grant. Existing bindings and history stay available for
@@ -328,8 +311,8 @@ Already-admitted work may finish. Read connection state before retrying an
 uncertain result.
 
 Apply the additive D1 migrations before releasing the updated Worker. Isolated
-tests cover two-member ownership and usage attribution. Use one approved
-hosted account for a bounded provider check of model discovery, HTTP Responses,
+tests cover two-member ownership and usage attribution. Use one authorized
+ChatGPT account for a bounded provider check of model discovery, HTTP Responses,
 continuation and usage attribution before enabling production. See
 [Product surfaces](../product/surfaces.md#codex).
 

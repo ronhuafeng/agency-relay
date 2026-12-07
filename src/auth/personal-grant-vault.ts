@@ -1,10 +1,11 @@
 import { decryptJson, encryptJson, type TokenCiphertext } from "../crypto";
 import { HttpError } from "../errors";
-import { readHostedSignInConfig, refreshHostedSignIn, type HostedIdentity, type HostedPlanGrant, type HostedSignInConfig } from "../codex/hosted-sign-in";
+import { personalCodexIdentity, personalCodexTokenExpiry, refreshCodexToken } from "../codex/oauth";
+import type { CodexToken, FreshAccessToken } from "../codex/types";
 import type { AppDependencies } from "../types";
 
 export interface PersonalGrantRecord {
-  connection: string; vaultId: string; identity: HostedIdentity; grant: HostedPlanGrant;
+  connection: string; vaultId: string; clientId: string; token: CodexToken;
 }
 const secretKey = "personal_grant", pointerKey = "personal_pointer";
 const stale = () => new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
@@ -13,7 +14,7 @@ const CLEANUP_CHECK_MS = 24 * 60 * 60_000;
 type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
 
 export class PersonalGrantVault {
-  private refreshing?: Promise<HostedPlanGrant>;
+  private refreshing?: Promise<CodexToken>;
   constructor(private readonly storage: DurableObjectStorage, private readonly env: Env, private readonly deps: AppDependencies) {}
 
   async stage(record: PersonalGrantRecord) {
@@ -46,14 +47,13 @@ export class PersonalGrantVault {
   }
 
   private async hasAuthority(p: Pointer, keyId: string, generation: number) {
-    const cfg = readHostedSignInConfig(this.env);
-    return !!cfg?.planApproved && !!await this.env.DB.prepare(`SELECT 1 FROM usable_personal_codex_connections pc
+    return !!await this.env.DB.prepare(`SELECT 1 FROM usable_personal_codex_connections pc
       JOIN personal_codex_connections c USING(codex_auth_id) JOIN api_keys k ON k.user_id=pc.owner_user_id
       JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.codex_auth_id=pc.codex_auth_id
       WHERE k.id=? AND b.surface_grant='surface:codex:production' AND k.status='active'
         AND (k.expires_at IS NULL OR julianday(k.expires_at)>julianday(?))
         AND c.vault_id=? AND pc.codex_auth_id=? AND pc.credential_generation=? AND pc.client_id=?`)
-      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, cfg.clientId).first();
+      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, this.env.CODEX_CLIENT_ID).first();
   }
 
   private async read(p: Pointer): Promise<PersonalGrantRecord | null> {
@@ -64,45 +64,47 @@ export class PersonalGrantVault {
     return record;
   }
 
-  private async current(p: Pointer, config: HostedSignInConfig): Promise<PersonalGrantRecord> {
+  private async current(p: Pointer): Promise<PersonalGrantRecord> {
     const record = await this.read(p);
     if (!record) throw reauth();
-    if (record.identity.clientId !== config.clientId || record.identity.workspace !== null) throw stale();
+    if (record.clientId !== this.env.CODEX_CLIENT_ID || record.token.auth_id !== p.connection || !personalCodexIdentity(record.token)) throw stale();
     return record;
   }
 
-  async access(p: Pointer, keyId: string, generation: number): Promise<{ access_token: string }> {
-    const config = readHostedSignInConfig(this.env);
-    if (!config?.planApproved || !await this.hasAuthority(p, keyId, generation)) throw stale();
-    const { grant } = await this.current(p, config);
-    const expires = Date.parse(grant.expiresAt);
-    if (Number.isFinite(expires) && expires > this.deps.now().getTime() + (grant.refreshToken ? 30_000 : 0)) {
+  async access(p: Pointer, keyId: string, generation: number): Promise<FreshAccessToken> {
+    if (!await this.hasAuthority(p, keyId, generation)) throw stale();
+    const { token } = await this.current(p);
+    const expires = personalCodexTokenExpiry(token);
+    if (Number.isFinite(expires) && expires > this.deps.now().getTime() + (token.refresh_token ? 30_000 : 0)) {
       if (!await this.hasAuthority(p, keyId, generation)) throw stale();
       // Network/SQL latency can consume an otherwise valid short-lived grant.
-      if (expires > this.deps.now().getTime()) return { access_token: grant.accessToken };
+      if (expires > this.deps.now().getTime()) return { access_token: token.access_token, account_id: token.account_id };
     }
     if (!this.refreshing) {
       // Install the shared refresh operation before re-reading ciphertext. A
       // delayed reader of a replaced token must not refresh its stale snapshot.
-      this.refreshing = this.refreshCurrent(p, config, keyId, generation).finally(() => { this.refreshing = undefined; });
+      this.refreshing = this.refreshCurrent(p, keyId, generation).finally(() => { this.refreshing = undefined; });
     }
     const next = await this.refreshing;
     if (!await this.hasAuthority(p, keyId, generation)) throw stale();
-    if (!(Date.parse(next.expiresAt) > this.deps.now().getTime())) throw reauth();
-    return { access_token: next.accessToken };
+    if (!(personalCodexTokenExpiry(next) > this.deps.now().getTime())) throw reauth();
+    return { access_token: next.access_token, account_id: next.account_id };
   }
 
-  private async refreshCurrent(p: Pointer, config: HostedSignInConfig, keyId: string, generation: number) {
-    const record = await this.current(p, config);
-    const expiry = Date.parse(record.grant.expiresAt);
-    if (expiry > this.deps.now().getTime() + (record.grant.refreshToken ? 30_000 : 0)) return record.grant;
+  private async refreshCurrent(p: Pointer, keyId: string, generation: number) {
+    const record = await this.current(p);
+    const expiry = personalCodexTokenExpiry(record.token);
+    if (expiry > this.deps.now().getTime() + (record.token.refresh_token ? 30_000 : 0)) return record.token;
     // The one in-flight operation owns rotation, including storage commit and
     // any status update, so another reader cannot declare a spent predecessor invalid.
     if (!await this.hasAuthority(p, keyId, generation)) throw stale();
     try {
-      if (!record.grant.refreshToken) throw reauth();
-      const next = await refreshHostedSignIn(config, this.deps, record.identity, record.grant.refreshToken, this.deps.now());
-      const replacement = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...record, grant: next });
+      if (!record.token.refresh_token) throw reauth();
+      const previous = personalCodexIdentity(record.token);
+      const next = await refreshCodexToken(this.env, this.deps, { ...record.token, expires_at: undefined }, this.deps.now());
+      const identity = personalCodexIdentity(next);
+      if (!identity || identity.subject !== previous?.subject || identity.accountId !== previous?.accountId) throw reauth();
+      const replacement = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...record, token: next });
       await this.storage.transaction(async tx => {
         const actual = await tx.get<Pointer>(pointerKey);
         if (actual?.vaultId !== p.vaultId || actual.connection !== p.connection) throw stale();
@@ -114,6 +116,7 @@ export class PersonalGrantVault {
         await this.env.DB.prepare(`UPDATE codex_auths SET status='reauth_required'
           WHERE id=? AND status='active' AND EXISTS(SELECT 1 FROM personal_codex_connections WHERE codex_auth_id=? AND vault_id=? AND credential_generation=?)`)
           .bind(p.connection, p.connection, p.vaultId, generation).run();
+        throw reauth();
       }
       throw error;
     }

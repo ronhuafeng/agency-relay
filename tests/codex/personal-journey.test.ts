@@ -1,19 +1,15 @@
-import { generateKeyPairSync } from "node:crypto";
-import { SignJWT } from "jose";
 import { expect, it, vi, onTestFinished } from "vitest";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { handleRequest } from "../../src/router";
 import { consoleCookie, makeFixture } from "../router/fixture";
 
-const origin="https://admin.example.test", issuer="https://auth.openai.com", api="https://api.openai.com/v1", app="oaiapp_fixture";
-const keys=generateKeyPairSync("rsa",{modulusLength:2048}),scope="openid offline_access resource.invoke chatgpt.tokens.use.direct";
+const origin="https://admin.example.test";
+const loopback="http://localhost:1455/auth/callback";
 
 it("two signed-in members connect, issue a key, continue a turn, read attributed usage and disconnect through the application", async()=>{
   const f=makeFixture();
   // Use the actual clock for TokenAuthority too. No production credentials or network.
   const now=new Date(); f.deps.now=()=>now;
-  Object.assign(f.env,{SIWC_CLIENT_ID:app,SIWC_REDIRECT_URI:origin+"/me/subscriptions/callback",SIWC_TOKEN_AUTH_METHOD:"none",
-    SIWC_HOSTED_PLAN_APPROVED:"true",SIWC_PLAN_ACCOUNT_SCOPE:"personal_account"});
   const vaults=new Map<string,TokenAuthority>();
   Object.assign(f.env,{TOKEN_AUTHORITY:{idFromName:(x:string)=>x,get:(id:string)=>{
     let obj=vaults.get(id);
@@ -26,28 +22,29 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     }
     return obj;
   }}});
-  const codes=new Map<string,{sub:string;nonce:string}>(),bearers=new Map<string,string>(),calls:string[]=[];
-  const seconds=Math.floor(now.getTime()/1000);
-  function signed(payload:Record<string,unknown>) {
-    return new SignJWT({iss:issuer,iat:seconds,exp:seconds+3600,...payload}).setProtectedHeader({alg:"RS256",kid:"fixture"}).sign(keys.privateKey);
-  }
-  f.deps.fetch=async(input,init={})=>{
-    const path=input instanceof Request?input.url:String(input);
-    if(path===issuer+"/.well-known/openid-configuration")return Response.json({issuer,authorization_endpoint:issuer+"/authorize",token_endpoint:issuer+"/token",jwks_uri:issuer+"/jwks"});
-    if(path===issuer+"/jwks")return Response.json({keys:[{...keys.publicKey.export({format:"jwk"}),use:"sig",alg:"RS256",kid:"fixture"}]});
-    if(path===issuer+"/token"){
-      const code=new URLSearchParams(String(init.body)).get("code")??"";
-      const auth=codes.get(code);expect(auth).toBeDefined();
-      const access=await signed({sub:auth!.sub,client_id:app,aud:api,scope});
-      bearers.set(access,auth!.sub);
-      return Response.json({access_token:access,scope,token_type:"Bearer",expires_in:3600,
-        refresh_token:"synthetic",id_token:await signed({sub:auth!.sub,aud:app,nonce:auth!.nonce})});
+  const codes = new Map<string, { subject: string; account: string }>();
+  const calls: string[] = [];
+  f.deps.fetch = async (input, init = {}) => {
+    const path = input instanceof Request ? input.url : String(input);
+    if (path === f.env.CODEX_OAUTH_TOKEN_URL) {
+      const form = new URLSearchParams(String(init.body));
+      expect(form.get("client_id")).toBe(f.env.CODEX_CLIENT_ID);
+      expect(form.get("redirect_uri")).toBe(loopback);
+      expect(form.get("code_verifier")).toMatch(/^[0-9a-f]{128}$/);
+      const authorization = codes.get(form.get("code") ?? "");
+      expect(authorization).toBeDefined();
+      const { subject, account } = authorization!;
+      const claims = Buffer.from(JSON.stringify({sub:"opaque-identity","https://api.openai.com/auth":{chatgpt_user_id:subject,chatgpt_account_id:account}})).toString("base64url");
+      return Response.json({ access_token: "fixture-" + account, expires_in: 3600,
+        refresh_token: "synthetic", id_token: "synthetic." + claims + ".synthetic" });
     }
-    if(path===api+"/responses"){
-      const headers=new Headers(init.headers);
-      const sub=bearers.get(headers.get("Authorization")?.slice(7)??"");
-      expect(sub).toBeDefined();calls.push(sub!);
-      const body=await new Response(init.body).json() as {input:unknown[]};
+    if (path === "http://codex-egress.internal/responses") {
+      const headers = new Headers(init.headers);
+      const account = headers.get("ChatGPT-Account-Id");
+      expect(headers.get("Authorization")).toBe("Bearer fixture-" + account);
+      expect(account).toBeTruthy();
+      calls.push(account!);
+      const body = await new Response(init.body).json() as { input: unknown[] };
       return new Response("data: "+JSON.stringify({type:"response.completed",response:{id:"synth_"+calls.length,model:"fixture",output:[],...(body.input.length===1?{}:{usage:{input_tokens:3,output_tokens:1,total_tokens:4}})}})+"\n\n",{headers:{"Content-Type":"text/event-stream"}});
     }
     throw Error("Unexpected provider operation");
@@ -63,17 +60,33 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   for(const u of owners){f.db.seedConsoleUser({id:u,email:u+"@example.com",role:u==="admin"?"admin":"user"});cookies[u]=await consoleCookie(f,u+"@example.com");}
   async function begin(owner:string,target?:string){
     const r=await web(cookies[owner]!,interfacePath+(target?"/"+target+"/reconnect":"/connect"),{});
-    expect(r.status).toBe(303);return new URL(r.headers.get("Location")!);
+    expect(r.status).toBe(200);
+    const payload = await r.json() as { authorizeUrl: string; redirectUri: string };
+    expect(payload.redirectUri).toBe(loopback);
+    return new URL(payload.authorizeUrl);
   }
-  async function callback(owner:string,auth:URL,sub:string, as=owner){
-    const code=crypto.randomUUID();codes.set(code,{sub,nonce:auth.searchParams.get("nonce")!});
-    return web(cookies[as]!,interfacePath+"/callback?state="+auth.searchParams.get("state")+"&code="+code);
+  async function callback(owner:string,auth:URL,account:string,as=owner,subject=owner) {
+    const code=crypto.randomUUID();
+    codes.set(code,{subject,account});
+    const callbackUrl = new URL(loopback);
+    callbackUrl.searchParams.set("state", auth.searchParams.get("state")!);
+    callbackUrl.searchParams.set("code", code);
+    return web(cookies[as]!,interfacePath+"/complete",{callback_url:callbackUrl.href});
   }
   const run=(key:string,input:unknown[])=>handleRequest(new Request("https://api.trustedtunnel.app/v1/responses",{method:"POST",
     headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:"fixture",store:false,stream:true,input})}),f.env,f.ctx,f.deps);
   async function view(u:string){ const r=await web(cookies[u]!,interfacePath);expect(r.status).toBe(200);return (await r.json() as {connections:{id:string;status:string;activeKeys:{id:string}[];usage:{measured:number;requests:number;totalTokens:number|null}[]}[]}).connections;}
   for(const owner of owners.slice(0,2)){
+    const cancelled = await begin(owner);
+    expect((await web(cookies[owner]!,interfacePath+"/cancel",{state:cancelled.searchParams.get("state")})).status).toBe(303);
+    expect((await callback(owner,cancelled,"plan-"+owner)).status).toBe(409);
+
     const a=await begin(owner);
+    const state = a.searchParams.get("state");
+    expect((await web(cookies[owner]!,interfacePath+"/complete",{
+      callback_url:"https://foreign.example.test/auth/callback?code=fixture&state="+state
+    })).status).toBe(409);
+    expect((await web(cookies.admin!,interfacePath+"/cancel",{state})).status).toBe(303);
     expect((await callback(owner,a,"plan-"+owner,"admin")).status).toBe(409);
     expect((await callback(owner,a,"plan-"+owner)).status).toBe(303);
     expect((await callback(owner,a,"plan-"+owner)).status).toBe(409);
@@ -108,6 +121,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect(calls).toHaveLength(before);
     expect((await callback(owner,pending,"plan-"+owner)).status).toBe(409);
     expect((await callback(owner,await begin(owner,connection!.id),"different-plan")).status).toBe(409);
+    expect((await callback(owner,await begin(owner,connection!.id),"plan-"+owner,owner,"other-subject")).status).toBe(409);
     expect((await callback(owner,await begin(owner,connection!.id),"plan-"+owner)).status).toBe(303);
     expect((await view(owner))[0]).toMatchObject({id:connection!.id,status:"active"});
     const reconnected = await f.env.DB.prepare(`SELECT action, actor_user_id FROM operator_mutation_audit

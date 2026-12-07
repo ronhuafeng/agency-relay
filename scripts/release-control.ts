@@ -17,9 +17,6 @@ interface Config {
 
 type ProductionRoute = { pattern: string; zone_name?: string; custom_domain?: true };
 const privateVariables = ["ADMIN_DASHBOARD_HOST", "CONSOLE_EMAIL_DOMAIN", "RUNTIME_MCP_ORIGIN"] as const;
-const hostedPlanVariables = ["SIWC_CLIENT_ID", "SIWC_REDIRECT_URI", "SIWC_TOKEN_AUTH_METHOD",
-  "SIWC_HOSTED_PLAN_APPROVED", "SIWC_PLAN_ACCOUNT_SCOPE"] as const;
-const hostedClientSecret = "SIWC_CLIENT_SECRET";
 const CODEX_EGRESS_BINDING = "CODEX_EGRESS";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -35,31 +32,12 @@ export function productionConfig(base: Config, input: unknown) {
       typeof databaseId !== "string" || !uuid.test(databaseId) ||
       !Array.isArray(routes) || routes.length < 3 || !vars || typeof vars !== "object" || Array.isArray(vars)) throw invalid();
   const variables = vars as Record<string, unknown>;
-  const allowedVariables = new Set<string>([...privateVariables, ...hostedPlanVariables]);
-  if (Object.keys(variables).some(key => !allowedVariables.has(key)) ||
+  if (Object.keys(variables).length !== privateVariables.length ||
       privateVariables.some(key => typeof variables[key] !== "string" || !/^[a-z0-9.\-:/]+$/.test(variables[key]))) throw invalid();
   const host = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
   const values = variables as Record<(typeof privateVariables)[number], string>;
   if (!host.test(values.ADMIN_DASHBOARD_HOST) || !host.test(values.CONSOLE_EMAIL_DOMAIN) ||
       !values.RUNTIME_MCP_ORIGIN.startsWith("https://") || !host.test(values.RUNTIME_MCP_ORIGIN.slice(8))) throw invalid();
-  const hostedPlan = hostedPlanVariables.some(key => Object.hasOwn(variables, key));
-  const hostedValues: Record<string, string> = {};
-  if (hostedPlan) {
-    const clientId = variables.SIWC_CLIENT_ID;
-    const authMethod = variables.SIWC_TOKEN_AUTH_METHOD;
-    const expectedCallback = `https://${values.ADMIN_DASHBOARD_HOST}/me/subscriptions/callback`;
-    if (typeof clientId !== "string" || !/^[A-Za-z0-9_-]+$/.test(clientId) ||
-        clientId === "dynamic_agent_client" || clientId === base.vars.CODEX_CLIENT_ID ||
-        (authMethod !== "none" && authMethod !== "client_secret_basic") ||
-        variables.SIWC_REDIRECT_URI !== expectedCallback || variables.SIWC_HOSTED_PLAN_APPROVED !== "true" ||
-        variables.SIWC_PLAN_ACCOUNT_SCOPE !== "personal_account") throw invalid();
-    Object.assign(hostedValues, {
-      SIWC_CLIENT_ID: clientId, SIWC_REDIRECT_URI: expectedCallback, SIWC_TOKEN_AUTH_METHOD: authMethod,
-      SIWC_HOSTED_PLAN_APPROVED: "true", SIWC_PLAN_ACCOUNT_SCOPE: "personal_account"
-    });
-  }
-  const requiredSecrets = hostedValues.SIWC_TOKEN_AUTH_METHOD === "client_secret_basic"
-    ? [...new Set([...base.secrets.required, hostedClientSecret])] : base.secrets.required;
   const checkedRoutes = routes.map((route: unknown): ProductionRoute => {
     if (!route || typeof route !== "object" || Array.isArray(route)) throw invalid();
     const {pattern, zone_name, custom_domain, ...extra} = route as Record<string, unknown>;
@@ -73,8 +51,7 @@ export function productionConfig(base: Config, input: unknown) {
       ![values.ADMIN_DASHBOARD_HOST,values.RUNTIME_MCP_ORIGIN.slice(8)].every(domain=>
         checkedRoutes.some(route=>route.custom_domain && route.pattern === domain))) throw invalid();
   return { ...base, vpc_services: [{ binding: CODEX_EGRESS_BINDING, service_id: codexEgressServiceId }],
-    name, routes: checkedRoutes, vars: { ...base.vars, ...values, ...hostedValues },
-    secrets: { ...base.secrets, required: requiredSecrets },
+    name, routes: checkedRoutes, vars: { ...base.vars, ...values },
     d1_databases: base.d1_databases.map(db => db.binding === "DB" ? {...db,database_name:databaseName,database_id:databaseId} : db) };
 }
 export function assertVersion(version: Version, config: Config, sha: string, previous?: Version): void {
@@ -86,9 +63,6 @@ export function assertVersion(version: Version, config: Config, sha: string, pre
   const bindings = version.resources.bindings;
   for (const name of config.secrets.required) {
     if (!bindings.some(b => b.name === name && b.type === "secret_text")) throw new Error("Required secret is absent");
-  }
-  if (config.vars.SIWC_TOKEN_AUTH_METHOD === "none" && bindings.some(b => b.name === hostedClientSecret)) {
-    throw new Error("Public hosted client has an unexpected client secret binding");
   }
   for (const [name, text] of Object.entries(config.vars)) {
     if (!bindings.some(b => b.name === name && b.type === "plain_text" && b.text === text)) throw new Error("Version variable mismatch");
