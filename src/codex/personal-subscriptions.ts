@@ -3,14 +3,13 @@ import type { ConsolePrincipal } from "../auth/principal";
 import { readTokenResult } from "../auth/token-result";
 import { decryptJson, encryptJson, generateId, hmacSha256Hex, nowIso } from "../crypto";
 import { HttpError } from "../errors";
+import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { d1ChangeCount } from "../records";
 import type { AppDependencies } from "../types";
 import { beginHostedSignIn, exchangeHostedSignIn, readHostedSignInConfig } from "./hosted-sign-in";
 
 export interface PersonalConnectionView {
   id: string; label: string; status: "active" | "disconnected" | "reauth_required";
-  upstreamCleanup: "pending" | "confirmed" | "unconfirmed" | null;
-  cleanupCanRetry: boolean;
   activeKeys: { id: string; name: string | null; key_prefix: string }[];
   usage: { keyId: string; keyName: string | null; requests: number; measured: number; totalTokens: number | null }[];
 }
@@ -20,8 +19,7 @@ const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.i
 const conflict = () => new HttpError(409, "The subscription or login changed. Reopen My subscriptions.", "invalid_request_error", "personal_connection_changed");
 const missing = () => new HttpError(404, "Subscription not found.", "invalid_request_error", "not_found");
 const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen My subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
-const cleaning = () => new HttpError(409, "Confirm cleanup of the disconnected subscription before reconnecting.", "invalid_request_error", "personal_cleanup_pending");
-type Target = {vault_id:string|null; cleanup_vault_id:string|null; credential_generation:number; issuer:string;client_id:string;subject:string};
+type Target = {vault_id:string|null; credential_generation:number; issuer:string;client_id:string;subject:string};
 export const vault = (env:Env,id:string) => env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName("personal-codex:"+id));
 export function hostedConfig(env:Env) {
   const config = readHostedSignInConfig(env);
@@ -33,7 +31,7 @@ async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) 
   return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
-  return env.DB.prepare("SELECT vault_id, cleanup_vault_id, credential_generation, issuer, client_id, subject FROM personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
+  return env.DB.prepare("SELECT vault_id, credential_generation, issuer, client_id, subject FROM personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
 }
 export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date()) {
   const config=hostedConfig(env);
@@ -41,9 +39,7 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
   const [connections,keys,usage]=await env.DB.batch([
     env.DB.prepare(`SELECT c.codex_auth_id AS id, a.label, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
-      WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' OR c.client_id IS NOT ? THEN 'reauth_required' ELSE 'active' END AS status,
-      c.upstream_cleanup AS upstreamCleanup,
-      c.cleanup_vault_id IS NOT NULL AS cleanupCanRetry
+      WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' OR c.client_id IS NOT ? THEN 'reauth_required' ELSE 'active' END AS status
       FROM personal_codex_connections c JOIN codex_auths a ON a.id=c.codex_auth_id JOIN users u ON c.owner_user_id=u.id
       WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`).bind(config?.clientId??null,principal.id,principal.sessionEpoch),
     env.DB.prepare(`SELECT b.codex_auth_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
@@ -56,7 +52,7 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
       WHERE c.owner_user_id=? AND r.route_profile_id='codex.responses'
       GROUP BY r.codex_auth_id,r.key_id,k.name ORDER BY r.key_id`).bind(principal.id)
   ]);
-  return {configured:!!config,connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,cleanupCanRetry:!!c.cleanupCanRetry,
+  return {configured:!!config,connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,
     activeKeys:(keys!.results as unknown as ({connection:string}&PersonalConnectionView["activeKeys"][number])[]).filter(k=>k.connection===c.id).map(({connection:_,...key})=>key),
     usage:(usage!.results as unknown as ({connection:string}&PersonalConnectionView["usage"][number])[]).filter(r=>r.connection===c.id).map(({connection:_,...row})=>row)
   }))};
@@ -66,7 +62,6 @@ export async function startPersonalSignIn(env:Env,deps:AppDependencies, principa
   if (!config) throw new HttpError(503,"Hosted ChatGPT plan usage is not configured.","server_error","personal_plan_unavailable");
   const target=targetId?await getTarget(env,targetId,principal.id):null;
   if(targetId&&!target) throw missing();
-  if(target?.cleanup_vault_id) throw cleaning();
   const {authorizeUrl,state,nonce,codeVerifier}=await beginHostedSignIn(config,deps);
   const challenge=JSON.stringify(await encryptJson(env.TOKEN_ENCRYPTION_KEY_V1,{nonce,codeVerifier}));
   const now=deps.now(), session=await login(env,principal,request,now);
@@ -77,7 +72,7 @@ export async function startPersonalSignIn(env:Env,deps:AppDependencies, principa
   if(d1ChangeCount(results[1])!==1) throw conflict();
   return String(authorizeUrl);
 }
-export async function completePersonalSignIn(env:Env,deps:AppDependencies,principal:ConsolePrincipal,request:Request) {
+export async function completePersonalSignIn(env:Env,deps:AppDependencies,principal:ConsolePrincipal,request:Request,requestId:string) {
   const config=hostedConfig(env), params=new URL(request.url).searchParams;
   if (!config||params.getAll("state").length!==1||
     (params.has("client_id")&&(params.getAll("client_id").length!==1||params.get("client_id")!==config.clientId))) throw conflict();
@@ -93,7 +88,6 @@ export async function completePersonalSignIn(env:Env,deps:AppDependencies,princi
   const {identity,grant}=await exchangeHostedSignIn(config,deps,{...challenge,code:params.get("code")!},deps.now());
   if (!grant||identity.workspace!==null) throw new HttpError(403,"This grant does not authorize the account-scoped ChatGPT plan.","authentication_error","personal_plan_not_granted");
   const target=pending.target_id?await getTarget(env,pending.target_id,principal.id):null;
-  if (target?.cleanup_vault_id) throw cleaning();
   if (pending.target_id && (!target || target.credential_generation!==pending.target_generation ||
       target.issuer!==identity.issuer || target.client_id!==identity.clientId || target.subject!==identity.subject)) throw conflict();
   const id=pending.target_id??generateId("personal"), vaultId=generateId("generation");
@@ -108,8 +102,8 @@ export async function completePersonalSignIn(env:Env,deps:AppDependencies,princi
   }
   const currentSession=[session[0],principal.id,principal.sessionEpoch,at] as const;
   const write=target?[
-    env.DB.prepare(`UPDATE personal_codex_connections SET session_epoch=?,credential_generation=credential_generation+1,vault_id=?,upstream_cleanup=NULL
-      WHERE codex_auth_id=? AND owner_user_id=? AND credential_generation=? AND cleanup_vault_id IS NULL AND ${liveSession}`)
+    env.DB.prepare(`UPDATE personal_codex_connections SET session_epoch=?,credential_generation=credential_generation+1,vault_id=?
+      WHERE codex_auth_id=? AND owner_user_id=? AND credential_generation=? AND ${liveSession}`)
       .bind(principal.sessionEpoch,vaultId,id,principal.id,pending.target_generation,...currentSession),
     env.DB.prepare("UPDATE codex_auths SET status='active',updated_at=? WHERE id=? AND changes()=1").bind(at,id)
   ]:[
@@ -121,7 +115,10 @@ export async function completePersonalSignIn(env:Env,deps:AppDependencies,princi
       SELECT ?,?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM codex_auths WHERE id=?)`)
       .bind(id,principal.id,principal.sessionEpoch,identity.issuer,identity.clientId,identity.subject,vaultId,id)
   ];
-  const result=await env.DB.batch(write).catch(()=>undefined);
+  const action = target ? "personal_codex.reconnect" : "personal_codex.connect";
+  const result = await env.DB.batch([
+    ...write, auditPersonalConnection(env, principal.id, action, id, requestId, at)
+  ]).catch(()=>undefined);
   if (!result) {
     const observed=await getTarget(env,id,principal.id).catch(()=>null);
     if (observed?.vault_id!==vaultId) throw unknown(); // alarm reconciles the candidate
@@ -134,37 +131,47 @@ export async function completePersonalSignIn(env:Env,deps:AppDependencies,princi
   if (target?.vault_id) await vault(env,target.vault_id).discardPersonalGrant().catch(()=>{});
 }
 
-export async function disconnectPersonal(env:Env, principal:ConsolePrincipal, request:Request, id:string, now:Date) {
-  const session=await login(env,principal,request,now), target=await getTarget(env,id,principal.id);
+type PersonalConnectionAction = "personal_codex.connect" | "personal_codex.reconnect" | "personal_codex.disconnect";
+
+function auditPersonalConnection(
+  env: Env, ownerId: string, action: PersonalConnectionAction, id: string, requestId: string, at: string
+) {
+  return env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
+    SELECT ?, ?, 'access', u.canonical_email, NULL, u.id, u.role,
+      ?, 'personal_codex_connection', ?, 'ok', ?, NULL, ?
+    FROM users u WHERE u.id = ? AND changes() = 1`)
+    .bind(generateId("oma"), at, action, id, requestId, at, ownerId);
+}
+
+export async function disconnectPersonal(
+  env: Env, principal: ConsolePrincipal, request: Request, id: string, now: Date, requestId: string
+) {
+  const session = await login(env, principal, request, now);
+  const target = await getTarget(env, id, principal.id);
   if (!target) throw missing();
-  const cleanup=target.vault_id??target.cleanup_vault_id;
   if (!target.vault_id) {
-    const live=await env.DB.prepare(`SELECT 1 WHERE ${liveSession}`).bind(...session).first();
+    const live = await env.DB.prepare(`SELECT 1 WHERE ${liveSession}`).bind(...session).first();
     if (!live) throw conflict();
-  } else {
-    // Commit local denial and the durable cleanup pointer together. Revocation
-    // never runs against a grant that can still be selected for a dispatch.
-    const result=await env.DB.batch([
-      env.DB.prepare(`UPDATE personal_codex_connections
-        SET cleanup_vault_id=vault_id, vault_id=NULL, credential_generation=credential_generation+1, upstream_cleanup='pending'
-        WHERE codex_auth_id=? AND owner_user_id=? AND credential_generation=? AND vault_id=? AND ${liveSession}`)
-        .bind(id,principal.id,target.credential_generation,target.vault_id,...session),
-      env.DB.prepare("UPDATE codex_auths SET status='revoked',updated_at=? WHERE id=? AND changes()=1").bind(nowIso(now),id)
-    ]).catch(()=>undefined);
-    if (!result) {
-      const observed=await getTarget(env,id,principal.id).catch(()=>null);
-      if (observed?.vault_id!==null || observed.credential_generation!==target.credential_generation+1 ||
-          (observed.cleanup_vault_id && observed.cleanup_vault_id!==cleanup)) throw unknown();
-    } else if (d1ChangeCount(result[0])!==1) throw conflict();
+    return;
   }
-  if (!cleanup) return;
-  try {
-    await vault(env,cleanup).revokePersonalGrant(id,cleanup);
-  } catch {
-    // Preserve the exact retired vault and truthful status if the cleanup RPC
-    // itself possibly committed. A retry/DO alarm can reconcile it.
-    await env.DB.prepare(`UPDATE personal_codex_connections SET upstream_cleanup='unconfirmed'
-      WHERE codex_auth_id=? AND owner_user_id=? AND vault_id IS NULL AND cleanup_vault_id=?`)
-      .bind(id,principal.id,cleanup).run().catch(()=>{});
+
+  // Withdraw the selected local generation before clearing it. ChatGPT owns
+  // remote revocation, so a provider failure never blocks local recovery.
+  const at = nowIso(now);
+  const result = await env.DB.batch([
+    env.DB.prepare(`UPDATE personal_codex_connections
+      SET vault_id=NULL, credential_generation=credential_generation+1
+      WHERE codex_auth_id=? AND owner_user_id=? AND credential_generation=? AND vault_id=? AND ${liveSession}`)
+      .bind(id, principal.id, target.credential_generation, target.vault_id, ...session),
+    env.DB.prepare("UPDATE codex_auths SET status='revoked',updated_at=? WHERE id=? AND changes()=1").bind(at, id),
+    auditPersonalConnection(env, principal.id, "personal_codex.disconnect", id, requestId, at)
+  ]).catch(()=>undefined);
+  if (!result) {
+    const observed = await getTarget(env, id, principal.id).catch(()=>null);
+    if (observed?.vault_id !== null || observed.credential_generation !== target.credential_generation + 1) throw unknown();
+  } else if (d1ChangeCount(result[0]) !== 1) {
+    throw conflict();
   }
+  // The retired vault's alarm also clears it if this RPC cannot complete.
+  await vault(env, target.vault_id).discardPersonalGrant().catch(()=>{});
 }

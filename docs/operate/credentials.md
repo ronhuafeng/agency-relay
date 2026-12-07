@@ -309,24 +309,29 @@ not grant provider approval.
 | `SIWC_HOSTED_PLAN_APPROVED` | `true` only after confirming approval for direct ChatGPT plan use. |
 | `SIWC_PLAN_ACCOUNT_SCOPE` | `personal_account` only if the approved registration guarantees this scope; workspace selection is not supported. |
 
+Set the five non-secret variables as a complete set in
+`WRANGLER_PRODUCTION_SETTINGS.vars`. Omit the set to keep the feature closed.
+For `client_secret_basic`, provision the client secret in the Worker secret
+binding. The release checks the exact callback and required secret binding.
+
 The verified upstream issuer, client and subject establish which personal account
 this Relay member authorized. Reconnect the same connection after a Relay login
 email change or disconnect; use the same issuer/client/account. A different
 account or registration needs its own connection and explicit selection on a
 new key. Organization defaults, shared-account controls and Grok/xAI are unchanged.
 
-Before disconnect, review the member's affected Codex keys. Disconnect removes
-Relay's authority before encrypted grant cleanup, leaving existing key bindings
-and history in place. It does not cancel already-admitted work. A delayed
-callback or refresh cannot re-enable that generation. Read the connection's
-current state before retrying an uncertain result. Local disconnection is
-not proof of revocation at OpenAI.
+Before disconnect, review the member's affected Codex keys. Relay withdraws
+and clears the local grant. Existing bindings and history stay available for
+same-account reauthorization, which the member may start immediately. The
+member revokes the upstream app grant in ChatGPT settings when needed.
+Already-admitted work may finish. Read connection state before retrying an
+uncertain result.
 
-Apply the additive D1 migrations before enabling the updated Worker. Isolated
-tests exercise this path with synthetic grants; no eligible real hosted
-authorization or end-to-end Codex run has been verified. See
-[Product surfaces](../product/surfaces.md) for the request paths and continuation
-limits. Do not enable production based on a synthetic test alone.
+Apply the additive D1 migrations before releasing the updated Worker. Isolated
+tests cover two-member ownership and usage attribution. Use one approved
+hosted account for a bounded provider check of model discovery, HTTP Responses,
+continuation and usage attribution before enabling production. See
+[Product surfaces](../product/surfaces.md#codex).
 
 ## Explicit rebinding and retirement (organization connections)
 

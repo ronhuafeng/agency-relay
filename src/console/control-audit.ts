@@ -77,7 +77,9 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
     rows: result.results.slice(0, 100).map((row) => {
       let target_label: string | null = null;
       let target_href: string | null = null;
-      if (row.person_id) {
+      if (row.target_type === "personal_codex_connection") {
+        target_label = "个人 ChatGPT 连接";
+      } else if (row.person_id) {
         target_label = personLabel({ id: row.person_id, email: row.email, account_kind: row.account_kind ?? undefined, display_name: row.display_name });
         target_href = inventoryUrl(canonicalUrl, { view: "access", person: row.person_id });
       } else if (row.key_id && row.key_owner) {
@@ -96,7 +98,7 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
         ...(row.action === "credential.cleanup" || row.action === "credential.cleanup_retry"
           ? { cleanup: row.token_cleanup === "cleared" || row.token_cleanup === "failed" ? row.token_cleanup : null } : {}),
         at: row.at, actor_kind: row.actor_kind, actor_email: row.actor_email, actor_role: row.actor_role,
-        action: row.action, target_type: row.target_type, target_id: row.target_id, result: row.result, target_label, target_href };
+        action: row.action, target_type: row.target_type, target_id: row.target_type === "personal_codex_connection" ? "" : row.target_id, result: row.result, target_label, target_href };
     })
   };
 }

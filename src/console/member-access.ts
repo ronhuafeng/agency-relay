@@ -22,7 +22,7 @@ export interface MemberSurfaceFact {
 }
 export interface MemberKeyFact {
   key: PublicApiKey;
-  bindings: Array<{ surface: MemberSurface; state: "not-granted" | "ready" | "missing" | "unavailable" | "unknown" }>;
+  bindings: Array<{ surface: MemberSurface; state: "not-granted" | "ready" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
   preflight: Array<{surface: MemberSurface; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
   replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "scope" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
   family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: string }> };
@@ -131,6 +131,9 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };
       if (!metadata.known) return { ...checks, state: "unknown" as const, selectable: null };
+      if (metadata.value?.kind === "personal" && !metadataAllows(surface, metadata.value)) {
+        return { ...checks, state: "personal-reauth" as const, selectable: false };
+      }
       return { ...checks, state: metadataAllows(surface, metadata.value) ? "ready" as const : "unavailable" as const, selectable: replaceable };
     }));
     const relatives = keys.filter(other => key.family_id !== null && other.family_id === key.family_id);

@@ -113,8 +113,7 @@ async function discovery(deps: Deps) {
   if (metadata.issuer !== ISSUER) throw invalid();
   return {
     authorize: endpoint(metadata.authorization_endpoint), token: endpoint(metadata.token_endpoint),
-    jwks: endpoint(metadata.jwks_uri), revocation: metadata.revocation_endpoint,
-    revocationAuthMethods: metadata.revocation_endpoint_auth_methods_supported
+    jwks: endpoint(metadata.jwks_uri)
   };
 }
 
@@ -248,20 +247,4 @@ export async function refreshHostedSignIn(config: HostedSignInConfig, deps: Deps
   if (!grant) throw needsConsent();
   // Never keep using the old rotating refresh token when the grant changes.
   return grant;
-}
-
-export async function revokeHostedSignIn(config: HostedSignInConfig, deps: Deps, identity: HostedIdentity,
-  refreshToken: string): Promise<void> {
-  if (!matchesRegistration(config, identity) || !nonempty(refreshToken)) throw invalid();
-  const meta = await discovery(deps);
-  const url = endpoint(meta.revocation);
-  // Only use the registered method at a revocation endpoint that supports it.
-  const methods = meta.revocationAuthMethods;
-  if ((methods !== undefined && (!Array.isArray(methods) || !methods.includes(config.tokenAuthMethod))) ||
-      (methods === undefined && config.tokenAuthMethod !== "none")) throw unavailable();
-  const response = await request(deps, url, clientRequest(config, { token: refreshToken, token_type_hint: "refresh_token" }));
-  if (response.status !== 200) throw unavailable();
-  // The published successful revocation response is empty; never confirm an HTML error page.
-  try { if ((await response.text()) === "") return; } catch { /* unconfirmed */ }
-  throw unavailable();
 }

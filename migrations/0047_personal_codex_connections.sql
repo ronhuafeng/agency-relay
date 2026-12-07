@@ -9,9 +9,6 @@ CREATE TABLE personal_codex_connections (
   subject TEXT NOT NULL,
   credential_generation INTEGER NOT NULL CHECK(credential_generation > 0),
   vault_id TEXT UNIQUE,
-  cleanup_vault_id TEXT UNIQUE,
-  upstream_cleanup TEXT CHECK(upstream_cleanup IN ('pending','confirmed','unconfirmed')),
-  CHECK (cleanup_vault_id IS NULL OR (vault_id IS NULL AND upstream_cleanup IS NOT NULL AND upstream_cleanup IN ('pending','unconfirmed'))),
   UNIQUE (issuer, client_id, subject)
 );
 CREATE TABLE personal_codex_transactions (

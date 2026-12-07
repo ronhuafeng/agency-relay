@@ -20,11 +20,10 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
     <p className="caption">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
     {model.connections.map(connection => {
       const endpoint = "/me/subscriptions/" + encodeURIComponent(connection.id);
-      const cleanupOpen = connection.upstreamCleanup === "pending" || connection.upstreamCleanup === "unconfirmed";
-      const retryCleanup = connection.status === "disconnected" && connection.cleanupCanRetry;
+      const disconnected = connection.status === "disconnected";
       const confirmation = {
-        primary: retryCleanup ? `重试撤销「${connection.label}」的 ChatGPT 授权？` : `断开「${connection.label}」？`,
-        details: retryCleanup ? "Relay 仍拒绝这些密钥的新请求。" : "所列密钥后续不能再使用此连接，也不会切换到组织共享订阅。已开始的请求可能继续。重新授权同一账号可恢复。"
+        primary: `断开「${connection.label}」？`,
+        details: "Relay 会停止接受所列密钥的新请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
       };
       return <Card key={connection.id}>
         <CardHeader><CardTitle><h2>{connection.label}</h2></CardTitle><Badge data-tone={connection.status === "active" ? "ok" : undefined}>{statusLabel[connection.status]}</Badge></CardHeader>
@@ -41,15 +40,16 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
               <TableCell>{formatNumber(row.measured)} / {formatNumber(row.requests)}</TableCell>
             </TableRow>)}</TableBody>
           </Table> : <p className="caption">没有当前保留期内的用量记录。</p>}
-          {cleanupOpen ? <p role="status" data-upstream-cleanup={connection.upstreamCleanup}>
-            Relay 已拒绝此连接的新请求，尚未确认 ChatGPT 端撤权。{!retryCleanup ? <>可在 ChatGPT 的「设置 → 安全与登录 → 使用 ChatGPT 登录」管理此授权。</> : null}
+          {disconnected ? <p role="status">
+            Relay 已停止使用此连接。你可以重新授权同一账号，或在 ChatGPT 的「设置 → 安全与登录 → 使用 ChatGPT 登录」撤销授权。
+            <a href="https://chatgpt.com/" rel="noreferrer"> 打开 ChatGPT</a>
           </p> : null}
           <div className="person-form-actions">
-            {model.configured && !retryCleanup && connection.upstreamCleanup !== "pending" ? <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant="outline">重新授权</Button></form> : null}
-            {(connection.status !== "disconnected" || retryCleanup) ? <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
+            {model.configured ? <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant="outline">重新授权</Button></form> : null}
+            {!disconnected ? <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
               <input type="hidden" name="confirm" value="1" />
               <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
-              <Button type="submit" variant="destructive" data-variant="destructive">{retryCleanup ? "重试撤权" : "断开连接"}</Button>
+              <Button type="submit" variant="destructive" data-variant="destructive">断开连接</Button>
             </form> : null}
           </div>
         </CardContent>

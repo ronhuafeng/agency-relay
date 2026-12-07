@@ -148,13 +148,14 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
   const scope = useMemberScope(); const memberHref = scope.href; const key = item.key;
   const hidden = {key_return: memberHref("keys",key.id)};
   const serviceDisabled = scope.service?.status === "disabled";
+  const reconnectBinding = item.bindings.some(binding => binding.state === "personal-reauth");
   const replacementReason = serviceDisabled ? "service-disabled" : item.replacement.reason ?? "unknown";
   const replacementHint = serviceDisabled ? "服务账号已停用，无法更换密钥。"
     : item.replacement.allowed === null ? "更换条件无法读取"
     : item.replacement.reason === "capacity" ? consoleErrorMessage("key_family_cap")
     : item.replacement.reason === "family" ? consoleErrorMessage("key_family_overlap")
     : item.replacement.reason === "permission" ? "此密钥的 xAI 连接未获授权。请联系管理员。"
-    : item.replacement.reason === "binding" ? "绑定连接需管理员处理"
+    : item.replacement.reason === "binding" ? reconnectBinding ? "重新授权个人连接后可更换密钥" : "绑定连接需管理员处理"
     : "当前额度政策不允许更换";
   const replaceMessage = `更换 ${key.key_prefix}？将创建一个新密钥替换它。`;
   const replaceDetails = key.lifecycle.state === "active" ? "旧密钥在到期或被撤销前仍然有效；确认新密钥可用后，再撤销旧密钥。" : "旧密钥不会恢复有效。";
@@ -169,7 +170,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
       </li>)}</ul>
       <p className="caption">新旧密钥需要分别撤销。</p>
     </section>}
-    {item.bindings.filter(binding => binding.state !== "ready").map(binding => <p key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined}>{label(binding.surface)}：{{"not-granted":"此密钥的连接未获授权，请联系管理员",missing:"未绑定连接",unavailable:"绑定连接需管理员处理",unknown:"绑定状态无法读取",ready:""}[binding.state]}</p>)}
+    {item.bindings.filter(binding => binding.state !== "ready").map(binding => <p key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined}>{label(binding.surface)}：{{"not-granted":"此密钥的连接未获授权，请联系管理员",missing:"未绑定连接",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("subscriptions")}>在我的订阅重新授权</a>,unknown:"绑定状态无法读取",ready:""}[binding.state]}</p>)}
     <TaskEvidence item={item}/>
     <a href={memberReceiptsHref(key.id, scope.service?.id)}>查看最近计次请求</a>
     <div className="key-edit-actions">

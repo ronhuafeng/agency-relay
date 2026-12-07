@@ -82,7 +82,7 @@ export function ControlAuditPage({ rows, truncated = false, person }: { readonly
                 </TableCell><TableCell className="control-record-actor">{presentText(row.actor_email ?? "未记录邮箱")}<span>{row.actor_role === "admin" ? "管理员" : row.actor_role === "user" ? "成员" : "未记录角色"}</span></TableCell>
                 <TableCell className="control-record-time"><time dateTime={row.at} title={row.at}>{formatOperatorInstantOrDash(row.at).replace(" UTC","")}</time></TableCell>
                 <TableCell className="control-record-result"><ResultBadge row={row} /></TableCell>
-                <TableCell className="control-record-detail"><InfoPopover id={`control-record-${index}`} label="操作详情" iconOnly><dl className="admin-facts"><div><dt>对象标识</dt><dd>{presentText(row.target_id)}</dd></div><div><dt>对象类型</dt><dd>{targetTypeLabel(row.target_type)}</dd></div><div><dt>身份类型</dt><dd>{actorKindLabel(row.actor_kind)}</dd></div><div><dt>操作标识</dt><dd>{presentText(row.action)}</dd></div>
+                <TableCell className="control-record-detail"><InfoPopover id={`control-record-${index}`} label="操作详情" iconOnly><dl className="admin-facts"><div><dt>对象标识</dt><dd>{presentText(row.target_id || "不显示")}</dd></div><div><dt>对象类型</dt><dd>{targetTypeLabel(row.target_type)}</dd></div><div><dt>身份类型</dt><dd>{actorKindLabel(row.actor_kind)}</dd></div><div><dt>操作标识</dt><dd>{presentText(row.action)}</dd></div>
                   {row.xai ? <><div><dt>连接稳定标识</dt><dd>{row.xai.accountId ?? "当时未记录"}</dd></div>
                     <div><dt>连接当前名称</dt><dd>{row.xai.currentLabel ?? (row.xai.accountId ? "当前名称不可用" : "当时未记录")}</dd></div>
                     <div><dt>授权变化</dt><dd>{grantChange(row.xai)}</dd></div>
@@ -141,6 +141,7 @@ function targetTypeLabel(type: string): string {
   if (type === "credential") return "上游连接设置";
   if (type === "api_key") return "密钥";
   if (type === "api_key_surface_credential") return "密钥的上游连接";
+  if (type === "personal_codex_connection") return "个人 ChatGPT 连接";
   if (type === "codex_auth") return "ChatGPT 连接";
   if (type === "subscription_account") return "Grok 连接";
   return "未记录对象";
@@ -156,6 +157,7 @@ function actionLabel(action: string): string {
     "credential.retire": "开始退役", "credential.disconnect": "断开上游连接", "credential.force_disconnect": "强制断开上游连接", "credential.cleanup": "清理旧凭据", "credential.cleanup_retry": "重试清理旧凭据", "credential.migrate_bindings": "迁移密钥的上游连接", "credential.migrate_defaults": "迁移默认上游连接",
     "credential.codex_pause": "暂停 ChatGPT 连接接收请求", "credential.codex_resume": "恢复 ChatGPT 连接接收请求",
     "credential.codex_daily_usage": "更新 ChatGPT 每日用量设置",
+    "personal_codex.connect": "连接个人 ChatGPT", "personal_codex.reconnect": "重新授权个人 ChatGPT", "personal_codex.disconnect": "断开个人 ChatGPT",
     "credential.codex_create": "添加 ChatGPT 连接", "subscription.grok_create": "添加 Grok 连接", "credential.codex_oauth_start": "开始连接 ChatGPT", "credential.codex_oauth_complete": "完成连接 ChatGPT", "credential.grok_oauth_start": "开始连接 Grok", "credential.grok_oauth_complete": "完成连接 Grok",
     "credential.codex_refresh": "刷新 ChatGPT 连接", "credential.grok_refresh": "刷新 Grok 连接", "credential.codex_import": "导入 ChatGPT 连接", "credential.grok_test": "检查 Grok 连接", "credential.grok_storage_purge": "清理 Grok 连接数据"
   };
