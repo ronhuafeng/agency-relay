@@ -98,7 +98,7 @@ export async function completePersonalSignIn(
     { code, code_verifier: challenge.codeVerifier, redirect_uri: CODEX_OAUTH_DEFAULT_REDIRECT_URI }, id, deps.now());
   const identity = personalCodexIdentity(token);
   if (!identity) throw new HttpError(403, "The Codex grant does not identify a ChatGPT account.",
-    "authentication_error", "personal_plan_not_granted");
+    "authentication_error", "personal_codex_identity_required");
   const target = pending.target_id ? await getTarget(env, pending.target_id, principal.id) : null;
   if (pending.target_id && (!target || target.credential_generation !== pending.target_generation ||
       target.client_id !== env.CODEX_CLIENT_ID || target.subject !== identity.subject ||

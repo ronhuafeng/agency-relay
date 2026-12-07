@@ -40,6 +40,12 @@ describe("client setup projection", () => {
       'base_url = "https://api.trustedtunnel.app/backend-api/codex"'
     );
     expect(files.find((file) => file.client === "codex")?.content).toContain(
+      'model_catalog_url = "https://api.trustedtunnel.app/backend-api/codex/models"'
+    );
+    expect(files.find((file) => file.client === "codex")?.content).toContain(
+      'capabilities.remote_compaction = "v2"'
+    );
+    expect(files.find((file) => file.client === "codex")?.content).toContain(
       'name = "Agency Relay Codex"'
     );
     expect(files.find((file) => file.client === "codex")?.content).toContain(

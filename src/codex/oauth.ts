@@ -166,18 +166,21 @@ export async function refreshCodexToken(
   env: Env,
   deps: AppDependencies,
   token: CodexToken,
-  now = new Date()
+  now = new Date(),
+  refreshReason?: "proactive_expiry"
 ): Promise<CodexToken> {
   if (!token.refresh_token) {
     throw new HttpError(401, "ChatGPT Credential Account does not have a refresh token", "authentication_error", "missing_refresh_token");
   }
 
-  const body = new URLSearchParams({
+  const grant = {
     grant_type: "refresh_token",
     client_id: env.CODEX_CLIENT_ID,
-    refresh_token: token.refresh_token,
-    scope: "openid profile email"
-  });
+    refresh_token: token.refresh_token
+  };
+  const body = refreshReason
+    ? JSON.stringify({ ...grant, refresh_reason: refreshReason })
+    : new URLSearchParams({ ...grant, scope: "openid profile email" });
 
   const exchanged = await postCodexOAuthToken(env, deps, body);
   const raw = exchanged.raw;
@@ -213,11 +216,15 @@ export function codexTokenFromOAuthResponse(authId: string, parsed: OAuthTokenRe
   };
 }
 
-async function postCodexOAuthToken(env: Env, deps: AppDependencies, body: URLSearchParams): Promise<{ ok: boolean; status: number; raw: string }> {
+async function postCodexOAuthToken(
+  env: Env,
+  deps: AppDependencies,
+  body: URLSearchParams | string
+): Promise<{ ok: boolean; status: number; raw: string }> {
   const response = await deps.fetch(env.CODEX_OAUTH_TOKEN_URL, {
     method: "POST",
     headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
+      "Content-Type": typeof body === "string" ? "application/json" : "application/x-www-form-urlencoded",
       Accept: "application/json"
     },
     body
