@@ -33,8 +33,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   }
   f.deps.fetch=async(input,init={})=>{
     const path=input instanceof Request?input.url:String(input);
-    if(path===issuer+"/.well-known/openid-configuration")return Response.json({issuer,authorization_endpoint:issuer+"/authorize",token_endpoint:issuer+"/token",jwks_uri:issuer+"/jwks",revocation_endpoint:issuer+"/revoke",revocation_endpoint_auth_methods_supported:["none"]});
-    if(path===issuer+"/revoke") return new Response(null,{status:200});
+    if(path===issuer+"/.well-known/openid-configuration")return Response.json({issuer,authorization_endpoint:issuer+"/authorize",token_endpoint:issuer+"/token",jwks_uri:issuer+"/jwks"});
     if(path===issuer+"/jwks")return Response.json({keys:[{...keys.publicKey.export({format:"jwk"}),use:"sig",alg:"RS256",kid:"fixture"}]});
     if(path===issuer+"/token"){
       const code=new URLSearchParams(String(init.body)).get("code")??"";
@@ -96,6 +95,14 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect((await web(cookies.admin!,action,{confirm:true})).status).toBe(404);
     const pending=await begin(owner,connection!.id);
     expect((await web(cookies[owner]!,action,{confirm:true})).status).toBe(303);
+    expect((await web(cookies[owner]!,action,{confirm:true})).status).toBe(303);
+    const events = await f.env.DB.prepare(`SELECT action, actor_user_id, actor_role, target_id, result, request_id
+      FROM operator_mutation_audit WHERE target_type='personal_codex_connection' AND target_id=? ORDER BY rowid`)
+      .bind(connection!.id).all();
+    expect(events.results).toEqual(["connect", "disconnect"].map(action => ({
+      action: "personal_codex." + action, actor_user_id: owner, actor_role: "user",
+      target_id: connection!.id, result: "ok", request_id: expect.any(String)
+    })));
     const before=calls.length;
     expect((await run(key.api_key,input)).ok).toBe(false);
     expect(calls).toHaveLength(before);
@@ -103,6 +110,9 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect((await callback(owner,await begin(owner,connection!.id),"different-plan")).status).toBe(409);
     expect((await callback(owner,await begin(owner,connection!.id),"plan-"+owner)).status).toBe(303);
     expect((await view(owner))[0]).toMatchObject({id:connection!.id,status:"active"});
+    const reconnected = await f.env.DB.prepare(`SELECT action, actor_user_id FROM operator_mutation_audit
+      WHERE target_type='personal_codex_connection' AND target_id=? ORDER BY rowid DESC LIMIT 1`).bind(connection!.id).first();
+    expect(reconnected).toEqual({ action: "personal_codex.reconnect", actor_user_id: owner });
     const res=await run(key.api_key,input);expect(res.status).toBe(200);await res.text();await f.ctx.flush();
   }
 });

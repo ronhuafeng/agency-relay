@@ -11,6 +11,7 @@ export interface PersonalCodexRequest {
   request: Request;
   body: ReadableStream<Uint8Array> | null;
   inference: boolean;
+  callerAcceptsSse: boolean;
 }
 
 export function preparePersonalCodexRequest(caller: Request, planId: string): PersonalCodexRequest {
@@ -39,7 +40,8 @@ export function preparePersonalCodexRequest(caller: Request, planId: string): Pe
       method: inference ? "POST" : "GET", headers, signal: caller.signal
     }),
     body: inference ? caller.body : null,
-    inference
+    inference,
+    callerAcceptsSse: caller.headers.get("accept")?.trim().toLowerCase() === "text/event-stream"
   };
 }
 
@@ -57,18 +59,17 @@ export async function forwardPersonalCodex(
       upstreamClientIdentity: "none", fallbackIdentityVersion: null
     }, input.body, {
       observeUsage: input.inference,
-      completeMissingSseContentType: input.inference,
+      completeMissingSseContentType: input.inference && input.callerAcceptsSse,
       waitUntil: (promise) => ctx.waitUntil(promise),
       onResponseBodyDone: (outcome) => {
         void attempt.complete(personalOutcome(input.inference, outcome));
       }
     });
-    // Do not disclose third-party cookies, workspace headers or auth challenges.
-    const headers = new Headers({ "Cache-Control": "private, no-store" });
-    for (const name of ["content-type", "content-encoding", "content-language", "retry-after", "x-request-id"]) {
-      const value = upstream.headers.get(name);
-      if (value !== null) headers.set(name, value);
-    }
+    // The common proxy already filters cookies, hop headers and credentials.
+    // Suppress public API account selectors and upstream auth challenges too.
+    const headers = new Headers(upstream.headers);
+    for (const name of ["www-authenticate", "openai-organization", "openai-project"]) headers.delete(name);
+    headers.set("Cache-Control", "private, no-store");
     return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
   } catch (error) {
     if (error instanceof ProxyUpstreamError && error.attempted) {

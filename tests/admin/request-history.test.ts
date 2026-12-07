@@ -28,6 +28,16 @@ function setup() {
 }
 
 describe("retained request SQL projection", () => {
+  it("shows personal Codex usage to administrators without exposing its connection ID", async () => {
+    const f = setup();
+    f.seed("private-attempt", { codex_auth_id: "personal-private", subscription_account_id: "personal-private",
+      egress_profile_id: "chatgpt_plan_public_api", total_tokens: 42 });
+    f.seed("shared-attempt");
+    const result = await readRequestHistory(f.env, f.url("&record=private-attempt"));
+    expect(result.detail).toMatchObject({ credentialId: null, userId: "other", keyId: "historical-key", tokens: 42 });
+    expect(result.rows.find(row => row.id === "shared-attempt")?.credentialId).toBe("saved-account");
+  });
+
   it("paginates stable timestamp ties by internal ID and preserves exact filter context", async () => {
     const f = setup();
     for (let n = 0; n < 53; n++) f.seed(`audit-${String(n).padStart(3, "0")}`);

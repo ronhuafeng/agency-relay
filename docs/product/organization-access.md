@@ -256,8 +256,8 @@ or replacement. Require the exact key binding and authorized generation before
 getting the upstream credential and at admission. A Relay login-email change
 invalidates the authorization for existing keys; ordinary browser logout does
 not. Disconnect stops later admissions before credential cleanup without
-revoking the keys or cancelling already-admitted work. Reconnect the same
-upstream account under the same registration to restore otherwise-eligible
+revoking the keys or cancelling already-admitted work. Members manage upstream
+revocation in ChatGPT settings. Reconnect the same upstream account under the same registration to restore otherwise-eligible
 bindings. A different account or registration requires a separate selection
 and cannot inherit existing keys. See
 [Credential operations](../operate/credentials.md#personal-chatgpt-connections).

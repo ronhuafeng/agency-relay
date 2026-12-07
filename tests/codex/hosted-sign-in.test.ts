@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  beginHostedSignIn, exchangeHostedSignIn, readHostedSignInConfig, refreshHostedSignIn, revokeHostedSignIn,
+  beginHostedSignIn, exchangeHostedSignIn, readHostedSignInConfig, refreshHostedSignIn,
   type HostedIdentity
 } from "../../src/codex/hosted-sign-in";
 
@@ -9,8 +9,7 @@ const issuer = "https://auth.openai.com";
 const discoveryUrl = issuer + "/.well-known/openid-configuration";
 const endpoints = {
   issuer, authorization_endpoint: issuer + "/api/accounts/authorize", token_endpoint: issuer + "/api/accounts/oauth/token",
-  jwks_uri: issuer + "/.well-known/jwks.json", revocation_endpoint: issuer + "/revoke",
-  revocation_endpoint_auth_methods_supported: ["none", "client_secret_basic"]
+  jwks_uri: issuer + "/.well-known/jwks.json"
 };
 const settings = {
   SIWC_CLIENT_ID: "oaiapp_test", SIWC_REDIRECT_URI: "https://relay.example.test/siwc/callback",
@@ -45,7 +44,7 @@ function token(overrides: ObjectFields = {}) {
 }
 
 function provider(options: {
-  tokens?: ObjectFields; tokenStatus?: number; metadata?: ObjectFields; jwks?: ObjectFields; revocationStatus?: number; revocationBody?: string
+  tokens?: ObjectFields; tokenStatus?: number; metadata?: ObjectFields; jwks?: ObjectFields
 } = {}) {
   const requests: { url: string; method: string; init: RequestInit }[] = [];
   const fetcher: typeof fetch = async (input, init = {}) => {
@@ -54,7 +53,6 @@ function provider(options: {
     if (url === discoveryUrl) return Response.json(options.metadata ?? endpoints);
     if (url === endpoints.token_endpoint) return Response.json(options.tokens ?? token(), { status: options.tokenStatus ?? 200 });
     if (url === endpoints.jwks_uri) return Response.json(options.jwks ?? { keys: [jwk] });
-    if (url === endpoints.revocation_endpoint) return new Response(options.revocationBody ?? null, { status: options.revocationStatus ?? 200 });
     throw Error("Unexpected network destination");
   };
   return { fetch: fetcher, requests };
@@ -193,22 +191,6 @@ describe("hosted Sign in with ChatGPT", () => {
       const outcome = refreshHostedSignIn(approved, deps, identity, "old", now);
       await expect(outcome).rejects.toMatchObject({ code });
       await expect(outcome).rejects.not.toThrow("sensitive-sentinel");
-    }
-  });
-
-  it("only confirms revocation for this registration on the discovered provider endpoint returning 200", async () => {
-    const deps = provider();
-    await revokeHostedSignIn(approved, deps, identity, "test-only-old");
-    const { init, method } = deps.requests.find(r => r.url === endpoints.revocation_endpoint)!;
-    const form = new URLSearchParams(String(init.body));
-    expect(method).toBe("POST");
-    expect(form.get("token_type_hint")).toBe("refresh_token");
-    expect(form.get("token") === "test-only-old" && form.get("client_id") === settings.SIWC_CLIENT_ID).toBe(true);
-    const rejected = provider();
-    await expect(revokeHostedSignIn(approved, rejected, { ...identity, clientId: "oaiapp_other" }, "old")).rejects.toMatchObject({ code: "siwc_invalid_result" });
-    expect(rejected.requests).toHaveLength(0);
-    for (const failed of [{ revocationStatus: 503 }, { revocationBody: "<html>Not signed in</html>" }]) {
-      await expect(revokeHostedSignIn(approved, provider(failed), identity, "old")).rejects.toMatchObject({ code: "siwc_unavailable" });
     }
   });
 });

@@ -82,7 +82,7 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
     const receipt = { id: outputId, model: "fixture-model", output: [output],
       ...(expectedInput.length === 1 ? {} : { usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 } }) };
     const event = "data: " + JSON.stringify({ type: "response.completed", response: receipt }) + "\n\n";
-    return new Response(event + event, { headers: { "Content-Type": "text/event-stream", "X-Upstream-Private": "private" } });
+    return new Response(event + event, { headers: { "Content-Type": "text/event-stream", "OpenAI-Project": "private", "X-RateLimit-Remaining-Requests": "9" } });
   };
   for (const member of [a, b]) {
     expectedOwner = member.owner;
@@ -96,7 +96,8 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
         model: "fixture-model", input: history, stream: true, store: false
       });
       expect(response.status).toBe(200);
-      expect(response.headers.has("x-upstream-private")).toBe(false);
+      expect(response.headers.has("openai-project")).toBe(false);
+      expect(response.headers.get("x-ratelimit-remaining-requests")).toBe("9");
       const events = (await response.text()).trim().split("\n\n");
       expect(events).toHaveLength(2);
       const completed = JSON.parse(events[0]!.slice(6));
@@ -117,6 +118,23 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
     });
     expect(reads.filter(id => id === member.id)).toHaveLength(3);
   }
+});
+
+it("completes a missing SSE content type only when the original client accepts SSE", async () => {
+  const { f } = personalFixture();
+  const key = await memberKey(f, "sse-owner");
+  const event = 'data: {"type":"response.completed"}\n\n';
+  f.deps.fetch = async (_url, init) => {
+    expect(new Headers(init?.headers).get("accept")).toBe("text/event-stream");
+    return new Response(new TextEncoder().encode(event));
+  };
+  for (const [accept, contentType] of [["application/json", null], ["text/event-stream", "text/event-stream"]]) {
+    const response = await ingress(f, key.token, "/v1/responses", { stream: true, store: false },
+      accept ? { Accept: accept } : {});
+    expect(response.headers.get("content-type")).toBe(contentType);
+    expect(await response.text()).toBe(event);
+  }
+  await f.ctx.flush();
 });
 
 it("rejects unsupported operations, disabled credentials, and login changes before any credential or credit", async () => {

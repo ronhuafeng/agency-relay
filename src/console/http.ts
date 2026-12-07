@@ -89,12 +89,12 @@ export async function authorizeConsole(
     const deps={fetch:fetcher,now:currentTime};
     const done=()=>new Response(null,{status:303,headers:{Location:"/admin?area=me&view=subscriptions","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
     if(url.pathname==="/me/subscriptions") return finishRead(jsonResponse(await readPersonalSubscriptions(env,principal,currentTime()),{headers:{"Cache-Control":"private, no-store"}}));
-    if(url.pathname==="/me/subscriptions/callback") { await completePersonalSignIn(env,deps,principal,request);return done(); }
+    if(url.pathname==="/me/subscriptions/callback") { await completePersonalSignIn(env,deps,principal,request,requestContext.requestId);return done(); }
     const id=/^\/me\/subscriptions\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1]??null;
     if(id&&url.pathname.endsWith("/disconnect")){
       const body=await readOwnBody(request);
       if(body.confirm!=="1"&&body.confirm!==true) throw new HttpError(400,"Confirm disconnecting the connection and its bound keys.","invalid_request_error","confirmation_required");
-      await disconnectPersonal(env,principal,request,id,currentTime());return done();
+      await disconnectPersonal(env,principal,request,id,currentTime(),requestContext.requestId);return done();
     }
     const location=await startPersonalSignIn(env,deps,principal,request,id);
     return new Response(null,{status:303,headers:{Location:location,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});

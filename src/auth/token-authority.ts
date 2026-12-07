@@ -60,9 +60,6 @@ export class TokenAuthority extends DurableObject<Env> {
     return this.asResult(()=>this.personalVault.access({connection,vaultId},keyId,generation));
   }
   async discardPersonalGrant() { await this.personalVault.discard(); }
-  async revokePersonalGrant(connection:string,vaultId:string) {
-    await this.personalVault.revoke({connection,vaultId});
-  }
 
   async saveToken(token: CodexToken): Promise<TokenResult<null>> {
     return this.asResult(async () => {
