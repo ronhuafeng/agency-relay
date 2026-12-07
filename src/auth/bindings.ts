@@ -98,7 +98,7 @@ export async function insertBoundApiKey(
   row.family_id = input.family_id || `family:${row.id}`;
   const snapshot = await liveKeySnapshot(env, row.user_id, now);
   const copySource = input.copy_bindings_from_api_key_id;
-  const client = personal !== undefined || copySource ? env.CODEX_CLIENT_ID : null;
+  const client = personal !== undefined || copySource ? (env.CODEX_CLIENT_ID ?? null) : null;
   const sharedCodex = personal === undefined && !copySource
     ? input.selections?.find(s => s.surface_grant === "surface:codex:production")?.credential_account_id : undefined;
   // A shared selection is never upgraded to personal authority, even if the
@@ -242,7 +242,7 @@ function interactiveOwner(actor: KeyActor, ownerId: string): string | null {
 
 export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[], actor: KeyActor, ownerId: string): Promise<void> {
   const result = await env.DB.prepare(`SELECT ${copiedBindingsUsableSql()} AS allowed`)
-    .bind(JSON.stringify(scopes), sourceId, interactiveOwner(actor, ownerId), env.CODEX_CLIENT_ID).first<{allowed: number}>();
+    .bind(JSON.stringify(scopes), sourceId, interactiveOwner(actor, ownerId), env.CODEX_CLIENT_ID ?? null).first<{allowed: number}>();
   if (result?.allowed !== 1) {
     throw new HttpError(409, "The source key needs complete, compatible and usable credential bindings.", "invalid_request_error", "replacement_bindings_unavailable");
   }
@@ -259,7 +259,7 @@ async function liveKeySnapshot(env: Env, userId: string, now: Date): Promise<Arr
 async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: KeyActor, sourceId?: string, personal?: string): Promise<Error> {
   if (personal !== undefined) {
     const grant = await env.DB.prepare(`SELECT ${personalCodexUsableSql("?", "?", "?")} AS allowed`)
-      .bind(personal, interactiveOwner(actor, row.user_id), env.CODEX_CLIENT_ID).first<{allowed: number}>();
+      .bind(personal, interactiveOwner(actor, row.user_id), env.CODEX_CLIENT_ID ?? null).first<{allowed: number}>();
     if (grant?.allowed !== 1) return personalCodexUnavailable();
   }
   const user = await env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(row.user_id).first<{ status: string }>();
