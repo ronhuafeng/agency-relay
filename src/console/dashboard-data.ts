@@ -459,8 +459,11 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       selectedKey ? readMemberAccess(input.env, selectedKey.user_id, input.now) : null
     ]);
     const fact = access?.keys.known ? access.keys.value.find(entry => entry.key.id === selectedKey?.id) : null;
+    const ownerManaged = selectedKey?.personal_codex_bound === 1;
     model = { ...base, view, users, keys: keyPage.rows, keyPage, verifications: fact?.tasks.known ? fact.tasks.value : null,
-      replacement: fact?.replacement ?? null, preflight: fact?.preflight ?? null, canCreate: access?.canCreate ?? false, selectedKey, selectedKeyId: requestedKey, selectedPersonId: requestedPerson };
+      replacement: ownerManaged ? { allowed: false, reason: "binding" } : fact?.replacement ?? null,
+      preflight: ownerManaged ? fact?.preflight.filter(check => check.surface !== "codex") ?? null : fact?.preflight ?? null,
+      canCreate: access?.canCreate ?? false, selectedKey, selectedKeyId: requestedKey, selectedPersonId: requestedPerson };
     break;
     }
     case "audit": {

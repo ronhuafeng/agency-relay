@@ -48,7 +48,7 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
     const login = await routeConsoleLogin(request, env, url, deps, requestContext);
     if (login) return login;
   }
-  const authorized = await authorizeConsole(request, env, url, requestContext, deps.now);
+  const authorized = await authorizeConsole(request, env, url, requestContext, deps.now, deps.fetch);
   if (authorized instanceof Response) return authorized;
   const admin = authorized;
   if (["/admin/credential-status", "/admin/events/credentials"].includes(url.pathname)) {

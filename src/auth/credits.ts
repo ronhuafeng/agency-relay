@@ -1,3 +1,5 @@
+import { hostedConfig } from "../codex/personal-subscriptions";
+import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { isOrganizationLoginUser, organizationDomain } from "./principal";
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
@@ -435,6 +437,7 @@ export async function consumeSurfaceCredits(
     lookup_hash?: string | null;
     key_id?: string;
     account_id?: string;
+    personal_credential_generation?: number;
   },
   now = new Date()
 ): Promise<void> {
@@ -444,16 +447,35 @@ export async function consumeSurfaceCredits(
   // Recheck both the grant and the captured key binding at the admission
   // snapshot. A concurrent rebind must never spend against the former team.
   const xai = input.surface_grant === XAI_SURFACE;
-  const bound = [input.key_id ?? null, input.account_id ?? null];
-  const accessSql = (key: string, account: string) => `EXISTS (
+  const codex = input.surface_grant === "surface:codex:production";
+  const generation = input.personal_credential_generation ?? null;
+  const client = generation === null ? null : hostedConfig(env)?.clientId ?? null;
+  const bound = [input.key_id ?? null, input.account_id ?? null, ...(codex ? [generation, client] : [])];
+  const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
     JOIN xai_connection_access g ON g.user_id = k.user_id AND g.account_id = b.subscription_account_id AND g.granted = 1
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
       AND b.surface_grant = ?2 AND b.subscription_account_id = ${account}
+  )` : `EXISTS (
+    SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
+    JOIN api_key_surface_credentials b ON b.api_key_id = k.id
+    JOIN codex_auths a ON a.id = b.codex_auth_id
+    WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
+      AND b.surface_grant = ?2 AND a.id = ${account}
+      AND ((${generation} IS NULL AND a.kind = 'shared' AND a.environment = 'production')
+        OR ${personalCodexUsableSql("a.id", "k.user_id", client, generation)})
   )`;
+  // Only the execution-plan path has a captured binding and can dispatch.
+  // Keep account-only non-dispatch Credit operations (e.g. service accounting)
+  // compatible. Supplying any Codex binding identity opts into a full check.
+  // A shared pause still applies at slot selection, not retroactively.
+  const protectedSurface = xai || (codex && (input.key_id != null || input.account_id != null || generation !== null));
   const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant,
-    xai ? {sql: accessSql("?3", "?4"), bindings: bound} : undefined);
+    protectedSurface ? {
+      sql: accessSql("?3", "?4", "?5", "?6"), bindings: bound,
+      denied: xai ? xaiAccessDenied : generation === null ? codexBindingUnavailable : personalCodexUnavailable
+    } : undefined);
   if (input.credit_charge === 0) {
     const resolved = await readState();
     if (resolved.mode === "disabled") throw surfaceDisabled();
@@ -470,7 +492,7 @@ export async function consumeSurfaceCredits(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at, opening_credits)
      SELECT ?1, ?2, ?3, ?4, 1, ?5, 0
-     WHERE ${xai ? accessSql("?6", "?7") + " AND " : ""}(${UNLIMITED_MODE}
+     WHERE ${protectedSurface ? accessSql("?6", "?7", "?8", "?9") + " AND " : ""}(${UNLIMITED_MODE}
         OR (
           NOT ${PERSONAL_MODE}
           AND (${FINITE_ALLOWANCE}) IS NOT NULL
@@ -492,7 +514,7 @@ export async function consumeSurfaceCredits(
     periodStart,
     input.credit_charge,
     timestamp,
-    ...(xai ? bound : [])
+    ...(protectedSurface ? bound : [])
   ), env.DB.prepare(
     `INSERT INTO credit_admissions
        (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
@@ -510,7 +532,7 @@ export async function consumeExecutionPlanCredits(
   userId: string,
   plan: ExecutionPlan,
   now: Date,
-  identity: { attemptId: string; keyId: string; accountId: string; lookupHash?: string | null }
+  identity: { attemptId: string; keyId: string; accountId: string; lookupHash?: string | null; personalCredentialGeneration?: number }
 ): Promise<void> {
   await consumeSurfaceCredits(env, {
     user_id: userId,
@@ -520,6 +542,7 @@ export async function consumeExecutionPlanCredits(
     attempt_id: identity.attemptId,
     key_id: identity.keyId,
     lookup_hash: identity.lookupHash,
+    personal_credential_generation: identity.personalCredentialGeneration,
     account_id: identity.accountId
   }, now);
 }
@@ -616,7 +639,7 @@ async function readResolvedCredit(
   env: Env,
   userId: string,
   surfaceGrant: SurfaceGrant,
-  access?: {sql: string; bindings: Array<string | null>}
+  access?: {sql: string; bindings: Array<string | number | null>; denied: () => HttpError}
 ): Promise<{ mode: CreditMode; monthly_allowance: number | null }> {
   const row = await env.DB.prepare(
     `SELECT
@@ -634,7 +657,7 @@ async function readResolvedCredit(
          ELSE (${FINITE_ALLOWANCE})
        END AS monthly_allowance, ${access?.sql ?? "1"} AS granted`
   ).bind(userId, surfaceGrant, ...(access?.bindings ?? [])).first<{ mode: CreditMode; monthly_allowance: number | null; granted: number }>();
-  if (row && row.mode !== "disabled" && !row.granted) throw xaiAccessDenied();
+  if (row && row.mode !== "disabled" && access && !row.granted) throw access.denied();
   if (!row || (row.mode !== "unlimited" && row.mode !== "limited" && row.mode !== "disabled")) {
     throw creditReadUnavailable();
   }
@@ -668,6 +691,10 @@ function withXaiAuthority<T extends { surface_grant: SurfaceGrant }>(value: T): 
 
 function creditReadUnavailable(): HttpError {
   return new HttpError(503, "Allowance is unavailable.", "server_error", "credit_read_unavailable");
+}
+
+function codexBindingUnavailable(): HttpError {
+  return new HttpError(403, "The Codex key binding is unavailable.", "invalid_request_error", "codex_binding_unavailable");
 }
 
 function surfaceDisabled(): HttpError {

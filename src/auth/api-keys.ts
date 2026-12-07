@@ -6,6 +6,7 @@ import {
   type SurfaceCredentialSelection
 } from "./bindings";
 import { XAI_SURFACE, hasXaiAccess, xaiAccessDenied } from "./xai-access";
+import { personalCodexUnavailable } from "./personal-codex-eligibility";
 import { assertIssuanceEntitlement } from "./credits";
 import {
   defaultCredentialProbe,
@@ -116,19 +117,29 @@ export async function issueMemberKey(
   env: Env,
   actor: KeyActor,
   userId: string,
-  input: { name: unknown; surfaces: readonly string[]; expires_at?: string | null },
+  input: { name: unknown; surfaces: readonly string[]; expires_at?: string | null; personal_codex_id?: string | null },
   now = new Date(),
   issuanceId?: string,
   submissionFingerprint?: string
 ): Promise<IssuedApiKey> {
   const grants = memberSurfaces(input.surfaces);
-  const selections = await selectIssuanceDefaults(env, grants, defaultCredentialProbe(env), now, userId);
+  const personal = input.personal_codex_id;
+  if (personal != null && (!personal || !grants.includes("surface:codex:production"))) {
+    throw new HttpError(400, "Select Codex to use a personal ChatGPT connection.", "invalid_request_error", "invalid_personal_codex_selection");
+  }
+  if (personal != null && (actor.kind !== "access" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
+    throw personalCodexUnavailable();
+  }
+  const defaults = personal == null ? grants : grants.filter(surface => surface !== "surface:codex:production");
+  const selections = defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), now, userId) : [];
+  if (personal != null) selections.push({ surface_grant: "surface:codex:production", credential_account_id: personal });
   return commitIssuedKey(env, actor, {
     user_id: userId,
     name: normalizeKeyName(input.name),
     scopes: grants,
     expires_at: resolveKeyExpiry(input.expires_at, now),
     selections,
+    personal_codex_id: personal ?? undefined,
     action: "key.create",
     key_id: issuanceId,
     meta: submissionFingerprint ? { member_submission_fingerprint: submissionFingerprint } : undefined
@@ -223,6 +234,7 @@ export async function commitIssuedKey(
     expires_at: string | null;
     family_id?: string;
     selections?: readonly SurfaceCredentialSelection[];
+    personal_codex_id?: string;
     copy_bindings_from_api_key_id?: string;
     action: "key.create" | "key.replace.create";
     meta?: Record<string, string | number | boolean | null>;
@@ -235,7 +247,7 @@ export async function commitIssuedKey(
   const grants = assertIssuableSurfaceGrants(input.scopes);
   await assertIssuanceEntitlement(env, input.user_id, grants, now);
   if (input.copy_bindings_from_api_key_id) {
-    await assertCopiedBindingsUsable(env, input.copy_bindings_from_api_key_id, grants);
+    await assertCopiedBindingsUsable(env, input.copy_bindings_from_api_key_id, grants, actor, input.user_id);
     if (grants.includes(XAI_SURFACE)) {
       const binding = await getApiKeySurfaceCredential(env, input.copy_bindings_from_api_key_id, XAI_SURFACE);
       if (!binding?.subscription_account_id || !await hasXaiAccess(env, input.user_id, binding.subscription_account_id)) throw xaiAccessDenied();
@@ -253,6 +265,7 @@ export async function commitIssuedKey(
     family_id: input.family_id,
     expires_at: input.expires_at,
     selections: input.selections,
+    personal_codex_id: input.personal_codex_id,
     copy_bindings_from_api_key_id: input.copy_bindings_from_api_key_id,
     audit: (keyId) => auditStatement(env, actor, input.action, keyId, {
       user_id: input.user_id,

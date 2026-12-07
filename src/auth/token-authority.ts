@@ -1,3 +1,4 @@
+import { PersonalGrantVault, type PersonalGrantRecord } from "./personal-grant-vault";
 import { credentialDisconnected } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
@@ -40,6 +41,7 @@ interface SubscriptionSnapshot {
 
 export class TokenAuthority extends DurableObject<Env> {
   private readonly deps: AppDependencies;
+  private readonly personalVault: PersonalGrantVault;
   private codexRefresh?: { generation: number; promise: Promise<CodexToken> };
   private subscriptionRefresh?: { generation: number; promise: Promise<SubscriptionCredential> };
 
@@ -49,6 +51,17 @@ export class TokenAuthority extends DurableObject<Env> {
       fetch: (input, init) => fetch(input, init),
       now: () => new Date()
     };
+    this.personalVault = new PersonalGrantVault(ctx.storage,env,this.deps);
+  }
+  async stagePersonalGrant(record:PersonalGrantRecord):Promise<TokenResult<null>> {
+    return this.asResult(async()=>{await this.personalVault.stage(record); return null;});
+  }
+  async getPersonalAccessToken(connection:string,vaultId:string,keyId:string,generation:number) {
+    return this.asResult(()=>this.personalVault.access({connection,vaultId},keyId,generation));
+  }
+  async discardPersonalGrant() { await this.personalVault.discard(); }
+  async revokePersonalGrant(connection:string,vaultId:string) {
+    await this.personalVault.revoke({connection,vaultId});
   }
 
   async saveToken(token: CodexToken): Promise<TokenResult<null>> {
@@ -166,6 +179,7 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    if(await this.personalVault.alarm()) return;
     const subscription = await this.loadSubscriptionSnapshot().catch(() => undefined);
     if (subscription) {
       await this.alarmSubscription(subscription);

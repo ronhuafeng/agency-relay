@@ -11,7 +11,7 @@ export const CONSOLE_RETURN_SECTIONS = [
   // Exact headings for the current three-host catalog, verified against rendered links.
   '#route-host-0-title', '#route-host-1-title', '#route-host-2-title'
 ] as const;
-const memberViews = new Set(['home', 'keys', 'quota', 'usage', 'setup', 'integrations']);
+const memberViews = new Set(['home', 'keys', 'quota', 'usage', 'setup', 'integrations', 'subscriptions']);
 const adminFields: Record<string, readonly string[]> = {
   overview: [], credentials: ['account', 'task', 'q', 'page'],
   access: ['kind', 'person', 'key', 'task', 'q', 'page', 'page_size', 'key_q', 'key_page'],
@@ -51,7 +51,7 @@ export function consoleReturnTarget(value: string): string | null {
   // An unqualified member view is retained for existing member links. Ambiguous
   // setup/usage addresses use the union of their actual owning HTML grammars.
   const personal = (): boolean => memberViews.has(view)
-    && !(service&&view==='integrations')
+    && !(service && ['integrations', 'subscriptions'].includes(view))
     && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup'?['client']:[]), ...(view==='keys'?['receipts','before']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section']:[])].includes(field))
     && (!query.has('receipts') || isSafePublicId(query.get('key') ?? '') && /^(?:recent|[0-9a-f]{64})$/.test(query.get('receipts')!))
     && (!query.has('before') || query.has('receipts') && isSafePublicId(query.get('before')!))

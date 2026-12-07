@@ -1,4 +1,6 @@
 import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_PRODUCTION_SQL, GROK_PRODUCTION_SQL } from "./credential-policy";
+import { hostedConfig } from "../codex/personal-subscriptions";
+import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
@@ -58,12 +60,21 @@ export async function insertBoundApiKey(
     name?: string | null;
     family_id?: string;
     selections?: readonly SurfaceCredentialSelection[];
+    personal_codex_id?: string;
     copy_bindings_from_api_key_id?: string;
     audit: (keyId: string) => D1PreparedStatement;
   },
   now = new Date()
 ): Promise<ApiKeyRow> {
+  const personalOwner = interactiveOwner(input.actor, input.user_id);
+  const personal = input.personal_codex_id;
+  if (personal !== undefined && (!personalOwner || input.copy_bindings_from_api_key_id
+    || !input.scopes.includes("surface:codex:production")
+    || !input.selections?.some(s => s.surface_grant === "surface:codex:production" && s.credential_account_id === personal))) {
+    throw personalCodexUnavailable();
+  }
   for (const selection of input.selections ?? []) {
+    if (personal !== undefined && selection.surface_grant === "surface:codex:production" && selection.credential_account_id === personal) continue;
     await assertCredentialAccountCompatible(
       env,
       selection.surface_grant,
@@ -88,6 +99,13 @@ export async function insertBoundApiKey(
   row.family_id = input.family_id || `family:${row.id}`;
   const snapshot = await liveKeySnapshot(env, row.user_id, now);
   const copySource = input.copy_bindings_from_api_key_id;
+  const client = personal !== undefined || copySource ? hostedConfig(env)?.clientId ?? null : null;
+  const sharedCodex = personal === undefined && !copySource
+    ? input.selections?.find(s => s.surface_grant === "surface:codex:production")?.credential_account_id : undefined;
+  // A shared selection is never upgraded to personal authority, even if the
+  // row for the observed ID changes between preflight and the write.
+  const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?", "?")
+    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM codex_auths WHERE id=? AND ${CODEX_SHARED_PRODUCTION_SQL})` : "1";
   const copyGuard = copySource ? copiedBindingsUsableSql() : "1";
   const authority = keyActorAuthority(input.actor, row.user_id);
   const insert = env.DB.prepare(
@@ -101,6 +119,7 @@ export async function insertBoundApiKey(
            SELECT 1 FROM api_keys AS source
            WHERE source.id = ? AND source.user_id = ? AND source.status = 'active'
          ))
+         AND ${selectedCodexGuard}
          AND ${copyGuard}
          AND EXISTS (
            SELECT 1 FROM (SELECT ? AS payload) AS observed
@@ -144,7 +163,8 @@ export async function insertBoundApiKey(
       row.user_id,
       ...authority.values,
       input.copy_bindings_from_api_key_id ?? null, input.copy_bindings_from_api_key_id ?? null, row.user_id,
-      ...(copySource ? [row.scopes, copySource] : []),
+      ...(personal !== undefined ? [personal, personalOwner, client] : sharedCodex !== undefined ? [sharedCodex] : []),
+      ...(copySource ? [row.scopes, copySource, personalOwner, client] : []),
       JSON.stringify(snapshot), row.user_id, row.user_id, row.family_id, row.family_id,
       row.scopes, row.user_id, row.user_id, row.user_id
     );
@@ -158,8 +178,8 @@ export async function insertBoundApiKey(
        SELECT ?, surface_grant, codex_auth_id, subscription_account_id, ?, ?
        FROM api_key_surface_credentials
        WHERE api_key_id = ? AND surface_grant IN (SELECT value FROM json_each(?))
-         AND EXISTS (SELECT 1 FROM api_keys WHERE id = ?)`
-    ).bind(row.id, timestamp, timestamp, input.copy_bindings_from_api_key_id, row.scopes, row.id));
+         AND changes() = 1`
+    ).bind(row.id, timestamp, timestamp, input.copy_bindings_from_api_key_id, row.scopes));
   } else {
     for (const selection of input.selections ?? []) {
       const { codexAuthId, subscriptionAccountId } = credentialColumnIds(selection);
@@ -167,7 +187,7 @@ export async function insertBoundApiKey(
         `INSERT INTO api_key_surface_credentials
            (api_key_id, surface_grant, codex_auth_id, subscription_account_id,
             created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
+         SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`
       ).bind(
         row.id,
         selection.surface_grant,
@@ -184,13 +204,13 @@ export async function insertBoundApiKey(
   } catch (error) {
     if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
       await assertKeyActorAuthority(env, input.actor, row.user_id);
-      throw await explainIssueRejection(env, row, input.copy_bindings_from_api_key_id);
+      throw await explainIssueRejection(env, row, input.actor, input.copy_bindings_from_api_key_id, personal);
     }
     throw mapKeyWriteError(error);
   }
   if (d1ChangeCount(results[0]) !== 1) {
     await assertKeyActorAuthority(env, input.actor, row.user_id);
-    throw await explainIssueRejection(env, row, input.copy_bindings_from_api_key_id);
+    throw await explainIssueRejection(env, row, input.actor, input.copy_bindings_from_api_key_id, personal);
   }
   return row;
 }
@@ -205,7 +225,8 @@ function copiedBindingsUsableSql(): string {
         AND ((required_surface.value = 'surface:codex:production' AND EXISTS (
           SELECT 1 FROM codex_auths AS account WHERE account.id = binding.codex_auth_id
             AND ${replacementCredentialMetadataSql("codex", "account")}
-        )) OR (required_surface.value IN ('surface:grok:production','surface:xai:production') AND EXISTS (
+        )) OR (required_surface.value = 'surface:codex:production' AND ${personalCodexUsableSql("binding.codex_auth_id", "?", "?")})
+        OR (required_surface.value IN ('surface:grok:production','surface:xai:production') AND EXISTS (
           SELECT 1 FROM subscription_accounts AS account WHERE account.id = binding.subscription_account_id
             AND ${replacementCredentialMetadataSql("grok", "account")}
         )))
@@ -213,9 +234,16 @@ function copiedBindingsUsableSql(): string {
   )`;
 }
 
-export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[]): Promise<void> {
+// The ordinary key-authority guard separately verifies the exact actor's email,
+// session epoch and current active status at the same committing boundary.
+function interactiveOwner(actor: KeyActor, ownerId: string): string | null {
+  return actor.kind === "access" && actor.userId === ownerId && actor.delegatedServiceId === undefined
+    && Number.isSafeInteger(actor.sessionEpoch) ? ownerId : null;
+}
+
+export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[], actor: KeyActor, ownerId: string): Promise<void> {
   const result = await env.DB.prepare(`SELECT ${copiedBindingsUsableSql()} AS allowed`)
-    .bind(JSON.stringify(scopes), sourceId).first<{allowed: number}>();
+    .bind(JSON.stringify(scopes), sourceId, interactiveOwner(actor, ownerId), hostedConfig(env)?.clientId ?? null).first<{allowed: number}>();
   if (result?.allowed !== 1) {
     throw new HttpError(409, "The source key needs complete, compatible and usable credential bindings.", "invalid_request_error", "replacement_bindings_unavailable");
   }
@@ -229,7 +257,12 @@ async function liveKeySnapshot(env: Env, userId: string, now: Date): Promise<Arr
   return (rows.results ?? []).map(row => ({...row, live: keyIsLive({status: "active", expires_at: row.expires_at}, now.getTime())}));
 }
 
-async function explainIssueRejection(env: Env, row: ApiKeyRow, sourceId?: string): Promise<Error> {
+async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: KeyActor, sourceId?: string, personal?: string): Promise<Error> {
+  if (personal !== undefined) {
+    const grant = await env.DB.prepare(`SELECT ${personalCodexUsableSql("?", "?", "?")} AS allowed`)
+      .bind(personal, interactiveOwner(actor, row.user_id), hostedConfig(env)?.clientId ?? null).first<{allowed: number}>();
+    if (grant?.allowed !== 1) return personalCodexUnavailable();
+  }
   const user = await env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(row.user_id).first<{ status: string }>();
   if (!user || user.status !== "active") {
     return userInactive();
@@ -239,7 +272,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, sourceId?: string
     if (!source || source.user_id !== row.user_id || source.status !== "active") {
       return new HttpError(409, "The source key is no longer active.", "invalid_request_error", "key_not_active");
     }
-    try { await assertCopiedBindingsUsable(env, sourceId, JSON.parse(row.scopes) as string[]); }
+    try { await assertCopiedBindingsUsable(env, sourceId, JSON.parse(row.scopes) as string[], actor, row.user_id); }
     catch (error) { return error instanceof Error ? error : new Error("Replacement bindings unavailable"); }
   }
   const live = (await liveKeySnapshot(env, row.user_id, new Date(row.created_at))).filter(key => key.live);
@@ -258,6 +291,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, sourceId?: string
 export function mapKeyWriteError(error: unknown): Error {
   if (!(error instanceof Error)) return new Error("Key write failed");
   const message = error.message;
+  if (message.includes("personal_codex_unavailable")) return personalCodexUnavailable();
   if (message.includes("xai_access_denied")) return xaiAccessDenied();
   if (message.includes("credential_not_selectable")) {
     return new HttpError(409, "That credential account can no longer be selected.", "invalid_request_error", "credential_not_selectable");
@@ -282,18 +316,12 @@ export async function listApiKeySurfaceCredentials(
   env: Env,
   apiKeyId?: string
 ): Promise<ApiKeySurfaceCredentialRow[]> {
-  const statement = apiKeyId
-    ? env.DB.prepare(
-      `SELECT ${API_KEY_SURFACE_CREDENTIAL_COLUMNS}
-       FROM api_key_surface_credentials
-       WHERE api_key_id = ?
-       ORDER BY surface_grant`
-    ).bind(apiKeyId)
-    : env.DB.prepare(
-      `SELECT ${API_KEY_SURFACE_CREDENTIAL_COLUMNS}
-       FROM api_key_surface_credentials
-       ORDER BY api_key_id, surface_grant`
-    );
+  // This is an organization operator inventory. Personal connections are read
+  // through the owner namespace, not this inventory or the operator's key view.
+  const sql = `SELECT ${API_KEY_SURFACE_CREDENTIAL_COLUMNS} FROM api_key_surface_credentials b
+    WHERE NOT EXISTS (SELECT 1 FROM codex_auths a WHERE a.id=b.codex_auth_id AND a.kind='personal')`;
+  const statement = apiKeyId ? env.DB.prepare(`${sql} AND b.api_key_id=? ORDER BY surface_grant`).bind(apiKeyId)
+    : env.DB.prepare(`${sql} ORDER BY api_key_id, surface_grant`);
   const result = await statement.all<ApiKeySurfaceCredentialRow>();
   return result.results ?? [];
 }
@@ -322,6 +350,10 @@ export async function replaceApiKeySurfaceCredential(
      SELECT ?, ?, ?, ?, ?, ?
      WHERE EXISTS (
        SELECT 1 FROM api_keys AS k WHERE k.id = ? AND k.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1 FROM api_key_surface_credentials incumbent JOIN codex_auths ca ON ca.id = incumbent.codex_auth_id
+           WHERE incumbent.api_key_id = k.id AND incumbent.surface_grant = ? AND ca.kind = 'personal'
+         )
          AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(k.scopes) THEN k.scopes ELSE '[]' END)
            WHERE value = ?)
      ) AND ${account} AND ${serviceAdminAuthoritySql}
@@ -337,6 +369,7 @@ export async function replaceApiKeySurfaceCredential(
     timestamp,
     timestamp,
     input.api_key_id,
+    input.surface_grant,
     input.surface_grant,
     input.credential_account_id,
     ...authority

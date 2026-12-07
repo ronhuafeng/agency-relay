@@ -164,6 +164,8 @@ ChatGPT production accounts are compatible with `surface:codex:production` / `ch
 
 ## Existing operator account endpoints
 
+The ChatGPT operator endpoints manage shared production connections only.
+
 | Action | ChatGPT | Grok |
 | --- | --- | --- |
 | List/create | `GET/POST /admin/codex-auths` | `GET/POST /admin/subscriptions` |
@@ -234,7 +236,7 @@ ChatGPT included allowance. Purchased workspace credits, Grok and xAI have
 no daily percentage setting. Deploy the additive D1 migration before enabling
 the updated Worker.
 
-## Pause one ChatGPT account
+## Pause one shared ChatGPT account
 
 Pause and resume require an administrator Console session or the protected
 operator API, an exact ChatGPT account ID, and `confirm=1`. They set an independent
@@ -278,15 +280,57 @@ production account mutation.
 
 Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. Using an xAI connection requires a separate grant for the key owner. Provision a distinct connection when changing upstream teams. A connection label alone cannot establish that two teams are the same. For shared team authority, see [surfaces](../product/surfaces.md).
 
-For ordinary `POST /me/keys`, accept a safe name, eligible services and finite expiry. Resolve the current default for each selected surface on the server, validate compatibility/usability, and commit the key/family, complete bindings and success audit together. No internal credential identifier is accepted from or returned to the member. Missing or unusable defaults fail the entire creation, never a subset of its bindings.
+For `POST /me/keys`, require a safe name, eligible services and finite expiry.
+Resolve defaults on the server unless the human explicitly selects an eligible
+personal ChatGPT connection using `personal_codex_id` with the Codex surface.
+The ID identifies an owner-scoped connection, not a provider credential. Omit it
+to use the organization default. An unavailable explicit choice fails the entire
+creation: it does not fall back to the shared connection. Commit the key/family,
+complete bindings and success audit together.
 
-The operator seam `POST /admin/users/:userId/keys` supports explicit exact scopes and one `credential_bindings` entry per grant. All issuance follows the [canonical key policy](../product/organization-access.md#5-api-key-lifecycle); the interface cannot bypass expiry, capacity, entitlement or actor checks. Explicit administrative binding choice remains an authorized operation, not a member option.
+The operator seam `POST /admin/users/:userId/keys` supports explicit exact scopes and one `credential_bindings` entry per grant. All issuance follows the [canonical key policy](../product/organization-access.md#5-api-key-lifecycle); the interface cannot bypass expiry, capacity, entitlement or actor checks. Administrative assignment chooses among compatible organization connections only; it cannot attach, replace or rebind a member’s personal Codex binding.
 
 Default changes are issuance-time only: old keys keep A, future new keys use B. Replacement copies A. Do not implement hidden failover or request-time default routing.
 
-## Explicit rebinding and retirement
+## Personal ChatGPT connections
 
-Existing exact-key seams are `GET /admin/keys/:id/credential-bindings` and `PUT /admin/keys/:id/credential-bindings/:surface` with a compatible `credential_account_id`. Rebinding changes only the selected key/surface; it must not mutate scopes, other keys/surfaces or provider token material.
+Use the approved hosted [Sign in with ChatGPT](https://developers.openai.com/siwc)
+registration, not an existing shared Codex OAuth client or its credentials.
+Leave the feature unconfigured unless the registration is approved for direct
+ChatGPT plan use scoped to the personal account. A configuration flag does
+not grant provider approval.
+
+| Setting | Required value |
+| --- | --- |
+| `SIWC_CLIENT_ID` | Preregistered hosted client ID, distinct from the shared Codex client. |
+| `SIWC_REDIRECT_URI` | Exact registered `https://<ADMIN_DASHBOARD_HOST>/me/subscriptions/callback`. |
+| `SIWC_TOKEN_AUTH_METHOD` | The registered method: `none` or `client_secret_basic`. |
+| `SIWC_CLIENT_SECRET` | Secret binding only for `client_secret_basic`; omit for `none`. |
+| `SIWC_HOSTED_PLAN_APPROVED` | `true` only after confirming approval for direct ChatGPT plan use. |
+| `SIWC_PLAN_ACCOUNT_SCOPE` | `personal_account` only if the approved registration guarantees this scope; workspace selection is not supported. |
+
+The verified upstream issuer, client and subject establish which personal account
+this Relay member authorized. Reconnect the same connection after a Relay login
+email change or disconnect; use the same issuer/client/account. A different
+account or registration needs its own connection and explicit selection on a
+new key. Organization defaults, shared-account controls and Grok/xAI are unchanged.
+
+Before disconnect, review the member's affected Codex keys. Disconnect removes
+Relay's authority before encrypted grant cleanup, leaving existing key bindings
+and history in place. It does not cancel already-admitted work. A delayed
+callback or refresh cannot re-enable that generation. Read the connection's
+current state before retrying an uncertain result. Local disconnection is
+not proof of revocation at OpenAI.
+
+Apply the additive D1 migrations before enabling the updated Worker. Isolated
+tests exercise this path with synthetic grants; no eligible real hosted
+authorization or end-to-end Codex run has been verified. See
+[Product surfaces](../product/surfaces.md) for the request paths and continuation
+limits. Do not enable production based on a synthetic test alone.
+
+## Explicit rebinding and retirement (organization connections)
+
+Existing exact-key seams are `GET /admin/keys/:id/credential-bindings` and `PUT /admin/keys/:id/credential-bindings/:surface` with a compatible `credential_account_id`. Organization endpoints omit personal bindings and cannot move them. Rebinding changes only the selected key/surface; it must not mutate scopes, other keys/surfaces or provider token material.
 
 Normal retirement with live bindings is **Migrate bindings and disconnect**:
 
@@ -301,7 +345,7 @@ D1 and TokenAuthority do not share a transaction. Implement and test staged fail
 
 ## Replacement and revocation
 
-A replacement copies the source family, name, scopes and sticky bindings under [API-key lifecycle](../product/organization-access.md#5-api-key-lifecycle). Issuance does not change the source lifecycle: a usable old key remains usable until expiry or explicit revocation, and an expired source does not revive. Expiry and capacity limits are defined by that contract, not repeated in this runbook.
+An eligible personal-bound key can be replaced only by its owner, with the same connection. A replacement copies the source family, name, scopes and sticky bindings under [API-key lifecycle](../product/organization-access.md#5-api-key-lifecycle). Issuance does not change the source lifecycle: a usable old key remains usable until expiry or explicit revocation, and an expired source does not revive. Expiry and capacity limits are defined by that contract, not repeated in this runbook.
 
 Creation shows plaintext once and persists only the prefix/HMAC. A lost response requires metadata reconciliation followed by explicit recovery, not secret retrieval. Rename affects display metadata only. Revocation is permanent and cannot be undone by login or account enable.
 

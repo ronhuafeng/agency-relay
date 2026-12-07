@@ -148,10 +148,11 @@ A human principal contains the resolved internal user ID, canonical email, curre
 | Capability | User | Admin |
 | --- | --- | --- |
 | Read own profile, usage, allowance and setup | Own only | Own through `/me` |
-| Create/list/rename/replace/revoke API keys | Own, plus explicitly assigned service contexts | Own, plus explicit cross-user administration |
+| Create/list/rename/replace/revoke API keys | Own, plus explicitly assigned service contexts | Own, plus explicit cross-user administration except personal-bound key replacement |
 | Manage members, roles, status and email changes | No | Organization-wide |
 | Change defaults or personal allowances | No | Organization-wide |
-| Inspect/change upstream credentials and bindings | No | Organization-wide |
+| Inspect/change organization credentials and bindings | No | Organization-wide |
+| Connect, inspect or disconnect a personal ChatGPT account | Own only | Own through `/me` only |
 | Read canonical control-plane audit | No | Organization-wide |
 | Logout from browser session | Yes | Yes |
 | Self-disable account | No | Lifecycle action with admin safeguards only |
@@ -213,9 +214,9 @@ Users have at most five live logical key families. Rotation overlap belongs to t
 3. Show the new secret once; verify the new client configuration against that exact new key.
 4. Revoke the old key explicitly. Do not infer completion from a download or an older key's successful request.
 
-An unrevoked but expired source may conditionally receive a new secret under current issuance/family/binding policy; this does not revive the source. The additive `lifecycle` projection preserves raw `status`, expiry and owner facts, and `old_key_remains_active` is true only when the source satisfies the current key-authentication conditions. Stored ISO expiry representations remain compatible. Both personal and operator replacement responses compute the old-key fact from this lifecycle. Replacement requires a complete current sticky binding for every copied grant at the committing SQL boundary: shared production ChatGPT metadata must be active; production Grok metadata may be active or degraded. Reauthorization-required, pending, retired, missing or incompatible metadata blocks issuance with `replacement_bindings_unavailable` and without a new key, bindings or success audit. This is a denial result, not an issued key; consumers must keep the existing source and read current state before retrying. An elapsed provider-token expiry alone is not a rejection, because refreshability is a separate fact; replacement does not probe tokens or providers.
+An unrevoked but expired source may conditionally receive a new secret under current issuance/family/binding policy; this does not revive the source. The additive `lifecycle` projection preserves raw `status`, expiry and owner facts, and `old_key_remains_active` is true only when the source satisfies the current key-authentication conditions. Stored ISO expiry representations remain compatible. Both personal and operator replacement responses compute the old-key fact from this lifecycle. Replacement requires a complete current sticky binding for every copied grant at the committing SQL boundary: shared production ChatGPT metadata must be active; production Grok metadata may be active or degraded. A personal ChatGPT binding requires the current interactive owner and an active authorization for that member and Relay login epoch. Organization and delegated operations cannot copy it. Reauthorization-required, pending, retired, missing or incompatible metadata blocks issuance with `replacement_bindings_unavailable` and without a new key, bindings or success audit. This is a denial result, not an issued key; consumers must keep the existing source and read current state before retrying. An elapsed provider-token expiry alone is not a rejection, because refreshability is a separate fact; replacement does not probe tokens or providers.
 
-Replacing a key must not silently switch its upstream to today's organization default. A disabled copied surface or unusable copied credential blocks the replacement atomically; an owner may instead create a separate eligible key, and an administrator can repair bindings.
+Replacing a key must not silently switch its upstream to today's organization default. A disabled copied surface or unusable copied credential blocks the replacement atomically; an owner may instead create a separate eligible key. Administrators can repair only organization bindings.
 
 Repeated submissions must not create accidental duplicate logical keys or unbounded replacements. A lost creation response has an uncertain result: read metadata to reconcile, then revoke/replace the unusable result explicitly. Do not persist plaintext just to make a retry return it. Native UI must not automatically replay mutations. Member issue/replace forms carry a non-secret submission identity scoped to the current actor. The key primary key prevents duplicate creation, while the atomic success audit binds a fingerprint of the actor, exact operation/target and submitted parameters. A matching replay returns only a known-completed metadata link, never plaintext; a reused identity with different content is rejected. Current session authority is still required, and key changes recheck the console actor’s captured mailbox/session epoch and current active login-capable identity at commit. Ownership permits personal operations independently of admin role; changing another owner’s keys requires current administrator authority. Protected operator authorization remains separate. A missing receipt is not proof of success.
 
@@ -229,17 +230,37 @@ Supported key writers explicitly store a nonempty `family_id`; replacement keeps
 
 ## 6. Default and sticky credentials
 
-An administrator configures one default physical credential per surface. Codex selects a compatible ChatGPT production account. Grok and xAI each independently select a compatible Grok production account; their default values may be equal. No official xAI API-key slot is introduced.
+An administrator configures one default physical credential per surface. The Codex default selects a compatible shared ChatGPT production account, never a personal account. Grok and xAI each independently select a compatible Grok production account; their default values may be equal. No official xAI API-key slot is introduced.
 
-A self-service request contains name, requested surfaces and expiry, not internal account IDs. The server reads a consistent default selection, validates every selected account's compatibility and usability, and commits key, all bindings, family state and success audit together. Missing/incompatible/unusable defaults fail the entire creation with a recoverable unavailable state; no partial key is returned. Compatibility alone is not readiness, and an expired-but-refreshable token is not automatically a disconnected account.
+A self-service request contains name, requested surfaces and expiry. An active human may explicitly choose their own personal ChatGPT connection for the Codex surface. Other selections use organization defaults; self-service cannot select organization account IDs. Validate the compatibility and usability of every selected connection and commit key, all bindings, family state and success audit together. Missing, incompatible or unusable selections fail the entire creation; no partial key is returned. Compatibility alone is not readiness, and an expired-but-refreshable token is not automatically a disconnected account.
 
 Once created, each key/surface uses its stored binding. Changing an organization default affects future new keys only. There is no runtime default lookup, automatic failover, load balancing, or silent migration of old keys. Rotation copies the old bindings.
 
-Retirement is explicit: show impacted live bindings, choose a compatible replacement, migrate the intended bindings, then disconnect the old account. A normal disconnect with live bindings and no replacement is blocked. A protected break-glass operation may force disconnection with explicit impact and audit.
+Organization connection retirement is explicit: show impacted live bindings, choose a compatible replacement, migrate the intended bindings, then disconnect the old account. A normal disconnect with live bindings and no replacement is blocked. A protected break-glass operation may force disconnection with explicit impact and audit.
 
 A credential being retired cannot simultaneously receive new bindings. Address default pointers as part of retirement so they do not silently point at a disconnected account. Bulk migration must respect provider-owned resource identity: an object created under account A is not promised to be usable through account B. Surface that operational consequence rather than claiming transparent resource migration.
 
 D1 metadata/binding transactions cannot atomically include TokenAuthority storage. Use an explicit, retry-safe staged operation: prevent further selection, commit validated binding/default changes with audit, then revoke external encrypted state. Report partial completion and recovery accurately; never report successful disconnection while cleanup is unconfirmed. Do not reopen old authority merely because a retry failed.
+
+### Personal ChatGPT authorization
+
+A personal connection follows the stable Relay member and verified upstream
+personal account, not an email address. Authorization completes only in the
+current login that started the flow. Both ordinary members and administrators
+have owner-only authority for their own connection. Organization and delegated
+operations cannot inspect it, make it the default, change its binding, or mint
+a key against it. Deny foreign and missing personal connection IDs alike.
+
+Check ownership and current authorization in the same SQL commit as issuance
+or replacement. Require the exact key binding and authorized generation before
+getting the upstream credential and at admission. A Relay login-email change
+invalidates the authorization for existing keys; ordinary browser logout does
+not. Disconnect stops later admissions before credential cleanup without
+revoking the keys or cancelling already-admitted work. Reconnect the same
+upstream account under the same registration to restore otherwise-eligible
+bindings. A different account or registration requires a separate selection
+and cannot inherit existing keys. See
+[Credential operations](../operate/credentials.md#personal-chatgpt-connections).
 
 ### Runtime installation and member authority
 
@@ -322,7 +343,7 @@ Apply one browser-mutation guard before all console-session writes, including JS
 
 The operator bearer API is a separate non-cookie interface. Do not make `ADMIN_SECRET` a dashboard fallback. Keep the canonical dashboard host and validate the console session at the Worker boundary; an alternate Worker URL must not bypass the console guard.
 
-Runtime consent, revocation, and account rebind are console-session writes and use this same guard. Public OAuth discovery, client registration, and token exchange stay outside it. A public path under `/oauth/` gains no exemption from the guard.
+Runtime consent, revocation, and account rebind, as well as personal ChatGPT connection start and disconnect, use this same guard. The personal ChatGPT OAuth callback instead requires the exact unexpired initiating login and one-time OAuth state; code exchange uses PKCE and verifies the signed identity and nonce. Public OAuth discovery, client registration, and token exchange stay outside it. A public path under `/oauth/` gains no exemption from the guard.
 
 Console responses and one-time secret responses are private and non-cacheable. No service-worker cache, local storage, history payload, analytics event, log, or background retry may retain credentials or privileged HTML. Full logout/deauthorization clears sensitive visible state; subsequent server requests always recheck authorization.
 
@@ -345,6 +366,7 @@ These are target interfaces, not a claim that the baseline exposes them:
 | `PATCH /me/keys/:keyId`, `DELETE /me/keys/:keyId` | Own name update or permanent revoke |
 | `POST /me/keys/:keyId/replace` | Own bounded family replacement |
 | `GET /me/credits`, `GET /me/usage` | Own effective policy/reporting only |
+| `/me/subscriptions` | Current human manages their own personal ChatGPT connections only |
 | API-host `GET /admin/users/:id` | Protected operator only; exact-ID allowlisted identity and classification review timestamp; browser admins inspect People |
 | API-host `/admin/services` creation and `/admin/services/:id` inspection; `/:id/name`, `/:id/classify` mutations | Protected operator; browser admins use `/admin/ui/services` forms; exact target; no human-to-service conversion |
 | `/admin/users/*` role/status/email/keys | Current active admin; exact target; last-admin safeguards |
@@ -352,7 +374,7 @@ These are target interfaces, not a claim that the baseline exposes them:
 | Native `/me/ui/*`, `/admin/ui/*` actions | Same services, ownership and browser-mutation guard |
 | API-host `/admin/*` bearer operations | Protected operator bootstrap/recovery; never a console-session bypass |
 
-Return only allowlisted public fields. In particular, self-service responses and setup must not disclose credential-account metadata, key hashes, or other users' counts, names, usage or credentials. Keep `/me` scope invariant for admins too.
+Return only allowlisted public fields. Self-service responses may show safe status and labels for the member's own personal connections, never organization credential-account details, key hashes, or other users' counts, names, usage or credentials. Keep `/me` scope invariant for admins too.
 
 ## 10. Release boundary
 
