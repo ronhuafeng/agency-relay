@@ -4,12 +4,12 @@ CREATE TABLE personal_codex_connections (
   codex_auth_id TEXT PRIMARY KEY REFERENCES codex_auths(id),
   owner_user_id TEXT NOT NULL REFERENCES users(id),
   session_epoch INTEGER NOT NULL,
-  issuer TEXT NOT NULL,
   client_id TEXT NOT NULL,
   subject TEXT NOT NULL,
+  upstream_account_id TEXT NOT NULL,
   credential_generation INTEGER NOT NULL CHECK(credential_generation > 0),
   vault_id TEXT UNIQUE,
-  UNIQUE (issuer, client_id, subject)
+  UNIQUE (client_id, subject, upstream_account_id)
 );
 CREATE TABLE personal_codex_transactions (
   state_hash TEXT PRIMARY KEY,

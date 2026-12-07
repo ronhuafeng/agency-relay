@@ -1,10 +1,10 @@
-import type { readPersonalSubscriptions } from "../../../codex/personal-subscriptions";
+import type { readPersonalSubscriptions, startPersonalSignIn } from "../../../codex/personal-subscriptions";
 import { formatNumber } from "../../format";
 import { memberHref } from "../../member-href";
 import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
-import { ConfirmationFallback, confirmationAttributes } from "../fields";
+import { ConfirmationFallback, Field, confirmationAttributes } from "../fields";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 
 type Model = Awaited<ReturnType<typeof readPersonalSubscriptions>>;
@@ -55,5 +55,29 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
         </CardContent>
       </Card>;
     })}
+  </>;
+}
+
+export function PersonalSubscriptionAuthorization({ pending }: {
+  readonly pending: Awaited<ReturnType<typeof startPersonalSignIn>>;
+}) {
+  return <>
+    <header className="page-head"><h1>我的订阅</h1></header>
+    <Card>
+      <CardHeader><CardTitle><h2>授权 ChatGPT</h2></CardTitle></CardHeader>
+      <CardContent>
+        <Button asChild><a href={pending.authorizeUrl} target="_blank" rel="noopener noreferrer">打开 ChatGPT 授权</a></Button>
+        <p>授权完成后，复制浏览器地址栏中的完整回调地址。本机页面无法打开时，也请复制该地址。</p>
+        <form className="board-form" method="post" action="/me/subscriptions/complete">
+          <Field control={{ label: "回调地址", name: "callback_url", type: "url", required: true,
+            autoComplete: "off", maxLength: 4096, placeholder: pending.redirectUri }} />
+          <Button type="submit">提交授权</Button>
+        </form>
+        <form method="post" action="/me/subscriptions/cancel">
+          <input type="hidden" name="state" value={pending.state} />
+          <Button type="submit" variant="outline">取消</Button>
+        </form>
+      </CardContent>
+    </Card>
   </>;
 }

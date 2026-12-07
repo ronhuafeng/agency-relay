@@ -245,7 +245,7 @@ D1 metadata/binding transactions cannot atomically include TokenAuthority storag
 ### Personal ChatGPT authorization
 
 A personal connection follows the stable Relay member and verified upstream
-personal account, not an email address. Authorization completes only in the
+user and ChatGPT account/workspace, not an email address. Authorization completes only in the
 current login that started the flow. Both ordinary members and administrators
 have owner-only authority for their own connection. Organization and delegated
 operations cannot inspect it, make it the default, change its binding, or mint
@@ -343,7 +343,7 @@ Apply one browser-mutation guard before all console-session writes, including JS
 
 The operator bearer API is a separate non-cookie interface. Do not make `ADMIN_SECRET` a dashboard fallback. Keep the canonical dashboard host and validate the console session at the Worker boundary; an alternate Worker URL must not bypass the console guard.
 
-Runtime consent, revocation, and account rebind, as well as personal ChatGPT connection start and disconnect, use this same guard. The personal ChatGPT OAuth callback instead requires the exact unexpired initiating login and one-time OAuth state; code exchange uses PKCE and verifies the signed identity and nonce. Public OAuth discovery, client registration, and token exchange stay outside it. A public path under `/oauth/` gains no exemption from the guard.
+Runtime consent, revocation, account rebind, and personal ChatGPT connection writes use this same guard. Submitting a personal Codex loopback callback also requires the unexpired initiating login and consumes a one-use state bound to the fixed redirect and PKCE verifier. Public OAuth discovery, client registration, and token exchange stay outside it. A public path under `/oauth/` gains no exemption from the guard.
 
 Console responses and one-time secret responses are private and non-cacheable. No service-worker cache, local storage, history payload, analytics event, log, or background retry may retain credentials or privileged HTML. Full logout/deauthorization clears sensitive visible state; subsequent server requests always recheck authorization.
 

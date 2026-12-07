@@ -10,7 +10,6 @@ import {
   type CodexProviderTerminalOutcome
 } from "./adapter";
 import { routeNotFound } from "../errors";
-import { preparePersonalCodexRequest, forwardPersonalCodex, type PersonalCodexRequest } from "./personal-transport";
 import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
@@ -44,46 +43,36 @@ export async function executeCodexPlan(
   auth: AuthenticatedUser,
   plan: ExecutionPlan
 ): Promise<Response> {
-  const backendPath = chatGptBackendEgressPath(plan.id);
-  if (plan.id !== "codex.models" && plan.id !== "codex.responses" && !backendPath) throw routeNotFound();
-  if (plan.id !== "codex.models") rememberCodexCaller(requestContext, request, auth);
-  let fallbackIdentityVersion: string | null = null;
-  let personalRequest: PersonalCodexRequest | undefined;
-  const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal,
-    beforeCredential: async (personalPlan) => {
-      if (personalPlan) {
-        personalRequest = preparePersonalCodexRequest(request, plan.id);
-      } else {
-        fallbackIdentityVersion = await requireFallbackIdentityVersion(env, plan.upstreamClientIdentity, request);
-      }
-    }
-  });
-  if (attempt.credential.personalPlan) {
-    if (!personalRequest) throw new Error("Missing personal Codex request preflight");
-    return forwardPersonalCodex(personalRequest, attempt, deps, ctx);
-  }
-  const freshToken = codexFreshToken(attempt);
-  const identity = { upstreamClientIdentity: plan.upstreamClientIdentity, fallbackIdentityVersion };
+  const fallbackIdentityVersion = await requireFallbackIdentityVersion(
+    env,
+    plan.upstreamClientIdentity,
+    request
+  );
+  // The plan selects one ChatGPT Credential Slot. The caller key and Surface select its account.
   if (plan.id === "codex.models") {
-    return forwardModels(request, env, freshToken, {
-      ...identity, onTerminal: (outcome) => completeCodexProviderAttempt(attempt, outcome)
+    const attempt = await admitProviderAttempt({
+      env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
+    });
+    return await forwardModels(request, env, codexFreshToken(attempt), {
+      upstreamClientIdentity: plan.upstreamClientIdentity,
+      fallbackIdentityVersion,
+      onTerminal: (outcome) => completeCodexProviderAttempt(attempt, outcome)
     });
   }
-  const route = publicExecutionPlanPath(plan);
-  if (backendPath) {
-    return forwardCodexChatGptBackend(request, env, deps, requestContext, freshToken, backendPath, request.body, {
-      ...identity, onTerminal: (outcome) => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome)
-    });
+  if (plan.id === "codex.responses") {
+    return await routeResponses(
+      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    );
   }
-  return forwardResponses(request, env, deps, requestContext, freshToken, request.body, {
-    ...identity,
-    onTerminal: (outcome) => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome, {
-      errorCode: outcome.errorCode ?? undefined,
-      observation: outcome.observation
-    }),
-    waitUntil: (promise) => ctx.waitUntil(promise)
-  });
+  const chatGptBackendPath = chatGptBackendEgressPath(plan.id);
+  if (chatGptBackendPath) {
+    return await routeChatGptBackend(
+      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion, chatGptBackendPath
+    );
+  }
+  // Codex plans do not select api.openai.com. Unproven public API speech and
+  // Realtime/Live WebSocket routes are absent, so they never reach this function.
+  throw routeNotFound();
 }
 
 const CHATGPT_BACKEND_EGRESS = {
@@ -94,6 +83,62 @@ const CHATGPT_BACKEND_EGRESS = {
 
 function chatGptBackendEgressPath(planId: string): CodexChatGptBackendPath | null {
   return CHATGPT_BACKEND_EGRESS[planId as keyof typeof CHATGPT_BACKEND_EGRESS] ?? null;
+}
+
+async function routeChatGptBackend(
+  request: Request,
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+  deps: ExecutionDependencies,
+  requestContext: RequestContext,
+  auth: AuthenticatedUser,
+  plan: ExecutionPlan,
+  fallbackIdentityVersion: string | null,
+  path: CodexChatGptBackendPath
+): Promise<Response> {
+  rememberCodexCaller(requestContext, request, auth);
+  const attempt = await admitProviderAttempt({
+    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
+  });
+  return await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, request.body, {
+    upstreamClientIdentity: plan.upstreamClientIdentity,
+    fallbackIdentityVersion,
+    onTerminal: (outcome) => {
+      settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome);
+    }
+  });
+}
+
+async function routeResponses(
+  request: Request,
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+  deps: ExecutionDependencies,
+  requestContext: RequestContext,
+  auth: AuthenticatedUser,
+  plan: ExecutionPlan,
+  fallbackIdentityVersion: string | null
+): Promise<Response> {
+  rememberCodexCaller(requestContext, request, auth);
+  const route = publicExecutionPlanPath(plan);
+  const attempt = await admitProviderAttempt({
+    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
+  });
+  const onTerminal = (outcome: CodexProviderTerminalOutcome) => {
+    settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome, {
+      errorCode: outcome.errorCode ?? undefined,
+      observation: outcome.observation
+    });
+  };
+
+  const freshToken = codexFreshToken(attempt);
+  const forwardOptions = {
+    onTerminal,
+    upstreamClientIdentity: plan.upstreamClientIdentity,
+    fallbackIdentityVersion,
+    waitUntil: (promise: Promise<void>) => ctx.waitUntil(promise)
+  };
+  return await forwardResponses(request, env, deps, requestContext, freshToken, request.body, forwardOptions);
 }
 
 function settleCodexTerminal(

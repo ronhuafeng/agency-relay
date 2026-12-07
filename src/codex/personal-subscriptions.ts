@@ -6,7 +6,7 @@ import { HttpError } from "../errors";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { d1ChangeCount } from "../records";
 import type { AppDependencies } from "../types";
-import { beginHostedSignIn, exchangeHostedSignIn, readHostedSignInConfig } from "./hosted-sign-in";
+import { CODEX_OAUTH_DEFAULT_REDIRECT_URI, createCodexOAuthChallenge, exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
 
 export interface PersonalConnectionView {
   id: string; label: string; status: "active" | "disconnected" | "reauth_required";
@@ -19,29 +19,24 @@ const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.i
 const conflict = () => new HttpError(409, "The subscription or login changed. Reopen My subscriptions.", "invalid_request_error", "personal_connection_changed");
 const missing = () => new HttpError(404, "Subscription not found.", "invalid_request_error", "not_found");
 const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen My subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
-type Target = {vault_id:string|null; credential_generation:number; issuer:string;client_id:string;subject:string};
+type Target = {vault_id:string|null; credential_generation:number; client_id:string;subject:string;upstream_account_id:string};
 export const vault = (env:Env,id:string) => env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName("personal-codex:"+id));
-export function hostedConfig(env:Env) {
-  const config = readHostedSignInConfig(env);
-  return config?.planApproved && config.redirectUri === `https://${env.ADMIN_DASHBOARD_HOST}/me/subscriptions/callback` ? config : null;
-}
 async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) {
   const cookie=consoleCookieToken(request);
   if (!cookie) throw conflict();
   return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
-  return env.DB.prepare("SELECT vault_id, credential_generation, issuer, client_id, subject FROM personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
+  return env.DB.prepare("SELECT vault_id, credential_generation, client_id, subject, upstream_account_id FROM personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
 }
 export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date()) {
-  const config=hostedConfig(env);
   // All projections observe one D1 snapshot, never another owner's key or usage.
   const [connections,keys,usage]=await env.DB.batch([
     env.DB.prepare(`SELECT c.codex_auth_id AS id, a.label, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
       WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' OR c.client_id IS NOT ? THEN 'reauth_required' ELSE 'active' END AS status
       FROM personal_codex_connections c JOIN codex_auths a ON a.id=c.codex_auth_id JOIN users u ON c.owner_user_id=u.id
-      WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`).bind(config?.clientId??null,principal.id,principal.sessionEpoch),
+      WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`).bind(env.CODEX_CLIENT_ID,principal.id,principal.sessionEpoch),
     env.DB.prepare(`SELECT b.codex_auth_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.codex_auth_id=b.codex_auth_id AND k.user_id=c.owner_user_id
       WHERE c.owner_user_id=? AND k.status='active' AND (k.expires_at IS NULL OR julianday(k.expires_at)>julianday(?)) ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
@@ -52,51 +47,69 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
       WHERE c.owner_user_id=? AND r.route_profile_id='codex.responses'
       GROUP BY r.codex_auth_id,r.key_id,k.name ORDER BY r.key_id`).bind(principal.id)
   ]);
-  return {configured:!!config,connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,
+  return {configured:!!env.CODEX_CLIENT_ID,connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,
     activeKeys:(keys!.results as unknown as ({connection:string}&PersonalConnectionView["activeKeys"][number])[]).filter(k=>k.connection===c.id).map(({connection:_,...key})=>key),
     usage:(usage!.results as unknown as ({connection:string}&PersonalConnectionView["usage"][number])[]).filter(r=>r.connection===c.id).map(({connection:_,...row})=>row)
   }))};
 }
-export async function startPersonalSignIn(env:Env,deps:AppDependencies, principal:ConsolePrincipal,request:Request,targetId:string|null) {
-  const config=hostedConfig(env);
-  if (!config) throw new HttpError(503,"Hosted ChatGPT plan usage is not configured.","server_error","personal_plan_unavailable");
+export async function startPersonalSignIn(env:Env, principal:ConsolePrincipal,request:Request,targetId:string|null,now:Date) {
+  if (!env.CODEX_CLIENT_ID) throw new HttpError(503, "Codex OAuth is unavailable.", "server_error", "personal_plan_unavailable");
   const target=targetId?await getTarget(env,targetId,principal.id):null;
   if(targetId&&!target) throw missing();
-  const {authorizeUrl,state,nonce,codeVerifier}=await beginHostedSignIn(config,deps);
-  const challenge=JSON.stringify(await encryptJson(env.TOKEN_ENCRYPTION_KEY_V1,{nonce,codeVerifier}));
-  const now=deps.now(), session=await login(env,principal,request,now);
-  const results=await env.DB.batch([env.DB.prepare("DELETE FROM personal_codex_transactions WHERE expires_at<=?").bind(nowIso(now)),
+  const pending = await createCodexOAuthChallenge(env, CODEX_OAUTH_DEFAULT_REDIRECT_URI, now);
+  const challenge = JSON.stringify(await encryptJson(env.TOKEN_ENCRYPTION_KEY_V1, { codeVerifier: pending.code_verifier }));
+  const session = await login(env, principal, request, now);
+  const results=await env.DB.batch([env.DB.prepare("DELETE FROM personal_codex_transactions WHERE expires_at<=? OR session_hash=?").bind(nowIso(now), session[0]),
     env.DB.prepare(`INSERT INTO personal_codex_transactions(state_hash,session_hash,owner_user_id,session_epoch,target_id,target_generation,client_id,redirect_uri,challenge,expires_at)
-      SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${liveSession}`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,state), ...session.slice(0,3),targetId,target?.credential_generation??null,
-      config.clientId, config.redirectUri, challenge, nowIso(new Date(now.getTime()+10*60_000)), ...session)]);
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${liveSession}`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,pending.state), ...session.slice(0,3),targetId,target?.credential_generation??null,
+      env.CODEX_CLIENT_ID, pending.redirect_uri, challenge, pending.expires_at, ...session)]);
   if(d1ChangeCount(results[1])!==1) throw conflict();
-  return String(authorizeUrl);
+  return { authorizeUrl: pending.authorize_url, redirectUri: pending.redirect_uri, state: pending.state };
 }
-export async function completePersonalSignIn(env:Env,deps:AppDependencies,principal:ConsolePrincipal,request:Request,requestId:string) {
-  const config=hostedConfig(env), params=new URL(request.url).searchParams;
-  if (!config||params.getAll("state").length!==1||
-    (params.has("client_id")&&(params.getAll("client_id").length!==1||params.get("client_id")!==config.clientId))) throw conflict();
+export async function cancelPersonalSignIn(
+  env: Env, principal: ConsolePrincipal, request: Request, state: string, now: Date
+) {
+  const session = await login(env, principal, request, now);
+  await env.DB.prepare(`DELETE FROM personal_codex_transactions
+    WHERE state_hash=? AND session_hash=? AND owner_user_id=? AND session_epoch=? AND ${liveSession}`)
+    .bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER, state), ...session.slice(0, 3), ...session).run();
+}
+
+export async function completePersonalSignIn(
+  env: Env, deps: AppDependencies, principal: ConsolePrincipal, request: Request, callbackUrl: string, requestId: string
+) {
+  const callback = URL.canParse(callbackUrl) ? new URL(callbackUrl) : null;
+  const params = callback?.searchParams;
+  const state = params?.get("state"), code = params?.get("code");
+  if (!callback || !params || callback.origin + callback.pathname !== CODEX_OAUTH_DEFAULT_REDIRECT_URI ||
+      callback.username || callback.password || callback.hash || params.has("error") ||
+      params.getAll("state").length !== 1 || !state || params.getAll("code").length !== 1 || !code) throw conflict();
   const session=await login(env,principal,request,deps.now());
   // DELETE ... RETURNING owns the one time code across workers; a different
   // session cannot consume the rightful owner's pending flow.
   const pending=await env.DB.prepare(`DELETE FROM personal_codex_transactions WHERE state_hash=? AND session_hash=? AND owner_user_id=?
     AND session_epoch=? AND expires_at>? AND client_id=? AND redirect_uri=? AND ${liveSession}
-    RETURNING challenge,target_id,target_generation,expires_at`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,params.get("state")!),...session,config.clientId,config.redirectUri,...session)
+    RETURNING challenge,target_id,target_generation,expires_at`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,state),...session,env.CODEX_CLIENT_ID,CODEX_OAUTH_DEFAULT_REDIRECT_URI,...session)
     .first<{challenge:string;target_id:string|null;target_generation:number|null;expires_at:string}>();
-  if (!pending||params.has("error")||params.getAll("code").length!==1||!params.get("code")) throw conflict();
-  const challenge=await decryptJson<{nonce:string;codeVerifier:string}>(env.TOKEN_ENCRYPTION_KEY_V1,JSON.parse(pending.challenge));
-  const {identity,grant}=await exchangeHostedSignIn(config,deps,{...challenge,code:params.get("code")!},deps.now());
-  if (!grant||identity.workspace!==null) throw new HttpError(403,"This grant does not authorize the account-scoped ChatGPT plan.","authentication_error","personal_plan_not_granted");
-  const target=pending.target_id?await getTarget(env,pending.target_id,principal.id):null;
-  if (pending.target_id && (!target || target.credential_generation!==pending.target_generation ||
-      target.issuer!==identity.issuer || target.client_id!==identity.clientId || target.subject!==identity.subject)) throw conflict();
-  const id=pending.target_id??generateId("personal"), vaultId=generateId("generation");
+  if (!pending) throw conflict();
+  const challenge = await decryptJson<{ codeVerifier: string }>(env.TOKEN_ENCRYPTION_KEY_V1, JSON.parse(pending.challenge));
+  const id = pending.target_id ?? generateId("personal");
+  const token = await exchangePersonalCodexOAuth(env, deps,
+    { code, code_verifier: challenge.codeVerifier, redirect_uri: CODEX_OAUTH_DEFAULT_REDIRECT_URI }, id, deps.now());
+  const identity = personalCodexIdentity(token);
+  if (!identity) throw new HttpError(403, "The Codex grant does not identify a ChatGPT account.",
+    "authentication_error", "personal_plan_not_granted");
+  const target = pending.target_id ? await getTarget(env, pending.target_id, principal.id) : null;
+  if (pending.target_id && (!target || target.credential_generation !== pending.target_generation ||
+      target.client_id !== env.CODEX_CLIENT_ID || target.subject !== identity.subject ||
+      target.upstream_account_id !== identity.accountId)) throw conflict();
+  const vaultId = generateId("generation");
   const candidate=vault(env,vaultId);
   // Stage separately: D1 can publish only this new vault generation. A lost
   // acknowledgement does not authorize deleting a potentially published token.
-  readTokenResult(await candidate.stagePersonalGrant({connection:id,vaultId,identity,grant}));
+  readTokenResult(await candidate.stagePersonalGrant({connection:id,vaultId,clientId:env.CODEX_CLIENT_ID,token}));
   const at=nowIso(deps.now());
-  if (pending.expires_at<=at || !(Date.parse(grant.expiresAt)>Date.parse(at))) {
+  if (pending.expires_at<=at || !(personalCodexTokenExpiry(token)>Date.parse(at))) {
     await candidate.discardPersonalGrant().catch(()=>{});
     throw conflict();
   }
@@ -109,11 +122,11 @@ export async function completePersonalSignIn(env:Env,deps:AppDependencies,princi
   ]:[
     env.DB.prepare(`INSERT INTO codex_auths (id,kind,label,status,environment,created_at,updated_at)
       SELECT ?,'personal',?,'active','production',?,? WHERE ${liveSession}
-        AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE issuer=? AND client_id=? AND subject=?)`)
-      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,identity.issuer,identity.clientId,identity.subject),
-    env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,session_epoch,issuer,client_id,subject,credential_generation,vault_id)
+        AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE client_id=? AND subject=? AND upstream_account_id=?)`)
+      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,env.CODEX_CLIENT_ID,identity.subject,identity.accountId),
+    env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
       SELECT ?,?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM codex_auths WHERE id=?)`)
-      .bind(id,principal.id,principal.sessionEpoch,identity.issuer,identity.clientId,identity.subject,vaultId,id)
+      .bind(id,principal.id,principal.sessionEpoch,env.CODEX_CLIENT_ID,identity.subject,identity.accountId,vaultId,id)
   ];
   const action = target ? "personal_codex.reconnect" : "personal_codex.connect";
   const result = await env.DB.batch([

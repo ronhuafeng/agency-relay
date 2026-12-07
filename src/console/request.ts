@@ -46,8 +46,8 @@ export function isAdminDashboardPage(url: URL, env: Env): boolean {
 }
 
 export function isOwnConsolePath(pathname: string, method: string): boolean {
-  if (pathname === "/me/subscriptions" || pathname === "/me/subscriptions/callback") return method === "GET";
-  if (pathname === "/me/subscriptions/connect" || /^\/me\/subscriptions\/personal_[a-f0-9-]{36}\/(disconnect|reconnect)$/.test(pathname)) return method === "POST";
+  if (pathname === "/me/subscriptions") return method === "GET";
+  if (["/me/subscriptions/connect", "/me/subscriptions/complete", "/me/subscriptions/cancel"].includes(pathname) || /^\/me\/subscriptions\/personal_[a-f0-9-]{36}\/(disconnect|reconnect)$/.test(pathname)) return method === "POST";
   if(/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(pathname))return method==="POST";
   if (pathname === "/me/service-accounts") return method === "GET";
   const service = /^\/me\/service-accounts\/[^/]+(.*)$/.exec(pathname);

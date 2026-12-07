@@ -5,12 +5,6 @@ import { makeFixture, type Fixture } from "../router/fixture";
 
 function personalFixture() {
   const f = makeFixture();
-  Object.assign(f.env, {
-    SIWC_CLIENT_ID: "hosted-partner", SIWC_HOSTED_PLAN_APPROVED: "true",
-    SIWC_PLAN_ACCOUNT_SCOPE: "personal_account", SIWC_TOKEN_AUTH_METHOD: "none",
-    SIWC_REDIRECT_URI: "https://admin.example.test/me/subscriptions/callback"
-  });
-  f.db.forgetIdentityVersions(); // Public API is not impersonating a Codex CLI version.
   const reads: string[] = [];
   Object.assign(f.tokenAuthority, {
     async getPersonalAccessToken(connection: string, vaultId: string, keyId: string, generation: number) {
@@ -19,7 +13,7 @@ function personalFixture() {
       expect(vaultId).toBe("vault_" + connection);
       expect(generation).toBe(1);
       reads.push(keyId);
-      return { ok: true, value: { access_token: "fixture_" + connection } };
+      return { ok: true, value: { access_token: "fixture_" + connection, account_id: "account_" + connection } };
     }
   });
   return { f, reads };
@@ -32,8 +26,8 @@ async function memberKey(f: Fixture, owner: string) {
   await f.env.DB.batch([
     f.env.DB.prepare("INSERT INTO codex_auths(id,kind,label,status,created_at,updated_at) VALUES (?,'personal',?,'active',?,?)")
       .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),
-    f.env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,issuer,client_id,subject,session_epoch,credential_generation,vault_id)
-      VALUES (?,?,'https://auth.openai.com','hosted-partner',?,0,1,?)`).bind(connection, owner, "subject_" + owner, "vault_" + connection)
+    f.env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
+      VALUES (?,?,?,?,?,0,1,?)`).bind(connection, owner, f.env.CODEX_CLIENT_ID, "subject_" + owner, "account_" + connection, "vault_" + connection)
   ]);
   const key = await issueMemberKey(f.env, {
     kind: "access", userId: owner, role: "user", email, subject: null, sessionEpoch: 0, requestId: null
@@ -65,10 +59,12 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
   let outputId = "";
   f.deps.fetch = async (url, init) => {
     const headers = new Headers(init?.headers);
-    const isModels = String(url) === "https://api.openai.com/v1/models";
-    expect(String(url)).toBe(isModels ? "https://api.openai.com/v1/models" : "https://api.openai.com/v1/responses");
-    expect(init?.redirect).toBe("manual");
-    expect([...headers.keys()].sort()).toEqual(isModels ? ["accept", "authorization"] : ["accept", "authorization", "content-type"]);
+    const isModels = new URL(String(url)).pathname === "/models";
+    expect(new URL(String(url)).origin).toBe("http://codex-egress.internal");
+    expect(new URL(String(url)).pathname).toBe(isModels ? "/models" : "/responses");
+    expect(headers.get("chatgpt-account-id")).toBe("account_connection_" + expectedOwner);
+    expect(headers.get("x-codex-egress-secret")).toBe("egress-secret");
+    expect(headers.has("cookie")).toBe(false);
     expect(headers.get("authorization")).toBe("Bearer fixture_connection_" + expectedOwner);
     if (isModels) {
       expect(init?.method).toBe("GET");
@@ -82,7 +78,7 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
     const receipt = { id: outputId, model: "fixture-model", output: [output],
       ...(expectedInput.length === 1 ? {} : { usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 } }) };
     const event = "data: " + JSON.stringify({ type: "response.completed", response: receipt }) + "\n\n";
-    return new Response(event + event, { headers: { "Content-Type": "text/event-stream", "OpenAI-Project": "private", "X-RateLimit-Remaining-Requests": "9" } });
+    return new Response(event + event, { headers: { "Content-Type": "text/event-stream", "X-RateLimit-Remaining-Requests": "9" } });
   };
   for (const member of [a, b]) {
     expectedOwner = member.owner;
@@ -96,7 +92,6 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
         model: "fixture-model", input: history, stream: true, store: false
       });
       expect(response.status).toBe(200);
-      expect(response.headers.has("openai-project")).toBe(false);
       expect(response.headers.get("x-ratelimit-remaining-requests")).toBe("9");
       const events = (await response.text()).trim().split("\n\n");
       expect(events).toHaveLength(2);
@@ -110,7 +105,7 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row).toMatchObject({
       key_id: member.id, codex_auth_id: member.connection, subscription_account_id: member.connection,
-      egress_profile_id: "chatgpt_plan_public_api", status: "ok"
+      status: "ok"
     });
     expect(rows.map(row => [row.response_id, row.total_tokens])).toEqual([[member.owner + "_1", null], [member.owner + "_2", 0]]);
     expect([...f.db.usageDaily.values()].find(row => row.user_id === member.owner)).toMatchObject({
@@ -118,23 +113,6 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
     });
     expect(reads.filter(id => id === member.id)).toHaveLength(3);
   }
-});
-
-it("completes a missing SSE content type only when the original client accepts SSE", async () => {
-  const { f } = personalFixture();
-  const key = await memberKey(f, "sse-owner");
-  const event = 'data: {"type":"response.completed"}\n\n';
-  f.deps.fetch = async (_url, init) => {
-    expect(new Headers(init?.headers).get("accept")).toBe("text/event-stream");
-    return new Response(new TextEncoder().encode(event));
-  };
-  for (const [accept, contentType] of [["application/json", null], ["text/event-stream", "text/event-stream"]]) {
-    const response = await ingress(f, key.token, "/v1/responses", { stream: true, store: false },
-      accept ? { Accept: accept } : {});
-    expect(response.headers.get("content-type")).toBe(contentType);
-    expect(await response.text()).toBe(event);
-  }
-  await f.ctx.flush();
 });
 
 it("rejects unsupported operations, disabled credentials, and login changes before any credential or credit", async () => {
@@ -153,31 +131,6 @@ it("rejects unsupported operations, disabled credentials, and login changes befo
   expect(reads).toEqual([]);
   expect(f.fetchCalls).toHaveLength(0);
   expect((await f.env.DB.prepare("SELECT count(*) AS n FROM credit_admissions").first())?.n).toBe(0);
-});
-
-it("does not follow redirects or count an HTTP-accepted nonterminal SSE stream as confirmed inference", async () => {
-  const { f } = personalFixture();
-  const { token, id } = await memberKey(f, "owner");
-  const targets: string[] = [];
-  let redirect = true;
-  f.deps.fetch = async (url, init) => {
-    targets.push(String(url));
-    expect(init?.redirect).toBe("manual");
-    return redirect ? new Response(null, { status: 307, headers: { Location: "https://elsewhere.example" } })
-      : new Response("data: {\"type\":\"response.created\"}\n\n", { headers: { "Content-Type": "text/event-stream" } });
-  };
-  const payload = { model: "fixture-model", input: [], stream: true, store: false };
-  const rejected = await ingress(f, token, "/v1/responses", payload);
-  expect(rejected.status).toBe(502);
-  expect(rejected.headers.get("location")).toBeNull();
-  redirect = false;
-  const stream = await ingress(f, token, "/v1/responses", payload);
-  expect(stream.status).toBe(200);
-  expect(await stream.text()).toContain("response.created"); // Non-interfering observation.
-  await f.ctx.flush();
-  expect(targets).toEqual(Array(2).fill("https://api.openai.com/v1/responses"));
-  expect(f.db.audit.filter(r => r.key_id === id).map(r => [r.upstream_status, r.status, r.error_code, r.total_tokens]))
-    .toEqual([[307, "error", "upstream_redirect_rejected", null], [200, "error", "personal_codex_result_unconfirmed", null]]);
 });
 
 it.each([
@@ -212,7 +165,7 @@ it("preserves a provider payload rejection as one charged attempt without fallba
   let dispatches = 0;
   f.deps.fetch = async (url, init) => {
     dispatches++;
-    expect(String(url)).toBe("https://api.openai.com/v1/responses");
+    expect(String(url)).toBe("http://codex-egress.internal/responses");
     expect(await new Response(init?.body).json()).toEqual(invalid);
     return Response.json(error, { status: 400 });
   };
@@ -226,20 +179,4 @@ it("preserves a provider payload rejection as one charged attempt without fallba
   }]);
   expect((await f.env.DB.prepare("SELECT credit_charge FROM credit_admissions WHERE key_id=?").bind(id).all()).results)
     .toEqual([{ credit_charge: 1 }]);
-});
-
-it("records a provider-confirmed failed SSE result and its reported usage rather than HTTP success or unknown", async () => {
-  const { f } = personalFixture();
-  const { token, id } = await memberKey(f, "owner");
-  const event = JSON.stringify({ type: "response.failed", response: {
-    id: "fixture_failure", model: "fixture-model", status: "failed", usage: { total_tokens: 3 }
-  } });
-  f.deps.fetch = async () => new Response("data: " + event + "\n\n", { headers: { "Content-Type": "text/event-stream" } });
-  const res = await ingress(f, token, "/v1/responses", { model: "fixture-model", store: false, stream: true, input: [] });
-  expect(res.status).toBe(200);
-  expect(await res.text()).toContain(event);
-  await f.ctx.flush();
-  expect(f.db.audit.filter(r => r.key_id === id)).toMatchObject([{
-    status: "error", upstream_status: 200, error_code: "personal_codex_result_failed", total_tokens: 3
-  }]);
 });

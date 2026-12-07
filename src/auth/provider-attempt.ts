@@ -36,7 +36,6 @@ export interface ProviderAttemptCommitResult {
 export interface AdmittedProviderAttempt {
   readonly credential: {
     readonly accessToken: string;
-    readonly personalPlan?: true;
     readonly accountId?: string;
     /** Metadata identity only. Never send this Mini-owned id upstream. */
     readonly physicalAccountId: string;
@@ -65,14 +64,11 @@ export async function admitProviderAttempt(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   signal?: AbortSignal;
-  /** A transport preflight may reject an unsupported request before credential access or credit. */
-  beforeCredential?: (personalPlan: boolean) => Promise<void>;
 }): Promise<AdmittedProviderAttempt> {
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
     apiKeyId: input.auth.apiKey.id,
     planId: input.plan.id,
-    beforeCredential: input.beforeCredential,
     surfaceGrant: input.plan.surfaceGrant
   });
   const credentialCompletedAt = input.now().getTime();
@@ -100,13 +96,11 @@ export async function admitProviderAttempt(input: {
   const lifecycle = createProviderAttemptLifecycle({
     ...input,
     attemptId,
-    physicalAccountId: slot.physicalAccountId,
-    personalPlan: slot.personalPlan
+    physicalAccountId: slot.physicalAccountId
   });
   return {
     credential: {
       accessToken: slot.accessToken,
-      ...(slot.personalPlan ? { personalPlan: true as const } : {}),
       ...(slot.accountId ? { accountId: slot.accountId } : {}),
       physicalAccountId: slot.physicalAccountId
     },
@@ -135,7 +129,6 @@ function createProviderAttemptLifecycle(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   physicalAccountId?: string | null;
-  personalPlan?: true;
 }): Pick<AdmittedProviderAttempt, "complete"> {
   let completion: Promise<ProviderAttemptCommitResult> | undefined;
   let terminalFingerprint: string | undefined;
@@ -170,7 +163,6 @@ async function commitTerminalOutcome(
     auth: AuthenticatedUser;
     plan: ExecutionPlan;
     physicalAccountId?: string | null;
-    personalPlan?: true;
   },
   outcome: ProviderAttemptOutcome
 ): Promise<ProviderAttemptCommitResult> {
@@ -204,8 +196,7 @@ async function commitTerminalOutcome(
       ...planAuditFields(input.plan, {
         physicalAccountId: input.physicalAccountId,
         resolvedModel: outcome.resolvedModel ?? usage?.model ?? null
-      }),
-      ...(input.personalPlan ? { egress_profile_id: "chatgpt_plan_public_api" } : {})
+      })
     }, accountingAt);
   } catch {
     accountingCommitted = false;
