@@ -35,6 +35,7 @@ interface StoredUser {
   status: string;
   login_capable: number;
   account_kind: "human" | "service" | "legacy_unresolved";
+  admin_protected: number;
   console_session_epoch: number;
   created_at: string;
   updated_at: string;
@@ -144,6 +145,41 @@ const OTHER_ACTIVE_ADMIN_SQL = `EXISTS (
               AND other.account_kind = 'human' AND other.login_capable = 1
           )`;
 
+export async function commitAdminProtection(
+  env: Env,
+  actor: LifecycleActor,
+  userId: string,
+  enabled: boolean,
+  now = new Date()
+): Promise<{ id: string; admin_protected: boolean }> {
+  if (actor.kind !== "admin_secret") {
+    throw new HttpError(403, "Operator authorization is required to change administrator protection.",
+      "authentication_error", "protected_operator_required");
+  }
+  const target = await requireTarget(env, userId);
+  if (target.role !== "admin" || target.status !== "active" || !isOrganizationLoginUser(env, target)) {
+    throw new HttpError(409, "Protection requires an active organization administrator.",
+      "invalid_request_error", "admin_protection_ineligible");
+  }
+  const value = enabled ? 1 : 0;
+  if (target.admin_protected !== value) {
+    const at = nowIso(now);
+    const committed = await commitLifecycle(env, actor, {
+      update: `UPDATE users SET admin_protected = ?, updated_at = ?
+        WHERE id = ? AND admin_protected = ? AND role = 'admin' AND status = 'active'
+          AND account_kind = 'human' AND login_capable = 1 AND canonical_email = ? AND console_session_epoch = ?`,
+      updateBindings: [value, at, userId, target.admin_protected, target.canonical_email, target.console_session_epoch],
+      action: enabled ? "user.admin_protect" : "user.admin_unprotect",
+      meta: {}
+    }, userId, at);
+    if (!committed) {
+      throw new HttpError(409, "The administrator changed before protection was saved.",
+        "invalid_request_error", "lifecycle_rejected");
+    }
+  }
+  return { id: userId, admin_protected: enabled };
+}
+
 export async function commitUserRole(
   env: Env,
   actor: LifecycleActor,
@@ -162,6 +198,7 @@ export async function commitUserRole(
       SET role = ?1, updated_at = ?2
       WHERE id = ?3 AND role = ?6 AND status = ?7 AND console_session_epoch = ?8
         AND (?1 <> 'admin' OR (account_kind = 'human' AND login_capable = 1))
+        AND (?1 = 'admin' OR admin_protected = 0)
         AND ${CURRENT_ADMIN_ACTOR_SQL}
         AND (
           ?1 = 'admin'
@@ -197,6 +234,7 @@ export async function commitUserStatus(
       SET status = ?1, updated_at = ?2,
           console_session_epoch = console_session_epoch + CASE WHEN ?1 = 'disabled' THEN 1 ELSE 0 END
       WHERE id = ?3 AND role = ?6 AND status = ?7 AND console_session_epoch = ?8
+        AND (?1 = 'active' OR admin_protected = 0)
         AND ${CURRENT_ADMIN_ACTOR_SQL}
         AND (
           ?1 = 'active'
@@ -231,7 +269,7 @@ export async function commitUserEmail(
       update: `UPDATE users
         SET email = ?1, canonical_email = ?1, login_capable = 1, account_kind = 'human', updated_at = ?2,
             console_session_epoch = console_session_epoch + 1
-        WHERE id = ?3 AND console_session_epoch = ?6 AND account_kind <> 'service'
+        WHERE id = ?3 AND console_session_epoch = ?6 AND account_kind <> 'service' AND admin_protected = 0
           AND (?4 IS NULL OR EXISTS (
             SELECT 1 FROM users AS actor
             WHERE actor.id = ?4 AND actor.role = 'admin' AND actor.status = 'active'
@@ -353,6 +391,10 @@ async function rejectLifecycle(
   if (!target) {
     throw userNotFound();
   }
+  if (target.admin_protected === 1 && (op === "demote" || op === "disable" || op === "email")) {
+    throw new HttpError(409, "This administrator account is protected.",
+      "invalid_request_error", "protected_administrator");
+  }
   if ((op === "demote" || op === "disable") && target.role === "admin" && target.status === "active" && isOrganizationLoginUser(env, target)) {
     if (await countActiveAdmins(env) < 2) {
       throw new HttpError(409, "At least one active administrator must remain.", "invalid_request_error", "last_active_admin");
@@ -391,7 +433,7 @@ async function requireTarget(env: Env, userId: string): Promise<StoredUser> {
   return user;
 }
 
-const STORED_USER_COLUMNS = "id, email, canonical_email, role, status, login_capable, account_kind, console_session_epoch, created_at, updated_at";
+const STORED_USER_COLUMNS = "id, email, canonical_email, role, status, login_capable, account_kind, admin_protected, console_session_epoch, created_at, updated_at";
 
 async function findLoginUser(env: Env, email: string): Promise<StoredUser | null> {
   return env.DB.prepare(

@@ -216,6 +216,52 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
   expect(fixture.db.users.get("member_user")?.role).toBe("user");
 });
 
+it("lets only the protected operator change protection and blocks other administrator changes", async () => {
+  const fixture = makeFixture();
+  fixture.db.seedConsoleUser({ id: "owner", email: "owner@example.com", role: "admin" });
+  fixture.db.seedConsoleUser({ id: "peer", email: "peer@example.com", role: "admin" });
+  fixture.db.seedConsoleUser({ id: "ordinary", email: "ordinary@example.com", role: "user" });
+  const path = "/admin/users/owner/admin-protection";
+  const api = "https://api.trustedtunnel.app";
+  const write = (enabled: boolean, id = "owner") => admin(fixture, `${api}/admin/users/${id}/admin-protection`, {
+    method: "POST",
+    body: { enabled }
+  });
+  const rejectedTarget = await write(true, "ordinary");
+  await expect(rejectedTarget.json()).resolves.toMatchObject({ error: { code: "admin_protection_ineligible" } });
+  const protectedUser = await write(true);
+  await expect(protectedUser.json()).resolves.toEqual({ id: "owner", admin_protected: true });
+  const peerUnprotect = await consoleCall(fixture, DASHBOARD + path, {
+    method: "POST", email: "peer@example.com", body: { enabled: false }
+  });
+  expect(peerUnprotect.status).toBe(404);
+
+  for (const [action, body] of [
+    ["role", { role: "user" }],
+    ["status", { status: "disabled" }],
+    ["email", { email: "different@example.com" }]
+  ] as const) {
+    const result = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/owner/${action}`, {
+      method: "POST", email: "peer@example.com", body: { ...body, confirm: true }
+    });
+    expect(result.status).toBe(409);
+    await expect(result.json()).resolves.toMatchObject({ error: { code: "protected_administrator" } });
+  }
+  expect(fixture.db.users.get("owner")).toMatchObject({
+    role: "admin", status: "active", canonical_email: "owner@example.com", console_session_epoch: 0
+  });
+  const actions = () => fixture.db.operatorMutationAudit
+    .filter(row => row.target_id === "owner" && row.result === "ok").map(row => row.action);
+  expect(actions()).toEqual(["user.admin_protect"]);
+  await expect((await write(false)).json()).resolves.toEqual({ id: "owner", admin_protected: false });
+  const demoted = await consoleCall(fixture, DASHBOARD + "/admin/ui/users/owner/role", {
+    method: "POST", email: "peer@example.com", body: { role: "user", confirm: true }
+  });
+  expect(demoted.status).toBe(200);
+  expect(fixture.db.users.get("owner")?.role).toBe("user");
+  expect(actions()).toEqual(["user.admin_protect", "user.admin_unprotect", "user.demote"]);
+});
+
 it("preserves the last administrator, email history, and revoked keys", async () => {
   const fixture = makeFixture();
   fixture.db.seedConsoleUser({ id: "life_admin", email: "life-admin@example.com", role: "admin" });

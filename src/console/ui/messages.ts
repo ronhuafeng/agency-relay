@@ -16,6 +16,7 @@ const errors: Readonly<Record<string, string>> = {
   email_conflict: "这个邮箱已属于另一个账号，不能合并。",
   lifecycle_rejected: "成员状态已变化，请查看当前状态后再操作。",
   last_active_admin: "必须保留至少一名可以登录的启用管理员。",
+  protected_administrator: "此管理员账号受保护。降级、停用或更改登录邮箱前，需由运维人员解除保护。",
   console_identity_changed: "登录身份已经改变，请重新登录后查看当前状态。",
   key_submission_required: "请重新打开密钥表单后提交。",
   key_submission_mismatch: "这次提交已用于其他内容。请先查看当前密钥，再重新打开表单。",

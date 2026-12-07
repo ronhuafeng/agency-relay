@@ -1,6 +1,6 @@
 import { type AdminIdentity } from "../auth/authenticate";
 import { userRole, userStatus } from "../auth/principal";
-import { setUserStatus, setUserRole, changeUserEmail, type OperatorMutationContext } from "./operator-mutations";
+import { setAdminProtection, setUserStatus, setUserRole, changeUserEmail, type OperatorMutationContext } from "./operator-mutations";
 import { getUser } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { firstString, isConfirmValue, isRecord } from "../records";
@@ -24,6 +24,12 @@ export async function commitLifecycle(
     return setUserStatus(operator, userId, userStatus(requiredTrimmedString(body, "status")));
   }
   if (action === "email") return changeUserEmail(operator, userId, requiredTrimmedString(body, "email"));
+  if (action === "admin-protection") {
+    if (typeof body.enabled !== "boolean") {
+      throw new HttpError(400, "Set enabled to true or false.", "invalid_request_error", "invalid_admin_protection");
+    }
+    return setAdminProtection(operator, userId, body.enabled);
+  }
   throw adminRouteNotFound();
 }
 

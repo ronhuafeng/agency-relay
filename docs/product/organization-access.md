@@ -163,6 +163,8 @@ Self-service handlers derive ownership from the principal, never from a caller-s
 
 Admins may promote and demote members, including themselves when another active admin remains. Prevent removal, disabling, or demotion of the last active, organization-login-capable admin under concurrent operations, not only in preflight UI checks.
 
+The protected operator can set or clear protection for an exact active administrator by stable user ID using `POST /admin/users/:id/admin-protection` with a boolean `enabled`. Protection blocks demotion, disabling and login-email changes at commit. Setting or clearing protection is audited. To change a protected account's login identity, explicitly clear protection first and set it again after verifying the account.
+
 Bootstrap uses `ADMIN_SECRET`: the intended administrator first logs in as an ordinary JIT user, then an operator promotes that exact account. Do not use a first-visitor-wins rule or a permanent bootstrap-email environment override. Recovery remains available to the protected operator identity and is audited.
 
 ### Disable and logout

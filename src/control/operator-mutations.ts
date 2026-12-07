@@ -19,6 +19,7 @@ import { credentialActor, defaultCredentialProbe, disconnectCredential, selectIs
 import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "../auth/authenticate";
 import {
   commitHumanUser,
+  commitAdminProtection,
   commitUserEmail,
   commitUserRole,
   commitUserStatus,
@@ -345,6 +346,10 @@ export async function changeUserEmail(
   email: string
 ): Promise<{ id: string; email: string; previous_email: string | null }> {
   return commitUserEmail(ctx.env, lifecycleActor(ctx), userId, email, ctx.now);
+}
+
+export function setAdminProtection(ctx: OperatorMutationContext, userId: string, enabled: boolean) {
+  return commitAdminProtection(ctx.env, lifecycleActor(ctx), userId, enabled, ctx.now);
 }
 
 export async function setSurfaceCreditPolicy(
