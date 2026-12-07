@@ -49,6 +49,8 @@ and Codex egress shim. Admission checks the owner and exact credential
 generation before sending the matching upstream account and bearer. A failed
 personal authorization stops dispatch. Audio, live/realtime and WebSockets
 are outside the personal connection contract.
+Personal access-token refresh uses the existing OAuth token endpoint with the
+Codex JSON refresh grant. This refresh does not request additional scopes.
 
 Previously configured clients may still call the same operations at the exact legacy paths `GET /v1/models`, `POST /v1/responses`, `POST /v1/realtime/calls`, `POST /v1/live`, and `POST /v1/audio/transcriptions`. Those paths are aliases onto the canonical plans. The alias copies method, query, headers and body unchanged. It does not convert a public-API JSON body into a ChatGPT backend body, and it does not make an old `/v1` client select backend-only request shapes. WebSocket `GET /v1/responses` aliases to the same `426`. Any other method or Upgrade on an aliased path fails closed with the canonical plan's method rule.
 
@@ -60,7 +62,7 @@ These Codex paths are not plans and must not reach a provider or a ledger charge
 
 New Codex setup files, console downloads and examples use only `https://api.trustedtunnel.app/backend-api/codex`. Grok and xAI stay on their own `/v1` origins. A `base_url` ending in `/backend-api/codex` is necessary for Codex to choose the ChatGPT realtime JSON shape, but it is not sufficient for every first-party gate. Codex `supports_codex_backend_routes` also requires provider name `OpenAI`, and `uses_codex_backend` requires a compatible auth mode without `experimental_bearer_token`. Generated setup keeps `name = "Agency Relay Codex"` and `experimental_bearer_token` so Agency Relay API keys keep working. That combination does not advertise full first-party Codex fidelity.
 
-Models and Responses use the selected ChatGPT credential through the Codex egress shim. The ChatGPT backend has no `/responses/compact` path. Context compaction is a `compaction_trigger` input item on canonical `POST /backend-api/codex/responses`. Realtime call creation, Live call creation and transcription use the same ChatGPT credential. Bodies stay opaque.
+Generated Codex setup points model discovery at the same-origin `GET /backend-api/codex/models` and declares v2 context compaction. Models and Responses use the selected ChatGPT credential through the Codex egress shim. The ChatGPT backend has no `/responses/compact` path. Context compaction is a `compaction_trigger` input item on canonical `POST /backend-api/codex/responses`. Realtime call creation, Live call creation and transcription use the same ChatGPT credential. Bodies stay opaque.
 
 Codex client voice uses Realtime/WebRTC call creation rather than a speech REST path. Do not infer new provider support from the console service name.
 

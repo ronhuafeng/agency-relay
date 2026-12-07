@@ -101,7 +101,9 @@ export class PersonalGrantVault {
     try {
       if (!record.token.refresh_token) throw reauth();
       const previous = personalCodexIdentity(record.token);
-      const next = await refreshCodexToken(this.env, this.deps, { ...record.token, expires_at: undefined }, this.deps.now());
+      const next = await refreshCodexToken(
+        this.env, this.deps, { ...record.token, expires_at: undefined }, this.deps.now(), "proactive_expiry"
+      );
       const identity = personalCodexIdentity(next);
       if (!identity || identity.subject !== previous?.subject || identity.accountId !== previous?.accountId) throw reauth();
       const replacement = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...record, token: next });

@@ -8,8 +8,9 @@ const loopback="http://localhost:1455/auth/callback";
 
 it("two signed-in members connect, issue a key, continue a turn, read attributed usage and disconnect through the application", async()=>{
   const f=makeFixture();
-  // Use the actual clock for TokenAuthority too. No production credentials or network.
-  const now=new Date(); f.deps.now=()=>now;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  f.deps.now = () => new Date();
   const vaults=new Map<string,TokenAuthority>();
   Object.assign(f.env,{TOKEN_AUTHORITY:{idFromName:(x:string)=>x,get:(id:string)=>{
     let obj=vaults.get(id);
@@ -22,12 +23,30 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     }
     return obj;
   }}});
-  const codes = new Map<string, { subject: string; account: string }>();
+  const codes = new Map<string, { subject: string; account: string | null }>();
   const calls: string[] = [];
+  let refreshes = 0;
   f.deps.fetch = async (input, init = {}) => {
     const path = input instanceof Request ? input.url : String(input);
     if (path === f.env.CODEX_OAUTH_TOKEN_URL) {
+      const contentType = new Headers(init.headers).get("Content-Type");
+      if (contentType === "application/json") {
+        expect(JSON.parse(String(init.body))).toEqual({
+          grant_type: "refresh_token",
+          client_id: f.env.CODEX_CLIENT_ID,
+          refresh_token: "fixture-refresh-plan-ada",
+          refresh_reason: "proactive_expiry"
+        });
+        refreshes++;
+        return Response.json({
+          access_token: "refreshed-plan-ada",
+          refresh_token: "rotated-plan-ada",
+          expires_in: 3600
+        });
+      }
+      expect(contentType).toBe("application/x-www-form-urlencoded");
       const form = new URLSearchParams(String(init.body));
+      expect(form.get("grant_type")).toBe("authorization_code");
       expect(form.get("client_id")).toBe(f.env.CODEX_CLIENT_ID);
       expect(form.get("redirect_uri")).toBe(loopback);
       expect(form.get("code_verifier")).toMatch(/^[0-9a-f]{128}$/);
@@ -35,15 +54,19 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       expect(authorization).toBeDefined();
       const { subject, account } = authorization!;
       const claims = Buffer.from(JSON.stringify({sub:"opaque-identity","https://api.openai.com/auth":{chatgpt_user_id:subject,chatgpt_account_id:account}})).toString("base64url");
-      return Response.json({ access_token: "fixture-" + account, expires_in: 3600,
-        refresh_token: "synthetic", id_token: "synthetic." + claims + ".synthetic" });
+      return Response.json({ access_token: "fixture-" + account, expires_in: account === "plan-ada" ? 45 : 3600,
+        refresh_token: "fixture-refresh-" + account, id_token: "synthetic." + claims + ".synthetic" });
     }
     if (path === "http://codex-egress.internal/responses") {
       const headers = new Headers(init.headers);
       const account = headers.get("ChatGPT-Account-Id");
-      expect(headers.get("Authorization")).toBe("Bearer fixture-" + account);
-      expect(account).toBeTruthy();
       calls.push(account!);
+      if (account === "plan-ada" && calls.filter(value => value === account).length === 2) {
+        expect(headers.get("Authorization")).toBe("Bearer refreshed-plan-ada");
+      } else {
+        expect(headers.get("Authorization")).toBe("Bearer fixture-" + account);
+      }
+      expect(account).toBeTruthy();
       const body = await new Response(init.body).json() as { input: unknown[] };
       return new Response("data: "+JSON.stringify({type:"response.completed",response:{id:"synth_"+calls.length,model:"fixture",output:[],...(body.input.length===1?{}:{usage:{input_tokens:3,output_tokens:1,total_tokens:4}})}})+"\n\n",{headers:{"Content-Type":"text/event-stream"}});
     }
@@ -65,7 +88,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect(payload.redirectUri).toBe(loopback);
     return new URL(payload.authorizeUrl);
   }
-  async function callback(owner:string,auth:URL,account:string,as=owner,subject=owner) {
+  async function callback(owner:string,auth:URL,account:string|null,as=owner,subject=owner) {
     const code=crypto.randomUUID();
     codes.set(code,{subject,account});
     const callbackUrl = new URL(loopback);
@@ -76,6 +99,11 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   const run=(key:string,input:unknown[])=>handleRequest(new Request("https://api.trustedtunnel.app/v1/responses",{method:"POST",
     headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:"fixture",store:false,stream:true,input})}),f.env,f.ctx,f.deps);
   async function view(u:string){ const r=await web(cookies[u]!,interfacePath);expect(r.status).toBe(200);return (await r.json() as {connections:{id:string;status:string;activeKeys:{id:string}[];usage:{measured:number;requests:number;totalTokens:number|null}[]}[]}).connections;}
+  const missingIdentity = await callback("ada", await begin("ada"), null);
+  expect(missingIdentity.status).toBe(403);
+  expect(await missingIdentity.json()).toMatchObject({ error: { code: "personal_codex_identity_required" } });
+  expect(await view("ada")).toEqual([]);
+
   for(const owner of owners.slice(0,2)){
     const cancelled = await begin(owner);
     expect((await web(cookies[owner]!,interfacePath+"/cancel",{state:cancelled.searchParams.get("state")})).status).toBe(303);
@@ -96,6 +124,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     const key=await issued.json() as {api_key:string;key:{id:string}};
     const input=[{role:"user",content:"first fixture turn"}];
     for(const count of [1,2]){
+      if (owner === "ada" && count === 2) vi.setSystemTime(new Date(Date.now() + 60_000));
       const res=await run(key.api_key,input);expect(res.status).toBe(200);expect(await res.text()).toContain("response.completed");
       expect(calls.at(-1)).toBe("plan-"+owner);
       await f.ctx.flush();
@@ -129,4 +158,5 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect(reconnected).toEqual({ action: "personal_codex.reconnect", actor_user_id: owner });
     const res=await run(key.api_key,input);expect(res.status).toBe(200);await res.text();await f.ctx.flush();
   }
+  expect(refreshes).toBe(1);
 });

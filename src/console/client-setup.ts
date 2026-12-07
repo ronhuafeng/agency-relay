@@ -107,8 +107,10 @@ model_provider = "mini_codex"
 [model_providers.mini_codex]
 name = "Agency Relay Codex"
 base_url = "${CODEX_BASE_URL}"
+model_catalog_url = "${CODEX_BASE_URL}/models"
 wire_api = "responses"
 experimental_bearer_token = ${token}
+capabilities.remote_compaction = "v2"
 `
     });
   }
