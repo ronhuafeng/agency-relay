@@ -1,3 +1,4 @@
+import {completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
 import { formProductScopes } from "./mutations";
 import { wantsHtml, isAdminDashboardPage, isOwnConsolePath } from "./request";
 import { type JsonObject, nullableStringField } from "../control/input";
@@ -32,7 +33,8 @@ export async function authorizeConsole(
   env: Env,
   url: URL,
   requestContext: RequestContext,
-  currentTime: () => Date
+  currentTime: () => Date,
+  fetcher: typeof fetch = fetch
 ): Promise<AdminIdentity | Response> {
   if (url.hostname === CODEX_API_HOSTNAME) return requireOperator(request, env);
   if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
@@ -41,6 +43,8 @@ export async function authorizeConsole(
   assertConsoleBrowserWrite(request, env, url);
   const principal = await verifyConsoleAccess(request, env, new Date(requestContext.startedAt));
   if (!principal) {
+    // Never preserve an OpenAI code or state through a new Relay login.
+    if(url.pathname==="/me/subscriptions/callback") throw new HttpError(401,"Your Relay session changed. Restart from My subscriptions.","authentication_error","console_identity_changed");
     const accept = request.headers.get("Accept") ?? "";
     if (request.method === "GET" && (request.headers.get("Sec-Fetch-Dest") === "document" || accept.includes("text/html"))) {
       if ((["/", "/admin", "/admin/"].includes(url.pathname) || /^\/me\/service-accounts\/[^/]+$/.test(url.pathname)) && !consoleReturnTarget(url.pathname + url.search)) {
@@ -81,6 +85,20 @@ export async function authorizeConsole(
     await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime());
     return response;
   };
+  if (url.pathname.startsWith("/me/subscriptions") && isOwnConsolePath(url.pathname,request.method)) {
+    const deps={fetch:fetcher,now:currentTime};
+    const done=()=>new Response(null,{status:303,headers:{Location:"/admin?area=me&view=subscriptions","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
+    if(url.pathname==="/me/subscriptions") return finishRead(jsonResponse(await readPersonalSubscriptions(env,principal,currentTime()),{headers:{"Cache-Control":"private, no-store"}}));
+    if(url.pathname==="/me/subscriptions/callback") { await completePersonalSignIn(env,deps,principal,request);return done(); }
+    const id=/^\/me\/subscriptions\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1]??null;
+    if(id&&url.pathname.endsWith("/disconnect")){
+      const body=await readOwnBody(request);
+      if(body.confirm!=="1"&&body.confirm!==true) throw new HttpError(400,"Confirm disconnecting the connection and its bound keys.","invalid_request_error","confirmation_required");
+      await disconnectPersonal(env,principal,request,id,currentTime());return done();
+    }
+    const location=await startPersonalSignIn(env,deps,principal,request,id);
+    return new Response(null,{status:303,headers:{Location:location,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
+  }
   if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
   const delegated = /^\/me\/service-accounts\/([^/]+)(.*)$/.exec(url.pathname);
   if (delegated) {
@@ -197,6 +215,8 @@ async function ownKeyResponse(
     sessionEpoch: principal.sessionEpoch
   };
   const body = request.method === "GET" ? {} : await readOwnBody(request);
+  if("personal_codex_id" in body && !["/me/keys","/me/ui/keys"].includes(url.pathname))
+    throw new HttpError(400,"A replacement keeps its existing connection.","invalid_request_error","credential_selection_forbidden");
   const lookup = receiptAddress(url.pathname);
   if (lookup && request.method === "POST") {
     const {keyId} = lookup;
@@ -222,6 +242,7 @@ async function ownKeyResponse(
       const canonical = JSON.stringify({ actor: principal.id, ...(service ? {service:service.id} : {}), action: url.pathname,
         name: typeof body.name === "string" ? body.name.trim() : body.name ?? null,
         surfaces: memberStringList(body, "surfaces").concat(memberStringList(body, "scopes"), formProductScopes(body)).sort(),
+        ...(typeof body.personal_codex_id==="string" && body.personal_codex_id ? {personal_codex_id:body.personal_codex_id} : {}),
         expires_at: typeof body.expires_at === "string" ? body.expires_at.trim() : null });
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
       fingerprint = bytesToHex(new Uint8Array(digest));
@@ -272,6 +293,7 @@ async function ownKeyOperation(request: Request, env: Env, url: URL, principal: 
     rejectMemberCredentialChoice(body, Boolean(service));
     const issued = await issueMemberKey(env, actor, service?.id ?? principal.id, {
       name: body.name,
+      ...(body.personal_codex_id ? {personal_codex_id:body.personal_codex_id as string} : {}),
       surfaces: memberStringList(body, "surfaces").concat(memberStringList(body, "scopes"), formProductScopes(body)),
       expires_at: nullableStringField(body, "expires_at")
     }, now, issuanceId, fingerprint);
@@ -350,6 +372,7 @@ function rejectMemberCredentialChoice(body: JsonObject, delegated: boolean): voi
   // ownership is always derived from the principal. The new explicit service
   // API rejects target overrides rather than silently retargeting the operation.
   const forbidden = Object.keys(body).some((key) =>
+    (key==="personal_codex_id" && (delegated || typeof body[key]!=="string" || (body[key]!=="" && !/^personal_[a-f0-9-]{36}$/.test(body[key] as string)))) ||
     (delegated && ["user_id", "owner_user_id", "service_id"].includes(key)) || key === "credential_bindings" || key === "credential_account_id" || key.endsWith("_credential_account_id")
   );
   if (forbidden) {

@@ -24,8 +24,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Icon } from "../icon";
 import { consoleErrorMessage } from "../messages";
 
-export type MemberView = "home" | "keys" | "usage" | "quota" | "setup" | "integrations";
-export const MEMBER_VIEWS: readonly MemberView[] = ["home", "keys", "usage", "quota", "setup", "integrations"];
+export type MemberView = "home" | "keys" | "usage" | "quota" | "setup" | "integrations" | "subscriptions";
+export const MEMBER_VIEWS: readonly MemberView[] = ["home", "keys", "usage", "quota", "setup", "integrations", "subscriptions"];
 export function isMemberView(value: string): value is MemberView { return MEMBER_VIEWS.includes(value as MemberView); }
 const label = (surface: string) => ({codex:"Codex",grok:"Grok",xai:"xAI API"}[surface] ?? surface);
 const scopeNames = (scopes: readonly string[]) => scopes.map(scope => scope.split(":")[1] ?? scope);
@@ -179,17 +179,27 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     </div>
   </section>;
 }
-export function MemberKeysPage({model,now,selectedId,ownerEmail}: {model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string}) {
+export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCodex = []}: {model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string;personalCodex?: readonly {id:string;label:string}[]}) {
   const scope = useMemberScope(); const memberHref = scope.href;
   const empty = model.keys.known && model.keys.value.length === 0;
-  const surfaces:CheckControl[] = model.surfaces.map(fact=>({name:"surfaces",value:fact.id,label:label(fact.id),disabled:fact.entitlement!=="eligible"||fact.default!=="configured",checked:false}));
+  const eligiblePersonal = model.surfaces.some(fact => fact.id === "codex" && fact.entitlement === "eligible") && personalCodex.length > 0;
+  const sharedCodex = model.surfaces.some(fact => fact.id === "codex" && fact.default === "configured");
+  const canCreate = (model.canCreate || eligiblePersonal && model.liveFamilies !== null && model.liveFamilies < 5) && scope.service?.status !== "disabled";
+  const codexConnection: SelectControl | undefined = eligiblePersonal ? {
+    id: "member-key-codex-connection", name: "personal_codex_id", label: "Codex 使用的连接", value: "", required: false,
+    options: [
+      {value: "", label: sharedCodex ? "组织共享连接（默认）" : "请选择个人连接（组织共享连接不可用）", disabled: false},
+      ...personalCodex.map(({id, label}) => ({value: id, label, disabled: false}))
+    ]
+  } : undefined;
+  const surfaces:CheckControl[] = model.surfaces.map(fact=>({name:"surfaces",value:fact.id,label:label(fact.id),disabled:fact.entitlement!=="eligible"||(fact.default!=="configured" && !(fact.id === "codex" && eligiblePersonal)),checked:false}));
   const capacity = model.liveFamilies === null ? "密钥数量暂时无法读取。" : model.liveFamilies >= 5 ? consoleErrorMessage("key_family_cap") : "";
-  const conditions = model.surfaces.filter(fact => fact.entitlement !== "eligible" || fact.default !== "configured").map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" || fact.entitlement === "unconfigured" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
+  const conditions = model.surfaces.filter(fact => fact.entitlement !== "eligible" || fact.default !== "configured" && !(fact.id === "codex" && eligiblePersonal)).map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" || fact.entitlement === "unconfigured" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
   return <><h1 className="sr-only">{scope.label("密钥")}</h1><div className="member-key-workspace" data-selected-key={String(Boolean(selectedId))}>
     <section className="member-key-inventory" id="member-key-inventory" tabIndex={-1} aria-label="密钥列表" data-member-key-collection={memberHref("keys")}>
       <Table className="member-keys-table" aria-label="密钥"><TableHeader><TableRow><TableHead>名称 / 前缀</TableHead><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>到期</TableHead><TableHead>最近使用</TableHead><TableHead className="member-key-actions-head"><span className="sr-only">操作</span><div className="member-key-header-actions"><Button asChild variant="outline" size={empty ? "default" : "icon"}><a href="#member-key-form" data-member-create-toggle aria-controls="member-key-create-row" aria-expanded="true" aria-label="创建密钥" title="创建密钥"><Icon name="plus"/>{empty && "创建密钥"}</a></Button>{model.keys.known && model.keys.value.length > 0 ? <div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><ConfirmForm ownerEmail={ownerEmail} action={`${scope.prefix}/ui/keys/revoke-all`} message={`撤销${scope.label("全部密钥")}？`} details="此账号的全部密钥将永久失效。其他账号的密钥仍按原状态认证。已开始的任务可能继续。" submitLabel={`撤销${scope.label("全部密钥")}`} quiet/></div></div> : null}</div></TableHead></TableRow></TableHeader><TableBody>
-        <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row><TableCell colSpan={6}><MemberKeyFormIsland model={{action:`${scope.prefix}/ui/keys`,returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,expiry:expiryControl(now,"member-key-expiry"),canCreate:model.canCreate && scope.service?.status !== "disabled",lead:[scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>
-        {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{model.canCreate && scope.service?.status !== "disabled" ? "还没有密钥。请创建第一个密钥。" : "还没有密钥。当前不能新建，请展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=><Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
+        <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row><TableCell colSpan={6}><MemberKeyFormIsland model={{action:`${scope.prefix}/ui/keys`,returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>
+        {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。请创建第一个密钥。" : "还没有密钥。当前不能新建，请展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=><Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
           <TableCell><a className="key-manage-link" href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name ?? "未命名密钥"}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
           <TableCell>{scopeSummary(item.key.scopes)}</TableCell><TableCell><Badge data-key-state={item.key.lifecycle.state}>{lifecycleLabels[item.key.lifecycle.state]}</Badge></TableCell>
           <TableCell>{shortDate(item.key.expires_at)}</TableCell><TableCell>{item.key.last_used_at ? shortDate(item.key.last_used_at) : "尚未使用"}</TableCell>

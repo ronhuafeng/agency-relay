@@ -177,6 +177,8 @@ Observation follows the client-driven transparent stream. It does not retain pro
 
 ## Retention and safe operations
 
+The member's **My subscriptions** detail groups retained Codex Responses attempts by the physical personal connection and key used at execution time, not the key's current binding. It reads `request_audit`, not a second ledger. For every subtotal it shows how many requests supplied a provider token total; zero is valid, missing is unknown. This is **Relay-observed** traffic only, not a lifetime total, ChatGPT account balance, external usage or a forecast of remaining plan allowance. An unreported reset/allowance stays unavailable. Duplicate terminal events for one physical attempt do not add another measurement. A new HTTP attempt is a new request, not an idempotent replay merely because a client reused an ID. Existing authorized organization reporting is separate from who may spend against a personal plan.
+
 `request_audit` is bounded request metadata; durable reporting uses daily ledgers. `video_jobs` and Files HMAC state enforce their specific lifecycle/ownership contract, not billing. Do not reuse request-retention cleanup to erase canonical member or audit history without a separately owned retention policy.
 
 Schema/debug work may use read-only D1 queries. Routine humans use scoped console reporting. Required data-read failures render unavailable, not normal zero usage. Store only sanitized request IDs, counts, coverage, timestamps and verdicts in release evidence.

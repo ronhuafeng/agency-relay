@@ -1,3 +1,4 @@
+import { hostedConfig } from "../codex/personal-subscriptions";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive } from "../auth/key-state";
@@ -80,9 +81,15 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const key = `${kind}:${id}`;
     let pending = accounts.get(key);
     if (!pending) {
-      pending = read(() => env.DB.prepare(kind === "codex"
-        ? "SELECT status, kind, environment, admission_state FROM codex_auths WHERE id = ?"
-        : "SELECT status, capability_source, environment FROM subscription_accounts WHERE id = ?").bind(id).first<AccountMetadata>());
+      pending = read(async () => {
+        const meta = await env.DB.prepare(kind === "codex"
+          ? "SELECT status, kind, environment, admission_state FROM codex_auths WHERE id = ?"
+          : "SELECT status, capability_source, environment FROM subscription_accounts WHERE id = ?").bind(id).first<AccountMetadata>();
+        if (meta?.kind !== "personal") return meta;
+        const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=? AND client_id=?")
+          .bind(id,userId,hostedConfig(env)?.clientId??null).first();
+        return usable ? meta : {...meta,status:"reauth_required"};
+      });
       accounts.set(key, pending);
     }
     return pending;
@@ -118,7 +125,8 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
       const accountId = row ? identity(surface, row) : null;
       if (!accountId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
       const [metadata, access] = await Promise.all([account(surface, accountId), surface === "xai" ? permission(accountId) : null]);
-      const replaceable = metadata.known ? replacementCredentialMetadataUsable(grant(surface), metadata.value) : null;
+      const replaceable = metadata.known ? metadata.value?.kind==="personal"
+        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : replacementCredentialMetadataUsable(grant(surface), metadata.value) : null;
       const checks = {surface, replaceable, xaiAllowed: access?.known ? access.value : null};
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };

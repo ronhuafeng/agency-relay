@@ -111,6 +111,7 @@ export interface MemberKeyFormModel {
   readonly action?: string;
   readonly returnHref?: string;
   readonly submissionId?: string;
+  readonly codexConnection?: SelectControl;
   readonly surfaces: readonly CheckControl[];
   readonly expiry: SelectControl;
   readonly lead: string | null;
@@ -324,6 +325,8 @@ export function readMemberKeyForm(value: unknown): MemberKeyFormModel | null {
   if (typeof value.canCreate !== "boolean") return null;
   const expiry = readSelectControl(value.expiry);
   if (!expiry) return null;
+  const codexConnection = value.codexConnection === undefined ? undefined : readSelectControl(value.codexConnection);
+  if (codexConnection === null) return null;
   const surfaces: CheckControl[] = [];
   for (const surface of value.surfaces) {
     const parsed = readCheckControl(surface);
@@ -332,5 +335,5 @@ export function readMemberKeyForm(value: unknown): MemberKeyFormModel | null {
   }
   if (value.action !== undefined && (typeof value.action !== "string" || !/^\/me(?:\/service-accounts\/[^/]+)?\/ui\/keys$/.test(value.action))) return null;
   if (value.returnHref !== undefined && typeof value.returnHref !== "string") return null;
-  return { action: value.action as string | undefined, returnHref: value.returnHref as string | undefined, surfaces, expiry, lead: value.lead, canCreate: value.canCreate, ...(typeof value.submissionId === "string" ? {submissionId: value.submissionId} : {}) };
+  return { action: value.action as string | undefined, returnHref: value.returnHref as string | undefined, codexConnection, surfaces, expiry, lead: value.lead, canCreate: value.canCreate, ...(typeof value.submissionId === "string" ? {submissionId: value.submissionId} : {}) };
 }

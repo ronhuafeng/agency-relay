@@ -2,7 +2,7 @@ import type { ApiKeyRow, UserRow } from "../auth/types";
 import { API_KEY_SURFACE_CREDENTIAL_COLUMNS, type ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./ui/href";
-export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "scopes" | "expires_at" | "last_used_at" | "created_at"> & { readonly name?: string | null };
+export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "scopes" | "expires_at" | "last_used_at" | "created_at"> & { readonly name?: string | null; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "scopes" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
 export type DashboardAccountKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
@@ -80,7 +80,9 @@ export async function dashboardKeyPage(env: Env, input: { person?: string; searc
 
 export async function dashboardPersonKey(env: Env, person: string, keyId: string): Promise<DashboardKey | null> {
   return env.DB.prepare(
-    `SELECT id, user_id, name, key_prefix, status, scopes, expires_at, last_used_at, created_at
+    `SELECT id, user_id, name, key_prefix, status, scopes, expires_at, last_used_at, created_at,
+       EXISTS (SELECT 1 FROM api_key_surface_credentials b JOIN codex_auths a ON a.id=b.codex_auth_id
+         WHERE b.api_key_id=api_keys.id AND a.kind='personal') AS personal_codex_bound
      FROM api_keys WHERE id = ? AND user_id = ?`
   ).bind(keyId, person).first<DashboardKey>();
 }
@@ -104,14 +106,18 @@ export async function dashboardKeyOwners(env: Env, userIds: readonly string[]): 
 export async function dashboardKeyBindings(env: Env, keyIds: readonly string[]): Promise<ApiKeySurfaceCredentialRow[]> {
   const result = await env.DB.prepare(
     `SELECT ${API_KEY_SURFACE_CREDENTIAL_COLUMNS}
-     FROM api_key_surface_credentials WHERE api_key_id IN (${slots(keyIds)}) ORDER BY api_key_id, surface_grant`
+     FROM api_key_surface_credentials b WHERE b.api_key_id IN (${slots(keyIds)})
+       AND NOT EXISTS (SELECT 1 FROM codex_auths a WHERE a.id=b.codex_auth_id AND a.kind='personal')
+     ORDER BY api_key_id, surface_grant`
   ).bind(...keyIds).all<ApiKeySurfaceCredentialRow>();
   return result.results;
 }
 
 export async function dashboardAccountKeys(env: Env, provider: "codex" | "grok", accountId: string, page: number): Promise<{ page: DashboardPage<DashboardAccountKey>; total: number }> {
   const column = provider === "codex" ? "codex_auth_id" : "subscription_account_id";
-  const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b WHERE b.${column} = ?)`;
+  const organization = provider === "codex"
+    ? "AND EXISTS (SELECT 1 FROM codex_auths a WHERE a.id=b.codex_auth_id AND a.kind='shared' AND a.environment='production')" : "";
+  const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b WHERE b.${column} = ? ${organization})`;
   const [count, result] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS total FROM api_keys AS k WHERE ${linked}`).bind(accountId).first<{ total: number }>(),
     env.DB.prepare(

@@ -250,7 +250,7 @@ export async function migrateCredentialBindings(
   // has since moved. Each subsequent write follows a successful audit insert.
   const selected = `SELECT 1 WHERE
     EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND ${migrationReplacementSql(input.kind)})
-    AND EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND status NOT IN ('revoked','disabled'))
+    AND EXISTS (SELECT 1 FROM ${table} WHERE id = ? ${input.kind === "codex" ? `AND ${CODEX_SHARED_PRODUCTION_SQL}` : ""} AND status NOT IN ('revoked','disabled'))
     AND ${serviceAdminAuthoritySql}
     AND NOT EXISTS (
       SELECT 1 FROM json_each(?) k WHERE NOT EXISTS (
@@ -312,6 +312,7 @@ export async function disconnectCredential(
   if (input.force && actor.kind !== "admin_secret") {
     throw adminAuthRequired();
   }
+  await requireAccount(env, input.kind, input.account_id);
   const live = await liveBindings(env, input.kind, input.account_id);
   if (!input.force && live.length > 0) {
     throw disconnectBlocked();
@@ -389,10 +390,10 @@ interface DefaultRow {
 
 async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
   const result = await env.DB.prepare(
-    `SELECT d.surface_grant, d.codex_auth_id, d.subscription_account_id,
+    `SELECT d.surface_grant, c.id AS codex_auth_id, d.subscription_account_id,
             c.status AS codex_status, c.admission_state AS codex_admission_state, s.status AS grok_status
      FROM organization_surface_credential_defaults AS d
-     LEFT JOIN codex_auths AS c ON c.id = d.codex_auth_id
+     LEFT JOIN codex_auths AS c ON c.id = d.codex_auth_id AND c.kind = 'shared' AND c.environment = 'production'
      LEFT JOIN subscription_accounts AS s ON s.id = d.subscription_account_id`
   ).all<DefaultRow>();
   return result.results ?? [];
@@ -430,12 +431,12 @@ function statusSql(kind: CredentialKind, status: "retiring" | "revoked"): string
   const blocked = status === "retiring" ? "'retiring', 'revoked', 'disabled'" : "'revoked', 'disabled'";
   return `UPDATE ${table}
     SET status = '${status}', updated_at = ?
-    WHERE id = ? AND status NOT IN (${blocked})`;
+    WHERE id = ? ${kind === "codex" ? `AND ${CODEX_SHARED_PRODUCTION_SQL}` : ""} AND status NOT IN (${blocked})`;
 }
 
 async function requireAccount(env: Env, kind: CredentialKind, accountId: string): Promise<{ id: string; status: string }> {
   const table = accountTable(kind);
-  const row = await env.DB.prepare(`SELECT id, status FROM ${table} WHERE id = ?`).bind(accountId).first<{ id: string; status: string }>();
+  const row = await env.DB.prepare(`SELECT id, status FROM ${table} WHERE id = ? ${kind === "codex" ? `AND ${CODEX_SHARED_PRODUCTION_SQL}` : ""}`).bind(accountId).first<{ id: string; status: string }>();
   if (!row) throw new HttpError(404, "Credential account not found", "invalid_request_error", "credential_account_not_found");
   return row;
 }
