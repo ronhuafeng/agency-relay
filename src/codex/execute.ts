@@ -235,6 +235,6 @@ function logOutcome(
   console.log(JSON.stringify({
     ...allowlistedOutcome,
     upstream_error: observation?.upstream_error ?? null,
-    requested_model: observation?.requested_model ?? null
+    ...(observation?.requested_model ? { requested_model: observation.requested_model } : {})
   }));
 }

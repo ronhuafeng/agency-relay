@@ -149,7 +149,7 @@ describe("router transport observability", () => {
       expect(forwardedTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(forwardedTraceId).not.toBe(prohibitedValues[8]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
-      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome, "requested_model", "upstream_error"].sort());
+      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome, "upstream_error"].sort());
       const rendered = JSON.stringify(outcome);
       expect(rendered).not.toContain(prompt);
       expect(rendered).not.toContain(output);
