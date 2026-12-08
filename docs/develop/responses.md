@@ -22,6 +22,27 @@ Unary Responses usage requires complete receipt; SSE usage comes from a supporte
 
 Credit admission is separate: an admitted charge is not computed from those observations or refunded based on guessed provider billing. See [credits](../operate/credits.md) and [usage](../operate/usage.md).
 
+## Codex Responses overload admission
+
+An observed upstream `server_is_overloaded` with a positive `Retry-After` starts
+a cooldown for the bound ChatGPT credential connection and requested model.
+The delay can come from the structured terminal error or the upstream HTTP
+header. All keys bound to the same connection share this model's cooldown.
+The Worker rejects matching requests with `503 codex_model_cooling_down` and
+`Retry-After` before the daily usage check, credit charge or Responses dispatch.
+
+For admission, the Worker requires a declared length of 256 KiB or less and
+an unambiguous model in a complete top-level identity-encoded JSON object.
+It forwards the original bytes on admitted requests. Requests outside that
+observation boundary follow normal admission, including streamed uploads with
+no declared length. The first caller after expiry gets one
+recovery attempt. Concurrent callers receive a short `Retry-After` while that
+attempt runs. A completed response clears the cooldown. Another observed
+overload with valid advice starts a new cooldown. Other outcomes release the
+recovery slot. The slot expires after ten minutes if its owner cannot release
+it. A failed coordination read returns `503 codex_model_cooldown_unavailable`.
+The relay does not send its own recovery requests or change the bound connection.
+
 ## Evidence and release
 
 Before asserting wire compatibility, connect producer, wire type, ownership, consumer and behavioral test. A provider possibly accepting a payload is not evidence that a supported client sends it. Exact source plan registration remains authoritative; new capabilities require their own contract.

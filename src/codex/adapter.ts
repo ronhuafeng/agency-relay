@@ -20,6 +20,7 @@ import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version
 
 interface ForwardOptions {
   onTerminal?: (outcome: CodexProviderTerminalOutcome) => void;
+  onOverload?: (retryAt: number) => void;
   upstreamClientIdentity?: UpstreamClientIdentity;
   /** Null when the bundle is native or the plan selects none. Chosen before credit admission. */
   fallbackIdentityVersion?: string | null;
@@ -254,7 +255,8 @@ async function forwardResponseRoute(
     deps,
     requestContext,
     observerController.signal,
-    reportTerminal
+    reportTerminal,
+    { retryAfter: upstream.headers.get("Retry-After"), onOverload: options.onOverload }
   );
   return transparentUpstream(upstream, observedClientBody(
     upstream.body,
@@ -270,11 +272,12 @@ async function finishResponseObservation(
   deps: AppDependencies,
   requestContext: RequestContext,
   signal: AbortSignal,
-  reportTerminal: (usage: CapturedResponseUsage | null, errorCode?: string | null) => void
+  reportTerminal: (usage: CapturedResponseUsage | null, errorCode?: string | null) => void,
+  advice: { retryAfter: string | null; onOverload?: (retryAt: number) => void }
 ): Promise<void> {
   let usageCapture: CapturedResponseUsage | null = null;
   try {
-    usageCapture = await observeCodexResponse(body, observation, deps.now, requestContext.startedAt, signal);
+    usageCapture = await observeCodexResponse(body, observation, deps.now, requestContext.startedAt, signal, advice);
     noteObservedUsage(observation, usageCapture);
   } catch (error) {
     noteObservationParseFailure(observation, error);

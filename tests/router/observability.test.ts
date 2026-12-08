@@ -233,19 +233,28 @@ describe("router transport observability", () => {
       expected: { code: "rate_limit_exceeded", type: null, retry_after_ms: 300000 }
     },
     {
+      name: "an overload that uses the actual HTTP Retry-After header",
+      terminal: "error",
+      event: { type: "error", code: "server_is_overloaded" },
+      httpRetryAfter: "321",
+      expected: { code: "server_is_overloaded", type: null, retry_after_ms: 321000 }
+    },
+    {
       name: "a flat error event with unrecognized metadata",
       terminal: "error",
       event: { type: "error", code: "private-upstream-code", message: "private-upstream-message", headers: { "retry-after": "private-upstream-header" } },
       expected: { code: "other", type: null, retry_after_ms: null }
     }
-  ])("records only safe upstream diagnostics for $name", async ({ terminal, event, expected }) => {
+  ])("records only safe upstream diagnostics for $name", async ({ terminal, event, expected, httpRetryAfter }) => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const waits: Promise<unknown>[] = [];
     const body = `event: ${terminal}\ndata: ${JSON.stringify(event)}\n\n`;
     const requestBody = JSON.stringify({ model: "gpt-6.2-sol", input: "private-request-input", stream: true });
     const env = environment(async (_input, init) => {
       await expect(new Response(init?.body).text()).resolves.toBe(requestBody);
-      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+      const headers = new Headers({ "Content-Type": "text/event-stream" });
+      if (httpRetryAfter) headers.set("Retry-After", httpRetryAfter);
+      return new Response(body, { headers });
     });
     try {
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
@@ -396,6 +405,8 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
     TOKEN_AUTHORITY: {
       idFromName: () => ({}) as DurableObjectId,
       get: () => ({
+        claimCodexModelProbe: async () => ({ probeId: null, retryAt: null }),
+        recordCodexModelOverload: async () => undefined,
         getFreshAccessToken: async () => ({
           ok: true as const,
           value: {

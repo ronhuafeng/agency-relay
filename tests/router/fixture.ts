@@ -488,8 +488,14 @@ class FakeDurableObjectNamespace {
     };
   }
 
-  get(id: DurableObjectId): FakeTokenAuthority {
+  get(id: DurableObjectId) {
     const name = id.toString();
+    if (name.startsWith("codex-model-cooldown:")) {
+      return {
+        claimCodexModelProbe: async () => ({ probeId: null, retryAt: null }),
+        recordCodexModelOverload: async () => undefined
+      };
+    }
     this.stub.names.push(name);
     this.stub.currentName = name;
     return this.stub;

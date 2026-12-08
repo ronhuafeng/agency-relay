@@ -9,13 +9,16 @@ import {
   type CodexChatGptBackendPath,
   type CodexProviderTerminalOutcome
 } from "./adapter";
-import { routeNotFound } from "../errors";
+import { HttpError, routeNotFound } from "../errors";
 import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
 import type { CodexTransportObservation } from "./types";
 import type { ExecutionDependencies, RequestContext } from "../types";
 import { requireFallbackIdentityVersion } from "../plans/identity-version";
+
+import { inspectRequestedModel } from "./requested-model";
+import { createCodexModelCooldown } from "./model-cooldown";
 
 const CODEX_SESSION_ID_HEADER = "session-id";
 const CODEX_THREAD_ID_HEADER = "thread-id";
@@ -121,24 +124,41 @@ async function routeResponses(
 ): Promise<Response> {
   rememberCodexCaller(requestContext, request, auth);
   const route = publicExecutionPlanPath(plan);
-  const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
-  });
-  const onTerminal = (outcome: CodexProviderTerminalOutcome) => {
-    settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome, {
-      errorCode: outcome.errorCode ?? undefined,
-      observation: outcome.observation
-    });
-  };
+  let body: ReadableStream<Uint8Array> | null = request.body;
+  let cooldown: ReturnType<typeof createCodexModelCooldown> | undefined;
 
-  const freshToken = codexFreshToken(attempt);
-  const forwardOptions = {
-    onTerminal,
-    upstreamClientIdentity: plan.upstreamClientIdentity,
-    fallbackIdentityVersion,
-    waitUntil: (promise: Promise<void>) => ctx.waitUntil(promise)
-  };
-  return await forwardResponses(request, env, deps, requestContext, freshToken, request.body, forwardOptions);
+  try {
+    const inspected = await inspectRequestedModel(request);
+    body = inspected.body;
+    if (inspected.model) {
+      cooldown = createCodexModelCooldown(env, ctx, inspected.model, deps.now, requestContext.requestId);
+    }
+    const attempt = await admitProviderAttempt({
+      env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal,
+      beforeCreditAdmission: cooldown?.beforeCreditAdmission
+    });
+    const onTerminal = (outcome: CodexProviderTerminalOutcome) => {
+      cooldown?.finish(outcome.providerResult === "accepted" && outcome.observation.terminal_event === "response.completed");
+      settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome, {
+        errorCode: outcome.errorCode ?? undefined,
+        observation: outcome.observation
+      });
+    };
+    return await forwardResponses(request, env, deps, requestContext, codexFreshToken(attempt), body, {
+      onTerminal,
+      onOverload: cooldown?.onOverload,
+      upstreamClientIdentity: plan.upstreamClientIdentity,
+      fallbackIdentityVersion,
+      waitUntil: (promise) => ctx.waitUntil(promise)
+    });
+  } catch (error) {
+    cooldown?.finish(false);
+    void body?.cancel().catch(() => undefined);
+    if (request.signal.aborted && !(error instanceof HttpError)) {
+      throw new HttpError(499, "Client aborted request", "invalid_request_error", "client_request_aborted");
+    }
+    throw error;
+  }
 }
 
 function settleCodexTerminal(
