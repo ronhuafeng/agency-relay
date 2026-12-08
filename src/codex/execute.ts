@@ -232,5 +232,5 @@ function logOutcome(
       .filter((field) => Object.hasOwn(outcome, field))
       .map((field) => [field, outcome[field as keyof typeof outcome]])
   );
-  console.log(JSON.stringify(allowlistedOutcome));
+  console.log(JSON.stringify({ ...allowlistedOutcome, upstream_error: observation?.upstream_error ?? null }));
 }
