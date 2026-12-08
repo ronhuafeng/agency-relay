@@ -137,6 +137,7 @@ describe("router transport observability", () => {
         codex_auth_id: "shared_default",
         upstream_status: 200,
         terminal_event: "response.completed",
+        upstream_error: null,
         usage_captured: true,
         stream_chunks: 3,
         client_aborted: false,
@@ -148,7 +149,7 @@ describe("router transport observability", () => {
       expect(forwardedTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(forwardedTraceId).not.toBe(prohibitedValues[8]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
-      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome].sort());
+      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome, "upstream_error"].sort());
       const rendered = JSON.stringify(outcome);
       expect(rendered).not.toContain(prompt);
       expect(rendered).not.toContain(output);
@@ -189,8 +190,81 @@ describe("router transport observability", () => {
         observation_error_code: null,
         observation_stage: "response_body",
         terminal_event: "error",
+        upstream_error: { code: "other", type: "upstream_error", retry_after_ms: null },
         usage_captured: false
       });
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    {
+      name: "a nested error event",
+      terminal: "error",
+      event: { type: "error", error: { code: "server_is_overloaded", type: "service_unavailable_error", message: "private-upstream-message" } },
+      expected: { code: "server_is_overloaded", type: "service_unavailable_error", retry_after_ms: null }
+    },
+    {
+      name: "a failed response with server retry advice",
+      terminal: "response.failed",
+      event: {
+        type: "response.failed",
+        response: {
+          error: {
+            code: "policy_capacity_unavailable",
+            type: "private-upstream-type",
+            message: "private-upstream-message",
+            headers: { "Retry-After": "329", "X-Diagnostic": "private-upstream-header" }
+          }
+        }
+      },
+      expected: { code: "policy_capacity_unavailable", type: "other", retry_after_ms: 329000 }
+    },
+    {
+      name: "a flat rate limit event with an HTTP date",
+      terminal: "error",
+      event: {
+        type: "error",
+        code: "rate_limit_exceeded",
+        message: "private-upstream-message",
+        headers: { "retry-after": "Sun, 12 Jul 2026 00:05:00 GMT" }
+      },
+      expected: { code: "rate_limit_exceeded", type: null, retry_after_ms: 300000 }
+    },
+    {
+      name: "a flat error event with unrecognized metadata",
+      terminal: "error",
+      event: { type: "error", code: "private-upstream-code", message: "private-upstream-message", headers: { "retry-after": "private-upstream-header" } },
+      expected: { code: "other", type: null, retry_after_ms: null }
+    }
+  ])("records only safe upstream diagnostics for $name", async ({ terminal, event, expected }) => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const waits: Promise<unknown>[] = [];
+    const body = `event: ${terminal}\ndata: ${JSON.stringify(event)}\n\n`;
+    const env = environment(async () => new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+    try {
+      const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
+        method: "POST",
+        headers: { Authorization: "Bearer local-key", "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ model: "gpt-5.4", input: "hello", stream: true })
+      }), env, { waitUntil: (promise) => waits.push(promise) }, dependencies(env));
+
+      expect(response.status).toBe(200);
+      await expect(response.text()).resolves.toBe(body);
+      await flushWaits(waits);
+
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      const rendered = String(logSpy.mock.calls[0][0]);
+      const outcome = JSON.parse(rendered);
+      expect(outcome).toMatchObject({
+        terminal_event: terminal,
+        upstream_status: 200,
+        observation_status: "ok",
+        observation_error_code: null
+      });
+      expect(outcome.upstream_error).toEqual(expected);
+      expect(rendered).not.toContain("private-upstream-");
     } finally {
       logSpy.mockRestore();
     }

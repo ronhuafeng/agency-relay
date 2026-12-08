@@ -42,6 +42,12 @@ type CodexObservedContentEncoding =
   | "multiple"
   | "unsupported";
 
+export interface CodexUpstreamErrorObservation {
+  code: string | null;
+  type: string | null;
+  retry_after_ms: number | null;
+}
+
 export interface CodexTransportObservation {
   transport_trace_id: string;
   upstream_headers_ms: number | null;
@@ -51,6 +57,7 @@ export interface CodexTransportObservation {
   stream_bytes: number;
   stream_chunks: number;
   terminal_event: "response.completed" | "response.failed" | "response.incomplete" | "error" | null;
+  upstream_error?: CodexUpstreamErrorObservation;
   usage_captured: boolean;
   client_aborted: boolean;
   upstream_status: number | null;

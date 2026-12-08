@@ -4,13 +4,25 @@ import { copyBytes } from "./byte-stream";
 import { isRecord, nonNegativeIntegerOrNull } from "../records";
 import { SseDecoder, SseDecoderError, type SseEvent } from "./sse-decoder";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "../usage/types";
-import type { CodexTransportObservation } from "../codex/types";
+import type { CodexTransportObservation, CodexUpstreamErrorObservation } from "../codex/types";
 
 type JsonObject = Record<string, unknown>;
 type ObservationErrorCode = Exclude<CodexTransportObservation["observation_error_code"], null>;
 
 const MAX_UNARY_OBSERVATION_BYTES = 16 * 1024 * 1024;
 export const MAX_RESPONSE_OBSERVATION_LAG_BYTES = 1024 * 1024;
+
+const UPSTREAM_ERROR_CODES = new Set([
+  "authentication_error", "billing_hard_limit_reached", "context_length_exceeded",
+  "content_policy_violation", "flex_capacity_unavailable", "inference_hook_denied",
+  "insufficient_quota", "invalid_api_key", "invalid_prompt", "invalid_request_error",
+  "model_not_found", "policy_capacity_unavailable", "rate_limit_exceeded",
+  "server_error", "server_is_overloaded", "slow_down", "usage_limit_reached"
+]);
+const UPSTREAM_ERROR_TYPES = new Set([
+  "authentication_error", "insufficient_quota", "invalid_request_error", "permission_error",
+  "rate_limit_error", "server_error", "service_unavailable_error", "upstream_error"
+]);
 
 export class ResponseObservationError extends Error {
   constructor(
@@ -103,7 +115,7 @@ export async function observeCodexResponse(
 
   return observation.transport === "http_sse"
     ? observeSseResponse(chunks, observation, now, startedAt, signal)
-    : observeUnaryResponse(chunks, observation, signal);
+    : observeUnaryResponse(chunks, observation, now, signal);
 }
 
 function observationParseFailed(): ResponseObservationError {
@@ -169,6 +181,7 @@ async function observeSseResponse(
 async function observeUnaryResponse(
   body: AsyncIterable<Uint8Array>,
   observation: CodexTransportObservation,
+  now: () => Date,
   signal: AbortSignal
 ): Promise<CapturedResponseUsage | null> {
   const chunks: Uint8Array[] = [];
@@ -198,7 +211,7 @@ async function observeUnaryResponse(
   if (terminal === null) {
     throw new ResponseObservationError("response_observation_premature_eof", "response_parse");
   }
-  observation.terminal_event = terminal;
+  recordTerminalEvent(observation, terminal, parsed, now);
   return captureResponseUsage(parsed);
 }
 
@@ -327,8 +340,51 @@ function observeSseEvent(
   if (terminal === null || observation.terminal_event !== null) {
     return null;
   }
-  observation.terminal_event = terminal;
+  recordTerminalEvent(observation, terminal, parsed, now);
   return captureResponseUsage(parsed);
+}
+
+function recordTerminalEvent(
+  observation: CodexTransportObservation,
+  terminal: NonNullable<CodexTransportObservation["terminal_event"]>,
+  event: JsonObject,
+  now: () => Date
+): void {
+  observation.terminal_event = terminal;
+  if (terminal === "error" || terminal === "response.failed") {
+    observation.upstream_error = observeUpstreamError(event, now());
+  }
+}
+
+function observeUpstreamError(event: JsonObject, observedAt: Date): CodexUpstreamErrorObservation {
+  const response = isRecord(event.response) ? event.response : event;
+  const nested = isRecord(response.error) ? response.error : isRecord(event.error) ? event.error : null;
+  return {
+    code: loggableErrorToken(nested?.code ?? event.code, UPSTREAM_ERROR_CODES),
+    type: loggableErrorToken(nested?.type, UPSTREAM_ERROR_TYPES),
+    retry_after_ms: retryAfterMs(nested?.headers, observedAt) ?? retryAfterMs(event.headers, observedAt)
+  };
+}
+
+function loggableErrorToken(value: unknown, allowed: ReadonlySet<string>): string | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  return allowed.has(value) ? value : "other";
+}
+
+function retryAfterMs(headers: unknown, observedAt: Date): number | null {
+  if (!isRecord(headers)) return null;
+  const value = Object.entries(headers).find(([name]) => name.toLowerCase() === "retry-after")?.[1];
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (/^[0-9]+$/.test(text)) {
+    const delay = Number(text) * 1000;
+    return Number.isSafeInteger(delay) ? delay : null;
+  }
+  const date = new Date(text);
+  const timestamp = date.getTime();
+  return Number.isFinite(timestamp) && date.toUTCString() === text
+    ? Math.max(0, timestamp - observedAt.getTime())
+    : null;
 }
 
 function namedSseTerminalEvent(event: string | undefined): CodexTransportObservation["terminal_event"] {

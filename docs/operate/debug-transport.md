@@ -47,6 +47,8 @@ Codex egress uses only the `CODEX_EGRESS` VPC binding. A recognized `vpc_error` 
 
 Do not blame the ChatGPT account when the egress never accepted the request. Health proves reachability, not a completed model task. Current egress infrastructure and rollback are owned by [release.md](release.md).
 
+For a Codex SSE `error` or `response.failed`, read `worker_request_outcome.upstream_error` alongside `upstream_status` and `terminal_event`. The same fields are available for observed JSON errors. The record includes recognized provider codes and types and the normalized delay from structured `Retry-After` advice when present. Unknown strings are reported as `other`. The error message, response body, and raw headers are excluded. Relay observation failures have their own `observation_error_code` field.
+
 ## Grok and xAI
 
 Grok Models/Responses use the official CLI gateway; direct-task and explicit xAI plans use their exact declared origins. `provider_upstream_transport_error` indicates a fetch failure. An account in `reauth_required` may fail before any fetch, so correlate the selected stored credential rather than only the latest default.
