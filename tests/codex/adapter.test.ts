@@ -562,6 +562,122 @@ describe("codex adapter", () => {
     })]);
   });
 
+  it.each([
+    {
+      format: "sse",
+      chunks: ["da", 'ta: {"type":"error","code":"rate_limit_exceeded","message":"synthetic-private-body"}\n\n'],
+      hint: "rate_limit"
+    },
+    {
+      format: "json",
+      chunks: ['{"error":{"code":"usage_limit_', 'reached","message":"synthetic-private-body"}}'],
+      hint: "usage_limit"
+    },
+    {
+      format: "html",
+      chunks: ["<!doc", "type html><h1>Too many requests</h1><p>synthetic-private-body</p>"],
+      hint: "rate_limit"
+    }
+  ])("diagnoses a split $format prefix without logging or changing the payload", async ({ format, chunks, hint }) => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const encoder = new TextEncoder();
+    let nextChunk = 0;
+    const upstream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks[nextChunk++];
+        if (chunk === undefined) controller.close();
+        else controller.enqueue(encoder.encode(chunk));
+      }
+    }, { highWaterMark: 0 });
+    const incoming = new Request("https://example.test/v1/responses", {
+      method: "POST",
+      headers: { Accept: 'text/event-stream, application/json;profile="synthetic-private-parameter", text/x-synthetic-private-type' }
+    });
+    try {
+      const response = await forwardResponses(incoming, env({}, async () => new Response(upstream)),
+        deps(), requestContext(), token(), null);
+      expect(response.status).toBe(200);
+      expect(response.headers.has("content-type")).toBe(false);
+      expect(nextChunk).toBe(0);
+      expect(logSpy.mock.calls).toHaveLength(0);
+
+      await expect(response.text()).resolves.toBe(chunks.join(""));
+      expect(prefixEvents(logSpy.mock.calls)).toEqual([{
+        event: "codex_responses_missing_content_type",
+        transport_trace_id: expect.any(String),
+        request_accept: ["text/event-stream", "application/json", "other"],
+        accept_exact_sse: false,
+        sample: "completed",
+        format,
+        limit_hint: hint
+      }]);
+      expect(JSON.stringify(logSpy.mock.calls)).not.toContain("synthetic-private");
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("caps diagnosis at the prefix even when a whole large chunk is available", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const fullBody = `<!doctype html><p>${"x".repeat(4096)}</p> Too many requests`;
+    const upstream = () => new Response(stream(new TextEncoder().encode(fullBody)));
+    try {
+      const response = await forwardResponses(request(), env({}, async () => upstream()),
+        deps(), requestContext(), token(), null);
+      await expect(response.text()).resolves.toBe(fullBody);
+      expect(prefixEvents(logSpy.mock.calls)).toEqual([expect.objectContaining({
+        request_accept: null, sample: "prefix_limit", format: "html", limit_hint: "not_seen"
+      })]);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("stops a partial sample when the downstream cancels", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const cancel = vi.fn();
+    const prefix = new TextEncoder().encode("<html>");
+    const upstream = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(prefix); },
+      cancel
+    }, { highWaterMark: 0 });
+    try {
+      const response = await forwardResponses(request(), env({}, async () => new Response(upstream)),
+        deps(), requestContext(), token(), null);
+      const reader = response.body!.getReader();
+      expect(await reader.read()).toEqual({ value: prefix, done: false });
+      await reader.cancel("downstream stopped");
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(cancel).toHaveBeenCalledWith("downstream stopped");
+      expect(prefixEvents(logSpy.mock.calls)).toEqual([expect.objectContaining({
+        sample: "cancelled", format: "html", limit_hint: "not_seen"
+      })]);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    { status: 200, headers: new Headers({ "Content-Type": "text/plain" }), diagnostic: null },
+    { status: 503, headers: new Headers(), diagnostic: null },
+    { status: 200, headers: new Headers({ "Content-Encoding": "gzip" }),
+      diagnostic: { sample: "encoded", format: "unknown", limit_hint: "unknown" } }
+  ])("keeps the prefix diagnostic on its exact status and header boundary", async ({ status, headers, diagnostic }) => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const bytes = gzipSync("Too many requests");
+    try {
+      const response = await forwardResponses(request(), env({}, async () =>
+        new Response(stream(bytes), { status, headers })), deps(), requestContext(), token(), null);
+      expect(response.status).toBe(status);
+      await expect(response.arrayBuffer()).resolves.toEqual(
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+      );
+      expect(prefixEvents(logSpy.mock.calls)).toEqual(diagnostic ? [expect.objectContaining(diagnostic)] : []);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
   it("does not synthesize an SSE Content-Type for a rejected Responses request", async () => {
     const incoming = new Request("https://example.test/v1/responses", {
       method: "POST",
@@ -1108,6 +1224,11 @@ describe("codex adapter", () => {
   });
 
 });
+
+function prefixEvents(calls: unknown[][]): unknown[] {
+  return calls.map(([line]) => JSON.parse(String(line)))
+    .filter((entry) => entry.event === "codex_responses_missing_content_type");
+}
 
 function request(): Request {
   return new Request("https://example.test/v1/responses", { method: "POST" });
