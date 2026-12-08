@@ -892,7 +892,8 @@ describe("Codex forwarding", () => {
 
       expect(fixture.db.audit).toHaveLength(0);
       expect(fixture.db.usageDaily.size).toBe(0);
-      expect(logSpy).not.toHaveBeenCalled();
+      const events = logSpy.mock.calls.map(([value]) => JSON.parse(String(value)).event);
+      expect(events).toEqual(["codex_responses_ingress", "codex_responses_local_rejection"]);
     } finally {
       logSpy.mockRestore();
     }
@@ -1012,8 +1013,11 @@ describe("Codex forwarding", () => {
         error_code: "upstream_redirect_rejected"
       });
       expect(JSON.stringify(logSpy.mock.calls)).not.toContain("attacker.example");
-      expect(logSpy).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(String(logSpy.mock.calls[0][0]))).toMatchObject({
+      const outcomes = logSpy.mock.calls
+        .map(([value]) => JSON.parse(String(value)))
+        .filter((row) => row.event === "worker_request_outcome");
+      expect(outcomes).toHaveLength(1);
+      expect(outcomes[0]).toMatchObject({
         upstream_status: 307,
         error_code: "upstream_redirect_rejected"
       });

@@ -13,6 +13,7 @@ import { executeGrokPlan } from "./grok/execute";
 import { codexIngressRequest } from "./plans/codex-ingress";
 import {
   CODEX_API_HOSTNAME,
+  listExecutionPlans,
   matchExecutionPlan,
   pathnameMatches,
   plansForHostname,
@@ -28,6 +29,7 @@ import type { AppDependencies, ExecutionDependencies, RequestContext } from "./t
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
 import {relayRuntimeRequest} from "./runtime/relay";
 
+const codexResponsesPlan = listExecutionPlans().find((plan) => plan.id === "codex.responses");
 
 export async function handleRequest(
   request: Request,
@@ -49,6 +51,17 @@ export async function handleRequest(
       request = codexIngressRequest(request);
     }
     const url = new URL(request.url);
+
+    if (codexResponsesPlan && url.hostname === codexResponsesPlan.hostname
+      && request.method === codexResponsesPlan.method && pathnameMatches(codexResponsesPlan.pathname, url.pathname)) {
+      const traceId = crypto.randomUUID();
+      requestContext.codexResponsesTraceId = traceId;
+      console.log(JSON.stringify({
+        event: "codex_responses_ingress",
+        transport_trace_id: traceId,
+        ingress_at_ms: requestContext.startedAt
+      }));
+    }
 
     if (url.pathname === "/healthz" && request.method === "GET") {
       return jsonResponse({ ok: true, service: "mini-proxy-core", kind: "liveness" });
@@ -77,7 +90,7 @@ export async function handleRequest(
     const matched = matchExecutionPlan(request, hostPlans);
     if (!matched) {
       const pathKnown = hostPlans.some((plan) => pathnameMatches(plan.pathname, url.pathname));
-      return await routeProfilePolicyRejection(
+      const response = await routeProfilePolicyRejection(
         request,
         auth,
         { id: surfaceProbe.id },
@@ -85,18 +98,20 @@ export async function handleRequest(
         pathKnown ? 405 : 404,
         pathKnown ? [...new Set(hostPlans.filter((plan) => pathnameMatches(plan.pathname, url.pathname)).map((plan) => plan.method))].join(", ") : undefined
       );
+      return recordLocalResponsesRejection(requestContext, response);
     }
     plan = matched;
 
     // A2: reserved credential query names rejected on every surface after auth+grant.
     if (hasReservedCredentialQuery(url)) {
-      return await routeProfilePolicyRejection(
+      const response = await routeProfilePolicyRejection(
         request,
         auth,
         { id: plan.id },
         "query_credential_not_allowed",
         400
       );
+      return recordLocalResponsesRejection(requestContext, response);
     }
 
     if (plan.mode === "websocket_426") {
@@ -115,8 +130,20 @@ export async function handleRequest(
 
     return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
   } catch (error) {
-    return renderPlanError(error, requestContext.requestId);
+    return recordLocalResponsesRejection(requestContext, renderPlanError(error, requestContext.requestId));
   }
+}
+
+function recordLocalResponsesRejection(context: RequestContext, response: Response): Response {
+  if (context.codexResponsesTraceId && !context.codexResponsesDispatched && response.status >= 400) {
+    console.log(JSON.stringify({
+      event: "codex_responses_local_rejection",
+      transport_trace_id: context.codexResponsesTraceId,
+      ingress_at_ms: context.startedAt,
+      http_status: response.status
+    }));
+  }
+  return response;
 }
 
 export function handleScheduled(

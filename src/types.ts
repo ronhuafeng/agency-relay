@@ -9,6 +9,9 @@ export interface RequestContext {
   requestId: string;
   startedAt: number;
   clientRequestId?: string;
+  /** Worker-generated trace shared by Codex Responses ingress, dispatch and outcome. */
+  codexResponsesTraceId?: string;
+  codexResponsesDispatched?: true;
   /** End-user authentication completion; request-local timing only. */
   authCompletedAt?: number;
   userId?: string;

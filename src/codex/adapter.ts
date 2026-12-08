@@ -208,7 +208,7 @@ async function forwardResponseRoute(
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions
 ): Promise<Response> {
-  const observation = createTransportObservation();
+  const observation = createTransportObservation(requestContext.codexResponsesTraceId);
   let providerAttempted = false;
   const observedBody = observeRequestedModel(request.headers, body, (model) => {
     observation.requested_model = model;
@@ -227,7 +227,15 @@ async function forwardResponseRoute(
       options.upstreamClientIdentity ?? "none",
       options.fallbackIdentityVersion ?? null,
       () => {
-      providerAttempted = true;
+        providerAttempted = true;
+        if (requestContext.codexResponsesTraceId) {
+          requestContext.codexResponsesDispatched = true;
+          console.log(JSON.stringify({
+            event: "codex_responses_upstream_dispatch",
+            transport_trace_id: observation.transport_trace_id,
+            ingress_at_ms: requestContext.startedAt
+          }));
+        }
       }
     ),
     request,
@@ -373,9 +381,9 @@ async function fetchCodex(
   return rejectCodexRedirect(response);
 }
 
-function createTransportObservation(): CodexTransportObservation {
+function createTransportObservation(transportTraceId: string = crypto.randomUUID()): CodexTransportObservation {
   return {
-    transport_trace_id: crypto.randomUUID(),
+    transport_trace_id: transportTraceId,
     upstream_headers_ms: null,
     first_sse_chunk_ms: null,
     first_sse_event_ms: null,
