@@ -5,6 +5,7 @@ import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
 import { resolveCodexEgressTransport } from "./egress-transport";
 import { observeRequestedModel } from "./requested-model";
+import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
 import {
   noteObservationParseFailure,
   noteObservedUsage,
@@ -244,11 +245,12 @@ async function forwardResponseRoute(
     observation,
     reportTerminal
   );
+  const responseBody = diagnoseMissingContentType(request, upstream, observation);
   if (observation.transport === "http_other") {
     reportTerminal(null);
-    return transparentUpstream(upstream);
+    return transparentUpstream(upstream, responseBody);
   }
-  if (!upstream.body) {
+  if (!responseBody) {
     observation.observation_status = "error";
     observation.observation_error_code = "response_observation_premature_eof";
     reportTerminal(null);
@@ -267,7 +269,7 @@ async function forwardResponseRoute(
     { retryAfter: upstream.headers.get("Retry-After"), onOverload: options.onOverload }
   );
   return transparentUpstream(upstream, observedClientBody(
-    upstream.body,
+    responseBody,
     observerController,
     observationTap,
     () => options.waitUntil?.(task)
