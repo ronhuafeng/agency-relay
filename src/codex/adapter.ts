@@ -4,6 +4,7 @@ import { connectionHeaderNames } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
 import { resolveCodexEgressTransport } from "./egress-transport";
+import { observeRequestedModel } from "./requested-model";
 import {
   noteObservationParseFailure,
   noteObservedUsage,
@@ -208,6 +209,9 @@ async function forwardResponseRoute(
 ): Promise<Response> {
   const observation = createTransportObservation();
   let providerAttempted = false;
+  const observedBody = observeRequestedModel(request.headers, body, (model) => {
+    observation.requested_model = model;
+  });
   const reportTerminal = createTerminalReporter(observation, options, () => providerAttempted);
   const upstream = await withFailedObservation(
     () => fetchCodex(
@@ -217,7 +221,7 @@ async function forwardResponseRoute(
       requestContext,
       freshToken,
       path,
-      body,
+      observedBody,
       observation,
       options.upstreamClientIdentity ?? "none",
       options.fallbackIdentityVersion ?? null,

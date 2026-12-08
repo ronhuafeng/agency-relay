@@ -149,7 +149,7 @@ describe("router transport observability", () => {
       expect(forwardedTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(forwardedTraceId).not.toBe(prohibitedValues[8]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
-      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome, "upstream_error"].sort());
+      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome, "requested_model", "upstream_error"].sort());
       const rendered = JSON.stringify(outcome);
       expect(rendered).not.toContain(prompt);
       expect(rendered).not.toContain(output);
@@ -242,12 +242,16 @@ describe("router transport observability", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const waits: Promise<unknown>[] = [];
     const body = `event: ${terminal}\ndata: ${JSON.stringify(event)}\n\n`;
-    const env = environment(async () => new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+    const requestBody = JSON.stringify({ model: "gpt-6.2-sol", input: "private-request-input", stream: true });
+    const env = environment(async (_input, init) => {
+      await expect(new Response(init?.body).text()).resolves.toBe(requestBody);
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+    });
     try {
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
         method: "POST",
         headers: { Authorization: "Bearer local-key", "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ model: "gpt-5.4", input: "hello", stream: true })
+        body: requestBody
       }), env, { waitUntil: (promise) => waits.push(promise) }, dependencies(env));
 
       expect(response.status).toBe(200);
@@ -260,11 +264,13 @@ describe("router transport observability", () => {
       expect(outcome).toMatchObject({
         terminal_event: terminal,
         upstream_status: 200,
+        requested_model: "gpt-6.2-sol",
         observation_status: "ok",
         observation_error_code: null
       });
       expect(outcome.upstream_error).toEqual(expected);
       expect(rendered).not.toContain("private-upstream-");
+      expect(rendered).not.toContain("private-request-input");
     } finally {
       logSpy.mockRestore();
     }

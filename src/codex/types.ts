@@ -58,6 +58,7 @@ export interface CodexTransportObservation {
   stream_chunks: number;
   terminal_event: "response.completed" | "response.failed" | "response.incomplete" | "error" | null;
   upstream_error?: CodexUpstreamErrorObservation;
+  requested_model?: string | null;
   usage_captured: boolean;
   client_aborted: boolean;
   upstream_status: number | null;
