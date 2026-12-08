@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { observeRequestedModel } from "../../src/codex/requested-model";
+import { inspectRequestedModel, observeRequestedModel } from "../../src/codex/requested-model";
 
 describe("Codex requested model observation", () => {
   it.each([
@@ -34,18 +34,50 @@ describe("Codex requested model observation", () => {
   ])("records $name without changing any bytes", async ({ chunks, expected }) => {
     const encoder = new TextEncoder();
     let model: string | null = null;
-    const stream = new ReadableStream<Uint8Array>({
+    const upload = () => new ReadableStream<Uint8Array>({
       start(controller) {
         for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
         controller.close();
       }
     });
 
-    const forwarded = observeRequestedModel(new Headers({ "Content-Type": "application/json" }), stream, (value) => {
+    const forwarded = observeRequestedModel(new Headers({ "Content-Type": "application/json" }), upload(), (value) => {
       model = value;
     });
     const actual = new Uint8Array(await new Response(forwarded).arrayBuffer());
     expect(actual).toEqual(encoder.encode(chunks.join("")));
     expect(model).toBe(expected);
+
+    const inspected = await inspectRequestedModel(new Request("https://relay.example.test/v1/responses", {
+      method: "POST",
+      duplex: "half",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": String(encoder.encode(chunks.join("")).byteLength)
+      },
+      body: upload()
+    } as RequestInit));
+    expect(inspected.model).toBe(expected);
+    await expect(new Response(inspected.body).text()).resolves.toBe(chunks.join(""));
+  });
+
+  it("preserves large uploads with an early model and leaves compressed uploads opaque", async () => {
+    const body = JSON.stringify({ model: "gpt-6.2-sol", input: "x".repeat(256 * 1024) });
+    for (const encoding of ["identity", "zstd"]) {
+      const upload = encoding === "identity" ? body : '{"model":"gpt-6.2-sol"}';
+      const request = new Request("https://relay.example.test/v1/responses", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Encoding": encoding,
+          "Content-Length": String(upload.length)
+        },
+        body: upload
+      });
+      const inspected = await inspectRequestedModel(request);
+      expect(inspected.model).toBeNull();
+      const replayed = await new Response(inspected.body).text();
+      expect(replayed === upload).toBe(true);
+    }
   });
 });

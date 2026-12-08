@@ -440,7 +440,7 @@ describe("Codex forwarding", () => {
 
     const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
       method: "POST",
-      headers: { "Authorization": `Bearer ${key.api_key}` },
+      headers: { "Authorization": `Bearer ${key.api_key}`, "Content-Type": "application/json" },
       body,
       duplex: "half"
     } as RequestInit), fixture.env, fixture.ctx, fixture.deps);

@@ -1,3 +1,4 @@
+import { claimCodexModelProbe, finishCodexModelProbe, recordCodexModelOverload } from "../codex/model-cooldown";
 import { PersonalGrantVault, type PersonalGrantRecord } from "./personal-grant-vault";
 import { credentialDisconnected } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
@@ -53,6 +54,18 @@ export class TokenAuthority extends DurableObject<Env> {
     };
     this.personalVault = new PersonalGrantVault(ctx.storage,env,this.deps);
   }
+  claimCodexModelProbe(model: string) {
+    return claimCodexModelProbe(this.ctx.storage.kv, model, this.deps.now().getTime());
+  }
+
+  recordCodexModelOverload(model: string, retryAt: number) {
+    recordCodexModelOverload(this.ctx.storage.kv, model, retryAt, this.deps.now().getTime());
+  }
+
+  finishCodexModelProbe(model: string, probeId: string, completed: boolean) {
+    finishCodexModelProbe(this.ctx.storage.kv, model, probeId, completed);
+  }
+
   async stagePersonalGrant(record:PersonalGrantRecord):Promise<TokenResult<null>> {
     return this.asResult(async()=>{await this.personalVault.stage(record); return null;});
   }

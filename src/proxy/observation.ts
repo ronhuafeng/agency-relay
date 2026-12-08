@@ -96,12 +96,18 @@ export class ResponseObservationTap {
   }
 }
 
+type RecordTerminal = (
+  terminal: NonNullable<CodexTransportObservation["terminal_event"]>,
+  event: JsonObject
+) => void;
+
 export async function observeCodexResponse(
   body: ReadableStream<Uint8Array>,
   observation: CodexTransportObservation,
   now: () => Date,
   startedAt: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  advice?: { retryAfter: string | null; onOverload?: (retryAt: number) => void }
 ): Promise<CapturedResponseUsage | null> {
   if (observation.transport === "http_other") {
     return null;
@@ -113,9 +119,20 @@ export async function observeCodexResponse(
 
   const chunks = decodedChunks(body, observation, now, startedAt, signal);
 
+  const recordTerminal: RecordTerminal = (terminal, event) => {
+    observation.terminal_event = terminal;
+    if (terminal !== "error" && terminal !== "response.failed") return;
+    const observedAt = now();
+    const error = observeUpstreamError(event, observedAt, advice?.retryAfter);
+    observation.upstream_error = error;
+    if (error.code === "server_is_overloaded" && error.retry_after_ms && error.retry_after_ms > 0) {
+      advice?.onOverload?.(observedAt.getTime() + error.retry_after_ms);
+    }
+  };
+
   return observation.transport === "http_sse"
-    ? observeSseResponse(chunks, observation, now, startedAt, signal)
-    : observeUnaryResponse(chunks, observation, now, signal);
+    ? observeSseResponse(chunks, observation, now, startedAt, signal, recordTerminal)
+    : observeUnaryResponse(chunks, signal, recordTerminal);
 }
 
 function observationParseFailed(): ResponseObservationError {
@@ -146,7 +163,8 @@ async function observeSseResponse(
   observation: CodexTransportObservation,
   now: () => Date,
   startedAt: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  recordTerminal: RecordTerminal
 ): Promise<CapturedResponseUsage | null> {
   const decoder = new SseDecoder();
   let capture: CapturedResponseUsage | null = null;
@@ -154,11 +172,11 @@ async function observeSseResponse(
   try {
     for await (const chunk of chunks) {
       for (const event of decoder.push(chunk)) {
-        capture ??= observeSseEvent(event, observation, now, startedAt);
+        capture ??= observeSseEvent(event, observation, now, startedAt, recordTerminal);
       }
     }
     for (const event of decoder.finish()) {
-      capture ??= observeSseEvent(event, observation, now, startedAt);
+      capture ??= observeSseEvent(event, observation, now, startedAt, recordTerminal);
     }
   } catch (error) {
     throwIfClientAborted(signal);
@@ -180,9 +198,8 @@ async function observeSseResponse(
 
 async function observeUnaryResponse(
   body: AsyncIterable<Uint8Array>,
-  observation: CodexTransportObservation,
-  now: () => Date,
-  signal: AbortSignal
+  signal: AbortSignal,
+  recordTerminal: RecordTerminal
 ): Promise<CapturedResponseUsage | null> {
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
@@ -211,7 +228,7 @@ async function observeUnaryResponse(
   if (terminal === null) {
     throw new ResponseObservationError("response_observation_premature_eof", "response_parse");
   }
-  recordTerminalEvent(observation, terminal, parsed, now);
+  recordTerminal(terminal, parsed);
   return captureResponseUsage(parsed);
 }
 
@@ -322,7 +339,8 @@ function observeSseEvent(
   event: SseEvent,
   observation: CodexTransportObservation,
   now: () => Date,
-  startedAt: number
+  startedAt: number,
+  recordTerminal: RecordTerminal
 ): CapturedResponseUsage | null {
   const data = event.data.trim();
   if (!data || data === "[DONE]") {
@@ -340,29 +358,23 @@ function observeSseEvent(
   if (terminal === null || observation.terminal_event !== null) {
     return null;
   }
-  recordTerminalEvent(observation, terminal, parsed, now);
+  recordTerminal(terminal, parsed);
   return captureResponseUsage(parsed);
 }
 
-function recordTerminalEvent(
-  observation: CodexTransportObservation,
-  terminal: NonNullable<CodexTransportObservation["terminal_event"]>,
+function observeUpstreamError(
   event: JsonObject,
-  now: () => Date
-): void {
-  observation.terminal_event = terminal;
-  if (terminal === "error" || terminal === "response.failed") {
-    observation.upstream_error = observeUpstreamError(event, now());
-  }
-}
-
-function observeUpstreamError(event: JsonObject, observedAt: Date): CodexUpstreamErrorObservation {
+  observedAt: Date,
+  httpRetryAfter?: string | null
+): CodexUpstreamErrorObservation {
   const response = isRecord(event.response) ? event.response : event;
   const nested = isRecord(response.error) ? response.error : isRecord(event.error) ? event.error : null;
   return {
     code: loggableErrorToken(nested?.code ?? event.code, UPSTREAM_ERROR_CODES),
     type: loggableErrorToken(nested?.type, UPSTREAM_ERROR_TYPES),
-    retry_after_ms: retryAfterMs(nested?.headers, observedAt) ?? retryAfterMs(event.headers, observedAt)
+    retry_after_ms: retryAfterMs(retryAfterHeader(nested?.headers), observedAt)
+      ?? retryAfterMs(retryAfterHeader(event.headers), observedAt)
+      ?? retryAfterMs(httpRetryAfter, observedAt)
   };
 }
 
@@ -371,9 +383,12 @@ function loggableErrorToken(value: unknown, allowed: ReadonlySet<string>): strin
   return allowed.has(value) ? value : "other";
 }
 
-function retryAfterMs(headers: unknown, observedAt: Date): number | null {
+function retryAfterHeader(headers: unknown): unknown {
   if (!isRecord(headers)) return null;
-  const value = Object.entries(headers).find(([name]) => name.toLowerCase() === "retry-after")?.[1];
+  return Object.entries(headers).find(([name]) => name.toLowerCase() === "retry-after")?.[1];
+}
+
+function retryAfterMs(value: unknown, observedAt: Date): number | null {
   if (typeof value !== "string") return null;
   const text = value.trim();
   if (/^[0-9]+$/.test(text)) {

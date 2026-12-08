@@ -64,6 +64,7 @@ export async function admitProviderAttempt(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   signal?: AbortSignal;
+  beforeCreditAdmission?: (physicalAccountId: string) => Promise<void>;
 }): Promise<AdmittedProviderAttempt> {
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
@@ -72,7 +73,8 @@ export async function admitProviderAttempt(input: {
     surfaceGrant: input.plan.surfaceGrant
   });
   const credentialCompletedAt = input.now().getTime();
-  const admissionStartedAt = new Date(credentialCompletedAt);
+  if (input.beforeCreditAdmission) await input.beforeCreditAdmission(slot.physicalAccountId);
+  const admissionStartedAt = input.beforeCreditAdmission ? input.now() : new Date(credentialCompletedAt);
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
     await enforceCodexDailyUsage(input.env, slot.physicalAccountId, slot.dailyUsagePolicy, {
       access_token: slot.accessToken, account_id: slot.accountId

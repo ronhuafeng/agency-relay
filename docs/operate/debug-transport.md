@@ -51,6 +51,13 @@ For a Codex SSE `error` or `response.failed`, read `worker_request_outcome.upstr
 
 The Codex Responses Worker outcome also has `requested_model`. The Worker inspects up to the first 256 KiB of the identity-encoded JSON upload while forwarding the original bytes. It records only a top-level model string that matches public OpenAI model identifiers. The field is absent when the name is unavailable or ambiguous. Treat it as the requested model for that attempt; the request audit's response model comes from the provider response.
 
+A Relay-generated `503 codex_model_cooling_down` appears in
+`codex_model_cooldown_rejected` with the requested model, connection identity and
+remaining delay. It has no provider attempt or credit charge. Use the existing
+`worker_request_outcome` for the upstream overload that triggered the cooldown.
+A failure to persist cooldown or recovery state appears as
+`codex_model_cooldown_write_failed`.
+
 ## Grok and xAI
 
 Grok Models/Responses use the official CLI gateway; direct-task and explicit xAI plans use their exact declared origins. `provider_upstream_transport_error` indicates a fetch failure. An account in `reauth_required` may fail before any fetch, so correlate the selected stored credential rather than only the latest default.
