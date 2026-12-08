@@ -255,6 +255,7 @@ function logOutcome(
   console.log(JSON.stringify({
     ...allowlistedOutcome,
     upstream_error: observation?.upstream_error ?? null,
+    ...(requestContext.codexResponsesTraceId ? { ingress_at_ms: requestContext.startedAt } : {}),
     ...(observation?.requested_model ? { requested_model: observation.requested_model } : {})
   }));
 }

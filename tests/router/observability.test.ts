@@ -5,6 +5,9 @@ import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json"
 
 const mocks = vi.hoisted(() => ({
   commitProviderAttemptAccounting: vi.fn(async () => undefined),
+  claimCodexModelProbe: vi.fn(async (): Promise<{ probeId: string | null; retryAt: number | null }> => ({
+    probeId: null, retryAt: null
+  })),
   authenticateEndUser: vi.fn(async () => ({
     user: { id: "user_observation" },
     apiKey: { id: "key_observation" }
@@ -69,10 +72,17 @@ describe("router transport observability", () => {
     ];
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const waits: Promise<unknown>[] = [];
+    const arrival = Date.parse("2026-07-12T00:00:00.000Z");
+    let now = arrival;
     let forwardedTraceId: string | null = null;
     const env = environment(async (_input, init) => {
       const forwardedHeaders = new Headers(init?.headers);
       forwardedTraceId = forwardedHeaders.get("x-mini-transport-trace-id");
+      expect(recordedEvents(logSpy.mock.calls, "codex_responses_upstream_dispatch")).toEqual([{
+        event: "codex_responses_upstream_dispatch",
+        transport_trace_id: forwardedTraceId,
+        ingress_at_ms: arrival
+      }]);
       expect(forwardedHeaders.get("x-mini-header-manifest")).not.toContain("x-mini-transport-trace-id");
       return new Response(new ReadableStream({
         start(controller) {
@@ -116,20 +126,26 @@ describe("router transport observability", () => {
             })
           }
         })
-      }), env, { waitUntil: (promise) => waits.push(promise) }, dependencies(env));
+      }), env, { waitUntil: (promise) => waits.push(promise) }, { ...dependencies(env), now: () => new Date(now) });
 
       expect(response.status).toBe(200);
       expect(response.headers.get("X-Mini-Transport-Trace-Id")).toBeNull();
+      now += 60_000;
       expect(mocks.commitProviderAttemptAccounting).not.toHaveBeenCalled();
       await expect(response.text()).resolves.toBe(chunks.join(""));
       await flushWaits(waits);
 
       expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(1);
-      expect(logSpy).toHaveBeenCalledTimes(1);
-      const outcome = JSON.parse(String(logSpy.mock.calls[0][0])) as Record<string, unknown>;
+      expect(recordedEvents(logSpy.mock.calls, "codex_responses_ingress")).toEqual([{
+        event: "codex_responses_ingress",
+        transport_trace_id: forwardedTraceId,
+        ingress_at_ms: arrival
+      }]);
+      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
         event: "worker_request_outcome",
         schema_version: 1,
+        ingress_at_ms: arrival,
         request_id: "caller-controlled-request-id",
         user_id: "user_observation",
         key_id: "key_observation",
@@ -149,7 +165,9 @@ describe("router transport observability", () => {
       expect(forwardedTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(forwardedTraceId).not.toBe(prohibitedValues[8]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
-      expect(Object.keys(outcome).sort()).toEqual([...egressProtocol.transportTrace.eventFields.workerOutcome, "upstream_error"].sort());
+      expect(Object.keys(outcome).sort()).toEqual([
+        ...egressProtocol.transportTrace.eventFields.workerOutcome, "ingress_at_ms", "upstream_error"
+      ].sort());
       const rendered = JSON.stringify(outcome);
       expect(rendered).not.toContain(prompt);
       expect(rendered).not.toContain(output);
@@ -180,8 +198,8 @@ describe("router transport observability", () => {
 
       expect(response.status).toBe(503);
       expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(1);
-      expect(logSpy).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(String(logSpy.mock.calls[0][0]))).toMatchObject({
+      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
+      expect(outcome).toMatchObject({
         status: "error",
         upstream_status: 503,
         error_code: null,
@@ -267,9 +285,8 @@ describe("router transport observability", () => {
       await expect(response.text()).resolves.toBe(body);
       await flushWaits(waits);
 
-      expect(logSpy).toHaveBeenCalledTimes(1);
-      const rendered = String(logSpy.mock.calls[0][0]);
-      const outcome = JSON.parse(rendered);
+      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
+      const rendered = JSON.stringify(outcome);
       expect(outcome).toMatchObject({
         terminal_event: terminal,
         upstream_status: 200,
@@ -305,9 +322,8 @@ describe("router transport observability", () => {
       await expect(response.text()).resolves.toBe(body);
       await flushWaits(waits);
       expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(1);
-      expect(logSpy).toHaveBeenCalledTimes(1);
       expect(errorSpy).toHaveBeenCalledTimes(1);
-      const outcome = JSON.parse(String(logSpy.mock.calls[0][0])) as Record<string, unknown>;
+      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
         observation_status: "error",
         observation_error_code: "request_accounting_failed",
@@ -317,6 +333,96 @@ describe("router transport observability", () => {
       });
       expect(JSON.stringify(outcome)).not.toContain(privateError);
       expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(privateError);
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("counts local denials in the same ingress cohort as completed and failed dispatches", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const waits: Promise<unknown>[] = [];
+    const tracesAtEgress: string[] = [];
+    const env = environment(async (_input, init) => {
+      tracesAtEgress.push(new Headers(init?.headers).get("x-mini-transport-trace-id")!);
+      if (tracesAtEgress.length === 2) throw new Error("Synthetic egress transport failure");
+      return new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n', {
+        headers: { "Content-Type": "text/event-stream" }
+      });
+    });
+    const deps = dependencies(env);
+    const ctx = { waitUntil: (promise: Promise<unknown>) => waits.push(promise) };
+    const body = JSON.stringify({ model: "gpt-6.2-sol" });
+    const send = (path: string) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic",
+        "Content-Type": "application/json",
+        "Content-Length": String(body.length),
+        "X-Client-Request-Id": "one-client-id-reused-for-all-attempts"
+      },
+      body
+    }), env, ctx, deps);
+
+    try {
+      const completed = await send("/v1/responses");
+      expect(completed.status).toBe(200);
+      await completed.text();
+
+      mocks.authenticateEndUser.mockRejectedValueOnce(new HttpError(401, "Invalid API key", "authentication_error", "invalid_api_key"));
+      const unauthorized = await send("/backend-api/codex/responses");
+      expect(unauthorized.status).toBe(401);
+
+      mocks.claimCodexModelProbe.mockResolvedValueOnce({ probeId: null, retryAt: deps.now().getTime() + 1000 });
+      const cooling = await send("/backend-api/codex/responses");
+      expect(cooling.status).toBe(503);
+      await expect(cooling.json()).resolves.toMatchObject({ error: { code: "codex_model_cooling_down" } });
+
+      const transportFailure = await send("/v1/responses");
+      expect(transportFailure.status).toBe(502);
+
+      const policyBlocked = await send("/v1/responses?api_key=synthetic-query-value");
+      expect(policyBlocked.status).toBe(400);
+      await expect(policyBlocked.json()).resolves.toMatchObject({ error: { code: "query_credential_not_allowed" } });
+      await flushWaits(waits);
+
+      const unrelated = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+        method: "GET", headers: { Authorization: "Bearer synthetic", Upgrade: "websocket" }
+      }), env, ctx, deps);
+      expect(unrelated.status).toBe(426);
+      expect((await send("/v1/responses/compact")).status).toBe(404);
+
+      const ingress = recordedEvents(logSpy.mock.calls, "codex_responses_ingress");
+      const dispatch = recordedEvents(logSpy.mock.calls, "codex_responses_upstream_dispatch");
+      const localRejections = recordedEvents(logSpy.mock.calls, "codex_responses_local_rejection");
+      const terminal = recordedEvents(logSpy.mock.calls, "worker_request_outcome");
+      expect(ingress).toHaveLength(5);
+      const arrivals = ingress.map((row) => row.transport_trace_id);
+      expect(new Set(arrivals).size).toBe(5);
+      expect(dispatch.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
+      expect(tracesAtEgress).toEqual([arrivals[0], arrivals[3]]);
+      expect(localRejections).toEqual([{
+        event: "codex_responses_local_rejection",
+        transport_trace_id: arrivals[1],
+        ingress_at_ms: ingress[1]!.ingress_at_ms,
+        http_status: 401
+      }, {
+        event: "codex_responses_local_rejection",
+        transport_trace_id: arrivals[2],
+        ingress_at_ms: ingress[2]!.ingress_at_ms,
+        http_status: 503
+      }, {
+        event: "codex_responses_local_rejection",
+        transport_trace_id: arrivals[4],
+        ingress_at_ms: ingress[4]!.ingress_at_ms,
+        http_status: 400
+      }]);
+      expect(terminal.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
+      const confirmed = terminal.filter((row) => row.terminal_event === "response.completed");
+      expect(confirmed.map((row) => row.transport_trace_id)).toEqual([arrivals[0]]);
+      expect(confirmed.length / ingress.length).toBe(0.2);
+      expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(2);
     } finally {
       logSpy.mockRestore();
       errorSpy.mockRestore();
@@ -371,6 +477,17 @@ describe("router transport observability", () => {
   });
 });
 
+function recordedEvents(calls: readonly unknown[][], event: string): Record<string, unknown>[] {
+  return calls.map(([value]) => JSON.parse(String(value)) as Record<string, unknown>)
+    .filter((row) => row.event === event);
+}
+
+function onlyWorkerOutcome(calls: readonly unknown[][]): Record<string, unknown> {
+  const rows = recordedEvents(calls, "worker_request_outcome");
+  expect(rows).toHaveLength(1);
+  return rows[0]!;
+}
+
 async function flushWaits(waits: Promise<unknown>[]): Promise<void> {
   let completed = 0;
   while (completed < waits.length) {
@@ -405,7 +522,7 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
     TOKEN_AUTHORITY: {
       idFromName: () => ({}) as DurableObjectId,
       get: () => ({
-        claimCodexModelProbe: async () => ({ probeId: null, retryAt: null }),
+        claimCodexModelProbe: mocks.claimCodexModelProbe,
         recordCodexModelOverload: async () => undefined,
         getFreshAccessToken: async () => ({
           ok: true as const,

@@ -2048,8 +2048,10 @@ describe("admin pages, accounts, and audit", () => {
       await fixture.ctx.flush();
 
       expect(fixture.db.audit).toHaveLength(0);
-      expect(logSpy).toHaveBeenCalledTimes(1);
-      const outcome = String(logSpy.mock.calls[0][0]);
+      const outcomes = logSpy.mock.calls.map(([value]) => String(value))
+        .filter((value) => JSON.parse(value).event === "worker_request_outcome");
+      expect(outcomes).toHaveLength(1);
+      const [outcome] = outcomes;
       expect(outcome).toContain('"observation_error_code":"request_accounting_failed"');
       expect(outcome).toContain('"observation_stage":"request_accounting"');
       expect(outcome).not.toContain("no column named request_id");
