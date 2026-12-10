@@ -107,7 +107,7 @@ export async function observeCodexResponse(
   now: () => Date,
   startedAt: number,
   signal: AbortSignal,
-  advice?: { retryAfter: string | null; onOverload?: (retryAt: number) => void }
+  httpRetryAfter?: string | null
 ): Promise<CapturedResponseUsage | null> {
   if (observation.transport === "http_other") {
     return null;
@@ -122,12 +122,7 @@ export async function observeCodexResponse(
   const recordTerminal: RecordTerminal = (terminal, event) => {
     observation.terminal_event = terminal;
     if (terminal !== "error" && terminal !== "response.failed") return;
-    const observedAt = now();
-    const error = observeUpstreamError(event, observedAt, advice?.retryAfter);
-    observation.upstream_error = error;
-    if (error.code === "server_is_overloaded" && error.retry_after_ms && error.retry_after_ms > 0) {
-      advice?.onOverload?.(observedAt.getTime() + error.retry_after_ms);
-    }
+    observation.upstream_error = observeUpstreamError(event, now(), httpRetryAfter);
   };
 
   return observation.transport === "http_sse"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectRequestedModel, observeRequestedModel } from "../../src/codex/requested-model";
+import { observeRequestedModel } from "../../src/codex/requested-model";
 
 describe("Codex requested model observation", () => {
   it.each([
@@ -47,37 +47,21 @@ describe("Codex requested model observation", () => {
     const actual = new Uint8Array(await new Response(forwarded).arrayBuffer());
     expect(actual).toEqual(encoder.encode(chunks.join("")));
     expect(model).toBe(expected);
-
-    const inspected = await inspectRequestedModel(new Request("https://relay.example.test/v1/responses", {
-      method: "POST",
-      duplex: "half",
-      headers: {
-        "Content-Type": "application/json",
-        "Content-Length": String(encoder.encode(chunks.join("")).byteLength)
-      },
-      body: upload()
-    } as RequestInit));
-    expect(inspected.model).toBe(expected);
-    await expect(new Response(inspected.body).text()).resolves.toBe(chunks.join(""));
   });
 
-  it("preserves large uploads with an early model and leaves compressed uploads opaque", async () => {
+  it("observes an early model in large uploads and leaves compressed uploads opaque", async () => {
     const body = JSON.stringify({ model: "gpt-6.2-sol", input: "x".repeat(256 * 1024) });
-    for (const encoding of ["identity", "zstd"]) {
-      const upload = encoding === "identity" ? body : '{"model":"gpt-6.2-sol"}';
-      const request = new Request("https://relay.example.test/v1/responses", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Encoding": encoding,
-          "Content-Length": String(upload.length)
-        },
-        body: upload
+    for (const [encoding, upload, expected] of [
+      ["identity", body, "gpt-6.2-sol"],
+      ["zstd", '{"model":"gpt-6.2-sol"}', null]
+    ] as const) {
+      const headers = new Headers({ "Content-Type": "application/json", "Content-Encoding": encoding });
+      let model: string | null = null;
+      const forwarded = observeRequestedModel(headers, new Response(upload).body, (value) => {
+        model = value;
       });
-      const inspected = await inspectRequestedModel(request);
-      expect(inspected.model).toBeNull();
-      const replayed = await new Response(inspected.body).text();
-      expect(replayed === upload).toBe(true);
+      await expect(new Response(forwarded).text()).resolves.toBe(upload);
+      expect(model).toBe(expected);
     }
   });
 });

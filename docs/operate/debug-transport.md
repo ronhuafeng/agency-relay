@@ -58,24 +58,16 @@ rate-limit, usage-limit or overload hint seen in that sample. Unknown Accept
 ranges are reported as `other`; parameters and raw header text are omitted.
 `sample` distinguishes the prefix limit, stream end, cancellation, read failure
 and unavailable bytes. A missing hint only describes the sample. The diagnostic
-follows client reads and keeps the prefix in request memory only. The classification
-has no effect on forwarded bytes, headers, accounting or cool-down decisions.
+follows client reads and keeps the prefix in request memory only.
 
 The Codex Responses Worker outcome also has `requested_model`. The Worker inspects up to the first 256 KiB of the identity-encoded JSON upload while forwarding the original bytes. It records only a top-level model string that matches public OpenAI model identifiers. The field is absent when the name is unavailable or ambiguous. Treat it as the requested model for that attempt; the request audit's response model comes from the provider response.
-
-A Relay-generated `503 codex_model_cooling_down` appears in
-`codex_model_cooldown_rejected` with the requested model, connection identity and
-remaining delay. It has no provider attempt or credit charge. Use the existing
-`worker_request_outcome` for the upstream overload that triggered the cooldown.
-A failure to persist cooldown or recovery state appears as
-`codex_model_cooldown_write_failed`.
 
 ### Codex Responses ingress counts and completion rate
 
 Use Workers Logs for an ingress cohort on the Codex API host. The canonical
 `POST /backend-api/codex/responses` and its `POST /v1/responses` alias share one
 counter. The Worker records `codex_responses_ingress` before key authentication
-and admission, so local denials including cooldown, quota, and authentication
+and admission, so local denials including quota and authentication
 denials enter the denominator. Requests blocked or disconnected before reaching
 this Worker are outside this measurement.
 

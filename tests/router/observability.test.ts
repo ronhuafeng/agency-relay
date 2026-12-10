@@ -5,9 +5,6 @@ import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json"
 
 const mocks = vi.hoisted(() => ({
   commitProviderAttemptAccounting: vi.fn(async () => undefined),
-  claimCodexModelProbe: vi.fn(async (): Promise<{ probeId: string | null; retryAt: number | null }> => ({
-    probeId: null, retryAt: null
-  })),
   authenticateEndUser: vi.fn(async () => ({
     user: { id: "user_observation" },
     apiKey: { id: "key_observation" }
@@ -374,11 +371,6 @@ describe("router transport observability", () => {
       const unauthorized = await send("/backend-api/codex/responses");
       expect(unauthorized.status).toBe(401);
 
-      mocks.claimCodexModelProbe.mockResolvedValueOnce({ probeId: null, retryAt: deps.now().getTime() + 1000 });
-      const cooling = await send("/backend-api/codex/responses");
-      expect(cooling.status).toBe(503);
-      await expect(cooling.json()).resolves.toMatchObject({ error: { code: "codex_model_cooling_down" } });
-
       const transportFailure = await send("/v1/responses");
       expect(transportFailure.status).toBe(502);
 
@@ -397,11 +389,11 @@ describe("router transport observability", () => {
       const dispatch = recordedEvents(logSpy.mock.calls, "codex_responses_upstream_dispatch");
       const localRejections = recordedEvents(logSpy.mock.calls, "codex_responses_local_rejection");
       const terminal = recordedEvents(logSpy.mock.calls, "worker_request_outcome");
-      expect(ingress).toHaveLength(5);
+      expect(ingress).toHaveLength(4);
       const arrivals = ingress.map((row) => row.transport_trace_id);
-      expect(new Set(arrivals).size).toBe(5);
+      expect(new Set(arrivals).size).toBe(4);
       expect(dispatch.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
-      expect(tracesAtEgress).toEqual([arrivals[0], arrivals[3]]);
+      expect(tracesAtEgress).toEqual([arrivals[0], arrivals[2]]);
       expect(localRejections).toEqual([{
         event: "codex_responses_local_rejection",
         transport_trace_id: arrivals[1],
@@ -409,19 +401,14 @@ describe("router transport observability", () => {
         http_status: 401
       }, {
         event: "codex_responses_local_rejection",
-        transport_trace_id: arrivals[2],
-        ingress_at_ms: ingress[2]!.ingress_at_ms,
-        http_status: 503
-      }, {
-        event: "codex_responses_local_rejection",
-        transport_trace_id: arrivals[4],
-        ingress_at_ms: ingress[4]!.ingress_at_ms,
+        transport_trace_id: arrivals[3],
+        ingress_at_ms: ingress[3]!.ingress_at_ms,
         http_status: 400
       }]);
       expect(terminal.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
       const confirmed = terminal.filter((row) => row.terminal_event === "response.completed");
       expect(confirmed.map((row) => row.transport_trace_id)).toEqual([arrivals[0]]);
-      expect(confirmed.length / ingress.length).toBe(0.2);
+      expect(confirmed.length / ingress.length).toBe(0.25);
       expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(2);
     } finally {
       logSpy.mockRestore();
@@ -522,8 +509,6 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
     TOKEN_AUTHORITY: {
       idFromName: () => ({}) as DurableObjectId,
       get: () => ({
-        claimCodexModelProbe: mocks.claimCodexModelProbe,
-        recordCodexModelOverload: async () => undefined,
         getFreshAccessToken: async () => ({
           ok: true as const,
           value: {
