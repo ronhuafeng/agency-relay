@@ -410,20 +410,28 @@ describe("Codex forwarding", () => {
     });
   });
 
-  it("starts the upstream fetch before the client request stream finishes", async () => {
+  it.each([true, false])("streams each Responses request after an overload (declared length: %s)", async (declaredLength) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "streaming-upload@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
     await importSharedAuth(fixture);
-    let markFetchStarted: (() => void) | undefined;
-    const fetchStarted = new Promise<void>((resolve) => { markFetchStarted = resolve; });
+    let releaseUploadRemainder!: () => void;
+    const uploadRemainder = new Promise<void>((resolve) => { releaseUploadRemainder = resolve; });
+    let fetches = 0;
+    const overload = 'event: error\ndata: {"type":"error","code":"server_is_overloaded","headers":{"Retry-After":"300"}}\n\n';
     const originalFetch = fixture.deps.fetch;
-    fixture.deps.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      markFetchStarted?.();
-      return originalFetch(input, init);
-    }) as typeof fetch;
+    fixture.deps.fetch = async (input, init) => {
+      const current = ++fetches;
+      const response = await originalFetch(input, init);
+      return current === 1
+        ? new Response(overload, { headers: { "Content-Type": "text/event-stream", "Retry-After": "300" } })
+        : response;
+    };
     const first = new TextEncoder().encode('{"model":"gpt-5.4","input":"');
     const second = new TextEncoder().encode('streamed"}');
+    const requestBytes = new Uint8Array(first.byteLength + second.byteLength);
+    requestBytes.set(first);
+    requestBytes.set(second, first.byteLength);
     let pullCount = 0;
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
@@ -432,26 +440,49 @@ describe("Codex forwarding", () => {
           controller.enqueue(first);
           return;
         }
-        await fetchStarted;
+        await uploadRemainder;
         controller.enqueue(second);
         controller.close();
       }
     });
 
-    const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+    const headers = new Headers({
+      Authorization: `Bearer ${key.api_key}`,
+      "Content-Type": "application/json"
+    });
+    if (declaredLength) headers.set("Content-Length", String(requestBytes.byteLength));
+    const send = (body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>) => handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
       method: "POST",
-      headers: { "Authorization": `Bearer ${key.api_key}`, "Content-Type": "application/json" },
+      headers,
       body,
       duplex: "half"
     } as RequestInit), fixture.env, fixture.ctx, fixture.deps);
 
-    expect(response.status).toBe(200);
-    await response.text();
-    expect(fixture.fetchCalls).toHaveLength(1);
-    const expected = new Uint8Array(first.byteLength + second.byteLength);
-    expected.set(first);
-    expected.set(second, first.byteLength);
-    expect(fixture.fetchCalls[0].rawBody).toEqual(expected);
+    const firstResponse = send(body);
+    try {
+      await vi.waitFor(() => expect(fetches).toBe(1));
+      releaseUploadRemainder();
+      const overloaded = await firstResponse;
+      expect(overloaded.status).toBe(200);
+      expect(overloaded.headers.get("Retry-After")).toBe("300");
+      await expect(overloaded.text()).resolves.toBe(overload);
+      await fixture.ctx.flush();
+
+      const retry = await send(requestBytes);
+      expect(retry.status).toBe(200);
+      await retry.text();
+      await fixture.ctx.flush();
+      expect(fixture.fetchCalls).toHaveLength(2);
+      for (const call of fixture.fetchCalls) {
+        expect(call.rawBody).toEqual(requestBytes);
+        expect(call.headers.get("Chatgpt-Account-Id")).toBe("acct_shared");
+      }
+    } finally {
+      releaseUploadRemainder();
+      const response = await firstResponse;
+      if (!response.bodyUsed) await response.body?.cancel();
+      await fixture.ctx.flush();
+    }
   });
 
   it("does not add observer read-ahead and cancels an interrupted upload exactly once", async () => {

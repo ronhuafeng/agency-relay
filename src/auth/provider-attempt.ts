@@ -64,7 +64,6 @@ export async function admitProviderAttempt(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   signal?: AbortSignal;
-  beforeCreditAdmission?: (physicalAccountId: string) => Promise<void>;
 }): Promise<AdmittedProviderAttempt> {
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
@@ -72,9 +71,7 @@ export async function admitProviderAttempt(input: {
     planId: input.plan.id,
     surfaceGrant: input.plan.surfaceGrant
   });
-  const credentialCompletedAt = input.now().getTime();
-  if (input.beforeCreditAdmission) await input.beforeCreditAdmission(slot.physicalAccountId);
-  const admissionStartedAt = input.beforeCreditAdmission ? input.now() : new Date(credentialCompletedAt);
+  const admissionStartedAt = input.now();
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
     await enforceCodexDailyUsage(input.env, slot.physicalAccountId, slot.dailyUsagePolicy, {
       access_token: slot.accessToken, account_id: slot.accountId
@@ -110,8 +107,8 @@ export async function admitProviderAttempt(input: {
       auth_ms: input.requestContext.authCompletedAt === undefined
         ? null
         : elapsedMs(input.requestContext.authCompletedAt, input.requestContext.startedAt),
-      credential_slot_ms: elapsedMs(credentialCompletedAt, credentialStartedAt),
-      credit_admission_ms: elapsedMs(admittedAt, credentialCompletedAt),
+      credential_slot_ms: elapsedMs(admissionStartedAt.getTime(), credentialStartedAt),
+      credit_admission_ms: elapsedMs(admittedAt, admissionStartedAt.getTime()),
       request_to_admission_ms: elapsedMs(admittedAt, input.requestContext.startedAt)
     },
     complete: lifecycle.complete
