@@ -95,7 +95,7 @@ export function MemberHomePage({model,tools}: {
     </section>
     {needsAdministrator && <p className="caption">如需开通或调整受限服务，请联系管理员。</p>}
     {!scope.service && (tools === null ? <p role="alert" data-tool-read-state="unknown">工具服务暂时无法读取。 <a href={memberHref("home")}>重新读取</a></p> :
-      tools.length > 0 ? <Card className="member-delegated-services" aria-label="已获准的工具服务"><CardHeader><CardTitle><h2>我的工具服务</h2></CardTitle></CardHeader><CardContent><ul>{tools.map(tool =>
+      tools.length > 0 ? <Card className="member-delegated-services" aria-label="已获准的工具服务"><CardHeader><CardTitle><h2>我的工具</h2></CardTitle></CardHeader><CardContent><ul>{tools.map(tool =>
         <li key={tool.id}><a href={runtimeMemberHref(tool.id)}><strong>{tool.label}</strong>{tool.state !== "enabled" && <span>{tool.state === "retired" ? "已退役" : "已停用"}</span>}<Icon name="arrow"/></a></li>
       )}</ul></CardContent></Card> : null)}
   </>;

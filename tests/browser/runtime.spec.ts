@@ -298,8 +298,9 @@ test("retirement ends setup and preserves the member's own consent and transport
   await expect(page.getByRole("button",{name:"复制命令"})).toHaveCount(0);
   await expect(page.getByText("codex mcp login design",{exact:true})).toHaveCount(0);
   await page.getByRole("link",{name:"客户端授权",exact:true}).click();
-  const consents=page.getByRole("table",{name:"已记录的客户端授权"});
+  const consents=page.getByRole("list",{name:"已记录的客户端授权"});
   await expect(consents).toContainText("服务已退役，此授权无法调用服务");
+  await consents.locator("summary").click();
   await expect(consents.getByRole("button",{name:"撤销授权"})).toBeVisible();
   await page.getByRole("link",{name:"诊断",exact:true}).click();
   const history=page.getByRole("region",{name:"最近传输"});
@@ -307,6 +308,7 @@ test("retirement ends setup and preserves the member's own consent and transport
   await expect(history).toContainText("旧权限版本的记录");
   await expect(history.getByText(/尚未配置，请联系管理员/)).toHaveCount(0);
   await page.getByRole("link",{name:"客户端授权",exact:true}).click();
+  await consents.locator("summary").click();
   await confirm(page,consents.locator("form"),"撤销授权");
   await expect(clients).toBeVisible();
   await expect(consents).toHaveCount(0);
@@ -320,25 +322,14 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     const auth=await authorizedTokens(f);
     const sibling=await authorizedTokens(f);
     await page.goto("/admin?area=me&view=integrations");
-    if (script) {
-      const list = page.locator("details.runtime-member-panel > summary");
-      await list.click();
-      const revokes = page.getByRole("button", {name:"撤销授权",exact:true});
-      await expect(revokes).toHaveCount(2);
-      for (const width of [624,633,793,1024,1440]) {
-        await page.setViewportSize({width,height:900});
-        expect(await revokes.evaluateAll(buttons => buttons.every(button => {
-          const label = document.createRange();
-          label.selectNodeContents(button);
-          return label.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(button).lineHeight)
-            && button.getBoundingClientRect().right <= innerWidth;
-        })), String(width)).toBe(true);
-      }
-      await list.click();
-    }
-    await page.getByRole("link",{name:"打开 Design",exact:true}).click();
+    await expect(page.getByRole("region",{name:"其他授权"})).toHaveCount(0);
+    await expect(page.locator('form[action^="/me/ui/runtime-clients/"]')).toHaveCount(0);
+    await page.getByRole("link",{name:/Design.*2 项客户端授权.*管理授权/}).click();
+    await expect(page.getByRole("link",{name:"客户端授权",exact:true})).toHaveAttribute("aria-current","page");
+    await expect(page.getByRole("button",{name:"撤销授权"})).toHaveCount(0);
+    await page.getByRole("link",{name:"接入配置",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
-    await expect(page.getByRole("heading",{name:"我的工具服务",exact:true})).toHaveCount(0);
+    await expect(page.getByRole("heading",{name:"我的工具",exact:true})).toHaveCount(0);
     expect(await page.locator('#runtime-detail pre').allTextContents()).toEqual([
       '[mcp_servers.design]\nurl = "https://design.example.test/google-stitch"\n',"codex mcp login design"
     ]);
@@ -346,12 +337,23 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await expect(page.getByRole("region",{name:"最近传输",exact:true})).toBeVisible();
     await expect(page.getByRole("region",{name:"Codex MCP 配置"})).toHaveCount(0);
     await page.getByRole("link",{name:"客户端授权",exact:true}).click();
-    await expect(page.getByRole("table",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
-    const table=page.getByRole("table",{name:"已记录的客户端授权"});
-    const selected=table.getByRole("row").filter({hasText:auth.clientId.slice(0,8)});
-    await expect(table.getByRole("row").filter({hasText:sibling.clientId.slice(0,8)})).toBeVisible();
-    const revoke=selected.locator("form");
+    await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
+    const clients=page.getByRole("list",{name:"已记录的客户端授权"});
+    const selected=page.locator("summary").filter({hasText:auth.clientId.slice(0,8)});
+    await expect(clients.locator("summary").filter({hasText:sibling.clientId.slice(0,8)})).toBeVisible();
+    await selected.click();
+    const revoke=clients.getByRole("listitem").filter({has:selected}).locator("form");
+    await expect(clients.getByRole("button",{name:"撤销授权"})).toHaveCount(1);
     if(script){
+      for(const width of [320,390,624,633,708,793,1024,1440]){
+        await page.setViewportSize({width,height:900});
+        expect(await revoke.getByRole("button",{name:"撤销授权"}).evaluate(button=>{
+          const label=document.createRange();
+          label.selectNodeContents(button);
+          return label.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(button).lineHeight)
+            && button.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+        }), String(width)).toBe(true);
+      }
       await revoke.getByRole("button",{name:"撤销授权",exact:true}).click();
       const dialog=page.getByRole("alertdialog");
       await expect(dialog).toContainText("Synthetic client");
@@ -362,8 +364,8 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await confirm(page,revoke,"撤销授权",script);
     await expect(page.getByRole("status").filter({hasText:"客户端授权已撤销"})).toBeVisible();
     await expect(page.getByRole("link",{name:"客户端授权",exact:true})).toHaveAttribute("aria-current","page");
-    await page.getByRole("link",{name:"返回我的工具服务",exact:true}).click();
-    await expect(page.getByRole("link",{name:"打开 Design",exact:true})).toBeVisible();
+    await page.getByRole("link",{name:"返回我的工具",exact:true}).click();
+    await expect(page.getByRole("link",{name:/Design.*1 项客户端授权.*管理授权/})).toBeVisible();
     const denied=await resourceRequest(f,auth.tokens.access_token);expect(denied.status).toBe(401);await denied.body?.cancel();
     const kept=await resourceRequest(f,sibling.tokens.access_token);expect(kept.status).toBe(200);await kept.body?.cancel();
     expect(worker.requests.filter(r=>r.method==="POST"&&r.path.startsWith("/me/ui/runtime-clients/")).length).toBe(1);
@@ -383,10 +385,13 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     const auth=identity==="member"?await authorizedTokens(f):null;
     const target=identity==="admin"?"/admin?view=runtime&installation=design":"/admin?area=me&view=integrations";
     await page.goto(target);
-    if(auth)await page.locator("summary").filter({hasText:"所有客户端授权"}).click();
+    if(auth){
+      await page.getByRole("link",{name:/Design.*管理授权/}).click();
+      await page.getByRole("list",{name:"已记录的客户端授权"}).locator("summary").click();
+    }
     if(script)await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     const form=identity==="admin"?page.locator('form:has(input[name="action"][value="disable"])'):
-      page.getByRole("table",{name:"已记录的客户端授权"}).locator("form");
+      page.getByRole("list",{name:"已记录的客户端授权"}).locator("form");
     await f.db.prepare("UPDATE console_sessions SET expires_at='2000-01-01T00:00:00.000Z' WHERE user_id=?").bind(identity).run();
     await confirm(page,form,identity==="admin"?"停用服务":"撤销授权",script);
     await expect(page.getByRole("heading",{name:"操作未执行",exact:true})).toBeVisible();
@@ -403,10 +408,10 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     await authenticate(context,worker,identity);
     await page.goto(destination.searchParams.get("return")!);
     if(identity==="admin"){await expect(page.getByRole("region",{name:"Design 管理",exact:true})).toBeVisible();await expect(page.getByRole("textbox",{name:"服务名称",exact:true})).toHaveValue("Design");}
-    else await expect(page.getByRole("heading",{name:"我的工具服务",exact:true})).toBeVisible();
+    else await expect(page.getByRole("heading",{name:"我的工具",exact:true})).toBeVisible();
     if(auth){
-      await page.locator("summary").filter({hasText:"所有客户端授权"}).click();
-      await expect(page.getByRole("table",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
+      await page.getByRole("link",{name:/Design.*管理授权/}).click();
+      await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
     }
     expect(worker.requests.filter(r=>r.method==="POST"&&(r.path.startsWith("/me/ui/runtime-clients/")||r.path==="/admin/ui/runtime-installations/design")).length).toBe(1);
   });
@@ -446,7 +451,7 @@ test("the same client needs fresh member consent after an administrator rebinds 
       expect(Boolean(accessToken)).toBe(true);
       expect(callbackHasReferrer).toBe(false);
       await page.getByRole("link",{name:"客户端授权",exact:true}).click();
-      await expect(page.getByRole("table",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
+      await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
       return {clientId:pending.clientId,accessToken};
     } finally {clearCallback();}
   }
@@ -565,35 +570,56 @@ for (const script of [true,false]) test.describe(`Runtime workspace script ${scr
 
 test.describe("Member tool list geometry", () => {
   test.use({identity:"member"});
-  test("service actions share both edges and change layout together", async ({page}) => {
+  test("a whole tool row opens one task, with aligned names and actions", async ({page}) => {
     await page.goto("/admin?area=me&view=integrations");
-    const actions = page.getByRole("list", {name:"可用工具服务"}).getByRole("link");
+    const actions = page.getByRole("list", {name:"我的工具"}).getByRole("link");
     await expect(actions).toHaveCount(2);
-    // Exercise mixed label lengths without changing the fixture's service identity.
-    await actions.filter({hasText:"打开 Design"}).evaluate(link => {
-      const labels = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
-      while (labels.nextNode()) {
-        const node = labels.currentNode as Text;
-        node.data = node.data.replace("Design", "Google Stitch");
-      }
-    });
-    await expect(actions.filter({hasText:"打开 Google Stitch"})).toHaveCount(1);
+    const design=actions.filter({hasText:"Design"});
+    await expect(design).toHaveAttribute("href","/admin?area=me&view=integrations&installation=design");
+    await expect(design).toContainText("接入工具");
+    // Compare different scripts and lengths without changing the destination.
+    await design.locator("strong").evaluate(title => {title.textContent="Google Stitch"});
+    await actions.last().locator("strong").evaluate(title => {title.textContent="飞书文档"});
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [624, 525, 456, 455, 454, 390, 1280]) {
+    for (const width of [320,390,454,455,456,525,624,633,708,793,1280]) {
       await page.setViewportSize({width, height:900});
       const [a,b] = await actions.evaluateAll(links => links.map(link => {
         const box = link.getBoundingClientRect();
-        const row = link.closest("li")!;
-        const title = row.querySelector("h2")!.getBoundingClientRect();
-        return {left:box.left, right:box.right, height:box.height, stacked:box.top >= title.bottom && box.left < title.right};
+        const row = link.closest("li")!.getBoundingClientRect();
+        const title = link.querySelector("strong")!.getBoundingClientRect();
+        const action = link.lastElementChild!.getBoundingClientRect();
+        const icon = link.firstElementChild!.getBoundingClientRect();
+        return {left:box.left, right:box.right, height:box.height, title:title.left, icon:icon.left,
+          start:action.left, end:action.right, full:box.width===row.width && box.height>=row.height-1,
+          fits:icon.right<title.left && title.right<action.left && action.right<=box.right};
       }));
-      expect(Math.abs(a!.left-b!.left), String(width)).toBeLessThan(1);
-      expect(Math.abs(a!.right-b!.right), String(width)).toBeLessThan(1);
-      expect(a!.stacked).toBe(b!.stacked);
-      expect(Math.abs(a!.height-b!.height), String(width)).toBeLessThan(1);
-      expect(Math.min(a!.height,b!.height)).toBeGreaterThanOrEqual(44);
-      expect(a!.left).toBeGreaterThanOrEqual(0);
-      expect(a!.right).toBeLessThanOrEqual(width);
+      for(const key of ["left","right","height","title","icon","start","end"] as const)
+        expect(Math.abs(a![key]-b![key]), width+" "+key).toBeLessThan(1);
+      for(const row of [a!,b!]){
+        expect(row.full && row.fits, String(width)).toBe(true);
+        expect(row.height).toBeGreaterThanOrEqual(44);
+        expect(row.left).toBeGreaterThanOrEqual(0);
+        expect(row.right).toBeLessThanOrEqual(width);
+      }
     }
+  });
+});
+
+test.describe("Member with a client after losing tool access",()=>{
+  test.use({identity:"member",script:false,viewport:{width:390,height:820}});
+  test("keeps just the removed tool's client independently revocable",async({page,worker})=>{
+    const f=worker.runtimeFixture!;
+    await authorizedTokens(f);
+    await f.db.prepare("UPDATE runtime_installation_access SET state='revoked',revision=revision+1 WHERE installation_id='design' AND user_id='member'").run();
+    await page.goto("/admin?area=me&view=integrations");
+    await expect(page.getByRole("list",{name:"我的工具"}).getByText("Design",{exact:true})).toHaveCount(0);
+    const other=page.getByRole("region",{name:"其他授权"});
+    await expect(other.locator("summary")).toContainText("Synthetic client");
+    await expect(other.locator("summary")).toContainText("已无组织权限");
+    await other.locator("summary").click();
+    await confirm(page,other.locator("form"),"撤销授权",false);
+    await expect(page.getByRole("status").filter({hasText:"客户端授权已撤销"})).toBeVisible();
+    await page.reload();
+    await expect(other).toHaveCount(0);
   });
 });

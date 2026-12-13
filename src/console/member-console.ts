@@ -308,7 +308,7 @@ const memberNavigation: Record<MemberView, { icon: IconName; label: string }> = 
   usage: { icon: "usage", label: "我的用量" },
   quota: { icon: "quotas", label: "我的额度" },
   setup: { icon: "setup", label: "客户端配置" },
-  integrations: { icon: "surfaces", label: "我的工具服务" },
+  integrations: { icon: "surfaces", label: "我的工具" },
   subscriptions: { icon: "credentials", label: "我的订阅" }
 };
 

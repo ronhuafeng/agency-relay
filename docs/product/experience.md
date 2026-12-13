@@ -275,17 +275,25 @@ not prove current entitlement or provider health. See
 [organization access](organization-access.md#runtime-installation-and-member-authority)
 and [Security](../../SECURITY.md#runtime-admission-and-lifecycle).
 
-My tool services lists only the member's current Installation Access, including
+My tools lists only the member's current Installation Access, including
 disabled, retired and cleanup-pending states. An administrator in My space has
 the same personal scope. A removed entitlement hides that installation and its
 transport facts; its own unexpired recorded client authorization remains available
 to revoke. Direct links never select a substitute. Browser login, access, recorded
 consent, credential metadata readiness and last transport are separate facts.
 
-The member tool list provides an explicit link to each service. The service detail
-has separate configuration, client authorization and diagnostics sections with
-stable URLs. The list also exposes all recorded client authorizations, including
-those for services the member can no longer access.
+Each row in **My tools** opens the next task for that tool. Show setup when
+there are no client records, the Feishu account step when a connection is
+needed, and recovery when the service is unavailable. Otherwise open the
+tool's recorded clients and flag any that need new authorization. A count
+describes records only. Configuration, client authorization and diagnostics
+retain separate, stable URLs.
+
+Keep each client record in one place. Only records whose tool has left the
+member's list appear under **Other authorizations** on the list page.
+Distinguish same-name registrations before expansion. Expanding a client
+reveals exact identifiers, service, times and the revoke action. Confirm
+the member, client, tool and consequence before revoking that record.
 
 The exact installation task provides a URL-only `[mcp_servers.<id>]` configuration
 and `codex mcp login <id>`. Merge the snippet into an existing configuration; trusted

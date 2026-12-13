@@ -362,7 +362,7 @@ organization and the decisions a reader could not infer, with their reason.
 | My workspace | Compare services in one table. Keep the blocker and next action with the service, then show used credits against the cap, manageable keys and the latest dated request. On narrow screens, label these facts within each service. Keep the result separate from its time and key. A failed read stays unknown and never hides independent facts. |
 | My allowance | One service table of cap, used and remaining credits. Finite zero, exhausted, unlimited, disabled and unavailable remain distinct. |
 | My keys | One table of the whole known inventory, including historical keys; management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |
-| My tool services | Put the service name and status beside one shared action column. Align both button edges across rows. Stack the entire column together when space runs out. Keep authorization details and revocation available independently of service access. |
+| My tools | Make the tool the unit of selection. One full-row link pairs its name and relevant status with the next action. Align icons, text starts and action edges. Show clients inside the tool. Keep revocation behind each client's disclosure and confirmation. Retain a separate route to records only when their tool is no longer listed. |
 | My client setup | The same configuration workbench with held-key generation only: no key inventory, replacement or task evidence, because members configure keys they already hold. |
 
 On narrow containers, stack the retained collection and task in reading order.

@@ -38,7 +38,7 @@ export function RuntimeConsentFailure({status,retryPath,review}:{readonly status
     <p className="lede">此工具服务已有 5 个客户端授权。</p>
     <dl><dt>组织成员</dt><dd>{review.email}</dd><dt>本次客户端</dt><dd>{review.client_name} · <code>{review.client_id}</code></dd>
       <dt>服务地址</dt><dd><code>{review.resource}</code></dd></dl>
-    <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">我的工具服务</a>撤销一个不用的客户端，再返回授权确认页。</p>
+    <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">我的工具</a>撤销一个不用的客户端，再返回授权确认页。</p>
     <Button asChild variant="outline"><a href={retryPath}>返回授权确认</a></Button>
   </section>;
   return <section className="gate"><h1>本次授权未完成</h1>

@@ -63,14 +63,14 @@ Use light, dark and system settings. Check first paint and the enhanced console.
 Record the browser, role and scenario. Use **Open standalone** for widths outside
 the presets. Follow the [evidence limits](gates.md#ci-admission-and-safe-evidence).
 
-For the member tool list, select **Tool services / integrated Runtime** and open
-`integrations` at 624 CSS px. The [batch snapshots](#batch-snapshots) omit this case.
-Compare the two service actions (`.runtime-service-item > [data-slot=button]`)
-as a shared column. Check both edges with the different label lengths. Open and
-close the authorization list. Resize across the service stacking and authorization
-table thresholds in [task-workspace.css](../../src/console/task-workspace.css).
-Measure the `runtime-member` container at each transition. Between the thresholds,
-check for a range where only the longer action wraps to a second line.
+For **My tools**, select **Tool services / integrated Runtime** and open
+`integrations`. The [batch snapshots](#batch-snapshots) omit this case.
+At 390, 624, 708 and desktop widths, follow both rows through to their
+destinations. Verify the client disclosure and the Feishu connection step,
+including the route back. Compare icon, title and action edges across rows.
+Resize around the `runtime-member` container threshold in
+[task-workspace.css](../../src/console/task-workspace.css). Use the member
+lifecycle tests for same-name registrations and lost access.
 
 ## Batch snapshots
 

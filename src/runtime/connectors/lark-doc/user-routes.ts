@@ -73,7 +73,7 @@ type Recovery=Exclude<LarkConnectionResult,"connected">|"session";
 function recoveryPage(reason:string|undefined,returnTo:string,member:string):Response {
   switch(reason){
     case "session":return page("请重新登录 Agency Relay","当前浏览器会话已失效。登录后回到工具配置，再发起飞书授权。",consoleLoginHref(returnTo),"重新登录",401);
-    case "authority":return page("当前服务或使用资格已变化","请联系组织管理员，核对工具服务状态和你的使用资格。",member,"查看我的工具服务",403);
+    case "authority":return page("当前服务或使用资格已变化","请联系组织管理员，核对工具服务状态和你的使用资格。",member,"查看我的工具",403);
     case "account":return page("请核对飞书账号","飞书返回的邮箱与你的 Relay 组织邮箱不符。请核对组织邮箱后，用匹配的飞书账号重新授权。",returnTo,"核对飞书账号",403);
     case "exchange":return page("飞书授权交换未完成","请返回配置重新发起授权，在飞书完成新的确认。",returnTo,"返回配置",503);
     case "restart":return page("本次飞书授权已失效","请返回工具配置，从当前浏览器重新发起授权。",returnTo,"返回配置",403);

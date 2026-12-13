@@ -48,7 +48,7 @@ export function larkPermissionMessage(notice:LarkPermissionNotice):string {
     const scopeType=identity==="uat"?"用户身份权限":identity==="tat"?"应用身份权限":"相应权限";
     return `工具「${tool}」的飞书应用${needed}。请管理员在飞书开放平台开通${scopeType}，并确认权限已生效。`;
   }
-  return `工具「${tool}」的成员授权${needed}。请在 Relay 的「我的工具服务 → 飞书文档」选择「更新飞书授权」。若飞书提示应用未开通权限，请联系管理员。`;
+  return `工具「${tool}」的成员授权${needed}。请在 Relay 的「我的工具 → 飞书文档 → 接入配置」选择「更新飞书授权」。若飞书提示应用未开通权限，请联系管理员。`;
 }
 
 export function larkPermissionResult(id:string|number,...notices:LarkPermissionNotice[]):Response {

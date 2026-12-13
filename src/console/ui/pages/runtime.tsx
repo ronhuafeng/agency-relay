@@ -1,3 +1,4 @@
+import {FileText, Shapes} from "lucide-react";
 import type {RuntimeMemberModel} from "../../../runtime/oauth";
 import {Button} from "../components/button";
 import {Badge} from "../components/badge";
@@ -23,50 +24,76 @@ function readyForLogin(installation: MemberInstallation) {
   return installation.state === "enabled" && installation.phase === "ready" && installation.credential_ready;
 }
 
-function ClientConsents({model, installation, memberEmail}: {
-  readonly memberEmail:string;
-  readonly model: RuntimeMemberModel;
+type MemberConsent = RuntimeMemberModel["consents"][number];
+
+function currentConsent(client: MemberConsent, tool: MemberInstallation) {
+  return client.scope === "runtime.use" && client.resource === tool.resource
+    && client.authority_revision === tool.authority_revision && client.access_revision === tool.access_revision;
+}
+
+function consentWarning(client: MemberConsent, tool?: MemberInstallation) {
+  if (!tool) return "已无组织权限，后续调用被拒绝";
+  if (tool.state === "retired") return "服务已退役，此授权无法调用服务";
+  if (tool.state === "disabled") return "服务已停用，此授权当前无法调用服务";
+  if (!readyForLogin(tool)) return "服务暂不可调用，请联系管理员";
+  if (!currentConsent(client, tool)) return "服务权限已变更，需要重新授权";
+  if (tool.personal_feishu === "required") return "请先连接飞书账号";
+  if (tool.personal_feishu === "app_required") return "等待管理员配置飞书应用";
+  return null;
+}
+
+function ClientConsents({clients, installation, memberEmail}: {
+  readonly memberEmail: string;
+  readonly clients: readonly MemberConsent[];
   readonly installation?: MemberInstallation;
 }) {
-  const clients = installation ? model.consents.filter(client => client.installation === installation.id) : model.consents;
-  return <section className={installation ? "runtime-member-panel" : "workspace-section"} aria-label="客户端授权">
-    {installation ? <h2>客户端授权</h2> : null}
-    {clients.length ? <p>组织成员 {memberEmail}。同名客户端可通过注册标识区分。</p> : null}
+  const heading = installation ? "客户端授权" : "其他授权";
+  return <section className="runtime-member-panel" aria-label={heading}>
+    <h2>{heading} {clients.length > 0 && <span className="caption">（{clients.length}）</span>}</h2>
     {!clients.length ? <p>尚无客户端授权。{installation && readyForLogin(installation)
-      ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> :
-      <Table className="runtime-client-table" role="table" aria-label="已记录的客户端授权">
-        <TableHeader role="rowgroup"><TableRow role="row">
-          <TableHead scope="col">客户端 / 服务</TableHead><TableHead scope="col">注册标识</TableHead><TableHead scope="col">授权状态</TableHead>
-          <TableHead scope="col">到期（UTC）</TableHead><TableHead scope="col">操作</TableHead>
-        </TableRow></TableHeader>
-        <TableBody role="rowgroup">{clients.map(client => {
-          const currentInstallation = model.installations.find(row => row.id === client.installation);
-          const current = currentInstallation && client.scope === "runtime.use"
-            && client.authority_revision === currentInstallation.authority_revision
-            && client.access_revision === currentInstallation.access_revision;
-          const service = currentInstallation?.resource === client.resource ? currentInstallation.label : client.resource;
-          const message = `撤销 ${client.client_name}（${client.client_id.slice(0,8)}）的客户端授权？`;
-          const details = `成员 ${memberEmail}。注册标识 ${client.client_id}。服务 ${client.resource}。此客户端的后续请求将被拒绝。其他客户端仍可使用原授权。`;
-          return <TableRow role="row" key={client.id}>
-            <TableCell role="cell">{client.client_name}
-              {service!==client.resource?<span className="record-subline">{service}</span>:null}
-              <code className="record-subline">{client.resource}</code></TableCell>
-            <TableCell role="cell"><details><summary aria-label={`注册标识 ${client.client_id.slice(0,8)}`}><span className="runtime-client-mobile-label" aria-hidden="true">注册标识 </span><code>{client.client_id.slice(0,8)}</code></summary><code>{client.client_id}</code></details></TableCell>
-            <TableCell role="cell">{!currentInstallation ? "已无组织权限，后续调用被拒绝"
-              : currentInstallation.state === "retired" ? "服务已退役，此授权无法调用服务"
-              : currentInstallation.state === "disabled" ? "服务已停用，此授权当前无法调用服务"
-              : !readyForLogin(currentInstallation) ? "服务暂不可调用，请联系管理员"
-              : current ? "已记录授权，未检查凭据" : "服务权限已变更，需要重新授权"}</TableCell>
-            <TableCell role="cell"><span className="runtime-client-mobile-label" aria-hidden="true">到期 </span><time dateTime={client.expires_at}>{utc(client.expires_at)}</time></TableCell>
-            <TableCell role="cell"><form className="member-form" method="post"
-              action={`/me/ui/runtime-clients/${encodeURIComponent(client.id)}/revoke`} data-confirmation={message} data-confirmation-details={details}>
-              <input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/>
-              <ConfirmationFallback message={message} details={details}/><Button type="submit" variant="outline">撤销授权</Button>
-            </form></TableCell>
-          </TableRow>;
-        })}</TableBody>
-      </Table>}
-    <p className="caption">退出浏览器不撤销这些授权。管理员撤回组织权限或停用服务会拒绝后续调用；凭据退役由管理员处理。服务已启用且组织权限仍有效时，本地 token 过期、撤销或丢失可重新执行终端登录。</p>
+      ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> : <>
+      {!installation && <p className="caption">你已失去这些工具的使用权限，仍可撤销原有授权。</p>}
+      <ul className="runtime-client-list" aria-label="已记录的客户端授权">
+        {clients.map(client => {
+          const warning = consentWarning(client, installation);
+          const others = clients.filter(item => item !== client && item.client_name === client.client_name);
+          const shortId = client.client_id.slice(0, 8);
+          const identifier = others.some(item => item.client_id.startsWith(shortId)) ? client.client_id : shortId;
+          const message = `撤销 ${client.client_name}（${identifier}）的客户端授权？`;
+          const details = `成员 ${memberEmail}。注册标识 ${client.client_id}。服务 ${client.resource}。此客户端的后续请求将被拒绝。其他客户端的授权不变。`;
+          return <li key={client.id}>
+            <details className="runtime-client">
+              <summary>
+                <span className="runtime-client-label">
+                  <strong>{client.client_name}</strong>
+                  {others.length > 0 && <code className="runtime-client-id">{identifier}</code>}
+                  {!installation && <span className="record-subline">{client.resource}</span>}
+                  {warning && <span className="record-subline">{warning}</span>}
+                  <time className="record-subline" dateTime={client.expires_at}>{client.expires_at.slice(0, 10)} 到期（UTC）</time>
+                </span>
+                <span className="runtime-client-toggle">管理<Icon name="expand"/></span>
+              </summary>
+              <div className="runtime-client-management">
+                <dl>
+                  <div><dt>服务地址</dt><dd><code>{client.resource}</code></dd></div>
+                  <div><dt>注册标识</dt><dd><code>{client.client_id}</code></dd></div>
+                  <div><dt>授权时间</dt><dd>{utc(client.created_at)}</dd></div>
+                  <div><dt>到期时间</dt><dd>{utc(client.expires_at)}</dd></div>
+                </dl>
+                <form className="member-form" method="post"
+                  action={`/me/ui/runtime-clients/${encodeURIComponent(client.id)}/revoke`} data-confirmation={message} data-confirmation-details={details}>
+                  <input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/>
+                  <ConfirmationFallback message={message} details={details}/><Button type="submit" variant="outline">撤销授权</Button>
+                </form>
+              </div>
+            </details>
+          </li>;
+        })}
+      </ul>
+      {installation && readyForLogin(installation) && clients.some(client => !currentConsent(client, installation)) &&
+        <a href={runtimeMemberHref(installation.id)}>查看接入配置，重新授权</a>}
+      {installation && <p className="caption">这里只显示授权记录，未检查客户端凭据。退出浏览器不会撤销授权。</p>}
+    </>}
   </section>;
 }
 
@@ -74,23 +101,46 @@ const memberSections = [
   ["configuration", "接入配置"], ["clients", "客户端授权"], ["diagnostics", "诊断"]
 ] as const;
 
+function serviceEntry(tool: MemberInstallation, clients: readonly MemberConsent[]) {
+  const config = runtimeMemberHref(tool.id);
+  if (tool.state === "retired") return {status: "已退役", action: "查看详情", href: config};
+  if (!readyForLogin(tool)) return {
+    status: tool.state === "disabled" ? "服务已停用" : "暂不可用，请联系管理员",
+    action: "查看原因", href: config
+  };
+  if (tool.personal_feishu === "app_required") return {status: "等待管理员配置飞书应用", action: "查看原因", href: config};
+  if (tool.personal_feishu === "required") return {status: "尚未连接飞书账号", action: "连接飞书", href: config};
+  if (!clients.length) return {status: tool.personal_feishu === "connected" ? "飞书账号已连接" : "尚无客户端授权", action: "接入工具", href: config};
+  const stale = clients.filter(client => !currentConsent(client, tool)).length;
+  return {
+    status: stale ? `${stale} 项授权需更新` : tool.personal_feishu === "connected" ? "飞书账号已连接" : "",
+    action: "管理授权", href: runtimeMemberHref(tool.id, "clients")
+  };
+}
+
 function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberModel;readonly memberEmail:string}) {
+  const other = model.consents.filter(client => !model.installations.some(tool => tool.id === client.installation));
   return <section className="runtime-collection" aria-labelledby="runtime-installations-title" id="runtime-installations">
-    <header className="page-head">
-      <h1 id="runtime-installations-title">我的工具服务</h1>
-    </header>
+    <header className="page-head"><h1 id="runtime-installations-title">我的工具</h1></header>
     {model.installations.length ?
-      <ul className="runtime-service-list" aria-label="可用工具服务">{model.installations.map(row =>
-        <li className="runtime-service-item" key={row.id}>
-          <div><h2>{row.label}</h2><p className="caption">{installationState[row.state]} · 已获准使用 · 客户端授权 {model.consents.filter(client => client.installation === row.id).length} 个</p></div>
-          <Button asChild variant="outline"><a href={runtimeMemberHref(row.id)}>打开{row.personal_feishu ? "" : " "}{row.label}<Icon name="arrow" /></a></Button>
-        </li>
-      )}</ul> : <p className="empty">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
-    <details className="runtime-member-panel">
-      <summary>所有客户端授权{model.consents.length ? `（${model.consents.length}）` : ""}</summary>
-      <p>失去服务资格后，仍可查看或撤销已有授权。</p>
-      <ClientConsents model={model} memberEmail={memberEmail} />
-    </details>
+      <ul className="runtime-service-list" aria-label="我的工具">
+        {model.installations.map(tool => {
+          const clients = model.consents.filter(client => client.installation === tool.id);
+          const entry = serviceEntry(tool, clients);
+          const Glyph = tool.personal_feishu ? FileText : Shapes;
+          return <li className="runtime-service-item" key={tool.id}>
+            <a href={entry.href}>
+              <span className="runtime-service-icon" data-kind={tool.personal_feishu ? "document" : "design"}><Glyph aria-hidden="true"/></span>
+              <span className="runtime-service-copy">
+                <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
+                <span className="caption">{[entry.status, clients.length ? `${clients.length} 项客户端授权` : ""].filter(Boolean).join(" · ")}</span>
+              </span>
+              <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
+            </a>
+          </li>;
+        })}
+      </ul> : <p className="empty">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
+    {other.length > 0 && <ClientConsents clients={other} memberEmail={memberEmail}/>}
   </section>;
 }
 
@@ -185,29 +235,27 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail}: {reado
   if (!selectedId) return <RuntimeServiceList model={model} memberEmail={memberEmail} />;
   const selected = model.installations.find(row => row.id === selectedId);
   if (!selected) return <section className="gate" role="alert">
-    <h1>没有这个工具服务</h1><p>该服务不存在或你目前无使用权限。</p><a href={runtimeMemberHref()}>查看我的工具服务</a>
+    <h1>没有这个工具服务</h1><p>该服务不存在或你目前无使用权限。</p><a href={runtimeMemberHref()}>查看我的工具</a>
   </section>;
   const ready = readyForLogin(selected);
-  const feishuStatus = !ready ? "当前服务不可用，未读取账号状态" : selected.personal_feishu === "connected" ? "已连接" : selected.personal_feishu === "app_required" ? "等待管理员配置" : "未连接";
+  const connect = ready && selected.personal_feishu === "required";
   return <section className="runtime-detail" id="runtime-detail" aria-labelledby="runtime-detail-title">
     <header className="runtime-member-heading">
-      <Button asChild variant="outline"><a href={runtimeMemberHref()}><Icon name="back" />返回我的工具服务</a></Button>
+      <a className="runtime-back" href={runtimeMemberHref()}><Icon name="back" />返回我的工具</a>
       <h1 id="runtime-detail-title">{selected.label}</h1>
+      {selected.access_expires_at && <span className="caption">使用资格于 {utc(selected.access_expires_at)} 到期</span>}
+      {section !== "configuration" && connect && <a href={runtimeMemberHref(selected.id)}>连接飞书账号</a>}
     </header>
-    <dl className="runtime-member-facts">
-      <div><dt>组织资格</dt><dd>已授予{selected.access_expires_at ? `，${utc(selected.access_expires_at)} 到期` : ""}</dd></div>
-      <div><dt>服务状态</dt><dd>{installationState[selected.state]}</dd></div>
-      {selected.personal_feishu && selected.state !== "retired" ? <div><dt>我的飞书账号</dt><dd>{feishuStatus}</dd></div> : null}
-    </dl>
     {!ready ? <p className="runtime-recovery" role="status">{selected.state === "retired"
       ? "此服务已永久退役，客户端无法再调用。可查看已记录的授权和最近传输。"
-      : "当前服务不可调用，请由管理员处理。重新做 OAuth 登录不能修复上游连接。"}</p> : null}
+      : "当前服务不可调用，请由管理员处理。重新做 OAuth 登录不能修复上游连接。"}
+      {selected.personal_feishu && selected.state !== "retired" && "当前未读取账号状态。"}</p> : null}
     <nav data-slot="tabs-list" data-variant="line" aria-label="工具服务详情">
       {memberSections.map(([id, label]) => <a key={id} data-slot="tabs-trigger" aria-current={section === id ? "page" : undefined}
         href={runtimeMemberHref(selected.id, id)}>{label}</a>)}
     </nav>
     {section === "configuration" ? <RuntimeMemberConfiguration installation={selected} ready={ready} memberEmail={memberEmail} /> : null}
-    {section === "clients" ? <ClientConsents model={model} installation={selected} memberEmail={memberEmail} /> : null}
+    {section === "clients" ? <ClientConsents clients={model.consents.filter(client => client.installation === selected.id)} installation={selected} memberEmail={memberEmail} /> : null}
     {section === "diagnostics" ? <RuntimeMemberDiagnostics model={model} installation={selected} /> : null}
   </section>;
 }
