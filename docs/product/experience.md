@@ -6,7 +6,7 @@ This page owns console journeys, client-setup outcomes and operation meanings. [
 
 Organization members sign in with their verified work email, create and manage their own client keys, and understand their current access and usage. Administrators govern membership, allowances, and the upstream accounts that make those keys usable.
 
-The member journey is **Sign in -> Create a key -> Configure a client -> Complete real work**. The administrator journey is **Prepare organization access -> Connect accounts -> Set defaults -> Govern people -> Recover safely**.
+The member journey is **Sign in → Choose a client → Use a saved key or create one → Configure the client → Check the result**. The administrator journey is **Prepare organization access -> Connect accounts -> Set defaults -> Govern people -> Recover safely**.
 
 An organization login, a configured key, a positive allowance, a connected upstream account, a configuration download, and a completed client task are separate facts. Never collapse them into one green Ready indicator.
 
@@ -22,7 +22,7 @@ Different emails are different accounts unless an admin performs **Change email*
 
 ## One shell, distinct authority
 
-Member destinations include Home, My keys, My usage, My quota, Setup and My tools. Administrator destinations additionally include People, Quotas, Accounts, Requests, Management records and Routes. `/me` retains its personal meaning for administrators; personal and organization actions keep distinct authority and context. [Console design](../../design.md#layout) owns their shared navigation presentation.
+Members start at Home, Setup, My keys, My tools or My usage. My keys links to personal subscriptions. My usage links to allowance. Administrators can look up a request, person or connection from any organization page, follow a request to its account and return to the request history filtered to that account. `/me` retains its personal meaning for administrators; personal and organization actions keep distinct authority and context. [Console design](../../design.md#layout) owns their shared navigation presentation.
 
 The role-neutral `/` entry resolves the current principal on every request. **My space** and **Organization management** are separate areas for administrators. Personal HTML uses `/admin?area=me&view=home|keys|usage|quota|setup|integrations`; existing member links remain accepted, and `/me` APIs keep their own-only meaning. Responsive navigation exposes the same authorized destinations; its open state carries no authorization. Accepted navigation updates identity from the current server projection for the same actor. Before returning a private dashboard or an unchanged-read acknowledgement, the server checks the current session, account, and role again. A delegated-service read also checks the current assignment after it loads its data.
 
@@ -370,7 +370,7 @@ Control Audit shows the latest 100 management events and identifies truncation. 
 
 Administrator Setup supports server search and pagination without coupling exact selection to the displayed inventory page; missing and foreign keys never select a substitute. Selected-key configuration and task evidence refer to that exact key while the searchable inventory remains reachable from the top context disclosure. The independent held-key mode does not clear selection or borrow the selected key's permissions or task evidence; one client choice controls its download and destination. A replacement action must disclose that it issues a new key. See [Console design](../../design.md#layout) for page composition and disclosure.
 
-Personal and delegated-service Setup generate local configuration from a key the user already holds. These pages do not read or display key inventories, eligibility, balance, bindings or task evidence. One scoped help control combines installation and recovery. Recent task observations belong to the exact key's detail; workspace result links open that detail. Generating a file grants no authority and does not establish successful client work.
+Personal and delegated-service Setup generate local configuration from a key the user already holds. These pages do not read or display key inventories, eligibility, balance, bindings or task evidence. A client choice survives a return from key creation. Only the public client identifier travels in the URL. The creation form rechecks the account’s eligibility and leaves the selection editable. One scoped help control combines installation and recovery. Recent task observations belong to the exact key's detail; workspace result links open that detail. Generating a file grants no authority and does not establish successful client work.
 
 Administrator Setup shows the selected key's account status, policy for each selected service, eligibility of each original connection for replacement and the account's xAI permission on that connection. These checks apply when the administrator considers issuing a replacement. A held key can produce local files separately.
 

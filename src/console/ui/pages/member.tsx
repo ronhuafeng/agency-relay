@@ -58,7 +58,29 @@ export function MemberHomePage({model,tools}: {
     fact.reason === "access-denied" && !(fact.default === "configured" && fact.entitlement === "eligible" && model.canCreate));
   return <><header className="page-head"><h1>{scope.service ? scope.label("工作台") : "我的工作台"}</h1>
     </header>
-    <MemberStart model={model} hasTools={!!tools?.some(tool=>tool.state==="enabled")}/>
+    <div className="member-launch">
+      <section className="client-directory" aria-label="选择客户端">
+        <h2>接入客户端</h2>
+        {model.surfaces.map(fact=>{
+          const [name,description,Mark] = ({
+            codex:["Codex CLI","在终端使用 Codex",Terminal],
+            grok:["Grok Build","在项目中使用 Grok",Orbit],
+            xai:["xAI API","从应用调用接口",Braces]
+          } as const)[fact.id];
+          const ready = ["metadata-ready","expired","no-key"].includes(fact.reason);
+          const reviewKeys = ["binding-unavailable","binding-unknown","capacity","access-denied","default-unknown","default-unavailable"].includes(fact.reason);
+          const destination = reviewKeys ? "keys" : fact.reason==="unknown" ? "home" : "quota";
+          return <a key={fact.id} data-client={fact.id} href={ready ? `${memberHref("setup")}&client=${fact.id}` : memberHref(destination)}>
+            <span className="service-emblem"><Mark size={22} aria-hidden="true"/></span>
+            <strong>{name}</strong><span>{ready ? description : serviceStatus[fact.reason]}</span><Icon name="arrow"/>
+          </a>;
+        })}
+      </section>
+      <div className="member-followup">
+        <MemberStart model={model} hasTools={!!tools?.some(tool=>tool.state==="enabled")}/>
+        {!scope.service && <div className="member-shortcuts"><a href={memberHref("integrations")}><Icon name="surfaces"/>连接工具</a><a href={memberHref("subscriptions")}><Icon name="credentials"/>个人订阅</a></div>}
+      </div>
+    </div>
     {scope.service ? <p className="note">负责人交接后，原有服务密钥仍按各自状态认证。 <a href={memberHref("keys")}>核对并轮换服务密钥</a></p> : null}
     <section className="member-workbench" aria-label="服务工作台">
       <header className="section-task"><h2>服务与用量</h2><a href={memberHref("quota")}>额度明细<Icon name="arrow"/></a></header>
@@ -73,8 +95,8 @@ export function MemberHomePage({model,tools}: {
         const showBlocker = fact.reason !== "metadata-ready" && !(needsNewKey && scope.service?.status === "disabled");
         const showHistoryLink = fact.existing.known && fact.existing.value.total > 0 && !(showBlocker && fact.reason === "capacity");
         return <TableRow key={fact.id} data-surface={fact.id} data-service-reason={fact.reason}>
-          <TableCell><div className="service-heading"><span className="service-emblem"><Mark aria-hidden="true" size={22}/></span><strong>{label(fact.id)}</strong></div>{showBlocker ? <div data-service-blocker="">{serviceStatus[fact.reason]}{fact.reason==="exhausted" && fact.quota.known ? <> · {fact.quota.value.reset_at.slice(0,10)} UTC 重置</> : null}{["unknown","default-unknown","binding-unknown"].includes(fact.reason) ? <> · <a href={memberHref("home")}>重新读取</a></> : (needsNewKey && model.canCreate || canUseDifferentDefault) ? <> · <a href={`${memberHref("keys")}#member-key-form`}>创建密钥</a></> : fact.reason==="binding-unavailable" || fact.reason==="capacity" ? <> · <a href={memberHref("keys")}>查看密钥</a></> : null}</div> : null}</TableCell>
-          <TableCell><span className="workbench-label" aria-hidden="true">本月已用 / 上限（credits）</span>{!fact.quota.known ? <span data-read-state="unknown">无法读取</span> : <CreditUsage state={fact.quota.value} service={label(fact.id)}/>}</TableCell>
+          <TableCell><div className="service-heading"><span className="service-emblem"><Mark aria-hidden="true" size={22}/></span><strong>{label(fact.id)}</strong></div>{showBlocker ? <div data-service-blocker="">{serviceStatus[fact.reason]}{fact.reason==="exhausted" && fact.quota.known ? <> · {fact.quota.value.reset_at.slice(0,10)} UTC 重置</> : null}{["unknown","default-unknown","binding-unknown"].includes(fact.reason) ? <> · <a href={memberHref("home")}>重新读取</a></> : (needsNewKey && model.canCreate || canUseDifferentDefault) ? <> · <a href={`${memberHref("keys")}&client=${fact.id}#member-key-form`}>创建密钥</a></> : fact.reason==="binding-unavailable" || fact.reason==="capacity" ? <> · <a href={memberHref("keys")}>查看密钥</a></> : null}</div> : null}</TableCell>
+          <TableCell><span className="workbench-label" aria-hidden="true">本月已用 / 上限（credits）</span>{!fact.quota.known ? <span data-read-state="unknown">无法读取</span> : fact.quota.value.source==="unconfigured" ? "未配置" : fact.quota.value.monthly_allowance===0 && fact.quota.value.consumed_credits===0 && fact.quota.value.mode==="limited" ? "仅限零计次操作" : <CreditUsage state={fact.quota.value} service={label(fact.id)}/>}</TableCell>
           <TableCell><span className="workbench-label" aria-hidden="true">关联密钥</span>{!model.keys.known ? <span data-read-state="unknown">密钥无法读取</span> : keys.length ? <ul className="workbench-key-links">{keys.map(item => {
             const state = item.bindings.find(binding => binding.surface === fact.id)?.state;
             return <li key={item.key.id}><a href={memberHref("keys",item.key.id)}>{item.key.name ?? item.key.key_prefix}</a>
@@ -194,7 +216,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     </div>
   </section>;
 }
-export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCodex = []}: {model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string;personalCodex?: readonly {id:string;label:string}[]}) {
+export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCodex = [], client}: {client?:string;model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string;personalCodex?: readonly {id:string;label:string}[]}) {
   const scope = useMemberScope(); const memberHref = scope.href;
   const eligiblePersonal = model.surfaces.some(fact => fact.id === "codex" && fact.entitlement === "eligible") && personalCodex.length > 0;
   const sharedCodex = model.surfaces.some(fact => fact.id === "codex" && fact.default === "configured");
@@ -206,19 +228,25 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
       ...personalCodex.map(({id, label}) => ({value: id, label, disabled: false}))
     ]
   } : undefined;
-  const surfaces:CheckControl[] = model.surfaces.map(fact=>({name:"surfaces",value:fact.id,label:label(fact.id),disabled:fact.entitlement!=="eligible"||(fact.default!=="configured" && !(fact.id === "codex" && eligiblePersonal)),checked:false}));
+  const surfaces:CheckControl[] = model.surfaces.map(fact=>{
+    const disabled = fact.entitlement!=="eligible" || (fact.default!=="configured" && !(fact.id === "codex" && eligiblePersonal));
+    return {name:"surfaces",value:fact.id,label:label(fact.id),disabled,checked:canCreate && !disabled && client===fact.id};
+  });
+  const requested = surfaces.find(option=>option.value===client);
+  const choice = !requested || requested.checked ? "" : `目前不能为 ${requested.label} 创建密钥。`;
   const capacity = model.liveFamilies === null ? "密钥数量暂时无法读取。" : model.liveFamilies >= 5 ? consoleErrorMessage("key_family_cap") : "";
   const conditions = model.surfaces.filter(fact => fact.entitlement !== "eligible" || fact.default !== "configured" && !(fact.id === "codex" && eligiblePersonal)).map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" || fact.entitlement === "unconfigured" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
   return <><div className="member-key-workspace" data-selected-key={String(Boolean(selectedId))}>
     <section className="member-key-inventory" id="member-key-inventory" tabIndex={-1} aria-label="密钥列表" data-member-key-collection={memberHref("keys")}>
       <header className="page-head"><h1>{scope.label("密钥")}</h1>
         <div className="member-key-header-actions">
+          {!scope.service && <Button asChild variant="ghost"><a href={memberHref("subscriptions")}>个人订阅</a></Button>}
           {model.keys.known && model.keys.value.length > 0 ? <div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><ConfirmForm ownerEmail={ownerEmail} action={`${scope.prefix}/ui/keys/revoke-all`} message={`撤销${scope.label("全部密钥")}？`} details="此账号的全部密钥将永久失效。其他账号的密钥仍按原状态认证。已开始的任务可能继续。" submitLabel={`撤销${scope.label("全部密钥")}`} quiet/></div></div> : null}
           <Button asChild><a href="#member-key-form" data-member-create-toggle aria-controls="member-key-create-row" aria-expanded="true" aria-label="创建密钥"><Icon name="plus"/>创建密钥</a></Button>
         </div>
       </header>
       <Table className="member-keys-table" aria-label="密钥"><TableHeader><TableRow><TableHead>名称 / 前缀</TableHead><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>到期</TableHead><TableHead>最近使用</TableHead><TableHead className="member-key-actions-head">操作</TableHead></TableRow></TableHeader><TableBody>
-        <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row><TableCell colSpan={6}><MemberKeyFormIsland model={{action:`${scope.prefix}/ui/keys`,returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>
+        <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row><TableCell colSpan={6}><MemberKeyFormIsland model={{action:`${scope.prefix}/ui/keys`,returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[choice,scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>
         {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。请创建第一个密钥。" : "还没有密钥。当前不能新建，请展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=><Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
           <TableCell><a className="key-manage-link" href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name ?? "未命名密钥"}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
           <TableCell>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</TableCell><TableCell><Badge data-key-state={item.key.lifecycle.state}>{lifecycleLabels[item.key.lifecycle.state]}</Badge></TableCell>

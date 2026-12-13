@@ -1,4 +1,16 @@
-import { test, expect } from "./fixtures";
+import { chooseSection, test, expect } from "./fixtures";
+
+test("operator finder scopes the same text to the requested inventory", async ({page})=>{
+  await page.goto("/admin?view=quotas");
+  for (const [action,view,name] of [["查找账号","access","q"],["查找连接","credentials","q"],["查找相关请求","audit","audit_request"]]) {
+    await page.getByRole("button",{name:"快速查找"}).click();
+    const form=page.getByRole("search",{name:action});
+    await form.getByRole("searchbox").fill("example");
+    await form.getByRole("button",{name:action}).click();
+    await expect(page.locator(`main[data-dashboard-view="${view}"]`)).toBeVisible();
+    expect(new URL(page.url()).searchParams.get(name)).toBe("example");
+  }
+});
 
 for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server document at ${width}px`, async ({ page, worker }) => {
   await page.setViewportSize({ width, height: 954 });
@@ -12,6 +24,7 @@ for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server 
   const request = page.waitForRequest(request => request.isNavigationRequest()
     && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get("view") === "quotas");
   try {
+    await chooseSection(page,"资源与策略");
     await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "额度政策", exact: true }).click({noWaitAfter: true});
     await held.entered;
     expect((await request).method()).toBe("GET");
@@ -24,7 +37,7 @@ for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server 
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
   if (width < 1000) {
     await expect(page.locator("#console-navigation-toggle")).not.toBeChecked();
-    // The mobile rail keeps its label and account menu visible; the checkbox
+    // The mobile header keeps its label and account menu visible; the checkbox
     // controls only the page-link panel, not the navigation landmark itself.
     await expect(page.locator("#console-navigation-items")).toBeHidden();
     await page.locator(".nav-toggle-label").click();
@@ -35,6 +48,7 @@ for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server 
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
 
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "quotas"; });
+  await chooseSection(page,"账号与接入");
   await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "成员与服务", exact: true }).click();
   await page.waitForURL(/view=access/, {waitUntil: "load"});
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");

@@ -263,12 +263,12 @@ input::placeholder,textarea::placeholder { color:var(--muted-foreground); opacit
 .identity-role { color:var(--muted-foreground); white-space:nowrap; font-size:var(--typography-caption-font-size); }
 .identity a { display:inline-flex; align-items:center; justify-content:center; min-width:44px; flex:0 0 auto; min-height:44px; padding-inline:var(--space-2); border-radius:var(--radius); color:inherit; font-weight:var(--typography-label-font-weight); text-decoration:none; }
 .identity a:hover { background:var(--accent); color:var(--foreground); }
-.shell { display:grid; grid-template-columns:var(--rail) minmax(0,1fr); min-width:0; min-height:calc(100dvh - var(--header-h)); }
+.shell { display:block; min-width:0; min-height:calc(100dvh - var(--header-h)); }
 .shell:not(:has(> .nav-rail)) { display:block; }
 .console-simple:not(:has(.nav-rail)) :is(.site-header, .shell) { width:min(440px,100%); margin-inline:auto; }
 .console-simple:not(:has(.nav-rail)) .site-header { padding-left:var(--space-5); padding-right:var(--space-5); }
 .console-simple .shell:not(:has(> .nav-rail)) main.console-main { padding-left:0; padding-right:0; }
-.nav-rail { position:sticky; top:var(--header-h); align-self:start; height:calc(100dvh - var(--header-h)); overflow-y:auto; padding:var(--space-3) var(--space-2); display:flex; flex-direction:column; border-right:1px solid var(--border); }
+.nav-rail { display:flex; flex-direction:column; border-bottom:1px solid var(--border); }
 .nav-rail a[aria-current=page]:focus-visible { outline-offset:4px; }
 .primary-nav,.advanced-nav { display:grid; gap:0; }
 .nav-toggle,.nav-rail .nav-toggle-label { display:none; }
@@ -657,7 +657,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .confirmation-fallback input:checked,.radix-check input[type=checkbox]:checked,.access-choice input[type=checkbox]:checked{background:var(--foreground)}
 :is(.confirmation-fallback,.radix-check,.access-choice) input[type=checkbox]:checked::before{content:"";width:14px;height:14px;background:var(--background);clip-path:polygon(16.4% 56.5%,42% 82.1%,83.9% 33.2%,74.4% 25.1%,41.3% 63.7%,25.3% 47.7%)}
 .radix-check input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
-.console-simple [data-member-view] :is(form,.radix-field):not([data-dashboard-search]):not(.setup-workbench *){max-width:420px}
+.console-simple [data-member-view] :is(form,.radix-field):not([data-dashboard-search]):not(.setup-workbench *):not(.member-create-editor){max-width:420px}
 
 /* Member objects sit in the shared shell. */
 .console-simple h1 { margin:0; font-size:clamp(var(--typography-page-title-font-size),6vw,var(--size-display)); letter-spacing:-.045em; line-height:var(--typography-page-title-line-height); font-weight:var(--typography-page-title-font-weight); }

@@ -600,7 +600,7 @@ describe("Dashboard", () => {
     });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('data-dashboard-nav="vertical"');
+    expect(html).toContain('data-dashboard-nav="horizontal"');
 
     expect(html).toContain('data-nav-group="workspace"');
     expect(html).toContain('data-nav-group="resources"');
@@ -1229,7 +1229,7 @@ describe("Dashboard", () => {
     });
     const overviewHtml = await overview.text();
     const usageHtml = await usage.text();
-    expect(overviewHtml).toContain('data-dashboard-nav="vertical"');
+    expect(overviewHtml).toContain('data-dashboard-nav="horizontal"');
     expect(usageHtml).toContain('data-dashboard-view="usage"');
   });
 

@@ -102,6 +102,21 @@ describe('task-oriented console layouts',()=>{
     for(const link of detail.querySelectorAll<HTMLAnchorElement>('nav[aria-label="账号内容"] a')) expect(doc.querySelector(link.hash)).not.toBeNull();
     expect(doc.body.textContent).not.toContain('invalid-display-only-hash');
   });
+  it('carries only an eligible client into the creation form without issuing a key',async()=>{
+    const f=fixture();
+    const base='/admin?area=me&view=keys&client=';
+    for (const [client,expected] of [['codex',['codex']],['xai',[]]] as const) {
+      const path=base+client;
+      expect(consoleReturnTarget(path+'#member-key-form')).toBe(path+'#member-key-form');
+      const doc=await f.open(path,'member');
+      expect([...doc.querySelectorAll<HTMLInputElement>('[name=surfaces]:checked')].map(input=>input.value)).toEqual(expected);
+      expect(doc.querySelector('[data-console-read-url]')?.getAttribute('data-console-read-url')).toBe(path);
+    }
+    expect(f.db.sqlite.prepare('SELECT count(*) AS total FROM api_keys').get()).toMatchObject({total:2});
+    for(const suffix of ['other','codex&key=first','xai&client=grok','codex&receipts=recent']) expect(consoleReturnTarget(base+suffix)).toBeNull();
+    const service='/me/service-accounts/build?view=keys&client=grok';
+    expect(consoleReturnTarget(service)).toBe(service);
+  });
   it('keeps member creation and selected/missing keys exact',async()=>{
     const f=fixture(); const doc=await f.open('/admin?area=me&view=keys','member');
     const form=doc.querySelector('[data-member-key-create]')!;
@@ -314,7 +329,13 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelectorAll('form[aria-label="筛选请求记录"]')).toHaveLength(1);
     expect(doc.querySelector('input[name="audit_user"]')).not.toBeNull();
     expect(doc.querySelector('select[name="audit_plan"]')).not.toBeNull();
-    expect(doc.querySelector('[data-request-record="request-one"] a')?.getAttribute('href')).toContain('record=request-one');
+    const record=doc.querySelector('[data-request-record="request-one"]')!;
+    expect(record.querySelector('a[aria-label="查看请求 request-one"]')?.getAttribute('href')).toContain('record=request-one');
+    const personPath=record.querySelector('a[href*="view=access"]')!.getAttribute('href')!;
+    const person=await f.open(personPath);
+    const requests=person.querySelector('a[href*="audit_user=member"]')!.getAttribute('href')!;
+    const related=await f.open(requests);
+    expect(related.querySelector('[data-request-record="request-one"]')).not.toBeNull();
     expect(doc.querySelector('form[aria-label="筛选请求记录"]')?.getAttribute('method')).toBe('get');
   });
 });

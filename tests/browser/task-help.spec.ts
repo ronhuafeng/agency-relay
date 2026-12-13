@@ -34,7 +34,10 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
     const recovery = configuration;
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');
-    expect(await recovery.locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual(['/admin?area=me&view=keys','/admin?area=me&view=quota']);
+    expect(await recovery.locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual([
+      `/admin?area=me&view=keys&client=${script ? files.at(-1)!.client : "codex"}#member-key-form`,
+      '/admin?area=me&view=keys','/admin?area=me&view=quota'
+    ]);
     await recovery.getByRole('link', {name: '查看密钥', exact: true}).click();
     await page.waitForURL(/\/admin\?area=me&view=keys$/, {waitUntil: 'load'});
     await expect(page.locator('[data-key-id="member-key"]')).toBeVisible();

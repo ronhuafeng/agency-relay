@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { dashboardAppResponse } from '../../src/console/app';
-import { test, expect, authenticate, expectAccountRole } from './fixtures';
+import { chooseSection, test, expect, authenticate, expectAccountRole } from './fixtures';
 import { ORIGIN } from './worker';
 
 for (const identity of ['member', 'admin'] as const) {
@@ -110,6 +110,21 @@ test.describe('native organization navigation without JavaScript', () => {
         expect(gapFromBrand).toBeGreaterThanOrEqual(0);
         expect(gapFromBrand).toBeLessThan(gapToAccount);
       }
+      if(width>=1000) {
+        const sections = navigation.getByRole('radio');
+        await expect(sections).toHaveCount(4);
+        const names:string[]=[];
+        for (const section of await sections.all()) {
+          await section.check();
+          const visible=navigation.locator('[data-dashboard-link]:visible');
+          names.push(...await visible.allTextContents());
+          const links=await visible.evaluateAll(items=>items.map(item=>item.getBoundingClientRect()));
+          expect(links.length).toBeGreaterThan(1);
+          expect(links.slice(1).every((link,i)=>link.left>=links[i].right && Math.abs(link.top-links[0].top)<1 && link.right<=width)).toBe(true);
+        }
+        expect(names).toEqual(['组织概览','请求记录','用量报告','成员与服务','客户端配置','上游连接','工具服务','额度政策','服务路由','管理记录']);
+        continue;
+      }
       const rows = await navigation.locator('[data-dashboard-link]').evaluateAll(links => links.map(link => {
         const rect = link.getBoundingClientRect();
         const icon = link.querySelector('.ui-icon')!.getBoundingClientRect();
@@ -143,6 +158,7 @@ test.describe('native organization navigation without JavaScript', () => {
     await expect(records).toHaveAttribute('aria-current', 'page');
 
     await page.setViewportSize({ width: 320, height: 460 });
+    await chooseSection(page,"账号与接入");
     await navigation.getByRole('link', { name: '成员与服务', exact: true }).click();
     await expect(toggle).toHaveAccessibleDescription('成员与服务');
     // Double the text inside each of the three header controls without changing the viewport.
@@ -171,8 +187,8 @@ test.describe('native member navigation without JavaScript', () => {
   test.use({ identity: 'member', script: false, viewport: { width: 320, height: 740 }, colorScheme: 'dark' });
   test('opens personal deep links and remains usable with enlarged text', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'我的额度'})).toBeVisible();
-    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '我的额度' }).click();
+    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'我的用量'}).click();
+    await page.getByRole('link',{name:'查看额度'}).click();
     await expect(page).toHaveURL(/area=me&view=quota/);
     await expect(page.getByRole('heading', { name: '我的额度' })).toBeVisible();
     // CSS text magnification; not physical-device or browser-chrome zoom evidence.
@@ -229,6 +245,7 @@ for (const destination of ['用量报告', '上游连接', '成员与服务']) t
   expect(worker.person('admin@example.test')?.role).toBe('user');
   const response = page.waitForResponse(response => response.request().isNavigationRequest()
     && response.request().frame() === page.mainFrame() && new URL(response.url()).pathname === '/admin');
+  await chooseSection(page,destination==="用量报告"?"运行情况":destination==="上游连接"?"资源与策略":"账号与接入");
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: destination, exact: true }).click();
   expect((await response).status()).toBe(destination === '用量报告' ? 200 : 404);
   await expect(page.locator('[data-user-id],[data-person-detail],[data-account-detail],.organization-policy-form')).toHaveCount(0);

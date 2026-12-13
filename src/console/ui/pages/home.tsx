@@ -130,13 +130,21 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
       </ul><p className="caption">请求失败统计范围为 {model.range.from} 至 {model.range.to} UTC。连接和资源显示当前状态。</p></Panel> : null}
       {model.accounts.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-accounts="true"><AccountCards accounts={model.accounts} base={model.canonicalUrl}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
     </div>
+      <div className="home-investigate">
+        <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
+        <section className="operator-actions" aria-label="快速排查">
+          <h2>排查问题</h2>
+          <DashLink href={viewHref("audit")}><Icon name="audit"/><span>追踪一次请求</span><Icon name="arrow"/></DashLink>
+          <DashLink href={inventoryUrl(viewHref("access"), {kind:"everyone"})}><Icon name="access"/><span>核对账号权限</span><Icon name="arrow"/></DashLink>
+          <DashLink href={viewHref("control-audit")}><Icon name="control-audit"/><span>查看管理变更</span><Icon name="arrow"/></DashLink>
+        </section>
+      </div>
     <div aria-label="当前资源数量" className="magnitude-row home-resource-summary" data-home-summary="true">
       <DashLink className="magnitude" href={inventoryUrl(viewHref("access"), {kind: "everyone"})}><Icon name="access"/><span>成员与服务账号</span><strong>{formatNumber(model.userCount)}</strong><Icon name="arrow"/></DashLink>
       <div className="magnitude"><Icon name="keys"/><span>密钥</span><strong>{formatNumber(model.keyCount)}</strong></div>
       <DashLink className="magnitude" href={viewHref("credentials")}><Icon name="credentials"/><span>上游连接</span><strong>{formatNumber(model.accounts.length)}</strong><Icon name="arrow"/></DashLink>
     </div>
     </div>
-    <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
     {model.trends ? <UsageTrends className="home-usage-panel" model={model.trends} emptyAction={model.accounts.length === 0 ? connectAction : undefined}/> : <Panel title="用量报告">
       <Empty role="alert" data-home-usage="unavailable"><EmptyHeader><EmptyTitle>用量暂时无法读取</EmptyTitle></EmptyHeader><EmptyContent><p>当前统计未知，请重试。</p><Button asChild variant="outline"><DashLink href={model.canonicalUrl}>重试</DashLink></Button></EmptyContent></Empty>
     </Panel>}

@@ -52,7 +52,7 @@ export function consoleReturnTarget(value: string): string | null {
   // setup/usage addresses use the union of their actual owning HTML grammars.
   const personal = (): boolean => memberViews.has(view)
     && !(service && ['integrations', 'subscriptions'].includes(view))
-    && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup'?['client']:[]), ...(view==='keys'?['receipts','before']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section']:[])].includes(field))
+    && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup' || (view==='keys' && !query.has('key') && !query.has('receipts')) ? ['client']:[]), ...(view==='keys'?['receipts','before']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section']:[])].includes(field))
     && (!query.has('receipts') || isSafePublicId(query.get('key') ?? '') && /^(?:recent|[0-9a-f]{64})$/.test(query.get('receipts')!))
     && (!query.has('before') || query.has('receipts') && isSafePublicId(query.get('before')!))
     && (!query.has('client') || ['codex','grok','xai'].includes(query.get('client')!))

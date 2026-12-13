@@ -44,7 +44,10 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
       <Fact label="记录耗时">{row.latencyMs === null ? "未记录" : `${formatNumber(row.latencyMs)} ms`}</Fact>
       <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
     </dl>
-    <div className="usage-details request-detail-tools"><InfoPopover id="request-detail-fields" label="记录字段与当前标签">
+    <div className="usage-details request-detail-tools">
+      {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=audit",{audit_user:row.userId},"request-history")}>此账号的全部请求</a>}
+      {row.requestId && <a className="action-link" href={inventoryUrl("/admin?view=audit",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a>}
+      <InfoPopover id="request-detail-fields" label="记录字段与当前标签">
       <p>HTTP 状态不单独证明 SSE 终止成功或 WebSocket 会话完成；未记录时也不能判断提供商是否被调用。计量缺失或观测失败不单独证明客户任务失败。</p>
       <p>检查入口显示当前状态。记录未保存阶段耗时、终止事件或完整账本，当前标签也不是历史快照。</p>
       <dl className="usage-facts">
@@ -122,7 +125,7 @@ export function RequestHistory({ model, completion, retryHref }: { readonly mode
         <TableCell role="cell">{row.service}</TableCell>
         <TableCell role="cell"><Result value={row.status}/></TableCell>
         <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{formatOperatorInstant(row.at).split(" ")[0]}</span>{" "}<span>{formatOperatorInstant(row.at).split(" ").slice(1).join(" ")}</span></time></TableCell>
-        <TableCell role="cell">{row.currentEmail ?? row.userId ?? "未记录"}</TableCell>
+        <TableCell role="cell">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
         <TableCell role="cell"><code>{row.path ?? "路径未记录"}</code></TableCell>
         <TableCell role="cell" className="number">{row.upstreamStatus ?? "未记录"}</TableCell>
         <TableCell role="cell" className="number"><span className="sr-only">耗时 </span>{row.latencyMs===null?"未记录":`${formatNumber(row.latencyMs)} ms`}</TableCell>

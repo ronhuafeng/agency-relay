@@ -12,7 +12,7 @@ const statusLabel = { active: "已连接", disconnected: "已断开", reauth_req
 
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
   return <div className="view-stack">
-    <header className="page-head"><h1>我的订阅</h1><Button asChild variant="outline"><a href={memberHref("usage")}>查看用量</a></Button></header>
+    <header className="page-head"><h1>我的订阅</h1><div className="task-head-actions"><Button asChild variant="ghost"><a href={memberHref("usage")}>查看用量</a></Button><Button asChild variant="outline"><a href={memberHref("keys")}>管理密钥</a></Button></div></header>
     <section className="subscription-entry"><div><h2>个人 ChatGPT 连接</h2><p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p></div>
     {model.configured ?
       <form method="post" action="/me/subscriptions/connect"><Button type="submit">连接 ChatGPT</Button></form> :

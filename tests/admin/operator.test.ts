@@ -64,7 +64,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(document.querySelector('[data-nav-group="resources"] a[href*="view=quotas"]')?.textContent).toBe('额度政策');
     expect(document.querySelector('[data-nav-group="observation"] a[href*="view=audit"]')?.textContent).toBe('请求记录');
     expect(document.querySelector('[data-nav-group="advanced"] a[href*="view=control-audit"]')?.textContent).toBe('管理记录');
-    expect(body).toContain('data-dashboard-nav="vertical"');
+    expect(body).toContain('data-dashboard-nav="horizontal"');
     expect(body).toContain('data-nav-grouped="observation-workspace-resources-advanced"');
     expect(body).toContain('data-dashboard-view="overview"');
     expect(body).toContain("组织概览");

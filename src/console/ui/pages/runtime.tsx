@@ -125,8 +125,17 @@ function serviceEntry(tool: MemberInstallation, clients: readonly MemberConsent[
 
 function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberModel;readonly memberEmail:string}) {
   const other = model.consents.filter(client => !model.installations.some(tool => tool.id === client.installation));
+  const clientsByName = new Map<string,MemberInstallation[]>();
+  for (const tool of model.installations) {
+    for (const name of new Set(model.consents.filter(item=>item.installation===tool.id).map(item=>item.client_name))) {
+      clientsByName.set(name,[...(clientsByName.get(name)??[]),tool]);
+    }
+  }
   return <section className="runtime-collection" aria-labelledby="runtime-installations-title" id="runtime-installations">
     <header className="page-head"><h1 id="runtime-installations-title">我的工具</h1></header>
+    <div className="tool-directory">
+    <section aria-label="按工具接入">
+    <h2>接入工具</h2>
     {model.installations.length ?
       <ul className="runtime-service-list" aria-label="我的工具">
         {model.installations.map(tool => {
@@ -148,6 +157,14 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
           </li>;
         })}
       </ul> : <p className="empty">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
+    </section>
+    {[...clientsByName.values()].some(tools=>tools.length>1) && <section className="client-directory-links" aria-label="按客户端查看授权">
+      <h2>客户端授权</h2>
+      {[...clientsByName].map(([name,tools])=><div key={name}><strong>{name}</strong>
+        {tools.map(tool=><a href={runtimeMemberHref(tool.id,"clients")} key={tool.id}>{tool.label}{tools.some(item=>item.label===tool.label && item.id!==tool.id) && `（${tool.id}）`}<Icon name="arrow"/></a>)}
+      </div>)}
+    </section>}
+    </div>
     {other.length > 0 && <ClientConsents clients={other} memberEmail={memberEmail}/>}
   </section>;
 }

@@ -10,11 +10,11 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.locator('input[name="q"]'); await draft.fill("unfinished search"); await draft.focus();
+  const draft = page.locator('#accounts-list input[name="q"]'); await draft.fill("unfinished search"); await draft.focus();
   await page.evaluate(() => {
     (window as unknown as {credentialTask: unknown}).credentialTask = {
       main: document.querySelector("main#content"), detail: document.querySelector('[data-account-detail="codex:fixture-codex"]'),
-      field: document.querySelector('input[name="q"]')
+      field: document.querySelector('#accounts-list input[name="q"]')
     };
   });
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
@@ -30,7 +30,7 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(draft).toHaveValue("unfinished search"); await expect(draft).toBeFocused();
   expect(await page.evaluate(() => {
     const task = (window as unknown as {credentialTask: {main: Element; detail: Element; field: Element}}).credentialTask;
-    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-account-detail="codex:fixture-codex"]') && task.field === document.querySelector('input[name="q"]');
+    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-account-detail="codex:fixture-codex"]') && task.field === document.querySelector('#accounts-list input[name="q"]');
   })).toBe(true);
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
@@ -91,7 +91,7 @@ test("a restored connection offers a current exact GET for newly available contr
   await expect(detail.locator("[data-credential-status]")).toHaveText("需要重新连接");
   await expect(detail.locator("[data-credential-refresh]")).toHaveCount(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.locator('input[name="q"]'); await draft.fill("unfinished search");
+  const draft = page.locator('#accounts-list input[name="q"]'); await draft.fill("unfinished search");
   worker.setBoundCredentialStatus("active"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect(detail.locator("[data-credential-refresh]")).toHaveCount(0); await expect(draft).toHaveValue("unfinished search");

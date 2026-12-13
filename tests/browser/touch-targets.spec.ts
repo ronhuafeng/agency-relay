@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor } from './fixtures';
+import { chooseSection, openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor } from './fixtures';
 
 // Scope: primary actions, navigation, editable fields and the actual associated
 // labels of compact checkbox/radio indicators. Inline prose links are not actions.
@@ -158,8 +158,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await codexLabel.click({ position: { x: 4, y: 4 } });
       await expect(page.getByRole('checkbox', { name: 'Codex', exact: true })).toBeChecked();
       await reachable(page.locator('[data-member-key-create]').getByRole('button', { name: '创建密钥', exact: true }));
-      // Full-page images place fixed navigation at its viewport position. Keep a
-      // viewport image after actual scrolling to show the action above that rail.
+      // Record the reachable primary action after actual scrolling.
       const reachablePath = testInfo.outputPath('safe-member-primary-reachable.png');
       await page.screenshot({ path: reachablePath, animations: 'disabled' });
       await testInfo.attach('member primary action viewport', { path: reachablePath, contentType: 'image/png' });
@@ -208,6 +207,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await expect(disable).toBeFocused();
       expect(worker.status('other')).toBe('active');
       if (width < 1000) await page.locator('.nav-toggle-label').click();
+      await chooseSection(page,"资源与策略");
       await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true }).click();
       await expect(page.locator('[data-view-role="quotas"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-quotas', width);

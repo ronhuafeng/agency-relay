@@ -1,6 +1,14 @@
 import { test as base, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { NOW, ORIGIN, startConsoleWorker, type ConsoleWorker, type Identity } from "./worker";
 
+/** Desktop section selection only changes the links offered by the header.
+ * On compact screens the open native menu already contains all destinations. */
+export async function chooseSection(page:Page, name:"运行情况"|"账号与接入"|"资源与策略"|"路由与审计") {
+  if ((page.viewportSize()?.width ?? 0) >= 1000) {
+    await page.getByRole("radio",{name,exact:true}).check();
+  }
+}
+
 export const test = base.extend<{ worker: ConsoleWorker; identity: Identity; script: boolean; runtime: boolean|"connectors" }>({
   identity: ["admin", { option: true }],
   script: [true, { option: true }],

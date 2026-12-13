@@ -3,6 +3,29 @@ import { test, expect, authenticate, openKeyEditor, openMemberCreate, acceptUnkn
 import { ORIGIN } from './worker';
 
 test.use({identity:'member'});
+test('client choice reaches an editable, unsubmitted key form', async ({page,worker})=>{
+  await page.goto('/admin?area=me&view=home');
+  await page.locator('.client-directory').getByRole('link',{name:/Codex CLI/}).click();
+  await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('tab',{name:'Grok Build'}).click();
+  await page.getByRole('link',{name:'为 Grok Build 创建密钥'}).click();
+  await expect(page.locator('[data-member-key-create]')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('tab',{name:'Grok Build'})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('tab',{name:'Codex CLI'}).click();
+  await page.getByRole('link',{name:'为 Codex CLI 创建密钥'}).click();
+  const form=page.locator('[data-member-key-create]');
+  const choice=form.getByRole('checkbox',{name:'Codex',exact:true});
+  await expect(choice).toBeChecked();
+  await choice.click();
+  await expect(choice).not.toBeChecked();
+  const submit=form.getByRole("button",{name:"创建密钥",exact:true});
+  await expect(submit).toBeDisabled();
+  await expect(form).not.toContainText("已选 Codex");
+  await choice.click();
+  await expect(submit).toBeEnabled();
+  expect(worker.requests.filter(r=>r.path==='/me/ui/keys' && r.method==='POST')).toHaveLength(0);
+});
 test('a lost revoke response reconciles only the selected key before another confirmed write', async ({page, worker}) => {
   const path = '/me/ui/keys/member-key/revoke';
   const target = '/admin?area=me&view=keys&key=member-key';

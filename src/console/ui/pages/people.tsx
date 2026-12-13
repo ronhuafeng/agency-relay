@@ -85,7 +85,7 @@ function XaiConnectionAccess({model, personUrl}: {readonly model: AdminDashboard
   const user = model.selectedUser!;
   const subject = personLabel(user);
   return <section className="workspace-section" id="xai-access" tabIndex={-1} aria-label="xAI 连接权限">
-    <div className="person-access-head"><h2>xAI 连接权限</h2><DashLink className="action-link" href={"/admin?view=control-audit&person="+encodeURIComponent(user.id)}>查看账号的管理记录</DashLink></div>
+    <div className="person-access-head"><h2>xAI 连接权限</h2></div>
     <p className="caption">每个上游连接单独授权。获准账号可操作该连接的团队共享资源，并取得短期派生凭据。</p>
     {model.xaiAccess === null ? <p role="alert" data-read-state="unknown">连接权限暂时无法读取。<a href={`${personUrl}#xai-access`}>重新读取</a></p>
       : model.xaiAccess.length === 0 ? <p className="empty">没有可授权或收回的 xAI 连接。</p>
@@ -183,6 +183,7 @@ function PersonDetail({model, giving, personUrl}: {readonly model: AdminDashboar
   return <><header className="person-detail-head"><div className="person-detail-identity"><div className="person-title"><h2>{user.account_kind === "legacy_unresolved" ? "待确认账号" : name}</h2><Badge>{user.account_kind === "service" ? "服务账号" : user.account_kind === "legacy_unresolved" ? "待确认" : user.role === "admin" ? "管理员" : "成员"}</Badge></div>{user.account_kind === "legacy_unresolved" || name !== user.id ? <code className="record-subline">{user.id}</code> : null}</div>
     <div className="task-head-actions"><form className="inline-form person-status-form" id="person-status" aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" {...confirmationAttributes(warning)}><ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" /><StatusSwitch enabled={user.status === "active"} label={name} /></form><TaskClose href={inventoryUrl(personUrl, {person:null,key_q:null,key_page:null}, "people-list")} label="收起账号详情"/></div>
     </header>
+    <div className="task-head-actions"><DashLink className="action-link" href={inventoryUrl("/admin?view=audit",{audit_user:user.id},"request-history")}>此账号的请求</DashLink><DashLink className="action-link" href={"/admin?view=control-audit&person="+encodeURIComponent(user.id)}>查看账号的管理记录</DashLink></div>
     <nav className="section-links" aria-label="账号内容"><a href="#keys">密钥</a><a href="#credits">额度</a><a href="#xai-access">xAI 连接权限</a><a href="#identity">{user.account_kind === "service" ? "身份与管理人" : "身份与权限"}</a>{model.assignedServiceImpact && (!model.assignedServiceImpact.known || model.assignedServiceImpact.services.length > 0) ? <a href="#assigned-services">管理的服务</a> : null}</nav>
     {user.account_kind === "service" ? <ServiceIdentity model={model} personUrl={personUrl}/> : null}
     <section className="workspace-section"><div className="person-access-head"><h2>密钥</h2>{giving || user.status !== "active" ? null : <Button asChild><TaskLink href={inventoryUrl(personUrl,{task:"give-access"},"give-access")}><Icon name="plus"/>创建密钥</TaskLink></Button>}</div>

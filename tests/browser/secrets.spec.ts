@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { test, expect } from './fixtures';
+import { chooseSection, test, expect } from './fixtures';
 import { ORIGIN, type Identity } from './worker';
 
 // Deliberately invalid, display-only material. These tests never issue a key.
@@ -139,10 +139,11 @@ for (const identity of ['member', 'admin'] as const) {
       // completion can actually run after the old result has been unmounted.
       const returnUrl = page.url();
       const navigation = page.getByRole('navigation', { name: identity === 'admin' ? '控制台页面' : '成员页面' });
-      await navigation.getByRole('link', { name: identity === 'admin' ? '额度政策' : '我的额度', exact: true }).click();
+      if (identity==="admin") await chooseSection(page,"资源与策略");
+      await navigation.getByRole('link', { name: identity === 'admin' ? '额度政策' : '我的用量', exact: true }).click();
       if (identity === 'member') {
-        await page.waitForURL(`${ORIGIN}/admin?area=me&view=quota`, { waitUntil: 'load' });
-        await expect(page.getByRole('heading', { name: '我的额度', exact: true })).toBeVisible();
+        await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
+        await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
       }
       await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
       if (identity === 'admin') await page.evaluate(() => (window as unknown as { copyContract: { resolve(): void } }).copyContract.resolve());

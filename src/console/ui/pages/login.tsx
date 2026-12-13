@@ -4,8 +4,8 @@ import { Button } from "../components/button";
 import { Icon } from "../icon";
 
 const features = [
-  { icon: "keys", title: "管理密钥", description: "选择需要的服务，创建密钥并核对访问权限。" },
-  { icon: "setup", title: "配置客户端", description: "选择客户端，下载模板或在本机生成配置。" },
+  { icon: "setup", title: "配置客户端", description: "从客户端开始，生成配置或下载模板。" },
+  { icon: "keys", title: "管理密钥", description: "按使用范围创建、轮换或撤销密钥。" },
   { icon: "usage", title: "查看用量", description: "查看最近一次请求，核对使用量和剩余额度。" },
 ] as const;
 
@@ -42,6 +42,7 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
     <main id="content" className="login-main" tabIndex={-1}>
       <section className="login-hero" aria-labelledby="login-heading">
         <div className="login-copy">
+          <div className="login-clients" aria-hidden="true"><Icon name="setup"/>Codex CLI · Grok Build · xAI API</div>
           <h1 id="login-heading"><span>接入团队的</span><span>AI 服务。</span></h1>
           <p className="login-lead">用组织的飞书账号登录，接入编程客户端、API 和团队工具。</p>
           <form method="post" action={action} className="login-action">

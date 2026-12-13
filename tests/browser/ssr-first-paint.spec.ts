@@ -34,8 +34,8 @@ function valid(value: Awaited<ReturnType<typeof geometry>>) {
   expect(value.main.x).toBeGreaterThanOrEqual(-1);
   expect(value.main.x + value.main.width).toBeLessThanOrEqual(value.viewport + 1);
   expect(value.exposedClosedBodies).toBe(0);
-  if (value.viewport >= 1000) expect(value.main.x).toBeGreaterThanOrEqual(value.rail.x + value.rail.width - 1);
-  else expect(value.main.y).toBeGreaterThanOrEqual(value.rail.y + value.rail.height - 1);
+  expect(value.rail.width).toBeGreaterThanOrEqual(value.main.width - 1);
+  expect(value.main.y).toBeGreaterThanOrEqual(value.rail.y + value.rail.height - 1);
 }
 for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${width}px`, () => {
   test.use({ viewport: { width, height: 900 } });
@@ -107,11 +107,11 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
       await page.goto('/admin?view=audit');
       const exact = page.getByRole('button', { name: '精确定位', exact: true });
       await exact.focus(); await exact.press('Enter');
-      await expect(page.locator('input[name=audit_request]')).toBeVisible();
-      await page.locator('input[name=audit_request]').fill('fixture-no-match');
+      await expect(page.locator('main input[name=audit_request]')).toBeVisible();
+      await page.locator('main input[name=audit_request]').fill('fixture-no-match');
       await page.getByRole('button', { name: '筛选请求', exact: true }).click();
       await page.waitForURL(/audit_request=fixture-no-match/);
-      await expect(page.locator('input[name=audit_request]')).toHaveValue('fixture-no-match');
+      await expect(page.locator('main input[name=audit_request]')).toHaveValue('fixture-no-match');
       valid(await geometry(page, false));
       expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
     });

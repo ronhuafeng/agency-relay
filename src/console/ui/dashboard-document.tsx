@@ -40,8 +40,19 @@ export function DashboardContent({model}: {readonly model: AdminDashboardPageMod
   return <>{!noticeOwnedByPage ? <MutationNotice flash={model.mutationFlash} /> : null}<DashboardPage model={model} /></>;
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
-  return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>{(["observation", "workspace", "resources", "advanced"] as const).map((group) => <SidebarGroup key={group} className="console-nav-group" data-nav-group={group}>
-    <SidebarGroupLabel>{{observation:"运行情况",workspace:"账号与接入",resources:"资源与策略",advanced:"路由与审计"}[group]}</SidebarGroupLabel>
+  const sections = [
+    ["observation","运行情况"],["workspace","账号与接入"],["resources","资源与策略"],["advanced","路由与审计"]
+  ] as const;
+  const current = DASHBOARD_VIEW_DEFINITIONS.find(item=>item.key===model.view)?.group;
+  return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>
+    <div className="operator-sections" role="radiogroup" aria-label="管理分区">
+      {sections.map(([key,title])=><label key={key}>
+        <input type="radio" name="operator-section" value={key} aria-controls={`section-${key}`} defaultChecked={key===current}/>
+        <span>{title}</span>
+      </label>)}
+    </div>
+    {sections.map(([group,title]) => <SidebarGroup key={group} id={`section-${group}`} className="console-nav-group" data-nav-group={group}>
+    <SidebarGroupLabel>{title}</SidebarGroupLabel>
     <SidebarMenu>{DASHBOARD_VIEW_DEFINITIONS.filter((item) => item.group === group).map((item) => <SidebarMenuItem key={item.key}><SidebarMenuButton asChild isActive={item.key === model.view}><a href={viewHref(item.key, model.view === "overview" || model.view === "usage" ? model.range?.key : undefined)} data-dashboard-link="" aria-current={item.key === model.view ? "page" : undefined}><Icon name={item.key} /><span>{item.title}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
 }
@@ -54,7 +65,7 @@ function DashboardDocument({model, nonce, children, revision}: {readonly model: 
     {model.view === "audit" && <link rel="stylesheet" href={consolePagePaths.requests} />}
   </head><body id="top">
     <a className="skip-link" href="#content">跳到正文</a><ConsoleHeader email={model.operatorLabel} role="admin" actorId={model.operatorId} />
-    <SidebarProvider className="shell" data-dashboard-nav="vertical"><Navigation model={model} /><main id="content" className="console-main" tabIndex={-1} data-dashboard-view={model.view} data-dashboard-range={model.view === "overview" || model.view === "usage" ? model.range?.key : undefined} data-dashboard-url={model.canonicalUrl} data-dashboard-mutation={model.mutationFlash?.kind} data-console-read-url={revision ? model.canonicalUrl : undefined} data-console-revision={revision}><PageHeader model={model} />
+    <SidebarProvider className="shell" data-dashboard-nav="horizontal"><Navigation model={model} /><main id="content" className="console-main" tabIndex={-1} data-dashboard-view={model.view} data-dashboard-range={model.view === "overview" || model.view === "usage" ? model.range?.key : undefined} data-dashboard-url={model.canonicalUrl} data-dashboard-mutation={model.mutationFlash?.kind} data-console-read-url={revision ? model.canonicalUrl : undefined} data-console-revision={revision}><PageHeader model={model} />
       <div className="dashboard-notice" data-dashboard-notice="" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-message="" /><a hidden>打开页面</a><Button type="button" variant="outline" hidden data-stop-waiting="true">停止等待</Button></div><div data-dashboard-panel="">{children}</div>
     </main></SidebarProvider><div id="console-dialog-root" /><ConsoleRuntime nonce={nonce} />
   </body></html>;

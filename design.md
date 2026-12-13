@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Agency Relay Console
-description: Cyan actions, a dark navigation rail, cool white workspaces and deep indigo dark surfaces.
+description: Cyan actions, a horizontal task bar, cool white workspaces and deep indigo dark surfaces.
 colors:
   primary: "#00dbe9"
   on-primary: "#002a2f"
@@ -201,7 +201,7 @@ facts. A browser-local step must never look like a remote confirmation.
 - **Visitor.** Identify the service, sign in and return to the intended task.
   An authorization handoff names both parties and the consequence.
 
-Use an ink navigation surface with a cyan active destination and a quiet canvas
+Use a horizontal task bar with a cyan index under the active destination and a quiet canvas
 in the content area. Keep the same type and color roles across themes. Use
 a visible task title, then place actions with the object they affect. Prefer
 a direct link over a new control panel duplicating the same choice.
@@ -301,18 +301,14 @@ become a product font-installation requirement.
 
 ### Shared shell
 
-Use one shell with a compact brand, navigation and account-menu trigger. Email,
-current role appear in the sidebar footer trigger; the menu contains full identity and sign-out. The trigger remains identifiable
-and keyboard reachable. Organization and personal areas retain visible context. An administrator switches between them from the account menu, not from a separate navigation row.
-The desktop shell uses a compact fixed rail, with its brand at the top and account
-menu at the bottom. Its accepted exact width belongs to the canonical component
-token, not a second number in this prose. There is no separate reserved header.
-Organization navigation uses one vertical list in the same order at every width.
-Each row pairs an icon with its page name and highlights the full row for the
-current page. On narrow screens, a menu icon and the current page name form one
-control beside the brand. It opens the list below the header in document flow. When space is
-tight, the brand mark remains visible. Personal screens show their short task links
-in one horizontal row, with the complete accessible names retained.
+Place the brand and account menu on opposite ends of the top bar. The menu
+shows the full identity, role, workspace switch when available and sign-out.
+Personal and delegated work start with a client choice. Scope configuration and
+the editable key form to that choice. Put allowance next to usage and personal
+subscriptions next to keys. Preserve direct URLs and native navigation.
+Organization screens have one lookup for requests, people and connections.
+Select a task group on desktop to show its links. Use a native disclosure beside the brand
+on small screens. Lead with unresolved issues, then traffic and resource context.
 
 Narrow screens place the brand and account menu in one compact navigation line. There is no global refresh
 button, page-name breadcrumb, selected-object echo or routine update timestamp.
@@ -361,7 +357,7 @@ organization and the decisions a reader could not infer, with their reason.
 
 | Page | Primary organization and non-obvious decisions |
 | --- | --- |
-| Organization overview | Resource cards, quiet daily trends, then actionable problems beside named connection states. A failed usage read leaves known resource facts visible, because one unavailable read must not hide unrelated facts. |
+| Organization overview | Put unresolved failures beside named connections. Follow with daily requests, investigation shortcuts, resource totals and usage. A failed usage read leaves known resource facts visible, because one unavailable read must not hide unrelated facts. |
 | Members and services | A retained, paginated collection beside the selected account's workspace, compared side by side when space permits so the list context survives inspection. Exact keys outside the current page still open, and a missing key never selects a substitute. |
 | Upstream connections | The inspector keeps the selected connection and its status visible. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
 | Client configuration | Exact key selection above one two-column workbench with an always-visible public code preview. Held-key local generation is the initial mode because it creates no secret; replacement stays a separately confirmed consequential action. |
@@ -370,11 +366,11 @@ organization and the decisions a reader could not infer, with their reason.
 | Routes | Service tabs over a method/path/recorded-result table, with exact native hash links retained so links work without scripts. |
 | Management records | An operation/object, historical actor, time and result table; secondary recorded identifiers on demand. |
 | Organization allowance | One settings surface with three aligned service rows and one confirmed Save, because the three values form one organization decision. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
-| My workspace | Start with the next useful task and compare each service’s access, monthly credits, linked keys and latest request. On narrow screens, label these facts within each service. Keep the result separate from its time and key. A failed read stays unknown and never hides independent facts. |
+| My workspace | Offer a client choice beside the next useful action. Compare access, monthly credits, linked keys and the latest request below. On narrow screens, label these facts within each service. Keep the result separate from its time and key. A failed read stays unknown and never hides independent facts. |
 | My allowance | One service table of cap, used and remaining credits. Finite zero, exhausted, unlimited, disabled and unavailable remain distinct. |
 | My keys | Keep creation and bulk controls outside the data grid. Show the whole known inventory, including historical keys. Management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |
-| My tools | Make the tool the unit of selection. One full-row link pairs its name and relevant status with the next action. Align icons, text starts and action edges. Show clients inside the tool. Keep revocation behind each client's disclosure and confirmation. Retain a separate route to records only when their tool is no longer listed. |
-| My client setup | The same configuration workbench with held-key generation only: no key inventory, replacement or task evidence, because members configure keys they already hold. |
+| My tools | Make the tool the unit of selection. One full-row link pairs its name and relevant status with the next action. Align icons, text starts and action edges. Show clients inside the tool. When a client name spans several tools, offer a reverse index by display name. Keep the actual grants distinct. Keep revocation behind each client's disclosure and confirmation. Retain a separate route to records only when their tool is no longer listed. |
+| My client setup | Choose a client and use a saved key locally or open the scoped creation form with the client selected. The form reads eligibility and asks for confirmation. Setup reads no key inventory. |
 
 On narrow containers, stack the retained collection and task in reading order.
 Selection focuses the task; close restores the collection's safe context when
@@ -585,7 +581,7 @@ state near its affected task; routine success does not demand another banner.
 ## Do's and Don'ts
 
 - Keep cyan emphasis for the current destination and primary action.
-- Keep the light workspace cool and the navigation rail dark;
+- Keep the light workspace cool and the navigation on the card surface.
   configuration source previews keep their dark code surface in both themes. Use the
   separate indigo token set for dark mode.
 - Group by user activity; make identity, useful facts and the next action scannable.

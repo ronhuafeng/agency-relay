@@ -21,7 +21,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | View or selection | Server read | Available decision |
 | --- | --- | --- |
 | `home` | `readMemberAccess`, personal `listDelegatedServices` and `readRuntimeMemberInstallations` | Choose a service, find a blocked prerequisite, inspect a recent request or switch responsibility. The tool summary has only ID, label and state. |
-| `keys`, optional `key` | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. |
+| `keys`, optional `key` for detail or `client` for an editable creation choice | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. |
 | `keys&key=…&receipts=…`, optional `before` | `readKeyReceipts` | See the dated accounting result for one key. |
 | `setup`, optional `client` | Validated client choice and public templates | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
 | `quota` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |

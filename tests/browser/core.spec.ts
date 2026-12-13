@@ -1,5 +1,5 @@
 import { consoleClientPath } from "../../src/console/app";
-import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, reopenRestoredConsolePage, acceptUnknownOutcomeRead } from "./fixtures";
+import { chooseSection, openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, reopenRestoredConsolePage, acceptUnknownOutcomeRead } from "./fixtures";
 import { ATTACKER_ORIGIN, ORIGIN } from "./worker";
 import { request as apiRequest, type Page } from "@playwright/test";
 
@@ -158,8 +158,10 @@ for (const width of [390, 1440]) {
 test('native navigation supersedes a pending document and serves distinct unavailable and login responses', async ({ page, worker }) => {
   await page.goto('/admin?view=access');
   await ready(page);
+  await chooseSection(page,"资源与策略");
   const quotas = page.getByRole('navigation', {name:'控制台页面'}).getByRole('link', {name:'额度政策',exact:true});
   await expect(quotas).toBeInViewport();
+  const resources = await page.getByRole("radio",{name:"资源与策略"}).boundingBox();
   const quotaTarget = await quotas.boundingBox();
   expect(quotaTarget).not.toBeNull();
   const originalUrl = page.url();
@@ -167,6 +169,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   const firstRead = page.waitForRequest(request => request.isNavigationRequest()
     && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('view') === 'usage');
   try {
+    await chooseSection(page,"运行情况");
     await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '用量报告', exact: true }).click({noWaitAfter:true});
     await slow.entered;
     const firstRequest = await firstRead;
@@ -175,6 +178,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
     // A locator click waits for that request; real mouse input must not.
     const nextRead = page.waitForRequest(request => request.isNavigationRequest()
       && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('view') === 'quotas');
+    await page.mouse.click(resources!.x+resources!.width/2,resources!.y+resources!.height/2);
     await Promise.all([
       page.waitForEvent('load'),
       page.mouse.click(quotaTarget!.x + quotaTarget!.width / 2, quotaTarget!.y + quotaTarget!.height / 2)
@@ -189,6 +193,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   worker.failMemberRead('usage');
   const unavailableResponse = page.waitForResponse(response => response.request().isNavigationRequest()
     && new URL(response.url()).searchParams.get('view') === 'usage');
+  await chooseSection(page,"运行情况");
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '用量报告', exact: true }).click();
   expect((await unavailableResponse).status()).toBe(503);
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
@@ -320,9 +325,9 @@ test.describe('member secret lifecycle (no recordings)', () => {
     expect(worker.countKeys()).toBe(2);
     await noSecretPersistence(page);
     const createdUrl = page.url();
-    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '我的额度' }).click();
-    await page.waitForURL(`${ORIGIN}/admin?area=me&view=quota`, { waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: '我的额度' })).toBeVisible();
+    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '我的用量' }).click();
+    await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
+    await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
     await page.goBack();
     await page.waitForURL(createdUrl, { waitUntil: 'load' });
     await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
@@ -394,6 +399,7 @@ test.describe('native HTML without JavaScript', () => {
     await expect(page.getByRole('switch', { name: /启用账号/ })).toHaveAttribute('aria-checked', 'false');
     await expect(page.locator('[data-mutation-flash]')).toBeVisible();
     expect(worker.status('other')).toBe('disabled');
+    await chooseSection(page,"运行情况");
     await page.getByRole('navigation',{name:'控制台页面'}).getByRole('link',{name:'组织概览',exact:true}).click();
     await expect(page).toHaveURL(/\/admin\?view=overview/);
     await expect(page.locator('main[data-dashboard-view=overview]')).toBeVisible();

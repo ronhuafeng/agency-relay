@@ -80,7 +80,7 @@ describe("daily SQL and honest projections", () => {
     expect(textFor(totals, "已记录令牌")).toMatch(/^0\D+1,001\/2,002/);
     expect(document.querySelector(".usage-record-measurement")?.textContent).toContain("已测 1/2");
     expect(document.querySelector(".usage-record-cost")?.textContent).toContain("API 费率折算");
-    expect(document.querySelector('input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");
+    expect(document.querySelector('#usage-filter input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");
     const exportUrl = document.querySelector('a[download]')!.getAttribute('href')!;
     const exported = await (await request("boss@example.com", exportUrl)).json() as {totals: {requests: number}; rows: unknown[]};
     expect(exported.totals.requests).toBe(2002);

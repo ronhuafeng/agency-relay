@@ -29,7 +29,6 @@ import {verifyConsoleAccess} from "../auth/authenticate";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {
   isMemberView,
-  MEMBER_VIEWS,
   MemberHomePage,
   MemberDelegatedServices,
   MemberKeysPage,
@@ -99,7 +98,7 @@ export async function memberConsoleResponse(input: {
     catch { return html(400, input.requestId, createElement(ReadError, {title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, view, input.service); }
   }
   const search = trend ? parseUsageSearch(input.url) : "";
-  const readUrl = view==="setup" && input.url.searchParams.has("client") ? `${memberHref("setup",undefined,input.service?.id)}&client=${encodeURIComponent(input.url.searchParams.get("client")!)}` : view==="integrations"?runtimeMemberHref(installation??undefined,runtimeSection??undefined):trend ? `${memberHref("usage", undefined, input.service?.id)}&range=${trend.key}${search ? `&q=${encodeURIComponent(search)}` : ""}` : memberHref(view, view === "keys" ? input.url.searchParams.get("key") ?? undefined : undefined, input.service?.id);
+  const readUrl = (view==="setup" || view==="keys") && input.url.searchParams.has("client") ? `${memberHref(view,undefined,input.service?.id)}&client=${encodeURIComponent(input.url.searchParams.get("client")!)}` : view==="integrations"?runtimeMemberHref(installation??undefined,runtimeSection??undefined):trend ? `${memberHref("usage", undefined, input.service?.id)}&range=${trend.key}${search ? `&q=${encodeURIComponent(search)}` : ""}` : memberHref(view, view === "keys" ? input.url.searchParams.get("key") ?? undefined : undefined, input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
     if(view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertMemberPageActor(input);
@@ -223,9 +222,13 @@ async function renderView(input: {
     catch { states = { known: false }; }
     return {body: createElement(MemberQuotaPage, { states }), data: states};
   }
+  const client = input.url.searchParams.get("client") ?? undefined;
+  if ((view === "setup" || view === "keys") && client !== undefined &&
+      (input.url.searchParams.getAll("client").length !== 1 || !["codex","grok","xai"].includes(client)
+      || view === "keys" && ["key","receipts","before"].some(field=>input.url.searchParams.has(field)))) {
+    throw new HttpError(400,"Unknown client.");
+  }
   if (view === "setup") {
-    const client=input.url.searchParams.get("client") ?? undefined;
-    if(input.url.searchParams.getAll("client").length>1 || client!==undefined && !["codex","grok","xai"].includes(client)) throw new HttpError(400,"Unknown client.");
     return {body:createElement(MemberSetupPage,{client:client as "codex"|"grok"|"xai"|undefined}),data:{client}};
   }
   if (view === "home" || view === "keys") {
@@ -243,7 +246,7 @@ async function renderView(input: {
     }
     const personalCodex = subscriptions?.configured ? subscriptions.connections
       .filter(({status}) => status === "active").map(({id, label}) => ({id, label})) : [];
-    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email, personalCodex }), data: {model, personalCodex}};
+    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email, personalCodex, client }), data: {model, personalCodex, client}};
   }
   if (view === "usage") {
     const range = trend!;
@@ -267,12 +270,14 @@ async function renderView(input: {
 
 /** A null view is a page that does not exist: no navigation entry or title may claim it as current. */
 function html(status: number, requestId: string, body: ReactNode, principal: ConsolePrincipal, view: MemberView | null, service?: ServiceContext, navigationUrl?: string, read?: {url: string; revision: string},mutation?:string): Response {
-  const nav = createElement(SidebarMenu, null, ...MEMBER_VIEWS.filter(item=>!service||!["integrations","subscriptions"].includes(item)).map(item =>
+  const destinations: MemberView[] = service ? ["home","setup","keys","usage"] : ["home","setup","keys","integrations","usage"];
+  const section = view === "subscriptions" ? "keys" : view === "quota" ? "usage" : view;
+  const nav = createElement(SidebarMenu, null, ...destinations.map(item =>
     createElement(SidebarMenuItem, {key:item},
-      createElement(SidebarMenuButton, {asChild:true,isActive:item===view},
-        createElement("a", {href:memberHref(item, undefined, service?.id), "aria-label":service ? label(item).replace("我的", "服务") : label(item), "aria-current":item===view ? "page" : undefined},
+      createElement(SidebarMenuButton, {asChild:true,isActive:item===section},
+        createElement("a", {href:memberHref(item, undefined, service?.id), "aria-label":service ? label(item).replace("我的", "服务") : label(item), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
           createElement(Icon, {name:memberIcon(item)}),
-          createElement("span", null, {home:"工作台",keys:"密钥",setup:"配置",usage:"用量",quota:"额度",integrations:"工具",subscriptions:"订阅"}[item])
+          createElement("span", null, {home:"工作台",keys:"密钥",setup:"接入",usage:"用量",quota:"额度",integrations:"工具",subscriptions:"订阅"}[item])
         )
       )
     )
@@ -289,7 +294,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     email: principal.email,
     actorId: principal.id,
     nav: createElement(SidebarGroup, {className:"console-nav-group"}, createElement(SidebarGroupLabel, null, service ? `服务账号 · ${service.display_name}` : "我的空间"), nav),
-    switches: [...(service ? [{href: memberHref("home"), label: "我的空间"}] : []), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
+    switches: [{href:memberHref("quota",undefined,service?.id), label:service ? "服务额度" : "我的额度"}, ...(service ? [{href: memberHref("home"), label: "我的空间"}] : [{href:memberHref("subscriptions"),label:"我的订阅"}]), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
     role: principal.role,
     current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
     appEnabled: true,

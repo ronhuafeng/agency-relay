@@ -11,19 +11,20 @@
 
 .login-header {
   position: static;
-  color: var(--code-foreground);
-  background: var(--code-surface);
+  color: var(--foreground);
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
   min-height: 72px;
   justify-content: space-between;
 }
-.login-header .brand { gap: var(--space-3); color:var(--code-foreground); }
+.login-header .brand { gap: var(--space-3); color:var(--foreground); }
 .login-header .brand strong { font-size: var(--size-metric); }
 .login-features-link {
   display: inline-flex;
   min-height: var(--control-target);
   align-items: center;
   gap: var(--space-2);
-  color: var(--code-foreground);
+  color: var(--foreground);
   font-weight: var(--typography-label-font-weight);
   text-decoration: none;
   white-space: nowrap;
@@ -41,6 +42,7 @@
   padding-block: clamp(var(--control-target), 6.2vh, calc(5 * var(--space-4)));
 }
 .login-copy { min-width: 0; }
+.login-clients { display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-4); font:var(--typography-label); color:var(--muted-foreground); }
 .login-copy h1 {
   margin: 0;
   font: var(--typography-page-title-font-weight) clamp(var(--size-hero), 5.45vw, var(--size-hero-max))/var(--leading-display) var(--font-family-sans);
@@ -63,7 +65,8 @@
   flex: 1;
   padding-block: clamp(calc(var(--space-6) + var(--space-1)), 5.8vh, calc(4 * var(--space-4)));
   border-top: 1px solid var(--border);
-  background: var(--secondary);
+  background: var(--code-surface);
+  color: var(--code-foreground);
 }
 .login-features ul {
   display: grid;
@@ -85,7 +88,7 @@
   letter-spacing: -.025em;
 }
 .login-features h2 .ui-icon { width: 22px; height: 22px; }
-.login-features p { margin: var(--space-3) 0 0; color: var(--muted-foreground); font-size: var(--typography-body-font-size); line-height: var(--leading-reading); }
+.login-features p { margin: var(--space-3) 0 0; color: var(--code-foreground); font-size: var(--typography-body-font-size); line-height: var(--leading-reading); }
 
 @media (max-width: 780px) {
   .login-header { min-height: 60px; }
