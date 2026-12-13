@@ -135,7 +135,7 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
       <DashLink className="magnitude" href={viewHref("credentials")}><Icon name="credentials"/><span>上游连接</span><strong>{formatNumber(model.accounts.length)}</strong><Icon name="arrow"/></DashLink>
     </div>
     <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
-    {model.trends ? <UsageTrends rangeInToolbar className="home-usage-panel" model={model.trends} emptyAction={model.accounts.length === 0 ? connectAction : undefined}/> : <Panel title="用量报告">
+    {model.trends ? <UsageTrends className="home-usage-panel" model={model.trends} emptyAction={model.accounts.length === 0 ? connectAction : undefined}/> : <Panel title="用量报告">
       <Empty role="alert" data-home-usage="unavailable"><EmptyHeader><EmptyTitle>用量暂时无法读取</EmptyTitle></EmptyHeader><EmptyContent><p>当前统计未知，请重试。</p><Button asChild variant="outline"><DashLink href={model.canonicalUrl}>重试</DashLink></Button></EmptyContent></Empty>
     </Panel>}
     {model.accounts.length === 0 && emptyUsage ? <div className="home-get-started">

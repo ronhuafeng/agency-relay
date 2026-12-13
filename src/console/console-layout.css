@@ -388,7 +388,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--accen
 /* These are page sections, not cards nested in the canvas. */
 .usage-trends,.usage-comparison,.usage-toolbar,.usage-report,.people-index,.accounts-index { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; }
 /* A chart, a ledger and a collection each use one task surface. */
-.usage-trends:not(.home-usage-panel) .usage-comparison,.people-index [data-slot=table-container] { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); box-shadow:3px 3px 0 var(--line-soft); }
+.usage-trends:not(.home-usage-panel)>.usage-plot,.people-index [data-slot=table-container] { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); box-shadow:3px 3px 0 var(--line-soft); }
 .route-catalog .surface-host>.panel-head { padding:var(--space-3) var(--space-4); align-items:center; }
 .route-host-identity { display:grid; gap:var(--space-1); min-width:0; }
 .route-catalog .route-host-identity h2 { font-size:var(--typography-section-title-font-size); }

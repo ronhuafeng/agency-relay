@@ -13,7 +13,7 @@ async function inspect(page:Page,info:TestInfo,scene:string,role:string,zoom=1) 
   expect(await page.locator('[data-one-time-key],[data-created-token],[data-authorizing]').count()).toBe(0);
   const measurement=await page.locator('main').evaluate((main,selector)=>{
     const shown=[...main.querySelectorAll(selector)].filter(element=>element.checkVisibility());
-    const boxes=shown.map(element=>{const box=element.getBoundingClientRect();return {tag:element.tagName,type:element.getAttribute('type'),name:element.getAttribute('name'),width:box.width,height:box.height,left:box.left,right:box.right,tableRegion:Boolean(element.closest('.table-wrap,.table-scroll')),textSizedUsage:Boolean(element.closest('.usage-search,.usage-legend-range,.usage-legend-item,.usage-export'))};});
+    const boxes=shown.map(element=>{const box=element.getBoundingClientRect();return {tag:element.tagName,type:element.getAttribute('type'),name:element.getAttribute('name'),width:box.width,height:box.height,left:box.left,right:box.right,tableRegion:Boolean(element.closest('.table-wrap,.table-scroll')),textSizedUsage:Boolean(element.closest('.usage-search,.usage-legend-item,.usage-export'))};});
     const scrollRegions=[...main.querySelectorAll('*')].filter(element=>{
       const style=getComputedStyle(element);return element.checkVisibility()&&['auto','scroll'].includes(style.overflowY)&&element.scrollHeight>element.clientHeight+1;
     }).map(element=>({tag:element.tagName,label:element.getAttribute('aria-label')}));

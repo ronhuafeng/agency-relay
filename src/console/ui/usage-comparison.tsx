@@ -8,7 +8,6 @@ import { formatNumber } from "../format";
 
 export interface UsageComparisonControl {
   readonly id: string;
-  readonly range?: UsageSeriesControl["range"];
   readonly series: readonly UsageSeriesControl[];
   readonly initialMetric?: "count" | "tokens";
   readonly days?: readonly {readonly day: string; readonly current: boolean}[];
@@ -23,20 +22,9 @@ export function readUsageComparison(value: unknown): UsageComparisonControl | nu
     if (!control) return null;
     series.push(control);
   }
-  const range = readComparisonRange(value);
-  if (range === null) return null;
   const days = readComparisonDays(value);
   if (!days) return null;
-  if (!series.length) return {id: value.id, range, series, days, initialMetric};
-  const first = value.series[0];
-  const decoded = first && readUsageSeries({...first, range});
-  return decoded ? {id: value.id, range: decoded.range, series, initialMetric} : null;
-}
-function readComparisonRange(value: object): UsageSeriesControl["range"] | null | undefined {
-  if (!("range" in value) || value.range === undefined) return undefined;
-  const item = value.range;
-  if (!item || typeof item !== "object" || !("key" in item) || (item.key !== "1d" && item.key !== "7d" && item.key !== "30d") || !("href1" in item) || typeof item.href1 !== "string" || !("href7" in item) || typeof item.href7 !== "string" || !("href30" in item) || typeof item.href30 !== "string") return null;
-  return {key: item.key, href1: item.href1, href7: item.href7, href30: item.href30};
+  return {id: value.id, series, days, initialMetric};
 }
 function readComparisonDays(value: object): UsageComparisonControl["days"] | null {
   if (!("days" in value) || value.days === undefined) return [];
@@ -96,18 +84,19 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
   const y = (value: number) => 142 - value * 134 / maximum;
   const tickAt = (index: number, count: number) => Array.from({length: Math.min(count, days.length)}, (_, tick) => Math.round(tick * (days.length - 1) / Math.max(1, Math.min(count, days.length) - 1))).includes(index);
   return <section className="usage-comparison" aria-label="用量比较">
-    <div className="usage-chart-legend" aria-label="显示的服务">{control.series.map(series => <div key={series.id} className={compatible.includes(series) ? "usage-legend-item" : "sr-only"} aria-hidden={!compatible.includes(series) || undefined} data-trend-plan={series.plan} data-trend-capability={series.capability}>
-      {compatible.includes(series) ? <Button type="button" variant="ghost" disabled={!enhanced} aria-pressed={!hidden.includes(series.id)} onClick={() => setHidden(hidden.includes(series.id) ? hidden.filter(id => id !== series.id) : [...hidden, series.id])}><svg viewBox="0 0 12 12" className="usage-series-swatch" aria-hidden="true"><rect width="12" height="12" data-series-color={colors.get(series.id)}/></svg>{series.title}</Button> : <span>{series.title}</span>}
-      <dl className="sr-only usage-metrics">{series.metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
-    </div>)}{control.range ? <nav className="ranges usage-legend-range" aria-label="UTC 时间范围"><a href={control.range.href1} data-dashboard-link="" aria-current={control.range.key === "1d" ? "true" : undefined}>1 天</a><a href={control.range.href7} data-dashboard-link="" aria-current={control.range.key === "7d" ? "true" : undefined}>7 天</a><a href={control.range.href30} data-dashboard-link="" aria-current={control.range.key === "30d" ? "true" : undefined}>30 天</a></nav> : null}</div>
-    {control.initialMetric && metrics.length > 1 ? <div className="usage-chart-context flex items-center gap-2">
-      <Label htmlFor={`${control.id}-metric`}>图表指标</Label>
-      <div className="w-fit"><NativeSelect id={`${control.id}-metric`} disabled={!enhanced} value={metric} onChange={event => {
-        const next = metrics.find(value => value === event.currentTarget.value);
-        if (next) { setMetric(next); setInspectedDay(null); }
-      }}>{metrics.map(value => <NativeSelectOption key={value} value={value}>{metricLabels[value]}</NativeSelectOption>)}</NativeSelect></div>
-      <span>UTC</span>
-    </div> : <p className="usage-chart-context">{metricLabels[metric]} · UTC</p>}
+    <div className="usage-chart-options">
+      {control.initialMetric && metrics.length > 1 ? <div className="usage-chart-context flex items-center gap-2">
+        <Label htmlFor={`${control.id}-metric`}>图表指标</Label>
+        <div className="w-fit"><NativeSelect id={`${control.id}-metric`} disabled={!enhanced} value={metric} onChange={event => {
+          const next = metrics.find(value => value === event.currentTarget.value);
+          if (next) { setMetric(next); setInspectedDay(null); }
+        }}>{metrics.map(value => <NativeSelectOption key={value} value={value}>{metricLabels[value]}</NativeSelectOption>)}</NativeSelect></div>
+      </div> : <p className="usage-chart-context">{metricLabels[metric]}{!control.initialMetric && " · UTC"}</p>}
+      <div className="usage-chart-legend" aria-label="显示的服务">{control.series.map(series => <div key={series.id} className={compatible.includes(series) ? "usage-legend-item" : "sr-only"} aria-hidden={!compatible.includes(series) || undefined} data-trend-plan={series.plan} data-trend-capability={series.capability}>
+        {compatible.includes(series) ? <Button type="button" variant="ghost" disabled={!enhanced} aria-pressed={!hidden.includes(series.id)} onClick={() => setHidden(hidden.includes(series.id) ? hidden.filter(id => id !== series.id) : [...hidden, series.id])}><svg viewBox="0 0 12 12" className="usage-series-swatch" aria-hidden="true"><rect width="12" height="12" data-series-color={colors.get(series.id)}/></svg>{series.title}</Button> : <span>{series.title}</span>}
+        <dl className="sr-only usage-metrics">{series.metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
+      </div>)}</div>
+    </div>
     {days.length && visible.length ? <div className="usage-chart-frame" onKeyDown={event => {
       if (event.key === "Escape") setInspectedDay(null);
     }}>
@@ -125,14 +114,15 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
               const noRequests = metric === "tokens" && row.count === 0;
               const top = value ?? 0;
               const barWidth = band * .8 / visible.length;
-              const left = dayIndex * band + band * .1 + seriesIndex * barWidth;
+              const gap = Math.min(5, barWidth * .14);
+              const left = dayIndex * band + band * .1 + seriesIndex * barWidth + gap / 2;
               return <g key={series.id} data-chart-series={series.id} data-daily-plan={series.plan} data-daily-capability={series.capability}>
-                {value === null ? <rect className={noRequests ? "usage-day-hit" : "usage-unknown-mark"} x={left} y="134" width={Math.max(.5, barWidth - 1)} height="8" tabIndex={0} role="img" aria-label={pointLabel(series, row, metric)}/> : <rect className="usage-chart-bar" data-series-color={colors.get(series.id)} x={left} y={measuredZero ? y(0) - 1 : y(top)} width={Math.max(.5, barWidth - 1)} height={measuredZero ? 2 : y(0) - y(top)} tabIndex={0} role="img" aria-label={pointLabel(series, row, metric)}><title>{pointLabel(series, row, metric)}</title></rect>}
+                {value === null ? <rect className={noRequests ? "usage-day-hit" : "usage-unknown-mark"} x={left} y="134" width={barWidth - gap} height="8" tabIndex={0} role="img" aria-label={pointLabel(series, row, metric)}/> : <rect className="usage-chart-bar" data-series-color={colors.get(series.id)} x={left} y={measuredZero ? y(0) - 1 : y(top)} width={barWidth - gap} height={measuredZero ? 2 : y(0) - y(top)} tabIndex={0} role="img" aria-label={pointLabel(series, row, metric)}><title>{pointLabel(series, row, metric)}</title></rect>}
               </g>;
             })}
           </g>;
         })}
-      </svg><div className="usage-chart-x" aria-hidden="true">{days.map((row, index) => <span key={row.day} data-tick-wide={tickAt(index,8)} data-tick-medium={tickAt(index,4)} data-tick-compact={tickAt(index,3)}><svg className="usage-day-tick" viewBox="0 0 12 6" width="12" height="6" focusable="false"><polygon points="3,1 9,1 11,5 1,5"/><polygon points="2,0 8,0 10,4 0,4"/></svg><span>{row.day.slice(5)}</span></span>)}</div></div>
+      </svg><div className="usage-chart-x" data-days={days.length} aria-hidden="true">{days.map((row, index) => <span key={row.day} data-tick-wide={tickAt(index,8)} data-tick-medium={tickAt(index,4)} data-tick-compact={tickAt(index,3)}><i className="usage-day-tick"/><span>{row.day.slice(5)}</span></span>)}</div></div>
       {inspectedIndex >= 0 ? <section className="usage-day-detail" aria-label="当日用量">
         <strong>{dayLabel(days[inspectedIndex])}</strong>
         <dl>{visible.map(series => <div key={series.id}>

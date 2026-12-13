@@ -1,5 +1,38 @@
 import { test, expect, expectAccountRole, reopenRestoredConsolePage } from "./fixtures";
 
+test.describe("Personal usage at phone width", () => {
+  test.use({identity: "member", viewport: {width: 390, height: 820}, colorScheme: "light"});
+  test("keeps the active period, complete totals and readable daily dates ahead of the service breakdown", async ({page, worker}) => {
+    worker.seedUsageTrends();
+    await page.goto("/admin?area=me&view=usage&range=7d");
+    const metric = page.getByRole("combobox", {name: "图表指标"});
+    await expect(metric).toBeEnabled();
+    const boxes = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const dates = Array.from(document.querySelectorAll<HTMLElement>(".usage-chart-x span>span"))
+        .filter(label => label.checkVisibility({visibilityProperty: true}));
+      const plot = box(".usage-bar-plot");
+      return {
+        ticks: dates.map(label => label.textContent),
+        separated: dates.every((label, index) => !index || label.getBoundingClientRect().left > dates[index-1]!.getBoundingClientRect().right),
+        periodBeforeChart: box('[aria-label="UTC 时间范围"]').bottom <= box(".usage-chart-legend").top,
+        legendAfterMetric: box(".usage-chart-context").bottom <= box(".usage-chart-legend").top,
+        plotVisible: plot.bottom <= innerHeight,
+        breakdownAfterPlot: box('[aria-label="按服务计量"]').top >= plot.bottom
+      };
+    });
+    expect(boxes).toEqual({ticks:["06-18","06-19","06-20","06-21","06-22","06-23","06-24"],
+      separated:true, periodBeforeChart:true, legendAfterMetric:true, plotVisible:true, breakdownAfterPlot:true});
+    const totals = page.locator('[aria-label="范围合计"]');
+    await expect(totals.getByRole("definition")).toHaveText(["8", /^110\D+2\/8\D*$/, "2"]);
+    await metric.selectOption("starts");
+    await expect(totals.getByRole("definition")).toHaveText(["8", /^110\D+2\/8\D*$/, "2"]);
+    await page.getByRole("searchbox").fill("gpt-5.5");
+    await page.getByRole("button", {name:"搜索", exact:true}).click();
+    await expect(totals.getByRole("definition")).toHaveText(["2", /^110\D+1\/2\D*$/]);
+  });
+});
+
 for (const scenario of [
   {identity: "member", width: 390, colorScheme: "dark"},
   {identity: "member", width: 1440, colorScheme: "light"},

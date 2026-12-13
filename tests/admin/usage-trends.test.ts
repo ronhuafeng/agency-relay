@@ -70,7 +70,14 @@ describe("daily SQL and honest projections", () => {
     expect(scope).toContain("1,000");
     expect(scope).toContain("MEMBER@EXAMPLE.COM");
     expect(scope).toContain("2026-06-18 至 2026-06-24 UTC");
-    expect(document.querySelector('[aria-label="按服务计量"]')?.textContent).toContain("0 · 已记录 1,001/2,002 次请求");
+    for (const label of ["范围合计", "按服务计量"]) {
+      const summary = document.querySelector(`[aria-label="${label}"]`)!;
+      expect(summary.textContent).toContain("1,001/2,002");
+      expect(summary.textContent).not.toContain("未记录");
+    }
+    const totals = document.querySelector('[aria-label="范围合计"]')!;
+    expect(textFor(totals, "请求次数")).toBe("2,002");
+    expect(textFor(totals, "已记录令牌")).toMatch(/^0\D+1,001\/2,002/);
     expect(document.querySelector(".usage-record-measurement")?.textContent).toContain("已测 1/2");
     expect(document.querySelector(".usage-record-cost")?.textContent).toContain("API 费率折算");
     expect(document.querySelector('input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");

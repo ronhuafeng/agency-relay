@@ -85,21 +85,45 @@ export function UsagePage({model}: {readonly model: UsagePageModel}) {
   const url = new URL(model.searchUrl ?? model.trends?.navigationUrl ?? "/admin?view=usage", "https://console.invalid");
   const limitNote = model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。";
   const range = model.trends?.range;
-  return <div className="usage-page view-stack"><form id="usage-filter" method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
-    {[...url.searchParams].filter(([key]) => key !== "q").map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
-    <div className="usage-search">
-      <InputGroup>
-        <InputGroupInput type="search" name="q" aria-label={model.filterPlaceholder ?? "搜索账号或模型"} placeholder={model.filterPlaceholder ?? "搜索账号或模型"} defaultValue={model.search ?? ""} maxLength={256} autoComplete="off"/>
-        <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={inventoryUrl(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
-      </InputGroup>
+  const navigation = model.trends?.navigationUrl;
+  const filters = [model.trends?.filterLabel, model.search ? `搜索「${model.search}」` : null].filter(Boolean).join(" · ");
+  const exportScope = [model.trends?.scopeLabel, filters, range && `${range.from} 至 ${range.to} UTC`].filter(Boolean).join(" · ");
+  return <div className="usage-page view-stack">
+    <div className="usage-query">
+      {range && <div className="usage-period">
+        <div className="usage-dates">
+          <time dateTime={range.from}>{range.from}</time>
+          {range.from !== range.to && <> 至 <time dateTime={range.to}>{range.to}</time></>} UTC
+        </div>
+        {navigation && <nav className="ranges usage-period-links" aria-label="UTC 时间范围">
+          {[1, 7, 30].map(size => <a key={size} href={inventoryUrl(navigation, {range: `${size}d`})}
+            data-dashboard-link="" aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</a>)}
+        </nav>}
+      </div>}
+      <form id="usage-filter" method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
+        {[...url.searchParams].filter(([key]) => key !== "q").map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
+        <div className="usage-search">
+          <InputGroup>
+            <InputGroupInput type="search" name="q" aria-label={model.filterPlaceholder ?? "搜索账号或模型"} placeholder={model.filterPlaceholder ?? "搜索账号或模型"} defaultValue={model.search ?? ""} maxLength={256} autoComplete="off"/>
+            <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={inventoryUrl(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
+          </InputGroup>
+        </div>
+        <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>
+      </form>
     </div>
-    <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>
-  </form><p id="usage-export-scope" className="caption usage-query-dates">{[model.trends?.scopeLabel,model.trends?.filterLabel,model.search ? `搜索「${model.search}」` : null,range ? `${range.from} 至 ${range.to} UTC` : null].filter(Boolean).join(" · ")}。{limitNote}</p>{model.trends ? <UsageTrends model={model.trends} visibleSummary/> : null}<section id="usage-details" tabIndex={-1} aria-label="用量明细"><div id="usage-report"><UsageReport control={{
-    records: [...model.rows.map(responseRecord), ...model.mediaRows.map(mediaRecord)],
-    emptyLabel: model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0 ? "" : model.range.emptyLabel,
-    exportUrl: model.range.rawUsageUrl,
-    truncated: model.rowsTruncated || model.mediaRowsTruncated,
-    filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
-    limitNote
-  }} /></div></section></div>;
+    {filters && <p className="usage-filter-context">{filters}</p>}
+    {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
+    <section id="usage-details" tabIndex={-1} aria-label="用量明细">
+      <div id="usage-report">
+        <UsageReport exportScope={exportScope} control={{
+          records: [...model.rows.map(responseRecord), ...model.mediaRows.map(mediaRecord)],
+          emptyLabel: model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0 ? "" : model.range.emptyLabel,
+          exportUrl: model.range.rawUsageUrl,
+          truncated: model.rowsTruncated || model.mediaRowsTruncated,
+          filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
+          limitNote
+        }}/>
+      </div>
+    </section>
+  </div>;
 }

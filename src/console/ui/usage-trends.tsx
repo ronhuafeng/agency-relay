@@ -4,7 +4,6 @@ import type { MediaUsageDailyPoint, UsageDailyPoint, UsageDailyResult } from "..
 import { executionPlanPresentation } from "../../plans/execution-plans";
 import { formatNumber, formatUsdTicks, formatUsageSeconds } from "../format";
 import type { UsageTrendRange } from "../usage-query";
-import { inventoryUrl } from "./href";
 import type { ReactNode } from "react";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from "./components/empty";
 import { Icon } from "./icon";
@@ -30,11 +29,48 @@ function sum<T extends Record<string, number>>(zero: T, rows: readonly T[]): T {
   for (const field of Object.keys(zero) as (keyof T)[]) result[field] = rows.reduce<number>((total, row) => total + row[field], 0) as T[keyof T];
   return result;
 }
-function responseSeries(plan: string, source: readonly UsageDailyPoint[], range: UsageTrendRange): UsageSeriesControl {
+// Keep the service summary on the server. The chart receives only its own
+// series, so a change of metric or legend selection cannot change report totals.
+type ReportSeries = UsageSeriesControl & {
+  summary: {count: number; value: number; recorded: number; opportunities: number; unit: string};
+};
+
+function RangeTotals({daily}: {daily: UsageDailyResult}) {
+  const {requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
+  const {started_jobs, completed_jobs} = sum(zeroMedia, daily.media);
+  return <section className="usage-totals" aria-label="范围合计">
+    <dl>
+      {daily.responses.length > 0 && <>
+        <div><dt>请求次数</dt><dd>{number(requests)}</dd></div>
+        <div><dt>已记录令牌</dt><dd>
+          <span>{token_measurements ? number(total_tokens) : "未记录"}</span>
+          {token_measurements < requests && <span className="usage-coverage">覆盖 {number(token_measurements)}/{number(requests)} 次请求</span>}
+        </dd></div>
+      </>}
+      {daily.media.length > 0 && <div><dt>媒体开始</dt><dd>{number(started_jobs)}</dd></div>}
+      {!daily.responses.length && <div><dt>媒体完成</dt><dd>{number(completed_jobs)}</dd></div>}
+    </dl>
+  </section>;
+}
+
+function ServiceBreakdown({series}: {series: readonly ReportSeries[]}) {
+  return <dl className="usage-breakdown" aria-label="按服务计量">
+    {series.map(({id, title, capability, summary}) => <div key={id}>
+      <dt>{title}</dt>
+      <dd>{capability ? "开始" : "请求"} <strong>{number(summary.count)}</strong></dd>
+      <dd>{capability ? "输出" : "令牌"} <strong>{summary.recorded ? number(summary.value) : "未记录"}</strong>
+        {summary.recorded < summary.opportunities && <span>覆盖 {number(summary.recorded)}/{number(summary.opportunities)} {summary.unit}</span>}
+      </dd>
+    </div>)}
+  </dl>;
+}
+
+function responseSeries(plan: string, source: readonly UsageDailyPoint[], range: UsageTrendRange): ReportSeries {
   const presentation = executionPlanPresentation(plan);
   const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroResponses, day, route_profile_id: plan});
   const totals = sum(zeroResponses, source);
   return {
+    summary: {count: totals.requests, value: totals.total_tokens, recorded: totals.token_measurements, opportunities: totals.requests, unit: "次请求"},
     id: `trend-data-${plan}`, plan, title: presentation.usageLabel,
     metrics: [
       {label: "请求", value: number(totals.requests)},
@@ -46,7 +82,7 @@ function responseSeries(plan: string, source: readonly UsageDailyPoint[], range:
   };
 }
 const capabilityLabels = {image_generation: "生成图像", image_edit: "编辑图像", video_generation: "生成视频", video_edit: "编辑视频", video_extension: "延长视频"};
-function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"], source: readonly MediaUsageDailyPoint[], range: UsageTrendRange): UsageSeriesControl {
+function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"], source: readonly MediaUsageDailyPoint[], range: UsageTrendRange): ReportSeries {
   const presentation = executionPlanPresentation(plan);
   const video = capability.startsWith("video");
   const opportunities = (row: typeof zeroMedia) => video ? row.completed_jobs + row.failed_jobs + row.expired_jobs : row.started_jobs;
@@ -54,6 +90,7 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
   const totals = sum(zeroMedia, source); const denominator = opportunities(totals);
   const measurement = (value: number, coverage: number, count: number, money = false, unit = "") => measured(value, coverage, count, money, unit, video ? "次终态" : "次请求");
   return {
+    summary: {count: totals.started_jobs, value: totals.outputs, recorded: totals.output_measurements, opportunities: denominator, unit: video ? "次终态" : "次请求"},
     id: `trend-data-${plan}-${capability}`, plan, capability, title: `${presentation.clientLabel} · ${capabilityLabels[capability]}`,
     metrics: [
       {label: "开始", value: number(totals.started_jobs)},
@@ -65,7 +102,7 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
     rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, opportunities(row)), ...(video ? [measurement(row.video_seconds, row.duration_measurements, opportunities(row), false, " 秒")] : [])]}))
   };
 }
-export function UsageTrends({model, rangeInToolbar = false, emptyAction, className = "", visibleSummary = false}: {model: UsageTrendsModel; rangeInToolbar?: boolean; visibleSummary?: boolean; emptyAction?: ReactNode; className?: string}) {
+export function UsageTrends({model, emptyAction, className = "", visibleSummary = false}: {model: UsageTrendsModel; visibleSummary?: boolean; emptyAction?: ReactNode; className?: string}) {
   const {daily, range} = model;
   const filtered = Boolean(model.search || model.filterLabel);
   const plans = [...new Set(daily.responses.map(row => row.route_profile_id))];
@@ -74,14 +111,16 @@ export function UsageTrends({model, rangeInToolbar = false, emptyAction, classNa
     ...mediaGroups.map(({plan, capability}) => mediaSeries(plan, capability, daily.media.filter(row => row.route_profile_id === plan && row.capability === capability), range))];
   const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact", "codex.historical.responses": "Codex · 历史"};
   const distinctSeries = series.map(item => series.filter(other => other.title === item.title).length > 1 ? {...item, title: labels[item.plan] ?? `${item.title} · ${item.plan}`} : item);
-  const navigation = model.navigationUrl ? {key: range.key, href1: inventoryUrl(model.navigationUrl, {range: "1d"}), href7: inventoryUrl(model.navigationUrl, {range: "7d"}), href30: inventoryUrl(model.navigationUrl, {range: "30d"})} : undefined;
   return <section id="usage-trends" tabIndex={-1} className={`usage-trends view-stack ${className}`} aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
     <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
-    {visibleSummary && distinctSeries.length ? <dl className="usage-facts" aria-label="按服务计量">{distinctSeries.map(series=><div key={series.id}>
-      <dt>{series.title}</dt><dd>{series.metrics.filter(metric=>["请求","开始","令牌","输出"].includes(metric.label)).map(metric=><span className="record-subline" key={metric.label}>{metric.label} {metric.value}</span>)}</dd>
-    </div>)}</dl> : null}
-    {distinctSeries.length ? <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric, range: rangeInToolbar ? undefined : navigation, series: distinctSeries}}/> : <div className="usage-empty-panel">
-      {!rangeInToolbar && navigation ? <nav className="ranges" aria-label="UTC 时间范围"><a href={navigation.href1} data-dashboard-link="" aria-current={range.key === "1d" ? "true" : undefined}>1 天</a><a href={navigation.href7} data-dashboard-link="" aria-current={range.key === "7d" ? "true" : undefined}>7 天</a><a href={navigation.href30} data-dashboard-link="" aria-current={range.key === "30d" ? "true" : undefined}>30 天</a></nav> : null}
+    {distinctSeries.length ? <>
+      <div className="usage-plot">
+        {visibleSummary && <RangeTotals daily={daily}/>}
+        <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
+          series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>
+      </div>
+      {visibleSummary && <ServiceBreakdown series={distinctSeries}/>}
+    </> : <div className="usage-empty-panel">
       <Empty role="status" data-trend-empty=""><EmptyHeader>{emptyAction ? <EmptyMedia variant="icon"><Icon name="credentials"/></EmptyMedia> : null}<EmptyTitle>{emptyAction ? "添加上游连接，开始使用" : filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{emptyAction ? "添加上游连接后，为成员配置密钥。用量会显示在这里。" : filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader>{emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}</Empty>
     </div>}
 
