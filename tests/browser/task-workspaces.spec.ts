@@ -89,8 +89,13 @@ test('local client drafts survive exact selection while held secrets and selecte
   await expect(page.getByRole('tab',{selected:true})).toHaveText('xAI API');
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');
   await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();
-  await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveAttribute('aria-selected','true');
+  // The outgoing key also shows xAI as selected. Check the restored form only
+  // after the replacement task has taken over and its tabs are interactive.
+  await expect(page.locator('[data-setup-detail]')).toHaveAttribute('data-setup-detail','');
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');
+  const restoredClient=page.getByRole('tab',{name:'xAI API',exact:true});
+  await expect(restoredClient).toBeEnabled();
+  await expect(restoredClient).toHaveAttribute('aria-selected','true');
   await expect(form.getByLabel('已有密钥',{exact:true})).toHaveValue('');
   await page.locator('[data-setup-key-id="task-move"] a').click();
   await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);

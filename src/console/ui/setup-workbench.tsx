@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ISSUED_API_KEY_PATTERN } from "../../crypto";
 import { Badge } from "./components/badge";
 import { Button } from "./components/button";
@@ -107,7 +107,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       select.dispatchEvent(new Event("change",{bubbles:true}));
     }
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const form = localForm.current;
     if (!form) return;
     const restore = (): void => {
@@ -118,6 +118,9 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       const select = form.elements.namedItem("client");
       if (select instanceof HTMLSelectElement) setDiscardFocus(select.value);
     };
+    // A task can restore the native select before the deferred workbench loads.
+    // Read that choice before enabling tabs, then follow later restores.
+    restore();
     form.addEventListener("console:restore",restore); form.addEventListener("console:discard",discard);
     return () => {form.removeEventListener("console:restore",restore); form.removeEventListener("console:discard",discard);};
   },[]);
