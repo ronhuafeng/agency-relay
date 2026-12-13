@@ -65,17 +65,35 @@ test("copies the public record number from a member receipt into the administrat
       pageOverflows: document.documentElement.scrollWidth > innerWidth};
   });
   expect(layout).toEqual({labelsOverlap: false, pageOverflows: false});
-  await number.focus();
-  await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.press("ControlOrMeta+C");
-  await authenticate(context, worker, "admin");
-  await page.goto("/admin?view=audit");
-  await page.getByRole("button", {name: "精确定位", exact: true}).click();
-  const search = page.getByLabel("Relay 记录编号", {exact: true});
-  await search.focus();
-  await page.keyboard.press("ControlOrMeta+V");
-  await expect(search).toHaveValue(recordId);
-  await page.getByRole("button", {name: "筛选请求", exact: true}).click();
-  await expect(page.locator("[data-request-record]")).toHaveCount(1);
-  await expect(page.locator(`[data-request-record="${recordId}"]`)).toBeVisible();
+  await test.step("Select and copy the member receipt number", async () => {
+    await expect(number).toHaveValue(recordId);
+    await number.focus();
+    await expect(number).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+A");
+    await expect.poll(() => number.evaluate((field: HTMLInputElement) =>
+      field.selectionStart === 0 && field.selectionEnd === field.value.length)).toBe(true);
+    await page.keyboard.press("ControlOrMeta+C");
+  }, {timeout: 10_000});
+  await test.step("Open the administrator's exact search and paste the same number", async () => {
+    await authenticate(context, worker, "admin");
+    await page.goto("/admin?view=audit");
+    // The native summary and its deferred replacement have the same name.
+    // Exercise the interactive button after it has taken over the disclosure.
+    const exact = page.getByRole("button", {name: "精确定位", exact: true});
+    await expect(exact).toHaveAttribute("aria-expanded", "false");
+    await exact.click();
+    await expect(exact).toHaveAttribute("aria-expanded", "true");
+    const search = page.getByLabel("Relay 记录编号", {exact: true});
+    await expect(search).toBeVisible();
+    await search.focus();
+    await expect(search).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+V");
+    // A clipboard mismatch must not print unrelated clipboard contents.
+    await expect.poll(async () => (await search.inputValue()) === recordId).toBe(true);
+  }, {timeout: 10_000});
+  await test.step("Find only the request identified by the copied number", async () => {
+    await page.getByRole("button", {name: "筛选请求", exact: true}).click();
+    await expect(page.locator("[data-request-record]")).toHaveCount(1);
+    await expect(page.locator(`[data-request-record="${recordId}"]`)).toBeVisible();
+  }, {timeout: 10_000});
 });
