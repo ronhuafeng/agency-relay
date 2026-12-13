@@ -16,6 +16,8 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 | Hosts, grants, exact provider authority and xAI risk | [Product surfaces](product/surfaces.md) |
 | Executable route registration | [`src/plans/execution-plans.ts`](../src/plans/execution-plans.ts) |
 | Frontend debug/review workflow, local scenarios and private metadata snapshots | [Console preview](develop/console-preview.md) |
+| Screenshot review, visual acceptance or recheck | [Visual review](../.agents/skills/product-design-loop/references/visual-review.md) and [console conditions](develop/console-preview.md#visual-acceptance-sop) |
+| Auditing running UI tasks or independently verifying an issue list | [UI audit](../.agents/skills/ui-audit/SKILL.md) and [Codex role setup](../.agents/skills/ui-audit/references/codex.md) |
 | Native tests, local pre-commit checks, Actions gates, concurrency and evidence | [Verification ladder](develop/gates.md) |
 | Responses and egress compatibility | [Responses development](develop/responses.md) |
 | Release, preparation, cutover and rollback | [Release operations](operate/release.md) |

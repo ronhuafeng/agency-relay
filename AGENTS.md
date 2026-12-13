@@ -21,10 +21,19 @@ add a parallel product-design configuration or hand-maintained design mirror mer
 to restate those facts, and do not project the console's runtime, component system
 or evidence tooling onto another surface without that surface's authority.
 
-Use the Stitch Design plugin to design every Agency Relay page. Before implementing
-or revising a page, create or update its Stitch screen and link it from the task.
+## Visual acceptance
+
+For every console UI review, visible change and recheck, apply the repository
+[visual review procedure](.agents/skills/product-design-loop/references/visual-review.md)
+with the [console conditions](docs/develop/console-preview.md#visual-acceptance-sop).
+Use the repository [UI audit](.agents/skills/ui-audit/SKILL.md) for requested
+task audits and independent verification of an issue list.
 
 ## Design-system changes
+
+Choose design tools to suit the task. Review the rendered console with the
+local preview workflow. Keep accepted decisions in the owning document and
+keep design-tool exports, prompts and session history out of the checkout.
 
 Read [Design System Governance Loop](docs/develop/design-system.md) before frontend
 style work. Preserve one-way ownership: DTCG machine source → generated runtime

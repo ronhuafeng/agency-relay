@@ -107,6 +107,8 @@ D1 and TokenAuthority are distinct stores. Test the retirement sequence with fai
 Use the [local preview workflow](console-preview.md#frontend-debug-and-review-workflow)
 to review the real console before selecting automated checks. It owns startup,
 scenario selection, source refresh, reset, standalone review and private snapshots.
+Apply the [console acceptance conditions](console-preview.md#visual-acceptance-sop)
+to every visual review and recheck.
 Review presentation against [Console design](../../design.md) and source ownership
 against the [design-system architecture](design-system.md). Changes to action
 meaning also use [Product experience](../product/experience.md). A preview or a

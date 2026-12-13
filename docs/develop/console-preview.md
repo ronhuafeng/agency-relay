@@ -24,16 +24,15 @@ An unchanged model keeps its DOM; drafts and open controls defer changed data.
 1. Select administrator/member and the page. Choose populated, new-organization
    or long/paginated synthetic data. Use a private snapshot only when real inventory
    shape is needed; its missing usage and upstream data are not product failures.
-2. Follow the actual task through search, exact selection, editing and return.
-   Review the composition, wording and control choice against `design.md` and the
-   source-ownership rules in `design-system.md`.
-   Exercise available empty/error states, confirmation cancellation and confirmed
-   outcomes rather than reviewing only an initial screenshot.
-3. Check the affected task at narrow/wide widths and light/dark/system themes.
+2. Prepare the relevant states along the actual task, from search and exact
+   selection through editing, cancellation, confirmation, recovery and return.
+3. Apply the [Visual acceptance SOP](#visual-acceptance-sop) to each state.
+   Use `design.md` for presentation and `design-system.md` for source ownership.
    Use the host platform's system fonts. Fixed widths emulate layout, not a
    physical device, keyboard or installed-app environment.
-4. Edit the source, wait for the update notice and refresh. Local actions use real
-   SQL and mutation handlers; **Reset example** restores the selected scenario.
+4. For implementation, edit the source, wait for the update notice and refresh.
+   Repeat the affected checks in step 3 on the refreshed candidate. Local actions
+   use real SQL and mutation handlers. **Reset example** restores the scenario.
    Use **Open standalone** to inspect the current product page outside the
    workbench's iframe. It retains the current selected-object URL and local data.
 5. Keep review evidence scoped to role, scenario, page, width and theme. Shared
@@ -55,6 +54,23 @@ The workbench and standalone tabs share one local session. Changing role or
 scenario, or resetting data, also affects those tabs on their next request.
 Preserve needed work before reset. This workflow does not prove production
 authentication, deployed provider behavior or completed client work.
+
+## Visual acceptance SOP
+
+Apply the [visual review procedure](../../.agents/skills/product-design-loop/references/visual-review.md)
+and the [independent review rules](../../.agents/skills/product-design-loop/SKILL.md#review-independently-by-default).
+Use light, dark and system settings. Check first paint and the enhanced console.
+Record the browser, role and scenario. Use **Open standalone** for widths outside
+the presets. Follow the [evidence limits](gates.md#ci-admission-and-safe-evidence).
+
+For the member tool list, select **Tool services / integrated Runtime** and open
+`integrations` at 624 CSS px. The [batch snapshots](#batch-snapshots) omit this case.
+Compare the two service actions (`.runtime-service-item > [data-slot=button]`)
+as a shared column. Check both edges with the different label lengths. Open and
+close the authorization list. Resize across the service stacking and authorization
+table thresholds in [task-workspace.css](../../src/console/task-workspace.css).
+Measure the `runtime-member` container at each transition. Between the thresholds,
+check for a range where only the longer action wraps to a second line.
 
 ## Batch snapshots
 
