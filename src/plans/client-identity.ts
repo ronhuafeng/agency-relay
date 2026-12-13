@@ -44,10 +44,10 @@ export function projectUpstreamClientIdentity(
     }
     if (!fallbackVersion) return null;
     stripCodexIdentity(headers);
-    headers.set(CODEX_ORIGINATOR_HEADER, "codex_cli_rs");
+    headers.set(CODEX_ORIGINATOR_HEADER, "codex_exec");
     headers.set(
       USER_AGENT_HEADER,
-      `codex_cli_rs/${fallbackVersion} (Linux 6.6; x86_64) unknown`
+      `codex_exec/${fallbackVersion} (Mac OS 27.2.1; arm64) dumb (codex_exec; ${fallbackVersion})`
     );
     if (isCodexModelsCatalog(url.pathname)) {
       return {
@@ -132,6 +132,7 @@ function nativeGrokIdentity(
 
 function isFirstPartyCodexOriginator(value: string): boolean {
   return value === "codex_cli_rs"
+    || value === "codex_exec"
     || value === "codex-tui"
     || value === "codex_vscode"
     || value.startsWith("Codex ");

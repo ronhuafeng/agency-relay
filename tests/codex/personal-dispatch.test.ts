@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { issueMemberKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { makeFixture, type Fixture } from "../router/fixture";
+import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
 
 function personalFixture() {
   const f = makeFixture();
@@ -63,6 +64,8 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
     expect(new URL(String(url)).origin).toBe("http://codex-egress.internal");
     expect(new URL(String(url)).pathname).toBe(isModels ? "/models" : "/responses");
     expect(headers.get("chatgpt-account-id")).toBe("account_connection_" + expectedOwner);
+    expect(headers.get("Originator")).toBe("codex_exec");
+    expect(headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
     expect(headers.get("x-codex-egress-secret")).toBe("egress-secret");
     expect(headers.has("cookie")).toBe(false);
     expect(headers.get("authorization")).toBe("Bearer fixture_connection_" + expectedOwner);

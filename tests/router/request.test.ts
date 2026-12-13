@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
 import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { handleRequest } from "../../src/router";
-import { TEST_IDENTITY_VERSION } from "../support/identity-version";
+import { TEST_CODEX_USER_AGENT, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import {
   admin,
   createKey,
@@ -304,10 +304,8 @@ describe("router admission", () => {
     });
     expect(fixture.fetchCalls[0].headers.get("Chatgpt-Account-Id")).toBe("acct_shared");
     expect(fixture.fetchCalls[0].headers.get("X-Codex-Egress-Secret")).toBe("egress-secret");
-    expect(fixture.fetchCalls[0].headers.get("Originator")).toBe("codex_cli_rs");
-    expect(fixture.fetchCalls[0].headers.get("User-Agent")).toBe(
-      `codex_cli_rs/${TEST_IDENTITY_VERSION} (Linux 6.6; x86_64) unknown`
-    );
+    expect(fixture.fetchCalls[0].headers.get("Originator")).toBe("codex_exec");
+    expect(fixture.fetchCalls[0].headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
     expect(fixture.fetchCalls[0].headers.get("X-Future-Codex-Header")).toBe("preserve-me");
 
     const revoke = await admin(fixture, `https://api.trustedtunnel.app/admin/keys/${keyBody.key.id}`, { method: "DELETE" });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../../src/router";
-import { TEST_IDENTITY_VERSION } from "../support/identity-version";
+import { TEST_CODEX_USER_AGENT, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import {
   admin,
   createKey,
@@ -23,7 +23,6 @@ const OPAQUE_SSE = [
   "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_sse\",\"object\":\"response\"}}",
   ""
 ].join("\n");
-const FALLBACK_USER_AGENT = `codex_cli_rs/${TEST_IDENTITY_VERSION} (Linux 6.6; x86_64) unknown`;
 
 describe("canonical Codex ingress", () => {
   it("sends canonical and legacy HTTP operations to the same ChatGPT egress without rewriting bodies", async () => {
@@ -145,8 +144,8 @@ describe("canonical Codex ingress", () => {
       expect(second.text).toBe(first.text);
       expect(headerRecord(second.call!.headers)).toMatchObject(headerRecord(first.call!.headers));
       if (item.plan === "codex.models" || item.plan === "codex.responses") {
-        expect(first.call?.headers.get("Originator")).toBe("codex_cli_rs");
-        expect(first.call?.headers.get("User-Agent")).toBe(FALLBACK_USER_AGENT);
+        expect(first.call?.headers.get("Originator")).toBe("codex_exec");
+        expect(first.call?.headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
       }
       if (item.usageRequests === null) {
         expect(fixture.db.usageDaily.get(`${user.user.id}:2026-06-24:${item.plan}:gpt-5.4`)).toBeUndefined();

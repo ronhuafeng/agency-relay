@@ -56,6 +56,19 @@ describe("Upstream Client Identity", () => {
     );
   });
 
+  it("preserves the version and platform of a native codex exec request without a fallback", () => {
+    const userAgent = "codex_exec/0.176.0 (Linux 6.6; x86_64) dumb (codex_exec; 0.176.0)";
+    const request = new Request("https://api.trustedtunnel.app/v1/responses", {
+      method: "POST",
+      headers: { Originator: "codex_exec", "User-Agent": userAgent }
+    });
+
+    const projected = projectedIdentity("codex_cli", request, new Headers());
+
+    expect(projected.headers.get("Originator")).toBe("codex_exec");
+    expect(projected.headers.get("User-Agent")).toBe(userAgent);
+  });
+
   it("requires the matching models query to accept a native Codex bundle", () => {
     const native = new Request(
       "https://api.trustedtunnel.app/v1/models?client_version=0.149.0&future=a%20b",
@@ -88,15 +101,13 @@ describe("Upstream Client Identity", () => {
       "codex_cli",
       request,
       request.headers,
-      FALLBACK_VERSION
+      "0.177.3"
     );
 
-    expect(projected?.search).toBe(
-      `?future=a%20b&slash=%2f&tail=%7e&client_version=${FALLBACK_VERSION}`
-    );
-    expect(projected?.headers.get("Originator")).toBe("codex_cli_rs");
-    expect(projected?.headers.get("User-Agent")).toBe(
-      `codex_cli_rs/${FALLBACK_VERSION} (Linux 6.6; x86_64) unknown`
+    expect(projected.search).toBe("?future=a%20b&slash=%2f&tail=%7e&client_version=0.177.3");
+    expect(projected.headers.get("Originator")).toBe("codex_exec");
+    expect(projected.headers.get("User-Agent")).toBe(
+      "codex_exec/0.177.3 (Mac OS 27.2.1; arm64) dumb (codex_exec; 0.177.3)"
     );
   });
 

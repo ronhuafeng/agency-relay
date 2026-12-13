@@ -12,6 +12,7 @@ import type { CapturedResponseUsage } from "../../src/usage/types";
 import type { FreshAccessToken } from "../../src/codex/types";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
+import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
 
 const completedSse = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\"}}\n\n";
 
@@ -34,10 +35,8 @@ describe("codex adapter", () => {
         "http://codex-egress.internal/models?future=a%20b&client_version=1.2.3"
       );
       const headers = new Headers(init?.headers);
-      expect(headers.get("Originator")).toBe("codex_cli_rs");
-      expect(headers.get("User-Agent")).toBe(
-        "codex_cli_rs/1.2.3 (Linux 6.6; x86_64) unknown"
-      );
+      expect(headers.get("Originator")).toBe("codex_exec");
+      expect(headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
       expect(JSON.parse(headers.get(egressProtocol.manifestHeader) ?? "[]")).toEqual([
         "authorization",
         "chatgpt-account-id",

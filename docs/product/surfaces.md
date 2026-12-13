@@ -126,6 +126,8 @@ Plan-declared compatibility identity is `codex_cli`, `grok_build`, or `none`. It
 
 A native Codex bundle includes official Originator/User-Agent and, for models, one matching client version. A Grok bundle includes matching version, identifier and User-Agent; optional client mode must be interactive or headless. Preserve a complete native bundle as a group, including older versions. Remove mixed/conflicting/incomplete bundles together and use only the reviewed stable-channel fallback when a valid adopted version exists. Never combine caller and fallback identity fields. Invalid channel candidates cannot replace a valid stored version; channel movement alone cannot change the reviewed wire shape.
 
+Relay preserves complete native `codex_exec` headers. When a Codex request needs a fallback, Relay sets `Originator` to `codex_exec` and `User-Agent` to `codex_exec/<version> (Mac OS 27.2.1; arm64) dumb (codex_exec; <version>)`. Both version fields and the model catalog's `client_version` use the same adopted Codex stable release.
+
 ## Observation and bytes
 
 Each plan explicitly declares `responses`, `image`, `video`, or `none`. Do not infer metering from hostname. Direct Chat/TTS/STT, catalogs, Files and other opaque plans do not acquire token/media measurement by being exposed in a user dashboard.
