@@ -53,7 +53,10 @@ function responseRecord(row: UsageSummaryRow, index: number): UsageRecord {
     owner: presentText(row.email ?? row.user_id), title: presentText(row.response_model), metrics,
     note: null,
     details: [
-      {label: "成功请求", value: formatNumber(row.ok_requests)}, {metric:"failure",label: "失败请求", value: formatNumber(row.error_requests)},
+      {label: row.route_profile_id === "codex.responses" ? "HTTP 成功" : "请求成功", value: formatNumber(row.ok_requests)},
+      {metric:"failure",label: "失败请求", value: formatNumber(row.error_requests)},
+      {label: "模型已完成", value: row.terminal_measurements ? formatNumber(row.confirmed_completions ?? 0) : "未确认"},
+      {label: "结束状态未记录", value: formatNumber(row.requests - (row.terminal_measurements ?? 0))},
       {label: "输入令牌", value: measured ? formatNumber(row.input_tokens) : "未记录"}, {label: "输出令牌", value: measured ? formatNumber(row.output_tokens) : "未记录"},
       {label: "缓存读取占比", value: cache}, {label: "令牌记录覆盖", value: `${formatRatioPercent(row.token_measurements, row.requests)} · ${formatNumber(row.token_measurements)} / ${formatNumber(row.requests)} 次请求`},
       ...(cost ? [{label: "费用记录覆盖", value: `${formatNumber(cost.measurements)} / ${formatNumber(row.requests)} 次请求`}] : []),

@@ -245,7 +245,11 @@ async function forwardResponseRoute(
     reportTerminal
   );
   const responseBody = diagnoseMissingContentType(request, upstream, observation);
-  if (observation.transport === "http_other") {
+  // Only the original header decision may change client-facing headers.
+  const wireTransport = observation.transport;
+  const detectMissingType = wireTransport === "http_other" && upstream.status === 200
+    && !upstream.headers.has("content-type");
+  if (wireTransport === "http_other" && !detectMissingType) {
     reportTerminal(null);
     return transparentUpstream(upstream, responseBody);
   }
@@ -265,14 +269,15 @@ async function forwardResponseRoute(
     requestContext,
     observerController.signal,
     reportTerminal,
-    upstream.headers.get("Retry-After")
+    upstream.headers.get("Retry-After"),
+    detectMissingType
   );
   return transparentUpstream(upstream, observedClientBody(
     responseBody,
     observerController,
     observationTap,
     () => options.waitUntil?.(task)
-  ), observation.transport);
+  ), wireTransport);
 }
 
 async function finishResponseObservation(
@@ -282,12 +287,13 @@ async function finishResponseObservation(
   requestContext: RequestContext,
   signal: AbortSignal,
   reportTerminal: (usage: CapturedResponseUsage | null, errorCode?: string | null) => void,
-  httpRetryAfter: string | null
+  httpRetryAfter: string | null,
+  detectMissingType: boolean
 ): Promise<void> {
   let usageCapture: CapturedResponseUsage | null = null;
   try {
-    usageCapture = await observeCodexResponse(body, observation, deps.now, requestContext.startedAt, signal, httpRetryAfter);
-    noteObservedUsage(observation, usageCapture);
+    usageCapture = await observeCodexResponse(body, observation, deps.now, requestContext.startedAt, signal, httpRetryAfter, detectMissingType);
+    if (observation.transport !== "http_other") noteObservedUsage(observation, usageCapture);
   } catch (error) {
     noteObservationParseFailure(observation, error);
   } finally {
@@ -547,7 +553,7 @@ function observedClientBody(
       registerWaitUntilOnce();
       await reader.cancel(reason);
     }
-  });
+  }, { highWaterMark: 0 });
 }
 
 function upstreamTransportError(request: Request, error: unknown, traceId: string): HttpError {

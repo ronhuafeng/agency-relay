@@ -32,7 +32,9 @@ const CURRENT_REQUEST_AUDIT_COLUMNS = [
   "provider_cost_usd_ticks",
   "cache_write_input_tokens",
   "api_equivalent_usd_ticks",
-  "api_price_version"
+  "api_price_version",
+  "terminal_event",
+  "observation_error_code"
 ] as const;
 
 const VIDEO_JOB_COLUMNS = [
@@ -69,7 +71,9 @@ const METERED_USAGE_DAILY_COLUMNS = [
   "first_seen_at",
   "last_seen_at",
   "api_equivalent_usd_ticks",
-  "api_equivalent_measurements"
+  "api_equivalent_measurements",
+  "terminal_measurements",
+  "confirmed_completions"
 ] as const;
 
 const METERED_MEDIA_USAGE_DAILY_COLUMNS = [

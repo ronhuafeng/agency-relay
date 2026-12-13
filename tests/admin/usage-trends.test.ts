@@ -49,6 +49,26 @@ describe("exact bounded usage dates", () => {
 });
 
 describe("daily SQL and honest projections", () => {
+  it("keeps historical HTTP successes unconfirmed and reports model and token coverage independently", async () => {
+    const fixture = makeFixture();
+    const {user} = await createUser(fixture, "metering@example.com");
+    const common = {user_id: user.id, day: "2026-06-24", route_profile_id: "codex.responses"};
+    fixture.db.seedUsage({...common, response_model: "N/A", requests: 6162, ok_requests: 6157, error_requests: 5, token_measurements: 0});
+    fixture.db.seedUsage({...common, response_model: "gpt-6-luna", requests: 3, ok_requests: 3, token_measurements: 2, total_tokens: 72});
+    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d", {
+      headers: {Cookie: `__Host-mini-console=${await consoleCookie(fixture, "metering@example.com")}`}
+    }), fixture.env, fixture.ctx, fixture.deps);
+    expect(response.status).toBe(200);
+    const page = doc(await response.text());
+    expect([...page.querySelectorAll(".usage-totals .usage-coverage")].map(node => node.textContent))
+      .toEqual([expect.stringContaining("3/6,165"), expect.stringContaining("2/6,165")]);
+    const missing = [...page.querySelectorAll(".usage-record")].find(row => row.querySelector(".usage-record-count strong")?.textContent === "6,162")!;
+    expect(missing.querySelector("h2")?.textContent).not.toContain("N/A");
+    expect(textFor(missing, "HTTP 成功")).toBe("6,157");
+    expect(textFor(missing, "模型已完成")).toBe("未确认");
+    expect(textFor(missing, "结束状态未记录")).toBe("6,162");
+  });
+
   it("searches the complete authorized ledger and exports the same person/model subset", async () => {
     const fixture = makeFixture();
     const member = await createUser(fixture, "member@example.com");

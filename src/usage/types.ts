@@ -1,6 +1,9 @@
 export interface UsageSummaryTotals {
   requests: number;
   ok_requests: number;
+  terminal_measurements?: number;
+  confirmed_completions?: number;
+  model_measurements?: number;
   error_requests: number;
   input_tokens: number;
   cached_input_tokens: number;

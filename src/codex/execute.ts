@@ -185,7 +185,8 @@ function completeCodexProviderAttempt(
     providerResult: outcome.providerResult,
     upstreamStatus: outcome.upstreamStatus,
     errorCode: outcome.errorCode,
-    usage: outcome.usage
+    usage: outcome.usage,
+    observation: outcome.observation
   });
 }
 

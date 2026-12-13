@@ -14,6 +14,7 @@ import { stampSubscriptionProviderAttempt } from "./subscription-accounts";
 import { consumeExecutionPlanCredits } from "./credits";
 import { enforceCodexDailyUsage } from "../codex/daily-usage";
 import type { AuthenticatedUser } from "./types";
+import type { CodexTransportObservation } from "../codex/types";
 import type { CapturedResponseUsage } from "../usage/types";
 import type { RequestContext } from "../types";
 
@@ -26,6 +27,8 @@ export interface ProviderAttemptOutcome {
   errorCode: string | null;
   resolvedModel?: string | null;
   usage?: CapturedResponseUsage | null;
+  observation?: Pick<CodexTransportObservation,
+    "observation_status" | "observation_error_code" | "terminal_event" | "client_aborted">;
 }
 
 export interface ProviderAttemptCommitResult {
@@ -174,6 +177,7 @@ async function commitTerminalOutcome(
     ? outcome.usage ?? null
     : null;
 
+  const observation = input.plan.usageObserver === "responses" ? outcome.observation : undefined;
   let accountingCommitted = true;
   try {
     await commitProviderAttemptAccounting(input.env, {
@@ -192,6 +196,9 @@ async function commitTerminalOutcome(
       latency_ms: Math.max(0, completedAt.getTime() - input.requestContext.startedAt),
       usage_observer: input.plan.usageObserver,
       usage_capture: usage,
+      terminal_event: observation?.observation_status === "ok" && !observation.client_aborted
+        ? observation.terminal_event : null,
+      observation_error_code: observation?.observation_error_code ?? null,
       ...planAuditFields(input.plan, {
         physicalAccountId: input.physicalAccountId,
         resolvedModel: outcome.resolvedModel ?? usage?.model ?? null

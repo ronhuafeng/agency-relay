@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
+import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
 import { handleRequest } from "../../src/router";
 import {
   admin,
@@ -925,6 +926,61 @@ describe("Codex forwarding", () => {
       expect(fixture.db.usageDaily.size).toBe(0);
       const events = logSpy.mock.calls.map(([value]) => JSON.parse(String(value)).event);
       expect(events).toEqual(["codex_responses_ingress", "codex_responses_local_rejection"]);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("separates headerless HTTP success, terminal completion, model and token coverage in the ledger", async () => {
+    const fixture = makeFixture();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const {user} = await createUser(fixture, "metering@example.com");
+      const key = await createKey(fixture, user.id, ["surface:codex:production"]);
+      await importSharedAuth(fixture);
+      const provider = fixture.deps.fetch;
+      const replies = [
+        'data: {"type":"response.completed","response":{"id":"a","model":"gpt-5.4","usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"total_tokens":17}}}\n\n',
+        '{"object":"response","id":"b","model":"gpt-5.4","status":"incomplete","usage":{"total_tokens":0}}',
+        'data: {"type":"response.completed","response":{"id":"c","model":"gpt-5.4"}}\n\n',
+        'data: {"type":"response.created","response":{"model":"gpt-5.4"}}\n\n',
+        "<html>unrelated</html>"
+      ];
+      for (const [index, reply] of replies.entries()) {
+        fixture.deps.fetch = async (input, init) => {
+          if (!String(input).endsWith("/responses")) return provider(input, init);
+          await new Response(init?.body).arrayBuffer();
+          return new Response(new TextEncoder().encode(reply));
+        };
+        const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key.api_key}`, "Content-Type": "application/json",
+            ...(index % 2 ? {} : { Accept: "application/json" }) },
+          body: JSON.stringify({ model: "gpt-5.5", stream: true })
+        }), fixture.env, fixture.ctx, fixture.deps);
+        expect(response.status).toBe(200);
+        expect(response.headers.has("content-type")).toBe(false);
+        expect(await response.text()).toBe(reply);
+        await fixture.ctx.flush();
+      }
+      const outcomes = logSpy.mock.calls.map(([value]) => JSON.parse(String(value)))
+        .filter(row => row.event === "worker_request_outcome");
+      expect(outcomes.map(row => row.requested_model)).toEqual(Array(5).fill("gpt-5.5"));
+      expect(fixture.db.audit).toMatchObject([
+        { terminal_event: "completed", response_model: "gpt-5.4", total_tokens: 17 },
+        { terminal_event: "incomplete", response_model: "gpt-5.4", total_tokens: 0 },
+        { terminal_event: "completed", response_model: "gpt-5.4", total_tokens: null },
+        { terminal_event: null, response_model: "N/A", observation_error_code: "response_observation_premature_eof" },
+        { terminal_event: null, response_model: "N/A", observation_error_code: "response_observation_skipped" }
+      ]);
+      const query = {mode: "day" as const, day: "2026-06-24", user_id: user.id, limit: 1};
+      const counts = {requests: 5, ok_requests: 5, error_requests: 0, terminal_measurements: 3,
+        confirmed_completions: 2, model_measurements: 3, token_measurements: 2, total_tokens: 17,
+        api_equivalent_measurements: 1};
+      const report = await queryUsageSummary(fixture.env, query);
+      expect(report.totals).toMatchObject(counts);
+      expect(report.rows).toMatchObject([{response_model: "gpt-5.4", requests: 3, confirmed_completions: 2}]);
+      expect((await queryUsageDaily(fixture.env, query)).responses).toMatchObject([counts]);
     } finally {
       logSpy.mockRestore();
     }

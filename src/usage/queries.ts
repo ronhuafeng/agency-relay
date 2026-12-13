@@ -38,6 +38,11 @@ export async function cleanupRequestAudit(env: Env, cutoffIso: string): Promise<
   return d1ChangeCount(result);
 }
 
+const responseCoverage = `
+       COALESCE(SUM(ud.terminal_measurements), 0) AS terminal_measurements,
+       COALESCE(SUM(ud.confirmed_completions), 0) AS confirmed_completions,
+       COALESCE(SUM(CASE WHEN ud.response_model <> 'N/A' THEN ud.requests ELSE 0 END), 0) AS model_measurements`;
+
 export async function queryUsageSummary(
   env: Env,
   input: UsageSummaryQuery
@@ -47,7 +52,7 @@ export async function queryUsageSummary(
   const [totalsRow, rows] = await Promise.all([env.DB.prepare(
     `SELECT
        COALESCE(SUM(ud.requests), 0) AS requests,
-       COALESCE(SUM(ud.ok_requests), 0) AS ok_requests,
+       COALESCE(SUM(ud.ok_requests), 0) AS ok_requests, ${responseCoverage},
        COALESCE(SUM(ud.error_requests), 0) AS error_requests,
        COALESCE(SUM(ud.input_tokens), 0) AS input_tokens,
        COALESCE(SUM(ud.cached_input_tokens), 0) AS cached_input_tokens,
@@ -136,7 +141,7 @@ export async function queryUsageDaily(env: Env, input: UsageSummaryQuery): Promi
   const mediaFilter = mediaUsageSummaryWhere(input);
   const [responses, media] = await Promise.all([
     env.DB.prepare(`SELECT ud.day, ud.route_profile_id,
-      SUM(ud.requests) AS requests, SUM(ud.ok_requests) AS ok_requests, SUM(ud.error_requests) AS error_requests,
+      SUM(ud.requests) AS requests, SUM(ud.ok_requests) AS ok_requests, ${responseCoverage}, SUM(ud.error_requests) AS error_requests,
       SUM(ud.input_tokens) AS input_tokens, SUM(ud.cached_input_tokens) AS cached_input_tokens,
       SUM(ud.output_tokens) AS output_tokens, SUM(ud.reasoning_tokens) AS reasoning_tokens,
       SUM(ud.total_tokens) AS total_tokens, SUM(ud.token_measurements) AS token_measurements,
@@ -254,7 +259,7 @@ async function queryUsageSummaryRows(
        ud.route_profile_id AS route_profile_id,
        ud.response_model AS response_model,
        SUM(ud.requests) AS requests,
-       SUM(ud.ok_requests) AS ok_requests,
+       SUM(ud.ok_requests) AS ok_requests, ${responseCoverage},
        SUM(ud.error_requests) AS error_requests,
        SUM(ud.input_tokens) AS input_tokens,
        SUM(ud.cached_input_tokens) AS cached_input_tokens,
@@ -332,6 +337,9 @@ function normalizeUsageTotals(row: UsageSummaryTotals | null): UsageSummaryTotal
   return {
     requests: nonNegativeIntegerOrZero(row?.requests),
     ok_requests: nonNegativeIntegerOrZero(row?.ok_requests),
+    terminal_measurements: nonNegativeIntegerOrZero(row?.terminal_measurements),
+    confirmed_completions: nonNegativeIntegerOrZero(row?.confirmed_completions),
+    model_measurements: nonNegativeIntegerOrZero(row?.model_measurements),
     error_requests: nonNegativeIntegerOrZero(row?.error_requests),
     input_tokens: nonNegativeIntegerOrZero(row?.input_tokens),
     cached_input_tokens: nonNegativeIntegerOrZero(row?.cached_input_tokens),

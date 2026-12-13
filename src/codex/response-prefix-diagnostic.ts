@@ -1,7 +1,7 @@
 import { clientDrivenStream, type ByteStreamEnd } from "../proxy/byte-stream";
 import type { CodexTransportObservation } from "./types";
 
-const PREFIX_BYTES = 4096;
+export const PREFIX_BYTES = 4096;
 const ACCEPT_MEDIA_RANGES = new Set([
   "*/*", "application/*", "application/json", "application/octet-stream",
   "application/problem+json", "application/x-ndjson", "text/*",
@@ -16,7 +16,7 @@ function safeAccept(header: string | null): string[] | null {
   });
 }
 
-function bodyFormat(prefix: string): "sse" | "json" | "html" | "other" | "unknown" {
+export function bodyFormat(prefix: string): "sse" | "json" | "html" | "other" | "unknown" {
   if (!prefix) return "unknown";
   if (/^(?::|(?:data|event|id|retry):)/.test(prefix)) return "sse";
   if (prefix.startsWith("{") || prefix.startsWith("[")) return "json";

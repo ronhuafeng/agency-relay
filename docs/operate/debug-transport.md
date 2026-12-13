@@ -60,6 +60,11 @@ ranges are reported as `other`; parameters and raw header text are omitted.
 and unavailable bytes. A missing hint only describes the sample. The diagnostic
 follows client reads and keeps the prefix in request memory only.
 
+The prefix diagnostic describes the wire. For missing Content-Type and no
+exact SSE Accept match, the observer recognizes SSE or JSON independently
+on its bounded decoded copy. Read the resulting transport, terminal event and
+usage capture separately. An unknown prefix remains skipped.
+
 The Codex Responses Worker outcome also has `requested_model`. The Worker inspects up to the first 256 KiB of the identity-encoded JSON upload while forwarding the original bytes. It records only a top-level model string that matches public OpenAI model identifiers. The field is absent when the name is unavailable or ambiguous. Treat it as the requested model for that attempt; the request audit's response model comes from the provider response.
 
 ### Codex Responses ingress counts and completion rate

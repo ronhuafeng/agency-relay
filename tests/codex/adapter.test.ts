@@ -533,32 +533,38 @@ describe("codex adapter", () => {
     })]);
   });
 
-  it("does not infer SSE from a missing Content-Type without the exact Codex Accept signal", async () => {
+  it.each([
+    { accept: null, encoding: null, transport: "http_sse", body: REASONING_SUMMARY_SSE },
+    { accept: "application/json", encoding: null, transport: "http_sse", body: ": " + "x".repeat(4200) + "\n\n" + REASONING_SUMMARY_SSE },
+    { accept: "*/*", encoding: "gzip", transport: "http_sse", body: REASONING_SUMMARY_SSE },
+    { accept: null, encoding: null, transport: "http_json", body: '  {"id":"resp_usage","object":"response","status":"completed","model":"gpt-5.4","usage":{"total_tokens":201}}' }
+  ])("meters headerless $transport with Accept $accept and encoding $encoding without changing the wire", async ({ accept, encoding, transport, body }) => {
+    const captured: CapturedResponseUsage[] = [];
     const observations: Array<Record<string, unknown>> = [];
     const waits: Promise<unknown>[] = [];
-    const captured: CapturedResponseUsage[] = [];
-    const response = await forwardResponses(
-      request(),
-      env({}, vi.fn(async () => new Response(stream(new TextEncoder().encode(REASONING_SUMMARY_SSE))))),
-      deps(),
-      requestContext(),
-      token(),
-      stream(new TextEncoder().encode('{"model":"gpt-5.4","stream":true}')),
-      {
+    const incoming = request();
+    if (accept) incoming.headers.set("accept", accept);
+    const bytes = encoding ? new Uint8Array(gzipSync(body)) : new TextEncoder().encode(body);
+    const upstream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, 2));
+        controller.enqueue(bytes.subarray(2));
+        controller.close();
+      }
+    });
+    const response = await forwardResponses(incoming,
+      env({}, async () => new Response(upstream, { headers: encoding ? { "content-encoding": encoding } : {} })),
+      deps(), requestContext(), token(), null, {
         onTerminal: collectTerminal(captured, observations),
         waitUntil: (promise) => waits.push(promise)
-      }
-    );
-
-    expect(response.headers.get("Content-Type")).toBeNull();
-    await response.arrayBuffer();
+      });
+    expect(response.headers.get("content-type")).toBeNull();
+    expect(response.headers.get("content-encoding")).toBe(encoding);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
     await Promise.all(waits);
-    expect(captured).toEqual([]);
-    expect(observations).toEqual([expect.objectContaining({
-      observation_status: "skipped",
-      usage_captured: false,
-      transport: "http_other"
-    })]);
+    expect(captured).toMatchObject([{ response_id: "resp_usage", model: "gpt-5.4", usage: { total_tokens: transport === "http_sse" ? 17 : 201 } }]);
+    expect(observations).toMatchObject([{ observation_status: "ok", usage_captured: true, transport,
+      stream_bytes: bytes.byteLength, terminal_event: "response.completed" }]);
   });
 
   it.each([

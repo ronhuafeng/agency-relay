@@ -18,9 +18,12 @@ The client-facing path preserves status, provider headers, encoding and bytes. F
 
 A bounded observer may consume only proven terminal metadata. It follows the client stream, stops on cancellation and must not keep draining upstream only for accounting. A failure cannot replace an otherwise successful client result. Do not make canonical control-plane mutation audit a new blocking dependency of provider-response observation.
 
-When a Codex Responses HTTP 200 omits Content-Type, a separate diagnostic can
-classify the first 4 KiB pulled by the client. This classification has no effect
-on which protocol or terminal observation the adapter uses. See the
+When a Codex Responses HTTP 200 omits Content-Type and the exact SSE Accept
+rule does not apply, the metering observer classifies up to 4 KiB of the
+decoded stream. It feeds recognized SSE or JSON to the existing terminal
+parser, including the sampled bytes exactly once. Unknown data stays unmetered.
+This decision never sets response headers, changes routing, or reads ahead of
+the client. The separate wire diagnostic shares the classifier. See the
 [diagnostic fields](../operate/debug-transport.md#codex-502-and-transport).
 
 Unary Responses usage requires complete receipt; SSE usage comes from a supported terminal event. Decode supported compression only where observation requires it without changing client bytes. Retain valid provider cost ticks exactly. Missing, malformed, partial, over-limit, cancelled or unsupported observation stays unknown, not zero. Image/video use the media ledger rather than zero-token Responses rows.

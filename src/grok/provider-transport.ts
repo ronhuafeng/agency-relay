@@ -3,9 +3,8 @@ import { type ExecutionPlan } from "../plans/execution-plans";
 import { copyBytes } from "../proxy/byte-stream";
 import { assertProviderBaseUrl } from "../proxy/origin";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
-import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderResult } from "../auth/provider-attempt";
+import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderAttemptOutcome, type ProviderResult } from "../auth/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
-import { type CapturedResponseUsage } from "../usage/types";
 import { type ExecutionDependencies, type RequestContext } from "../types";
 
 export const MAX_PROVIDER_CONTROL_RESPONSE_BYTES = 64 * 1024;
@@ -234,20 +233,8 @@ export async function forwardNpeWithAudit(
       stream_chunks: observation?.stream_chunks ?? null
     }));
   };
-  const scheduleAccountingOutcome = (outcome: {
-    requestStatus: "ok" | "error";
-    providerResult: ProviderResult;
-    upstreamStatus: number | null;
-    errorCode: string | null;
-    usage?: CapturedResponseUsage | null;
-  }) => {
-    attempt.complete({
-      requestStatus: outcome.requestStatus,
-      providerResult: outcome.providerResult,
-      upstreamStatus: outcome.upstreamStatus,
-      errorCode: outcome.errorCode,
-      usage: outcome.usage
-    });
+  const scheduleAccountingOutcome = (outcome: ProviderAttemptOutcome) => {
+    attempt.complete(outcome);
   };
   try {
     let closeRejected = false;
@@ -277,7 +264,8 @@ export async function forwardNpeWithAudit(
             providerResult: providerResultForBodyOutcome(outcome),
             upstreamStatus: outcome.upstreamStatus,
             errorCode: "xai_file_binding_failed",
-            usage: outcome.usage
+            usage: outcome.usage,
+            observation: outcome.observation
           });
           throw error;
         }
@@ -299,7 +287,8 @@ export async function forwardNpeWithAudit(
           providerResult: providerResultForBodyOutcome(outcome),
           upstreamStatus: outcome.upstreamStatus,
           errorCode,
-          usage: outcome.usage
+          usage: outcome.usage,
+          observation: outcome.observation
         });
       }
     };

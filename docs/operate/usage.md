@@ -57,6 +57,17 @@ Image requests belong in the media ledger, not synthetic zero-token Responses ro
 
 ## Coverage
 
+For Codex Responses, `ok_requests` counts accepted HTTP responses. The separate
+`terminal_measurements` count covers observed terminal events, including errors
+and incomplete responses. `confirmed_completions` requires a successful request,
+a 2xx upstream result and an observed completion without cancellation.
+`model_measurements` counts attempts with a reported response model.
+None of these implies a token measurement. Subtract terminal measurements from
+requests to find outcomes without a known end state. Pre-migration attempts have
+no terminal coverage. Never infer their completion from status, model or tokens.
+The request audit stores the normalized terminal state and observation error
+code. The allowlisted requested model remains in Worker diagnostics only.
+
 Read aggregates alongside their measurement counts:
 
 ```text

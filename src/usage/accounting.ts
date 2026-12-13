@@ -1,3 +1,4 @@
+import type { CodexTransportObservation } from "../codex/types";
 import { nonNegativeIntegerOrZero, utcDay } from "../records";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "./types";
 import { nowIso } from "../crypto";
@@ -17,6 +18,8 @@ interface RequestAuditSubject {
   session_id?: string | null;
   thread_id?: string | null;
   latency_ms?: number | null;
+  terminal_event?: CodexTransportObservation["terminal_event"];
+  observation_error_code?: CodexTransportObservation["observation_error_code"];
 }
 
 /** Current execution snapshot columns retained in request_audit. */
@@ -47,8 +50,9 @@ function prepareAuditInsert(
       response_id, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens,
       provider_cost_usd_ticks, created_at,
       ingress_profile_id, ingress_protocol, resolved_model, capability_source, subscription_account_id,
-      egress_profile_id, cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      egress_profile_id, cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version,
+      terminal_event, observation_error_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.id,
     input.request_id ?? null,
@@ -80,7 +84,9 @@ function prepareAuditInsert(
     input.egress_profile_id ?? null,
     input.usage?.cache_write_input_tokens ?? null,
     input.apiValue?.ticks ?? null,
-    input.apiValue?.version ?? null
+    input.apiValue?.version ?? null,
+    input.terminal_event?.replace(/^response\./, "") ?? null,
+    input.observation_error_code ?? null
   );
 }
 
@@ -99,6 +105,8 @@ function prepareUsageDailyUpsert(
     reasoning_tokens: number;
     total_tokens: number;
     token_measurements: number;
+    terminal_measurements: number;
+    confirmed_completions: number;
     provider_cost_usd_ticks: number;
     cost_measurements: number;
     api_equivalent_usd_ticks: number;
@@ -116,10 +124,12 @@ function prepareUsageDailyUpsert(
       error_requests, input_tokens, cached_input_tokens, output_tokens,
       reasoning_tokens, total_tokens, token_measurements,
       provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at,
-      api_equivalent_usd_ticks, api_equivalent_measurements)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      api_equivalent_usd_ticks, api_equivalent_measurements, terminal_measurements, confirmed_completions)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, day, route_profile_id, response_model) DO UPDATE SET
        requests = usage_daily.requests + excluded.requests,
+       terminal_measurements = usage_daily.terminal_measurements + excluded.terminal_measurements,
+       confirmed_completions = usage_daily.confirmed_completions + excluded.confirmed_completions,
        ok_requests = usage_daily.ok_requests + excluded.ok_requests,
        error_requests = usage_daily.error_requests + excluded.error_requests,
        input_tokens = usage_daily.input_tokens + excluded.input_tokens,
@@ -157,7 +167,9 @@ function prepareUsageDailyUpsert(
     seenAt,
     seenAt,
     input.api_equivalent_usd_ticks,
-    input.api_equivalent_measurements
+    input.api_equivalent_measurements,
+    input.terminal_measurements,
+    input.confirmed_completions
   );
 }
 
@@ -195,6 +207,8 @@ export async function commitProviderAttemptAccounting(
     session_id: input.session_id,
     thread_id: input.thread_id,
     latency_ms: input.latency_ms,
+    terminal_event: input.terminal_event,
+    observation_error_code: input.observation_error_code,
     response_id: input.usage_capture?.response_id,
     usage,
     apiValue,
@@ -212,6 +226,9 @@ export async function commitProviderAttemptAccounting(
       route_profile_id: input.route_profile_id,
       response_model: input.usage_capture?.model,
       requests: 1,
+      terminal_measurements: input.terminal_event ? 1 : 0,
+      confirmed_completions: input.terminal_event === "response.completed" && input.status === "ok"
+        && input.upstream_status != null && input.upstream_status >= 200 && input.upstream_status < 300 ? 1 : 0,
       ok_requests: input.status === "ok" ? 1 : 0,
       error_requests: input.status === "error" ? 1 : 0,
       input_tokens: nonNegativeIntegerOrZero(usage?.input_tokens),

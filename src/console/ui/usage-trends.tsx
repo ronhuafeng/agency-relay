@@ -37,11 +37,15 @@ type ReportSeries = UsageSeriesControl & {
 
 function RangeTotals({daily}: {daily: UsageDailyResult}) {
   const {requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
+  const models = daily.responses.reduce((count, row) => count + (row.model_measurements ?? 0), 0);
   const {started_jobs, completed_jobs} = sum(zeroMedia, daily.media);
   return <section className="usage-totals" aria-label="范围合计">
     <dl>
       {daily.responses.length > 0 && <>
-        <div><dt>请求次数</dt><dd>{number(requests)}</dd></div>
+        <div><dt>请求次数</dt><dd>
+          <span>{number(requests)}</span>
+          {models < requests && <span className="usage-coverage">已知模型 {number(models)}/{number(requests)} 次请求</span>}
+        </dd></div>
         <div><dt>已记录令牌</dt><dd>
           <span>{token_measurements ? number(total_tokens) : "未记录"}</span>
           {token_measurements < requests && <span className="usage-coverage">覆盖 {number(token_measurements)}/{number(requests)} 次请求</span>}

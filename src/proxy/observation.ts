@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
+import { bodyFormat, PREFIX_BYTES } from "../codex/response-prefix-diagnostic";
 import { copyBytes } from "./byte-stream";
 import { isRecord, nonNegativeIntegerOrNull } from "../records";
 import { SseDecoder, SseDecoderError, type SseEvent } from "./sse-decoder";
@@ -107,9 +108,10 @@ export async function observeCodexResponse(
   now: () => Date,
   startedAt: number,
   signal: AbortSignal,
-  httpRetryAfter?: string | null
+  httpRetryAfter?: string | null,
+  detectMissingType = false
 ): Promise<CapturedResponseUsage | null> {
-  if (observation.transport === "http_other") {
+  if (observation.transport === "http_other" && !detectMissingType) {
     return null;
   }
 
@@ -117,7 +119,19 @@ export async function observeCodexResponse(
     throw new ResponseObservationError("response_observation_unsupported_encoding", "response_decompression");
   }
 
-  const chunks = decodedChunks(body, observation, now, startedAt, signal);
+  let chunks = decodedChunks(body, observation, now, startedAt, signal);
+  if (detectMissingType) {
+    const source = chunks;
+    try {
+      const detected = await detectResponseStream(source, signal);
+      if (!detected) return null;
+      observation.transport = detected.transport;
+      chunks = detected.chunks;
+    } catch (error) {
+      await source.return(undefined);
+      throw error;
+    }
+  }
 
   const recordTerminal: RecordTerminal = (terminal, event) => {
     observation.terminal_event = terminal;
@@ -128,6 +142,43 @@ export async function observeCodexResponse(
   return observation.transport === "http_sse"
     ? observeSseResponse(chunks, observation, now, startedAt, signal, recordTerminal)
     : observeUnaryResponse(chunks, signal, recordTerminal);
+}
+
+/** Read only the bounded observer copy. Replay the prefix once, including any
+ * bytes beyond the sample in the last chunk. Never pull from the client stream. */
+async function detectResponseStream(source: AsyncGenerator<Uint8Array>, signal: AbortSignal) {
+  const prefix = new Uint8Array(PREFIX_BYTES);
+  let length = 0;
+  const decoder = new TextDecoder();
+  let sample = "";
+  while (length < prefix.length) {
+    const next = await source.next();
+    throwIfClientAborted(signal);
+    if (next.done) break;
+    const take = Math.min(next.value.length, prefix.length - length);
+    prefix.set(next.value.subarray(0, take), length);
+    length += take;
+    sample = (sample + decoder.decode(next.value.subarray(0, take), {stream: true})).trimStart();
+    const format = bodyFormat(sample);
+    if (format === "sse" || format === "json") {
+      const transport = format === "sse" ? "http_sse" : "http_json";
+      const tail = next.value.subarray(take);
+      async function* replay(): AsyncGenerator<Uint8Array> {
+        try {
+          yield prefix.subarray(0, length);
+          if (tail.length) yield tail;
+          yield* source;
+        } finally {
+          await source.return(undefined);
+        }
+      }
+      return { transport, chunks: replay() } as const;
+    }
+    // Longest supported SSE field is "event:" or "retry:".
+    if (sample.length >= 6) break;
+  }
+  await source.return(undefined);
+  return null;
 }
 
 function observationParseFailed(): ResponseObservationError {
@@ -324,7 +375,7 @@ function unaryTerminalEvent(response: JsonObject): CodexTransportObservation["te
   if (response.status === "incomplete") {
     return "response.incomplete";
   }
-  if (response.status === "completed" || response.object === "response") {
+  if (response.status === "completed" || (response.status === undefined && response.object === "response")) {
     return "response.completed";
   }
   return null;
