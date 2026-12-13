@@ -194,9 +194,11 @@ Guard the console-session write interface, including JSON POST/PUT/PATCH/DELETE 
 
 Validate the Worker-side session and host boundary. An alternate Worker URL must not bypass authentication or expose sensitive console data.
 
-The administrator console nonce-binds scripts and stylesheet elements. Inline
-style attributes are allowed for standard UI control geometry and hidden form
-inputs; they do not permit inline executable scripts or external stylesheets.
+Member and administrator console documents require a per-response nonce for
+executable scripts when scripts are enabled. They allow same-origin stylesheets
+and inline CSS for UI controls and browser annotation overlays. This permits
+inline styles to affect the entire page. Keep untrusted content out of HTML
+and CSS and enforce authorization on the server.
 
 Use private/non-cacheable responses for console data and one-time key results. Never cache privileged HTML, identity responses or key material in service workers, shared caches, history payloads, local storage or analytics. Clear transient sensitive content on logout/page restoration. A lost mutation response is uncertain, not permission for blind replay.
 

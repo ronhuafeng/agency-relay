@@ -53,7 +53,7 @@ describe("role-aware console", () => {
       expect(response.headers.get("X-Frame-Options")).toBe("DENY");
       expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(response.headers.get("Cache-Control")).toBe("no-store");
-      const nonce = /script-src 'nonce-([A-Za-z0-9_-]+)'/.exec(policy)?.[1];
+      const nonce = /(?:^|;\s*)script-src 'nonce-([A-Za-z0-9_-]+)'(?:;|$)/.exec(policy)?.[1];
       expect(nonce).toBeTruthy();
       const html = await response.text();
       const scripts = [...new JSDOM(html).window.document.querySelectorAll("script:not([type='application/json'])")];

@@ -298,9 +298,9 @@ function htmlResponse(html: string, status: number, nonce: string, allowScript =
       "Cache-Control": "no-store",
       // form-action 'self' is required for board HTML form POSTs (/admin/ui/*).
       // Read-only era used 'none'; writable console must allow same-origin submits.
-      // Radix uses style attributes for SSR form inputs and control geometry.
-      // The versioned generated stylesheet is same-origin; executable scripts remain nonce-bound.
-      "Content-Security-Policy": `default-src 'none'; script-src ${allowScript ? `'nonce-${nonce}'` : "'none'"}; ${allowScript ? `connect-src 'self'${socket ? ` ${socket.href}` : ""}; manifest-src 'self'; img-src 'self'; worker-src 'self'; ` : ""}style-src 'self' 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+      // Radix controls and browser annotation overlays insert inline styles.
+      // Only scripts require the document nonce.
+      "Content-Security-Policy": `default-src 'none'; script-src ${allowScript ? `'nonce-${nonce}'` : "'none'"}; ${allowScript ? `connect-src 'self'${socket ? ` ${socket.href}` : ""}; manifest-src 'self'; img-src 'self'; worker-src 'self'; ` : ""}style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
       "Content-Type": "text/html; charset=utf-8",
       "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",

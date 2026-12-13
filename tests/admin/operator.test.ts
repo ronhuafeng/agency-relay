@@ -50,13 +50,12 @@ describe("admin pages, accounts, and audit", () => {
     expect(response.headers.get("Referrer-Policy")).toBe("same-origin");
     expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
     const contentSecurityPolicy = response.headers.get("Content-Security-Policy") ?? "";
-    expect(contentSecurityPolicy).toContain("script-src 'nonce-");
-    expect(contentSecurityPolicy).not.toContain("script-src 'none'");
+    expect(contentSecurityPolicy).toMatch(/(?:^|;\s*)script-src 'nonce-[A-Za-z0-9_-]+'(?:;|$)/);
     expect(contentSecurityPolicy).toContain("form-action 'self'");
     expect(contentSecurityPolicy).not.toContain("form-action 'none'");
     expect(contentSecurityPolicy).toContain("connect-src 'self' wss://admin.example.test/admin/events/credentials;");
-    expect(contentSecurityPolicy).toContain("style-src 'self' 'nonce-");
-    expect(contentSecurityPolicy).toContain("style-src-attr 'unsafe-inline'");
+    const styles = contentSecurityPolicy.match(/(?:^|;\s*)style-src ([^;]+)/)?.[1];
+    expect(styles?.split(/\s+/).sort()).toEqual(["'self'", "'unsafe-inline'"]);
     const body = await response.text();
     const document = new JSDOM(body).window.document;
     const workspace = [...document.querySelectorAll('[data-nav-group="workspace"] a')].map(link => new URL(link.getAttribute('href') ?? '', 'https://admin.example.test').searchParams.get('view'));

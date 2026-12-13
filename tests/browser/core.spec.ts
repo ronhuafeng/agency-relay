@@ -20,6 +20,28 @@ async function noSecretPersistence(page: Page) {
   expect(safe, "Secrets must not persist in storage, history, URL or CacheStorage").toBe(true);
 }
 
+test('member console applies inline styles in a browser annotation overlay', async ({ page, context, worker }) => {
+  await authenticate(context, worker, 'member');
+  const response = await page.goto('/admin?area=me&view=home');
+  expect(response?.status()).toBe(200);
+  const pointerEvents = await page.evaluate(() => {
+    const host = document.createElement('div');
+    document.documentElement.appendChild(host);
+    try {
+      const shadow = host.attachShadow({ mode: 'open' });
+      const style = document.createElement('style');
+      style.textContent = '.overlay { pointer-events: none }';
+      const layer = document.createElement('div');
+      layer.className = 'overlay';
+      shadow.append(style, layer);
+      return getComputedStyle(layer).pointerEvents;
+    } finally {
+      host.remove();
+    }
+  });
+  expect(pointerEvents).toBe('none');
+});
+
 test('real role projection, cookie, CSRF and own-object routes', async ({ page, context, worker }) => {
   const response = await page.goto('/admin?view=access');
   expect(response?.status()).toBe(200);
