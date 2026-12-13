@@ -170,7 +170,8 @@ test.describe('member connection recovery',()=>{
     await retry.click();
     await expect(row).toHaveAttribute('data-service-reason','no-key');
     await row.getByRole('link',{name:'创建密钥',exact:true}).click();
-    await expect(page).toHaveURL(new RegExp(`/me/service-accounts/${service}\\?view=keys#member-key-form`));
+    await expect(page).toHaveURL(new RegExp(`/me/service-accounts/${service}\\?view=keys&client=codex#member-key-form`));
+    await expect(page.locator('[data-member-key-create]').getByRole('checkbox',{name:'Codex',exact:true})).toBeChecked();
     expect(worker.requests.every(r=>r.method==='GET')).toBe(true);
   });
 });

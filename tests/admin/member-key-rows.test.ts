@@ -20,6 +20,16 @@ beforeEach(()=>{
 });
 afterEach(()=>{disposeMemberKeyRows();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
+it("keeps an in-progress native creation open when enhancement arrives",()=>{
+  const name=get<HTMLInputElement>('[data-member-key-create] input[name="name"]');
+  name.focus();
+  name.value="My laptop";
+  initializeMemberKeyRows(document);
+  expect(get<HTMLElement>("[data-member-create-row]").hidden).toBe(false);
+  expect(document.activeElement).toBe(name);
+  expect(name.value).toBe("My laptop");
+});
+
 it("locally opens the exact authorized row, retains collapsed drafts and makes no request",()=>{
   const fetch = vi.fn(); vi.stubGlobal("fetch",fetch);
   const main = get<HTMLElement>("main"); const draft = get<HTMLInputElement>('[data-key-detail="second"] input');

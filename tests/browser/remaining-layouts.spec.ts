@@ -218,14 +218,17 @@ for(const script of [true,false])for(const {width,zoom} of [{width:320,zoom:1},{
           overlap:(()=>{const a=row.querySelector('td:nth-child(2)')!.getBoundingClientRect(),b=row.querySelector('.credit-policy-controls')!.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;})(),
           nameLines:new Set([...name.getClientRects()].map(rect=>Math.round(rect.top))).size};
       });
-      return {rows,stacked:getComputedStyle(table.querySelector('thead')!).position==='absolute',scrolls:region?region.scrollWidth>region.clientWidth+1:false};
+      const style=getComputedStyle(pane);
+      const contentWidth=pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+      return {rows,contentWidth,stacked:getComputedStyle(table.querySelector('thead')!).position==='absolute',scrolls:region?region.scrollWidth>region.clientWidth+1:false};
     });
     expect(result.rows.map(row=>row.surface)).toEqual(['codex','grok','xai']);
     for(const row of result.rows){expect(row.cells&&row.admission&&row.edit,row.surface!).toBe(true);expect(row.overlap,`${row.surface} key access and controls`).toBe(false);expect(row.nameLines,row.surface!).toBe(1);}
     // The primary comparison never needs horizontal scrolling.
     expect(result.scrolls).toBe(false);
-    if(width===1600&&zoom===1)expect(result.stacked).toBe(false);
-    // At 1280px the selected-person pane is about 650px wide, so services compare as cards.
-    if(width===1280||width<=390)expect(result.stacked).toBe(true);
+    // Navigation and page gutters can change independently of the comparison pane.
+    if(width>=1280 && zoom===1) expect(result.contentWidth).toBeGreaterThan(720);
+    if(width<=390 || zoom===2) expect(result.contentWidth).toBeLessThanOrEqual(720);
+    expect(result.stacked).toBe(result.contentWidth<=720);
   });
 });

@@ -221,7 +221,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   const download=page.waitForEvent('download');await form.getByRole('button',{name:'生成配置文件',exact:true}).click();await download;
   await expect(form.locator('[data-setup-feedback]')).toContainText('生成文件不代表密钥已通过验证');
   expect(worker.requests.filter(request=>request.method!=='GET')).toHaveLength(before);
-  const setupUrl=ORIGIN+'/admin?area=me&view=setup';
+  const setupUrl=ORIGIN+'/admin?area=me&view=setup&client=codex';
   const keysUrl=ORIGIN+'/admin?area=me&view=keys';
   const destination=worker.hold({method:'GET',path:'/admin',view:'keys'});
   // This journey deliberately holds the runtime. Normal repeat visits reuse

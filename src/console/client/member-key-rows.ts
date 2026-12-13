@@ -58,7 +58,11 @@ export function initializeMemberKeyRows(scope: ParentNode): void {
   if (root.dataset.memberKeysEnhanced !== "true") {
     root.dataset.memberKeysEnhanced = "true";
     root.querySelectorAll<HTMLElement>("[data-member-enhanced-only]").forEach(control => {control.hidden = false;});
-    create(root,location.hash === "#member-key-form");
+    // Keep an eligible first issuance open. Late enhancement must also preserve
+    // an editor the member already focused or started using in the native page.
+    const editor = root.querySelector<HTMLElement>("[data-member-create-row]");
+    const editing = editor?.contains(document.activeElement) || editor?.querySelector<HTMLInputElement>('input[name="name"]')?.value;
+    create(root,location.hash === "#member-key-form" || editor?.dataset.firstKey === "true" || Boolean(editing));
   }
   if (listeners) return;
   listeners = new AbortController(); const signal = listeners.signal;
