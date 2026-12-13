@@ -139,7 +139,7 @@ for (const identity of ['member', 'admin'] as const) {
       // completion can actually run after the old result has been unmounted.
       const returnUrl = page.url();
       const navigation = page.getByRole('navigation', { name: identity === 'admin' ? '控制台页面' : '成员页面' });
-      await navigation.getByRole('link', { name: identity === 'admin' ? '额度政策' : '使用情况', exact: true }).click();
+      await navigation.getByRole('link', { name: identity === 'admin' ? '额度政策' : '使用分析', exact: true }).click();
       if (identity === 'member') {
         await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
         await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();

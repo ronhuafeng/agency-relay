@@ -263,7 +263,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
       if (!inputError) drafts.discard(form); integrate(doc, result); currentUrl = url; contexts.clear(); history.replaceState(state(), "", url);
       selectCredentialSection(url);
       if (drafts.restore(shell(), inputError ? form : null)) notice("部分表单选项已改变，请检查当前值。", "stale"); updateInset();
-      const destination = main().querySelector<HTMLElement>('[aria-invalid="true"],[data-one-time-key],[data-oauth-open],[data-mutation-flash]') ?? heading(); focus(destination); destination.scrollIntoView({ block: "nearest" });
+      const destination = main().querySelector<HTMLElement>('[aria-invalid="true"],[data-one-time-key],[data-oauth-open],[data-mutation-flash]:not([data-brief-success])') ?? heading(); focus(destination); destination.scrollIntoView({ block: "nearest" });
     },
     acceptBackground: (doc) => {
       const replacement = required(doc.querySelector<HTMLElement>(shellSelector), "shell missing");

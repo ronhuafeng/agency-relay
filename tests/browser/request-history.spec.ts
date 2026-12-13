@@ -35,7 +35,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await expect(request).toBeVisible();
     expect(await request.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
     expect(worker.requests.filter(entry => entry.path === "/admin")).toHaveLength(initialReads);
-    await expect(form.getByRole("textbox", {name:"成员"})).toHaveValue("member");
+    await expect(form.getByRole("textbox", {name:"账号"})).toHaveValue("member");
     await request.fill("request-shared");
     await form.getByRole("button", {name:"筛选请求"}).click();
     await expect(row).toBeVisible();
@@ -46,12 +46,12 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await page.goto("/admin?view=audit");
     if (script) await expect(page.getByRole('button',{name:'账号菜单',exact:true})).toHaveAttribute('aria-haspopup','menu');
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
-    await page.getByRole('textbox',{name:'成员',exact:true}).fill('member');
+    await page.getByRole('textbox',{name:'账号',exact:true}).fill('member');
     await page.getByRole('textbox',{name:'请求关联编号',exact:true}).fill('request-shared');
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
-    await expect(page.getByRole('textbox',{name:'成员',exact:true})).toBeHidden();
+    await expect(page.getByRole('textbox',{name:'账号',exact:true})).toBeHidden();
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
-    await expect(page.getByRole('textbox',{name:'成员',exact:true})).toHaveValue('member');
+    await expect(page.getByRole('textbox',{name:'账号',exact:true})).toHaveValue('member');
     await expect(page.getByRole('textbox',{name:'请求关联编号',exact:true})).toHaveValue('request-shared');
     await page.getByRole('combobox',{name:'结果',exact:true}).selectOption('error');
     await page.getByLabel('开始日期（UTC）').fill('2026-06-25');
@@ -59,7 +59,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await page.getByRole('button',{name:'筛选请求',exact:true}).click();
     const form = page.getByRole('form',{name:'筛选请求记录'});
     await expect(form.getByRole('alert')).toHaveText('结束日期不能早于开始日期。');
-    await expect(form.getByRole('textbox',{name:'成员',exact:true})).toHaveValue('member');
+    await expect(form.getByRole('textbox',{name:'账号',exact:true})).toHaveValue('member');
     await expect(form.getByRole('textbox',{name:'请求关联编号',exact:true})).toHaveValue('request-shared');
     await expect(form.getByRole('combobox',{name:'结果',exact:true})).toHaveValue('error');
     await expect(form.getByLabel('开始日期（UTC）')).toHaveValue('2026-06-25');
@@ -99,7 +99,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
       const bounds = await page.locator("[data-request-record]").first().evaluate(row => ({bottom:row.getBoundingClientRect().bottom,viewport:innerHeight}));
       expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
       const table = page.getByRole("region", {name: "保留的请求记录", exact: true});
-      expect(await table.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+      expect(await table.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await table.evaluate(element=>element.clientWidth)+1);
       const visible = await table.locator("[data-request-record]").first().evaluate(row => {
         const cells = [...row.querySelectorAll("td")];
         const action = cells.at(-1)!.getBoundingClientRect();
@@ -108,13 +108,16 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
       });
       await expect(table.getByRole("columnheader").first()).toHaveText("服务");
       await expect(table.getByRole("columnheader").nth(1)).toHaveText("结果");
-      expect(visible, "service and outcome are visible before horizontal scrolling").toBe(true);
-      await table.focus();
-      await page.keyboard.press("ArrowRight", {delay: 80});
-      await expect.poll(() => table.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+      expect(visible, "service and outcome fit beside the action").toBe(true);
     }
-    await expect(page.locator("[data-request-record]").first().locator("td")).toHaveCount(8);
-    expect(await page.locator("[data-request-record]").first().evaluate(row => getComputedStyle(row).display)).toBe("table-row");
+    const firstRow=page.locator("[data-request-record]").first();
+    await expect(firstRow.locator("td")).toHaveCount(8);
+    expect(await firstRow.evaluate(row=>{
+      const area=row.closest(".request-collection")!.getBoundingClientRect();
+      const cells=[...row.querySelectorAll("td")];
+      return cells.every(cell=>cell.getBoundingClientRect().left>=area.left-1 && cell.getBoundingClientRect().right<=area.right+1 &&
+        cell.scrollWidth<=cell.clientWidth+1 && cell.getBoundingClientRect().height>0);
+    }), "actor, path, status and action fit together").toBe(true);
     await page.getByRole("button", { name: "精确定位", exact: true }).click();
     await page.getByRole("combobox", { name: "服务与路由", exact: true }).selectOption('codex.responses');
     const selected = page.locator(".request-route-value");
@@ -127,7 +130,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
         && element.scrollWidth <= element.clientWidth + 1 && text.left >= box.left
         && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
     }), "the whole selected route fits the picker").toBe(true);
-    await page.getByRole("textbox", { name: "成员", exact: true }).fill('member');
+    await page.getByRole("textbox", { name: "账号", exact: true }).fill('member');
     await page.getByRole("textbox", { name: "请求关联编号" }).fill("request-shared");
     await page.getByRole("combobox", { name: "结果", exact: true }).selectOption("error");
     await page.getByRole("button", { name: "筛选请求" }).click();
@@ -159,7 +162,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await expect(page).toHaveURL(filteredUrl);
     await expect(page.locator('html')).toHaveAttribute('data-task-document','filtered-requests');
     await expect(page.getByRole("textbox", { name: "请求关联编号" })).toHaveValue("request-shared");
-    await expect(page.getByRole("textbox", { name: "成员", exact: true })).toHaveValue("member");
+    await expect(page.getByRole("textbox", { name: "账号", exact: true })).toHaveValue("member");
     await expect(page.getByRole("combobox", { name: "服务与路由", exact: true })).toHaveValue("codex.responses");
     await expect(page.getByRole("link", { name: /查看请求.*history-27/ })).toHaveAttribute("href", recordHref!);
     await expect(page.getByRole("link", { name: /查看请求.*history-27/ })).toBeFocused();
@@ -209,7 +212,7 @@ test.describe("request history without JavaScript", () => {
   test("native filter, exact detail and return work without a client runtime", async ({ page, worker }) => {
     worker.seedRequestHistory();
     await page.goto("/admin?view=audit");
-    const exactMember = page.getByRole("textbox", {name:"成员",exact:true});
+    const exactMember = page.getByRole("textbox", {name:"账号",exact:true});
     await expect(exactMember).toBeHidden();
     await page.getByRole("button", {name:"精确定位",exact:true}).click();
     await exactMember.fill("member");

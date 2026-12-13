@@ -123,6 +123,7 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
           </g>;
         })}
       </svg><div className="usage-chart-x" data-days={days.length} aria-hidden="true">{days.map((row, index) => <span key={row.day} data-tick-wide={tickAt(index,8)} data-tick-medium={tickAt(index,4)} data-tick-compact={tickAt(index,3)}><i className="usage-day-tick"/><span>{row.day.slice(5)}</span></span>)}</div></div>
+      {days.some(day=>day.current) && <span className="chart-progress">今日数据仍在更新 · UTC</span>}
       {inspectedIndex >= 0 ? <section className="usage-day-detail" aria-label="当日用量">
         <strong>{dayLabel(days[inspectedIndex])}</strong>
         <dl>{visible.map(series => <div key={series.id}>

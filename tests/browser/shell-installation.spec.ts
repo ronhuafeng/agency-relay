@@ -67,7 +67,7 @@ for (const identity of ['member', 'admin'] as const) {
         await expect(page).toHaveURL(/area=me&view=home/);
         await expect(page.locator('[data-member-view="home"]')).toBeVisible();
       }
-      await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '账户' }).click();
+      await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '设置' }).click();
       await expect(page).toHaveURL(/area=me&view=keys/);
       await page.reload();
       await expect(page.locator('[data-member-view="keys"]')).toBeVisible();
@@ -127,8 +127,8 @@ test.describe('native organization navigation without JavaScript', () => {
         };
       }));
       await expect(navigation.locator('[data-dashboard-link]')).toHaveText([
-        '组织概览', '请求记录', '成员与服务', '客户端配置',
-        '上游连接', '工具服务', '额度政策', '用量报告', '服务路由', '管理记录'
+        '组织概览', '成员与服务', '客户端配置', '上游连接', '工具服务',
+        '服务路由', '用量报告', '额度政策', '请求记录', '管理记录'
       ]);
       if (width < 1000) {
         const list = await navigation.locator('.console-navigation-items').boundingBox();
@@ -176,7 +176,7 @@ test.describe('native member navigation without JavaScript', () => {
   test.use({ identity: 'member', script: false, viewport: { width: 320, height: 740 }, colorScheme: 'dark' });
   test('opens personal deep links and remains usable with enlarged text', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'使用情况'}).click();
+    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'使用分析'}).click();
     await page.getByRole('link',{name:'30 天'}).click();
     await page.locator('.allowance-detail summary').click();
     await expect(page.locator('[data-member-quota]')).toBeVisible();
@@ -187,7 +187,7 @@ test.describe('native member navigation without JavaScript', () => {
     // CSS text magnification; not physical-device or browser-chrome zoom evidence.
     await page.evaluate(() => { document.documentElement.style.fontSize = '28px'; document.querySelectorAll<HTMLElement>('.nav-rail a,.nav-toggle-label,.identity').forEach(element => { element.style.fontSize = '28px'; }); });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    await page.getByRole('link', { name: '使用情况' }).click();
+    await page.getByRole('link', { name: '使用分析' }).click();
     await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
   });
 });
@@ -250,7 +250,7 @@ for (const destination of ['用量报告', '上游连接', '成员与服务']) t
   const path = testInfo.outputPath('safe-role-changed.png');
   await page.screenshot({ path, animations: 'disabled' });
   await testInfo.attach('role changed recovery', { path, contentType: 'image/png' });
-  await page.getByRole('navigation', {name:'成员页面'}).getByRole('link', {name:'我的服务',exact:true}).click();
+  await page.getByRole('navigation', {name:'成员页面'}).getByRole('link', {name:'首页',exact:true}).click();
   await expect(page.locator('[data-member-view="home"]')).toBeVisible();
   await expectAccountRole(page,'成员');
 });
@@ -329,11 +329,11 @@ for (const disruption of ['origin-stop', 'offline-emulation'] as const) test(`un
 
 test('administrator personal content keeps its own area through ordinary links',async({page})=>{
   await page.goto('/admin?area=me&view=home');
-  await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'账户',exact:true}).click();
+  await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'设置',exact:true}).click();
   await expect(page).toHaveURL(/area=me&view=keys/);
   await expect(page.locator('[data-member-view="keys"]')).toBeVisible();
   await expect(page.locator('[data-dashboard-panel]')).toHaveCount(0);
-  await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'我的服务',exact:true}).click();
+  await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'首页',exact:true}).click();
   await page.getByRole('navigation',{name:'服务选择'}).getByRole('link',{name:'客户端配置',exact:true}).click();
   await expect(page).toHaveURL(/area=me&view=setup/);
   await page.getByRole('button',{name:'账号菜单',exact:true}).click();

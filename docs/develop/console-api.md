@@ -20,13 +20,13 @@ This map starts at the browser. It covers calls made by the website, including n
 
 | View or selection | Server read | Available decision |
 | --- | --- | --- |
-| `home` | `readMemberAccess`, personal `listDelegatedServices` and `readRuntimeMemberInstallations` | Choose a service, find a blocked prerequisite, inspect a recent request or switch responsibility. The tool summary has only ID, label and state. |
-| `keys`, optional `key` for detail or `client` for an editable creation choice | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. |
+| `home` | `readMemberAccess`, personal `listDelegatedServices`, `readRuntimeMemberInstallations` and usable personal Codex connection presence | Choose a service, find a blocked prerequisite, inspect a recent request or switch responsibility. The tool summary has only ID, label and state. |
+| `keys`, optional `key` for detail or `client` for an editable creation choice and optional personal Codex `connection` | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. Recheck the owner and availability. Never silently substitute another connection. |
 | `keys&key=…&receipts=…`, optional `before` | `readKeyReceipts` | See the dated accounting result for one key. |
 | `setup`, optional `client` and `key` | Public templates. Only an explicit key reads `readMemberAccess` to validate scope and current bindings. | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
 | `quota` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |
-| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily` and an independent `listSurfaceCreditStates` | Inspect a bounded range, model and measurement coverage alongside this month’s remaining credits. Opening quota details preserves the range, model and export query. |
-| `integrations`, optional `installation` and `section` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Preserve revocation when access disappears. |
+| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily`, filtered report context from `queryUsageCoverage` and an independent `listSurfaceCreditStates` | Inspect a bounded range, model and measurement coverage alongside this month’s remaining credits. Opening quota details preserves the range, model and export query. |
+| `integrations`, optional `installation`, `section` and `consent` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Retain the selected registration across navigation. Preserve revocation when access disappears. |
 | `subscriptions` | `readPersonalSubscriptions` | Manage personal ChatGPT connections and their affected keys. |
 
 **Organization scope.** `GET /admin?view=…` uses [dashboard selection](../../src/console/dashboard.ts) and [loadDashboard](../../src/console/dashboard-data.ts). The person, key, connection, installation, task, filter, range, section and pagination belong to the URL when supported by the selected view.

@@ -10,7 +10,7 @@ test('client choice reaches an editable, unsubmitted key form', async ({page,wor
   await expect(page.getByRole('region',{name:'配置已有密钥'})).toBeVisible();
   await expect(page.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('navigation',{name:'服务选择'}).getByRole('link',{name:'客户端配置'}).click();
+  await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'客户端配置'}).click();
   await page.getByRole('tab',{name:'Codex CLI'}).click();
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
   await page.getByRole('tab',{name:'Grok Build'}).click();

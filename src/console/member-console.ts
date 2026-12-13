@@ -14,7 +14,7 @@ import { KeyReceiptsPage } from "./ui/pages/key-receipts";
 import { memberHref, memberReceiptsHref } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
-import { queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
+import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
 import { HttpError, jsonResponse } from "../errors";
 import type { ConsolePrincipal } from "../auth/principal";
 import { Icon, type IconName } from "./ui/icon";
@@ -80,11 +80,15 @@ export async function memberConsoleResponse(input: {
     return unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id) ??
       html(200, input.requestId, createElement(KeyReceiptsPage, {report, keyId, match: receipts}), input.principal, view, input.service, target, {url: target, revision});
   }
+  const connection = input.url.searchParams.get("connection");
+  const consent = input.url.searchParams.get("consent");
+  if ((connection !== null || consent !== null) && !consoleReturnTarget(input.url.pathname + input.url.search))
+    return html(400,input.requestId,createElement(MemberMissingPage),input.principal,null,input.service);
   const installation = input.url.searchParams.get("installation");
   const section = input.url.searchParams.get("section");
   const runtimeSection = section === null ? "configuration" : isRuntimeMemberSection(section) ? section : null;
   if(view==="integrations"&&(input.service||[...input.url.searchParams].some(([field,value])=>
-    !["area","view","installation","section"].includes(field)||input.url.searchParams.getAll(field).length!==1
+    !["area","view","installation","section","consent"].includes(field)||input.url.searchParams.getAll(field).length!==1
       ||field==="installation"&&!/^[a-z][a-z0-9-]{0,63}$/.test(value))
       ||(section!==null&&(!installation||!runtimeSection))))
     return html(404,input.requestId,createElement(MemberMissingPage),input.principal,null,input.service);
@@ -101,8 +105,8 @@ export async function memberConsoleResponse(input: {
   const setupKey = view === "setup" ? input.url.searchParams.get("key") : null;
   if (setupKey !== null && (!setupKey.trim() || input.url.searchParams.getAll("key").length!==1)) throw new HttpError(400,"Invalid key selection.");
   const readUrl = view==="setup" || view==="keys"
-    ? memberHref(view,input.url.searchParams.get("key")??undefined,input.service?.id)+(input.url.searchParams.has("client")?"&client="+encodeURIComponent(input.url.searchParams.get("client")!):"")
-    : view==="integrations" ? runtimeMemberHref(installation??undefined,runtimeSection??undefined)
+    ? memberHref(view,input.url.searchParams.get("key")??undefined,input.service?.id)+(input.url.searchParams.has("client")?"&client="+encodeURIComponent(input.url.searchParams.get("client")!):"")+(connection ? "&connection="+encodeURIComponent(connection) : "")
+    : view==="integrations" ? runtimeMemberHref(installation??undefined,runtimeSection??undefined,consent??undefined)
     : trend ? memberHref("usage",undefined,input.service?.id)+"&range="+trend.key+(search ? "&q="+encodeURIComponent(search) : "")
     : memberHref(view,undefined,input.service?.id);
   try {
@@ -216,7 +220,7 @@ async function renderView(input: {
 }, view: MemberView, trend: UsageTrendRange | undefined, runtimeSection: RuntimeMemberSection): Promise<{body: ReactNode; data: unknown}> {
   if(view==="integrations") {
     const model=await readRuntimeMember(input.env,input.request);
-    return {body:createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:input.url.searchParams.get("installation"),section:runtimeSection}),data:model};
+    return {body:createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:input.url.searchParams.get("installation"),selectedConsent:input.url.searchParams.get("consent"),section:runtimeSection}),data:model};
   }
   if (view === "subscriptions") {
     const model = await readPersonalSubscriptions(input.env, input.principal, input.now);
@@ -248,33 +252,35 @@ async function renderView(input: {
   }
   if (view === "home" || view === "keys") {
     const ownHome = view === "home" && !input.service;
-    const [model, services, tools, subscriptions] = await Promise.all([
+    const [model, services, tools, subscriptions, personalAvailable] = await Promise.all([
       readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now),
       ownHome ? listDelegatedServices(input.env, input.principal).catch(() => null) : [],
       ownHome ? readRuntimeMemberInstallations(input.env, input.principal.id, input.now)
         .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch(() => null) : [],
-      view === "keys" && !input.service ? readPersonalSubscriptions(input.env, input.principal, input.now).catch(() => null) : null
+      view === "keys" && !input.service ? readPersonalSubscriptions(input.env, input.principal, input.now).catch(() => null) : null,
+      ownHome && input.env.CODEX_CLIENT_ID ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
+        .bind(input.principal.id,input.env.CODEX_CLIENT_ID).first().then(Boolean).catch(()=>false) : false
     ]);
     const selectedId = input.url.searchParams.get("key");
     if (view === "home") {
-      return {body: createElement("div", null, createElement(MemberHomePage, { model, tools }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools}};
+      return {body: createElement("div", null, createElement(MemberHomePage, { model, tools, personalAvailable }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools, personalAvailable}};
     }
     const personalCodex = subscriptions?.configured ? subscriptions.connections
       .filter(({status}) => status === "active").map(({id, label}) => ({id, label})) : [];
-    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email, personalCodex, client }), data: {model, personalCodex, client}};
+    return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email, personalCodex, client, connection:input.url.searchParams.get("connection") }), data: {model, personalCodex, client}};
   }
   if (view === "usage") {
     const range = trend!;
     const search = parseUsageSearch(input.url);
     const searchUrl = `${memberHref("usage", undefined, input.service?.id)}&range=${range.key}${search ? `&q=${encodeURIComponent(search)}` : ""}`;
     const query = {mode: "range", from: range.from, to: range.to, user_id: input.service?.id ?? input.principal.id, q: search, limit: 101} as const;
-    const [usage, media, daily, credits] = await Promise.all([
-      queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query),
+    const [usage, media, daily, baseline, credits] = await Promise.all([
+      queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query), queryUsageCoverage(input.env,query).catch(()=>null),
       listSurfaceCreditStates(input.env,input.now,query.user_id).then(value=>({known:true as const,value})).catch(()=>({known:false as const}))
     ]);
     const model = {
       search, searchUrl,
-      trends: {range, daily, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
+      trends: {range, daily, baseline, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
       rows: usage.rows.slice(0, 100), mediaRows: media.rows.slice(0, 100),
       rowsTruncated: usage.rows.length > 100, mediaRowsTruncated: media.rows.length > 100,
       range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? `/me/service-accounts/${encodeURIComponent(input.service.id)}/usage` : "/me/usage"}?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},
@@ -290,20 +296,19 @@ async function renderView(input: {
 function html(status: number, requestId: string, body: ReactNode, principal: ConsolePrincipal, view: MemberView | null, service?: ServiceContext, navigationUrl?: string, read?: {url: string; revision: string},mutation?:string): Response {
   const destinations = ["home","usage","keys"] as const;
   const section = view === null ? null : view==="quota" || view==="usage" ? "usage" :
-    view==="keys" || view==="subscriptions" ? "keys" : "home";
+    view==="home" ? "home" : "keys";
   const nav = createElement(SidebarMenu, null, ...destinations.map(item =>
     createElement(SidebarMenuItem, {key:item},
       createElement(SidebarMenuButton, {asChild:true,isActive:item===section},
         createElement("a", {href:memberHref(item, undefined, service?.id), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
           createElement(Icon, {name:item==="keys"?"access":memberIcon(item)}),
-          createElement("span", null, {home:service?"服务概况":"我的服务",keys:service?"服务密钥":"账户",usage:"使用情况"}[item])
+          createElement("span", null, {home:service?"服务概况":"首页",keys:service?"服务设置":"设置",usage:"使用分析"}[item])
         )
       )
     )
   ));
-  const peers:MemberView[] = section==="home" ? service?["home","setup"]:["home","integrations","setup"] :
-    section==="keys" && !service ? ["keys","subscriptions"] : [];
-  const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":section==="home"?"服务选择":"账户管理"},
+  const peers:MemberView[] = section==="keys" ? service ? ["keys","setup"] : ["keys","setup","subscriptions","integrations"] : [];
+  const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":"设置"},
     ...peers.map(item=>createElement("a",{key:item,href:memberHref(item,undefined,service?.id),"aria-current":item===view?"page":undefined},
       {home:"模型服务",keys:"我的密钥",setup:"客户端配置",integrations:"我的工具",subscriptions:"个人订阅",usage:"用量",quota:"额度"}[item]))) : null;
   const nonce = randomNonce();
@@ -332,7 +337,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
 }
 
 const memberNavigation: Record<MemberView, { icon: IconName; label: string }> = {
-  home: { icon: "overview", label: "我的服务" },
+  home: { icon: "overview", label: "首页" },
   keys: { icon: "keys", label: "我的密钥" },
   usage: { icon: "usage", label: "我的用量" },
   quota: { icon: "quotas", label: "我的额度" },

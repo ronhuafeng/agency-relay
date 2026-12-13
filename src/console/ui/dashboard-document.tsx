@@ -42,7 +42,7 @@ export function DashboardContent({model}: {readonly model: AdminDashboardPageMod
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
   const sections = [
-    ["observation","运行中心"],["workspace","成员与权限"],["resources","服务与资源"],["analysis","使用分析"],["advanced","系统设置"]
+    ["observation","运行状况"],["workspace","成员与权限"],["resources","服务与资源"],["analysis","使用与成本"],["investigation","调查与审计"]
   ] as const;
   return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>
     {sections.map(([group,title]) => <SidebarGroup key={group} id={`section-${group}`} className="console-nav-group" data-nav-group={group}>
@@ -75,7 +75,7 @@ function SearchResults({model}:{model:Extract<AdminDashboardPageModel,{view:"sea
     {label:"账号",all:inventoryUrl(viewHref("access"),{kind:"everyone",q}),
       rows:people?.map(row=>({href:inventoryUrl(viewHref("access"),{kind:"everyone",q,person:row.id},"person-detail"),title:row.title,detail:row.id}))},
     {label:"上游连接",all:inventoryUrl(viewHref("credentials"),{q}),partial,
-      rows:accounts.map(row=>({href:inventoryUrl(viewHref("credentials"),{account:row.key},"account-detail"),title:row.title,detail:row.key}))},
+      rows:accounts.map(row=>({href:inventoryUrl(viewHref("credentials"),{account:row.key},"account-detail"),title:row.title,detail:(row.key.startsWith("codex:")?"ChatGPT":"Grok")+(accounts.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
     {label:"请求记录",all:requestUrl,
       rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败",unknown:"未知"}[row.status])}))}
   ];

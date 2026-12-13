@@ -25,7 +25,7 @@ test.describe('delegated service management', () => {
     await page.goto('/admin?area=me&view=home');
     await page.getByRole('link', {name: `Nightly build（${id}）`, exact: true}).click();
     await expect(page.getByRole('heading', {name: 'Nightly build · 工作台', exact: true})).toBeVisible();
-    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link', {name:'服务密钥',exact:true}).click();
+    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link', {name:'服务设置',exact:true}).click();
     await expect(page.locator('[data-key-id]')).toHaveCount(0);
     await expect(page.locator('[data-member-keys-enhanced="true"]')).toBeVisible();
     await expect(page.locator('[data-member-key-create]')).toBeVisible();

@@ -93,6 +93,12 @@ appearance owners.
 
 ## Production metadata as a local scenario
 
+Replay preserves connection admission and the selected owner's personal connection
+display state. Local placeholders let the preview reconstruct historical bindings
+before it restores paused or disconnected states. They cannot authorize upstream
+calls. This scenario tests layout and navigation. It cannot verify live connectivity
+or another account's data.
+
 `PREVIEW_ENV_FILE=/absolute/path/to/operator.env pnpm run console:preview:pull`
 reads the configured D1 database through Cloudflare's query API. The file must
 supply `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN_D1_READ` (or the existing

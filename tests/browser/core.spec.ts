@@ -320,7 +320,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     expect(worker.countKeys()).toBe(2);
     await noSecretPersistence(page);
     const createdUrl = page.url();
-    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '使用情况' }).click();
+    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '使用分析' }).click();
     await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
     await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
     await page.goBack();
@@ -349,7 +349,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     expect(worker.keyMetadata().filter((row) => row.family_id === 'member-family' && row.status === 'active')).toHaveLength(2);
     await noSecretPersistence(page);
     const replacementUrl = page.url();
-    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '使用情况' }).click();
+    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '使用分析' }).click();
     await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
     await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
     await page.goBack();

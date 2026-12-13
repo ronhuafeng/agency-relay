@@ -10,6 +10,7 @@ import { Icon } from "./icon";
 export interface UsageTrendsModel {
   range: UsageTrendRange;
   daily: UsageDailyResult;
+  baseline?: {requests:number;tokens:number;model_measurements:number}|null;
   scopeLabel: string;
   initialMetric?: "count" | "tokens";
   filterLabel?: string;
@@ -35,24 +36,39 @@ type ReportSeries = UsageSeriesControl & {
   summary: {count: number; value: number; recorded: number; opportunities: number; unit: string};
 };
 
+function CoverageNotice({model}: {model: UsageTrendsModel}) {
+  const {daily, baseline}=model;
+  const {requests,token_measurements}=sum(zeroResponses,daily.responses);
+  const known=daily.responses.reduce((n,row)=>n+(row.model_measurements??0),0);
+  const gaps=(total:number,models:number,tokens:number) => [
+    models<total && `${number(total-models)} 次未记录模型`,
+    tokens<total && `${number(total-tokens)} 次未记录令牌`
+  ].filter(Boolean).join("，");
+  const current=gaps(requests,known,token_measurements);
+  const before=baseline && gaps(baseline.requests,baseline.model_measurements,baseline.tokens);
+  if (!current && !before && baseline!==null) return null;
+  return <aside className="measurement-gap" aria-label="计量完整性">
+    {current && <div><strong>计量不完整</strong>　{current}。合计仅含已记录值。</div>}
+    {before && baseline && <div>筛选前共 {number(baseline.requests)} 次请求，{before}。按模型搜索可能遗漏请求。</div>}
+    {baseline===null && <div>无法核对筛选前的计量覆盖范围。</div>}
+  </aside>;
+}
+
 function RangeTotals({daily}: {daily: UsageDailyResult}) {
-  const {requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
-  const models = daily.responses.reduce((count, row) => count + (row.model_measurements ?? 0), 0);
-  const {started_jobs, completed_jobs} = sum(zeroMedia, daily.media);
+  const {requests, error_requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
+  const {started_jobs, completed_jobs,failed_jobs} = sum(zeroMedia, daily.media);
   return <section className="usage-totals" aria-label="范围合计">
     <dl>
       {daily.responses.length > 0 && <>
-        <div><dt>请求次数</dt><dd>
-          <span>{number(requests)}</span>
-          {models < requests && <span className="usage-coverage">已知模型 {number(models)}/{number(requests)} 次请求</span>}
-        </dd></div>
-        <div><dt>已记录令牌</dt><dd>
-          <span>{token_measurements ? number(total_tokens) : "未记录"}</span>
-          {token_measurements < requests && <span className="usage-coverage">覆盖 {number(token_measurements)}/{number(requests)} 次请求</span>}
-        </dd></div>
+        <div><dt>请求次数</dt><dd>{number(requests)}</dd></div>
+        <div><dt>失败请求</dt><dd data-tone={error_requests ? "bad" : undefined}>{number(error_requests)}</dd></div>
+        <div><dt>已记录令牌</dt><dd>{token_measurements ? number(total_tokens) : "未记录"}</dd></div>
       </>}
-      {daily.media.length > 0 && <div><dt>媒体开始</dt><dd>{number(started_jobs)}</dd></div>}
-      {!daily.responses.length && <div><dt>媒体完成</dt><dd>{number(completed_jobs)}</dd></div>}
+      {daily.media.length > 0 && <>
+        <div><dt>媒体开始</dt><dd>{number(started_jobs)}</dd></div>
+        <div><dt>媒体完成</dt><dd>{number(completed_jobs)}</dd></div>
+        <div><dt>媒体失败</dt><dd>{number(failed_jobs)}</dd></div>
+      </>}
     </dl>
   </section>;
 }
@@ -115,15 +131,21 @@ export function UsageTrends({model, emptyAction, className = "", visibleSummary 
     ...mediaGroups.map(({plan, capability}) => mediaSeries(plan, capability, daily.media.filter(row => row.route_profile_id === plan && row.capability === capability), range))];
   const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact", "codex.historical.responses": "Codex · 历史"};
   const distinctSeries = series.map(item => series.filter(other => other.title === item.title).length > 1 ? {...item, title: labels[item.plan] ?? `${item.title} · ${item.plan}`} : item);
+  const single=visibleSummary && range.key==="1d" && distinctSeries.length===1 ? distinctSeries[0] : undefined;
   return <section id="usage-trends" tabIndex={-1} className={`usage-trends view-stack ${className}`} aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
     <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
+    {visibleSummary && <CoverageNotice model={model}/>}
     {distinctSeries.length ? <>
       <div className="usage-plot">
         {visibleSummary && <RangeTotals daily={daily}/>}
-        <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
-          series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>
+        {single ? <details className="day-summary">
+          <summary>{single.title} · 当日计量明细</summary>
+          <dl className="usage-facts">{single.metrics.map(metric=><div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
+          {single.costHelp && <p className="caption">{single.costHelp}</p>}
+        </details> : <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
+          series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>}
       </div>
-      {visibleSummary && <ServiceBreakdown series={distinctSeries}/>}
+      {visibleSummary && distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/> }
     </> : <div className="usage-empty-panel">
       <Empty role="status" data-trend-empty=""><EmptyHeader>{emptyAction ? <EmptyMedia variant="icon"><Icon name="credentials"/></EmptyMedia> : null}<EmptyTitle>{emptyAction ? "添加上游连接，开始使用" : filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{emptyAction ? "添加上游连接后，为成员配置密钥。用量会显示在这里。" : filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader>{emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}</Empty>
     </div>}

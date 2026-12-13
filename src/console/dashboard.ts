@@ -276,6 +276,13 @@ export function consoleUnknownOutcome(href: string,description="当前访问条�
   }),403,nonce);
 }
 
+export function consoleReadFailure(url:URL,requestId:string):Response {
+  const response=renderErrorResponse({status:503, title:"页面暂时打不开",message:"本次读取没有完成。请重试，或向管理员提供请求编号。",
+    requestId, retryUrl:consoleReturnTarget(url.pathname+url.search) ?? "/admin",retryLabel:"重新读取",nonce:randomNonce()});
+  response.headers.set("x-request-id",requestId);
+  return response;
+}
+
 function renderErrorResponse(input: {
   status: 400 | 503;
   title: string;

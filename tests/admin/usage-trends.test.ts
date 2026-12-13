@@ -60,8 +60,16 @@ describe("daily SQL and honest projections", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     const page = doc(await response.text());
-    expect([...page.querySelectorAll(".usage-totals .usage-coverage")].map(node => node.textContent))
-      .toEqual([expect.stringContaining("3/6,165"), expect.stringContaining("2/6,165")]);
+    expect(page.querySelector(".measurement-gap")?.textContent).toContain("6,162 次未记录模型，6,163 次未记录令牌");
+    expect(page.querySelector(".usage-totals")?.textContent).toContain("失败请求5");
+    expect(page.querySelector(".day-summary")).not.toBeNull();
+    expect(page.querySelector(".usage-bar-plot")).toBeNull();
+    const filtered=await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d&q=gpt-6-luna", {
+      headers: {Cookie: `__Host-mini-console=${await consoleCookie(fixture, "metering@example.com")}`}
+    }), fixture.env, fixture.ctx, fixture.deps);
+    const result=doc(await filtered.text());
+    expect(result.querySelector(".measurement-gap")?.textContent).toContain("筛选前共 6,165 次请求，6,162 次未记录模型");
+    expect(result.querySelector(".usage-totals")?.textContent).toContain("请求次数3");
     const missing = [...page.querySelectorAll(".usage-record")].find(row => row.querySelector(".usage-record-count strong")?.textContent === "6,162")!;
     expect(missing.querySelector("h2")?.textContent).not.toContain("N/A");
     expect(textFor(missing, "HTTP 成功")).toBe("6,157");
@@ -90,14 +98,11 @@ describe("daily SQL and honest projections", () => {
     expect(scope).toContain("1,000");
     expect(scope).toContain("MEMBER@EXAMPLE.COM");
     expect(scope).toContain("2026-06-18 至 2026-06-24 UTC");
-    for (const label of ["范围合计", "按服务计量"]) {
-      const summary = document.querySelector(`[aria-label="${label}"]`)!;
-      expect(summary.textContent).toContain("1,001/2,002");
-      expect(summary.textContent).not.toContain("未记录");
-    }
+    expect(document.querySelector(".measurement-gap")?.textContent).toContain("1,001 次未记录令牌");
+    expect(document.querySelector('[aria-label="按服务计量"]')).toBeNull();
     const totals = document.querySelector('[aria-label="范围合计"]')!;
     expect(textFor(totals, "请求次数")).toBe("2,002");
-    expect(textFor(totals, "已记录令牌")).toMatch(/^0\D+1,001\/2,002/);
+    expect(textFor(totals, "已记录令牌")).toBe("0");
     expect(document.querySelector(".usage-record-measurement")?.textContent).toContain("已测 1/2");
     expect(document.querySelector(".usage-record-cost")?.textContent).toContain("API 费率折算");
     expect(document.querySelector('#usage-filter input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");

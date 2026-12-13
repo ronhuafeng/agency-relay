@@ -605,7 +605,7 @@ describe("Dashboard", () => {
     expect(html).toContain('data-nav-group="workspace"');
     expect(html).toContain('data-nav-group="resources"');
     expect(html).toContain('data-nav-group="observation"');
-    expect(html).toContain('data-nav-group="advanced"');
+    expect(html).toContain('data-nav-group="investigation"');
     const document = new JSDOM(html).window.document;
     const navigation = document.querySelector('[role="navigation"].nav-rail');
     expect(navigation?.querySelector('a[href="/admin?area=me&view=home"]')?.textContent).toBe("我的空间");

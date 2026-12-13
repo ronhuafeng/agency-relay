@@ -8,7 +8,7 @@ test('the public login uses desktop width and stacks the sign-in action before t
   await page.goto('/login');
   const login = page.getByRole('button', {name:'使用飞书继续', exact:true});
   const diagram = page.getByRole('img', {name:/Codex CLI/});
-  const feature = page.getByRole('heading', {name:'配置客户端', exact:true});
+  const feature = page.getByRole('heading', {name:'开始使用', exact:true});
   await expect(login).toBeInViewport();
   await expect(page.getByText('请使用所在组织的飞书账号。')).toBeInViewport();
   await expect(diagram).toBeVisible();
@@ -81,7 +81,7 @@ test.describe('public sign-in without JavaScript', () => {
     const linkTab = process.platform === 'darwin' && browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
     await tabTo(page, page.getByRole('link', {name:'工作台功能', exact:true}), linkTab);
     await page.keyboard.press('Enter');
-    const feature = page.getByRole('heading', {name:'配置客户端', exact:true});
+    const feature = page.getByRole('heading', {name:'开始使用', exact:true});
     await expect(feature).toBeInViewport();
     expect(await feature.evaluate(el => document.querySelector(':target')?.contains(el))).toBe(true);
 

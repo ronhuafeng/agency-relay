@@ -118,21 +118,21 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
     {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
     <section id="usage-details" tabIndex={-1} aria-label="用量明细">
       <header className="section-task">
-        <h2>用量明细</h2>
+        {model.rows.length+model.mediaRows.length>0 && <h2>用量明细</h2>}
         {organization && range && !filters && <a data-dashboard-link="" href={inventoryUrl("/admin?view=audit",{
           audit_from:range.from, audit_to:range.to
         },"request-history")}>查看同期组织请求</a>}
       </header>
-      <div id="usage-report">
+      {model.rows.length+model.mediaRows.length>0 ? <div id="usage-report">
         <UsageReport exportScope={exportScope} control={{
-          records: [...model.rows.map(responseRecord), ...model.mediaRows.map(mediaRecord)],
+          records: [...[...model.rows].sort((a,b)=>b.requests-a.requests).map(responseRecord), ...model.mediaRows.map(mediaRecord)],
           emptyLabel: model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0 ? "" : model.range.emptyLabel,
           exportUrl: model.range.rawUsageUrl,
           truncated: model.rowsTruncated || model.mediaRowsTruncated,
           filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
           limitNote
         }}/>
-      </div>
+      </div> : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>}
     </section>
   </div>;
 }

@@ -301,11 +301,12 @@ become a product font-installation requirement.
 
 ### Shared shell
 
-Personal and delegated work starts with a service, its current allowance, the
-latest request and the next available action. Group destinations under services,
-usage and account. Keep setup and key creation scoped to the chosen service.
-Show current allowance independently of the usage filters. Keep subscriptions
-next to keys. Preserve direct URLs and native navigation.
+Personal and delegated spaces have three destinations. Home prioritizes recovery,
+recent activity and first use. Usage pairs reports with current allowance. Settings
+groups keys and client setup with tools and subscriptions where authorized. Carry
+the chosen service and connection into setup. Preserve direct URLs and native
+navigation. A toast can confirm a completed action. Keep failures, consequences
+and information needed for recovery available in context.
 Organization screens have one lookup for requests, people and connections.
 Keep all five task groups in a persistent desktop rail with the account menu
 below them. Use a native disclosure beside the brand on small screens. Lead
@@ -328,10 +329,9 @@ OAuth callback tasks have a separate departure rule: the retained inventory is
 read-only while authorization is pending, and cancel/close requires a fresh start.
 Callbacks and pending sessions never enter the draft mechanism.
 
-Group organization destinations by task. Keep triage and requests together,
-people and client access together, infrastructure with its policies, and
-technical routes with change history. Personal space groups getting connected,
-measuring use and managing accounts. Both keep existing URL contracts.
+Group organization tasks by operational health, people and access, resources,
+usage and costs, then investigation and audit. Link exceptions directly to
+the relevant account or filtered evidence. Keep the selected account visible.
 
 ### Density and scroll
 
@@ -360,14 +360,14 @@ organization and the decisions a reader could not infer, with their reason.
 | --- | --- |
 | Organization overview | Put current connection exceptions first. Follow with daily requests, investigation shortcuts, historical failures beside connections, resource totals and usage. A failed usage read leaves known resource facts visible, because one unavailable read must not hide unrelated facts. |
 | Members and services | A retained, paginated collection beside the selected account's workspace, compared side by side when space permits so the list context survives inspection. Exact keys outside the current page still open, and a missing key never selects a substitute. |
-| Upstream connections | The inspector keeps the selected connection and its status visible. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
+| Upstream connections | Lead with the display name, provider and admission state. Distinguish duplicate names with a short identifier. Keep the full identifier available on demand. Show connection health separately in the inspector. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
 | Client configuration | Exact key selection above one two-column workbench with an always-visible public code preview. Held-key local generation is the initial mode because it creates no secret; replacement stays a separately confirmed consequential action. |
-| Request activity | One bounded filter surface, then one completion-time interval, then one request table. Keep the service, outcome and detail action in view before horizontal scrolling. The interval is calculated only on this page, for one selected Responses plan and successful measured rows, over at most 48 UTC hours. A longer selected range stays capped and marked; fewer than five rows in a token bucket stay visible but unplotted. Exact detail opens in-page and closing returns focus to the record. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
-| Usage | Keep UTC dates with the 1/7/30-day selector. Search and export precede the chart and share its committed query. Show the full range totals with token coverage beside partial measurements. Group the metric selector and legend above the daily bars. Keep each day legible in the seven-day phone view. Aligned service rows follow the plot. Keep display and export limits with the detail table. |
+| Request activity | Show the completion interval only for applicable outcomes. Keep account, service, result and detail action together in responsive rows. Reflow before the table exceeds its container. The interval is calculated only on this page, for one selected Responses plan and successful measured rows, over at most 48 UTC hours. A longer selected range stays capped and marked; fewer than five rows in a token bucket stay visible but unplotted. Exact detail opens in-page and closing returns focus to the record. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
+| Usage | Keep UTC dates with the 1/7/30-day selector. Search and export precede the chart and share its committed query. Show range totals and missing model and token counts. Keep the coverage of the original scope when filtering by model. For a single day and series, present the value and exact breakdown without a redundant plot. Group the metric selector and legend above the daily bars. Keep each day legible in the seven-day phone view. Aligned service rows follow the plot. Keep display and export limits with the detail table. |
 | Routes | Service tabs over a method/path/recorded-result table, with exact native hash links retained so links work without scripts. |
 | Management records | An operation/object, historical actor, time and result table; secondary recorded identifiers on demand. |
-| Organization allowance | Read the impact by service before editing three aligned service rows and one confirmed Save, because the three values form one organization decision. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
-| My workspace | Group access, monthly credits, linked keys and the latest request by service. Offer setup for an existing key or scoped creation for a new service. On narrow screens, label these facts within each service. Show the time and key with the result. Prefer active keys. Label historical results when none are active. Give a sole active service the full row. If only tools are available, put them before unavailable model services. A failed read stays unknown and never hides independent facts. |
+| Organization allowance | Place inheritance and override counts beside each service input. Confirm the three values together. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
+| My workspace | Prioritize blockers and recent activity. Align the actions across services regardless of key count. Offer setup for an existing key or scoped creation for a new service. On narrow screens, label these facts within each service. Show the time and key with the result. Prefer active keys. Label historical results when none are active. If only tools are available, put them before unavailable model services. A failed read stays unknown and never hides independent facts. |
 | My allowance | One service table of cap, used and remaining credits. Finite zero, exhausted, unlimited, disabled and unavailable remain distinct. |
 | My keys | Keep creation above the inventory and bulk revocation below it. Show the whole known inventory, including historical keys. Management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |
 | My tools | Make the tool the unit of selection. One full-row link pairs its name and relevant status with the next action. Align icons, text starts and action edges. Show clients inside the tool. When a client name spans several tools, offer a reverse index by display name. Keep the actual grants distinct. Keep revocation behind each client's disclosure and confirmation. Retain a separate route to records only when their tool is no longer listed. |

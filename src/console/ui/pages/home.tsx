@@ -36,7 +36,6 @@ interface AttentionItem {
   readonly detail: string;
   readonly href: string;
   readonly action: string;
-  readonly route?: string;
   readonly credentialKey?: string;
 }
 
@@ -54,7 +53,7 @@ function accountAttention(account: HomeAccount, base: string): AttentionItem {
 
 function historicalFailures(model: HomeModel): AttentionItem[] {
   const failures = [...model.attempts]
-    .filter((row) => row.last_failure_at && (!row.last_success_at || row.last_failure_at > row.last_success_at))
+    .filter(row => row.last_failure_at && row.error_count>0)
     .sort((a, b) => b.error_count - a.error_count)
     .slice(0, 5);
   return failures.map((row) => ({
@@ -64,17 +63,16 @@ function historicalFailures(model: HomeModel): AttentionItem[] {
     detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
     href: inventoryUrl(model.canonicalUrl, { view: "audit", range: null, audit_plan: row.route_profile_id, audit_result: "error", audit_from: model.range.from, audit_to: model.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,
-    route: row.route_profile_id
   }));
 }
 
 function AttentionRow({ item }: { readonly item: AttentionItem }) {
-  return <li data-attention={item.kind} data-tone={item.tone} data-attention-account={item.credentialKey}><div><strong>{item.title}</strong><span data-credential-status={item.credentialKey ? "" : undefined}>{item.detail}</span>{item.route?<code className="attention-route">{item.route}</code>:null}</div><DashLink className="action-link" href={item.href}>{item.action}<Icon name="arrow"/></DashLink></li>;
+  return <li data-attention={item.kind} data-tone={item.tone} data-attention-account={item.credentialKey}><div><strong>{item.title}</strong><span data-credential-status={item.credentialKey ? "" : undefined}>{item.detail}</span></div><DashLink className="action-link" href={item.href}>{item.action}<Icon name="arrow"/></DashLink></li>;
 }
 
 function AccountCards({ accounts, base }: { readonly accounts: readonly HomeAccount[]; readonly base: string }) {
   return <>{accounts.map(account => <article key={account.key} className="route-card" data-home-account={account.client === "Codex" ? "chatgpt" : "grok"} data-credential-key={account.key}>
-    <div className="route-card-head"><div><DashLink className="action-link" href={accountDashboardUrl(base, account.key)}>{presentText(account.label)}</DashLink><span className="meta">{account.client === "Codex" ? "ChatGPT" : "Grok"}</span></div><Badge data-credential-status="" className={`tone-badge tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></div>
+    <div className="route-card-head"><div><DashLink className="action-link" href={accountDashboardUrl(base, account.key)}>{presentText(account.label)}</DashLink><span className="meta">{account.client === "Codex" ? "ChatGPT" : "Grok"}{account.client==="Codex" && <span data-credential-admission="" hidden={account.projection.admissionState!=="paused"}> · 已暂停接收请求</span>}</span></div><Badge data-credential-status="" className={`tone-badge tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></div>
     <template data-credential-attention-item=""><AttentionRow item={accountAttention(account, base)}/></template>
   </article>)}</>;
 }
@@ -95,7 +93,17 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
     <DashLink key={size} href={inventoryUrl(base, {view:"overview", range:`${size}d`})} aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</DashLink>)}</nav>;
   return <Panel title="请求记录趋势" panel="daily-requests" className="daily-observations" action={ranges}>
     {rows === null ? <p role="alert">请求趋势暂时无法读取。<DashLink href={base}>重试</DashLink></p> : <>
-      <p className="caption">{range.from} 至 {range.to} UTC　·　保留记录 {formatNumber(observed)}　·　明确失败 {formatNumber(failed)}　·　失败率 {rate(failed, observed)}</p>
+      <p className="caption">{range.from} 至 {range.to} UTC</p>
+      <div className="incident-summary">
+        <DashLink href={inventoryUrl(base,{view:"audit",range:null,audit_from:range.from,audit_to:range.to},"request-history")}>
+          保留记录 <strong>{formatNumber(observed)}</strong>
+        </DashLink>
+        <DashLink data-tone={failed?"bad":undefined} href={inventoryUrl(base,{view:"audit",range:null,audit_from:range.from,audit_to:range.to,audit_result:"error"},"request-history")}>
+          明确失败 <strong>{formatNumber(failed)}</strong>
+        </DashLink>
+        <span title="明确失败数除以保留记录数">失败率 <strong>{rate(failed,observed)}</strong></span>
+      </div>
+      {days.length>1 && <span className="daily-scroll-hint">共 {days.length} 天 · 左右滑动查看其他日期</span>}
       <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}><div className="daily-series">{days.map(day => {
         const filters = {view:"audit", range:null, audit_from:day.day, audit_to:day.day};
         return <div key={day.day} className="daily-column" data-request-day={day.day}>
@@ -108,7 +116,7 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
           <DashLink className="daily-errors" href={inventoryUrl(base,{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>{day.observed ? `${formatNumber(day.failed)} 次失败 · ${rate(day.failed, day.observed)}` : "无记录 · —"}</DashLink>
         </div>;
       })}</div></div>
-      <p className="caption">失败率按明确失败数除以当日保留记录数计算。缺少记录的日期显示「—」。</p>
+
     </>}
   </Panel>;
 }
@@ -126,18 +134,18 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
       </Panel>}
       <div className="home-investigate">
         <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
+      {failures.length > 0 && <Panel panel="historical-failures" title="近期失败记录">
+        <p className="caption">所选时段失败最多的 5 项，当前状态请查上游连接。</p>
+        <ul className="attention-list">{failures.map(item=><AttentionRow key={item.href} item={item}/>)}</ul>
+      </Panel>}
+      </div>
+    <div className="home-overview-grid">
         <section className="operator-actions" aria-label="快速排查">
           <h2>排查问题</h2>
           <DashLink href={viewHref("audit")}><Icon name="audit"/><span>追踪一次请求</span><Icon name="arrow"/></DashLink>
           <DashLink href={inventoryUrl(viewHref("access"), {kind:"everyone"})}><Icon name="access"/><span>核对账号权限</span><Icon name="arrow"/></DashLink>
           <DashLink href={viewHref("control-audit")}><Icon name="control-audit"/><span>查看管理变更</span><Icon name="arrow"/></DashLink>
         </section>
-      </div>
-    <div className="home-overview-grid">
-      {failures.length > 0 && <Panel panel="historical-failures" title="近期失败记录">
-        <p className="caption">{model.range.from} 至 {model.range.to} UTC。最近记录为失败的服务，按失败次数列前五项。历史失败不代表当前中断。</p>
-        <ul className="attention-list">{failures.map(item=><AttentionRow key={item.href} item={item}/>)}</ul>
-      </Panel>}
       {model.accounts.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-accounts="true"><AccountCards accounts={model.accounts} base={model.canonicalUrl}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
     </div>
     <div aria-label="当前资源数量" className="magnitude-row home-resource-summary" data-home-summary="true">

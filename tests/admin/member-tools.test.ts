@@ -57,3 +57,23 @@ it("flags a stale grant, disambiguates name and prefix collisions and keeps reco
   expect(labels[1]?.textContent).toContain("重新授权");
   expect([...detail.querySelectorAll("a")].find(link=>link.textContent.includes("重新授权"))?.getAttribute("href")).toBe(config);
 });
+
+it("carries the exact consent across the client directory and never opens a substitute",()=>{
+  const first={...client,id:"12345678-1111-4111-8111-111111111111",client_name:"ChatGPT"};
+  const second={...client,id:"12345678-2222-4222-8222-222222222222",client_name:"Claude",client_id:"bbbbbbbb-other"};
+  const third={...client,id:"12345678-3333-4333-8333-333333333333",client_name:"ChatGPT",client_id:"cccccccc-more"};
+  const consents=[first,second,third];
+  const links=[...view([tool],consents).querySelectorAll(".client-directory-links a")];
+  expect(links.map(a=>a.getAttribute("href"))).toEqual([first,third,second].map(row=>config+"&section=clients&consent="+row.id));
+  expect(links[0]?.textContent).not.toBe(links[1]?.textContent);
+  const select=(selectedConsent:string)=>JSDOM.fragment(renderToStaticMarkup(createElement(RuntimeMemberPage,{
+    model:{installations:[tool],consents,activity:[]},memberEmail:"member@example.test",selectedId:tool.id,section:"clients",selectedConsent
+  })));
+  for(const row of consents) {
+    const doc=select(row.id);
+    expect(doc.querySelectorAll("details[open]")).toHaveLength(1);
+    expect(doc.querySelector("details[open] form")?.getAttribute("action")).toContain(row.id);
+  }
+  expect(select("gone").querySelector("details[open]")).toBeNull();
+  expect(select("gone").querySelector("[role=alert]")?.textContent).toContain("未找到");
+});

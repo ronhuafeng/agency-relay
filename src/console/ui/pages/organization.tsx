@@ -34,24 +34,23 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
     <section className="organization-policy-workspace" aria-label="组织默认额度" data-view-role="quotas">
       <header className="organization-policy-heading">
         <h2>组织默认额度</h2>
-        <p>设置成员与服务账号的每月额度。使用个人额度的账号不受影响。</p>
+        <DashLink className="action-link" href="/admin?view=access">调整单个账号额度</DashLink>
       </header>
-      <Card className="quota-impact" aria-label="当前组织默认影响范围"><CardContent><h3>当前组织默认影响范围</h3>
-        <p className="caption">按服务统计启用账号。同一账号可出现在多项服务中。</p>
-        {impact === null ? <p role="alert">账号额度来源暂时无法读取。</p> : <dl className="decision-facts">{impact.map(row =>
-          <div key={row.surface_grant}><dt>{surfaceTitle(row.surface_grant.split(":")[1] ?? row.surface_grant)}</dt><dd>继承 {formatNumber(row.inherited)} · 个人覆盖 {formatNumber(row.overridden)}</dd></div>)}</dl>}
-      </CardContent></Card>
+      {impact===null && <p role="alert">账号额度来源暂时无法读取。</p>}
       <form className="organization-policy-form" data-approval-heading="本次保存的三项月额度" autoComplete="off" data-dashboard-draft="credit-defaults" method="post" action="/admin/ui/credit-defaults" {...confirmationAttributes(warning)}><Card className="organization-policy-board">
       <input type="hidden" name="confirm" value="1"/>
-      <header className="organization-policy-scope"><span>每人每月</span><span>按 UTC 自然月重置</span><InfoPopover id="organization-quota-rules" label="额度规则" iconOnly><p>组织默认只影响继承它的账号，不是组织共用预算。修改上限不会清零已用量。</p><p>0 credits 仍允许不计额度的操作，不等于停用服务。</p></InfoPopover></header>
+      <header className="organization-policy-scope"><span>每人每月</span><span>按 UTC 自然月重置</span><InfoPopover id="organization-quota-rules" label="额度规则" iconOnly><p>按服务统计启用账号。同一账号可使用多项服务。组织默认只影响继承它的账号，不是组织共用预算。修改上限不会清零已用量。</p><p>0 credits 仍允许不计额度的操作，不等于停用服务。</p></InfoPopover></header>
       <CardContent>
         {defaults.map((row) => {
           const surface = row.surface_grant.split(":")[1] ?? row.surface_grant;
+          const affected=impact?.find(item=>item.surface_grant===row.surface_grant);
           const id = `organization-quota-${surface}`;
           return (
             <div className="organization-policy-row" key={row.surface_grant} data-quota-default={surface} data-quota-label={surfaceTitle(surface)}>
               <Label htmlFor={id}>{surfaceTitle(surface)}<span className="sr-only"> 每月额度</span></Label>
-              <div className="organization-policy-impact" id={`${id}-impact`}>{surface === "xai" ? <><span>访问权限按上游连接单独授予</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>在<a href="/admin?view=access">成员与服务</a>中为指定账号授予连接权限。此处只调整每月额度。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
+              <div className="organization-policy-impact" id={`${id}-impact`}>
+                {affected && <strong>继承 {formatNumber(affected.inherited)} · 个人覆盖 {formatNumber(affected.overridden)}</strong>}
+                {surface === "xai" ? <><span>访问权限按上游连接单独授予</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>在<a href="/admin?view=access">成员与服务</a>中为指定账号授予连接权限。此处只调整每月额度。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
               <div className="organization-policy-value"><input type="hidden" name={`expected_${surface}`} value={row.monthly_allowance}/><InputGroup><InputGroupInput id={id} aria-describedby={`${id}-impact ${id}-current`} name={surface} defaultValue={row.monthly_allowance} type="number" min="0" step="1" required inputMode="numeric"/><InputGroupAddon align="inline-end">credits / 月</InputGroupAddon></InputGroup><span className="caption" id={`${id}-current`}>当前额度：{formatNumber(row.monthly_allowance)}</span></div>
             </div>
           );
@@ -82,7 +81,7 @@ export function ControlAuditPage({ rows, truncated = false, person }: { readonly
               <TableRow className="control-record" key={`${row.at}:${index}`}>
                 <TableCell className="control-record-object"><strong>{actionLabel(row.action)}</strong>
                 <div className="control-record-target">{row.target_href ? <DashLink className="action-link" href={row.target_href}>{presentText(recordTargetLabel(row))}</DashLink> : <span>{presentText(recordTargetLabel(row))}</span>}</div>
-                {row.xai ? <><span className="record-subline">连接 <code>{row.xai.accountId ?? "当时未记录"}</code></span><span className="record-subline">{grantChange(row.xai)} · 版本 {row.xai.revision ?? "当时未记录"}</span></> : null}
+                {row.xai ? <><span className="record-subline">连接 {row.xai.currentLabel ?? "当前名称不可用"}</span><span className="record-subline">{grantChange(row.xai)} · 版本 {row.xai.revision ?? "当时未记录"}</span></> : null}
                 </TableCell><TableCell className="control-record-actor">{presentText(row.actor_email ?? "未记录邮箱")}<span>{row.actor_role === "admin" ? "管理员" : row.actor_role === "user" ? "成员" : "未记录角色"}</span></TableCell>
                 <TableCell className="control-record-time"><time dateTime={row.at} title={row.at}>{formatOperatorInstantOrDash(row.at).replace(" UTC","")}</time></TableCell>
                 <TableCell className="control-record-result"><ResultBadge row={row} /></TableCell>

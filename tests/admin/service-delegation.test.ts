@@ -188,7 +188,7 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
       expect(scope).toContain("Nightly automation");expect(scope).toContain(f.service.id);
       expect(scope).toContain("分别显示最多 100 条");expect(scope).toContain("导出文件使用相同上限");
       expect(doc.querySelector("a[download]")?.getAttribute("aria-describedby")).toBe("usage-export-scope");
-      expect(doc.querySelector('[aria-label="按服务计量"]')?.textContent).toContain("未记录");
+      expect(doc.querySelector('[aria-label="范围合计"]')?.textContent).toContain("未记录");
       expect(doc.querySelector('[data-trend-plan="codex.responses"] .usage-metrics')?.textContent).toContain(`请求${requests}`);
       expect(doc.querySelectorAll('[data-daily-plan="codex.responses"]')).toHaveLength(days);
       const hrefs=[...doc.querySelectorAll('nav[aria-label="UTC 时间范围"] a')].map(a=>a.getAttribute('href'));

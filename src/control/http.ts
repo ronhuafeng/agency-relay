@@ -12,7 +12,7 @@ import { routeConsoleLogin } from "../auth/feishu-login";
 import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
-import { adminDashboardResponse } from "../console/dashboard";
+import { adminDashboardResponse, consoleReadFailure } from "../console/dashboard";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
@@ -37,6 +37,19 @@ interface RequestAuditCleanupResult {
 }
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
+  if (request.method==="GET" && url.hostname===env.ADMIN_DASHBOARD_HOST && isAdminDashboardPage(url,env) && wantsHtml(request)) {
+    try { return await dispatchAdmin(request,env,url,deps,requestContext); }
+    catch (error) {
+      // No previous page or principal may escape if the final authority read failed.
+      if (error instanceof HttpError) throw error;
+      console.error(JSON.stringify({event:"console_read_failed",request_id:requestContext.requestId}));
+      return consoleReadFailure(url,requestContext.requestId);
+    }
+  }
+  return dispatchAdmin(request,env,url,deps,requestContext);
+}
+
+async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
   if (url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "GET" && url.search === "") {
     const asset = consoleVersionedClientResponse(url.pathname) ?? consoleStylesheetResponse(url.pathname);
     if (asset) return asset;

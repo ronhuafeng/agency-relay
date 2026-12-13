@@ -4,9 +4,9 @@ import { Button } from "../components/button";
 import { Icon } from "../icon";
 
 const features = [
-  { icon: "setup", title: "配置客户端", description: "选择可用服务，创建密钥或用已有密钥生成配置。" },
-  { icon: "keys", title: "管理密钥", description: "按服务检查最近请求，轮换或撤销密钥。" },
-  { icon: "usage", title: "查看用量", description: "按日期和模型查用量，核对本月剩余额度。" },
+  { icon: "setup", title: "开始使用", description: "选择客户端，接入模型服务或团队工具。" },
+  { icon: "keys", title: "管理访问", description: "核对密钥和个人订阅，管理应用授权。" },
+  { icon: "usage", title: "核对用量", description: "按日期和模型查看请求、失败和剩余额度。" },
 ] as const;
 
 function ServiceMap() {

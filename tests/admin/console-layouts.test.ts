@@ -50,7 +50,7 @@ describe('task-oriented console layouts',()=>{
     const exact=trace.querySelector('a[href*="record=trace-001"]')?.getAttribute('href');
     expect(exact).toMatch(/#request-detail$/);
     const request=await f.open(exact!);
-    expect(request.querySelector('.request-detail-tools a[href*="account=codex%3Alayout-account"]')).not.toBeNull();
+    expect(request.querySelector('.request-outcome a[href*="account=codex%3Alayout-account"]')).not.toBeNull();
     expect(request.querySelector('.request-detail-tools a[href*="control-audit&person=member"]')).not.toBeNull();
   });
   it('chooses an exact next read from personal evidence and never promotes another account’s activity',async()=>{
@@ -306,12 +306,12 @@ describe('task-oriented console layouts',()=>{
     f.db.sqlite.prepare("INSERT INTO user_surface_credit_modes VALUES ('admin','surface:codex:production','disabled',?,?)").run(at,at);
     f.db.sqlite.prepare("INSERT INTO user_surface_credit_modes VALUES ('member','surface:grok:production','unlimited',?,?)").run(at,at);
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
-    const doc=await f.open('/admin?view=quotas');const impact=doc.querySelector('[aria-label="当前组织默认影响范围"]')!;
-    const fact=(label:string)=>[...impact.querySelectorAll('dt')].find(node=>node.textContent===label)?.nextElementSibling?.textContent;
-    expect(fact('Codex')).toBe('继承 0 · 个人覆盖 2');expect(fact('Grok')).toBe('继承 1 · 个人覆盖 1');expect(fact('xAI API')).toBe('继承 2 · 个人覆盖 0');
+    const doc=await f.open('/admin?view=quotas');
+    const fact=(service:string)=>doc.querySelector(`[data-quota-default="${service}"] .organization-policy-impact strong`)?.textContent;
+    expect(fact('codex')).toBe('继承 0 · 个人覆盖 2');expect(fact('grok')).toBe('继承 1 · 个人覆盖 1');expect(fact('xai')).toBe('继承 2 · 个人覆盖 0');
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
     const partial=await f.open('/admin?view=quotas');
-    expect(partial.querySelector('.quota-impact [role=alert]')?.textContent).toContain('暂时无法读取');
+    expect(partial.querySelector('.organization-policy-workspace [role=alert]')?.textContent).toContain('暂时无法读取');
     expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
   });
   it('links Home failures to the observed plan, UTC date and failure result',()=>{
@@ -333,7 +333,9 @@ describe('task-oriented console layouts',()=>{
       ['next-day','error','2026-06-25T00:00:00.000Z']]) insert.run(id,status,when);
     const doc=await f.open('/admin?view=overview&range=7d');
     const trend=doc.querySelector('[data-panel=daily-requests]')!;
-    expect(trend.textContent).toContain('保留记录 3　·　明确失败 1　·　失败率 33.3%');
+    expect([...trend.querySelectorAll('.incident-summary>*')].map(item=>item.textContent)).toEqual(['保留记录 3','明确失败 1','失败率 33.3%']);
+    const failures=await f.open(trend.querySelector('.incident-summary a[href*="audit_result=error"]')!.getAttribute('href')!);
+    expect([...failures.querySelectorAll('[data-request-record]')].map(row=>row.getAttribute('data-request-record'))).toEqual(['final']);
     expect(trend.querySelectorAll('[data-request-day]')).toHaveLength(7);
     expect(trend.querySelector('[data-request-day="2026-06-18"] .daily-errors')?.textContent).toBe('0 次失败 · 0%');
     expect(trend.querySelector('[data-request-day="2026-06-19"] .daily-errors')?.textContent).toBe('无记录 · —');
@@ -374,4 +376,65 @@ describe('task-oriented console layouts',()=>{
     expect(related.querySelector('[data-request-record="request-one"]')).not.toBeNull();
     expect(doc.querySelector('form[aria-label="筛选请求记录"]')?.getAttribute('method')).toBe('get');
   });
+});
+
+it('keeps an explicit subscription across shared, sole, multiple and stale choices',async()=>{
+  const {open,db}=fixture();
+  const first='personal_11111111-1111-4111-8111-111111111111';
+  const second='personal_22222222-2222-4222-8222-222222222222';
+  function add(id:string){
+    db.sqlite.prepare("INSERT INTO codex_auths(id,kind,label,environment,status,created_at,updated_at) VALUES (?,'personal','Work','production','active','t','t')").run(id);
+    db.sqlite.prepare("INSERT INTO personal_codex_connections VALUES (?,'member',0,'client',?,?,1,?)").run(id,id,id,id);
+  }
+  const form='/admin?area=me&view=keys&client=codex';
+  const page=(suffix='')=>open(form+suffix,'member');
+  const choice=(doc:Document)=>doc.querySelector('select[name=personal_codex_id] option[selected]')?.getAttribute('value');
+  add(first);
+  const link=(await open('/admin?area=me&view=subscriptions','member')).querySelector('a[href*="connection="]')!.getAttribute('href')!;
+  expect(consoleReturnTarget(link)).toBe(form+'&connection='+first+'#member-key-form');
+  expect(choice(await open(link,'member'))).toBe(first);
+  expect(choice(await page())).toBe('');
+  db.sqlite.exec("UPDATE codex_auths SET admission_state='paused' WHERE kind='shared'");
+  expect(choice(await page())).toBe(first);
+  add(second);
+  expect(choice(await page())).toBe('');
+  expect(choice(await page('&connection='+second))).toBe(second);
+  db.sqlite.prepare('UPDATE personal_codex_connections SET vault_id=NULL WHERE codex_auth_id=?').run(second);
+  const stale=await page('&connection='+second);
+  expect(stale.querySelector('[role=alert]')?.textContent).toContain('重新选择个人订阅');
+  expect(stale.querySelector('[data-member-key-create] button[type=submit]')?.hasAttribute('disabled')).toBe(true);
+  expect(consoleReturnTarget('/me/service-accounts/build?view=keys&client=codex&connection='+first)).toBeNull();
+  expect(consoleReturnTarget(form+'&connection='+first+'&connection='+second)).toBeNull();
+  const selected=await open('/admin?area=me&view=keys&key=second','member');
+  expect(selected.querySelector('[data-key-detail="second"] .key-diagnosis')?.textContent).toContain('已暂停接收请求');
+  expect(selected.querySelector('[data-key-detail="second"]')!.compareDocumentPosition(selected.querySelector('[data-member-create-row]')!) & 4).toBe(4);
+});
+
+it('shows connection ids on demand and separates identical labels',async()=>{
+  const {open,db}=fixture();
+  const path='/admin?view=credentials&account=codex%3Alayout-account';
+  const single=await open(path);
+  expect(single.querySelector('.account-identity')?.textContent).not.toContain('layout-account');
+  expect(single.querySelector('#connection-identifier code')?.textContent).toBe('layout-account');
+  db.sqlite.exec("INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('another-sample','shared','Display only','production','active','t','t')");
+  const rows=[...(await open(path)).querySelectorAll('.account-identity')].map(row=>row.textContent);
+  expect(rows).toHaveLength(2);
+  expect(new Set(rows).size).toBe(2);
+});
+
+it('recovers a failed document read without including identity or changing the JSON response',async()=>{
+  const f=makeFixture();
+  f.db.seedConsoleUser({id:'admin',email:'admin@example.com',role:'admin'});
+  const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
+  const env={...f.env,DB:new Proxy(f.env.DB,{get(target,field){if(field==="prepare") throw new Error("private read diagnostic");return Reflect.get(target,field);}})};
+  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-mini-console='+cookie,Accept:accept}}),env,f.ctx,{...f.deps,now:()=>new Date(at)});
+  const document=await read('text/html');
+  expect(document.status).toBe(503);
+  const html=await document.text();
+  expect(html).not.toMatch(/private read diagnostic|admin@example.com/);
+  expect(html).toContain(document.headers.get('x-request-id'));
+  expect(new JSDOM(html).window.document.querySelector('main a')?.getAttribute('href')).toBe('/admin?view=surfaces');
+  const api=await read('application/json');
+  expect(api.status).toBe(500);
+  expect(api.headers.get('content-type')).toContain('application/json');
 });

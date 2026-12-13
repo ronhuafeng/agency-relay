@@ -174,8 +174,8 @@ describe("role-aware console", () => {
     const home = await open("/admin");
     expect(home.status).toBe(200);
     const homeHtml = await home.text();
-    expect(homeHtml).toContain("账户");
-    expect(homeHtml).toContain("使用情况");
+    expect(homeHtml).toContain("设置");
+    expect(homeHtml).toContain("使用分析");
     expect(homeHtml).toContain("我的额度");
     expect(homeHtml).toContain('data-sign-out="true"');
     expect(homeHtml).toContain('id="console-dialog-root"');

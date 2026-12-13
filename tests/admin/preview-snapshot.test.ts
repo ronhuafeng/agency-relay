@@ -209,3 +209,25 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
     expect(local.sqlite.prepare("SELECT id FROM subscription_accounts ORDER BY id").all()).toEqual([{id:"current"},{id:"previous"}]);
   } finally { source.close(); local.close(); }
 });
+
+it("replays captured paused shared and disconnected personal bindings with inert local identities",()=>{
+  const source=createTestD1(),local=createTestD1();
+  try {
+    source.sqlite.exec(`INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES ('owner','owner@example.test','owner@example.test','human','user','active',1,'t','t');
+      INSERT INTO codex_auths(id,kind,label,environment,status,created_at,updated_at) VALUES ('a','shared','A','production','active','t','t'),('b','personal','B','production','active','t','t');
+      INSERT INTO personal_codex_connections VALUES ('b','owner',0,'excluded-client','excluded-subject','excluded-provider',1,'excluded-reference');
+      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at) VALUES ('key','owner','local-only','invalid','active','["surface:codex:production"]','t');
+      INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES ('key','surface:codex:production','b','t','t');
+      INSERT INTO organization_surface_credential_defaults(surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','a','t','t');
+      UPDATE codex_auths SET admission_state='paused' WHERE id='a';
+      UPDATE personal_codex_connections SET vault_id=NULL;`);
+    const snapshot:PreviewSnapshot={capturedAt:"2026-12-13T00:00:00Z",domain:"example.test",tables:{}};
+    for(const query of snapshotQueries("owner@example.test"))snapshot.tables[query.table]=source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
+    expect(JSON.stringify(snapshot)).not.toContain("excluded-");
+    importSnapshot(local.sqlite,snapshot);
+    expect(local.sqlite.prepare("SELECT admission_state FROM codex_auths WHERE id='a'").get()?.admission_state).toBe("paused");
+    expect(local.sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials").get()?.codex_auth_id).toBe("b");
+    expect(local.sqlite.prepare("SELECT * FROM usable_personal_codex_connections").all()).toHaveLength(0);
+    expect(local.sqlite.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  }finally{source.close();local.close();}
+});

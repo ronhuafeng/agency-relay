@@ -3,10 +3,10 @@ import { memberHref } from "./member-href";
 export type RuntimeSection = "settings" | "members" | "tools";
 export type RuntimeMemberSection = "configuration" | "clients" | "diagnostics";
 
-export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "configuration"): string {
+export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "configuration", consent?: string): string {
   const href = memberHref("integrations");
   if (!id) return href;
-  return `${href}&installation=${encodeURIComponent(id)}${section === "configuration" ? "" : `&section=${section}`}`;
+  return `${href}&installation=${encodeURIComponent(id)}${section === "configuration" ? "" : `&section=${section}`}${section==="clients" && consent ? "&consent="+encodeURIComponent(consent) : ""}`;
 }
 
 export function isRuntimeMemberSection(value: string): value is RuntimeMemberSection {

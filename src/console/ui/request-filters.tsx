@@ -92,8 +92,8 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
         <RequestScope retentionDays={control.retentionDays}/>
       </div>
       <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>
-        <Field><FieldLabel htmlFor="request-person">成员</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或成员 ID · 精确匹配" defaultValue={q.user} maxLength={254}
-          pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或成员 ID，中间不能有空格。" /></Field>
+        <Field><FieldLabel htmlFor="request-person">账号</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或账号 ID · 精确匹配" defaultValue={q.user} maxLength={254}
+          pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或账号 ID，中间不能有空格。" /></Field>
         <Field><FieldLabel htmlFor="request-record-number">Relay 记录编号</FieldLabel><Input id="request-record-number" name="audit_record_id" placeholder="成员回执中的完整记录编号" defaultValue={q.recordId ?? ""} maxLength={128} autoComplete="off"
           pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} /></Field>
         <input type="hidden" name="audit_request_type" value="correlation"/>

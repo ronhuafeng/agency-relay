@@ -26,14 +26,16 @@ function HistoryScope({ model, id = "request-history-scope" }: { readonly model:
 function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; readonly model: RequestHistoryModel }) {
   return <Card role="article" data-request-detail={row.id} className="request-detail-panel">
     <header className="request-detail-head"><div><h2>{row.service}</h2><code>{row.path ?? "路径未记录"}</code></div><div className="task-head-actions"><Result value={row.status} /><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div></header>
-    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined}>
-      <p>{row.reason}</p><p className="caption">这条终态记录描述一次 Relay 请求。客户端任务是否完成，需结合客户端结果核对。</p>
-      <Button asChild><a href={row.check.href}>{row.check.label}<ChevronRight className="ui-icon" aria-hidden="true" /></a></Button>
-    </section>
     <dl className="request-detail-identity">
-      <Fact label="Relay 记录编号"><code>{row.id}</code></Fact>
+      <Fact label="账号（当前）">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</Fact>
+      <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
       <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
     </dl>
+    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined}>
+      <p>{row.status==="ok" ? "Relay 已记录请求成功。" : row.reason}</p><p className="caption">客户端任务是否完成，需结合客户端结果核对。</p>
+      {row.check.href.startsWith("/") ? <Button asChild><a href={row.check.href}>{row.check.label}<ChevronRight className="ui-icon" aria-hidden="true" /></a></Button> :
+        row.status==="error" && row.connectionKey ? <Button asChild><a href={inventoryUrl("/admin?view=credentials",{account:row.connectionKey},"account-detail")}>核对当前上游连接</a></Button> : null}
+    </section>
     <section aria-label="本次请求的证据" className="request-evidence"><h3>本次请求的证据</h3><dl className="decision-facts">
       <Fact label="准入计次">{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
       <Fact label="上游 HTTP 状态">{row.upstreamStatus ?? "未记录"}</Fact>
@@ -45,7 +47,8 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
       <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
     </dl>
     <div className="usage-details request-detail-tools">
-      {row.connectionKey && <a className="action-link" href={inventoryUrl("/admin?view=credentials",{account:row.connectionKey},"account-detail")}>核对当前上游连接</a>}
+      {!row.check.href.startsWith("/") && <a className="action-link" href={row.check.href}>{row.check.label}</a>}
+      {(row.status!=="error" || row.check.href.startsWith("/")) && row.connectionKey && <a className="action-link" href={inventoryUrl("/admin?view=credentials",{account:row.connectionKey},"account-detail")}>核对当前上游连接</a>}
       {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=control-audit",{person:row.userId})}>查看账号变更</a>}
       {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=audit",{audit_user:row.userId},"request-history")}>此账号的全部请求</a>}
       {row.requestId && <a className="action-link" href={inventoryUrl("/admin?view=audit",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a>}
@@ -121,16 +124,16 @@ export function RequestHistory({ model, completion, retryHref }: { readonly mode
   return <>
     {q.record ? <div id="request-detail" tabIndex={-1}>{model.detail ? <RequestDetail row={model.detail} model={model} /> : <section role="status" className="unavailable-view" data-request-missing=""><div className="task-card-head"><h2>未找到保留记录</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div><p>这条内部记录可能未采集、已清理或不可用。查不到记录不代表没有发生请求。</p><p>仅凭这次查询无法判断重新调用是否会重复执行。</p><HistoryScope model={model} id="request-missing-scope"/></section>}</div> : null}
     <RequestFiltersIsland control={{action:new URL(model.listUrl, "https://console.invalid").pathname,query:q,services:model.services,retentionDays:model.retentionDays}} />
-    <CompletionChart model={completion} retryHref={retryHref} />
-    <div className="request-collection"><Table className="request-table" scrollLabel="保留的请求记录" role="table" aria-label="保留的请求记录"><colgroup><col className="request-service-column"/><col className="request-result-column"/><col className="request-time-column"/><col className="request-person-column"/><col className="request-path-column"/><col className="request-status-column"/><col className="request-latency-column"/><col className="request-inspect-column"/></colgroup><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">服务</TableHead><TableHead scope="col">结果</TableHead><TableHead scope="col">时间（UTC）</TableHead><TableHead scope="col">成员（当前）</TableHead><TableHead scope="col">请求路径</TableHead><TableHead scope="col" className="number">上游状态</TableHead><TableHead scope="col" className="number">耗时</TableHead><TableHead scope="col">操作</TableHead></TableRow></TableHeader><TableBody role="rowgroup">
+    {q.result!=="error" && <CompletionChart model={completion} retryHref={retryHref} />}
+    <div className="request-collection"><Table className="request-table" scrollLabel="保留的请求记录" role="table" aria-label="保留的请求记录"><colgroup><col className="request-service-column"/><col className="request-result-column"/><col className="request-time-column"/><col className="request-person-column"/><col className="request-path-column"/><col className="request-status-column"/><col className="request-latency-column"/><col className="request-inspect-column"/></colgroup><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">服务</TableHead><TableHead scope="col">结果</TableHead><TableHead scope="col">时间（UTC）</TableHead><TableHead scope="col">账号（当前）</TableHead><TableHead scope="col">请求路径</TableHead><TableHead scope="col" className="number">上游状态</TableHead><TableHead scope="col" className="number">耗时</TableHead><TableHead scope="col">操作</TableHead></TableRow></TableHeader><TableBody role="rowgroup">
       {model.rows.map(row=><TableRow role="row" key={row.id} data-request-record={row.id} data-state={row.id===q.record?"selected":undefined}>
         <TableCell role="cell">{row.service}</TableCell>
         <TableCell role="cell"><Result value={row.status}/></TableCell>
         <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{formatOperatorInstant(row.at).split(" ")[0]}</span>{" "}<span>{formatOperatorInstant(row.at).split(" ").slice(1).join(" ")}</span></time></TableCell>
         <TableCell role="cell">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
         <TableCell role="cell"><code>{row.path ?? "路径未记录"}</code></TableCell>
-        <TableCell role="cell" className="number">{row.upstreamStatus ?? "未记录"}</TableCell>
-        <TableCell role="cell" className="number"><span className="sr-only">耗时 </span>{row.latencyMs===null?"未记录":`${formatNumber(row.latencyMs)} ms`}</TableCell>
+        <TableCell role="cell" className="number"><span className="request-small-label">上游 </span>{row.upstreamStatus ?? "未记录"}</TableCell>
+        <TableCell role="cell" className="number"><span className="request-small-label">耗时 </span>{row.latencyMs===null?"未记录":`${formatNumber(row.latencyMs)} ms`}</TableCell>
         <TableCell role="cell"><a className="action-link request-record-link" data-dashboard-link="" data-task-link="" href={row.href} aria-label={`查看请求 ${row.id}`}><span>查看</span><ChevronRight className="ui-icon" aria-hidden="true" /></a></TableCell>
       </TableRow>)}
     </TableBody></Table>

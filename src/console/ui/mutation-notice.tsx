@@ -62,7 +62,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.account_id}</code> 的 xAI 访问权限。 <a href={`/admin?view=access&person=${encodeURIComponent(flash.user_id)}#xai-access`}>查看当前权限</a>
     </p>;
-    case "credit_policy": return <p className="mutation-confirmation" role="status" data-mutation-flash="credit_policy">{flash.surface === "codex" ? "Codex" : flash.surface === "grok" ? "Grok" : "xAI API"} 额度已更新</p>;
+    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy">{flash.surface === "codex" ? "Codex" : flash.surface === "grok" ? "Grok" : "xAI API"} 额度已更新</p>;
     case "codex_created": title = "已添加 ChatGPT 连接"; break;
     case "codex_imported": title = "ChatGPT 已连接"; break;
     case "codex_refreshed": title = "ChatGPT 已刷新"; break;
@@ -78,5 +78,5 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   const accountKey = flash.kind === "credential_default" ? `${flash.surface_grant === "surface:codex:production" ? "codex" : "grok"}:${flash.account_id}`
     : flash.kind === "codex_admission" || flash.kind === "codex_daily_usage" ? `codex:${flash.auth_id}` : "provider" in flash && flash.provider && "account_id" in flash ? `${flash.provider}:${flash.account_id}` : null;
   const readUrl = credentialTask ? `/admin?view=credentials${accountKey ? `&account=${encodeURIComponent(accountKey)}` : ""}${flash.kind === "codex_daily_usage" ? "#daily-usage" : ""}` : null;
-  return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}><div className="panel-head"><h2>{title}</h2></div>{detail ? <p className="panel-caption">{detail}</p> : null}{readUrl ? <a className="action-link" data-dashboard-link="" data-task-link={flash.kind === "codex_daily_usage" ? "" : undefined} data-dashboard-refresh={flash.kind === "codex_daily_usage" ? "" : undefined} href={readUrl}>{flash.kind === "codex_daily_usage" ? "查看每日限额" : "查看当前连接"}</a> : null}</section>;
+  return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-brief-success={["codex_refreshed","grok_refreshed","service_changed"].includes(flash.kind) && !detail ? "true" : undefined} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}><div className="panel-head"><h2>{title}</h2></div>{detail ? <p className="panel-caption">{detail}</p> : null}{readUrl ? <a className="action-link" data-dashboard-link="" data-task-link={flash.kind === "codex_daily_usage" ? "" : undefined} data-dashboard-refresh={flash.kind === "codex_daily_usage" ? "" : undefined} href={readUrl}>{flash.kind === "codex_daily_usage" ? "查看每日限额" : "查看当前连接"}</a> : null}</section>;
 }

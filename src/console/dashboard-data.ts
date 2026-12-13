@@ -14,7 +14,7 @@ import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
 import type { AdminIdentity } from "../auth/authenticate";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
-import { queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
+import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
 import { listCodexAuths } from "../codex/credential-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
@@ -40,11 +40,11 @@ export const DASHBOARD_VIEW_DEFINITIONS = [
   { key: "setup", title: "客户端配置", group: "workspace" },
   { key: "credentials", title: "上游连接", group: "resources" },
   { key: "runtime", title: "工具服务", group: "resources" },
-  { key: "quotas", title: "额度政策", group: "resources" },
-  { key: "audit", title: "请求记录", group: "observation" },
+  { key: "audit", title: "请求记录", group: "investigation" },
   { key: "usage", title: "用量报告", group: "analysis" },
-  { key: "surfaces", title: "服务路由", group: "advanced" },
-  { key: "control-audit", title: "管理记录", group: "advanced" }
+  { key: "quotas", title: "额度政策", group: "analysis" },
+  { key: "surfaces", title: "服务路由", group: "resources" },
+  { key: "control-audit", title: "管理记录", group: "investigation" }
 ] as const;
 
 export type DashboardRangeKey = "1d" | "7d" | "30d";
@@ -324,17 +324,17 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     case "usage": {
     const parsed = parseUsageQuery(new URL(base.range.rawUsageUrl, input.url));
     const usageQuery = { mode: parsed.mode, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
-    const [usage, mediaUsage, daily] = await Promise.all([
+    const [usage, mediaUsage, daily, baseline] = await Promise.all([
       queryUsageSummary(input.env, usageQuery),
       queryMediaUsageSummary(input.env, usageQuery),
-      queryUsageDaily(input.env, usageQuery)
+      queryUsageDaily(input.env, usageQuery), queryUsageCoverage(input.env,usageQuery).catch(()=>null)
     ]);
     model = {
       ...base,
       view,
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
-      trends: {range: parseUsageTrendRange(input.url, input.now), initialMetric: "tokens", daily, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
+      trends: {range: parseUsageTrendRange(input.url, input.now), initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
         filterLabel: [requestedPerson ? `账号：${requestedPerson}` : "", usageQuery.route_profile_id ? `执行计划：${usageQuery.route_profile_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),

@@ -17,8 +17,6 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
       <p role="status">当前环境未开放 ChatGPT 订阅接入。</p>}</section>;
   return <div className="view-stack">
     <header className="page-head"><h1>我的订阅</h1>
-      {model.configured && model.connections.some(connection=>connection.status==="active") &&
-        <Button asChild variant="outline"><a href={memberHref("keys")+"&client=codex#member-key-form"}>创建 Codex 密钥</a></Button>}
     </header>
     {!model.connections.length && connect}
     <p className="caption">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
@@ -32,6 +30,8 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
       return <Card key={connection.id}>
         <CardHeader><CardTitle><h2>{connection.label}</h2></CardTitle><Badge data-tone={connection.status === "active" ? "ok" : undefined}>{statusLabel[connection.status]}</Badge></CardHeader>
         <CardContent>
+          {model.configured && connection.status==="active" &&
+            <Button asChild variant="outline"><a href={memberHref("keys")+"&client=codex&connection="+encodeURIComponent(connection.id)+"#member-key-form"}>创建 Codex 密钥</a></Button>}
           <h3>关联的有效密钥</h3>
           {connection.activeKeys.length ? <ul>{connection.activeKeys.map(key =>
             <li key={key.id}><a href={memberHref("keys", key.id)}>{key.name ?? key.key_prefix}</a> <code>{key.key_prefix}</code></li>)}</ul> : <p>没有关联的有效密钥。</p>}

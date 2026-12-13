@@ -40,12 +40,13 @@ test.describe("Personal usage at phone width", () => {
     expect(boxes).toEqual({ticks:["06-18","06-19","06-20","06-21","06-22","06-23","06-24"],
       separated:true, periodBeforeChart:true, legendAfterMetric:true, plotVisible:true, breakdownAfterPlot:true});
     const totals = page.locator('[aria-label="范围合计"]');
-    await expect(totals.getByRole("definition")).toHaveText(["8", /^110\D+2\/8\D*$/, "2"]);
+    await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
+    await expect(page.locator(".measurement-gap")).toContainText("6 次未记录令牌");
     await metric.selectOption("starts");
-    await expect(totals.getByRole("definition")).toHaveText(["8", /^110\D+2\/8\D*$/, "2"]);
+    await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
     await page.getByRole("searchbox").fill("gpt-5.5");
     await page.getByRole("button", {name:"搜索", exact:true}).click();
-    await expect(totals.getByRole("definition")).toHaveText(["2", /^110\D+1\/2\D*$/]);
+    await expect(totals.getByRole("definition")).toHaveText(["2","0","110"]);
   });
 });
 

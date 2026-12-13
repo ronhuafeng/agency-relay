@@ -129,6 +129,17 @@ export async function queryMediaUsageSummary(
   };
 }
 
+/** Preserve explicit actor, route and date bounds. A free-text query may match
+ * the actor as well as a model, so report the gap before that search. */
+export async function queryUsageCoverage(env: Env, input: UsageSummaryQuery) {
+  if (!input.q && !input.response_model) return undefined;
+  const filter = usageSummaryWhere({...input,q:null,response_model:null});
+  return env.DB.prepare(`SELECT COALESCE(SUM(ud.requests),0) AS requests,
+    COALESCE(SUM(ud.token_measurements),0) AS tokens, ${responseCoverage}
+    FROM usage_daily AS ud ${filter.where}`).bind(...filter.bindings)
+    .first<{requests:number;tokens:number;model_measurements:number}>();
+}
+
 /** Full-ledger SQL aggregation, independent of the bounded detail/export rows.
  * Only finite ranges reach this seam. Model applies only to Responses, as in summary/export.
  */

@@ -46,6 +46,7 @@ function RouteFacts({route}: {route: RouteRow}) {
       <div><dt>上游连接类型</dt><dd>{route.slotLabel}</dd></div>
     </dl>
     <a className="action-link" data-dashboard-link="" href={`/admin?view=audit&audit_plan=${encodeURIComponent(route.id)}#request-history`}>查看此路由的请求</a>
+    {route.last_failure_at && <a className="action-link" data-dashboard-link="" href={`/admin?view=audit&audit_plan=${encodeURIComponent(route.id)}&audit_result=error#request-history`}>只看失败请求</a>}
     {(route.id === "codex.live" || route.id === "codex.audio_transcriptions") &&
       <p>此路径保留传输能力。当前没有经验证的业务完成结果。</p>}
   </>;

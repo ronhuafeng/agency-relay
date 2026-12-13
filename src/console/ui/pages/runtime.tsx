@@ -42,7 +42,8 @@ function consentWarning(client: MemberConsent, tool?: MemberInstallation) {
   return null;
 }
 
-function ClientConsents({clients, installation, memberEmail}: {
+function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
+  readonly selectedConsent?: string|null;
   readonly memberEmail: string;
   readonly clients: readonly MemberConsent[];
   readonly installation?: MemberInstallation;
@@ -54,11 +55,12 @@ function ClientConsents({clients, installation, memberEmail}: {
       {installation && clients.length > 0 && readyForLogin(installation) && installation.personal_feishu !== "app_required" &&
         <a href={runtimeMemberHref(installation.id)}>接入新客户端<Icon name="arrow"/></a>}
     </header>
+    {selectedConsent && !clients.some(item=>item.id===selectedConsent) && <p role="alert">未找到这项授权。请核对下方当前记录。</p>}
     {!clients.length ? <p>尚无客户端授权。{installation && readyForLogin(installation)
       ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> : <>
       {!installation && <p className="caption">你已失去这些工具的使用权限，仍可撤销原有授权。</p>}
       <ul className="runtime-client-list" aria-label="已记录的客户端授权">
-        {clients.map(client => {
+        {[...clients].sort((a,b)=>Number(b.id===selectedConsent)-Number(a.id===selectedConsent)).map(client => {
           const warning = consentWarning(client, installation);
           const others = clients.filter(item => item !== client && item.client_name === client.client_name);
           const shortId = client.client_id.slice(0, 8);
@@ -66,7 +68,7 @@ function ClientConsents({clients, installation, memberEmail}: {
           const message = `撤销 ${client.client_name}（${identifier}）的客户端授权？`;
           const details = `成员 ${memberEmail}。注册标识 ${client.client_id}。服务 ${client.resource}。此客户端的后续请求将被拒绝。其他客户端的授权不变。`;
           return <li key={client.id}>
-            <details className="runtime-client">
+            <details className="runtime-client" open={client.id===selectedConsent}>
               <summary>
                 <span className="runtime-client-label">
                   <strong>{client.client_name}</strong>
@@ -158,10 +160,20 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
         })}
       </ul> : <p className="empty">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
     </section>
-    {[...clientsByName.values()].some(tools=>tools.length>1) && <section className="client-directory-links" aria-label="按客户端查看授权">
+    {model.consents.length-other.length>1 && <section className="client-directory-links" aria-label="按客户端查看授权">
       <h2>客户端授权</h2>
       {[...clientsByName].map(([name,tools])=><div key={name}><strong>{name}</strong>
-        {tools.map(tool=><a href={runtimeMemberHref(tool.id,"clients")} key={tool.id}>{tool.label}{tools.some(item=>item.label===tool.label && item.id!==tool.id) && `（${tool.id}）`}<Icon name="arrow"/></a>)}
+        {tools.flatMap(tool=>{
+          const matches=model.consents.filter(item=>item.installation===tool.id && item.client_name===name);
+          return matches.map(client=>{
+            const prefix=client.client_id.slice(0,8);
+            const id=matches.some(other=>other!==client && other.client_id.startsWith(prefix)) ? client.client_id : prefix;
+            return <a href={runtimeMemberHref(tool.id,"clients",client.id)} key={client.id}>
+              {tool.label}{tools.some(item=>item.label===tool.label && item.id!==tool.id) && `（${tool.id}）`}
+              {matches.length>1 && <code>{id}</code>}<Icon name="arrow"/>
+            </a>;
+          });
+        })}
       </div>)}
     </section>}
     </div>
@@ -267,7 +279,7 @@ function RuntimeMemberDiagnostics({model, installation}: {readonly model: Runtim
   </>;
 }
 
-export function RuntimeMemberPage({model,selectedId,section,memberEmail}: {readonly memberEmail:string;readonly model: RuntimeMemberModel; readonly selectedId: string | null; readonly section: RuntimeMemberSection}) {
+export function RuntimeMemberPage({model,selectedId,section,memberEmail,selectedConsent}: {readonly selectedConsent?:string|null;readonly memberEmail:string;readonly model: RuntimeMemberModel; readonly selectedId: string | null; readonly section: RuntimeMemberSection}) {
   if (!selectedId) return <RuntimeServiceList model={model} memberEmail={memberEmail} />;
   const selected = model.installations.find(row => row.id === selectedId);
   if (!selected) return <section className="gate" role="alert">
@@ -291,7 +303,7 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail}: {reado
         href={runtimeMemberHref(selected.id, id)}>{label}</a>)}
     </nav>
     {section === "configuration" ? <RuntimeMemberConfiguration installation={selected} ready={ready} memberEmail={memberEmail} /> : null}
-    {section === "clients" ? <ClientConsents clients={model.consents.filter(client => client.installation === selected.id)} installation={selected} memberEmail={memberEmail} /> : null}
+    {section === "clients" ? <ClientConsents clients={model.consents.filter(client => client.installation === selected.id)} installation={selected} memberEmail={memberEmail} selectedConsent={selectedConsent} /> : null}
     {section === "diagnostics" ? <RuntimeMemberDiagnostics model={model} installation={selected} /> : null}
   </section>;
 }

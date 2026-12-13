@@ -13,12 +13,14 @@ for (const script of [true, false]) test.describe(`table keyboard access, script
       overflowX: getComputedStyle(element).overflowX
     }));
     expect(geometry.overflowX).toBe("auto");
-    expect(geometry.scrollWidth, JSON.stringify(geometry)).toBeGreaterThan(geometry.clientWidth);
+    if(view==="audit") expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth+1);
+    else expect(geometry.scrollWidth, JSON.stringify(geometry)).toBeGreaterThan(geometry.clientWidth);
     await region.focus();
     await expect(region).toBeFocused();
     // Hold one native key through a render frame; WebKit starts keyboard scrolling asynchronously.
     await page.keyboard.press("ArrowRight", {delay: 80});
-    await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    if(view==="audit") expect(await region.evaluate(element=>element.scrollLeft)).toBe(0);
+    else await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (view === "audit") {
       const request = region.getByRole('link', {name: /^查看请求/}).first();

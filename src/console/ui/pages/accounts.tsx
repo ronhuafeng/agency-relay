@@ -24,6 +24,14 @@ import { Switch } from "../components/switch";
 import { ObjectWorkspace, TaskClose } from "../task-workspace";
 import type { RetirementPreview } from "../../../auth/credential-defaults";
 
+// Keep identical labels distinguishable even if two ids share their suffix.
+function disambiguation(account:{id:string;label:string}, accounts:readonly {id:string;label:string}[]) {
+  const others=accounts.filter(item=>item.id!==account.id && presentText(item.label)===presentText(account.label));
+  if (!others.length) return "";
+  const suffix=account.id.slice(-6);
+  return " · "+(others.some(other=>other.id.endsWith(suffix)) ? account.id : suffix);
+}
+
 interface AccountRecord {
   readonly key: string;
   readonly id: string;
@@ -130,7 +138,7 @@ function RetirementImpact({ model }: { readonly model: AccountsPageModel }) {
             <Label htmlFor="retirement-replacement">替代连接</Label>
             <NativeSelect id="retirement-replacement" name="replacement_account_id" defaultValue="" required>
               <NativeSelectOption value="" disabled>请选择兼容连接</NativeSelectOption>
-              {retirement.compatible_replacements.map(replacement => <NativeSelectOption key={replacement.id} value={replacement.id}>{presentText(replacement.label)} · {replacement.id}</NativeSelectOption>)}
+              {retirement.compatible_replacements.map(replacement => <NativeSelectOption key={replacement.id} value={replacement.id}>{presentText(replacement.label)}{disambiguation(replacement,retirement.compatible_replacements)}</NativeSelectOption>)}
             </NativeSelect>
             {keys.length ? <fieldset><legend>未撤销密钥及其在此连接的绑定</legend>{keys.map(key => <Label key={key.id} className="credential-migration-choice"><input type="checkbox" name="key_ids[]" data-migration-choice={`密钥 ${key.key_prefix} · ${key.id} · ${productAccessLabels(key.grants).join("、")}`} value={key.id}/><span><code>{presentText(key.key_prefix)}</code> · {productAccessLabels(key.grants).join(" · ")}<span className="record-subline">{presentText(key.id)}</span></span></Label>)}</fieldset> : null}
             {retirement.default_surfaces.length ? <fieldset><legend>新密钥默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="credential-migration-choice"><input type="checkbox" name="default_surfaces[]" data-migration-choice={`新密钥默认连接 · ${productAccessLabels([surface])[0]}`} value={surface.split(":")[1]}/><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
@@ -271,9 +279,10 @@ function IdentityCard(props: {
       aria-labelledby={titleId}
     >
       <div className="panel-head credential-card-head">
-        <div className="credential-title-stack">
+        <div className="credential-title-stack connection-title">
           <h2 id={titleId}>{presentText(props.account.label)}</h2>
-          <span className="record-subline">{projection.label?.trim() ? <span className="credential-title-label">{presentText(projection.label.trim())}</span> : props.account.provider === "codex" ? "ChatGPT" : "Grok"} · <code>{presentText(props.account.id)}</code></span>
+          <span className="record-subline">{projection.label?.trim() ? <span className="credential-title-label">{presentText(projection.label.trim())}</span> : props.account.provider === "codex" ? "ChatGPT" : "Grok"}</span>
+          <InfoPopover id="connection-identifier" label="连接标识" iconOnly><code>{presentText(props.account.id)}</code></InfoPopover>
         </div>
         <div className="task-head-actions"><Badge data-credential-status="" className={`credential-status-meta tone-${statusToneForState(projection.state)}`}>{presentText(projection.statusLabel)}</Badge><TaskClose href={props.closeHref} label={projection.state === "authorizing" ? "放弃授权并收起连接详情" : "收起连接详情"}/></div>
       </div>
@@ -353,7 +362,7 @@ function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
           <input type="hidden" name="confirm" value="1"/>
           <NativeSelect id={`${formId}-account`} name="credential_account_id" defaultValue={current?.id ?? ""} required disabled={!options.some(account=>account.defaultEligible)}>
             <NativeSelectOption value="" disabled>{row?.account_id ? "当前连接无法读取" : "未设置 · 请选择连接"}</NativeSelectOption>
-            {options.map(account => <NativeSelectOption key={account.key} value={account.id} disabled={!account.defaultEligible}>{presentText(account.label)} · {account.projection.statusLabel}{account.projection.admissionState === "paused" ? " · 已暂停" : ""} · {account.id}</NativeSelectOption>)}
+            {options.map(account => <NativeSelectOption key={account.key} value={account.id} disabled={!account.defaultEligible}>{presentText(account.label)} · {account.projection.statusLabel}{account.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(account,options)}</NativeSelectOption>)}
           </NativeSelect>
           <ConfirmationFallback message={warning.primary} details={warning.details}/>
           {!options.some(account=>account.defaultEligible) ? <span className="record-subline">请先添加一个兼容的上游连接</span> : null}
@@ -370,7 +379,7 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
   const page = search.get("page") ?? "1";
   const selected = model.accounts.find((account) => account.key === model.selectedAccountKey);
   const authorizing = selected?.projection.state === "authorizing";
-  const matches = model.accounts.filter((account) => `${account.label} ${account.provider === "codex" ? "ChatGPT" : "Grok"} ${account.projection.statusLabel} ${account.projection.admissionState === "paused" ? "已暂停" : ""}`.toLowerCase().includes(query.toLowerCase()));
+  const matches = model.accounts.filter((account) => `${account.label} ${account.id} ${account.provider === "codex" ? "ChatGPT" : "Grok"} ${account.projection.statusLabel} ${account.projection.admissionState === "paused" ? "已暂停" : ""}`.toLowerCase().includes(query.toLowerCase()));
   const parentUrl = inventoryUrl(model.canonicalUrl, { account: null, task: null, page: null });
   const detail = adding || model.selectedAccountKey !== null;
   const sections = [];
@@ -411,7 +420,7 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
               account.provider === (surface === "codex" ? "codex" : "grok") && model.issuanceDefaults?.some(row =>
                 row.surface_grant === `surface:${surface}:production` && row.account_id === account.id))
               .map(surface => surface === "xai" ? "xAI API" : surface === "codex" ? "Codex" : "Grok");
-            const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"} · <code>{presentText(account.id)}</code>{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
+            const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"}{disambiguation(account,model.accounts)}{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停接收请求</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
             return (
             <li key={account.key} data-account-key={account.key} data-credential-key={account.key}>
               {authorizing ? <span className="account-link" aria-disabled="true" aria-current={account.key === model.selectedAccountKey ? "true" : undefined}>{identity}</span> : <TaskLink className="account-link" href={`${accountDashboardUrl(model.canonicalUrl, account.key)}#account-detail`} current={account.key === model.selectedAccountKey}>{identity}</TaskLink>}

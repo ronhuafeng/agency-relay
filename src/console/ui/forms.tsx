@@ -170,7 +170,8 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
       <fieldset className="service-choices"><legend>选择至少一项服务</legend>
         <div className="choices">{model.surfaces.map(option=><div key={option.value} className="radix-check"><FormCheckbox option={option} onSelection={onSelection}/></div>)}</div>
       </fieldset>
-      {model.codexConnection ? <SelectView control={model.codexConnection} /> : null}
+      {model.codexConnection && (!enhanced || selection.has("codex")) ?
+        <SelectView control={{...model.codexConnection, required: enhanced && model.codexConnection.required}} /> : null}
       <p id="member-xai-impact" className="caption member-xai-impact">xAI API 可访问上游团队共享资源，并可签发短期凭据。撤销此 Relay 密钥后，已签发的上游凭据仍可能有效。</p>
       <SelectView control={model.expiry} />
       <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate || enhanced && selection.size===0}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref ?? "/admin?area=me&view=keys"} data-member-create-close>取消</a></Button></div>

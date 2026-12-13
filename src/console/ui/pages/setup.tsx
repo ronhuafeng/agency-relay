@@ -90,14 +90,14 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
     {label:"xAI 连接授权", value:!xaiIncluded ? "此密钥未包含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
   ];
   return <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
-    id:key.id,owner:presentText(personLabel(person)),name:key.name ?? "未命名密钥",prefix:presentText(key.key_prefix),
+    id:key.id,owner:person.account_kind==="service" ? `服务账号 · ${presentText(personLabel(person))}` : presentText(personLabel(person)),name:key.name ?? "未命名密钥",prefix:presentText(key.key_prefix),
     preflight: justCreated ? undefined : preflight,
     replacementBlocker: !justCreated && reason && blocked ? {reason, message:blocked[0], action:blocked[1], href:blocked[2]} : undefined,
     state:key.status!=="active"?"revoked":expired?"expired":person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs),files,hideTemplates:justCreated,
     verifications:files.map(file=>({client:file.client,...verificationText(Object.values(PRODUCT_ACCESS).find(access=>access.id===file.client)!.label,model.verifications,person.id,key.id)})),
     closeHref,heldHref:inventoryUrl(model.canonicalUrl,{task:"sync-configuration"},"setup-detail"),selectedHref:inventoryUrl(model.canonicalUrl,{task:null},"setup-detail"),manageHref:inventoryUrl(model.canonicalUrl,{view:"access",q:null,page:null,task:null}),
     newKeyHref:!justCreated && person.status === "active" && key.status === "active" && expired && model.canCreate ? freshAccessHref(person.id,model.canonicalUrl) : undefined,
-    replacement:canReplace ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
+    replacement:canReplace ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:(person.account_kind==="service"?`服务账号 ${presentText(personLabel(person))}（${person.id}） · `:"")+"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
   }}}/>;
 }
 export function SyncTask({recoveryHref,client,available}: ConfigurationHelpProps & {available?:string[];client?:"codex"|"grok"|"xai"}) {
@@ -111,13 +111,14 @@ export function SetupPage({model}: {readonly model: SetupPageModel}) {
   const nextHref = model.keyPage.hasNext ? inventoryUrl(model.canonicalUrl,{page:String(model.keyPage.page+1)},"setup-list") : null;
   const pickerControl: SetupKeyInventoryControl = {selectedId:model.selectedKeyId,search:inventorySearchControl(model.canonicalUrl,"q","page","搜索账号或密钥","setup-list"),page:model.keyPage.page,previousHref,nextHref,choices:model.keys.map(key=>{
     const person = model.users.find(user=>user.id===key.user_id);
-    return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id)),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(parseApiKeyScopes(key.scopes)).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
+    return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id))+(person?.account_kind==="service" && model.users.some(other=>other.id!==person.id && personLabel(other)===personLabel(person)) ? " · "+person.id : ""),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(parseApiKeyScopes(key.scopes)).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
   })};
   const selectedPerson = model.users.find(person=>person.id===model.selectedPersonId);
   return <section aria-label="连接客户端" className="setup-workspace" data-view-role="setup" id="setup-detail" tabIndex={-1}>
     <MutationNotice flash={model.mutationFlash}/>
     <details className="setup-context-picker" id="setup-list" open={query.has("q") || model.keyPage.page>1}>
-      <summary><span>账号与密钥</span><strong>{model.selectedKey ? presentText(personLabel(selectedPerson,model.selectedPersonId ?? ""))+" · "+(model.selectedKey.name ?? model.selectedKey.key_prefix) : "选择要配置的密钥"}</strong><Icon name="arrow"/></summary>
+      <summary><span>{selectedPerson?.account_kind==="service" ? "服务账号" : "账号与密钥"}</span><strong>{model.selectedKey ? presentText(personLabel(selectedPerson,model.selectedPersonId ?? ""))+" · "+(model.selectedKey.name ?? model.selectedKey.key_prefix) : "选择要配置的密钥"}</strong><Icon name="arrow"/></summary>
+      {selectedPerson?.account_kind==="service" && <p className="caption">服务账号标识 <code>{selectedPerson.id}</code></p>}
       <div className="setup-choice-card"><SetupKeyChoices control={pickerControl} showHeading={false}/>{model.keys.length===0 && !query.get("q") && model.keyPage.page===1 && !model.selectedKeyId ? <DashLink className="action-link" href={inventoryUrl(model.canonicalUrl,{view:"access",person:null,key:null,task:null,q:null,page:null})}>创建新密钥 <Icon name="arrow"/></DashLink> : null}</div>
     </details>
     <div className="setup-detail" data-setup-detail={model.selectedKeyId ?? ""}>{model.selectedKeyId ? <SetupDetail model={model} held={syncing} closeHref={parentUrl+"#setup-list"}/> : <SyncTask/>}</div>

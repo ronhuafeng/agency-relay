@@ -261,20 +261,40 @@ function hydrateControl(node: HTMLScriptElement): void {
 
 }
 
+// Only acknowledgements whose result is still visible on the page may expire.
+const acknowledgements = new WeakMap<HTMLElement,number>();
+function acknowledge(status:HTMLElement) {
+  window.clearTimeout(acknowledgements.get(status));
+  status.hidden=false;
+  status.classList.add("console-toast");
+  acknowledgements.set(status,window.setTimeout(()=>{
+    status.classList.remove("console-toast");
+    status.hidden=true;
+    acknowledgements.delete(status);
+  },4000));
+}
+
 function prepareControls(scope: ParentNode): void {
+  const selector='[data-brief-success="true"]';
+  if(scope instanceof HTMLElement && scope.matches(selector)) acknowledge(scope);
+  scope.querySelectorAll<HTMLElement>(selector).forEach(acknowledge);
   hideFallbacks(scope);
   if (navigator.clipboard) {
     scope.querySelectorAll<HTMLButtonElement>("button[data-runtime-copy][hidden]").forEach(button => {
       const snippet = button.closest("[data-runtime-snippet]");
       const code = snippet?.querySelector("code");
-      const status = snippet?.querySelector('[role="status"]');
+      const status = snippet?.querySelector<HTMLElement>('[role="status"]');
       if (!code || !status) return;
       button.hidden = false;
       button.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(code.textContent ?? "");
           status.textContent = "已复制";
+          acknowledge(status);
         } catch {
+          window.clearTimeout(acknowledgements.get(status));
+          status.classList.remove("console-toast");
+          status.hidden=false;
           status.textContent = "无法自动复制，请选择并复制文本。";
         }
       });
