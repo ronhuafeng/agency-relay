@@ -52,25 +52,20 @@ function accountAttention(account: HomeAccount, base: string): AttentionItem {
   };
 }
 
-function attentionItems(model: HomeModel): AttentionItem[] {
+function historicalFailures(model: HomeModel): AttentionItem[] {
   const failures = [...model.attempts]
     .filter((row) => row.last_failure_at && (!row.last_success_at || row.last_failure_at > row.last_success_at))
     .sort((a, b) => b.error_count - a.error_count)
     .slice(0, 5);
-  const items: AttentionItem[] = failures.map((row) => ({
+  return failures.map((row) => ({
     kind: "client-failure",
     tone: "bad",
     title: executionPlanPresentation(row.route_profile_id).usageLabel,
-    detail: `${formatNumber(row.error_count)} 次失败 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
+    detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
     href: inventoryUrl(model.canonicalUrl, { view: "audit", range: null, audit_plan: row.route_profile_id, audit_result: "error", audit_from: model.range.from, audit_to: model.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,
     route: row.route_profile_id
   }));
-  for (const account of model.accounts) {
-    const tone = statusToneForState(account.projection.state);
-    if (tone === "bad" || tone === "warn") items.push(accountAttention(account, model.canonicalUrl));
-  }
-  return items;
 }
 
 function AttentionRow({ item }: { readonly item: AttentionItem }) {
@@ -119,17 +114,16 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
 }
 
 export function HomePage({ model }: { readonly model: HomeModel }) {
-  const items = attentionItems(model);
+  const failures = historicalFailures(model);
+  const attention = model.accounts.filter(account=>["bad","warn"].includes(statusToneForState(account.projection.state)));
   const emptyUsage = model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0;
   const connectAction = <Button asChild><DashLink href={`${viewHref("credentials")}&task=add-account`}>添加上游连接</DashLink></Button>;
   return <View label="首页" role="home" mode="product" className="pulse-board view-stack">
     <div className="home-operations">
-    <div className="home-overview-grid" data-has-attention={String(items.length>0)}>
-      {items.length > 0 || model.accounts.length > 0 ? <Panel className="attention-panel" panel="attention" hidden={items.length === 0} title="需要处理" meta={<span data-attention-count="">{`${items.length} 项`}</span>}><ul className="attention-list" data-attention-queue="true">
-        {items.map(item => <AttentionRow key={`${item.kind}:${item.href}:${item.title}`} item={item}/>)}
-      </ul><p className="caption">请求失败统计范围为 {model.range.from} 至 {model.range.to} UTC。连接和资源显示当前状态。</p></Panel> : null}
-      {model.accounts.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-accounts="true"><AccountCards accounts={model.accounts} base={model.canonicalUrl}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
-    </div>
+      {model.accounts.length>0 && <Panel className="attention-panel" panel="attention" hidden={!attention.length} title="需要处理的连接" meta={<span data-attention-count="">{`${attention.length} 项`}</span>}>
+        <ul className="attention-list" data-attention-queue="true">{attention.map(account=>
+          <AttentionRow key={account.key} item={accountAttention(account,model.canonicalUrl)}/>)}</ul>
+      </Panel>}
       <div className="home-investigate">
         <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
         <section className="operator-actions" aria-label="快速排查">
@@ -139,6 +133,13 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
           <DashLink href={viewHref("control-audit")}><Icon name="control-audit"/><span>查看管理变更</span><Icon name="arrow"/></DashLink>
         </section>
       </div>
+    <div className="home-overview-grid">
+      {failures.length > 0 && <Panel panel="historical-failures" title="近期失败记录">
+        <p className="caption">{model.range.from} 至 {model.range.to} UTC。最近记录为失败的服务，按失败次数列前五项。历史失败不代表当前中断。</p>
+        <ul className="attention-list">{failures.map(item=><AttentionRow key={item.href} item={item}/>)}</ul>
+      </Panel>}
+      {model.accounts.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-accounts="true"><AccountCards accounts={model.accounts} base={model.canonicalUrl}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
+    </div>
     <div aria-label="当前资源数量" className="magnitude-row home-resource-summary" data-home-summary="true">
       <DashLink className="magnitude" href={inventoryUrl(viewHref("access"), {kind: "everyone"})}><Icon name="access"/><span>成员与服务账号</span><strong>{formatNumber(model.userCount)}</strong><Icon name="arrow"/></DashLink>
       <div className="magnitude"><Icon name="keys"/><span>密钥</span><strong>{formatNumber(model.keyCount)}</strong></div>

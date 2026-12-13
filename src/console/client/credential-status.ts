@@ -84,7 +84,7 @@ export function initializeCredentialStatus(): () => void {
   };
   const updateAttention = (root: HTMLElement, status: CredentialStatus): void => {
     if (!root.hasAttribute("data-home-account")) return;
-    const queue = root.closest("[data-has-attention]")?.querySelector<HTMLElement>("[data-attention-queue]");
+    const queue = root.closest(".home-operations")?.querySelector<HTMLElement>("[data-attention-queue]");
     if (!queue) return;
     let item = Array.from(queue.querySelectorAll<HTMLElement>("[data-attention-account]"))
       .find(candidate => candidate.dataset.attentionAccount === status.key);
@@ -98,7 +98,7 @@ export function initializeCredentialStatus(): () => void {
       const content = template?.content.firstElementChild;
       if (!content) return;
       item = content.cloneNode(true) as HTMLElement;
-      queue.append(item);
+      queue.prepend(item);
     }
     item.dataset.tone = status.tone;
     const detail = item.querySelector<HTMLElement>("[data-credential-status]");
@@ -171,8 +171,6 @@ export function initializeCredentialStatus(): () => void {
         const total = panel.querySelector<HTMLElement>("[data-attention-count]");
         if (total) total.textContent = `${count} 项`;
       }
-      const grid = queue.closest<HTMLElement>("[data-has-attention]");
-      if (grid) grid.dataset.hasAttention = String(count > 0);
     });
   };
   const invalidate = (): void => {

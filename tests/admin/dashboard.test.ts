@@ -600,7 +600,7 @@ describe("Dashboard", () => {
     });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('data-dashboard-nav="horizontal"');
+    expect(html).toContain('data-dashboard-nav="grouped"');
 
     expect(html).toContain('data-nav-group="workspace"');
     expect(html).toContain('data-nav-group="resources"');
@@ -648,7 +648,7 @@ describe("Dashboard", () => {
       loadCodexAccount: async () => softFailAccount
     });
     const html = await response.text();
-    const attention = new JSDOM(html).window.document.querySelector('[data-panel="attention"]')!;
+    const attention = new JSDOM(html).window.document.querySelector('[data-panel="historical-failures"]')!;
     expect(attention.textContent).toContain("Codex3 次失败");
     expect(attention.textContent).not.toContain("Grok1 次失败");
     const attentionLink = attention.querySelector('a')!;
@@ -1229,7 +1229,7 @@ describe("Dashboard", () => {
     });
     const overviewHtml = await overview.text();
     const usageHtml = await usage.text();
-    expect(overviewHtml).toContain('data-dashboard-nav="horizontal"');
+    expect(overviewHtml).toContain('data-dashboard-nav="grouped"');
     expect(usageHtml).toContain('data-dashboard-view="usage"');
   });
 

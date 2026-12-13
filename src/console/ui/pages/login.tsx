@@ -4,9 +4,9 @@ import { Button } from "../components/button";
 import { Icon } from "../icon";
 
 const features = [
-  { icon: "setup", title: "配置客户端", description: "从客户端开始，生成配置或下载模板。" },
-  { icon: "keys", title: "管理密钥", description: "按使用范围创建、轮换或撤销密钥。" },
-  { icon: "usage", title: "查看用量", description: "查看最近一次请求，核对使用量和剩余额度。" },
+  { icon: "setup", title: "配置客户端", description: "选择可用服务，创建密钥或用已有密钥生成配置。" },
+  { icon: "keys", title: "管理密钥", description: "按服务检查最近请求，轮换或撤销密钥。" },
+  { icon: "usage", title: "查看用量", description: "按日期和模型查用量，核对本月剩余额度。" },
 ] as const;
 
 function ServiceMap() {
@@ -42,12 +42,12 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
     <main id="content" className="login-main" tabIndex={-1}>
       <section className="login-hero" aria-labelledby="login-heading">
         <div className="login-copy">
-          <div className="login-clients" aria-hidden="true"><Icon name="setup"/>Codex CLI · Grok Build · xAI API</div>
+          <div className="login-clients" ><Icon name="setup"/>组织成员登录</div>
           <h1 id="login-heading"><span>接入团队的</span><span>AI 服务。</span></h1>
-          <p className="login-lead">用组织的飞书账号登录，接入编程客户端、API 和团队工具。</p>
+          <p className="login-lead">选择组织已开通的服务，配置客户端或连接团队工具。</p>
           <form method="post" action={action} className="login-action">
             <Button type="submit" size="lg">使用飞书继续<Icon name="arrow" /></Button>
-            <p className="login-handoff">下一步将前往飞书核对组织身份。</p>
+            <p className="login-handoff">请使用所在组织的飞书账号。</p>
           </form>
         </div>
         <ServiceMap />

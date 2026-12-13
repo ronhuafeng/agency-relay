@@ -26,6 +26,7 @@ import { listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/sub
 import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardAccountKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
+import { isSafePublicId } from "./return-target";
 import { defaultCredentialMetadataUsable, ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 import {credentialActor} from "../auth/credential-defaults";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
@@ -41,15 +42,16 @@ export const DASHBOARD_VIEW_DEFINITIONS = [
   { key: "runtime", title: "工具服务", group: "resources" },
   { key: "quotas", title: "额度政策", group: "resources" },
   { key: "audit", title: "请求记录", group: "observation" },
-  { key: "usage", title: "用量报告", group: "observation" },
+  { key: "usage", title: "用量报告", group: "analysis" },
   { key: "surfaces", title: "服务路由", group: "advanced" },
   { key: "control-audit", title: "管理记录", group: "advanced" }
 ] as const;
 
 export type DashboardRangeKey = "1d" | "7d" | "30d";
-export type DashboardViewKey = typeof DASHBOARD_VIEW_DEFINITIONS[number]["key"];
+export type DashboardViewKey = typeof DASHBOARD_VIEW_DEFINITIONS[number]["key"] | "search";
 
 export function dashboardViewTitle(view: DashboardViewKey): string {
+  if (view === "search") return "搜索结果";
   return DASHBOARD_VIEW_DEFINITIONS.find(item => item.key === view)?.title ?? "控制台";
 }
 
@@ -259,6 +261,7 @@ export interface AdminDashboardControlAuditModel extends AdminDashboardPageModel
 
 export type AdminDashboardPageModel =
   | (AdminDashboardPageModelBase & RuntimeAdminModel & {view:"runtime"})
+  | (AdminDashboardPageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
   | AdminDashboardOverviewModel
   | AdminDashboardUsageModel
   | AdminDashboardSurfacesModel
@@ -275,6 +278,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
   const {person: requestedPerson, key: requestedKey, account: requestedAccount, task, inventory: inventoryQuery} = selection;
   let model: AdminDashboardPageModel;
   switch (view) {
+    case "search": {
+      model = {...base, view, results:await findObjects(input.env, inventoryQuery.get("q")!)};
+      break;
+    }
     case "runtime": {
       const section=input.url.searchParams.get("section");
       model={...base,view,...await readRuntimeAdmin(input.env,credentialActor({actor:input.identity,requestId:input.requestId}),input.url.searchParams.get("installation"),section&&isRuntimeSection(section)?section:null,input.url.searchParams.get("q")?.trim()??"",Number(input.url.searchParams.get("page")??"1"),input.now)};
@@ -513,4 +520,23 @@ async function readRetirement(env: Env, provider: "codex" | "grok", accountId: s
   } catch {
     return null;
   }
+}
+
+/** Project short, independently recoverable result sets. Never imply an empty
+ * collection when a provider or the request history could not be read. */
+async function findObjects(env: Env, q: string) {
+  const requestUrl = new URL("https://console.invalid/admin?view=audit");
+  requestUrl.searchParams.set("audit_request",q);
+  const [people, codex, grok, requests] = await Promise.all([
+    dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({
+      id:user.id, title:user.email || user.display_name || user.id
+    }))).catch(()=>null),
+    listCodexAuths(env).then(rows=>rows.map(row=>({key:"codex:"+row.id,title:row.label}))).catch(()=>null),
+    listSubscriptionAccounts(env).then(rows=>rows.filter(row=>row.capability_source==="grok").map(row=>({key:"grok:"+row.id,title:row.label}))).catch(()=>null),
+    isSafePublicId(q) ? readRequestHistory(env,requestUrl).then(history=>history.rows.slice(0,5).map(row=>({
+      href:row.href, title:row.service, at:row.at, status:row.status
+    }))).catch(()=>null) : []
+  ]);
+  const accounts = [...(codex??[]),...(grok??[])].filter(item=>item.title.toLowerCase().includes(q.toLowerCase())).slice(0,5);
+  return {q,people,accounts,partial:!codex||!grok,requests,requestUrl:isSafePublicId(q) ? requestUrl.pathname+requestUrl.search : null};
 }

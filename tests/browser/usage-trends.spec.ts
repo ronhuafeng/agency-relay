@@ -2,6 +2,22 @@ import { test, expect, expectAccountRole, reopenRestoredConsolePage } from "./fi
 
 test.describe("Personal usage at phone width", () => {
   test.use({identity: "member", viewport: {width: 390, height: 820}, colorScheme: "light"});
+  test("quota detail preserves the committed model, dates and export", async({page,worker})=>{
+    worker.seedUsageTrends();
+    const path="/admin?area=me&view=usage&range=30d&q=grok";
+    await page.goto(path);
+    const link=page.getByRole("link",{name:"导出数据"});
+    const href=await link.getAttribute("href");
+    expect(href).toContain("q=grok");
+    expect(href).toContain("from=2026-05-26");
+    const toggle=page.locator(".allowance-detail summary");
+    await toggle.click();
+    await expect(page.getByRole("table",{name:"各服务的额度政策"})).toBeVisible();
+    await toggle.click();
+    await expect(page.getByRole("searchbox")).toHaveValue("grok");
+    await expect(link).toHaveAttribute("href",href!);
+    expect(new URL(page.url()).search).toBe(path.slice(path.indexOf("?")));
+  });
   test("keeps the active period, complete totals and readable daily dates ahead of the service breakdown", async ({page, worker}) => {
     worker.seedUsageTrends();
     await page.goto("/admin?area=me&view=usage&range=7d");
@@ -45,7 +61,7 @@ for (const scenario of [
     const path = scenario.identity === "member" ? "/admin?area=me&view=usage&range=7d" : "/admin?view=usage&range=7d";
     await page.goto(path);
     if (scenario.identity === 'member') {
-      const quota = page.getByRole('link', {name:'查看额度',exact:true});
+      const quota = page.locator('.allowance-detail summary');
       await expect(quota).toBeVisible();
       expect(await quota.evaluate(link => {
         const label = document.createRange();

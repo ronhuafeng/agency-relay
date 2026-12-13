@@ -23,9 +23,9 @@ This map starts at the browser. It covers calls made by the website, including n
 | `home` | `readMemberAccess`, personal `listDelegatedServices` and `readRuntimeMemberInstallations` | Choose a service, find a blocked prerequisite, inspect a recent request or switch responsibility. The tool summary has only ID, label and state. |
 | `keys`, optional `key` for detail or `client` for an editable creation choice | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. |
 | `keys&key=…&receipts=…`, optional `before` | `readKeyReceipts` | See the dated accounting result for one key. |
-| `setup`, optional `client` | Validated client choice and public templates | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
+| `setup`, optional `client` and `key` | Public templates. Only an explicit key reads `readMemberAccess` to validate scope and current bindings. | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
 | `quota` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |
-| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily` | Inspect a bounded range, model and measurement coverage. |
+| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily` and an independent `listSurfaceCreditStates` | Inspect a bounded range, model and measurement coverage alongside this month’s remaining credits. Opening quota details preserves the range, model and export query. |
 | `integrations`, optional `installation` and `section` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Preserve revocation when access disappears. |
 | `subscriptions` | `readPersonalSubscriptions` | Manage personal ChatGPT connections and their affected keys. |
 
@@ -33,6 +33,7 @@ This map starts at the browser. It covers calls made by the website, including n
 
 | View | Server reads | Available decision |
 | --- | --- | --- |
+| `search&q=…` | Parallel account, connection and exact request lookups via `dashboardPeoplePage`, `listCodexAuths`, `listSubscriptionAccounts` and `readRequestHistory` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
 | `overview` | `dashboardInventoryCounts`, `queryRequestAttemptState`, daily usage and daily request observations, Codex and subscription account lists | Triage exceptions and drill into matching records or connections. |
 | `access` | `dashboardPeoplePage`, selected user, key page and exact key, credit states, owner, assigned service impact, xAI access and eligible accounts | Identify a person or service before editing identity, ownership, grants, keys or limits. |
 | `setup` | Active key page, owners, exact key and target member access | Choose an exact client and key, compare task evidence and replacement eligibility. |

@@ -36,6 +36,11 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
         <h2>组织默认额度</h2>
         <p>设置成员与服务账号的每月额度。使用个人额度的账号不受影响。</p>
       </header>
+      <Card className="quota-impact" aria-label="当前组织默认影响范围"><CardContent><h3>当前组织默认影响范围</h3>
+        <p className="caption">按服务统计启用账号。同一账号可出现在多项服务中。</p>
+        {impact === null ? <p role="alert">账号额度来源暂时无法读取。</p> : <dl className="decision-facts">{impact.map(row =>
+          <div key={row.surface_grant}><dt>{surfaceTitle(row.surface_grant.split(":")[1] ?? row.surface_grant)}</dt><dd>继承 {formatNumber(row.inherited)} · 个人覆盖 {formatNumber(row.overridden)}</dd></div>)}</dl>}
+      </CardContent></Card>
       <form className="organization-policy-form" data-approval-heading="本次保存的三项月额度" autoComplete="off" data-dashboard-draft="credit-defaults" method="post" action="/admin/ui/credit-defaults" {...confirmationAttributes(warning)}><Card className="organization-policy-board">
       <input type="hidden" name="confirm" value="1"/>
       <header className="organization-policy-scope"><span>每人每月</span><span>按 UTC 自然月重置</span><InfoPopover id="organization-quota-rules" label="额度规则" iconOnly><p>组织默认只影响继承它的账号，不是组织共用预算。修改上限不会清零已用量。</p><p>0 credits 仍允许不计额度的操作，不等于停用服务。</p></InfoPopover></header>
@@ -54,11 +59,6 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
       </CardContent><CardFooter><p className="caption">三项一起保存。继承账号使用新上限，个人覆盖继续生效，本月已用量保留。</p><ConfirmationFallback message={warning.primary} details={warning.details}/><Button type="submit" disabled={defaults.length !== CREDIT_SURFACE_IDS.length}>保存额度</Button></CardFooter>
       {defaults.length !== CREDIT_SURFACE_IDS.length ? <p role="alert">组织默认额度未完整读到，请重新读取后再保存。</p> : null}
       </Card></form>
-      <Card className="quota-impact" aria-label="当前组织默认影响范围"><CardContent><h3>当前组织默认影响范围</h3>
-        <p className="caption">按服务统计启用账号。同一账号可出现在多项服务中。</p>
-        {impact === null ? <p role="alert">账号额度来源暂时无法读取。</p> : <dl className="decision-facts">{impact.map(row =>
-          <div key={row.surface_grant}><dt>{surfaceTitle(row.surface_grant.split(":")[1] ?? row.surface_grant)}</dt><dd>继承 {formatNumber(row.inherited)} · 个人覆盖 {formatNumber(row.overridden)}</dd></div>)}</dl>}
-      </CardContent></Card>
     </section>
   );
 }

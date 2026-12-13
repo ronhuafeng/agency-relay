@@ -180,17 +180,21 @@ function PersonDetail({model, giving, personUrl}: {readonly model: AdminDashboar
       : {primary: `启用服务账号 ${name}（${user.id}）？有效密钥恢复原有访问。`, details: "额度限制仍然有效。已撤销的密钥不会恢复。"}
     : next === "disabled" ? {primary: `停用 ${name}？此人立即无法登录，个人密钥停止工作。`, details: "服务账号及其密钥不受影响，已复制的服务密钥仍可能被使用，请另行核对并撤销或更换；不会移出飞书；已开始的请求或外部任务不保证中止。"}
       : {primary: `启用 ${name}？有效密钥恢复原有访问。`, details: "额度限制仍然有效。旧控制台会话不会恢复，需要重新登录。"};
+  const keyFirst = giving || !!model.selectedKeyId;
+  const credits = <section className="workspace-section" id="credits" tabIndex={-1} data-credit-allowances="true"><div className="person-access-head"><h2>服务额度</h2><DashLink className="action-link" href={"/admin?view=usage&person="+encodeURIComponent(user.id)}>查看这个账号的用量</DashLink></div><PersonCredits model={model} personId={user.id} personReturn={personUrl} /></section>;
   return <><header className="person-detail-head"><div className="person-detail-identity"><div className="person-title"><h2>{user.account_kind === "legacy_unresolved" ? "待确认账号" : name}</h2><Badge>{user.account_kind === "service" ? "服务账号" : user.account_kind === "legacy_unresolved" ? "待确认" : user.role === "admin" ? "管理员" : "成员"}</Badge></div>{user.account_kind === "legacy_unresolved" || name !== user.id ? <code className="record-subline">{user.id}</code> : null}</div>
     <div className="task-head-actions"><form className="inline-form person-status-form" id="person-status" aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" {...confirmationAttributes(warning)}><ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" /><StatusSwitch enabled={user.status === "active"} label={name} /></form><TaskClose href={inventoryUrl(personUrl, {person:null,key_q:null,key_page:null}, "people-list")} label="收起账号详情"/></div>
     </header>
     <div className="task-head-actions"><DashLink className="action-link" href={inventoryUrl("/admin?view=audit",{audit_user:user.id},"request-history")}>此账号的请求</DashLink><DashLink className="action-link" href={"/admin?view=control-audit&person="+encodeURIComponent(user.id)}>查看账号的管理记录</DashLink></div>
-    <nav className="section-links" aria-label="账号内容"><a href="#keys">密钥</a><a href="#credits">额度</a><a href="#xai-access">xAI 连接权限</a><a href="#identity">{user.account_kind === "service" ? "身份与管理人" : "身份与权限"}</a>{model.assignedServiceImpact && (!model.assignedServiceImpact.known || model.assignedServiceImpact.services.length > 0) ? <a href="#assigned-services">管理的服务</a> : null}</nav>
+    <nav className="section-links" aria-label="账号内容">{!keyFirst && <a href="#credits">额度</a>}<a href="#keys">密钥</a>{keyFirst && <a href="#credits">额度</a>}<a href="#xai-access">xAI 连接权限</a><a href="#identity">{user.account_kind === "service" ? "身份与管理人" : "身份与权限"}</a>{model.assignedServiceImpact && (!model.assignedServiceImpact.known || model.assignedServiceImpact.services.length > 0) ? <a href="#assigned-services">管理的服务</a> : null}</nav>
     {user.account_kind === "service" ? <ServiceIdentity model={model} personUrl={personUrl}/> : null}
+    {!keyFirst && credits}
     <section className="workspace-section"><div className="person-access-head"><h2>密钥</h2>{giving || user.status !== "active" ? null : <Button asChild><TaskLink href={inventoryUrl(personUrl,{task:"give-access"},"give-access")}><Icon name="plus"/>创建密钥</TaskLink></Button>}</div>
       {user.status !== "active" ? <p className="caption" data-issuance-blocker="account-disabled">账号已停用，无法创建或更换密钥。</p>
         : giving ? <GiveAccess model={model} personId={user.id} cancelHref={`${personUrl}#keys`} /> : null}
       <PersonKeys model={model} personId={user.id} base={personUrl}/></section>
-    <section className="workspace-section" id="credits" tabIndex={-1} data-credit-allowances="true"><div className="person-access-head"><h2>服务额度</h2><DashLink className="action-link" href={"/admin?view=usage&person="+encodeURIComponent(user.id)}>查看这个账号的用量</DashLink></div><PersonCredits model={model} personId={user.id} personReturn={personUrl} /></section><XaiConnectionAccess model={model} personUrl={personUrl}/>{user.account_kind !== "service" ? <PersonIdentity model={model} personUrl={personUrl} /> : null}<AssignedServices model={model} personUrl={personUrl} />
+    {keyFirst && credits}
+    <XaiConnectionAccess model={model} personUrl={personUrl}/>{user.account_kind !== "service" ? <PersonIdentity model={model} personUrl={personUrl} /> : null}<AssignedServices model={model} personUrl={personUrl} />
   </>;
 }
 function PeopleRow({model, user, selected, href, allAccounts}: {

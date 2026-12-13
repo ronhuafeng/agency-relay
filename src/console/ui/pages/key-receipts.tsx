@@ -24,6 +24,7 @@ export function KeyReceiptsPage({ report, keyId, match }: {
 }) {
   const scope = useMemberScope();
   const serviceId = scope.service?.id;
+  const unconfirmed = report.rows.filter(row=>!row.terminal_confirmed).length;
   const recent = memberReceiptsHref(keyId, serviceId);
   const services: Record<string, string> = {
     "surface:codex:production": "Codex", "surface:grok:production": "Grok", "surface:xai:production": "xAI API"
@@ -39,7 +40,8 @@ export function KeyReceiptsPage({ report, keyId, match }: {
     <h1>{report.keyLabel} · 最近计次请求</h1>
     <p className="caption">密钥公开前缀 <code>{report.keyPrefix}</code> · 近 7 天（UTC）</p>
     {report.includesCodex || match !== "recent" ? filter : <details><summary>按 Codex 客户端请求编号查找</summary>{filter}</details>}
-    <p className="caption">放行时间和所用额度按每次调用记录。同一 Codex 客户端编号可对应多个 Relay 记录编号。上游结果未知时，请先核对任务，避免重复调用。</p>
+    {unconfirmed>0 && <p className="note">本页有 {unconfirmed} 条请求没有终态记录。请先核对客户端任务，避免重复调用。</p>}
+    <p className="caption">放行时间和所用额度按每次调用记录。同一 Codex 客户端编号可对应多个 Relay 记录编号。</p>
     {report.rows.length ? <Table className="receipt-table" aria-label="计次请求明细">
       <TableHeader><TableRow><TableHead>放行时间</TableHead><TableHead>服务</TableHead><TableHead>所用额度</TableHead><TableHead>结果</TableHead><TableHead>Relay 记录编号</TableHead></TableRow></TableHeader>
       <TableBody>{report.rows.map(row => <TableRow key={row.attempt_id} data-terminal-confirmed={Boolean(row.terminal_confirmed)}>

@@ -1,15 +1,21 @@
-import { chooseSection, test, expect } from "./fixtures";
+import { test, expect } from "./fixtures";
 
-test("operator finder scopes the same text to the requested inventory", async ({page})=>{
+test("one search finds accounts, connections and request records without selecting an inventory", async ({page})=>{
   await page.goto("/admin?view=quotas");
-  for (const [action,view,name] of [["查找账号","access","q"],["查找连接","credentials","q"],["查找相关请求","audit","audit_request"]]) {
-    await page.getByRole("button",{name:"快速查找"}).click();
-    const form=page.getByRole("search",{name:action});
-    await form.getByRole("searchbox").fill("example");
-    await form.getByRole("button",{name:action}).click();
-    await expect(page.locator(`main[data-dashboard-view="${view}"]`)).toBeVisible();
-    expect(new URL(page.url()).searchParams.get(name)).toBe("example");
+  await page.getByRole("button",{name:"快速查找"}).click();
+  const form=page.getByRole("search",{name:"跨类型查找"});
+  await form.getByRole("searchbox").fill("member");
+  await form.getByRole("button",{name:"搜索"}).click();
+  await expect(page.locator('main[data-dashboard-view="search"]')).toBeVisible();
+  for (const [label,view,name] of [["账号","access","q"],["上游连接","credentials","q"],["请求记录","audit","audit_request"]]) {
+    const link=page.getByRole("link",{name:"查看全部"+label});
+    const url=new URL((await link.getAttribute("href"))!,page.url());
+    expect(url.searchParams.get(name)).toBe("member");
+    expect(url.searchParams.get("view")).toBe(view);
   }
+  await page.getByRole("link",{name:/member@example.test/}).click();
+  await expect(page.locator("[data-person-detail]")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("person")).toBe("member");
 });
 
 for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server document at ${width}px`, async ({ page, worker }) => {
@@ -24,7 +30,6 @@ for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server 
   const request = page.waitForRequest(request => request.isNavigationRequest()
     && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get("view") === "quotas");
   try {
-    await chooseSection(page,"资源与策略");
     await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "额度政策", exact: true }).click({noWaitAfter: true});
     await held.entered;
     expect((await request).method()).toBe("GET");
@@ -48,7 +53,6 @@ for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server 
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
 
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "quotas"; });
-  await chooseSection(page,"账号与接入");
   await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "成员与服务", exact: true }).click();
   await page.waitForURL(/view=access/, {waitUntil: "load"});
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");

@@ -98,10 +98,16 @@ export async function memberConsoleResponse(input: {
     catch { return html(400, input.requestId, createElement(ReadError, {title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, view, input.service); }
   }
   const search = trend ? parseUsageSearch(input.url) : "";
-  const readUrl = (view==="setup" || view==="keys") && input.url.searchParams.has("client") ? `${memberHref(view,undefined,input.service?.id)}&client=${encodeURIComponent(input.url.searchParams.get("client")!)}` : view==="integrations"?runtimeMemberHref(installation??undefined,runtimeSection??undefined):trend ? `${memberHref("usage", undefined, input.service?.id)}&range=${trend.key}${search ? `&q=${encodeURIComponent(search)}` : ""}` : memberHref(view, view === "keys" ? input.url.searchParams.get("key") ?? undefined : undefined, input.service?.id);
+  const setupKey = view === "setup" ? input.url.searchParams.get("key") : null;
+  if (setupKey !== null && (!setupKey.trim() || input.url.searchParams.getAll("key").length!==1)) throw new HttpError(400,"Invalid key selection.");
+  const readUrl = view==="setup" || view==="keys"
+    ? memberHref(view,input.url.searchParams.get("key")??undefined,input.service?.id)+(input.url.searchParams.has("client")?"&client="+encodeURIComponent(input.url.searchParams.get("client")!):"")
+    : view==="integrations" ? runtimeMemberHref(installation??undefined,runtimeSection??undefined)
+    : trend ? memberHref("usage",undefined,input.service?.id)+"&range="+trend.key+(search ? "&q="+encodeURIComponent(search) : "")
+    : memberHref(view,undefined,input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
-    if(view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertMemberPageActor(input);
+    if(setupKey !== null || view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertMemberPageActor(input);
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
@@ -229,7 +235,16 @@ async function renderView(input: {
     throw new HttpError(400,"Unknown client.");
   }
   if (view === "setup") {
-    return {body:createElement(MemberSetupPage,{client:client as "codex"|"grok"|"xai"|undefined}),data:{client}};
+    const id = input.url.searchParams.get("key");
+    const access = id ? await readMemberAccess(input.env,input.service?.id ?? input.principal.id,input.now) : null;
+    const item = access?.keys.known ? access.keys.value.find(row=>row.key.id===id && row.key.lifecycle.state==="active") : undefined;
+    const available = item?.bindings.filter(binding=>binding.state==="ready").map(binding=>binding.surface);
+    if (id && (!available?.length || client && !available.some(surface=>surface===client))) {
+      return {body:createElement(MemberSetupPage,{unavailable:true}),data:{id,client,unavailable:true}};
+    }
+    const selected = item && available ? {id:item.key.id,name:item.key.name,prefix:item.key.key_prefix,available} : undefined;
+    const initial = client ?? (available?.length===1 ? available[0] : undefined);
+    return {body:createElement(MemberSetupPage,{selected,client:initial as "codex"|"grok"|"xai"|undefined}),data:{client,selected}};
   }
   if (view === "home" || view === "keys") {
     const ownHome = view === "home" && !input.service;
@@ -253,7 +268,10 @@ async function renderView(input: {
     const search = parseUsageSearch(input.url);
     const searchUrl = `${memberHref("usage", undefined, input.service?.id)}&range=${range.key}${search ? `&q=${encodeURIComponent(search)}` : ""}`;
     const query = {mode: "range", from: range.from, to: range.to, user_id: input.service?.id ?? input.principal.id, q: search, limit: 101} as const;
-    const [usage, media, daily] = await Promise.all([queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query)]);
+    const [usage, media, daily, credits] = await Promise.all([
+      queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query),
+      listSurfaceCreditStates(input.env,input.now,query.user_id).then(value=>({known:true as const,value})).catch(()=>({known:false as const}))
+    ]);
     const model = {
       search, searchUrl,
       trends: {range, daily, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
@@ -263,25 +281,31 @@ async function renderView(input: {
       filterPlaceholder: "搜索模型",
       limitNote: "请求和媒体记录分别显示最多 100 条，导出文件使用相同上限。"
     };
-    return {body: createElement(MemberUsagePage, {model}), data: model};
+    return {body: createElement(MemberUsagePage, {model,credits}), data: {model,credits}};
   }
   return {body: createElement(MemberMissingPage), data: null};
 }
 
 /** A null view is a page that does not exist: no navigation entry or title may claim it as current. */
 function html(status: number, requestId: string, body: ReactNode, principal: ConsolePrincipal, view: MemberView | null, service?: ServiceContext, navigationUrl?: string, read?: {url: string; revision: string},mutation?:string): Response {
-  const destinations: MemberView[] = service ? ["home","setup","keys","usage"] : ["home","setup","keys","integrations","usage"];
-  const section = view === "subscriptions" ? "keys" : view === "quota" ? "usage" : view;
+  const destinations = ["home","usage","keys"] as const;
+  const section = view === null ? null : view==="quota" || view==="usage" ? "usage" :
+    view==="keys" || view==="subscriptions" ? "keys" : "home";
   const nav = createElement(SidebarMenu, null, ...destinations.map(item =>
     createElement(SidebarMenuItem, {key:item},
       createElement(SidebarMenuButton, {asChild:true,isActive:item===section},
-        createElement("a", {href:memberHref(item, undefined, service?.id), "aria-label":service ? label(item).replace("我的", "服务") : label(item), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
-          createElement(Icon, {name:memberIcon(item)}),
-          createElement("span", null, {home:"工作台",keys:"密钥",setup:"接入",usage:"用量",quota:"额度",integrations:"工具",subscriptions:"订阅"}[item])
+        createElement("a", {href:memberHref(item, undefined, service?.id), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
+          createElement(Icon, {name:item==="keys"?"access":memberIcon(item)}),
+          createElement("span", null, {home:service?"服务概况":"我的服务",keys:service?"服务密钥":"账户",usage:"使用情况"}[item])
         )
       )
     )
   ));
+  const peers:MemberView[] = section==="home" ? service?["home","setup"]:["home","integrations","setup"] :
+    section==="keys" && !service ? ["keys","subscriptions"] : [];
+  const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":section==="home"?"服务选择":"账户管理"},
+    ...peers.map(item=>createElement("a",{key:item,href:memberHref(item,undefined,service?.id),"aria-current":item===view?"page":undefined},
+      {home:"模型服务",keys:"我的密钥",setup:"客户端配置",integrations:"我的工具",subscriptions:"个人订阅",usage:"用量",quota:"额度"}[item]))) : null;
   const nonce = randomNonce();
   const document = consoleDocument({
     nonce,
@@ -298,7 +322,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     role: principal.role,
     current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
     appEnabled: true,
-    main: createElement(MemberScope.Provider, {value:service ?? null}, createElement("div", {"data-member-view": view ?? "missing", "data-service-id":service?.id, "data-service-status":service?.status}, service ? createElement("aside", {"aria-label":"当前服务账号",className:"member-scope-bar"}, createElement(Badge, null, "服务账号"), createElement("strong", null, service.display_name), createElement("code", {className:"caption"}, service.id), createElement("span", {className:"caption"}, "独立密钥与额度"), service.status !== "active" ? createElement("p", null, "已停用，不能创建或更换密钥；仍可撤销已有密钥。只有管理员能重新启用。") : null) : null, body, createElement("p", {hidden: true, "data-request-id": requestId}))),
+    main: createElement(MemberScope.Provider, {value:service ?? null}, createElement("div", {"data-member-view": view ?? "missing", "data-service-id":service?.id, "data-service-status":service?.status}, service ? createElement("aside", {"aria-label":"当前服务账号",className:"member-scope-bar"}, createElement(Badge, null, "服务账号"), createElement("strong", null, service.display_name), createElement("code", {className:"caption"}, service.id), createElement("span", {className:"caption"}, "独立密钥与额度"), service.status !== "active" ? createElement("p", null, "已停用，不能创建或更换密钥；仍可撤销已有密钥。只有管理员能重新启用。") : null) : null, localNav, body, createElement("p", {hidden: true, "data-request-id": requestId}))),
     confirm: true
   });
   // Personal pages show one-time keys: they carry the same framing, script and referrer policy as organization pages.
@@ -308,7 +332,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
 }
 
 const memberNavigation: Record<MemberView, { icon: IconName; label: string }> = {
-  home: { icon: "overview", label: "工作台" },
+  home: { icon: "overview", label: "我的服务" },
   keys: { icon: "keys", label: "我的密钥" },
   usage: { icon: "usage", label: "我的用量" },
   quota: { icon: "quotas", label: "我的额度" },

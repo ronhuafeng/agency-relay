@@ -5,7 +5,13 @@ import { ORIGIN } from './worker';
 test.use({identity:'member'});
 test('client choice reaches an editable, unsubmitted key form', async ({page,worker})=>{
   await page.goto('/admin?area=me&view=home');
-  await page.locator('.client-directory').getByRole('link',{name:/Codex CLI/}).click();
+  await page.locator('[data-member-home] [data-surface=codex]').getByRole('link',{name:/配置客户端/}).click();
+  expect(new URL(page.url()).searchParams.get('key')).toBe('member-key');
+  await expect(page.getByRole('region',{name:'配置已有密钥'})).toBeVisible();
+  await expect(page.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
+  await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('navigation',{name:'服务选择'}).getByRole('link',{name:'客户端配置'}).click();
+  await page.getByRole('tab',{name:'Codex CLI'}).click();
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
   await page.getByRole('tab',{name:'Grok Build'}).click();
   await page.getByRole('link',{name:'为 Grok Build 创建密钥'}).click();
@@ -186,23 +192,24 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   expect(await page.locator(`[data-key-detail="${replacement.id}"] [data-key-task]`).textContent()).toContain('未记录成功请求');
   await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link',{name:/配置客户端：/}).click();
   await expect(page.locator('.member-setup-config')).toBeVisible();
-  expect(new URL(page.url()).searchParams.has('key')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('key')).toBe(replacement.id);
   await expect(page.locator('[data-setup-key]')).toHaveCount(0);
   expect(worker.countKeys()).toBe(2);
 });
 
-test('workbench and key rows use the same client choice only for single-service keys', async ({page,worker}) => {
+test('configuration retains the exact key and any explicit service choice', async ({page,worker}) => {
   worker.seedCredentialTasks();
   for (const [id,name,client] of [['member-key','member workstation','codex'],['task-keep','task-keep',null]] as const) {
-    const setup = '/admin?area=me&view=setup' + (client ? '&client=' + client : '');
     for (const view of ['home','keys']) {
       await page.goto('/admin?area=me&view=' + view);
+      const target = client ?? (view==='home' ? 'grok' : null);
+      const setup = '/admin?area=me&view=setup&key='+id+(target ? '&client='+target : '');
       const row = view === 'keys' ? page.locator(`[data-key-id="${id}"]`) : page.locator(`[data-surface="${client ?? 'grok'}"]`);
       const link = row.getByRole('link',{name:'配置客户端：' + name,exact:true});
       await expect(link).toHaveAttribute('href',setup);
       await link.click();
       await expect(page).toHaveURL(setup);
-      if (client) await expect(page.getByRole('tab',{name:'Codex CLI',exact:true})).toHaveAttribute('aria-selected','true');
+      if (target) await expect(page.getByRole('tab',{name:target==='codex'?'Codex CLI':'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
       else await expect(page.getByText('请选择客户端。',{exact:true})).toBeVisible();
     }
   }
@@ -255,7 +262,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   expect(await page.evaluate(held=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes(held))),heldValue)).toBe(true);
 });
 
-test('legacy setup key URLs stay local without selecting a substitute or depending on inventory reads',async({page,worker})=>{
+test('unavailable key reads preserve local generation without selecting a substitute',async({page,worker})=>{
   worker.failMemberRead('inventory');
   for(const key of ['member-key','not-owned']) {
     const response=await page.goto(`/admin?area=me&view=setup&key=${key}`);

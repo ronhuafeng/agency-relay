@@ -142,6 +142,10 @@ test.describe("first visit with tool access and no provider allowance", () => {
     const destination = "/admin?area=me&view=integrations&installation=design";
     const tool = main.locator(`a[href="${destination}"]`);
     await expect(tool).toContainText("Design");
+    await expect(tool).toBeInViewport();
+    const available=await tool.boundingBox();
+    const blocked=await main.locator('[data-member-home]').boundingBox();
+    expect(available!.y+available!.height).toBeLessThanOrEqual(blocked!.y);
     await tool.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(destination);

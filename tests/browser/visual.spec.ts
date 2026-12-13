@@ -40,7 +40,7 @@ for (const scenario of [
       else if (scenario.identity === 'member' && scenario.subject !== 'key configuration') await openMemberCreate(page);
       const control = scenario.subject === 'person detail'
         ? page.getByRole('textbox', { name: '新的组织邮箱' })
-        : scenario.subject === 'key configuration' ? page.getByLabel('已有密钥')
+        : scenario.subject === 'key configuration' ? page.getByLabel('已有密钥',{exact:true})
         : scenario.subject === 'routes' ? page.getByRole('tab', { name: 'Codex', exact: true })
         : scenario.identity === 'member' ? page.getByRole('textbox', { name: '名称', exact: true }) : page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' });
       if (scenario.subject === 'person detail') {

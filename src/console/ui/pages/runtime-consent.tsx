@@ -7,7 +7,6 @@ export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,sc
   return <section className="gate runtime-consent">
     <h1>允许这个客户端使用服务？</h1>
     <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
-    <details><summary>完整注册标识</summary><code>{client_id}</code></details>
     <p>注册名称由客户端提供，不代表 Agency Relay 已验证其身份。</p>
     <dl className="runtime-authorization-facts"><dt>组织账号</dt><dd>{email}</dd><dt>回调来源</dt><dd><code>{callbackOrigin}</code></dd><dt>服务地址</dt><dd><code>{resource}</code></dd><dt>权限</dt><dd><code>{scope}</code>{feishu_installation?" · 使用此飞书文档服务":" · 使用此服务的全部工具"}</dd></dl>
     <h2>允许后的权限</h2>
@@ -18,6 +17,7 @@ export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,sc
       </li>)}</ul></details>:<p>管理员尚未启用任何飞书工具。</p>}</>
       :<p>客户端会使用组织共享的上游账号，工具可能读取或修改共享资源。撤销授权可以阻止后续调用，但不能撤回已完成的操作。</p>}
     <p>授权最长保留 30 天。退出浏览器不会撤销客户端授权。每次调用仍会检查你的当前权限。</p>
+    <details><summary>完整注册标识</summary><code>{client_id}</code></details>
     <form className="member-form runtime-gate-actions" method="post" action={action}>
       {feishu_service_tag?<input type="hidden" name="feishu_service" value={feishu_service_tag}/>:null}
       <Button type="submit" name="decision" value="allow" disabled={feishu_tools?.length===0}>允许</Button>

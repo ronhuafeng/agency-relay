@@ -20,7 +20,7 @@ async function geometry(page: Page, scripted = true) {
       return { x: rect.x, y: rect.y + scrollY, width: rect.width, height: rect.height };
     };
     return { scrollY, scrollPaddingTop: getComputedStyle(document.documentElement).scrollPaddingTop, viewport: innerWidth, documentWidth: document.documentElement.scrollWidth,
-      main: box('main#content'), rail: box('.nav-rail'),
+      admin: Boolean(document.querySelector('nav[aria-label=控制台页面], [role=navigation][aria-label=控制台页面]')), main: box('main#content'), rail: box('.nav-rail'),
       routes: [...document.querySelectorAll('.route-catalog [role=tabpanel]')].map(panel => ({state: panel.getAttribute('data-state'), visible: panel.checkVisibility(), targeted: Boolean(panel.querySelector(':target'))})),
       task: box('[data-person-detail], [data-task-help=configuration], .request-filters, .surface-host'),
       // Native disclosure bodies must begin collapsed, without requiring script.
@@ -34,6 +34,12 @@ function valid(value: Awaited<ReturnType<typeof geometry>>) {
   expect(value.main.x).toBeGreaterThanOrEqual(-1);
   expect(value.main.x + value.main.width).toBeLessThanOrEqual(value.viewport + 1);
   expect(value.exposedClosedBodies).toBe(0);
+  if (value.admin && value.viewport >= 1000) {
+    expect(value.rail.width).toBeGreaterThan(0);
+    expect(value.rail.x).toBeGreaterThanOrEqual(-1);
+    expect(value.main.x).toBeGreaterThanOrEqual(value.rail.x + value.rail.width - 1);
+    return;
+  }
   expect(value.rail.width).toBeGreaterThanOrEqual(value.main.width - 1);
   expect(value.main.y).toBeGreaterThanOrEqual(value.rail.y + value.rail.height - 1);
 }

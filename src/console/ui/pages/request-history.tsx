@@ -26,14 +26,14 @@ function HistoryScope({ model, id = "request-history-scope" }: { readonly model:
 function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; readonly model: RequestHistoryModel }) {
   return <Card role="article" data-request-detail={row.id} className="request-detail-panel">
     <header className="request-detail-head"><div><h2>{row.service}</h2><code>{row.path ?? "路径未记录"}</code></div><div className="task-head-actions"><Result value={row.status} /><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div></header>
-    <dl className="request-detail-identity">
-      <Fact label="Relay 记录编号"><code>{row.id}</code></Fact>
-      <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
-    </dl>
     <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined}>
       <p>{row.reason}</p><p className="caption">这条终态记录描述一次 Relay 请求。客户端任务是否完成，需结合客户端结果核对。</p>
       <Button asChild><a href={row.check.href}>{row.check.label}<ChevronRight className="ui-icon" aria-hidden="true" /></a></Button>
     </section>
+    <dl className="request-detail-identity">
+      <Fact label="Relay 记录编号"><code>{row.id}</code></Fact>
+      <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
+    </dl>
     <section aria-label="本次请求的证据" className="request-evidence"><h3>本次请求的证据</h3><dl className="decision-facts">
       <Fact label="准入计次">{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
       <Fact label="上游 HTTP 状态">{row.upstreamStatus ?? "未记录"}</Fact>
@@ -45,6 +45,8 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
       <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
     </dl>
     <div className="usage-details request-detail-tools">
+      {row.connectionKey && <a className="action-link" href={inventoryUrl("/admin?view=credentials",{account:row.connectionKey},"account-detail")}>核对当前上游连接</a>}
+      {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=control-audit",{person:row.userId})}>查看账号变更</a>}
       {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=audit",{audit_user:row.userId},"request-history")}>此账号的全部请求</a>}
       {row.requestId && <a className="action-link" href={inventoryUrl("/admin?view=audit",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a>}
       <InfoPopover id="request-detail-fields" label="记录字段与当前标签">

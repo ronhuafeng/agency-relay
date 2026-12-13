@@ -110,7 +110,7 @@ export interface RequestHistoryRecord {
   id: string; href: string; at: string; requestId: string | null; plan: string | null;
   service: string; path: string | null; catalogMethod: string | null;
   userId: string | null; currentEmail: string | null; keyId: string | null; currentKeyName: string | null;
-  credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
+  connectionKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
   errorCode: string | null; unrecognizedError: boolean; latencyMs: number | null;
   tokens: number | null; inputTokens: number | null; cachedTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; costTicks: number | null;
   reason: string; check: { href: string; label: string };
@@ -133,6 +133,8 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     path: row.route && canonicalPaths.has(row.route) ? row.route : null,
     catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email,
     keyId, currentKeyName: row.current_key_name,
+    connectionKey: safeId(row.codex_auth_id) && !row.subscription_account_id ? `codex:${row.codex_auth_id}`
+      : safeId(row.subscription_account_id) && !row.codex_auth_id && plan?.startsWith("grok.") ? `grok:${row.subscription_account_id}` : null,
     credentialId: safeId(row.codex_auth_id) ?? safeId(row.subscription_account_id),
     status: row.status === "ok" || row.status === "error" ? row.status : "unknown",
     upstreamStatus: upstreamStatus !== null && upstreamStatus >= 100 && upstreamStatus <= 599 ? upstreamStatus : null,

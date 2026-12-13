@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { chooseSection, openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor } from './fixtures';
+import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor } from './fixtures';
 
 // Scope: primary actions, navigation, editable fields and the actual associated
 // labels of compact checkbox/radio indicators. Inline prose links are not actions.
@@ -140,14 +140,15 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await page.goto('/admin?view=keys');
       await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
       await inspect(page, testInfo, 'member-keys', width);
-      const headerContainsActions = await page.locator('[data-member-key-collection]').evaluate(table => {
+      const actionsBracketInventory = await page.locator('[data-member-key-collection]').evaluate(table => {
         const header = table.querySelector('header')!.getBoundingClientRect();
         const firstKey = table.querySelector('tr[data-key-id]')!.getBoundingClientRect();
-        const actions = table.querySelectorAll('header [data-member-create-toggle],header button[popovertarget="key-bulk-actions"]');
-        return actions.length===2 && [...actions].every(control => control.getBoundingClientRect().bottom <= header.bottom + 1)
+        const actions = table.querySelectorAll('header [data-member-create-toggle],.member-bulk-actions button[popovertarget="key-bulk-actions"]');
+        return actions.length===2 && actions[0]!.getBoundingClientRect().bottom <= header.bottom + 1
+          && actions[1]!.getBoundingClientRect().top >= table.querySelector("table")!.getBoundingClientRect().bottom - 1
           && header.bottom <= firstKey.top + 1;
       });
-      expect(headerContainsActions).toBe(true);
+      expect(actionsBracketInventory).toBe(true);
       await openMemberCreate(page);
     const name = page.getByRole('textbox', { name: '名称', exact: true });
       await name.focus();
@@ -162,7 +163,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       const reachablePath = testInfo.outputPath('safe-member-primary-reachable.png');
       await page.screenshot({ path: reachablePath, animations: 'disabled' });
       await testInfo.attach('member primary action viewport', { path: reachablePath, contentType: 'image/png' });
-      await page.locator('header .member-bulk-actions > button').click();
+      await page.locator('.member-bulk-actions > button').click();
       await reachable(page.locator('#key-bulk-actions').getByRole('button', { name: '撤销我的全部密钥', exact: true }));
       await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
       await openKeyEditor(page, 'rename');
@@ -207,7 +208,6 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await expect(disable).toBeFocused();
       expect(worker.status('other')).toBe('active');
       if (width < 1000) await page.locator('.nav-toggle-label').click();
-      await chooseSection(page,"资源与策略");
       await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true }).click();
       await expect(page.locator('[data-view-role="quotas"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-quotas', width);

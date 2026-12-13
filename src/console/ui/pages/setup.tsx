@@ -100,8 +100,8 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
     replacement:canReplace ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
   }}}/>;
 }
-export function SyncTask({recoveryHref,client}: ConfigurationHelpProps & {client?:"codex"|"grok"|"xai"}) {
-  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,localFiles:localFiles(),recovery:recoveryHref?{keys:recoveryHref("keys"),quota:recoveryHref("quota")}:undefined}}/>;
+export function SyncTask({recoveryHref,client,available}: ConfigurationHelpProps & {available?:string[];client?:"codex"|"grok"|"xai"}) {
+  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,existing:!!available,localFiles:localFiles().filter(file=>!available||available.includes(file.client)),recovery:recoveryHref?{keys:recoveryHref("keys"),quota:recoveryHref("quota")}:undefined}}/>;
 }
 export function SetupPage({model}: {readonly model: SetupPageModel}) {
   const query = new URL(model.canonicalUrl,"https://dashboard.invalid").searchParams;

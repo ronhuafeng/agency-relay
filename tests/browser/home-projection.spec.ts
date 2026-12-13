@@ -76,7 +76,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
         const plot = comparison.querySelector<HTMLElement>(".usage-chart-frame")!.getBoundingClientRect();
         if (fields.some(field => overlaps(field.getBoundingClientRect(), plot))) overlapping++;
       }
-      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] .ranges a,[data-home-summary] a,.home-overview-grid .action-link')).filter(control => control.checkVisibility());
+      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] .ranges a,[data-home-summary] a,.home-overview-grid .action-link,[data-panel=attention] .action-link')).filter(control => control.checkVisibility());
       return {
         overflowing: document.documentElement.scrollWidth > innerWidth + 1,
         overlapping,
@@ -120,6 +120,10 @@ test.describe("organization Home partial read recovery", () => {
     worker.setBoundCredentialStatus("reauth_required");
     await page.goto("/admin?view=overview&range=7d");
     await expect(page.locator('[data-attention="account"]')).toBeVisible();
+    const problem=await page.locator('[data-panel="attention"]').boundingBox();
+    const traffic=await page.locator('[data-panel="daily-requests"]').boundingBox();
+    expect(problem!.y+problem!.height).toBeLessThanOrEqual(traffic!.y);
+    await expect(page.locator('[data-attention-queue] [data-attention="client-failure"]')).toHaveCount(0);
     const resources = await page.locator("[data-home-summary] strong").allTextContents();
     const attention = await page.locator('[data-attention="account"] a').getAttribute("href");
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
@@ -153,8 +157,8 @@ test.describe('member connection recovery',()=>{
     const row=page.locator('[data-member-home] [data-surface=codex]');
     await expect(row).toHaveAttribute('data-service-reason','default-unavailable');
     await expect(row).toContainText('新建连接需管理员处理');
-    await expect(page.getByText('如需开通或调整受限服务，请联系管理员。', {exact:true})).toBeVisible();
-    await expect(row.getByRole('link',{name:'创建密钥',exact:true})).toHaveCount(0);
+    await expect(page.getByText('暂无可接入的模型服务。请联系管理员核对服务和额度。', {exact:true})).toBeVisible();
+    await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath('safe-member-connection-recovery.png'),fullPage:true,animations:'disabled'});
     await page.goto('/admin?area=me&view=home');
     const own=page.locator('[data-member-home] [data-surface=codex]');
@@ -169,7 +173,7 @@ test.describe('member connection recovery',()=>{
     worker.failMemberRead(null);
     await retry.click();
     await expect(row).toHaveAttribute('data-service-reason','no-key');
-    await row.getByRole('link',{name:'创建密钥',exact:true}).click();
+    await row.getByRole('link',{name:/创建密钥/}).click();
     await expect(page).toHaveURL(new RegExp(`/me/service-accounts/${service}\\?view=keys&client=codex#member-key-form`));
     await expect(page.locator('[data-member-key-create]').getByRole('checkbox',{name:'Codex',exact:true})).toBeChecked();
     expect(worker.requests.every(r=>r.method==='GET')).toBe(true);

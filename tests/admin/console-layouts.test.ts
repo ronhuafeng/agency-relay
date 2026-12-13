@@ -33,19 +33,46 @@ function fixture(onPrepare?: (sql: string) => void) {
   return {db,open};
 }
 describe('task-oriented console layouts',()=>{
+  it('resolves cross-category search to exact scoped objects and separates an unreadable category from no matches',async()=>{
+    let failPeople=false;
+    const f=fixture(sql=>{if(failPeople && /WITH page AS/i.test(sql) && /FROM users/i.test(sql))throw Error('offline');});
+    const search=async(q:string)=>(await f.open('/admin?view=search&q='+q)).querySelector('.search-results')!;
+    const people=await search('member');
+    expect(people.querySelector('a[href*="person=member"]')?.getAttribute('href')).toMatch(/#person-detail$/);
+    expect(people.querySelector('[aria-label="上游连接"]')?.textContent).toContain('没有匹配项');
+    failPeople=true;
+    const connections=await search('Display');
+    expect(connections.querySelector('[aria-label="账号"] [role=alert]')).not.toBeNull();
+    expect(connections.querySelector('a[href*="account=codex%3Alayout-account"]')?.getAttribute('href')).toMatch(/#account-detail$/);
+    failPeople=false;
+    f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,codex_auth_id,status,created_at) VALUES ('trace-001','codex.responses','member','first','layout-account','error',?)").run(at);
+    const trace=await search('trace-001');
+    const exact=trace.querySelector('a[href*="record=trace-001"]')?.getAttribute('href');
+    expect(exact).toMatch(/#request-detail$/);
+    const request=await f.open(exact!);
+    expect(request.querySelector('.request-detail-tools a[href*="account=codex%3Alayout-account"]')).not.toBeNull();
+    expect(request.querySelector('.request-detail-tools a[href*="control-audit&person=member"]')).not.toBeNull();
+  });
   it('chooses an exact next read from personal evidence and never promotes another account’s activity',async()=>{
     const f=fixture();
     const next=async()=> (await f.open('/admin?area=me&view=home','member'))
       .querySelector('section[aria-label="下一步"] a')?.getAttribute('href');
     const observe=f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses',?,?,?,?)");
     observe.run('foreign','other','first','error',at);
-    expect(await next()).toBe('/admin?area=me&view=setup');
+    expect(await next()).toBeUndefined();
     observe.run('fail','member','second','error','2026-06-23T00:00:00.000Z');
     expect(await next()).toBe('/admin?area=me&view=keys&key=second');
     observe.run('succeed','member','first','ok',at);
-    expect(await next()).toBe('/admin?area=me&view=usage');
+    expect(await next()).toBeUndefined();
+    f.db.sqlite.exec("UPDATE api_keys SET status='revoked',revoked_at='2026-06-24T11:00:00.000Z' WHERE id='first'");
+    const rotated=await f.open('/admin?area=me&view=home','member');
+    const card=rotated.querySelector('[data-surface=codex] .member-task-result')!;
+    expect(card.getAttribute('href')).toBe(rotated.querySelector('section[aria-label="下一步"] a')?.getAttribute('href'));
+    expect(card.querySelector('[data-request-result=failed]')).not.toBeNull();
     f.db.sqlite.exec("UPDATE api_keys SET status='revoked',revoked_at='2026-06-24T11:00:00.000Z'");
-    expect(await next()).toBe('/admin?area=me&view=keys#member-key-form');
+    expect(await next()).toBeUndefined();
+    const first = await f.open('/admin?area=me&view=home','member');
+    expect(first.querySelector('[data-surface=codex] a[aria-label="接入 Codex CLI，创建密钥"]')?.getAttribute("href")).toBe('/admin?area=me&view=keys&client=codex#member-key-form');
   });
   it('limits organization request drill-down to unfiltered reports in the same date range',async()=>{
     const {open}=fixture();
@@ -126,7 +153,8 @@ describe('task-oriented console layouts',()=>{
     expect(header.querySelector('[data-member-create-toggle]')?.getAttribute('aria-label')).toBe('创建密钥');
     expect(header.querySelector('[data-member-create-toggle]')?.textContent?.trim()).toBe('创建密钥');
     expect(doc.querySelector('thead [data-member-create-toggle],thead button[popovertarget]')).toBeNull();
-    expect(header.querySelector('button[popovertarget="key-bulk-actions"]')?.getAttribute('aria-label')).toBe('撤销我的全部密钥');
+    expect(header.querySelector('button[popovertarget="key-bulk-actions"]')).toBeNull();
+    expect(doc.querySelector('.member-bulk-actions button[popovertarget="key-bulk-actions"]')?.getAttribute('aria-label')).toBe('撤销我的全部密钥');
     expect(doc.querySelector('[data-member-create-row]')?.hasAttribute('hidden')).toBe(false);
     expect(doc.querySelector('[data-member-key-row]:not([hidden])')).toBeNull();
     const selected=await f.open('/admin?area=me&view=keys&key=second','member');
@@ -147,6 +175,14 @@ describe('task-oriented console layouts',()=>{
   });
   it('keeps personal setup local and places task evidence in the exact key detail',async()=>{
     const f=fixture();const doc=await f.open('/admin?area=me&view=setup&key=second','member');
+    expect(doc.querySelector('.selected-setup')?.textContent).toContain('display_second');
+    expect(doc.querySelector('.selected-setup')?.textContent).not.toContain('display_first');
+    for (const selection of ['foreign','second&client=grok']) {
+      const stale=await f.open('/admin?area=me&view=setup&key='+selection,'member');
+      expect(stale.querySelector('.selected-setup')).toBeNull();
+      expect(stale.querySelector('[role=alert]')?.textContent).toContain('无法确认');
+      expect(stale.querySelector('[data-local-config-sync]')).not.toBeNull();
+    }
     expect(doc.querySelector('[data-setup-key]')).toBeNull();
     expect(doc.querySelector('#console-setup-config')?.textContent).toContain('api.trustedtunnel.app');
     expect(doc.querySelector('.member-setup-config [data-local-config-sync]')).not.toBeNull();
@@ -174,8 +210,8 @@ describe('task-oriented console layouts',()=>{
       expect(value('codex')).toBe('已用 / 上限：7 / 0');
       expect(value('grok')).toBe('已用 / 上限：0 / 不限');
       expect(value('xai')).toBe('已用 / 上限：0 / 已停用');
-      expect(table.querySelector('[data-surface="codex"] td:first-child')?.querySelector('strong')?.textContent).toBe('Codex');
-      expect(table.querySelector('[data-surface="xai"] td:first-child')?.querySelector('strong')?.textContent).toBe('xAI API');
+      expect(table.querySelector('[data-surface="codex"] :is(td:first-child,.service-heading)')?.querySelector('strong')?.textContent).toBe('Codex');
+      expect(table.querySelector('[data-surface="xai"] :is(td:first-child,.service-heading)')?.querySelector('strong')?.textContent).toBe('xAI API');
       if(view==='quota') {
         for (const [surface,remaining] of [['codex','0'],['grok','不限'],['xai','已停用']]) {
           const row=table.querySelector(`[data-surface="${surface}"]`)!;

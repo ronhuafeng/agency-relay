@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { chooseSection, openNativeConfirmation, test, expect, reopenRestoredConsolePage } from './fixtures';
+import { openNativeConfirmation, test, expect, reopenRestoredConsolePage } from './fixtures';
 
 async function geometry(page: Page) {
   return page.locator('main').evaluate(main => {
@@ -133,7 +133,6 @@ test('quota cancellation preserves the draft until native document departure and
   await expect(page.locator('.organization-policy-form').getByText('有未保存的修改')).toBeVisible();
   const saved = String(worker.quotaDefault('codex'));
   const target = page.url();
-  await chooseSection(page,"路由与审计");
   await page.getByRole('navigation', { name:'控制台页面' }).getByRole('link', { name:'管理记录', exact:true }).click();
   await page.waitForURL(/view=control-audit/, {waitUntil:'load'});
   await expect(page.locator('[data-view-role="control-audit"]')).toBeVisible();

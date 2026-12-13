@@ -20,7 +20,7 @@ describe("role-aware console", () => {
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE codex_auths;
       DROP TABLE subscription_accounts;`);
-    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=setup&key=absent-key", {
+    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=setup", {
       headers:{Cookie:`__Host-mini-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
@@ -105,20 +105,20 @@ describe("role-aware console", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(home.status).toBe(200);
     const homeDoc = new JSDOM(await home.text()).window.document;
-    expect(homeDoc.querySelector('[data-surface="codex"] td:last-child a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=selected-key');
-    const result=homeDoc.querySelector('[data-surface="codex"] td:last-child')!;
+    expect(homeDoc.querySelector('[data-surface="codex"] .service-activity a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=selected-key');
+    const result=homeDoc.querySelector('[data-surface="codex"] .service-activity')!;
     expect(result.querySelector('[data-request-result="failed"]')?.getAttribute('data-tone')).toBe('bad');
     expect(result.querySelector('time')?.getAttribute('datetime')).toBe(at);
     expect(result.querySelector('[data-request-result="failed"]')?.textContent).toBe('请求记录失败');
-    expect(homeDoc.querySelector('[data-surface="grok"] td:last-child [data-task-result="none"]')).not.toBeNull();
-    expect(homeDoc.querySelector('[data-surface="grok"] td:last-child time')).toBeNull();
+    expect(homeDoc.querySelector('[data-surface="grok"] .service-activity')).toBeNull();
+    expect(homeDoc.querySelector('[data-surface="grok"] .service-activity time')).toBeNull();
     db.sqlite.exec('DROP TABLE request_audit');
     const unread=await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home',{
       headers:{Cookie:`__Host-mini-console=${cookie}`}
     }),fixture.env,fixture.ctx,fixture.deps);
     expect(unread.status).toBe(200);
     const unreadDoc=new JSDOM(await unread.text()).window.document;
-    expect(unreadDoc.querySelector('[data-surface="codex"] td:last-child [data-read-state="unknown"]')?.textContent).toBe('结果无法读取');
+    expect(unreadDoc.querySelector('[data-surface="codex"] .service-activity [data-read-state="unknown"]')?.textContent).toBe('结果无法读取');
   });
 
   it("lets an exhausted member create a key without refilling their allowance", async () => {
@@ -147,7 +147,7 @@ describe("role-aware console", () => {
     expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
     expect(codex.querySelector('time')?.dateTime).toBe('2026-07-01T00:00:00.000Z');
     expect(codex.querySelector('.credit-used')?.textContent).toContain('1 / 1');
-    expect(quota.querySelector('a[href="/admin?area=me&view=usage"]')?.textContent).toContain('用量');
+    expect(quota.querySelector('main a[href="/admin?area=me&view=usage"]')?.textContent).toContain('用量');
     const remainingBar = codex.querySelector('[data-credit-remaining] [role="progressbar"]');
     expect(remainingBar?.getAttribute('aria-valuenow')).toBe('0');
     expect(remainingBar?.getAttribute('aria-valuetext')).toBe('0 / 1 credits');
@@ -174,8 +174,8 @@ describe("role-aware console", () => {
     const home = await open("/admin");
     expect(home.status).toBe(200);
     const homeHtml = await home.text();
-    expect(homeHtml).toContain("我的密钥");
-    expect(homeHtml).toContain("我的用量");
+    expect(homeHtml).toContain("账户");
+    expect(homeHtml).toContain("使用情况");
     expect(homeHtml).toContain("我的额度");
     expect(homeHtml).toContain('data-sign-out="true"');
     expect(homeHtml).toContain('id="console-dialog-root"');

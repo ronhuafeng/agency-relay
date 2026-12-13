@@ -16,13 +16,14 @@ import {RuntimeAdminPage} from "./pages/runtime";
 import { MutationNotice } from "./mutation-notice";
 import { Button } from "./components/button";
 import { Icon } from "./icon";
-import { viewHref } from "./href";
+import { inventoryUrl, viewHref } from "./href";
 import { AppHead, ConsoleHeader, ConsoleNavigation } from "./console-chrome";
 import { memberHref } from "../member-href";
 import { SidebarGroupLabel, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from "./components/sidebar";
 type DashboardChromeModel = AdminDashboardPageModelBase & { readonly range?: DashboardRange };
 function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
   switch (model.view) {
+    case "search": return <SearchResults model={model}/>;
     case "runtime": return <RuntimeAdminPage model={model}/>;
     case "overview": return <HomePage model={model} />;
     case "credentials": return <AccountsPage model={model} />;
@@ -41,16 +42,9 @@ export function DashboardContent({model}: {readonly model: AdminDashboardPageMod
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
   const sections = [
-    ["observation","运行情况"],["workspace","账号与接入"],["resources","资源与策略"],["advanced","路由与审计"]
+    ["observation","运行中心"],["workspace","成员与权限"],["resources","服务与资源"],["analysis","使用分析"],["advanced","系统设置"]
   ] as const;
-  const current = DASHBOARD_VIEW_DEFINITIONS.find(item=>item.key===model.view)?.group;
   return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>
-    <div className="operator-sections" role="radiogroup" aria-label="管理分区">
-      {sections.map(([key,title])=><label key={key}>
-        <input type="radio" name="operator-section" value={key} aria-controls={`section-${key}`} defaultChecked={key===current}/>
-        <span>{title}</span>
-      </label>)}
-    </div>
     {sections.map(([group,title]) => <SidebarGroup key={group} id={`section-${group}`} className="console-nav-group" data-nav-group={group}>
     <SidebarGroupLabel>{title}</SidebarGroupLabel>
     <SidebarMenu>{DASHBOARD_VIEW_DEFINITIONS.filter((item) => item.group === group).map((item) => <SidebarMenuItem key={item.key}><SidebarMenuButton asChild isActive={item.key === model.view}><a href={viewHref(item.key, model.view === "overview" || model.view === "usage" ? model.range?.key : undefined)} data-dashboard-link="" aria-current={item.key === model.view ? "page" : undefined}><Icon name={item.key} /><span>{item.title}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
@@ -65,7 +59,7 @@ function DashboardDocument({model, nonce, children, revision}: {readonly model: 
     {model.view === "audit" && <link rel="stylesheet" href={consolePagePaths.requests} />}
   </head><body id="top">
     <a className="skip-link" href="#content">跳到正文</a><ConsoleHeader email={model.operatorLabel} role="admin" actorId={model.operatorId} />
-    <SidebarProvider className="shell" data-dashboard-nav="horizontal"><Navigation model={model} /><main id="content" className="console-main" tabIndex={-1} data-dashboard-view={model.view} data-dashboard-range={model.view === "overview" || model.view === "usage" ? model.range?.key : undefined} data-dashboard-url={model.canonicalUrl} data-dashboard-mutation={model.mutationFlash?.kind} data-console-read-url={revision ? model.canonicalUrl : undefined} data-console-revision={revision}><PageHeader model={model} />
+    <SidebarProvider className="shell" data-dashboard-nav="grouped"><Navigation model={model} /><main id="content" className="console-main" tabIndex={-1} data-dashboard-view={model.view} data-dashboard-range={model.view === "overview" || model.view === "usage" ? model.range?.key : undefined} data-dashboard-url={model.canonicalUrl} data-dashboard-mutation={model.mutationFlash?.kind} data-console-read-url={revision ? model.canonicalUrl : undefined} data-console-revision={revision}><PageHeader model={model} />
       <div className="dashboard-notice" data-dashboard-notice="" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-message="" /><a hidden>打开页面</a><Button type="button" variant="outline" hidden data-stop-waiting="true">停止等待</Button></div><div data-dashboard-panel="">{children}</div>
     </main></SidebarProvider><div id="console-dialog-root" /><ConsoleRuntime nonce={nonce} />
   </body></html>;
@@ -73,4 +67,25 @@ function DashboardDocument({model, nonce, children, revision}: {readonly model: 
 export function renderDashboardDocument(model: DashboardChromeModel, nonce: string, content: ReactNode, revision?: string): string { return '<!doctype html>'+renderToString(<DashboardDocument model={model} nonce={nonce} revision={revision}>{content}</DashboardDocument>); }
 export function ReadUnavailable({url, requestId}: {readonly url: string; readonly requestId: string}) {
   return <section className="unavailable-view" data-dashboard-unavailable="" role="alert"><h2>控制台暂时打不开</h2><p>当前数据读取失败。</p><Button asChild><a href={url} data-dashboard-link="">重试</a></Button><p className="data-note">请求 ID：{requestId}</p></section>;
+}
+
+function SearchResults({model}:{model:Extract<AdminDashboardPageModel,{view:"search"}>}) {
+  const {q,people,accounts,partial,requests,requestUrl}=model.results;
+  const groups = [
+    {label:"账号",all:inventoryUrl(viewHref("access"),{kind:"everyone",q}),
+      rows:people?.map(row=>({href:inventoryUrl(viewHref("access"),{kind:"everyone",q,person:row.id},"person-detail"),title:row.title,detail:row.id}))},
+    {label:"上游连接",all:inventoryUrl(viewHref("credentials"),{q}),partial,
+      rows:accounts.map(row=>({href:inventoryUrl(viewHref("credentials"),{account:row.key},"account-detail"),title:row.title,detail:row.key}))},
+    {label:"请求记录",all:requestUrl,
+      rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败",unknown:"未知"}[row.status])}))}
+  ];
+  return <section className="search-results">
+    <h2>“{q}”</h2>
+    {groups.map(group=><section key={group.label} aria-label={group.label}>
+      <header className="section-task"><h2>{group.label}</h2>{group.all && <a href={group.all}>查看全部{group.label}<Icon name="arrow"/></a>}</header>
+      {!group.rows || group.partial ? <p role="alert">部分结果暂时无法读取。<a href={model.canonicalUrl}>重试</a></p> :
+        !group.rows.length && <p className="caption">{group.all?"没有匹配项":"需要完整的请求编号"}</p>}
+      {group.rows?.map(row=><a key={row.href} href={row.href}><span>{row.title}</span><small>{row.detail}</small><Icon name="arrow"/></a>)}
+    </section>)}
+  </section>;
 }

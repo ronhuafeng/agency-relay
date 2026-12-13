@@ -70,7 +70,7 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
         expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
         expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=keys',f.prefix+'?view=quota']);
         expect(setup.querySelector('.member-setup-evidence,[data-setup-key]')).toBeNull();
-        expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=setup');
+        expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=setup&key='+serviceKey.key.id);
       }
     }
     const usage=await f.call(f.prefix+"/usage?user_id="+f.owner.id);expect(await usage.json()).toMatchObject({scope:"service",service_id:f.service.id});
@@ -90,7 +90,7 @@ it("keeps delegated local configuration independent of key and quota reads while
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE codex_auths;
       DROP TABLE subscription_accounts;`);
-    const response=await f.call(f.prefix+'?view=setup&key=absent-key',{html:true});
+    const response=await f.call(f.prefix+'?view=setup',{html:true});
     expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(f.service.id);

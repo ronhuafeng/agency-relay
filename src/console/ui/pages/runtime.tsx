@@ -114,7 +114,7 @@ function serviceEntry(tool: MemberInstallation, clients: readonly MemberConsent[
     action: "查看原因", href: config
   };
   if (tool.personal_feishu === "app_required") return {status: "等待管理员配置飞书应用", action: "查看原因", href: config};
-  if (tool.personal_feishu === "required") return {status: "尚未连接飞书账号", action: "连接飞书", href: config};
+  if (tool.personal_feishu === "required") return {status: clients.length ? "尚未连接飞书账号。已有客户端授权仍需此步骤" : "先连接飞书账号，再授权客户端", action: "连接飞书", href: config};
   if (!clients.length) return {status: tool.personal_feishu === "connected" ? "飞书账号已连接" : "尚无客户端授权", action: "接入工具", href: config};
   const stale = clients.filter(client => !currentConsent(client, tool)).length;
   return {
@@ -135,22 +135,22 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
     <header className="page-head"><h1 id="runtime-installations-title">我的工具</h1></header>
     <div className="tool-directory">
     <section aria-label="按工具接入">
-    <h2>接入工具</h2>
     {model.installations.length ?
       <ul className="runtime-service-list" aria-label="我的工具">
         {model.installations.map(tool => {
           const clients = model.consents.filter(client => client.installation === tool.id);
           const entry = serviceEntry(tool, clients);
           const names = [...new Set(clients.map(client=>client.client_name))];
-          const description = tool.personal_feishu ? "接入团队开放的文档工具" : "接入团队共享的设计工具";
+          const description = tool.personal_feishu ? "在客户端使用飞书文档" : "在客户端使用团队设计工具";
+          const connected = entry.href===runtimeMemberHref(tool.id,"clients");
           const Glyph = tool.personal_feishu ? FileText : Shapes;
           return <li className="runtime-service-item" key={tool.id}>
             <a href={entry.href}>
               <span className="runtime-service-icon" data-kind={tool.personal_feishu ? "document" : "design"}><Glyph aria-hidden="true"/></span>
               <span className="runtime-service-copy">
                 <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
-                <span className="caption">{description}</span>
-                <span className="tool-state">{[entry.status, clients.length ? `${clients.length} 项客户端授权 · ${names.slice(0,2).join("、")}${names.length>2?" 等":""}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="tool-state">{entry.status || description}</span>
+                {connected && <span className="caption">{names.slice(0,2).join("、")}{names.length>2?" 等":""} · {clients.length} 项客户端授权，尚未验证可用性</span>}
               </span>
               <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
             </a>

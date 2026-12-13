@@ -14,7 +14,10 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
   test('opens task help with keyboard and returns to the same account without privileged documentation', async ({page, worker}) => {
     await page.goto('/admin?area=me&view=keys');
     await page.locator('[data-key-id="member-key"]').getByRole('link',{name:/配置客户端：/}).click();
-    await page.waitForURL('/admin?area=me&view=setup&client=codex', {waitUntil: 'load'});
+    await page.waitForURL('/admin?area=me&view=setup&key=member-key&client=codex', {waitUntil: 'load'});
+    await expect(page.getByRole("tab")).toHaveCount(1);
+    await expect(page.getByRole("region",{name:"配置已有密钥"})).toBeVisible();
+    await page.goto('/admin?area=me&view=setup&client=codex');
     const configuration = page.locator('[data-task-help="configuration"]');
     const files = buildClientSetupFiles({token: CLIENT_SETUP_TOKEN_PLACEHOLDER, scopes: Object.values(PRODUCT_ACCESS).map(item => item.grant)});
     for (const file of files) {
@@ -35,8 +38,8 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');
     expect(await recovery.locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual([
-      `/admin?area=me&view=keys&client=${script ? files.at(-1)!.client : "codex"}#member-key-form`,
-      '/admin?area=me&view=keys','/admin?area=me&view=quota'
+      '/admin?area=me&view=keys','/admin?area=me&view=quota',
+      `/admin?area=me&view=keys&client=${script ? files.at(-1)!.client : "codex"}#member-key-form`
     ]);
     await recovery.getByRole('link', {name: '查看密钥', exact: true}).click();
     await page.waitForURL(/\/admin\?area=me&view=keys$/, {waitUntil: 'load'});
@@ -55,7 +58,8 @@ for (const script of [true, false]) test.describe(`assigned-service contextual h
     const service = await worker.seedDelegatedService();
     const prefix = `/me/service-accounts/${service}?view=`;
     await page.goto(prefix + 'keys');
-    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'客户端配置',exact:true}).click();
+    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'服务概况',exact:true}).click();
+  await page.getByRole('navigation',{name:'服务选择'}).getByRole('link',{name:'客户端配置',exact:true}).click();
     await page.waitForURL(prefix + 'setup', {waitUntil: 'load'});
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
     const recovery = page.locator('[data-task-help="configuration"]');

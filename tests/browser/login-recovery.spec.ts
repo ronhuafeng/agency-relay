@@ -10,7 +10,7 @@ test('the public login uses desktop width and stacks the sign-in action before t
   const diagram = page.getByRole('img', {name:/Codex CLI/});
   const feature = page.getByRole('heading', {name:'配置客户端', exact:true});
   await expect(login).toBeInViewport();
-  await expect(page.getByText('下一步将前往飞书核对组织身份。')).toBeInViewport();
+  await expect(page.getByText('请使用所在组织的飞书账号。')).toBeInViewport();
   await expect(diagram).toBeVisible();
   const [action, picture] = await Promise.all([login.boundingBox(), diagram.boundingBox()]);
   expect(action!.x + action!.width).toBeLessThanOrEqual(picture!.x);

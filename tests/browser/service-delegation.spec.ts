@@ -66,7 +66,7 @@ test.describe('delegated service management', () => {
     expect(await page.locator(`[data-key-detail="${replacement.id}"] [data-key-task]`).textContent()).toContain('未记录成功请求');
     await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link', {name: /配置客户端：/}).click();
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
-    await expect(page).toHaveURL(prefix+'?view=setup&client=codex');
+    await expect(page).toHaveURL(prefix+'?view=setup&key='+replacement.id+'&client=codex');
     await expect(page.locator('.member-setup-config')).toBeVisible();
     await expect(page.locator('[data-setup-key]')).toHaveCount(0);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
@@ -190,9 +190,9 @@ test.describe('native delegated recovery', () => {
     worker.setServiceStatus(id, 'disabled'); await page.goto(prefix + '?view=home');
     const codex = page.locator('[data-surface=codex]');
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-status','disabled');
-    await expect(codex.getByRole('link',{name:'创建密钥',exact:true})).toHaveCount(0);
+    await expect(codex.getByRole('link',{name:'接入 Codex CLI，创建密钥',exact:true})).toHaveCount(0);
     worker.setServiceStatus(id, 'active'); await page.reload();
-    await codex.getByRole('link',{name:'创建密钥',exact:true}).click();
+    await codex.getByRole('link',{name:'接入 Codex CLI，创建密钥',exact:true}).click();
     await createKey(page, false); expect(worker.countKeys(id)).toBe(1);
     await page.reload(); await expect.poll(() => page.locator('[data-member-result="confirmed"]').isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0); expect(worker.countKeys(id)).toBe(1);
@@ -203,7 +203,7 @@ test.describe('native delegated recovery', () => {
     await expect(page.getByRole('button', {name: '更换', exact: true})).toHaveCount(0);
     await expect(page.locator('[data-key-detail]:visible [data-replacement-state="service-disabled"]')).toBeVisible();
     const form = page.locator(`form[action="${prefix}/ui/keys/revoke-all"]`);
-    await page.locator('header .member-bulk-actions > button').click();
+    await page.locator('.member-bulk-actions > button').click();
     await openNativeConfirmation(form);
     await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));
     await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(namesake));

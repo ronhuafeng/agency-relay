@@ -60,12 +60,12 @@ describe("admin pages, accounts, and audit", () => {
     const document = new JSDOM(body).window.document;
     const workspace = [...document.querySelectorAll('[data-nav-group="workspace"] a')].map(link => new URL(link.getAttribute('href') ?? '', 'https://admin.example.test').searchParams.get('view'));
     expect(workspace).toEqual(['access', 'setup']);
-    expect([...document.querySelectorAll('[data-nav-group="observation"] a')].map(link => link.textContent)).toEqual(['组织概览','请求记录','用量报告']);
+    expect([...document.querySelectorAll('[data-nav-group="observation"] a')].map(link => link.textContent)).toEqual(['组织概览','请求记录']);
     expect(document.querySelector('[data-nav-group="resources"] a[href*="view=quotas"]')?.textContent).toBe('额度政策');
     expect(document.querySelector('[data-nav-group="observation"] a[href*="view=audit"]')?.textContent).toBe('请求记录');
     expect(document.querySelector('[data-nav-group="advanced"] a[href*="view=control-audit"]')?.textContent).toBe('管理记录');
-    expect(body).toContain('data-dashboard-nav="horizontal"');
-    expect(body).toContain('data-nav-grouped="observation-workspace-resources-advanced"');
+    expect(body).toContain('data-dashboard-nav="grouped"');
+    expect(body).toContain('data-nav-group="analysis"');
     expect(body).toContain('data-dashboard-view="overview"');
     expect(body).toContain("组织概览");
     expect(body).toContain("用量");

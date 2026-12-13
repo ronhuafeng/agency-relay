@@ -150,6 +150,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
   const allowed = new Set(["range", "view", "plan", "status", "limit", "model", "person", "task", "key", "account", "kind", "q", "page", "page_size", "key_q", "key_page", "installation", "section", ...REQUEST_HISTORY_FIELDS]);
   if (
     entries.some(([key]) => !allowed.has(key))
+    || url.searchParams.get("view")==="search" && (!url.searchParams.get("q")?.trim() || entries.some(([key])=>key!=="view" && key!=="q"))
     || (url.searchParams.has("installation")&&(url.searchParams.get("view")!=="runtime"||url.searchParams.getAll("installation").length!==1||!/^[a-z][a-z0-9-]{0,63}$/.test(url.searchParams.get("installation")!)))
     || (url.searchParams.has("section") && (url.searchParams.get("view") !== "runtime" || !url.searchParams.has("installation")
       || url.searchParams.getAll("section").length !== 1 || !isRuntimeSection(url.searchParams.get("section")!)))
@@ -174,7 +175,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
   for (const field of ["q", "page", "key_q", "key_page"]) {
     if (!url.searchParams.has(field)) continue;
     if (url.searchParams.getAll(field).length !== 1
-      || (!["access", "setup"].includes(url.searchParams.get("view") ?? "") && !(url.searchParams.get("view") === "runtime" && url.searchParams.has("installation") && ["q","page"].includes(field)) && !(url.searchParams.get("view") === "usage" && field === "q") && !(url.searchParams.get("view") === "credentials" && (field === "q" || field === "page" && url.searchParams.has("account"))))
+      || (!["access", "setup"].includes(url.searchParams.get("view") ?? "") && !(url.searchParams.get("view") === "runtime" && url.searchParams.has("installation") && ["q","page"].includes(field)) && !(["usage","search"].includes(url.searchParams.get("view") ?? "") && field === "q") && !(url.searchParams.get("view") === "credentials" && (field === "q" || field === "page" && url.searchParams.has("account"))))
       || field.startsWith("key_") && (url.searchParams.get("view") !== "access" || !url.searchParams.get("person")?.trim())) throw new DashboardInputError("invalid inventory query");
     const value = url.searchParams.get(field)!;
     if (field.endsWith("page")) {
@@ -214,6 +215,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
 
 function parseDashboardView(url: URL): DashboardViewKey {
   const requestedView = url.searchParams.get("view") ?? "overview";
+  if (requestedView === "search") return "search";
   const definition = DASHBOARD_VIEW_DEFINITIONS.find((candidate) => candidate.key === requestedView);
   if (!definition) {
     throw invalidDashboardQuery();

@@ -11,14 +11,18 @@ type Model = Awaited<ReturnType<typeof readPersonalSubscriptions>>;
 const statusLabel = { active: "已连接", disconnected: "已断开", reauth_required: "需要重新授权" } as const;
 
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
-  return <div className="view-stack">
-    <header className="page-head"><h1>我的订阅</h1><div className="task-head-actions"><Button asChild variant="ghost"><a href={memberHref("usage")}>查看用量</a></Button><Button asChild variant="outline"><a href={memberHref("keys")}>管理密钥</a></Button></div></header>
-    <section className="subscription-entry"><div><h2>个人 ChatGPT 连接</h2><p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p></div>
+  const connect = <section className="subscription-entry"><div><h2>个人 ChatGPT 连接</h2><p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p></div>
     {model.configured ?
       <form method="post" action="/me/subscriptions/connect"><Button type="submit">连接 ChatGPT</Button></form> :
-      <p role="status">当前环境未开放 ChatGPT 订阅接入。</p>}</section>
+      <p role="status">当前环境未开放 ChatGPT 订阅接入。</p>}</section>;
+  return <div className="view-stack">
+    <header className="page-head"><h1>我的订阅</h1>
+      {model.configured && model.connections.some(connection=>connection.status==="active") &&
+        <Button asChild variant="outline"><a href={memberHref("keys")+"&client=codex#member-key-form"}>创建 Codex 密钥</a></Button>}
+    </header>
+    {!model.connections.length && connect}
     <p className="caption">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
-    {model.connections.map(connection => {
+    {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required")).map(connection => {
       const endpoint = "/me/subscriptions/" + encodeURIComponent(connection.id);
       const disconnected = connection.status === "disconnected";
       const confirmation = {
@@ -55,6 +59,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
         </CardContent>
       </Card>;
     })}
+    {model.connections.length>0 && connect}
   </div>;
 }
 

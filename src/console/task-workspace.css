@@ -76,7 +76,7 @@
   .runtime-service-icon { inline-size:calc(2 * var(--space-4)); }
   .runtime-client-management dl>div { grid-template-columns:minmax(0,1fr); gap:var(--space-1); }
 }
-@container object-workspace (min-width:1000px) {
+@container object-workspace (min-width:1120px) {
   .object-workspace-layout[data-task-open=true] { grid-template-columns:minmax(300px,.8fr) minmax(0,1.6fr); }
 }
 @container object-workspace (min-width:700px) {

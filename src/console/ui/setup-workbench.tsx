@@ -41,6 +41,7 @@ export interface SetupWorkbenchControl {
   readonly id: string;
   readonly initialClient?: "codex" | "grok" | "xai";
   readonly localFiles: readonly SetupFileTarget[];
+  readonly existing?:boolean;
   readonly selected?: SetupWorkbenchKey;
   readonly initialMode?: "held";
   readonly recovery?: { readonly keys: string; readonly quota: string };
@@ -77,7 +78,7 @@ export function readSetupWorkbench(value: unknown): SetupWorkbenchControl | null
     if (!links || typeof links !== "object" || !("keys" in links) || typeof links.keys !== "string" || !("quota" in links) || typeof links.quota !== "string") return null;
     recovery = {keys:links.keys,quota:links.quota};
   }
-  return {id:value.id,initialClient:("initialClient" in value ? value.initialClient : undefined) as SetupWorkbenchControl["initialClient"],localFiles:local.files,selected,initialMode:"initialMode" in value ? value.initialMode as "held" | undefined : undefined,recovery};
+  return {id:value.id,existing:"existing" in value && value.existing===true,initialClient:("initialClient" in value ? value.initialClient : undefined) as SetupWorkbenchControl["initialClient"],localFiles:local.files,selected,initialMode:"initialMode" in value ? value.initialMode as "held" | undefined : undefined,recovery};
 }
 
 /** One client choice owns the destination, public template and local download. */
@@ -102,7 +103,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     setDiscardFocus(null);
     if (mode === "selected") { setSelectedClient(next); return; }
     setHeldClient(next);
-    if (!key && control.recovery && files.some(file=>file.client===next)) {
+    if (!key && files.some(file=>file.client===next)) {
       const main = localForm.current?.closest("main");
       const address = main?.dataset.consoleReadUrl;
       if (main && address) {
@@ -142,10 +143,6 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     setMode(next);
   };
   const content = <>
-    {control.recovery && !key && activeFile ? <div className="setup-new-key">
-      <div><h2>首次接入 {activeFile.clientLabel}</h2><p>创建后可直接保存密钥和配置文件。已有完整密钥时，在下方生成配置即可。</p></div>
-      <Button asChild variant="outline"><a href={`${control.recovery.keys}&client=${activeFile.client}#member-key-form`}>为 {activeFile.clientLabel} 创建密钥</a></Button>
-    </div> : null}
     {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>请选择客户端。</h2><p className="caption">选择后可查看文件位置和配置模板。只下载模板时，无需填写密钥。</p></div>}
     {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式"><Button asChild variant={mode === "selected" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.selectedHref} aria-pressed={mode === "selected"} onClick={event=>{event.preventDefault();chooseMode("selected");}}>{key.replacement ? "更换密钥" : "所选密钥"}</a></Button><Button asChild variant={mode === "held" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.heldHref} aria-pressed={mode === "held"} onClick={event=>{event.preventDefault();chooseMode("held");}}>已有密钥</a></Button></div> : null}
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
@@ -166,6 +163,10 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       </fieldset>
       <div className="form-footer"><Button type="submit" disabled={!enhanced || !activeFile}>生成配置文件</Button>{mode === "held" ? <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/> : null}</div>
     </form>
+    {control.recovery && !key && !control.existing && activeFile ? <div className="setup-new-key">
+      <div><h2>还没有密钥？</h2><p>创建后可以同时保存密钥和配置文件。</p></div>
+      <Button asChild variant="outline"><a href={`${control.recovery.keys}&client=${activeFile.client}#member-key-form`}>为 {activeFile.clientLabel} 创建密钥</a></Button>
+    </div> : null}
   </>;
   return <Card className="setup-config-card setup-workbench" id="sync-configuration" tabIndex={-1} data-task-help="configuration" data-setup-selected-key={key?.id} data-sync-configuration={!key || mode === "held" ? "local-only" : undefined} data-configuration-mode={mode}>
     {key ? <header className="setup-workbench-key"><div><strong>{key.owner}</strong><span>{key.name} · <code>{key.prefix}</code></span></div><div className="task-head-actions"><Badge className="key-state" data-key-state={key.state}>{key.status}</Badge><TaskClose href={key.closeHref} label="收起密钥配置"/></div></header> : null}
