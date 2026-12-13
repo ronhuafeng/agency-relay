@@ -63,6 +63,25 @@ Use light, dark and system settings. Check first paint and the enhanced console.
 Record the browser, role and scenario. Use **Open standalone** for widths outside
 the presets. Follow the [evidence limits](gates.md#ci-admission-and-safe-evidence).
 
+For each changed page, record the user's decision, the facts and controls that
+must stay together, the less frequent or irreversible path, and one alternative
+rejected because of a concrete user consequence. A shared shell cannot answer
+these questions for a detail pane. Keep these notes in the task.
+
+Before measuring, list the groups in the rendered page, including detail panes,
+paired values, form actions, disabled controls and expanded content. Compare
+the visible buttons and text themselves, including controls inside forms with
+different confirmation states. Record the expected relationship, observed
+spread and disposition per group. A missing state or group limits the claim
+to the observed part of the page.
+
+For **Upstream connections**, open the team Codex connection in the long
+scenario. At 857 × 820, compare both date labels and values, maintenance
+buttons and the blocked disconnect with its explanation. Open migration and
+verify the selection survives cancellation. Check the populated scenario for
+a missing replacement. Cover the native confirmation path and the enhanced
+path on both sides of the detail reflow.
+
 For **My tools**, select **Tool services / integrated Runtime** and open
 `integrations`. The [batch snapshots](#batch-snapshots) omit this case.
 At 390, 624, 708 and desktop widths, follow both rows through to their

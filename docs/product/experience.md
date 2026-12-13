@@ -181,7 +181,7 @@ A key-detail **Use account** action changes one explicit key/surface binding. It
 
 ### Retirement and recovery
 
-Account detail includes impacted live key bindings. A normal disconnect with live bindings opens **Migrate bindings and disconnect**, showing the old account, selected compatible replacement, affected count, and any default pointers that need review. Cancel changes nothing. No replacement means normal disconnection is blocked; protected operator force-disconnection is not a routine shortcut.
+Account detail groups disconnect with the number of unrevoked keys and default connections that still depend on it. Keep disconnect unavailable while impact is unknown or dependencies remain. Show a fresh read when impact is unknown. A compatible replacement lets an administrator choose which bindings and defaults to migrate. Confirm the old connection, target and selected items. Cancel changes nothing. Migration and disconnect require separate decisions. Without a replacement, explain what blocks migration. Protected force-disconnection stays outside this routine flow.
 
 Migration moves future requests to another upstream identity. It does not copy provider files, conversations, jobs, or other provider-owned resources. Show this limitation before execution.
 

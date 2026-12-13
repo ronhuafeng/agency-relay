@@ -226,9 +226,7 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 
 .account-detail .account-defaults ul { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-4); }
 .account-detail .account-defaults .info-popover { margin-left:auto; }
-.account-detail-content .credential-body>.credential-actions { display:flex; flex-wrap:wrap; gap:var(--space-3); }
-.account-detail-content .credential-body>.credential-actions>form[data-confirmation] { width:auto; }
-.account-detail .account-defaults,.account-detail>[data-retirement] { padding:var(--space-4); border:1px solid var(--border); background:var(--card); }
+.account-detail .account-defaults { padding:var(--space-4); border:1px solid var(--border); background:var(--card); }
 .accounts-workspace[data-show-detail=false]>.oauth-task-controls>.account-defaults { padding:0; border:0; }
 .account-defaults h2 { font-size:var(--typography-section-title-font-size); }
 .linked-key-link { grid-template-columns:minmax(0,1fr) auto 16px; align-items:center; }

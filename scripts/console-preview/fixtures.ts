@@ -114,6 +114,14 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','active','["surface:codex:production"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
       db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES (?,'surface:codex:production','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
     }
+    if (scenario === "long") {
+      // Exercise date comparison, admission and a migration destination in the same detail.
+      db.sqlite.prepare(`UPDATE codex_auths SET upstream_email='operations.team@example.test',
+        admission_state='paused', expires_at=?, last_refresh_at=? WHERE id='preview-codex'`)
+        .run(new Date(now.getTime()+7*86400000).toISOString(), stamp);
+      db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at)
+        VALUES ('preview-alternate','shared','备用 Codex','production','active',?,?)`).run(stamp, stamp);
+    }
     // Display-only metadata exercises records, exact-key evidence and coverage.
     // It contains no traffic body, prompt, provider token or usable key material.
     const request = db.sqlite.prepare(`INSERT INTO request_audit

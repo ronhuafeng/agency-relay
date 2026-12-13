@@ -11,6 +11,39 @@ async function submit(page: Page, form: Locator, button: Locator, script: boolea
   }
 }
 
+test("paused connection keeps comparable dates and maintenance actions aligned, separate from disconnect", async ({page, worker}) => {
+  worker.setBoundCredentialTimes("2026-07-24T12:00:00Z", "2026-06-24T12:00:00Z");
+  worker.setBoundCredentialAdmission("paused");
+  await page.setViewportSize({width:857, height:820});
+  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex");
+  const management = page.getByRole("region", {name:"连接管理", exact:true});
+  await expect(management.getByText("已暂停", {exact:true})).toBeVisible();
+  const refresh = management.getByRole("button", {name:"刷新连接", exact:true});
+  const reconnect = management.getByRole("button", {name:"重新连接", exact:true});
+  const impact = management.getByRole("region", {name:"停用影响"});
+  await expect(impact.getByRole("button", {name:"断开", exact:true})).toBeDisabled();
+  await expect(impact).toContainText("未撤销密钥");
+  await expect(impact).toContainText("默认连接");
+  await expect(management.locator("[data-confirmation-fallback]:visible")).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const assertAligned = async (left: Locator, right: Locator) => {
+    const [a,b] = await Promise.all([left.boundingBox(), right.boundingBox()]);
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
+    expect(Math.abs(a!.y - b!.y)).toBeLessThan(1);
+    expect(Math.abs(a!.y + a!.height - b!.y - b!.height)).toBeLessThan(1);
+  };
+  await assertAligned(management.getByText("到期时间", {exact:true}), management.getByText("上次刷新", {exact:true}));
+  await assertAligned(management.getByText("2026-07-24 12:00 UTC", {exact:true}), management.getByText("2026-06-24 12:00 UTC", {exact:true}));
+  await assertAligned(refresh, reconnect);
+  await reconnect.click();
+  await page.getByRole("alertdialog").getByRole("button", {name:"取消", exact:true}).click();
+  await expect(reconnect).toBeFocused();
+  await page.setViewportSize({width:390, height:820});
+  await assertAligned(refresh, reconnect);
+  expect(worker.requests.filter(request => request.method === "POST")).toHaveLength(0);
+});
+
 for (const script of [true, false]) test.describe(`credential tasks script ${script}`, () => {
   test.use({script, viewport: {width: script ? 1440 : 390, height: 900}});
   test('confirmation protects default changes and retains existing key mappings', async ({page, worker}) => {

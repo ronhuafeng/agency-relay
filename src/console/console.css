@@ -125,9 +125,6 @@ dd{margin:0;text-align:left;font-size:var(--typography-body-font-size);overflow-
 .reset-table{min-width:980px}
 .reset-table td:first-child strong,.reset-table td:first-child small{display:block}
 .reset-table td:first-child small{margin-top:var(--space-1);color:var(--muted-foreground);overflow-wrap:anywhere}
-.credential-card .panel-head.credential-card-head{display:flex;align-items:baseline;justify-content:flex-start;flex-wrap:wrap;gap:var(--space-2) var(--space-3);padding:0 0 var(--space-4);border-bottom:1px solid var(--border)}
-.credential-card .credential-title-stack{display:flex;flex-direction:column;gap:var(--space-tight);min-width:0;flex:1 1 auto}
-.credential-card .credential-title-stack h3{margin:0;font-size:var(--typography-section-title-font-size);line-height:var(--typography-page-title-line-height)}
 .credential-card .credential-title-label{display:block;font-weight:var(--typography-label-font-weight);color:var(--muted-foreground);font-size:var(--typography-body-font-size);line-height:var(--typography-section-title-line-height);word-break:break-word}
 .credential-card .credential-status-meta{flex:0 1 auto;max-width:100%;text-align:left;color:var(--muted-foreground);font:var(--typography-label-font-weight) var(--typography-technical-font-size)/var(--typography-section-title-line-height) var(--font-sans);text-transform:none;letter-spacing:0;white-space:normal}
 .credential-card .credential-status-meta.tone-ok{color:var(--ok)}
@@ -138,10 +135,6 @@ dd{margin:0;text-align:left;font-size:var(--typography-body-font-size);overflow-
 .credential-card .credential-callout{margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:var(--typography-body-font-size);line-height:var(--typography-label-line-height);color:var(--destructive)}
 .credential-card .credential-oauth-guide{background:transparent;border:0;color:var(--foreground)}
 .credential-card .credential-status{padding:0;margin:0}
-.credential-card .data-list.compact{padding:0;margin:0}
-.credential-card .data-list.compact>div{padding:var(--space-4) 0}
-.credential-card .data-list.compact>div:first-child{padding-top:0}
-.credential-card .data-list.compact>div:last-child{padding-bottom:0;border-bottom:0}
 .credential-card .credential-actions{padding:0;margin:0}
 .credential-card .oauth-pending{display:flex;flex-direction:column;gap:var(--space-3);border-top:0;padding:0;margin:0}
 .credential-card .board-form.credential-complete{padding:0;margin:0;gap:var(--space-2)}
@@ -399,10 +392,10 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 [data-slot=input][aria-invalid=true],[data-slot=native-select][aria-invalid=true]{border-color:var(--destructive);background:var(--card);color:var(--destructive)}
 .people-workspace,.people-index,.person-detail{min-width:0}
 .accounts-workspace,.accounts-index,.account-detail{min-width:0}
-.accounts-workspace>.oauth-task-controls>[data-default-boundary],.accounts-workspace>[data-retirement]{grid-column:1/-1;display:grid;gap:var(--space-2);align-content:start;padding-top:var(--space-2)}
-.accounts-workspace>.oauth-task-controls>[data-default-boundary] h2,.accounts-workspace>[data-retirement] h2{margin:0}
-.accounts-workspace>.oauth-task-controls>[data-default-boundary] p,.accounts-workspace>[data-retirement] p,.accounts-workspace>.oauth-task-controls>[data-default-boundary] ul{margin:0}
-.accounts-workspace [data-read-state=unavailable],.accounts-workspace [data-retirement-block]{color:var(--destructive);font-weight:var(--typography-label-font-weight)}
+.accounts-workspace>.oauth-task-controls>[data-default-boundary]{grid-column:1/-1;display:grid;gap:var(--space-2);align-content:start;padding-top:var(--space-2)}
+.accounts-workspace>.oauth-task-controls>[data-default-boundary] h2{margin:0}
+.accounts-workspace>.oauth-task-controls>[data-default-boundary] p,.accounts-workspace>.oauth-task-controls>[data-default-boundary] ul{margin:0}
+.accounts-workspace [data-read-state=unavailable]{color:var(--destructive);font-weight:var(--typography-label-font-weight)}
 .accounts-workspace>.oauth-task-controls>[data-default-boundary] ul{list-style:none;padding:0;display:grid}
 .accounts-workspace>.oauth-task-controls>[data-default-boundary] li{padding:var(--space-4) 0;border-bottom:1px solid var(--line-soft)}
 .add-account{position:relative;display:grid;grid-template-columns:auto auto;gap:var(--space-2) var(--space-3);justify-content:start;align-items:center}
@@ -432,11 +425,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .account-detail{display:grid;align-content:start}
 .account-detail-content .credential-title-stack h2{font-size:clamp(var(--typography-page-title-font-size),6vw,var(--size-display));line-height:var(--typography-page-title-line-height);letter-spacing:-.045em;overflow-wrap:anywhere;margin:0;font-weight:var(--typography-page-title-font-weight)}
 .account-detail-content .credential-status-meta{background:none}
-.account-detail-content .credential-body>.credential-actions{grid-template-columns:min(420px,100%);justify-content:start;justify-items:start}
-.account-detail-content .credential-body>.credential-actions>.inline-form:not([data-confirmation]){width:auto;max-width:100%}
-.account-detail-content .credential-body>.credential-actions>form[data-confirmation]{display:grid;grid-template-areas:"confirm" "action";justify-items:start;gap:var(--space-2);max-width:100%;margin:0}
-.account-detail-content .credential-body>.credential-actions>form[data-confirmation] :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])){grid-area:action}
-.account-detail-content .credential-body>.credential-actions>form[data-confirmation] .confirmation-prompt{grid-area:confirm}
 .account-detail .account-grid{grid-template-columns:1fr}
 .account-return{justify-self:start}
 .account-access-link{align-self:flex-start;margin:0}
@@ -788,7 +776,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .mutation-flash.panel h2,
 .workspace-section h2,
 .accounts-workspace>.oauth-task-controls>[data-default-boundary] h2,
-.accounts-workspace>[data-retirement] h2,
 .console-simple h2,
 .setup-package>.panel-head h2 { font-size:var(--size-metric); font-weight:var(--typography-section-title-font-weight); letter-spacing:-.03em; line-height:var(--typography-page-title-line-height); }
 [data-view-role=routes] .visible-row-filter-bar,
@@ -879,8 +866,6 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 :is(.accounts-workspace,.setup-workspace) { display:grid; gap:var(--stack); align-items:start; }
 :is(.account-detail,.setup-detail) { max-width:none; }
 .inventory-scope { margin:0 0 var(--space-3); color:var(--muted-foreground); font-size:var(--typography-technical-font-size); line-height:var(--typography-body-line-height); grid-column:1/-1; }
-.account-detail [data-retirement] { display:grid; gap:var(--space-2); padding-block:var(--space-4); border-block:1px solid var(--border); }
-.account-detail [data-retirement] :is(h2,p) { margin:0; }
 .account-defaults { display:grid; gap:var(--space-2); border-top:1px solid var(--border); }
 .accounts-workspace>.oauth-task-controls>.account-defaults li { padding-block:var(--space-2); }
 .account-defaults .action-link { justify-content:flex-start; text-align:left; overflow-wrap:anywhere; }

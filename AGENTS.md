@@ -26,7 +26,9 @@ or evidence tooling onto another surface without that surface's authority.
 For every console UI review, visible change and recheck, apply the repository
 [visual review procedure](.agents/skills/product-design-loop/references/visual-review.md)
 with the [console conditions](docs/develop/console-preview.md#visual-acceptance-sop).
-Review the task structure before measuring the layout.
+Before coding, make a design decision for each affected page and distinct task
+state. Use the [page review conditions](docs/develop/console-preview.md#visual-acceptance-sop)
+to track what was designed and what was actually checked.
 Use the repository [UI audit](.agents/skills/ui-audit/SKILL.md) for requested
 task audits and independent verification of an issue list.
 
