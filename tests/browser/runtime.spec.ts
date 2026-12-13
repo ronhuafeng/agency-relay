@@ -258,6 +258,9 @@ test("renews elapsed member access for the exact service without re-granting a d
   await expect(disabled.getByRole("button",{name:"授予资格",exact:true})).toHaveCount(0);
   const member=table.getByRole("row").filter({hasText:"member@example.test"});
   await expect(member.locator('[data-access-state="expired"]')).toBeVisible();
+  // This scenario exercises the enhanced dialog. The native form is also
+  // operable before the client script has taken over confirmation.
+  await expect(member.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
   await member.getByRole("button",{name:"授予资格",exact:true}).click();
   const confirmation=page.getByRole("alertdialog");
   await expect(confirmation).toContainText("不设期限");

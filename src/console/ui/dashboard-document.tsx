@@ -19,7 +19,7 @@ import { Icon } from "./icon";
 import { viewHref } from "./href";
 import { AppHead, ConsoleHeader, ConsoleNavigation } from "./console-chrome";
 import { memberHref } from "../member-href";
-import { SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from "./components/sidebar";
+import { SidebarGroupLabel, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from "./components/sidebar";
 type DashboardChromeModel = AdminDashboardPageModelBase & { readonly range?: DashboardRange };
 function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
   switch (model.view) {
@@ -29,7 +29,7 @@ function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
     case "access": return <PeoplePage model={model} />;
     case "setup": return <SetupPage model={model} />;
     case "audit": return <RequestHistory model={model.history} completion={model.completion} retryHref={model.canonicalUrl} />;
-    case "usage": return <UsagePage model={model} />;
+    case "usage": return <UsagePage model={model} organization />;
     case "surfaces": return <><RoutesIsland routes={model.routes} /><p className="field-help">查看独立 MCP 地址、启用状态和 OAuth 授权，请前往<a href="/admin?view=runtime">工具服务</a>。</p></>;
     case "quotas": return <QuotasPage defaults={model.defaults} impact={model.impact} />;
     case "control-audit": return <ControlAuditPage rows={model.rows} truncated={model.truncated} person={model.person} />;
@@ -40,12 +40,13 @@ export function DashboardContent({model}: {readonly model: AdminDashboardPageMod
   return <>{!noticeOwnedByPage ? <MutationNotice flash={model.mutationFlash} /> : null}<DashboardPage model={model} /></>;
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
-  return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>{(["workspace", "resources", "observation", "advanced"] as const).map((group) => <SidebarGroup key={group} className="console-nav-group" data-nav-group={group}>
+  return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>{(["observation", "workspace", "resources", "advanced"] as const).map((group) => <SidebarGroup key={group} className="console-nav-group" data-nav-group={group}>
+    <SidebarGroupLabel>{{observation:"运行情况",workspace:"账号与接入",resources:"资源与策略",advanced:"路由与审计"}[group]}</SidebarGroupLabel>
     <SidebarMenu>{DASHBOARD_VIEW_DEFINITIONS.filter((item) => item.group === group).map((item) => <SidebarMenuItem key={item.key}><SidebarMenuButton asChild isActive={item.key === model.view}><a href={viewHref(item.key, model.view === "overview" || model.view === "usage" ? model.range?.key : undefined)} data-dashboard-link="" aria-current={item.key === model.view ? "page" : undefined}><Icon name={item.key} /><span>{item.title}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
 }
 function PageHeader({model}: {readonly model: DashboardChromeModel}) {
-  return <h1 className="sr-only">{dashboardViewTitle(model.view)}</h1>;
+  return <h1 className="workspace-title">{dashboardViewTitle(model.view)}</h1>;
 }
 function DashboardDocument({model, nonce, children, revision}: {readonly model: DashboardChromeModel; readonly nonce: string; readonly children: ReactNode; readonly revision?: string}) {
   return <html lang="zh-CN"><head><meta charSet="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" /><meta name="color-scheme" content="light dark" /><meta name="robots" content="noindex,nofollow" /><title>{model.documentTitle}</title><meta name="description" content="Agency Relay 管理控制台。" />{model.appEnabled ? <AppHead /> : null}<link rel="stylesheet" href={consoleStylesheetPath()} />

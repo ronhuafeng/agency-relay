@@ -291,3 +291,35 @@ test('a stale replacement refuses newly unusable bindings while rename and revok
   expect(worker.keyMetadata()[0]?.status).toBe('revoked');
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path.endsWith('/replace'))).toHaveLength(1);
 });
+
+test('key identity, status and dates stay intact across the navigation and inventory transitions',async({page,worker})=>{
+  worker.seedCredentialTasks();
+  await page.goto('/admin?area=me&view=keys');
+  const rows=page.locator('.member-keys-table tr[data-key-id]');
+  expect(await rows.count()).toBeGreaterThan(1);
+  // Use constant-width synthetic labels so the test does not depend on random fixtures.
+  await rows.evaluateAll(items=>items.forEach((row,i)=>{
+    row.querySelector('strong')!.textContent=i?'私人账户 Codex':'未命名密钥';
+    row.querySelector('code')!.textContent='sample_number_001';
+    const cells=row.querySelectorAll('td');
+    cells[3]!.textContent=i?'2027-12-13':'无到期时间';
+    cells[4]!.textContent=i?'2026-12-13':'2026-12-09';
+  }));
+  await page.evaluate(()=>document.fonts.ready);
+  for(const width of [320,390,751,752,753,999,1000,1016,1024,1440]){
+    await page.setViewportSize({width,height:820});
+    const issues=await rows.evaluateAll(items=>items.flatMap(row=>{
+      const fields=row.querySelectorAll('code,[data-key-state],.key-scope,td:nth-child(4),td:nth-child(5)');
+      const broken=[...fields].filter(field=>{
+        const range=document.createRange();
+        range.selectNodeContents(field);
+        const cell=field.closest('td')!.getBoundingClientRect();
+        const rects=[...range.getClientRects()];
+        return rects.length===0 || rects.some(rect=>rect.top>rects[0]!.top+1 || rect.left<cell.left-1 || rect.right>cell.right+1);
+      });
+      const holder=row.closest('[data-slot=table-container]')!;
+      return broken.length || holder.scrollWidth>holder.clientWidth+1 ? [broken.map(field=>field.tagName)] : [];
+    }));
+    expect(issues,String(width)).toEqual([]);
+  }
+});

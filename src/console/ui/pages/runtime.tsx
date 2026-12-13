@@ -49,7 +49,11 @@ function ClientConsents({clients, installation, memberEmail}: {
 }) {
   const heading = installation ? "客户端授权" : "其他授权";
   return <section className="runtime-member-panel" aria-label={heading}>
-    <h2>{heading} {clients.length > 0 && <span className="caption">（{clients.length}）</span>}</h2>
+    <header className="section-task">
+      <h2>{heading} {clients.length > 0 && <span className="caption">（{clients.length}）</span>}</h2>
+      {installation && clients.length > 0 && readyForLogin(installation) && installation.personal_feishu !== "app_required" &&
+        <a href={runtimeMemberHref(installation.id)}>接入新客户端<Icon name="arrow"/></a>}
+    </header>
     {!clients.length ? <p>尚无客户端授权。{installation && readyForLogin(installation)
       ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> : <>
       {!installation && <p className="caption">你已失去这些工具的使用权限，仍可撤销原有授权。</p>}
@@ -69,6 +73,7 @@ function ClientConsents({clients, installation, memberEmail}: {
                   {others.length > 0 && <code className="runtime-client-id">{identifier}</code>}
                   {!installation && <span className="record-subline">{client.resource}</span>}
                   {warning && <span className="record-subline">{warning}</span>}
+                  {others.length>0 && <span className="record-subline">授权于 {utc(client.created_at)}</span>}
                   <time className="record-subline" dateTime={client.expires_at}>{client.expires_at.slice(0, 10)} 到期（UTC）</time>
                 </span>
                 <span className="runtime-client-toggle">管理<Icon name="expand"/></span>
@@ -127,13 +132,16 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
         {model.installations.map(tool => {
           const clients = model.consents.filter(client => client.installation === tool.id);
           const entry = serviceEntry(tool, clients);
+          const names = [...new Set(clients.map(client=>client.client_name))];
+          const description = tool.personal_feishu ? "接入团队开放的文档工具" : "接入团队共享的设计工具";
           const Glyph = tool.personal_feishu ? FileText : Shapes;
           return <li className="runtime-service-item" key={tool.id}>
             <a href={entry.href}>
               <span className="runtime-service-icon" data-kind={tool.personal_feishu ? "document" : "design"}><Glyph aria-hidden="true"/></span>
               <span className="runtime-service-copy">
                 <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
-                <span className="caption">{[entry.status, clients.length ? `${clients.length} 项客户端授权` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="caption">{description}</span>
+                <span className="tool-state">{[entry.status, clients.length ? `${clients.length} 项客户端授权 · ${names.slice(0,2).join("、")}${names.length>2?" 等":""}` : ""].filter(Boolean).join(" · ")}</span>
               </span>
               <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
             </a>
@@ -182,6 +190,17 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
   </section>;
   return <>
     {ready && installation.personal_feishu !== "connected" ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
+    {ready && installation.personal_feishu!=="app_required" && <section className="runtime-member-panel" aria-label="MCP 服务地址">
+      <h2>接入支持远程 MCP 的客户端</h2>
+      <p>在客户端添加以下服务地址，按提示登录并核对授权对象。</p>
+      <div data-runtime-snippet="">
+        <div className="runtime-member-snippet">
+          <code>{installation.resource}</code>
+          <Button type="button" variant="outline" data-runtime-copy="" hidden>复制地址</Button>
+        </div>
+        <span role="status" className="caption"/>
+      </div>
+    </section>}
     <section className="runtime-member-panel" aria-label="Codex MCP 配置">
       <h2>配置 Codex</h2>
       <ol className="runtime-setup-steps">
@@ -352,8 +371,8 @@ export function RuntimeAdminPage({model}:{readonly model:RuntimeAdminModel}) {
   if(selected&&selected.state!=="unconfigured")sections.push({id:"members",label:"成员资格"});
   if(editable&&feishu)sections.push({id:"tools",label:"飞书工具"});
   return <div className="runtime-admin-workspace">
-    <nav className="runtime-installation-picker" id="runtime-installations" aria-label="已审查的工具服务">
-      {model.installations.map(row=><TaskLink key={row.id} href={runtimeAdminHref(row.id)} current={row.id===model.selectedId} className="runtime-installation-choice"><strong>{row.label}</strong><Badge>{row.state==="unconfigured"?"尚未配置":installationState[row.state]}</Badge>{row.phase!=="ready"?<span className="record-subline">{row.phase==="writing"?"写入未确认":"清理待完成"}</span>:null}</TaskLink>)}
+    <nav className="runtime-installation-picker" data-catalog={selected ? undefined : "true"} id="runtime-installations" aria-label="已审查的工具服务">
+      {model.installations.map(row=><TaskLink key={row.id} href={runtimeAdminHref(row.id)} current={row.id===model.selectedId} className="runtime-installation-choice"><strong>{row.label}</strong>{!selected && <span className="caption">{row.profile==="lark.doc"?"应用配置、成员资格与飞书工具":"服务配置与成员资格"}</span>}<Badge>{row.state==="unconfigured"?"尚未配置":installationState[row.state]}</Badge>{row.phase!=="ready"?<span className="record-subline">{row.phase==="writing"?"写入未确认":"清理待完成"}</span>:null}</TaskLink>)}
     </nav>
     {!model.installations.length?<p className="empty">还没有工具服务。工具服务由部署配置提供，每个服务需要明确的访问地址和上游凭据。</p>:null}
     {selected?<section className="runtime-admin-detail" id="runtime-detail" tabIndex={-1} aria-label={`${selected.label} 管理`}>

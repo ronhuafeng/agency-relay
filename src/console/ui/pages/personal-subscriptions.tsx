@@ -13,10 +13,10 @@ const statusLabel = { active: "已连接", disconnected: "已断开", reauth_req
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
   return <div className="view-stack">
     <header className="page-head"><h1>我的订阅</h1><Button asChild variant="outline"><a href={memberHref("usage")}>查看用量</a></Button></header>
-    <p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
+    <section className="subscription-entry"><div><h2>个人 ChatGPT 连接</h2><p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p></div>
     {model.configured ?
       <form method="post" action="/me/subscriptions/connect"><Button type="submit">连接 ChatGPT</Button></form> :
-      <p role="status">当前环境未开放 ChatGPT 订阅接入。</p>}
+      <p role="status">当前环境未开放 ChatGPT 订阅接入。</p>}</section>
     <p className="caption">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
     {model.connections.map(connection => {
       const endpoint = "/me/subscriptions/" + encodeURIComponent(connection.id);

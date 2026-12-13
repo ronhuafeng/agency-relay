@@ -100,6 +100,15 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
       expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
       const table = page.getByRole("region", {name: "保留的请求记录", exact: true});
       expect(await table.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+      const visible = await table.locator("[data-request-record]").first().evaluate(row => {
+        const cells = [...row.querySelectorAll("td")];
+        const action = cells.at(-1)!.getBoundingClientRect();
+        return cells.slice(0,2).every(cell => cell.getBoundingClientRect().right <= action.left + 1
+          && cell.scrollWidth <= cell.clientWidth + 1);
+      });
+      await expect(table.getByRole("columnheader").first()).toHaveText("服务");
+      await expect(table.getByRole("columnheader").nth(1)).toHaveText("结果");
+      expect(visible, "service and outcome are visible before horizontal scrolling").toBe(true);
       await table.focus();
       await page.keyboard.press("ArrowRight", {delay: 80});
       await expect.poll(() => table.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
@@ -108,6 +117,16 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     expect(await page.locator("[data-request-record]").first().evaluate(row => getComputedStyle(row).display)).toBe("table-row");
     await page.getByRole("button", { name: "精确定位", exact: true }).click();
     await page.getByRole("combobox", { name: "服务与路由", exact: true }).selectOption('codex.responses');
+    const selected = page.locator(".request-route-value");
+    await expect(selected).toContainText("POST /backend-api/codex/responses");
+    expect(await selected.evaluate(element => {
+      const select = element.closest(".request-route-choice")!.querySelector("select")!;
+      const box = select.getBoundingClientRect();
+      const text = element.getBoundingClientRect();
+      return element.textContent === select.selectedOptions[0]?.textContent
+        && element.scrollWidth <= element.clientWidth + 1 && text.left >= box.left
+        && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
+    }), "the whole selected route fits the picker").toBe(true);
     await page.getByRole("textbox", { name: "成员", exact: true }).fill('member');
     await page.getByRole("textbox", { name: "请求关联编号" }).fill("request-shared");
     await page.getByRole("combobox", { name: "结果", exact: true }).selectOption("error");

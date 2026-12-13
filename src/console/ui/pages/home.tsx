@@ -101,7 +101,7 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
   return <Panel title="请求记录趋势" panel="daily-requests" className="daily-observations" action={ranges}>
     {rows === null ? <p role="alert">请求趋势暂时无法读取。<DashLink href={base}>重试</DashLink></p> : <>
       <p className="caption">{range.from} 至 {range.to} UTC　·　保留记录 {formatNumber(observed)}　·　明确失败 {formatNumber(failed)}　·　失败率 {rate(failed, observed)}</p>
-      <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}>{days.map(day => {
+      <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}><div className="daily-series">{days.map(day => {
         const filters = {view:"audit", range:null, audit_from:day.day, audit_to:day.day};
         return <div key={day.day} className="daily-column" data-request-day={day.day}>
           <DashLink className="daily-day" href={inventoryUrl(base, filters, "request-history")} aria-label={`${day.day} 的全部 ${day.observed} 条保留记录`}>
@@ -112,7 +112,7 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
           </DashLink>
           <DashLink className="daily-errors" href={inventoryUrl(base,{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>{day.observed ? `${formatNumber(day.failed)} 次失败 · ${rate(day.failed, day.observed)}` : "无记录 · —"}</DashLink>
         </div>;
-      })}</div>
+      })}</div></div>
       <p className="caption">失败率按明确失败数除以当日保留记录数计算。缺少记录的日期显示「—」。</p>
     </>}
   </Panel>;
@@ -123,6 +123,7 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
   const emptyUsage = model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0;
   const connectAction = <Button asChild><DashLink href={`${viewHref("credentials")}&task=add-account`}>添加上游连接</DashLink></Button>;
   return <View label="首页" role="home" mode="product" className="pulse-board view-stack">
+    <div className="home-operations">
     <div className="home-overview-grid" data-has-attention={String(items.length>0)}>
       {items.length > 0 || model.accounts.length > 0 ? <Panel className="attention-panel" panel="attention" hidden={items.length === 0} title="需要处理" meta={<span data-attention-count="">{`${items.length} 项`}</span>}><ul className="attention-list" data-attention-queue="true">
         {items.map(item => <AttentionRow key={`${item.kind}:${item.href}:${item.title}`} item={item}/>)}
@@ -133,6 +134,7 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
       <DashLink className="magnitude" href={inventoryUrl(viewHref("access"), {kind: "everyone"})}><Icon name="access"/><span>成员与服务账号</span><strong>{formatNumber(model.userCount)}</strong><Icon name="arrow"/></DashLink>
       <div className="magnitude"><Icon name="keys"/><span>密钥</span><strong>{formatNumber(model.keyCount)}</strong></div>
       <DashLink className="magnitude" href={viewHref("credentials")}><Icon name="credentials"/><span>上游连接</span><strong>{formatNumber(model.accounts.length)}</strong><Icon name="arrow"/></DashLink>
+    </div>
     </div>
     <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
     {model.trends ? <UsageTrends className="home-usage-panel" model={model.trends} emptyAction={model.accounts.length === 0 ? connectAction : undefined}/> : <Panel title="用量报告">

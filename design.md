@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Agency Relay Console
-description: Cyan pixel controls on a cool gray canvas, with white light surfaces and deep indigo dark surfaces.
+description: Cyan actions, a dark navigation rail, cool white workspaces and deep indigo dark surfaces.
 colors:
   primary: "#00dbe9"
   on-primary: "#002a2f"
@@ -69,8 +69,8 @@ typography:
     lineHeight: 1.5
 rounded:
   none: 0px
-  control: 2px
-  container: 2px
+  control: 6px
+  container: 14px
 spacing:
   micro: 4px
   related: 8px
@@ -182,14 +182,29 @@ Remove nested surfaces, borders, headings and padding that repeat the parent's
 purpose. Retain structural or semantic elements needed for forms, focus, tables
 and reflow; a lower element count alone is not a design outcome.
 
-Use cyan for actions and selection, a cool-gray canvas with white task surfaces in
-light mode, and deep indigo surfaces in dark mode. Navigation keeps the surface
-color. Do not repaint the page to match the navigation, and do not wrap the page
-in a nested frame. Keep readable system Chinese
-fonts, 2px corners, quiet structural separators and clear control boundaries. Reserve
-hard offset shadows for the brand and primary actions. Pixel character
-appears in edges, icons, sliding switches, selected states and press feedback. It
-does not require low-resolution Chinese text or game decoration.
+Start with the [console calls](docs/develop/console-api.md). Establish the actor,
+the evidence available to that actor and what they can do next. A page address
+preserves navigation and scope. It need not dictate the order or grouping of
+facts. A browser-local step must never look like a remote confirmation.
+
+- **Member.** Start from a service or a tool. Connect with an existing key,
+  obtain an eligible key or follow the specific recovery path. Put the last
+  observed outcome near the service. Allowance, usage and receipts explain
+  different parts of that outcome. Keep personal subscriptions separate from
+  organization connections.
+- **Delegate.** Keep the service account visible throughout the same tasks.
+  Preserve its own keys, balance and reports. Never send its actions into
+  personal space.
+- **Administrator.** Start with exceptions. Connect an investigation to the
+  relevant request, connection or person. Keep grant and resource changes
+  separate from observation. Show the exact subject before committing.
+- **Visitor.** Identify the service, sign in and return to the intended task.
+  An authorization handoff names both parties and the consequence.
+
+Use an ink navigation surface with a cyan active destination and a quiet canvas
+in the content area. Keep the same type and color roles across themes. Use
+a visible task title, then place actions with the object they affect. Prefer
+a direct link over a new control panel duplicating the same choice.
 
 Design in this order: user intent, operation meaning, information and controls,
 layout, then observed results. For each main action, identify its exact object,
@@ -242,8 +257,7 @@ white task surfaces, dark ink, and cyan. Each task object, chart, ledger and
 collection uses one surface with one boundary. A page, and a section that only groups sheets, has no
 extra frame. Use the foreground ink for names and facts; muted text is secondary, not a
 substitute for a missing label. Light mode stays cool and light, with calm boundaries around sheets.
-Input and control outlines are ink-toned and stronger than section dividers; rows inside a
-sheet are separated by dashed hairlines, and a table head sits on one ink rule. Align the desktop brand row with the first content row while
+Separate rows with fine dividers. Give column headers a quiet contrasting surface. Align the desktop brand row with the first content row while
 keeping the navigation surface continuous.
 Cyan identifies the primary action and current selection. The darker teal focus
 outline stays visible against white; dark mode uses a light cyan outline. Action
@@ -274,7 +288,7 @@ exists. Legacy objects without a human identity need a truthful label and a
 secondary stable identifier.
 
 A visible 24px title names a creation or consequential task. Compact task views use their established heading size.
-Inventory and report pages retain an accessible heading without repeating the navigation label.
+Inventory and report pages show their title so deep links preserve orientation.
 Section titles are usually 14–16px; exact object titles use 18px. Large numbers are reserved for a useful
 metric, such as remaining allowance. Body text is 14px with a 22px line height. Metadata uses 12–13px text.
 Phone inputs use at least 16px. Long names wrap; full timestamps and identifiers
@@ -317,13 +331,10 @@ OAuth callback tasks have a separate departure rule: the retained inventory is
 read-only while authorization is pending, and cancel/close requires a fresh start.
 Callbacks and pending sessions never enter the draft mechanism.
 
-Organization navigation keeps this order, without domain headings: Organization
-overview, Members and services, and Client configuration; then Upstream connections,
-Runtime tool services and Allowance policies; then Request records and Usage reports; then Service routes
-and Management records. My
-space remains a separate personal context. Navigation labels do not change stable
-URLs or API contracts. There is no organization switcher or global search unless
-the backend provides that capability.
+Group organization destinations by task. Keep triage and requests together,
+people and client access together, infrastructure with its policies, and
+technical routes with change history. Personal space groups getting connected,
+measuring use and managing accounts. Both keep existing URL contracts.
 
 ### Density and scroll
 
@@ -354,14 +365,14 @@ organization and the decisions a reader could not infer, with their reason.
 | Members and services | A retained, paginated collection beside the selected account's workspace, compared side by side when space permits so the list context survives inspection. Exact keys outside the current page still open, and a missing key never selects a substitute. |
 | Upstream connections | The inspector keeps the selected connection and its status visible. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
 | Client configuration | Exact key selection above one two-column workbench with an always-visible public code preview. Held-key local generation is the initial mode because it creates no secret; replacement stays a separately confirmed consequential action. |
-| Request activity | One bounded filter surface, then one completion-time interval, then one flat request table. The interval is calculated only on this page, for one selected Responses plan and successful measured rows, over at most 48 UTC hours. A longer selected range stays capped and marked; fewer than five rows in a token bucket stay visible but unplotted. Exact detail opens in-page and closing returns focus to the record. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
+| Request activity | One bounded filter surface, then one completion-time interval, then one request table. Keep the service, outcome and detail action in view before horizontal scrolling. The interval is calculated only on this page, for one selected Responses plan and successful measured rows, over at most 48 UTC hours. A longer selected range stays capped and marked; fewer than five rows in a token bucket stay visible but unplotted. Exact detail opens in-page and closing returns focus to the record. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
 | Usage | Keep UTC dates with the 1/7/30-day selector. Search and export precede the chart and share its committed query. Show the full range totals with token coverage beside partial measurements. Group the metric selector and legend above the daily bars. Keep each day legible in the seven-day phone view. Aligned service rows follow the plot. Keep display and export limits with the detail table. |
 | Routes | Service tabs over a method/path/recorded-result table, with exact native hash links retained so links work without scripts. |
 | Management records | An operation/object, historical actor, time and result table; secondary recorded identifiers on demand. |
 | Organization allowance | One settings surface with three aligned service rows and one confirmed Save, because the three values form one organization decision. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
-| My workspace | Compare services in one table. Keep the blocker and next action with the service, then show used credits against the cap, manageable keys and the latest dated request. On narrow screens, label these facts within each service. Keep the result separate from its time and key. A failed read stays unknown and never hides independent facts. |
+| My workspace | Start with the next useful task and compare each service’s access, monthly credits, linked keys and latest request. On narrow screens, label these facts within each service. Keep the result separate from its time and key. A failed read stays unknown and never hides independent facts. |
 | My allowance | One service table of cap, used and remaining credits. Finite zero, exhausted, unlimited, disabled and unavailable remain distinct. |
-| My keys | One table of the whole known inventory, including historical keys; management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |
+| My keys | Keep creation and bulk controls outside the data grid. Show the whole known inventory, including historical keys. Management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |
 | My tools | Make the tool the unit of selection. One full-row link pairs its name and relevant status with the next action. Align icons, text starts and action edges. Show clients inside the tool. Keep revocation behind each client's disclosure and confirmation. Retain a separate route to records only when their tool is no longer listed. |
 | My client setup | The same configuration workbench with held-key generation only: no key inventory, replacement or task evidence, because members configure keys they already hold. |
 
@@ -374,30 +385,21 @@ defined in the product contract.
 
 ## Elevation & Depth
 
-Depth is printed, never blurred. A sheet has a calm boundary and a surface-toned hard
-offset, so it reads as lying on the canvas. Do not add another frame around the page
-or around a section that only groups sheets; internal rows use the dashed divider.
-The ink shadow (`--shadow-soft`, DTCG `shadow.pixel`) is reserved for what the user
-presses or is on: primary and destructive buttons and the current navigation entry. Pressed buttons move into it and lose it. Secondary
-buttons have an ink hairline and a surface-toned offset, never the ink shadow. Overview
-tiles are links: an ink outline, whose offset turns cyan on hover. The page heading has no
-enclosing frame. Menus, popovers and dialogs use an ink outline and `--shadow-overlay`. Exact values come from
-the generated tokens above. These hard edges preserve the theme; do not replace
-them with blurred elevation, glow or glass effects.
+Use a single quiet outline to separate independent work surfaces. Group related
+records with dividers. Keep persistent controls flat. Reserve stronger elevation
+for floating content, and clear spatial separation for consequential actions.
 
 Keyboard focus uses a clear teal or cyan outline. Hover cannot be the only way to discover
 an action or state. Respect reduced motion; feedback does not require animation.
 
 ## Shapes
 
-Controls, cards, badges, menus and avatars use the same 2px corner language.
-Switch tracks need a distinct sliding thumb but keep the square visual family: an ink
-outline, an ink thumb, and a cyan track when on. The current tab is ink text over a
-cyan block on the tab rule, not a tinted pill. A progress meter is stepped into pixel
-blocks. A state badge is a stamped tag: a compact caption with a hairline in its own tone.
-Icons use the shared line-icon set with consistent size and stroke. Familiar
-actions such as refresh need familiar symbols, not custom logos. Text and
-accessible names explain consequential actions.
+Use the control and container radii from the token source. A tab uses an
+underline. Meters pair a continuous fill with a number. Status words, short
+identifiers, calendar dates and service names are reading units. Reflow the
+record before splitting them. Long unbounded IDs and addresses remain readable
+in details. Check actual text line boxes on both sides of the shell and content
+breakpoints. A page without horizontal scroll can still have broken text.
 
 ## Components
 
@@ -582,8 +584,8 @@ state near its affected task; routine success does not demand another banner.
 
 ## Do's and Don'ts
 
-- Keep cyan action emphasis and pixel feedback across the whole shell and tasks.
-- Keep light mode fully light and cool, including selected navigation and popovers;
+- Keep cyan emphasis for the current destination and primary action.
+- Keep the light workspace cool and the navigation rail dark;
   configuration source previews keep their dark code surface in both themes. Use the
   separate indigo token set for dark mode.
 - Group by user activity; make identity, useful facts and the next action scannable.
@@ -591,7 +593,7 @@ state near its affected task; routine success does not demand another banner.
 - Keep paths, the selected target and consequential impact directly visible.
 - Use shared primitives and compositions. Change canonical tokens and the authored
   rationale at their owners, then run `pnpm run console:build`.
-- Do not replace pixel structure with generic rounded forms or copy unsupported
+- Do not add ornamental controls or copy unsupported
   reference-screen features.
 - Do not shrink text or controls to compensate for weak information organization.
 - Do not treat every noun as a heading, every fact as a card or every action as a

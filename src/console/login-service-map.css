@@ -4,6 +4,7 @@
 .relay-service-map {
   position: relative;
   isolation: isolate;
+  border-radius: var(--rounded-container);
   container-type: inline-size;
   width: 100%;
   aspect-ratio: 49 / 34;

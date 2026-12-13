@@ -34,7 +34,7 @@ const LEDGER_QUERY_LIMIT = 251;
 const LEDGER_DISPLAY_LIMIT = 250;
 /** Product pages first, followed by operational pages. */
 export const DASHBOARD_VIEW_DEFINITIONS = [
-  { key: "overview", title: "组织概览", group: "workspace" },
+  { key: "overview", title: "组织概览", group: "observation" },
   { key: "access", title: "成员与服务", group: "workspace" },
   { key: "setup", title: "客户端配置", group: "workspace" },
   { key: "credentials", title: "上游连接", group: "resources" },

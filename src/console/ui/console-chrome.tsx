@@ -12,11 +12,11 @@ export function AppHead() {
 export function ConsoleHeader({email}: {readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null}) {
   return email ? <header className="site-header console-status-header"><span className="console-page-status" data-console-status="" role="status" aria-live="polite" hidden/></header> : <header className="site-header"><ConsoleBrand/></header>;
 }
-export function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark">A</span><strong>Agency Relay</strong></a>; }
+export function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor"><path d="M4 26 14 6h5L9 26zm10 0 3-6h5l-3.5-7 2.5-5L30 26z"/></svg></span><strong>Agency Relay</strong></a>; }
 /** Native checkbox disclosure works before JavaScript, with one set of links.
  * The panel is in document flow, so neither keyboard nor enlarged text is trapped. */
 export function ConsoleNavigation({member = false, current, children, email, role, actorId, switches = []}: {readonly member?: boolean; readonly current: string; readonly children: ReactNode; readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null; readonly switches?: readonly AccountMenuSwitch[]}) {
-  return <Sidebar collapsible="none" className="nav-rail" role="navigation" aria-label={member ? "成员页面" : "控制台页面"} data-member-nav={member ? "true" : undefined} data-dashboard-nav={member ? undefined : "vertical"} data-nav-grouped={member ? undefined : "workspace-resources-observation-advanced"}>
+  return <Sidebar collapsible="none" className="nav-rail" role="navigation" aria-label={member ? "成员页面" : "控制台页面"} data-member-nav={member ? "true" : undefined} data-dashboard-nav={member ? undefined : "vertical"} data-nav-grouped={member ? undefined : "observation-workspace-resources-advanced"}>
     <SidebarHeader className="console-nav-brand"><ConsoleBrand/></SidebarHeader>
     <input className="nav-toggle" type="checkbox" id="console-navigation-toggle" aria-label="显示导航" aria-controls="console-navigation-items" aria-describedby="console-current-page" />
     <label className="nav-toggle-label" htmlFor="console-navigation-toggle"><Icon name="menu" /><strong id="console-current-page">{current}</strong></label>

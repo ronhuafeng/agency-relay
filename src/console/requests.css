@@ -1,5 +1,9 @@
 /* Request reading: one filter surface, one completion interval, one column-sized table, one exact task. */
 .shell main[data-dashboard-view=audit] [data-dashboard-panel] { display:grid; gap:var(--space-4); min-width:0; container:request-workspace / inline-size; }
+.completion-chart,.request-collection,.request-filters { border-radius:var(--rounded-container); }
+.request-collection>[data-slot=table-container] { border-radius:inherit; }
+.completion-chart[data-completion-state=needs-plan] { display:flex; flex-wrap:wrap; align-items:center; padding-block:var(--space-2); background:transparent; border-color:transparent; }
+.completion-chart[data-completion-state=needs-plan] h2 { font:var(--typography-label); }
 .completion-chart { display:grid; gap:var(--space-3); min-width:0; padding:var(--space-4); background:var(--card); border:1px solid var(--border); }
 .completion-chart-head { display:grid; gap:var(--space-1); }
 .completion-chart h2 { margin:0; font:var(--typography-section-title); }
@@ -25,10 +29,21 @@
 }
 .request-filters { display:block; padding:var(--space-4); margin:0; max-width:none; width:100%; background:var(--card); border:1px solid var(--border); }
 .request-filter-content { display:grid; gap:var(--space-4); }
-.request-filter-primary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
+.request-filter-primary { display:grid; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
 .request-filters [data-slot=field] { min-width:0; gap:var(--space-2); }
 .request-filters [data-slot=field-label] { font:var(--typography-caption); color:var(--muted-foreground); }
 .request-filters :is(input,select) { min-width:0; width:100%; }
+/* The native select owns input, focus and the picker. Let its visible value
+   size the same grid cell when a method and path need more than one line. */
+.request-route-choice { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); }
+.request-route-choice [data-slot=native-select-wrapper],.request-route-value { grid-area:1/1; }
+.request-route-choice [data-slot=native-select] { height:100%; }
+.request-route-choice [data-slot=native-select-icon] { z-index:2; }
+.request-route-value span { display:inline-block; max-width:100%; overflow-wrap:anywhere; }
+.request-route-value { z-index:1; display:block; pointer-events:none; overflow-wrap:anywhere; margin:var(--control-divider); border-radius:var(--radius); padding:var(--space-control) calc(var(--space-6) + var(--space-2)) var(--space-control) var(--space-3); background:var(--card); color:var(--foreground); font:var(--typography-body); }
+@media (max-width:600px) {
+  .request-route-value { font:var(--typography-input-phone); }
+}
 .request-filter-actions { gap:var(--space-2); }
 .request-filter-actions>button[aria-expanded=true] .ui-icon,.request-exact-disclosure[open] .ui-icon { transform:rotate(180deg); }
 .request-exact-disclosure { padding:0; border:0; background:transparent; }
@@ -58,17 +73,17 @@
 .request-collection { background:var(--card); border:1px solid var(--border); }
 .request-table { table-layout:fixed; min-width:952px; }
 .request-time-column { width:120px; }
-.request-person-column { width:200px; }
-.request-service-column { width:104px; }
+.request-person-column { width:216px; }
+.request-service-column { width:96px; }
 .request-path-column { width:200px; }
-.request-result-column { width:80px; }
+.request-result-column { width:72px; }
 .request-status-column { width:88px; }
 .request-latency-column { width:96px; }
 .request-inspect-column { width:64px; }
 .request-table :is(th,td) { padding-inline:var(--space-3); overflow-wrap:normal; }
 .request-table td { padding-block:var(--space-2); }
-.request-table td:is(:nth-child(2),:nth-child(3),:nth-child(4)) { white-space:normal; overflow-wrap:anywhere; }
-.request-table td:nth-child(3) { overflow-wrap:normal; word-break:normal; }
+.request-table td:is(:nth-child(4),:nth-child(5)) { white-space:normal; overflow-wrap:anywhere; }
+.request-table td:first-child { overflow-wrap:normal; word-break:normal; }
 .request-table time { display:grid; gap:var(--space-1); font:var(--typography-caption); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .request-table time>span:last-child { color:var(--muted-foreground); }
 .request-table [data-slot=badge] { white-space:nowrap; }

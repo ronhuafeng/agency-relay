@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { Server, UserRound, UserRoundCog, CircleHelp } from "lucide-react";
 import { creditStateEntitlesIssuance } from "../../../auth/credits";
 import { memberHref } from "../../member-href";
 import type { AdminDashboardAccessModel } from "../../dashboard-data";
@@ -200,10 +201,12 @@ function PeopleRow({model, user, selected, href, allAccounts}: {
 }) {
   const marks = clientAccess(model, user).filter(item => item.state !== "none");
   const unresolved = user.account_kind === "legacy_unresolved";
+  const Kind = unresolved ? CircleHelp : user.account_kind === "service" ? Server : user.role === "admin" ? UserRoundCog : UserRound;
   const role = unresolved ? "待确认" : user.account_kind === "service" ? "服务账号" : user.role === "admin" ? "管理员" : "成员";
   const name = unresolved && /^usr_[0-9a-f-]{36}$/i.test(user.id) ? "待确认账号" : personLabel(user);
   return <TableRow data-user-id={user.id} data-state={selected ? "selected" : undefined}>
     <TableCell className="people-identity-cell"><TaskLink className="person-link" href={href} current={selected}>
+      <span className="account-kind" data-kind={user.account_kind} aria-hidden="true"><Kind size={18}/></span>
       <span className="person-identity"><strong>{name}</strong>{allAccounts ? <small>{role} · {user.id}</small> : unresolved || user.account_kind === "service" ? <small title={user.id}>{user.id}</small> : null}
         {user.account_kind === "service" && <small>管理人：{user.owner_user_id ? user.owner_email ?? user.owner_user_id : "未分配"}{user.owner_status === "disabled" ? " · 已停用" : ""}</small>}</span>
     </TaskLink></TableCell>

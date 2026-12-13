@@ -31,6 +31,14 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await expect(trends.locator(".usage-bar-plot")).toHaveCount(1);
     expect(await grok.locator(".usage-metrics").textContent()).toContain("0 · 已记录 1/4 次请求");
     await expect(grok).not.toContainText("上游计量金额");
+    const latestVisible = () => page.locator(".daily-plot").evaluate(plot => {
+      const days = plot.querySelectorAll("[data-request-day]");
+      const earlier = days[days.length-2]!.getBoundingClientRect();
+      const latest = days[days.length-1]!.getBoundingClientRect();
+      const viewport = plot.getBoundingClientRect();
+      return earlier.left >= viewport.left-1 && earlier.right <= latest.left && latest.right <= viewport.right+1;
+    });
+    expect(await latestVisible(), "last two days before scrolling the week").toBe(true);
     const initialDays = await trends.locator("[data-chart-day]").count();
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
@@ -48,6 +56,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     const homeBars = await trends.locator(".usage-chart-bar").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})));
 
     await expect(trends.locator("[data-chart-day]")).toHaveCount(30);
+    expect(await latestVisible(), "last two days before scrolling the month").toBe(true);
     const lastDay = page.locator('[data-request-day]').last().locator('.daily-errors');
     await lastDay.focus();
     await expect(lastDay).toBeInViewport();

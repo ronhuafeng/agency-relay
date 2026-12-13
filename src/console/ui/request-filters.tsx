@@ -41,6 +41,9 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
   const disclosure = useRef<HTMLDetailsElement | null>(null);
   useLayoutEffect(() => {if (disclosure.current) setExpanded(disclosure.current.open); setEnhanced(true);}, []);
   const form = useRef<HTMLFormElement>(null);
+  const [plan, setPlan] = useState(q.plan);
+  const planLabel = control.services.find(service => service.id === plan)?.label ?? (plan ? plan + "（历史标识）" : "");
+  const pathIndex = planLabel.indexOf(" /");
   const [dates, setDates] = useState({from:q.from, to:q.to});
   const dateOrderError = Boolean(dates.from && dates.to && dates.from > dates.to);
   const readDates = (current: HTMLFormElement) => {
@@ -54,6 +57,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
     if (!current) return;
     const restore = () => {
       if (new FormData(current).get("audit_user") || new FormData(current).get("audit_request") || new FormData(current).get("audit_record_id")) setExpanded(true);
+      setPlan(String(new FormData(current).get("audit_plan") ?? ""));
       readDates(current);
     };
     restore();
@@ -66,11 +70,18 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
       <div className="request-filter-primary">
         <Field><FieldLabel htmlFor="request-from">开始日期（UTC）</FieldLabel><Input id="request-from" type="date" name="audit_from" defaultValue={q.from} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} /></Field>
         <Field><FieldLabel htmlFor="request-to">结束日期（UTC）</FieldLabel><Input id="request-to" type="date" name="audit_to" defaultValue={q.to} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} />{dateOrderError ? <FieldError id="request-date-error">结束日期不能早于开始日期。</FieldError> : null}</Field>
-        <Field><FieldLabel htmlFor="request-plan">服务与路由</FieldLabel><NativeSelect id="request-plan" name="audit_plan" defaultValue={q.plan}>
-          <option value="">全部服务</option>
-          {q.plan && !control.services.some(service => service.id === q.plan) ? <option value={q.plan}>{q.plan}（历史标识）</option> : null}
-          {control.services.map(service => <option key={service.id} value={service.id}>{service.label}</option>)}
-        </NativeSelect></Field>
+        <Field><FieldLabel htmlFor="request-plan">服务与路由</FieldLabel><div className="request-route-choice">
+          <NativeSelect id="request-plan" name="audit_plan" defaultValue={q.plan} onChange={event=>setPlan(event.currentTarget.value)}>
+            <option value="">全部服务</option>
+            {q.plan && !control.services.some(service => service.id === q.plan) ? <option value={q.plan}>{q.plan}（历史标识）</option> : null}
+            {control.services.map(service => <option key={service.id} value={service.id}>{service.label}</option>)}
+          </NativeSelect>
+          {planLabel && (enhanced
+            ? <span className="request-route-value" aria-hidden="true">{pathIndex < 0 ? planLabel :
+              <>{planLabel.slice(0, pathIndex + 1)}<span>{planLabel.slice(pathIndex + 1).split("/").slice(1).map((segment, index) =>
+                <span key={index}>/{segment}</span>)}</span></>}</span>
+            : <span className="caption">已应用路由　{planLabel}</span>)}
+        </div></Field>
         <Field><FieldLabel htmlFor="request-result">结果</FieldLabel><NativeSelect id="request-result" name="audit_result" defaultValue={q.result}><option value="">全部结果</option><option value="ok">成功</option><option value="error">失败</option><option value="unknown">未识别</option></NativeSelect></Field>
       </div>
       <div className="request-filter-actions">

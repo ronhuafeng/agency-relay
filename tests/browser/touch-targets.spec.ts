@@ -81,8 +81,10 @@ async function reachable(control: Locator) {
   expect(box).not.toBeNull();
   // Trial clicks prove that the corners belong to this target without submitting
   // login, opening OAuth or changing fixture data merely to measure geometry.
-  await control.click({ trial: true, position: { x: 4, y: 4 } });
-  await control.click({ trial: true, position: { x: box!.width - 4, y: box!.height - 4 } });
+  // Keep the inset at four layout pixels even during document zoom.
+  const inset = await control.evaluate(el => 4 * (Number(getComputedStyle(el.ownerDocument.documentElement).zoom) || 1));
+  await control.click({ trial: true, timeout: 4000, position: { x: inset, y: inset } });
+  await control.click({ trial: true, timeout: 4000, position: { x: box!.width - inset, y: box!.height - inset } });
 }
 
 for (const viewport of [{width:390,height:300}, {width:320,height:300}]) test.describe(`short confirmation ${viewport.width}px`, () => {
@@ -138,10 +140,11 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await page.goto('/admin?view=keys');
       await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
       await inspect(page, testInfo, 'member-keys', width);
-      const headerContainsActions = await page.locator('.member-keys-table').evaluate(table => {
-        const header = table.querySelector('thead')!.getBoundingClientRect();
+      const headerContainsActions = await page.locator('[data-member-key-collection]').evaluate(table => {
+        const header = table.querySelector('header')!.getBoundingClientRect();
         const firstKey = table.querySelector('tr[data-key-id]')!.getBoundingClientRect();
-        return [...table.querySelectorAll('thead [data-member-create-toggle],thead button[popovertarget]')].every(control => control.getBoundingClientRect().bottom <= header.bottom + 1)
+        const actions = table.querySelectorAll('header [data-member-create-toggle],header button[popovertarget="key-bulk-actions"]');
+        return actions.length===2 && [...actions].every(control => control.getBoundingClientRect().bottom <= header.bottom + 1)
           && header.bottom <= firstKey.top + 1;
       });
       expect(headerContainsActions).toBe(true);
@@ -160,7 +163,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       const reachablePath = testInfo.outputPath('safe-member-primary-reachable.png');
       await page.screenshot({ path: reachablePath, animations: 'disabled' });
       await testInfo.attach('member primary action viewport', { path: reachablePath, contentType: 'image/png' });
-      await page.locator('thead .member-bulk-actions > button').click();
+      await page.locator('header .member-bulk-actions > button').click();
       await reachable(page.locator('#key-bulk-actions').getByRole('button', { name: '撤销我的全部密钥', exact: true }));
       await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
       await openKeyEditor(page, 'rename');
@@ -269,7 +272,7 @@ test.describe('enlarged content', () => {
     expect(inventory).not.toBeNull();
     expect(creation!.y).toBeGreaterThanOrEqual(inventory!.y);
     expect(creation!.y + creation!.height).toBeLessThanOrEqual(inventory!.y + inventory!.height);
-    await expect(page.locator('.member-key-inventory thead [data-member-create-toggle]')).toBeVisible();
+    await expect(page.locator('.member-key-inventory header [data-member-create-toggle]')).toBeVisible();
     await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
     await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
     await inspect(page, testInfo, 'enlarged-member-key-detail', 1440);

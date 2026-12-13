@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Braces, Orbit, Terminal } from "lucide-react";
 import { ISSUED_API_KEY_PATTERN } from "../../crypto";
 import { Badge } from "./components/badge";
 import { Button } from "./components/button";
@@ -131,7 +132,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     setMode(next);
   };
   const content = <>
-    {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <p className="empty">请选择客户端。</p>}
+    {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>请选择客户端。</h2><p className="caption">选择后可查看文件位置和配置模板。只下载模板时，无需填写密钥。</p></div>}
     {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式"><Button asChild variant={mode === "selected" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.selectedHref} aria-pressed={mode === "selected"} onClick={event=>{event.preventDefault();chooseMode("selected");}}>{key.replacement ? "更换密钥" : "所选密钥"}</a></Button><Button asChild variant={mode === "held" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.heldHref} aria-pressed={mode === "held"} onClick={event=>{event.preventDefault();chooseMode("held");}}>已有密钥</a></Button></div> : null}
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
       {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}
@@ -156,7 +157,12 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     {key ? <header className="setup-workbench-key"><div><strong>{key.owner}</strong><span>{key.name} · <code>{key.prefix}</code></span></div><div className="task-head-actions"><Badge className="key-state" data-key-state={key.state}>{key.status}</Badge><TaskClose href={key.closeHref} label="收起密钥配置"/></div></header> : null}
     <Tabs ref={clientTabs} activationMode="manual" value={client} onValueChange={chooseClient} className="setup-workbench-clients">
       <div className="setup-workbench-controls">
-        <TabsList variant="line" aria-label="客户端配置">{files.map(file=><TabsTrigger key={file.client} value={file.client} disabled={!enhanced} id={`${control.id}-tab-${file.client}`} aria-controls={`${control.id}-panel`}>{file.clientLabel}</TabsTrigger>)}</TabsList>
+        <TabsList aria-label="客户端配置">{files.map(file=>{
+          const Mark = file.client === "codex" ? Terminal : file.client === "grok" ? Orbit : Braces;
+          return <TabsTrigger key={file.client} value={file.client} disabled={!enhanced} id={`${control.id}-tab-${file.client}`} aria-controls={`${control.id}-panel`}>
+            <Mark aria-hidden="true" className="ui-icon"/>{file.clientLabel}
+          </TabsTrigger>;
+        })}</TabsList>
         {/* One panel serves every client. Its relations are named from the control, because ids
             generated for the whole server document differ from this island's own once it re-renders. */}
         <TabsContent className="setup-workbench-body" value={client} id={`${control.id}-panel`} aria-labelledby={activeFile ? `${control.id}-tab-${activeFile.client}` : undefined} aria-label={activeFile ? undefined : "客户端配置"}>{content}</TabsContent>

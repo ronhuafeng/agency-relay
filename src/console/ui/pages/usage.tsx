@@ -81,7 +81,7 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
     ]
   };
 }
-export function UsagePage({model}: {readonly model: UsagePageModel}) {
+export function UsagePage({model, organization = false}: {readonly model: UsagePageModel; readonly organization?: boolean}) {
   const url = new URL(model.searchUrl ?? model.trends?.navigationUrl ?? "/admin?view=usage", "https://console.invalid");
   const limitNote = model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。";
   const range = model.trends?.range;
@@ -114,6 +114,12 @@ export function UsagePage({model}: {readonly model: UsagePageModel}) {
     {filters && <p className="usage-filter-context">{filters}</p>}
     {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
     <section id="usage-details" tabIndex={-1} aria-label="用量明细">
+      <header className="section-task">
+        <h2>用量明细</h2>
+        {organization && range && !filters && <a data-dashboard-link="" href={inventoryUrl("/admin?view=audit",{
+          audit_from:range.from, audit_to:range.to
+        },"request-history")}>查看同期组织请求</a>}
+      </header>
       <div id="usage-report">
         <UsageReport exportScope={exportScope} control={{
           records: [...model.rows.map(responseRecord), ...model.mediaRows.map(mediaRecord)],

@@ -146,14 +146,14 @@
     "control": {
       "$type": "dimension",
       "$value": {
-        "value": 2,
+        "value": 6,
         "unit": "px"
       }
     },
     "container": {
       "$type": "dimension",
       "$value": {
-        "value": 2,
+        "value": 14,
         "unit": "px"
       }
     }

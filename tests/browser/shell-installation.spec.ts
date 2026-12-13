@@ -122,8 +122,8 @@ test.describe('native organization navigation without JavaScript', () => {
         };
       }));
       await expect(navigation.locator('[data-dashboard-link]')).toHaveText([
-        '组织概览', '成员与服务', '客户端配置', '上游连接', '工具服务',
-        '额度政策', '请求记录', '用量报告', '服务路由', '管理记录'
+        '组织概览', '请求记录', '用量报告', '成员与服务', '客户端配置',
+        '上游连接', '工具服务', '额度政策', '服务路由', '管理记录'
       ]);
       if (width < 1000) {
         const list = await navigation.locator('.console-navigation-items').boundingBox();

@@ -33,6 +33,33 @@ function fixture(onPrepare?: (sql: string) => void) {
   return {db,open};
 }
 describe('task-oriented console layouts',()=>{
+  it('chooses an exact next read from personal evidence and never promotes another account’s activity',async()=>{
+    const f=fixture();
+    const next=async()=> (await f.open('/admin?area=me&view=home','member'))
+      .querySelector('section[aria-label="下一步"] a')?.getAttribute('href');
+    const observe=f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses',?,?,?,?)");
+    observe.run('foreign','other','first','error',at);
+    expect(await next()).toBe('/admin?area=me&view=setup');
+    observe.run('fail','member','second','error','2026-06-23T00:00:00.000Z');
+    expect(await next()).toBe('/admin?area=me&view=keys&key=second');
+    observe.run('succeed','member','first','ok',at);
+    expect(await next()).toBe('/admin?area=me&view=usage');
+    f.db.sqlite.exec("UPDATE api_keys SET status='revoked',revoked_at='2026-06-24T11:00:00.000Z'");
+    expect(await next()).toBe('/admin?area=me&view=keys#member-key-form');
+  });
+  it('limits organization request drill-down to unfiltered reports in the same date range',async()=>{
+    const {open}=fixture();
+    for(const [path,role,visible] of [
+      ['/admin?view=usage&range=7d','admin',true],
+      ['/admin?view=usage&q=some-model','admin',false],
+      ['/admin?area=me&view=usage','member',false]
+    ] as const) {
+      const doc=await open(path,role);
+      const href=doc.querySelector('#usage-details a[href*="view=audit"]')?.getAttribute('href');
+      expect(Boolean(href)).toBe(visible);
+      if(visible) expect(href).toBe('/admin?view=audit&audit_from=2026-06-18&audit_to=2026-06-24#request-history');
+    }
+  });
   it.each([
     ['/admin?view=access&person=member&q=member&range=30d','admin'],
     ['/admin?area=me&view=keys','member'],
@@ -80,9 +107,10 @@ describe('task-oriented console layouts',()=>{
     const form=doc.querySelector('[data-member-key-create]')!;
     expect(form.querySelector<HTMLInputElement>('input[name="key_return"]')?.value).toBe('/admin?area=me&view=keys');
     expect(doc.querySelectorAll('[data-key-id]')).toHaveLength(2);
-    const header=doc.querySelector('thead .member-key-actions-head')!;
+    const header=doc.querySelector('[data-member-key-collection] header')!;
     expect(header.querySelector('[data-member-create-toggle]')?.getAttribute('aria-label')).toBe('创建密钥');
-    expect(header.querySelector('[data-member-create-toggle]')?.textContent?.trim()==='').toBe(true);
+    expect(header.querySelector('[data-member-create-toggle]')?.textContent?.trim()).toBe('创建密钥');
+    expect(doc.querySelector('thead [data-member-create-toggle],thead button[popovertarget]')).toBeNull();
     expect(header.querySelector('button[popovertarget="key-bulk-actions"]')?.getAttribute('aria-label')).toBe('撤销我的全部密钥');
     expect(doc.querySelector('[data-member-create-row]')?.hasAttribute('hidden')).toBe(false);
     expect(doc.querySelector('[data-member-key-row]:not([hidden])')).toBeNull();

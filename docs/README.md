@@ -15,6 +15,7 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 | Project-agnostic procedure for resolving UI execution context, evidence-driven design, review and repair | [Product design loop](../.agents/skills/product-design-loop/SKILL.md) |
 | Hosts, grants, exact provider authority and xAI risk | [Product surfaces](product/surfaces.md) |
 | Executable route registration | [`src/plans/execution-plans.ts`](../src/plans/execution-plans.ts) |
+| Browser calls, document reads, form actions and handoffs | [Console API map](develop/console-api.md) |
 | Frontend debug/review workflow, local scenarios and private metadata snapshots | [Console preview](develop/console-preview.md) |
 | Screenshot review, visual acceptance or recheck | [Visual review](../.agents/skills/product-design-loop/references/visual-review.md) and [console conditions](develop/console-preview.md#visual-acceptance-sop) |
 | Auditing running UI tasks or independently verifying an issue list | [UI audit](../.agents/skills/ui-audit/SKILL.md) and [Codex role setup](../.agents/skills/ui-audit/references/codex.md) |

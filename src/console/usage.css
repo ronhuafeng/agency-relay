@@ -54,7 +54,7 @@
 }
 
 @container console-main (min-width:600.02px) {
-  .usage-report .usage-detail-table { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); box-shadow:3px 3px 0 var(--line-soft); }
+  .usage-report .usage-detail-table { background:var(--card); border:1px solid var(--border); border-radius:var(--rounded-container); }
 }
 .usage-filter-context { overflow-wrap:anywhere; margin:0; padding:0 0 var(--space-2); border:0; font:var(--typography-caption); color:var(--muted-foreground); }
 .usage-empty-range { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); flex-wrap:wrap; padding:0; }

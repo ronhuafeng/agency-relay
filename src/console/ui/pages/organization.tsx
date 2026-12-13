@@ -70,6 +70,10 @@ export function ControlAuditPage({ rows, truncated = false, person }: { readonly
         <p className="caption">显示最近 100 条直接以此账号为对象的管理操作。</p></div>
         <div className="person-access-head"><DashLink className="action-link" href={"/admin?view=access&person=" + encodeURIComponent(person)}>返回账号</DashLink>
           <DashLink className="action-link" href="/admin?view=control-audit">查看组织记录</DashLink></div></div> : null}
+      <header className="section-task">
+        <h2>{person ? "此账号的管理操作" : "组织管理操作"}</h2>
+        <DashLink href={person ? `/admin?view=audit&audit_user=${encodeURIComponent(person)}` : "/admin?view=audit"}>查看服务请求</DashLink>
+      </header>
       <VisibleRowFilter label="管理记录" placeholder="过滤当前管理记录" countLabel={`${formatNumber(rows.length)} 条`} rowCount={rows.length} shownRowsOnly action={truncated ? <Badge>最近 100 条 · 未显示全部记录</Badge> : undefined}>
         <div className="management-table"><Table scrollLabel="管理操作记录" aria-label="管理操作记录"><TableHeader><TableRow><TableHead>操作与对象</TableHead><TableHead>操作人</TableHead><TableHead>时间 (UTC)</TableHead><TableHead>结果</TableHead><TableHead className="table-header-help"><span className="sr-only">详情</span><InfoPopover id="management-history-scope" label="记录范围" iconOnly><p>按时间倒序显示最近 100 条管理操作。对象使用当前名称，操作人保留当时的邮箱。</p><p>请求结果请查看请求记录。</p></InfoPopover></TableHead></TableRow></TableHeader><TableBody>
           {rows.length === 0

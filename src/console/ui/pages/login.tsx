@@ -4,9 +4,9 @@ import { Button } from "../components/button";
 import { Icon } from "../icon";
 
 const features = [
-  { icon: "setup", title: "配置客户端", description: "为终端或 API 下载对应的配置文件。" },
-  { icon: "keys", title: "管理密钥", description: "按需创建、更换或撤销自己的密钥。" },
-  { icon: "usage", title: "查看用量", description: "按服务和日期查看已记录的请求用量。" },
+  { icon: "keys", title: "管理密钥", description: "选择需要的服务，创建密钥并核对访问权限。" },
+  { icon: "setup", title: "配置客户端", description: "选择客户端，下载模板或在本机生成配置。" },
+  { icon: "usage", title: "查看用量", description: "查看最近一次请求，核对使用量和剩余额度。" },
 ] as const;
 
 function ServiceMap() {
@@ -43,7 +43,7 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
       <section className="login-hero" aria-labelledby="login-heading">
         <div className="login-copy">
           <h1 id="login-heading"><span>接入团队的</span><span>AI 服务。</span></h1>
-          <p className="login-lead">使用组织的飞书账号登录，查看你可以使用的服务与额度。</p>
+          <p className="login-lead">用组织的飞书账号登录，接入编程客户端、API 和团队工具。</p>
           <form method="post" action={action} className="login-action">
             <Button type="submit" size="lg">使用飞书继续<Icon name="arrow" /></Button>
             <p className="login-handoff">下一步将前往飞书核对组织身份。</p>
