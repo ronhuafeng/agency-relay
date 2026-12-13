@@ -18,13 +18,24 @@ const tailwindSettings = {
 
 export default [
   {
-    files: ["src/console/ui/**/*.tsx"],
+    files: ["src/console/**/*.tsx"],
+    linterOptions: { noInlineConfig: true },
     languageOptions: { parser: babelParser, parserOptions },
     plugins: { tailwindcss: eslintPluginTailwindcss, mini: visualStyle },
     settings: tailwindSettings,
     rules: {
       "tailwindcss/no-arbitrary-value": "error",
       "mini/visual-style": "error",
+    },
+  },
+  {
+    files: ["src/console/ui/components/**/*.{ts,tsx}"],
+    languageOptions: { parser: babelParser, parserOptions },
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{
+        regex: "(?:^|/)(?:pages|client)(?:/|$)|(?:^|/)dashboard-document$",
+        message: "Pass data and actions into primitives from the owning composition.",
+      }] }],
     },
   },
 ];

@@ -3,6 +3,7 @@ import stylelint from "stylelint";
 const ruleName = "mini/token-policy";
 const messages = stylelint.utils.ruleMessages(ruleName, {
   redeclared: (property) => `Do not redeclare generated token ${property}.`,
+  literal: (property) => `Use tokens for fixed values in ${property}.`,
   unknown: (name) => `Unknown token reference ${name}.`,
   laundered: (property) => `Custom property ${property} cannot hide a raw color, shape, or elevation value.`,
   unproven: (property) => `Custom property ${property} must reference a generated token.`,
@@ -53,6 +54,22 @@ export function classifyCustomProperty(value) {
   return "structural";
 }
 
+const spacing = /^(?:(?:column-|row-)?gap|(?:padding|margin)(?:-[a-z]+)*)$/;
+const typography = /^(?:font(?:-size|-weight|-family)?|line-height)$/;
+const motion = /^(?:transition|animation)(?:-duration|-delay|-timing-function)?$/;
+
+function hasFixedValue({prop, value}) {
+  // Fluid typography, proportional spacing and zero resets remain layout decisions.
+  const raw = value.replace(/var\(\s*--[\w-]+\s*\)/g, " ");
+  if (spacing.test(prop)) return /[\d.](?:px|rem|pt|em)\b/i.test(raw);
+  if (typography.test(prop)) {
+    if (/^(?:inherit|initial|unset|normal|0)$/.test(raw.trim())) return false;
+    if (prop === "font-family") return raw.trim() !== "";
+    return /[\d.](?:px|rem|pt|em)\b|(?:^|[\s/])(?:\d*\.?\d+|bold(?:er)?|lighter)(?=$|[\s,)])/i.test(raw);
+  }
+  return motion.test(prop) && /\d(?:ms|s)\b|\b(?:linear|ease(?:-in-out|-in|-out)?|cubic-bezier)\b/i.test(raw);
+}
+
 function rule(primary) {
   return (root, result) => {
     const valid = stylelint.utils.validateOptions(result, ruleName, {
@@ -86,11 +103,14 @@ function rule(primary) {
     }
     root.walkDecls((decl) => {
       if (decl.prop.startsWith("--")) return;
+      if (hasFixedValue(decl)) {
+        stylelint.utils.report({ ruleName, result, node: decl, message: messages.literal(decl.prop) });
+      }
       for (const match of decl.value.matchAll(/var\(\s*(--[A-Za-z0-9-]+)/g)) {
         const name = match[1];
         if (generated.has(name) || aliases.has(name) || runtime.has(name) || name.startsWith("--radix-")) continue;
         if (structural.has(name)) {
-          if (visualProperty.test(decl.prop)) {
+          if (visualProperty.test(decl.prop) || typography.test(decl.prop) || spacing.test(decl.prop)) {
             stylelint.utils.report({ ruleName, result, node: decl, message: messages.structural(name) });
           }
           continue;

@@ -92,12 +92,15 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/candidate
-      - run: |
+      - id: verified
+        run: |
           tar -xzf "$RUNNER_TEMP/candidate/candidate.tar.gz"
           pnpm exec tsx scripts/candidate-artifact.ts verify
       - run: pnpm run design:check
-      - run: pnpm run lint:css
-      - run: pnpm run lint:classes
+      - if: ${{ !cancelled() && steps.verified.conclusion == 'success' }}
+        run: pnpm run lint:css
+      - if: ${{ !cancelled() && steps.verified.conclusion == 'success' }}
+        run: pnpm run lint:classes
   runtime-contracts:
     name: Runtime contracts
     needs: build
@@ -123,7 +126,7 @@ jobs:
           pnpm exec tsx scripts/candidate-artifact.ts verify
       - name: Prepare Codex CLI for the Runtime OAuth contracts
         run: |
-          npm install --prefix "$RUNNER_TEMP/runtime-codex" --no-audit --no-fund @openai/codex
+          npm install --prefix "$RUNNER_TEMP/runtime-codex" --ignore-scripts --no-audit --no-fund @openai/codex@0.177.3
           "$RUNNER_TEMP/runtime-codex/node_modules/.bin/codex" --version
       - run: pnpm exec vitest run
         env:

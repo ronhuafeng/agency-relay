@@ -1,3 +1,4 @@
+import { buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "../client-setup";
 import { AddAccountView, AccessChoiceView, MemberKeyForm } from "./forms";
 import { CopySecretView, DisclosureView } from "./secrets";
 import type { AddAccountControl, AccessChoiceControl, MemberKeyFormModel, CopySecretControl, DisclosureControl } from "./models";
@@ -42,7 +43,7 @@ export function SetupFilesIsland({control}: {readonly control: SetupFilesControl
   return <><div id={`${control.id}-root`}><SetupFilesView control={published}/></div><IslandData id={`${control.id}-props`} kind="setup-files" value={published}/></>;
 }
 export function SetupWorkbenchIsland({control}: {readonly control: SetupWorkbenchControl}) {
-  return <><div id={`${control.id}-root`}><SetupWorkbenchView control={control}/></div><IslandData id={`${control.id}-props`} kind="setup-workbench" value={control}/></>;
+  return <><script type="application/json" id="console-setup-config" dangerouslySetInnerHTML={{__html: JSON.stringify({templates: buildClientSetupTemplates(), placeholder: CLIENT_SETUP_TOKEN_PLACEHOLDER}).replaceAll("<", "\\u003c")}} /><div id={`${control.id}-root`}><SetupWorkbenchView control={control}/></div><IslandData id={`${control.id}-props`} kind="setup-workbench" value={control}/></>;
 }
 
 export function AddAccountIsland({ control }: { readonly control: AddAccountControl }) {

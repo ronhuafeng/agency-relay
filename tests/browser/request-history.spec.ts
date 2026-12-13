@@ -126,6 +126,11 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await page.keyboard.press("Enter");
     expect((await taskRead).isNavigationRequest()).toBe(false);
     await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
+    const values = page.locator('[data-request-detail="history-27"] .request-detail-identity dd');
+    await expect(values.first()).toBeVisible();
+    expect(await values.evaluateAll(items => items.every(item =>
+      item.getBoundingClientRect().width >= 4 * parseFloat(getComputedStyle(item).fontSize)
+    ))).toBe(true);
     await expect(page.locator('html')).toHaveAttribute('data-task-document','filtered-requests');
     await expect(page.getByRole('combobox',{name:'结果',exact:true})).toHaveValue('error');
     await expect(page.locator('[data-request-record="history-27"]')).toBeVisible();

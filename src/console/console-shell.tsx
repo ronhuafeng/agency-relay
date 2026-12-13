@@ -1,3 +1,4 @@
+import { consolePagePaths } from "./generated/console-styles";
 import { ConsoleRuntime } from "./ui/console-runtime";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
@@ -39,6 +40,8 @@ export function consoleDocument(input: ConsoleDocumentInput): string {
         <title>{input.title}</title>
         {input.appEnabled ? <AppHead /> : null}
         <link rel="stylesheet" href={consoleStylesheetPath()} />
+        {standalone && <link rel="stylesheet" href={consolePagePaths.standalone} />}
+        {input.view === "usage" && <link rel="stylesheet" href={consolePagePaths.usage} />}
       </head>
       <body className={standalone ? undefined : "console-simple"}>
         <a className="skip-link" href="#content">跳到正文</a>

@@ -11,6 +11,15 @@ for (const scenario of [
     worker.seedUsageTrends();
     const path = scenario.identity === "member" ? "/admin?area=me&view=usage&range=7d" : "/admin?view=usage&range=7d";
     await page.goto(path);
+    if (scenario.identity === 'member') {
+      const quota = page.getByRole('link', {name:'查看额度',exact:true});
+      await expect(quota).toBeVisible();
+      expect(await quota.evaluate(link => {
+        const label = document.createRange();
+        label.selectNodeContents(link);
+        return label.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(link).lineHeight);
+      })).toBe(true);
+    }
     await expect(page.getByRole('region', {name: '按日用量趋势'})).toBeVisible();
     expect(await page.locator('[data-trend-plan="grok.production.responses"] .usage-metrics').textContent()).toContain('0 · 已记录 1/4 次请求');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');

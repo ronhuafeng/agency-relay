@@ -16,10 +16,13 @@ The [Design System Governance Loop](design-system.md) owns style-system boundari
 runtime assets from the canonical tokens and source, without updating the document.
 A stale design document still fails CI. `pnpm run lint:css`
 rejects hex colors, ID selectors, redeclared generated tokens, unknown token references, and
-raw or unproven visual aliases, while preserving owned structural geometry.
+raw or unproven visual aliases. Fixed spacing, type and motion values use tokens.
+Fluid sizes and layout geometry remain with the owning composition.
 `pnpm run lint:classes` rejects arbitrary Tailwind values and
 visual `style` properties on console TSX, including the primitives. Measured sidebar
-widths and the progress transform remain runtime geometry.
+widths and the progress transform remain runtime geometry. ESLint also prevents
+primitives from importing pages or client controllers. After candidate verification,
+CI reports independent design failures in the same run.
 
 For an implemented boundary, run its native checks locally before commit/push and
 run the same pinned configuration as direct steps in the existing CI workflow. Keep
@@ -108,7 +111,10 @@ Use the [local preview workflow](console-preview.md#frontend-debug-and-review-wo
 to review the real console before selecting automated checks. It owns startup,
 scenario selection, source refresh, reset, standalone review and private snapshots.
 Apply the [console acceptance conditions](console-preview.md#visual-acceptance-sop)
-to every visual review and recheck.
+to every visual review and recheck. Update both project skills together from one
+verified upstream commit. Compare each installed directory with its upstream
+Git tree, then verify [role setup](../../.agents/skills/ui-audit/references/codex.md)
+and project skill discovery in a new session. Keep role files local.
 Review presentation against [Console design](../../design.md) and source ownership
 against the [design-system architecture](design-system.md). Changes to action
 meaning also use [Product experience](../product/experience.md). A preview or a
@@ -136,7 +142,7 @@ A bounded probe not observing a behavior is negative evidence for that experimen
 
 The two Runtime OAuth client tests use the installed Codex CLI selected by
 `CODEX_TEST_BIN` or `codex` on `PATH`. They check that the binary starts before
-allocating fixture resources. CI installs the current npm release and records
+allocating fixture resources. CI installs an exact npm version with lifecycle scripts disabled and records
 the client version in a separate preparation step. A missing client fails the
 client tests. The synthetic fixture logs fixed stage names only.
 

@@ -1,16 +1,20 @@
 /** PWA resources for the console-session-protected dashboard host. No operator data. */
 import { APP_ICON_PNG } from "./app-icons";
-import { consoleClientSource, consoleClientDigest } from "./generated/console-client";
-import { consoleStyles, consoleStylesDigest, consoleTheme } from "./generated/console-styles";
+import { consoleChunks, consoleClientSource, consoleClientDigest } from "./generated/console-client";
+import { consolePageStyles, consoleStyles, consoleStylesDigest, consoleTheme } from "./generated/console-styles";
 
 // Generated public code and styling have no account data. Content-addressed
 // immutable URLs are distinct from no-store authenticated documents and PWA data.
 const CONSOLE_STYLESHEET_PATH = `/admin/console-${consoleStylesDigest}.css`;
 const CONSOLE_CLIENT_PATH = `/admin/console-${consoleClientDigest}.js`;
+export function isConsoleAsset(path: string): boolean {
+  return path === CONSOLE_CLIENT_PATH || path === CONSOLE_STYLESHEET_PATH
+    || Object.hasOwn(consoleChunks, path) || Object.hasOwn(consolePageStyles, path);
+}
 export function consoleClientPath(): string { return CONSOLE_CLIENT_PATH; }
 export function consoleVersionedClientResponse(path: string): Response | null {
-  if (path !== CONSOLE_CLIENT_PATH) return null;
-  return new Response(consoleClientSource, {headers: {
+  if (path !== CONSOLE_CLIENT_PATH && !Object.hasOwn(consoleChunks, path)) return null;
+  return new Response(path === CONSOLE_CLIENT_PATH ? consoleClientSource : consoleChunks[path], {headers: {
     "Content-Type": "text/javascript; charset=utf-8",
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
@@ -22,8 +26,8 @@ export function consoleStylesheetPath(): string { return CONSOLE_STYLESHEET_PATH
 
 /** Exact public CSS route; independent of console identity and private reads. */
 export function consoleStylesheetResponse(path: string): Response | null {
-  if (path !== CONSOLE_STYLESHEET_PATH) return null;
-  return new Response(consoleStyles, {headers: {
+  if (path !== CONSOLE_STYLESHEET_PATH && !Object.hasOwn(consolePageStyles, path)) return null;
+  return new Response(path === CONSOLE_STYLESHEET_PATH ? consoleStyles : consolePageStyles[path], {headers: {
     "Content-Type": "text/css; charset=utf-8",
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",

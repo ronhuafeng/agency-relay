@@ -105,6 +105,7 @@ describe('task-oriented console layouts',()=>{
   it('keeps personal setup local and places task evidence in the exact key detail',async()=>{
     const f=fixture();const doc=await f.open('/admin?area=me&view=setup&key=second','member');
     expect(doc.querySelector('[data-setup-key]')).toBeNull();
+    expect(doc.querySelector('#console-setup-config')?.textContent).toContain('api.trustedtunnel.app');
     expect(doc.querySelector('.member-setup-config [data-local-config-sync]')).not.toBeNull();
     expect(doc.querySelectorAll('.member-setup-config [popover]')).toHaveLength(1);
     const keys=await f.open('/admin?area=me&view=keys&key=second','member');

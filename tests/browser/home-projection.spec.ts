@@ -165,3 +165,17 @@ test.describe('member connection recovery',()=>{
     expect(worker.requests.every(r=>r.method==='GET')).toBe(true);
   });
 });
+
+test("linked and read-only summaries share title and count baselines", async ({page}) => {
+  await page.goto("/admin?view=overview");
+  const summary = page.locator("[data-home-summary]");
+  await expect(summary).toBeVisible();
+  for (const width of [624, 1280]) {
+    await page.setViewportSize({width, height:900});
+    for (const selector of [".magnitude > span", ".magnitude > strong"]) {
+      const tops = await summary.locator(selector).evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+      expect(tops).toHaveLength(3);
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    }
+  }
+});

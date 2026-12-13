@@ -1,5 +1,5 @@
 import { isRuntimeControlPath } from "../runtime/control";
-import { consoleClientPath, consoleStylesheetPath, isDashboardAppPath } from "./app";
+import { isConsoleAsset, isDashboardAppPath } from "./app";
 
 export function isDashboardRoute(request: Request, url: URL, env: Env): boolean {
   if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
@@ -12,7 +12,7 @@ export function isDashboardRoute(request: Request, url: URL, env: Env): boolean 
     return true;
   }
   if (url.pathname === "/admin/console.js" && request.method === "GET") return true;
-  if ([consoleStylesheetPath(), consoleClientPath()].includes(url.pathname) && url.search === "" && request.method === "GET") return true;
+  if (isConsoleAsset(url.pathname) && url.search === "" && request.method === "GET") return true;
   return request.method === "GET"
     && (
       isAdminDashboardPage(url, env)

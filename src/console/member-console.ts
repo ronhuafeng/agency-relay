@@ -13,7 +13,7 @@ import { readKeyReceipts } from "../usage/admission-receipts";
 import { KeyReceiptsPage } from "./ui/pages/key-receipts";
 import { memberHref, memberReceiptsHref } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
-import { buildClientSetupFiles, buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "./client-setup";
+import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
 import { HttpError, jsonResponse } from "../errors";
 import type { ConsolePrincipal } from "../auth/principal";
@@ -294,7 +294,6 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
     appEnabled: true,
     main: createElement(MemberScope.Provider, {value:service ?? null}, createElement("div", {"data-member-view": view ?? "missing", "data-service-id":service?.id, "data-service-status":service?.status}, service ? createElement("aside", {"aria-label":"当前服务账号",className:"member-scope-bar"}, createElement(Badge, null, "服务账号"), createElement("strong", null, service.display_name), createElement("code", {className:"caption"}, service.id), createElement("span", {className:"caption"}, "独立密钥与额度"), service.status !== "active" ? createElement("p", null, "已停用，不能创建或更换密钥；仍可撤销已有密钥。只有管理员能重新启用。") : null) : null, body, createElement("p", {hidden: true, "data-request-id": requestId}))),
-    extra: createElement("script", {id: "console-setup-config", type: "application/json", dangerouslySetInnerHTML: {__html: JSON.stringify({templates: buildClientSetupTemplates(), placeholder: CLIENT_SETUP_TOKEN_PLACEHOLDER}).replaceAll("<", "\\u003c")}}),
     confirm: true
   });
   // Personal pages show one-time keys: they carry the same framing, script and referrer policy as organization pages.

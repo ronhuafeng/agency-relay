@@ -17,6 +17,7 @@ const aliases = authoredProperties.aliases;
 const structural = authoredProperties.structural;
 
 export default {
+  ignoreDisables: true,
   plugins: [tokenPolicy],
   // Generated tokens are owned by console:check. This config lints authored styles.
   ignoreFiles: ["src/console/generated/**"],

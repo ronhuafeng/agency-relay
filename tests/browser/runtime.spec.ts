@@ -320,6 +320,22 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     const auth=await authorizedTokens(f);
     const sibling=await authorizedTokens(f);
     await page.goto("/admin?area=me&view=integrations");
+    if (script) {
+      const list = page.locator("details.runtime-member-panel > summary");
+      await list.click();
+      const revokes = page.getByRole("button", {name:"撤销授权",exact:true});
+      await expect(revokes).toHaveCount(2);
+      for (const width of [624,633,793,1024,1440]) {
+        await page.setViewportSize({width,height:900});
+        expect(await revokes.evaluateAll(buttons => buttons.every(button => {
+          const label = document.createRange();
+          label.selectNodeContents(button);
+          return label.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(button).lineHeight)
+            && button.getBoundingClientRect().right <= innerWidth;
+        })), String(width)).toBe(true);
+      }
+      await list.click();
+    }
     await page.getByRole("link",{name:"打开 Design",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
     await expect(page.getByRole("heading",{name:"我的工具服务",exact:true})).toHaveCount(0);
@@ -544,5 +560,40 @@ for (const script of [true,false]) test.describe(`Runtime workspace script ${scr
       await expect(retire).toBeFocused();
     }
     expect(worker.requests.filter(request=>request.method==="POST")).toHaveLength(0);
+  });
+});
+
+test.describe("Member tool list geometry", () => {
+  test.use({identity:"member"});
+  test("service actions share both edges and change layout together", async ({page}) => {
+    await page.goto("/admin?area=me&view=integrations");
+    const actions = page.getByRole("list", {name:"可用工具服务"}).getByRole("link");
+    await expect(actions).toHaveCount(2);
+    // Exercise mixed label lengths without changing the fixture's service identity.
+    await actions.filter({hasText:"打开 Design"}).evaluate(link => {
+      const labels = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+      while (labels.nextNode()) {
+        const node = labels.currentNode as Text;
+        node.data = node.data.replace("Design", "Google Stitch");
+      }
+    });
+    await expect(actions.filter({hasText:"打开 Google Stitch"})).toHaveCount(1);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [624, 525, 456, 455, 454, 390, 1280]) {
+      await page.setViewportSize({width, height:900});
+      const [a,b] = await actions.evaluateAll(links => links.map(link => {
+        const box = link.getBoundingClientRect();
+        const row = link.closest("li")!;
+        const title = row.querySelector("h2")!.getBoundingClientRect();
+        return {left:box.left, right:box.right, height:box.height, stacked:box.top >= title.bottom && box.left < title.right};
+      }));
+      expect(Math.abs(a!.left-b!.left), String(width)).toBeLessThan(1);
+      expect(Math.abs(a!.right-b!.right), String(width)).toBeLessThan(1);
+      expect(a!.stacked).toBe(b!.stacked);
+      expect(Math.abs(a!.height-b!.height), String(width)).toBeLessThan(1);
+      expect(Math.min(a!.height,b!.height)).toBeGreaterThanOrEqual(44);
+      expect(a!.left).toBeGreaterThanOrEqual(0);
+      expect(a!.right).toBeLessThanOrEqual(width);
+    }
   });
 });

@@ -5,8 +5,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
 import { authenticate } from "../browser/fixtures";
 import { NOW, ORIGIN, startConsoleWorker, type ConsoleWorker } from "../browser/worker";
-import { consoleClientSource } from "../../src/console/generated/console-client";
-import { consoleStyles } from "../../src/console/generated/console-styles";
+import { consoleClientSource, consoleChunks } from "../../src/console/generated/console-client";
+import { consoleStyles, consolePageStyles } from "../../src/console/generated/console-styles";
 import { consoleAssetBytes } from "../../scripts/console-asset-metrics";
 import { distribution, labCls } from "./metrics";
 
@@ -101,7 +101,7 @@ async function load(page: Page, cdp: CDPSession, worker: ConsoleWorker, scene: t
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
     const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
     const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-    const kind = (entry: PerformanceResourceTiming) => entry.initiatorType === "script" ? "script" : entry.initiatorType === "css" || new URL(entry.name).pathname.endsWith(".css") ? "stylesheet" : "other";
+    const kind = (entry: PerformanceResourceTiming) => entry.initiatorType === "script" || new URL(entry.name).pathname.endsWith(".js") ? "script" : entry.initiatorType === "css" || new URL(entry.name).pathname.endsWith(".css") ? "stylesheet" : "other";
     const resourceBytes = ["script", "stylesheet", "other"].map(name => {
       const entries = resources.filter(entry => kind(entry) === name);
       return {kind: name, count: entries.length, transferBytes: entries.reduce((sum,e)=>sum+e.transferSize,0), encodedBodyBytes: entries.reduce((sum,e)=>sum+e.encodedBodySize,0), decodedBodyBytes: entries.reduce((sum,e)=>sum+e.decodedBodySize,0)};
@@ -228,7 +228,9 @@ for (const profile of profiles) for (const scene of scenes) test(`${profile.name
       scene:scene.name,role:scene.role??"unauthenticated",profile,theme:"light",locale:"zh-CN",timezone:"UTC",fixtureTime:NOW,
       data:{users:22,keys:2,memberKeys:1,usageDailyRows:scene.usage?4:0,mediaDailyRows:scene.usage?1:0},
       repetitions,settleMs,cold:"fresh isolated context/cache; shared already-running browser process and fixture",warm:"same page/context/session and reload; eligible connections/cache reused, no-store retained; not bfcache",
-      assets:{client:{sha256:sha256(consoleClientSource),bytes:consoleAssetBytes(consoleClientSource)},inlineCss:{sha256:sha256(consoleStyles),bytes:consoleAssetBytes(consoleStyles)}},
+      assets:{client:{sha256:sha256(consoleClientSource),bytes:consoleAssetBytes(consoleClientSource)},sharedCss:{sha256:sha256(consoleStyles),bytes:consoleAssetBytes(consoleStyles)},
+        chunks:Object.values(consoleChunks).map(source=>({sha256:sha256(source),bytes:consoleAssetBytes(source)})),
+        pageCss:Object.values(consolePageStyles).map(source=>({sha256:sha256(source),bytes:consoleAssetBytes(source)}))},
       limits:{field:"unverified: no authorized RUM sample/window",tbt:"unavailable: no TTI estimator; fcpToObservationBlockingMs has a different bounded endpoint",parsing:"native inclusive event totals; categories overlap and may include profiler overhead; absent event types are null",hydration:"not isolated from per-document ScriptDuration; counters include the probe itself; readiness and DOM observed without production hooks",server:"combined local Node Worker handler including SQL/SSR, not edge/D1 or a query-only timer",compression:"gzip level 9 / brotli quality 11 attribution only; fixture HTTP is uncompressed"},summary,samples};
     writeFileSync(testInfo.outputPath("scalars.json"),JSON.stringify(payload,null,2)+"\n");
   } finally {await worker.close();}

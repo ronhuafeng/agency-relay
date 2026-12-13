@@ -11,7 +11,7 @@ type Model = Awaited<ReturnType<typeof readPersonalSubscriptions>>;
 const statusLabel = { active: "已连接", disconnected: "已断开", reauth_required: "需要重新授权" } as const;
 
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
-  return <>
+  return <div className="view-stack">
     <header className="page-head"><h1>我的订阅</h1><Button asChild variant="outline"><a href={memberHref("usage")}>查看用量</a></Button></header>
     <p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
     {model.configured ?
@@ -55,7 +55,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
         </CardContent>
       </Card>;
     })}
-  </>;
+  </div>;
 }
 
 export function PersonalSubscriptionAuthorization({ pending }: {

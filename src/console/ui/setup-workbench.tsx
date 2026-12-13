@@ -140,7 +140,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       </form></> : key.newKeyHref ? <TaskLink className="action-link" href={key.newKeyHref}>创建新密钥</TaskLink> : <p className="caption">旧密钥无法重新显示明文。持有完整密钥时，可切换到“已有密钥”生成配置文件。</p>}
       {!key.replacement ? <TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink> : null}
     </div> : null}
-    <form ref={localForm} className="board-form setup-held-form" data-local-config-sync="true" data-workbench-local="" autoComplete="off" data-dashboard-draft="sync" data-draft-scope={`sync-${control.initialClient ?? "choice"}`} hidden={mode !== "held"}>
+    <form ref={localForm} className="board-form setup-held-form" data-local-config-sync="true" autoComplete="off" data-dashboard-draft="sync" data-draft-scope={`sync-${control.initialClient ?? "choice"}`} hidden={mode !== "held"}>
       <fieldset disabled={!enhanced} className="setup-local-fields">
       <div hidden><SelectView control={{id:"select-sync-client",name:"client",label:"客户端",required:true,value:control.initialClient ?? "",options:[{value:"",label:"请选择客户端",disabled:true},...control.localFiles.map(file=>({value:file.client,label:file.clientLabel,disabled:false}))]}} onValueChange={setHeldClient}/></div>
       <Field control={{label:"已有密钥",name:"existing_key",type:"password",autoComplete:"off",pattern:ISSUED_API_KEY_PATTERN,required:true}}/>

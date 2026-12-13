@@ -78,18 +78,17 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
   return <section className="runtime-collection" aria-labelledby="runtime-installations-title" id="runtime-installations">
     <header className="page-head">
       <h1 id="runtime-installations-title">我的工具服务</h1>
-      {model.installations.length ? <p>选择已获准使用的工具服务。</p> : null}
     </header>
     {model.installations.length ?
       <ul className="runtime-service-list" aria-label="可用工具服务">{model.installations.map(row =>
         <li className="runtime-service-item" key={row.id}>
-          <div><h2>{row.label}</h2><p className="caption">{installationState[row.state]} · 有服务使用资格 · 已记录客户端授权 {model.consents.filter(client => client.installation === row.id).length} 个</p></div>
+          <div><h2>{row.label}</h2><p className="caption">{installationState[row.state]} · 已获准使用 · 客户端授权 {model.consents.filter(client => client.installation === row.id).length} 个</p></div>
           <Button asChild variant="outline"><a href={runtimeMemberHref(row.id)}>打开{row.personal_feishu ? "" : " "}{row.label}<Icon name="arrow" /></a></Button>
         </li>
       )}</ul> : <p className="empty">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
     <details className="runtime-member-panel">
       <summary>所有客户端授权{model.consents.length ? `（${model.consents.length}）` : ""}</summary>
-      <p>这里保留你自己的客户端授权。失去服务资格后，仍可核对或撤销已有授权。</p>
+      <p>失去服务资格后，仍可查看或撤销已有授权。</p>
       <ClientConsents model={model} memberEmail={memberEmail} />
     </details>
   </section>;

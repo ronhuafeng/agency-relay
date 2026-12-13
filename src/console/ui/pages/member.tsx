@@ -56,36 +56,48 @@ export function MemberHomePage({model,tools}: {
   const needsAdministrator = model.surfaces.some(fact => ["zero","disabled","unconfigured","default-unavailable"].includes(fact.reason) ||
     fact.reason === "access-denied" && !(fact.default === "configured" && fact.entitlement === "eligible" && model.canCreate));
   return <><h1 className="sr-only">{scope.service ? scope.label("工作台") : "我的工作台"}</h1>
-    {scope.service ? <p className="note">负责人交接后，原有服务密钥仍按各自状态认证。 <a href={memberHref("keys")}>核对并轮换服务密钥</a></p> :
-      tools === null ? <p role="alert" data-tool-read-state="unknown">工具服务暂时无法读取。 <a href={memberHref("home")}>重新读取</a></p> :
-      tools.length > 0 ? <Card className="member-delegated-services" aria-label="已获准的工具服务"><CardHeader><CardTitle><h2>我的工具服务</h2></CardTitle></CardHeader><CardContent><ul>{tools.map(tool =>
-        <li key={tool.id}><a href={runtimeMemberHref(tool.id)}><strong>{tool.label}</strong>{tool.state !== "enabled" && <span>{tool.state === "retired" ? "已退役" : "已停用"}</span>}<Icon name="arrow"/></a></li>
-      )}</ul></CardContent></Card> : null}
+    {scope.service ? <p className="note">负责人交接后，原有服务密钥仍按各自状态认证。 <a href={memberHref("keys")}>核对并轮换服务密钥</a></p> : null}
     <section className="member-workbench" aria-label="服务工作台">
-      <Table className="member-workbench-table" data-member-home="true" aria-label="服务、密钥与最近任务请求"><TableHeader><TableRow><TableHead>服务</TableHead><TableHead>本月额度（credits）</TableHead><TableHead>关联密钥</TableHead><TableHead>最近任务请求结果</TableHead></TableRow></TableHeader><TableBody>{model.surfaces.map(fact=>{
+      <Table className="member-workbench-table" data-member-home="true" aria-label="服务、密钥与最近任务请求"><TableHeader><TableRow><TableHead>服务</TableHead><TableHead>本月已用 / 上限（credits）</TableHead><TableHead>关联密钥</TableHead><TableHead>最近请求</TableHead></TableRow></TableHeader><TableBody>{model.surfaces.map(fact=>{
         const keys = model.keys.known ? model.keys.value.filter(item=>item.key.scopes.includes(`surface:${fact.id}:production`) && item.key.lifecycle.state === "active") : [];
         const observations = model.keys.known ? model.keys.value.flatMap(item => item.tasks.known ? item.tasks.value.filter(task=>verificationSurface(task.route_profile_id)===fact.id).flatMap(task=>[
-          ...(task.last_success_at ? [{key:item.key,at:task.last_success_at,ok:true,evidence:executionPlanEvidence(task.route_profile_id)}] : []), ...(task.last_failure_at ? [{key:item.key,at:task.last_failure_at,ok:false,evidence:executionPlanEvidence(task.route_profile_id)}] : [])
+          ...(task.last_success_at ? [{key:item.key,at:task.last_success_at,ok:true,plan:task.route_profile_id}] : []), ...(task.last_failure_at ? [{key:item.key,at:task.last_failure_at,ok:false,plan:task.route_profile_id}] : [])
         ]) : []).sort((a,b)=>b.at.localeCompare(a.at)) : [];
-        const latest = observations[0]; const unknownTasks = model.keys.known && model.keys.value.some(item=>item.key.scopes.includes(`surface:${fact.id}:production`) && !item.tasks.known);
+        const latest = observations[0];
+        const accepted = latest && executionPlanEvidence(latest.plan) === "http_acceptance";
+        const unknownTasks = model.keys.known && model.keys.value.some(item=>item.key.scopes.includes(`surface:${fact.id}:production`) && !item.tasks.known);
         const needsNewKey = fact.reason === "no-key" || fact.reason === "expired" || fact.reason === "capacity";
         const canUseDifferentDefault = fact.reason === "access-denied" && fact.default === "configured" && fact.entitlement === "eligible" && model.canCreate;
         const showBlocker = fact.reason !== "metadata-ready" && !(needsNewKey && scope.service?.status === "disabled");
         const showHistoryLink = fact.existing.known && fact.existing.value.total > 0 && !(showBlocker && fact.reason === "capacity");
         return <TableRow key={fact.id} data-surface={fact.id} data-service-reason={fact.reason}>
-          <TableCell><strong>{label(fact.id)}</strong>{showBlocker ? <div className="record-subline" data-service-blocker="">{serviceStatus[fact.reason]}{fact.reason==="exhausted" && fact.quota.known ? <> · {fact.quota.value.reset_at.slice(0,10)} UTC 重置</> : null}{["unknown","default-unknown","binding-unknown"].includes(fact.reason) ? <> · <a href={memberHref("home")}>重新读取</a></> : (needsNewKey && model.canCreate || canUseDifferentDefault) ? <> · <a href={`${memberHref("keys")}#member-key-form`}>创建密钥</a></> : fact.reason==="binding-unavailable" || fact.reason==="capacity" ? <> · <a href={memberHref("keys")}>查看密钥</a></> : null}</div> : null}</TableCell>
-          <TableCell>{!fact.quota.known ? <span data-read-state="unknown">无法读取</span> : <CreditUsage state={fact.quota.value} service={label(fact.id)}/>}</TableCell>
-          <TableCell>{!model.keys.known ? <span data-read-state="unknown">密钥无法读取</span> : keys.length ? <ul className="workbench-key-links">{keys.map(item => {
+          <TableCell><strong>{label(fact.id)}</strong>{showBlocker ? <div data-service-blocker="">{serviceStatus[fact.reason]}{fact.reason==="exhausted" && fact.quota.known ? <> · {fact.quota.value.reset_at.slice(0,10)} UTC 重置</> : null}{["unknown","default-unknown","binding-unknown"].includes(fact.reason) ? <> · <a href={memberHref("home")}>重新读取</a></> : (needsNewKey && model.canCreate || canUseDifferentDefault) ? <> · <a href={`${memberHref("keys")}#member-key-form`}>创建密钥</a></> : fact.reason==="binding-unavailable" || fact.reason==="capacity" ? <> · <a href={memberHref("keys")}>查看密钥</a></> : null}</div> : null}</TableCell>
+          <TableCell><span className="workbench-label" aria-hidden="true">本月已用 / 上限（credits）</span>{!fact.quota.known ? <span data-read-state="unknown">无法读取</span> : <CreditUsage state={fact.quota.value} service={label(fact.id)}/>}</TableCell>
+          <TableCell><span className="workbench-label" aria-hidden="true">关联密钥</span>{!model.keys.known ? <span data-read-state="unknown">密钥无法读取</span> : keys.length ? <ul className="workbench-key-links">{keys.map(item => {
             const state = item.bindings.find(binding => binding.surface === fact.id)?.state;
             return <li key={item.key.id}><a href={memberHref("keys",item.key.id)}>{item.key.name ?? item.key.key_prefix}</a>
               {state === "ready" ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(memberHref("setup"),item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button>
                 : state === "not-granted" ? <span className="caption">未授权</span> : null}</li>;
           })}</ul> : <><span className="caption">无有效密钥</span>{showHistoryLink ? <a className="record-subline" href={memberHref("keys")}>查看历史密钥</a> : null}</>}</TableCell>
-          <TableCell>{unknownTasks || !model.keys.known ? <span data-read-state="unknown">结果无法读取</span> : latest ? <a className="member-task-result" href={memberHref("keys",latest.key.id)}><time dateTime={latest.at} data-tone={!latest.ok ? "bad" : latest.evidence === "http_acceptance" ? undefined : "ok"}><span className="member-task-outcome">{latest.ok ? latest.evidence === "http_acceptance" ? "请求已接受：" : "请求记录成功：" : "请求记录失败："}</span>{instant(latest.at)}</time><span className="record-subline">{latest.key.name ?? latest.key.key_prefix}</span></a> : <span className="caption" data-task-result="none">尚无任务请求记录</span>}</TableCell>
+          <TableCell>
+            <span className="workbench-label" aria-hidden="true">最近请求</span>
+            {unknownTasks || !model.keys.known ? <span data-read-state="unknown">结果无法读取</span> : latest ?
+              <a className="member-task-result" href={memberHref("keys",latest.key.id)}>
+                <strong data-request-result={!latest.ok ? "failed" : accepted ? "accepted" : "recorded"} data-tone={!latest.ok ? "bad" : accepted ? undefined : "ok"}>
+                  {!latest.ok ? "请求记录失败" : accepted ? "请求已接受" : "请求记录成功"}
+                </strong>
+                <time className="record-subline" dateTime={latest.at}>{instant(latest.at)}</time>
+                <span className="record-subline">{latest.key.name ?? latest.key.key_prefix}</span>
+              </a> : <span className="caption" data-task-result="none">暂无记录</span>}
+          </TableCell>
         </TableRow>;
       })}</TableBody></Table>
     </section>
     {needsAdministrator && <p className="caption">如需开通或调整受限服务，请联系管理员。</p>}
+    {!scope.service && (tools === null ? <p role="alert" data-tool-read-state="unknown">工具服务暂时无法读取。 <a href={memberHref("home")}>重新读取</a></p> :
+      tools.length > 0 ? <Card className="member-delegated-services" aria-label="已获准的工具服务"><CardHeader><CardTitle><h2>我的工具服务</h2></CardTitle></CardHeader><CardContent><ul>{tools.map(tool =>
+        <li key={tool.id}><a href={runtimeMemberHref(tool.id)}><strong>{tool.label}</strong>{tool.state !== "enabled" && <span>{tool.state === "retired" ? "已退役" : "已停用"}</span>}<Icon name="arrow"/></a></li>
+      )}</ul></CardContent></Card> : null)}
   </>;
 }
 export function MemberDelegatedServices({services}: {readonly services:readonly ServiceContext[] | null}) {

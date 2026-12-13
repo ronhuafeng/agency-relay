@@ -6,7 +6,8 @@ const visualProperties = new Set([
   "borderRadius",
   "boxShadow",
   "color",
-  "fontSize",
+  "font", "fontFamily", "fontSize", "fontWeight", "lineHeight",
+  "gap", "rowGap", "columnGap",
   "outline",
 ]);
 
@@ -28,7 +29,8 @@ const rule = {
         for (const property of expression.properties) {
           if (property.type !== "Property") continue;
           const name = property.key.type === "Identifier" ? property.key.name : property.key.type === "Literal" ? property.key.value : null;
-          if (typeof name === "string" && visualProperties.has(name)) {
+          if (typeof name === "string" && (visualProperties.has(name)
+            || /^(?:margin|padding|transition|animation)(?:[A-Z]|$)/.test(name))) {
             context.report({ node: property, messageId: "visual", data: { name } });
           }
         }

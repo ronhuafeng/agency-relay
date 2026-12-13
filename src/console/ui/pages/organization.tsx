@@ -128,6 +128,7 @@ function actorKindLabel(kind: string): string {
 
 function recordTargetLabel(row: ControlAuditRow): string {
   if (row.target_label) return row.target_label;
+  if (row.target_type === "runtime_installation" && row.target_id) return `工具服务 · ${row.target_id}`;
   if (row.target_type === "surface_credit") {
     const surface = CREDIT_SURFACE_IDS.find(id => row.target_id === `surface:${id}:production`);
     if (surface) return `${surfaceTitle(surface)} 额度`;
@@ -136,6 +137,7 @@ function recordTargetLabel(row: ControlAuditRow): string {
 }
 
 function targetTypeLabel(type: string): string {
+  if (type === "runtime_installation") return "工具服务";
   if (type === "user") return "成员";
   if (type === "surface_credit") return "服务额度";
   if (type === "credential") return "上游连接设置";
@@ -149,6 +151,11 @@ function targetTypeLabel(type: string): string {
 
 function actionLabel(action: string): string {
   const labels: Readonly<Record<string, string>> = {
+    "runtime.configure": "配置工具服务", "runtime.enable": "启用工具服务", "runtime.disable": "停用工具服务", "runtime.retire": "退役工具服务",
+    "runtime.access.granted": "授予服务使用资格", "runtime.access.revoked": "撤回服务使用资格",
+    "runtime.path": "更改服务地址", "runtime.rename": "更改工具服务名称", "runtime.tools": "更新工具选择",
+    "runtime.credential.staged": "开始更新服务凭据", "runtime.credential.bound": "绑定服务凭据",
+    "runtime.credential.aborted": "中止更新服务凭据", "runtime.cleanup.completed": "完成服务凭据清理",
     "service.create": "创建服务账号", "service.rename": "更改服务账号名称", "service.classify": "确认为服务账号", "service.owner.change": "更改服务管理人",
     "user.create": "添加成员", "user.enable": "启用账号", "user.disable": "停用账号", "user.promote": "设为管理员", "user.demote": "设为成员", "user.email": "更改邮箱",
     "key.create": "创建密钥", "key.replace.create": "更换密钥", "key.rename": "更改密钥名称", "key.revoke": "撤销密钥", "key.revoke_all": "撤销全部密钥", "key.credential_binding.set": "更改密钥的上游连接",

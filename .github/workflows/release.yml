@@ -103,12 +103,18 @@ jobs:
           if (readiness?.kind !== "readiness" || readiness.database !== "available" || readiness.token_authority_binding !== "available" || readiness.codex_egress !== "configured") throw Error("Operator readiness contract failed");
           console.log("Operator readiness: HTTP 200; provider task not exercised");
           const {createHash} = await import("node:crypto");
-          const {consoleClientDigest} = await import("./src/console/generated/console-client.ts");
-          const {consoleStylesDigest} = await import("./src/console/generated/console-styles.ts");
-          for (const [extension, digest] of [["js", consoleClientDigest], ["css", consoleStylesDigest]]) {
-            const asset = await privateFetch("https://" + config.vars.ADMIN_DASHBOARD_HOST + "/admin/console-" + digest + "." + extension, {redirect:"error",signal:AbortSignal.timeout(30000)});
+          const {consoleClientDigest, consoleChunks} = await import("./src/console/generated/console-client.ts");
+          const {consoleStylesDigest, consolePageStyles} = await import("./src/console/generated/console-styles.ts");
+          const assets = [
+            ["/admin/console-" + consoleClientDigest + ".js", consoleClientDigest],
+            ["/admin/console-" + consoleStylesDigest + ".css", consoleStylesDigest],
+            ...Object.entries({...consoleChunks, ...consolePageStyles}).map(([path, source]) =>
+              [path, createHash("sha256").update(source).digest("hex")])
+          ];
+          for (const [path, digest] of assets) {
+            const asset = await privateFetch("https://" + config.vars.ADMIN_DASHBOARD_HOST + path, {redirect:"error",signal:AbortSignal.timeout(30000)});
             if (!asset.ok || createHash("sha256").update(Buffer.from(await asset.arrayBuffer())).digest("hex") !== digest) throw Error("Deployed Console asset differs from verified candidate");
-            console.log("Deployed Console " + extension + ": candidate bytes PASS");
+            console.log("Deployed Console " + path + ": candidate bytes PASS");
           }
           JS
       - name: Remove private release files

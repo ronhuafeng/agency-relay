@@ -1111,15 +1111,19 @@ describe("admin pages, accounts, and audit", () => {
 
   it("rejects a non-Grok subscription account on the product board", async () => {
     const fixture = makeFixture();
+    const previous = [...fixture.db.subscriptionAccounts.keys()];
     const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: { capability_source: "chatgpt", environment: "production", label: "chatgpt-prod" }
     });
     expect(created.status).toBe(400);
     const page = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
-    const html = await page.text();
-    expect(html).toContain("ChatGPT");
-    expect(html).toContain("Grok");
+    expect([...fixture.db.subscriptionAccounts.keys()]).toEqual(previous);
+    expect(page.status).toBe(200);
+    const board = new JSDOM(await page.text()).window.document;
+    expect(board.querySelector('[data-default-surface="chatgpt"]')).not.toBeNull();
+    expect(board.querySelector('[data-default-surface="grok"]')).not.toBeNull();
+    expect(board.querySelector('.account-list')?.textContent).not.toContain("chatgpt-prod");
   });
 
   it("board Grok Auth lifecycle: Connect, authorizing, logout", async () => {

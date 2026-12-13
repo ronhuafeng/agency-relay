@@ -13,7 +13,7 @@ import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
 import { adminDashboardResponse } from "../console/dashboard";
-import { consoleClientPath, consoleVersionedClientResponse, consoleStylesheetPath, consoleStylesheetResponse } from "../console/app";
+import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary } from "../usage/queries";
@@ -37,12 +37,9 @@ interface RequestAuditCleanupResult {
 }
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
-  if (url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "GET" && url.search === "" && url.pathname === consoleClientPath()) {
-    return consoleVersionedClientResponse(url.pathname)!;
-  }
-  // Public, content-addressed CSS also styles the login page before a session exists.
-  if (url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "GET" && url.search === "" && url.pathname === consoleStylesheetPath()) {
-    return consoleStylesheetResponse(url.pathname)!;
+  if (url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "GET" && url.search === "") {
+    const asset = consoleVersionedClientResponse(url.pathname) ?? consoleStylesheetResponse(url.pathname);
+    if (asset) return asset;
   }
   if (url.hostname === env.ADMIN_DASHBOARD_HOST) {
     const login = await routeConsoleLogin(request, env, url, deps, requestContext);

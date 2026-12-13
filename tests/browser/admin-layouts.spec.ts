@@ -326,3 +326,29 @@ test('quota pending actions and stop-waiting reconcile the committed value once'
   await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('127');
   expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
 });
+
+test('member rows keep the whole action inside their collection at intermediate widths', async ({page}) => {
+  await page.goto('/admin?view=access');
+  const arrows = page.getByRole('link', {name:/^查看 .+ 的访问管理$/});
+  await expect(arrows.first()).toBeVisible();
+  for (const width of [565,624,1000,1280]) {
+    await page.setViewportSize({width,height:900});
+    const clipped = await arrows.evaluateAll(links => links.filter(link => {
+      const bounds = link.getBoundingClientRect();
+      const container = link.closest('table')!.parentElement!.getBoundingClientRect();
+      return bounds.right > container.right + 1 || bounds.left < container.left - 1;
+    }).length);
+    expect(clipped, String(width)).toBe(0);
+  }
+});
+
+test('management help fits the header and keeps the close action visible on a phone', async ({page}) => {
+  await page.setViewportSize({width:390,height:820});
+  await page.goto('/admin?view=control-audit');
+  const trigger = page.getByRole('button', {name:'记录范围',exact:true});
+  expect(await trigger.evaluate(button => button.getBoundingClientRect().bottom <= button.closest('th')!.getBoundingClientRect().bottom + 1)).toBe(true);
+  await trigger.click();
+  const panel = page.locator(':popover-open');
+  await expect(panel.getByRole('button',{name:/关闭/})).toBeInViewport();
+  expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+});

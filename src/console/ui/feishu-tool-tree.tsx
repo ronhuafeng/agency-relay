@@ -1,3 +1,4 @@
+import { ReviewCounts, type ReviewCount } from "./review-counts";
 import {feishuToolChanges} from "../feishu-tool-changes";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ban, BookOpen, CalendarDays, ChevronDown, ContactRound, FileText, Folder, Grid3X3, MessagesSquare, Search, Table2, Workflow } from "lucide-react";
@@ -144,14 +145,6 @@ function ToolRow({ tool, group, checked, open, onOpen, onChecked }: {
       <CollapsibleContent><ToolDetails tool={tool}/></CollapsibleContent>
     </Collapsible>
   </li>;
-}
-
-interface ReviewCount {label:string;value:string}
-
-export function ReviewCounts({counts}:{readonly counts:readonly ReviewCount[]}) {
-  return <dl className="feishu-review-counts" aria-label="工具变更摘要">{counts.map(({label,value})=>
-    <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-  )}</dl>;
 }
 
 export function FeishuChangeSummary({changes,review=false}:{changes:ReturnType<typeof feishuToolChanges>;review?:boolean}) {

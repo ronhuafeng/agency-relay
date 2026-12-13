@@ -29,6 +29,29 @@ with the [console conditions](docs/develop/console-preview.md#visual-acceptance-
 Use the repository [UI audit](.agents/skills/ui-audit/SKILL.md) for requested
 task audits and independent verification of an issue list.
 
+## Development and verification
+
+Plan and deliver the complete user goal. Explicit user requirements for quality,
+verification and delivery take precedence over these defaults.
+
+- Identify affected contracts, design decisions and dependencies first. Fix
+  shared causes at their owner. Retire obsolete code and tests together while
+  preserving coverage of each remaining contract.
+- Use fast checks during development. Complete independent changes before
+  verifying each affected boundary. Collect independent failures, fix them
+  together and rerun only affected local checks. Reuse passing results only
+  while their inputs and dependencies remain unchanged.
+- Reserve full local regression runs for final verification or changes whose
+  effects cannot be isolated. Follow the [verification gates](docs/develop/gates.md)
+  for required CI on the actual candidate.
+- Share one checkout and use at most one task scratch directory by default.
+  Limit concurrent heavy jobs. Run long checks in the background while working
+  on unrelated inputs. Collect results and clean up task-owned resources.
+- Avoid repeated builds and releases for intermediate edits. When authorized,
+  push related commits together and follow CI to completion. A push to `main`
+  can deploy to production and requires release authorization. Follow
+  [release operations](docs/operate/release.md).
+
 ## Design-system changes
 
 Choose design tools to suit the task. Review the rendered console with the

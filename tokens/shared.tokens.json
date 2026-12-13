@@ -207,6 +207,34 @@
         "value": 32,
         "unit": "px"
       }
+    },
+    "tight": {
+      "$type": "dimension",
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    },
+    "inset": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "control": {
+      "$type": "dimension",
+      "$value": {
+        "value": 10,
+        "unit": "px"
+      }
+    },
+    "roomy": {
+      "$type": "dimension",
+      "$value": {
+        "value": 14,
+        "unit": "px"
+      }
     }
   },
   "control": {
@@ -228,6 +256,171 @@
       "$type": "dimension",
       "$value": {
         "value": 1,
+        "unit": "px"
+      }
+    }
+  },
+  "size": {
+    "subheading": {
+      "$type": "dimension",
+      "$value": {
+        "value": 18,
+        "unit": "px"
+      }
+    },
+    "metric": {
+      "$type": "dimension",
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      }
+    },
+    "display": {
+      "$type": "dimension",
+      "$value": {
+        "value": 28,
+        "unit": "px"
+      }
+    },
+    "stat": {
+      "$type": "dimension",
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      }
+    },
+    "hero-min": {
+      "$type": "dimension",
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      }
+    },
+    "hero": {
+      "$type": "dimension",
+      "$value": {
+        "value": 58,
+        "unit": "px"
+      }
+    },
+    "hero-compact": {
+      "$type": "dimension",
+      "$value": {
+        "value": 65,
+        "unit": "px"
+      }
+    },
+    "hero-max": {
+      "$type": "dimension",
+      "$value": {
+        "value": 86,
+        "unit": "px"
+      }
+    }
+  },
+  "weight": {
+    "medium": {
+      "$type": "fontWeight",
+      "$value": 500
+    },
+    "bold": {
+      "$type": "fontWeight",
+      "$value": 700
+    },
+    "black": {
+      "$type": "fontWeight",
+      "$value": 900
+    }
+  },
+  "leading": {
+    "solid": {
+      "$type": "number",
+      "$value": 1
+    },
+    "display": {
+      "$type": "number",
+      "$value": 1.1
+    },
+    "reading": {
+      "$type": "number",
+      "$value": 1.7
+    },
+    "mark": {
+      "$type": "number",
+      "$value": 0.85
+    }
+  },
+  "motion": {
+    "feedback": {
+      "$type": "duration",
+      "$value": {
+        "value": 160,
+        "unit": "ms"
+      }
+    },
+    "cycle": {
+      "$type": "duration",
+      "$value": {
+        "value": 4600,
+        "unit": "ms"
+      }
+    },
+    "stagger": {
+      "$type": "duration",
+      "$value": {
+        "value": 1250,
+        "unit": "ms"
+      }
+    },
+    "trail": {
+      "$type": "duration",
+      "$value": {
+        "value": 95,
+        "unit": "ms"
+      }
+    }
+  },
+  "easing": {
+    "exit": {
+      "$type": "cubicBezier",
+      "$value": [
+        0,
+        0,
+        0.58,
+        1
+      ]
+    },
+    "both": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.42,
+        0,
+        0.58,
+        1
+      ]
+    },
+    "linear": {
+      "$type": "cubicBezier",
+      "$value": [
+        0,
+        0,
+        1,
+        1
+      ]
+    }
+  },
+  "layout": {
+    "landing-width": {
+      "$type": "dimension",
+      "$value": {
+        "value": 1280,
+        "unit": "px"
+      }
+    },
+    "nav-reserve": {
+      "$type": "dimension",
+      "$value": {
+        "value": 120,
         "unit": "px"
       }
     }

@@ -7,6 +7,21 @@ import { consoleCookie, makeFixture } from "../router/fixture";
 
 const ORIGIN = "https://admin.example.test";
 describe("shared authenticated console installation", () => {
+  it("serves every split console resource with its exact bytes and cache policy", async () => {
+    const {consoleChunks} = await import("../../src/console/generated/console-client");
+    const {consolePageStyles} = await import("../../src/console/generated/console-styles");
+    const f = makeFixture();
+    const read = (path: string) => handleRequest(new Request(ORIGIN + path), f.env, f.ctx, f.deps);
+    for (const [path, source] of Object.entries({...consoleChunks, ...consolePageStyles})) {
+      const asset = await read(path);
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get("Content-Type")).toContain(path.endsWith(".css") ? "text/css" : "javascript");
+      expect(asset.headers.get("Cache-Control")).toContain("immutable");
+      expect(await asset.text()).toBe(source);
+      expect((await read(path + "?other=1")).status).toBe(404);
+    }
+  });
+
   it.each(["user", "admin"] as const)("serves only exact shared resources to an active %s", async role => {
     const f = makeFixture();
     f.db.seedConsoleUser({ id: "viewer", email: "viewer@example.com", role });

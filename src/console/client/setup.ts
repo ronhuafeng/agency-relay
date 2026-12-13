@@ -17,10 +17,10 @@ function readConfig(text: string): SetupConfig | null {
   } catch { return null; }
 }
 export function initializeSetup(): void {
-  const config = readConfig(document.getElementById("console-setup-config")?.textContent ?? ""); if (!config) return;
   document.addEventListener("submit", (event) => {
     const form = event.target; if (!(form instanceof HTMLFormElement) || !form.matches('[data-local-config-sync="true"]')) return;
     event.preventDefault();
+    const config = readConfig(document.getElementById("console-setup-config")?.textContent ?? "");
     let feedback = form.querySelector<HTMLElement>("[data-setup-feedback]");
     if (!feedback) {
       const status = document.createElement("p");
@@ -33,8 +33,8 @@ export function initializeSetup(): void {
     }
     feedback.hidden = false;
     const data = new FormData(form); const rawToken = data.get("existing_key"); const client = data.get("client");
-    const token = typeof rawToken === "string" ? rawToken.trim() : ""; const template = config.templates.find((item) => item.client === client);
-    if (!completeKey.test(token) || !template) {
+    const token = typeof rawToken === "string" ? rawToken.trim() : ""; const template = config?.templates.find((item) => item.client === client);
+    if (!completeKey.test(token) || !config || !template) {
       feedback.dataset.setupFeedback = "error";
       feedback.textContent = "请粘贴创建时保存的完整密钥，并选择客户端。";
       return;
@@ -44,7 +44,4 @@ export function initializeSetup(): void {
     feedback.dataset.setupFeedback = "success";
     feedback.textContent = `配置文件已生成（${template.filename}）。请保存文件。生成文件不代表密钥已通过验证。`;
   });
-}
-export function initializeView(root: ParentNode): void {
-  root.querySelectorAll<HTMLElement>("[data-local-config-sync]:not([data-workbench-local])").forEach((form) => { form.hidden = false; });
 }

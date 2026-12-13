@@ -2,7 +2,6 @@
 .relay-motion-control { display: none; }
 
 .relay-service-map {
-  --relay-period: 4.6s;
   position: relative;
   isolation: isolate;
   container-type: inline-size;
@@ -93,8 +92,8 @@
   left: 50%;
   color: var(--code-surface);
   font-size: 16.5cqw;
-  font-weight: 900;
-  line-height: .85;
+  font-weight: var(--weight-black);
+  line-height: var(--leading-mark);
   transform: translate(-50%, -50%) matrix(.86, .36, -.95, .5, 0, 0);
 }
 .relay-service-map__name {
@@ -102,9 +101,9 @@
   top: 74%;
   left: 3%;
   width: 48%;
-  font-size: clamp(12px, 3.25cqw, 20px);
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: clamp(var(--typography-caption-font-size), 3.25cqw, var(--size-metric));
+  font-weight: var(--typography-label-font-weight);
+  line-height: var(--typography-page-title-line-height);
   text-align: center;
 }
 
@@ -131,7 +130,7 @@
 
 .relay-service-map__services > li {
   --port-y: 0%;
-  --departure: 0s;
+  --departure: calc(0 * var(--motion-stagger));
   --turn-in: var(--junction);
   --turn-out: var(--junction);
   position: absolute;
@@ -141,11 +140,11 @@
 }
 .relay-service-map__services > li:nth-child(2) {
   --port-y: 50%;
-  --departure: 1.25s;
+  --departure: var(--motion-stagger);
   --turn-in: 38%;
   --turn-out: 74%;
 }
-.relay-service-map__services > li:nth-child(3) { --port-y: 100%; --departure: 2.5s; }
+.relay-service-map__services > li:nth-child(3) { --port-y: 100%; --departure: calc(2 * var(--motion-stagger)); }
 
 .relay-service-map__services > li > span {
   position: absolute;
@@ -155,9 +154,9 @@
   margin-left: 2.1cqw;
   translate: 0 -50%;
   color: var(--code-foreground);
-  font-size: clamp(13px, 4.05cqw, 24px);
-  font-weight: 500;
-  line-height: 1.15;
+  font-size: clamp(var(--typography-technical-font-size), 4.05cqw, var(--typography-page-title-font-size));
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-display);
   white-space: nowrap;
 }
 /* Square sockets mark the end of each track even when motion is off. */
@@ -184,22 +183,22 @@
     gap: var(--space-2);
     min-height: var(--control-target);
     color: var(--code-foreground);
-    font-size: 12px;
+    font-size: var(--typography-caption-font-size);
     cursor: pointer;
   }
   .relay-motion-control input { accent-color: var(--primary); margin: 0; }
 
   .relay-service-map__plate--top,
-  .relay-service-map__mark { animation: relay-lift var(--relay-period) ease-in-out infinite; }
-  .relay-service-map__plate--middle { animation: relay-core var(--relay-period) ease-in-out infinite; }
-  .relay-service-map__plate--top::before { animation: relay-scan var(--relay-period) ease-in-out infinite; }
+  .relay-service-map__mark { animation: relay-lift var(--motion-cycle) var(--easing-both) infinite; }
+  .relay-service-map__plate--middle { animation: relay-core var(--motion-cycle) var(--easing-both) infinite; }
+  .relay-service-map__plate--top::before { animation: relay-scan var(--motion-cycle) var(--easing-both) infinite; }
 
   .relay-packet {
     position: absolute;
     display: block;
     inset: 0;
     opacity: 0;
-    animation: relay-transmit var(--relay-period) linear var(--departure) infinite;
+    animation: relay-transmit var(--motion-cycle) var(--easing-linear) var(--departure) infinite;
   }
   .relay-packet::before {
     content: "";
@@ -211,7 +210,7 @@
     outline: 2px solid var(--primary);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent);
   }
-  .relay-packet--tail { animation-delay: calc(var(--departure) + 95ms); }
+  .relay-packet--tail { animation-delay: calc(var(--departure) + var(--motion-trail)); }
   .relay-packet--tail::before {
     width: clamp(3px, .85cqw, 6px);
     background: var(--primary);
@@ -227,7 +226,7 @@
     background: linear-gradient(to right, color-mix(in srgb, var(--primary) 28%, transparent), transparent);
     transform-origin: left;
     opacity: 0;
-    animation: relay-receive var(--relay-period) ease-out var(--departure) infinite;
+    animation: relay-receive var(--motion-cycle) var(--easing-exit) var(--departure) infinite;
   }
 
   /* A native checkbox freezes every layer at its current time without script. */

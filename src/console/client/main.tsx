@@ -13,20 +13,16 @@ import { initializeMutations } from "./mutations";
 import { initializeMemberMutations } from "./member-mutations";
 import { initializeMemberKeyRows, disposeMemberKeyRows } from "./member-key-rows";
 import { initializeVisibleRowFilters } from "./filters";
-import { initializeSetup, initializeView } from "./setup";
+import { initializeSetup } from "./setup";
 import { AccessChoiceView, AddAccountView, MemberKeyForm } from "../ui/forms";
-import { UsageComparison, readUsageComparison } from "../ui/usage-comparison";
 import { CopySecretView, DisclosureView } from "../ui/secrets";
 import { readAccessChoice, readAddAccount, readCopySecret, readDisclosure, readMemberKeyForm } from "../ui/models";
 import { AccountMenuView, readAccountMenu } from "../ui/account-menu";
 import { SetupFilesView, readSetupFiles } from "../ui/setup-files";
-import { SetupWorkbenchView, readSetupWorkbench } from "../ui/setup-workbench";
-import { RequestFiltersView, readRequestFilters } from "../ui/request-filters";
 import { TaskEditorView, readTaskEditor } from "../ui/task-editor";
-import { RoutesView, readRoutes } from "../ui/pages/routes";
 import { CreditTableView, readCreditTable } from "../ui/credit-table";
 import { PeopleCreateView, readPeopleCreate } from "../ui/people-create";
-import { FeishuToolTree, readNativeFeishuToolTree, ReviewCounts } from "../ui/feishu-tool-tree";
+import { ReviewCounts } from "../ui/review-counts";
 
 interface PendingConfirmation {
   form: HTMLFormElement;
@@ -145,8 +141,19 @@ function parseJson(text: string): unknown {
   try { return JSON.parse(text); } catch { return null; }
 }
 
+const pendingTrees = new WeakSet<HTMLElement>();
 const hydrated = new Map<HTMLElement, Root>();
 const consumed = new WeakSet<HTMLScriptElement>();
+
+// A deferred island can arrive after a task change. Keep the native fallback
+// in place and never hydrate a different task that reused the same root id.
+function showLoadFailure(node: Element): void {
+  if (!node.isConnected) return;
+  const message = document.createElement("p");
+  message.setAttribute("role", "status");
+  message.textContent = "部分交互未能加载，请重新打开此页面。";
+  node.after(message);
+}
 
 function hydrateControl(node: HTMLScriptElement): void {
   if (consumed.has(node) || !node.textContent) return;
@@ -168,20 +175,29 @@ function hydrateControl(node: HTMLScriptElement): void {
     return;
   }
   if (node.dataset.uiProps === "routes") {
-    const routes = readRoutes(value); const root = document.getElementById("routes-root");
-    if (routes && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <RoutesView routes={routes}/>));
+    void import("./page-controls").then(({readRoutes, RoutesView}) => {
+      if (!node.isConnected) return;
+      const routes = readRoutes(value); const root = document.getElementById("routes-root");
+      if (routes && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <RoutesView routes={routes}/>));
+    }).catch(() => showLoadFailure(node));
     return;
   }
   if (node.dataset.uiProps === "usage-comparison") {
-    const control = readUsageComparison(value); const root = control && document.getElementById(`${control.id}-root`);
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <UsageComparison control={control}/>));
+    void import("./page-controls").then(({readUsageComparison, UsageComparison}) => {
+      if (!node.isConnected) return;
+      const control = readUsageComparison(value); const root = control && document.getElementById(`${control.id}-root`);
+      if (!control || !root || hydrated.has(root)) return;
+      hydrated.set(root, hydrateRoot(root, <UsageComparison control={control}/>));
+    }).catch(() => showLoadFailure(node));
     return;
   }
   if (node.dataset.uiProps === "request-filters") {
-    const control = readRequestFilters(value); const root = document.getElementById("request-filters-root");
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <RequestFiltersView control={control}/>));
+    void import("./page-controls").then(({readRequestFilters, RequestFiltersView}) => {
+      if (!node.isConnected) return;
+      const control = readRequestFilters(value); const root = document.getElementById("request-filters-root");
+      if (!control || !root || hydrated.has(root)) return;
+      hydrated.set(root, hydrateRoot(root, <RequestFiltersView control={control}/>));
+    }).catch(() => showLoadFailure(node));
     return;
   }
   if (node.dataset.uiProps === "account-menu") {
@@ -197,9 +213,12 @@ function hydrateControl(node: HTMLScriptElement): void {
     return;
   }
   if (node.dataset.uiProps === "setup-workbench") {
-    const control = readSetupWorkbench(value); const root = control && document.getElementById(`${control.id}-root`);
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <SetupWorkbenchView control={control}/>));
+    void import("./page-controls").then(({readSetupWorkbench, SetupWorkbenchView}) => {
+      if (!node.isConnected) return;
+      const control = readSetupWorkbench(value); const root = control && document.getElementById(`${control.id}-root`);
+      if (!control || !root || hydrated.has(root)) return;
+      hydrated.set(root, hydrateRoot(root, <SetupWorkbenchView control={control}/>));
+    }).catch(() => showLoadFailure(node));
     return;
   }
   if (node.dataset.uiProps === "member-key-form") {
@@ -269,16 +288,18 @@ function prepareControls(scope: ParentNode): void {
   // paint as two different task layouts during in-document navigation.
   const trees=Array.from(scope.querySelectorAll<HTMLElement>("[data-feishu-tool-tree]"));
   if(scope instanceof HTMLElement&&scope.hasAttribute("data-feishu-tool-tree"))trees.push(scope);
-  const nativeTrees=trees.filter(tree=>!hydrated.has(tree));
-  if (controls.length||nativeTrees.length) flushSync(() => {
-    controls.forEach(hydrateControl);
-    for(const tree of nativeTrees){
-      const groups=readNativeFeishuToolTree(tree);
-      const root=createRoot(tree);
-      hydrated.set(tree,root);
+  const nativeTrees=trees.filter(tree=>!pendingTrees.has(tree) && !hydrated.has(tree));
+  if (controls.length) flushSync(() => controls.forEach(hydrateControl));
+  for (const tree of nativeTrees) {
+    pendingTrees.add(tree);
+    void import("./page-controls").then(({FeishuToolTree, readNativeFeishuToolTree}) => {
+      if (!tree.isConnected) return;
+      const groups = readNativeFeishuToolTree(tree);
+      const root = createRoot(tree);
+      hydrated.set(tree, root);
       root.render(<FeishuToolTree groups={groups}/>);
-    }
-  });
+    }).catch(() => showLoadFailure(tree));
+  }
   initializeMemberKeyRows(scope);
 }
 
@@ -309,7 +330,7 @@ if (mount) {
   const unmount = mountConsoleDialog(mount);
   let stop = (): void => {};
   initializeSetup();
-  const initialize = (root: ParentNode): void => { prepareControls(root); initializeVisibleRowFilters(root); initializeView(root); initializeCredentialWorkspace(root); };
+  const initialize = (root: ParentNode): void => { prepareControls(root); initializeVisibleRowFilters(root); initializeCredentialWorkspace(root); };
   initialize(document);
   let acceptBackground = (doc: Document): void => {
     const next = doc.querySelector(".shell"); const current = document.querySelector(".shell");

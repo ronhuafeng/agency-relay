@@ -94,6 +94,11 @@ outcomes, focus and recovery remain intact.
 Checks cover only the common supported authoring paths:
 
 - design-bearing CSS values use canonical tokens;
+- use typography roles for text and the spacing scale for gaps and padding.
+  Keep measured geometry and fluid viewport or container terms local. Use shared
+  durations and easing for motion and preserve reduced-motion behavior;
+- primitives receive task data and actions from compositions. They must not import
+  page implementations or browser controllers;
 - authored code does not redefine the generated semantic-token namespace;
 - authored console CSS styles through classes and data hooks, never ID selectors
   that out-specify primitives;

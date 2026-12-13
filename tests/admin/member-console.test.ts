@@ -107,10 +107,9 @@ describe("role-aware console", () => {
     const homeDoc = new JSDOM(await home.text()).window.document;
     expect(homeDoc.querySelector('[data-surface="codex"] td:last-child a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=selected-key');
     const result=homeDoc.querySelector('[data-surface="codex"] td:last-child')!;
-    expect(result.querySelector('time')?.getAttribute('data-tone')).toBe('bad');
+    expect(result.querySelector('[data-request-result="failed"]')?.getAttribute('data-tone')).toBe('bad');
     expect(result.querySelector('time')?.getAttribute('datetime')).toBe(at);
-    expect(result.querySelector('time .member-task-outcome')?.textContent).toBe('请求记录失败：');
-    expect(result.querySelector('strong')).toBeNull();
+    expect(result.querySelector('[data-request-result="failed"]')?.textContent).toBe('请求记录失败');
     expect(homeDoc.querySelector('[data-surface="grok"] td:last-child [data-task-result="none"]')).not.toBeNull();
     expect(homeDoc.querySelector('[data-surface="grok"] td:last-child time')).toBeNull();
     db.sqlite.exec('DROP TABLE request_audit');

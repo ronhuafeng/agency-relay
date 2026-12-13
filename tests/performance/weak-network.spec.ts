@@ -12,7 +12,7 @@ declare global { interface Window { weakNetworkLab: { shifts: Shift[]; lcp: numb
 // Five cold/warm pairs and ordinary navigations have a bounded six-minute window.
 test.setTimeout(360_000);
 const source = '/admin?view=access';
-const target = '/admin?view=quotas&range=7d';
+const target = '/admin?view=quotas';
 const repetitions = 5;
 const profile = { latencyMs: 150, downloadBytesPerSecond: 125_000, uploadBytesPerSecond: 125_000, cpuRate: 1 };
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -86,7 +86,7 @@ async function scalars(page: Page) {
     const documentTiming = { ...timing(nav), domInteractive: finite(nav.domInteractive),
       domContentLoadedEventStart: finite(nav.domContentLoadedEventStart), domContentLoadedEventEnd: finite(nav.domContentLoadedEventEnd),
       loadEventStart: finite(nav.loadEventStart), loadEventEnd: finite(nav.loadEventEnd) };
-    const bytes = (kind: string) => resources.filter(entry => kind === 'script' ? entry.initiatorType === 'script' : new URL(entry.name).pathname.endsWith('.css'))
+    const bytes = (kind: string) => resources.filter(entry => kind === 'script' ? entry.initiatorType === 'script' || new URL(entry.name).pathname.endsWith('.js') : new URL(entry.name).pathname.endsWith('.css'))
       .reduce((sum, entry) => sum + entry.transferSize, 0);
     return { resourceTiming, documentTiming, canonicalStylesheetCount: stylesheets.length, canonicalRuntimeCount: runtimes.length,
       inlineStyleUtf8Bytes: [...document.querySelectorAll('style')].reduce((sum, element) => sum + new TextEncoder().encode(element.textContent ?? '').byteLength, 0),
@@ -163,7 +163,13 @@ for (const width of [390, 1440]) test(`150 ms RTT / 1 Mbps ${width}px: cold, war
       } finally { await context.close(); }
     }
     expect(worker.unexpected).toEqual([]);
-    const summary = { coldObservationMs: distribution(samples.map(sample => sample.cold.observationMs)),
+    const summary = {
+      coldTtfbMs: distribution(samples.map(sample => sample.cold.ttfbMs)),
+      coldFcpMs: distribution(samples.map(sample => sample.cold.fcpMs)),
+      coldLcpMs: distribution(samples.map(sample => sample.cold.lcpMs)),
+      coldObservationMs: distribution(samples.map(sample => sample.cold.observationMs)),
+      warmTtfbMs: distribution(samples.map(sample => sample.warm.ttfbMs)),
+      warmFcpMs: distribution(samples.map(sample => sample.warm.fcpMs)),
       warmObservationMs: distribution(samples.map(sample => sample.warm.observationMs)),
       defaultNavigationCompletionMs: distribution(samples.map(sample => sample.navigation.completionMs)) };
     writeFileSync(info.outputPath('weak-network-scalars.json'), JSON.stringify({ schema: 5, cpuTimeDomain: 'threadTicks', cpuCounterScope: 'fresh independent Performance session per cold/warm navigation; raw phase counters in milliseconds; no cross-navigation subtraction',

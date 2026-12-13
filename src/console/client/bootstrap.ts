@@ -3,6 +3,14 @@
 // until then, without making it a prerequisite for native parsing or fragments.
 declare const CONSOLE_RUNTIME_PATH: string;
 const bootstrap = document.currentScript as HTMLScriptElement;
+declare const CONSOLE_INITIAL_CHUNKS: string[];
+for (const href of CONSOLE_INITIAL_CHUNKS) {
+  const link = document.createElement("link");
+  link.rel = "modulepreload";
+  link.href = href;
+  link.nonce = bootstrap.nonce;
+  document.head.append(link);
+}
 const runtime = document.createElement("script");
 runtime.type = "module";
 runtime.async = true;
