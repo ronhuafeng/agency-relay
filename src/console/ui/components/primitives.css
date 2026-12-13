@@ -47,7 +47,8 @@
 /* Each meter is paired with its numeric value. */
 [data-slot=progress] { height:8px; border:0; border-radius:var(--radius); background:var(--line-soft); }
 [data-slot=progress-indicator] { background:var(--ring); transition:none; }
-[data-slot=switch] { position:relative; min-height:var(--control-target); min-width:48px; height:var(--control-target); width:48px; padding:var(--space-1); border:0; border-radius:var(--radius); box-shadow:none; background:transparent; transition:none; }
+/* The switch has a rectangular hit area. Only the visible track is rounded. */
+[data-slot=switch] { position:relative; min-height:var(--control-target); min-width:48px; height:var(--control-target); width:48px; padding:var(--space-1); border:0; border-radius:var(--rounded-none); box-shadow:none; background:transparent; transition:none; }
 [data-slot=switch]::before { content:""; position:absolute; inset:8px 0; border:2px solid var(--foreground); border-radius:var(--radius); background:var(--secondary); }
 [data-slot=switch][data-state=checked]::before { background:var(--primary); }
 [data-slot=switch-thumb] { position:relative; width:20px; height:20px; border:2px solid var(--foreground); border-radius:var(--rounded-none); background:var(--card); box-shadow:none; transition:none; translate:none; }

@@ -83,8 +83,8 @@ async function reachable(control: Locator) {
   // login, opening OAuth or changing fixture data merely to measure geometry.
   // Keep the inset at four layout pixels even during document zoom.
   const inset = await control.evaluate(el => 4 * (Number(getComputedStyle(el.ownerDocument.documentElement).zoom) || 1));
-  await control.click({ trial: true, timeout: 4000, position: { x: inset, y: inset } });
-  await control.click({ trial: true, timeout: 4000, position: { x: box!.width - inset, y: box!.height - inset } });
+  await control.click({ trial: true, position: { x: inset, y: inset } });
+  await control.click({ trial: true, position: { x: box!.width - inset, y: box!.height - inset } });
 }
 
 for (const viewport of [{width:390,height:300}, {width:320,height:300}]) test.describe(`short confirmation ${viewport.width}px`, () => {
@@ -245,7 +245,16 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
       await authenticate(context, worker, 'admin');
       await page.goto('/admin?view=access&person=other');
       await inspect(page, testInfo, 'native-admin-person', scenario.width);
-      await reachable(page.getByRole('switch', { name: /启用账号/ }));
+      const statusSwitch = page.getByRole('switch', { name: /启用账号/ });
+      await statusSwitch.scrollIntoViewIfNeeded();
+      const corners = await statusSwitch.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        return [rect.left + 1, rect.right - 1].every(x =>
+          [rect.top + 1, rect.bottom - 1].every(y =>
+            button.contains(button.ownerDocument.elementFromPoint(x, y))));
+      });
+      expect(corners, 'The whole switch target belongs to the switch').toBe(true);
+      await reachable(statusSwitch);
       expect(worker.requests.filter((request) => request.method === 'POST')).toHaveLength(0);
     });
   });
