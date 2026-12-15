@@ -259,6 +259,7 @@ test.describe('native daily ledger', () => {
     await detailDates.getByRole("link", {name:"30 天",exact:true}).click();
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
     await expect(detailDates).toBeInViewport();
+    await expect(page.getByRole("navigation",{name:"UTC 时间范围"})).not.toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
   });

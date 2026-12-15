@@ -186,7 +186,6 @@
 }
 
 /* One report scope. On narrow layouts only the date row stays above the rows. */
-.usage-intro { display:contents; }
 .usage-period, .usage-query {
   position:sticky;
   top:0;
@@ -240,9 +239,8 @@ html:has(.usage-page) {
   .usage-group summary span { grid-column:2; margin:0; text-align:start; }
 }
 
-/* Without enhancement, each section has its own native fragment target.
- * Constrain the first sticky row to the plot so the two never overlap. */
-@media (scripting:none) {
-  .usage-intro { display:grid; min-width:0; gap:var(--space-3); }
-  .usage-page noscript { display:contents; }
-}
+/* When the native detail controls exist, let the chart's controls scroll away.
+ * The detail period then owns both the sticky position and the fragment. */
+.usage-page noscript:has(.usage-period) { display:contents; }
+.usage-page:has(noscript .usage-period) :is(.usage-query, .usage-query .usage-period) { position:static; }
+html:has(.usage-page noscript .usage-period) { scroll-padding-block-start:var(--space-2); }

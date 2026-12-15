@@ -165,7 +165,6 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
         </nav>}
       </div>;
   return <div className="usage-page view-stack">
-    <div className="usage-intro">
     <div className="usage-query">
       {period(false)}
       <form id="usage-filter" method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
@@ -181,7 +180,6 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
     </div>
     {filters && <p className="usage-filter-context">{filters}</p>}
     {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
-    </div>
     <section id="usage-details" tabIndex={-1} aria-label="用量明细">
       {lines.length > 0 && <noscript>{period(true)}</noscript>}
       <header className="section-task">
