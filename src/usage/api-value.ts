@@ -5,7 +5,7 @@ import { nonNegativeIntegerOrNull } from "../records";
 // Fixed reference valuation, not actual tier/TTL charges or subscription spend.
 // https://developers.openai.com/api/docs/pricing
 // https://developers.openai.com/api/docs/guides/prompt-caching
-export const OPENAI_PRICE_VERSION = "openai-standard-30m-2026-12-15";
+export const OPENAI_PRICE_VERSION = "openai-standard-30m-2026-12-15-r2";
 type Rates = readonly [input: number, cacheRead: number | null, output: number, cacheWrite?: number];
 type Price = { short: Rates; long?: Rates };
 // Integer USD ticks per token: USD per million tokens * 10,000.
@@ -52,7 +52,9 @@ function count(value: unknown): value is number {
 
 /** Price one physical request. Missing buckets and unknown models stay unpriced. */
 export function apiEquivalentValue(capture: CapturedResponseUsage | null): { ticks: number; version: string } | null {
-  const price = capture?.model && Object.hasOwn(PRICES, capture.model) ? PRICES[capture.model] : undefined;
+  // Codex calls Luna Reserve "gpt-reserve". The alias is for valuation only.
+  const model = capture?.model === "gpt-reserve" ? "gpt-5.6-luna" : capture?.model;
+  const price = model && Object.hasOwn(PRICES, model) ? PRICES[model] : undefined;
   const usage = capture?.usage;
   if (!price || !usage || !count(usage.input_tokens) || !count(usage.cached_input_tokens)
     || !count(usage.output_tokens)) return null;
