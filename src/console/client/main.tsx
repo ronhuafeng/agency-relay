@@ -337,6 +337,17 @@ export function mountConsoleDialog(root: Element): () => void {
   return () => { observer.disconnect(); dialog.unmount(); for (const reactRoot of hydrated.values()) reactRoot.unmount(); hydrated.clear(); };
 }
 
+// Keep native GETs, history and cancellation. A comparison started in the
+// list should land on the new list, even when its sort order has changed.
+function initializeUsageRanges(root: ParentNode): void {
+  for (const link of root.querySelectorAll<HTMLAnchorElement>(".usage-period-links a")) {
+    link.addEventListener("click", () => {
+      const details = document.getElementById("usage-details");
+      link.hash = details && scrollY > 0 && details.getBoundingClientRect().top < innerHeight * 0.7 ? "usage-details" : "";
+    });
+  }
+}
+
 function clearSecrets(): void {
   // An installed app or bfcache must not replay a one-time secret.
   for (const [element, reactRoot] of hydrated) if (element.closest("[data-one-time-key]")) { reactRoot.unmount(); hydrated.delete(element); }
@@ -350,7 +361,7 @@ if (mount) {
   const unmount = mountConsoleDialog(mount);
   let stop = (): void => {};
   initializeSetup();
-  const initialize = (root: ParentNode): void => { prepareControls(root); initializeVisibleRowFilters(root); initializeCredentialWorkspace(root); };
+  const initialize = (root: ParentNode): void => { prepareControls(root); initializeUsageRanges(root); initializeVisibleRowFilters(root); initializeCredentialWorkspace(root); };
   initialize(document);
   let acceptBackground = (doc: Document): void => {
     const next = doc.querySelector(".shell"); const current = document.querySelector(".shell");

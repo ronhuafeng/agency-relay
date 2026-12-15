@@ -1,4 +1,4 @@
-import { retainConsoleActor } from "./authority";
+import { discardUnverifiedRead, readReference, retainConsoleActor } from "./authority";
 import { consoleLoginHref } from "../return-target";
 import type { Drafts } from "./drafts";
 import { setConsoleStatus } from "./background-refresh";
@@ -103,7 +103,10 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   history.replaceState(state(), "", currentUrl); history.scrollRestoration = "manual";
   const updateInset = (): void => {
     const header = document.querySelector<HTMLElement>(".site-header"); const region = document.querySelector<HTMLElement>("[data-dashboard-notice]");
-    const inset = (header?.getBoundingClientRect().height ?? 0) + (region && !region.hidden ? region.getBoundingClientRect().height + 8 : 0) + 16;
+    const report = document.querySelector<HTMLElement>(".usage-page");
+    const sticky = report?.querySelector(".usage-query")?.getBoundingClientRect().height
+      || report?.querySelector(".usage-period")?.getBoundingClientRect().height || 0;
+    const inset = sticky + (header?.getBoundingClientRect().height ?? 0) + (region && !region.hidden ? region.getBoundingClientRect().height + 8 : 0) + 16;
     document.documentElement.style.setProperty("--dashboard-scroll-inset", `${inset}px`);
   };
   const notice = (message: string, kind = "info", url: URL | null = null, label = "打开页面", errorCode?: string): void => {
@@ -159,10 +162,12 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const recoveringPanel = source?.closest("[data-dashboard-notice]")
       ? main().querySelector<HTMLElement>("[data-dashboard-panel]:not([inert])") : null;
     if (recoveringPanel) recoveringPanel.inert = true;
+    let reference = "";
     main().setAttribute("aria-busy", "true"); notice(mode === "refresh" ? "正在刷新页面…" : "正在打开页面…", "loading");
     try {
       const response = await fetch(url.href, { headers: { Accept: "text/html" }, credentials: "same-origin", cache: "no-store", signal: controller.signal });
       if (requestSequence !== sequence) return;
+      if (discardUnverifiedRead(response, url)) return;
       if (!response.ok) {
         // An admin-only URL can legitimately become a member-shell 404 after
         // demotion. The current role projection still owns that response.
@@ -170,6 +175,10 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
           const denied = new DOMParser().parseFromString(await response.text(), "text/html");
           if (requestSequence !== sequence) return;
           if (!personalNavigation && denied.querySelector("[data-member-nav]")) throw new Error("role");
+          if (response.status === 503 && denied.querySelector('[data-dashboard-unavailable],[data-read-state="unavailable"]')) {
+            if (!retainConsoleActor(denied)) return;
+            reference = readReference(response);
+          }
         }
         // An object-specific denial is not proof that the whole session ended.
         if ([401, 403].includes(response.status)) {
@@ -206,7 +215,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
         clearPrivatePage();
         notice(reason === "session" ? "登录状态无法验证，请重新登录。" : "当前角色已改变，请打开自己的首页。", "error", new URL(reason === "session" ? consoleLoginHref(url.pathname + url.search + url.hash) : "/", location.href), reason === "session" ? "重新登录" : "打开我的首页");
       } else if (mode === "back") { location.replace(url.href); }
-      else notice((document.querySelector<HTMLElement>("[data-usage-range-label]")?.dataset.usageRangeLabel ? `仍显示旧范围 ${document.querySelector<HTMLElement>("[data-usage-range-label]")!.dataset.usageRangeLabel} 的上次数据（已过期）；已应用搜索：${document.querySelector<HTMLElement>("[data-usage-search]")?.dataset.usageSearch || "无"}。` : "") + (reason === "denied" ? "没有这个页面的访问权限，目前仍显示上次的数据。" : document.querySelector("[data-dashboard-unavailable]") ? "页面暂时打不开，请稍后重试。" : "页面暂时打不开，目前仍显示上次的数据。"), "error", url, "重试");
+      else notice((document.querySelector<HTMLElement>("[data-usage-range-label]")?.dataset.usageRangeLabel ? `仍显示旧范围 ${document.querySelector<HTMLElement>("[data-usage-range-label]")!.dataset.usageRangeLabel} 的上次数据（已过期）；已应用搜索：${document.querySelector<HTMLElement>("[data-usage-search]")?.dataset.usageSearch || "无"}。` : "") + (reason === "denied" ? "没有这个页面的访问权限，目前仍显示上次的数据。" : document.querySelector("[data-dashboard-unavailable]") ? "页面暂时打不开，请稍后重试。" : "页面暂时打不开，目前仍显示上次的数据。") + reference, "error", url, "重试");
     } finally {
       if (recoveringPanel) recoveringPanel.inert = false;
       if (requestSequence === sequence) { busy = false; main().removeAttribute("aria-busy"); }

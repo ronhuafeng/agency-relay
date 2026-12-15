@@ -94,22 +94,22 @@ describe("independent member Home reads", () => {
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();
   });
 
-  it("identifies same-name services, skips delegated inventory in their Home and rejects withdrawn assignments", async () => {
+  it("identifies each delegated service, skips delegated inventory in their Home and rejects withdrawn assignments", async () => {
     let rejectInventory = false;
     const {db, fixture, owner, open} = await homeFixture({onPrepare: sql => {
       if (rejectInventory && /FROM service_account_owners AS d\b/.test(sql)) throw new Error("Delegated inventory unavailable");
     }});
     const service = await commitServiceAccount(fixture.env, operator, "Scoped automation", fixture.deps.now());
-    const sameName = await commitServiceAccount(fixture.env, operator, "Scoped automation", fixture.deps.now());
+    const otherService = await commitServiceAccount(fixture.env, operator, "Scoped automation (staging)", fixture.deps.now());
     await commitServiceOwner(fixture.env, operator, service.id, {owner_user_id: owner.user.id, expected_revision: 0}, fixture.deps.now());
-    await commitServiceOwner(fixture.env, operator, sameName.id, {owner_user_id: owner.user.id, expected_revision: 0}, fixture.deps.now());
+    await commitServiceOwner(fixture.env, operator, otherService.id, {owner_user_id: owner.user.id, expected_revision: 0}, fixture.deps.now());
     const personal = await open();
     expect(personal.status).toBe(200);
     const personalDoc = new JSDOM(await personal.text()).window.document;
-    for (const assigned of [service, sameName]) {
+    for (const assigned of [service, otherService]) {
       const link = personalDoc.querySelector(`.member-delegated-services a[href="/me/service-accounts/${assigned.id}?view=home"]`)!;
-      expect(link.textContent).toContain("Scoped automation");
-      expect(link.querySelector("code")?.textContent).toBe(assigned.id);
+      expect(link.textContent).toContain(assigned.display_name);
+      expect(link.getAttribute("aria-label")).toContain(assigned.id);
     }
     rejectInventory = true;
     const path = `/me/service-accounts/${service.id}?view=home`;
@@ -118,7 +118,7 @@ describe("independent member Home reads", () => {
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(service.id);
     expect(doc.querySelector('[aria-label="当前服务账号"] code')?.textContent).toBe(service.id);
-    expect(doc.querySelector('[aria-label="当前服务账号"]')?.textContent).not.toContain(sameName.id);
+    expect(doc.querySelector('[aria-label="当前服务账号"]')?.textContent).not.toContain(otherService.id);
     expect(doc.querySelector('[data-member-home="true"]')).not.toBeNull();
     expect(doc.querySelector('.member-delegated-services')).toBeNull();
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();

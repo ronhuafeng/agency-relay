@@ -183,7 +183,8 @@ export async function routeDashboardUiMutation(
   if (serviceMatch) {
     const id = serviceMatch[1] ? decodeURIComponent(serviceMatch[1]) : undefined;
     const action = serviceMatch[2] === "classify" ? "classify" : id ? "rename" : "create";
-    const displayName = stringField(body, "display_name") ?? "";
+    // Normalize only when committing so a rejected draft stays editable as typed.
+    const displayName = typeof body.display_name === "string" ? body.display_name : "";
     try {
       if (action === "classify") requireConfirmation(body, "Classify legacy service");
       const user = action === "create" ? await createServiceAccount(operator, displayName)

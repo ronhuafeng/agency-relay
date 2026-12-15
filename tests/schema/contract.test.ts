@@ -34,7 +34,8 @@ const CURRENT_REQUEST_AUDIT_COLUMNS = [
   "api_equivalent_usd_ticks",
   "api_price_version",
   "terminal_event",
-  "observation_error_code"
+  "observation_error_code",
+  "usage_observer"
 ] as const;
 
 const VIDEO_JOB_COLUMNS = [
@@ -49,7 +50,8 @@ const VIDEO_JOB_COLUMNS = [
   "usage_finalized_at",
   "capability",
   "provider_cost_usd_ticks",
-  "route_profile_id"
+  "route_profile_id",
+  "start_upstream_id"
 ] as const;
 
 const METERED_USAGE_DAILY_COLUMNS = [

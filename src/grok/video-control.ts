@@ -57,6 +57,7 @@ export async function executeVideoStartPlan(
     await createVideoJob(env, {
       request_id_hash: requestIdHash,
       user_id: auth.user.id,
+      upstream_id: attempt.credential.physicalAccountId,
       route_profile_id: plan.id,
       capability: plan.mediaCapability
     }, deps.now());
@@ -235,7 +236,8 @@ export function createTransparentVideoPlanObserver(
   userId: string,
   plan: ExecutionPlan,
   request: Request,
-  now: () => Date
+  now: () => Date,
+  upstreamId: string
 ): NpeResponseObserver {
   const metadata = createBoundedJsonMetadataObserver();
   return {
@@ -251,6 +253,7 @@ export function createTransparentVideoPlanObserver(
         if (plan.mediaCapability) {
           ctx.waitUntil(recordUntrackedVideoStart(env, {
             user_id: userId,
+            upstream_id: upstreamId,
             route_profile_id: plan.id,
             capability: plan.mediaCapability
           }, now()).catch(() => {
@@ -259,7 +262,7 @@ export function createTransparentVideoPlanObserver(
         }
         return Promise.resolve();
       }
-      ctx.waitUntil(observeTransparentVideoLifecycle(env, userId, plan, request, bytes, now).catch(() => {
+      ctx.waitUntil(observeTransparentVideoLifecycle(env, userId, plan, request, bytes, now, upstreamId).catch(() => {
         console.error(JSON.stringify({ event: "video_job_observation_failed", plan_id: plan.id }));
       }));
       return Promise.resolve();
@@ -302,13 +305,15 @@ async function observeTransparentVideoLifecycle(
   plan: ExecutionPlan,
   request: Request,
   bytes: Uint8Array,
-  now: () => Date
+  now: () => Date,
+  upstreamId: string
 ): Promise<void> {
   if (plan.mediaCapability) {
     const requestId = parseVideoStartRequestId(bytes);
     if (!requestId) {
       await recordUntrackedVideoStart(env, {
         user_id: userId,
+        upstream_id: upstreamId,
         route_profile_id: plan.id,
         capability: plan.mediaCapability
       }, now());
@@ -317,6 +322,7 @@ async function observeTransparentVideoLifecycle(
     await createVideoJob(env, {
       request_id_hash: await videoRequestIdHash(env, requestId),
       user_id: userId,
+      upstream_id: upstreamId,
       route_profile_id: plan.id,
       capability: plan.mediaCapability
     }, now());

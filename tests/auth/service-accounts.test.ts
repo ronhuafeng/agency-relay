@@ -23,7 +23,7 @@ function seedLegacy(db: ReturnType<typeof createTestD1>, id = "legacy") {
   db.sqlite.prepare("INSERT INTO users (id, email, status, created_at, updated_at) VALUES (?, NULL, 'active', ?, ?)").run(id, at, at);
 }
 
-it("accepts bounded duplicate service labels and rejects control characters", () => {
+it("trims bounded service names and rejects control characters", () => {
   expect(normalizeServiceName("  Nightly build  ")).toBe("Nightly build");
   for (const name of [null, "", " ", "a".repeat(65), "run\njob", "run\u202eexe", "a\u0000b"]) expect(() => normalizeServiceName(name)).toThrow();
 });
@@ -32,8 +32,8 @@ it("creates explicit Disabled rather than finite zero despite positive defaults 
   const db = createTestD1(); const env = environment(db.binding);
   try {
     db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
-    const service = await commitServiceAccount(env, actor, "Same name", now);
-    const second = await commitServiceAccount(env, actor, "Same name", now);
+    const service = await commitServiceAccount(env, actor, "Daily job", now);
+    const second = await commitServiceAccount(env, actor, "Weekly job", now);
     expect(second.id).not.toBe(service.id);
     expect(service).toMatchObject({ account_kind: "service", login_capable: 0, role: "user", email: null });
     expect((await listSurfaceCreditStates(env, now, service.id)).map(row => [row.mode, row.monthly_allowance, row.source])).toEqual(Array(3).fill(["disabled", null, "personal"]));
@@ -41,6 +41,31 @@ it("creates explicit Disabled rather than finite zero despite positive defaults 
     await expect(consumeSurfaceCredits(env, { user_id: service.id, surface_grant: grant, credit_charge: 0, plan_id: "test" }, now)).rejects.toMatchObject({ code: "surface_disabled" });
     await expect(commitIssuedKey(env, actor, { user_id: service.id, name: "Blocked", scopes: [grant], expires_at: "2026-12-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT action, target_id FROM operator_mutation_audit ORDER BY target_id").all()).toHaveLength(2);
+  } finally { db.close(); }
+});
+
+it("reserves disabled names across creation, rename and classification without changing rejected accounts or their audit", async () => {
+  const db = createTestD1(); const env = environment(db.binding);
+  try {
+    const owner = await commitServiceAccount(env, actor, "  Build  ", now);
+    const other = await commitServiceAccount(env, actor, "Publish", now);
+    await commitUserStatus(env, actor, owner.id, "disabled", now);
+    seedLegacy(db);
+    const snapshot = () => ({
+      accounts: db.sqlite.prepare("SELECT * FROM users ORDER BY id").all(),
+      policies: db.sqlite.prepare("SELECT * FROM user_surface_credit_modes ORDER BY user_id, surface_grant").all(),
+      audit: db.sqlite.prepare("SELECT * FROM operator_mutation_audit ORDER BY rowid").all()
+    });
+    const before = snapshot();
+    const conflict = {status: 409, code: "service_name_conflict"};
+    await expect(commitServiceAccount(env, actor, "build", now)).rejects.toMatchObject(conflict);
+    await expect(commitServiceName(env, actor, other.id, " BUILD ", now)).rejects.toMatchObject(conflict);
+    await expect(commitLegacyServiceClassification(env, actor, "legacy", legacy("Build"), now)).rejects.toMatchObject(conflict);
+    expect(() => db.sqlite.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(" buiLD ", other.id)).toThrow();
+    expect(snapshot()).toEqual(before);
+    await expect(commitServiceName(env, actor, owner.id, "BUILD", now)).resolves.toMatchObject({id: owner.id, display_name: "BUILD"});
+    await commitServiceName(env, actor, owner.id, "Retired build", now);
+    await expect(commitLegacyServiceClassification(env, actor, "legacy", legacy("Build"), now)).resolves.toMatchObject({id: "legacy", display_name: "Build"});
   } finally { db.close(); }
 });
 
@@ -145,7 +170,11 @@ it("concurrent issuance sees either no identity or a fully Disabled service, nev
     expect(db.sqlite.prepare("SELECT id FROM users WHERE id = ?").get(id)).toBeUndefined();
     await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "Concurrent", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "user_not_found" });
     worker.postMessage("release");
+    // Compete for the in-flight name from a separate SQL connection.
+    await expect(commitServiceAccount(environment(db.binding), actor, " BUILD AGENT ", now)).rejects.toMatchObject({code: "service_name_conflict"});
     const created = await completed; expect(created).toMatchObject({ ok: true, id });
+    expect(db.sqlite.prepare("SELECT id FROM users WHERE account_kind = 'service'").all()).toEqual([{id}]);
+    expect(db.sqlite.prepare("SELECT target_id FROM operator_mutation_audit WHERE action = 'service.create'").all()).toEqual([{target_id:id}]);
     await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "After", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT * FROM api_keys").all()).toEqual([]);
     expect(db.sqlite.prepare("SELECT mode FROM user_surface_credit_modes WHERE user_id = ?").all(id)).toEqual(Array(3).fill({ mode: "disabled" }));
@@ -174,6 +203,10 @@ describe("service HTTP and existing account resources", () => {
     const response = await call("/admin/ui/services", "https://admin.example.test", { display_name: "Robot" });
     expect(response.status).toBe(201);
     const { user: service } = await response.json() as { user: { id: string } };
+    const duplicate = await admin(fixture, "https://api.trustedtunnel.app/admin/services", { method: "POST", body: { display_name: " ROBOT " } });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({error:{code:"service_name_conflict"}});
+    expect((await db.prepare("SELECT id FROM users WHERE account_kind = 'service'").all()).results).toEqual([{ id: service.id }]);
     const grantResponse = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${service.id}/credits/codex`, { method: "PUT", body: { monthly_allowance: 10 } });
     expect(grantResponse.status).toBe(200);
     const first = await createKey(fixture, service.id, [grant]); const second = await createKey(fixture, service.id, [grant]);

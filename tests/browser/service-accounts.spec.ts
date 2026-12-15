@@ -1,6 +1,35 @@
 import { test, expect } from './fixtures';
 import { ORIGIN } from './worker';
 
+test('service name conflicts stay with the submitted field and preserve the original service', async ({page, worker}) => {
+  const existing = await worker.seedDelegatedService();
+  worker.setServiceStatus(existing, 'disabled');
+  await page.goto('/admin?view=access&task=add-service');
+  const create = page.locator('#add-service');
+  const name = create.getByRole('textbox', {name:'服务名称'});
+  const conflict = '[role="alert"][data-error-code="service_name_conflict"]';
+  await name.fill(' NIGHTLY build ');
+  await create.getByRole('button', {name:'创建服务账号', exact:true}).click();
+  await expect(create.locator(conflict)).toBeVisible();
+  await expect(name).toHaveValue(' NIGHTLY build ');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  expect(worker.serviceCount()).toBe(1);
+  await name.fill('Monthly build');
+  await create.getByRole('button', {name:'创建服务账号', exact:true}).click();
+  await expect(page.locator('[data-mutation-flash="service_changed"]')).toBeVisible();
+  const detail = page.locator('[data-person-detail]');
+  const id = await detail.getAttribute('data-person-detail');
+  expect(worker.serviceIdentity(id!)?.display_name).toBe('Monthly build');
+  const rename = detail.getByRole('textbox', {name:'服务名称'});
+  await rename.fill('Nightly build');
+  await detail.getByRole('button', {name:'保存名称'}).click();
+  await expect(detail.locator(conflict)).toBeVisible();
+  await expect(rename).toHaveValue('Nightly build');
+  await expect(rename).toHaveAttribute('aria-invalid', 'true');
+  expect(worker.serviceIdentity(id!)?.display_name).toBe('Monthly build');
+  expect(worker.serviceIdentity(existing)).toMatchObject({display_name:'Nightly build', status:'disabled'});
+});
+
 test('admin creates and renames the exact service, then disables and enables it without login controls', async ({ page, worker }) => {
   await page.goto('/admin?view=access');
   await page.locator('#people-create-root').getByRole('button', { name: '创建服务账号', exact: true }).click();

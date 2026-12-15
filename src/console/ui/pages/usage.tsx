@@ -1,8 +1,8 @@
 import { UsageTrends, type UsageTrendsModel } from "../usage-trends";
-import { formatNumber, formatOperatorInstantOrDash, formatUsdColumn, formatUsageSeconds, presentText } from "../../format";
+import { formatNumber, formatOperatorInstantOrDash, formatUsdColumn, formatUsageSeconds, personLabel, presentText } from "../../format";
 import { executionPlanPresentation } from "../../../plans/execution-plans";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../../usage/types";
-import { UsageReport } from "../usage-report";
+import { UsageReport, type UsageGroup } from "../usage-report";
 import type { UsageFact, UsageRecord } from "../models";
 import { usageCost } from "../../usage-cost";
 import { Button } from "../components/button";
@@ -33,6 +33,13 @@ function service(plan: string): {authority: string; label: string} {
     case "Client": return {authority: "unattributed", label: "来源未记录"};
   }
 }
+type UsageRow = UsageSummaryRow | MediaUsageSummaryRow;
+
+function usageOwner(row: UsageRow) {
+  const fallback = row.user_id.length > 14 ? `账号 …${row.user_id.slice(-8)}` : row.user_id;
+  return presentText(personLabel({id: fallback, email: row.email, account_kind: row.account_kind ?? undefined, display_name: row.display_name}));
+}
+
 function recentService(row: { last_seen_at: string | null; route_profile_id: string }) {
   return [
     {label: "最近使用", value: formatOperatorInstantOrDash(row.last_seen_at)},
@@ -50,7 +57,7 @@ function responseRecord(row: UsageSummaryRow, index: number): UsageRecord {
   const cache = measured && row.input_tokens > 0 ? formatRatioPercent(row.cached_input_tokens, row.input_tokens) : "—";
   return {
     id: `responses-${index}`, authority: source.authority, service: source.label, plan: row.route_profile_id,
-    owner: presentText(row.email ?? row.user_id), title: presentText(row.response_model), metrics,
+    owner: usageOwner(row), title: presentText(row.response_model), metrics,
     note: null,
     details: [
       {label: row.route_profile_id === "codex.responses" ? "HTTP 成功" : "请求成功", value: formatNumber(row.ok_requests)},
@@ -74,7 +81,7 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
   if (cost) metrics.push({metric:"cost",basis:cost.basis,explanation:cost.help,coverage:{recorded:cost.measurements,total:opportunities},label: cost.label, value: cost.measurements > 0 ? formatUsdColumn(cost.ticks) : "未提供"});
   return {
     id: `media-${index}`, authority: source.authority, service: source.label, plan: row.route_profile_id,
-    owner: presentText(row.email ?? row.user_id), title: titles[row.capability], metrics, note: null,
+    owner: usageOwner(row), title: titles[row.capability], metrics, note: null,
     details: [
       ...(row.capability.startsWith("video") ? [{label:"已记录时长",value:row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录",coverage:{recorded:row.duration_measurements,total:opportunities}}] : []),
       {label: "已完成", value: formatNumber(row.completed_jobs)}, {metric:"failure",label: "失败", value: formatNumber(row.failed_jobs)}, {label: "已过期", value: formatNumber(row.expired_jobs)},
@@ -84,25 +91,83 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
     ]
   };
 }
+const groupOptions = [["upstream", "按上游连接"], ["user", "按使用者"], ["model", "按模型"]] as const;
+type GroupBy = (typeof groupOptions)[number][0];
+
+function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy): UsageGroup[] {
+  const names = new Map<string, Set<string>>();
+  for (const {row} of lines) {
+    if (!row.upstream_id || !row.upstream_label) continue;
+    const ids = names.get(row.upstream_label) ?? new Set<string>();
+    ids.add(row.upstream_id);
+    names.set(row.upstream_label, ids);
+  }
+
+  const groups = new Map<string, UsageGroup & {
+    requests: number; errors: number; tokens: number; measured: number; starts: number; mediaFailures: number; media: boolean;
+  }>();
+  for (const {row, record} of lines) {
+    const id = row.upstream_id;
+    const name = row.upstream_label;
+    const upstream = !id ? "上游未记录或不可见" : !name ? `上游连接 …${id.slice(-8)}`
+      : (names.get(name)?.size ?? 0) > 1 ? `${name} · …${id.slice(-8)}` : name;
+    const [key, label] = by === "user" ? [row.user_id, record.owner]
+      : by === "model" ? [JSON.stringify([record.plan, record.title]), `${record.service} · ${record.title === "N/A" ? "模型未记录" : record.title}`]
+      : [id ? JSON.stringify([record.authority, id]) : "unknown", id ? `${record.service} · ${upstream}` : upstream];
+    let group = groups.get(key);
+    if (!group) {
+      group = {key, label, totals: "", records: [], requests: 0, errors: 0, tokens: 0, measured: 0, starts: 0, mediaFailures: 0, media: false};
+      groups.set(key, group);
+    }
+    if ("requests" in row) {
+      group.requests += row.requests;
+      group.errors += row.error_requests;
+      group.tokens += row.total_tokens;
+      group.measured += row.token_measurements;
+    } else {
+      group.media = true;
+      group.starts += row.started_jobs;
+      group.mediaFailures += row.failed_jobs;
+    }
+    group.records.push({...record, upstream: id ? upstream : undefined, note: by === "upstream" ? null : upstream,
+      details: [{label: "上游连接", value: upstream}, {label: "使用者 ID", value: row.user_id}, ...record.details]});
+  }
+  return [...groups.values()].sort((a,b) => b.requests - a.requests || b.starts - a.starts).map(group => {
+    const summary: string[] = [];
+    if (group.requests) {
+      summary.push(`${formatNumber(group.requests)} 次请求`, group.measured ? `已记录 ${formatNumber(group.tokens)} 令牌` : "令牌未记录", `${formatNumber(group.errors)} 次失败`);
+    }
+    if (group.media) summary.push(`媒体开始 ${formatNumber(group.starts)}`, `媒体失败 ${formatNumber(group.mediaFailures)}`);
+    return {...group, totals: summary.join(" · ")};
+  });
+}
+
 export function UsagePage({model, organization = false}: {readonly model: UsagePageModel; readonly organization?: boolean}) {
   const url = new URL(model.searchUrl ?? model.trends?.navigationUrl ?? "/admin?view=usage", "https://console.invalid");
   const limitNote = model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。";
   const range = model.trends?.range;
   const navigation = model.trends?.navigationUrl;
+  const group = groupOptions.find(([key]) => key === url.searchParams.get("group"))?.[0] ?? "upstream";
+  const lines = [
+    ...[...model.rows].sort((a,b) => b.requests - a.requests).map((row,i) => ({row, record: responseRecord(row,i)})),
+    ...model.mediaRows.map((row,i) => ({row, record: mediaRecord(row,i)}))
+  ];
   const filters = [model.trends?.filterLabel, model.search ? `搜索「${model.search}」` : null].filter(Boolean).join(" · ");
   const exportScope = [model.trends?.scopeLabel, filters, range && `${range.from} 至 ${range.to} UTC`].filter(Boolean).join(" · ");
-  return <div className="usage-page view-stack">
-    <div className="usage-query">
-      {range && <div className="usage-period">
+  const period = (details: boolean) => range && <div className="usage-period">
         <div className="usage-dates">
           <time dateTime={range.from}>{range.from}</time>
           {range.from !== range.to && <> 至 <time dateTime={range.to}>{range.to}</time></>} UTC
         </div>
-        {navigation && <nav className="ranges usage-period-links" aria-label="UTC 时间范围">
-          {[1, 7, 30].map(size => <a key={size} href={inventoryUrl(navigation, {range: `${size}d`})}
+        {navigation && <nav className="ranges usage-period-links" aria-label={details ? "明细时间范围" : "UTC 时间范围"}>
+          {[1, 7, 30].map(size => <a key={size} href={inventoryUrl(navigation, {range: `${size}d`}, details ? "usage-details" : "")}
             data-dashboard-link="" aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</a>)}
         </nav>}
-      </div>}
+      </div>;
+  return <div className="usage-page view-stack">
+    <div className="usage-intro">
+    <div className="usage-query">
+      {period(false)}
       <form id="usage-filter" method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
         {[...url.searchParams].filter(([key]) => key !== "q").map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
         <div className="usage-search">
@@ -116,16 +181,22 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
     </div>
     {filters && <p className="usage-filter-context">{filters}</p>}
     {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
+    </div>
     <section id="usage-details" tabIndex={-1} aria-label="用量明细">
+      {lines.length > 0 && <noscript>{period(true)}</noscript>}
       <header className="section-task">
         {model.rows.length+model.mediaRows.length>0 && <h2>用量明细</h2>}
         {organization && range && !filters && <a data-dashboard-link="" href={inventoryUrl("/admin?view=audit",{
           audit_from:range.from, audit_to:range.to
         },"request-history")}>查看同期组织请求</a>}
       </header>
-      {model.rows.length+model.mediaRows.length>0 ? <div id="usage-report">
-        <UsageReport exportScope={exportScope} control={{
-          records: [...[...model.rows].sort((a,b)=>b.requests-a.requests).map(responseRecord), ...model.mediaRows.map(mediaRecord)],
+      {organization && lines.length > 0 && <nav className="ranges usage-group-links" aria-label="用量明细分组">
+        {groupOptions.map(([key, label]) => <a key={key} data-dashboard-link="" aria-current={group === key ? "true" : undefined}
+          href={inventoryUrl(`${url.pathname}${url.search}`, {group: key}, "usage-details")}>{label}</a>)}
+      </nav>}
+      {lines.length > 0 ? <div id="usage-report">
+        <UsageReport exportScope={exportScope} groups={organization ? groupUsage(lines, group) : undefined} control={{
+          records: lines.map(line => line.record),
           emptyLabel: model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0 ? "" : model.range.emptyLabel,
           exportUrl: model.range.rawUsageUrl,
           truncated: model.rowsTruncated || model.mediaRowsTruncated,

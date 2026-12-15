@@ -79,10 +79,10 @@ it("rechecks service delegation before returning a fresh owner's page", async ()
   expect(denied.headers.get("X-Console-Revision")).toBeNull();
   await model(await f.read(path,"member-b"));
 });
-it("does not acknowledge a former delegated owner or conflate same-label service scopes", async () => {
+it("does not acknowledge a former delegated owner or conflate distinct service scopes", async () => {
   const f = await fixture();
   const operator = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "setup"};
-  const first = await commitServiceAccount(f.env, operator, "Same label", now); const second = await commitServiceAccount(f.env, operator, "Same label", now);
+  const first = await commitServiceAccount(f.env, operator, "Build A", now); const second = await commitServiceAccount(f.env, operator, "Build B", now);
   for (const service of [first, second]) await commitServiceOwner(f.env, operator, service.id, {owner_user_id: "member-a", expected_revision: 0}, now);
   const initial = await model(await f.read(`/me/service-accounts/${first.id}?view=setup`, "member-a"));
   const unchanged = await f.read(initial.path, "member-a", initial.revision); expect(unchanged.status).toBe(204);

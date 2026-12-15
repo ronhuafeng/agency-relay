@@ -256,7 +256,7 @@ describe('task-oriented console layouts',()=>{
   });
   it('distinguishes the assigned owner, a disabled owner and an unassigned service on the correct page',async()=>{
     const f=fixture();
-    for(let i=0;i<12;i++) f.db.sqlite.prepare("INSERT INTO users (id,account_kind,display_name,login_capable,role,status,created_at,updated_at) VALUES (?,'service','Build',0,'user','active',?,?)").run('service-'+String(i).padStart(2,'0'),at,at);
+    for(let i=0;i<12;i++) f.db.sqlite.prepare("INSERT INTO users (id,account_kind,display_name,login_capable,role,status,created_at,updated_at) VALUES (?,'service',?,0,'user','active',?,?)").run('service-'+String(i).padStart(2,'0'),'Build '+String(i).padStart(2,'0'),at,at);
     f.db.sqlite.prepare("INSERT INTO service_account_owners VALUES ('service-10','member',1,?)").run(at);
     const page=()=>f.open('/admin?view=access&kind=service&page_size=10&page=2');
     expect((await page()).querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('管理人：member@example.com');

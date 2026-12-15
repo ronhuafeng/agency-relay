@@ -16,6 +16,16 @@ function invalidName(): HttpError {
   return new HttpError(400, "Enter a service name of 1–64 characters without control characters.", "invalid_request_error", "invalid_service_name");
 }
 
+// The unique index arbitrates competing writes in the same transaction as
+// policy and audit. Unrelated constraint failures must still abort normally.
+function handleServiceNameError(error: unknown): never {
+  if (error instanceof Error && error.message.includes("UNIQUE constraint failed")
+      && error.message.includes("users_service_name_unique")) {
+    throw new HttpError(409, "This service name is already in use.", "invalid_request_error", "service_name_conflict");
+  }
+  throw error;
+}
+
 // Same committing human authority as member lifecycle. Operator bearer identity is
 // represented by the absence of a user ID; no owner/creator delegation is implied.
 export const serviceAdminAuthoritySql = `(? IS NULL OR EXISTS (
@@ -67,7 +77,7 @@ export async function commitServiceAccount(env: Env, actor: LifecycleActor, disp
       SELECT ?, value, 'disabled', ?, ? FROM json_each(?) WHERE changes() = 1`)
       .bind(id, at, at, JSON.stringify(["surface:codex:production", "surface:grok:production", "surface:xai:production"])),
     audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, 3)
-  ]);
+  ]).catch(handleServiceNameError);
   if (d1ChangeCount(results[2]) !== 1) return rejected(env, actor);
   return { id, email: null, canonical_email: null, role: "user", status: "active", login_capable: 0,
     account_kind: "service", display_name: name, created_at: at, updated_at: at };
@@ -80,7 +90,7 @@ export async function commitServiceName(env: Env, actor: LifecycleActor, id: str
     env.DB.prepare(`UPDATE users SET display_name = ?, updated_at = ? WHERE id = ? AND account_kind = 'service' AND ${serviceAdminAuthoritySql}`)
       .bind(name, at, id, ...serviceAdminAuthorityBindings(env, actor)),
     audit(env, actor, id, "service.rename", { display_name: name }, at, 1)
-  ]);
+  ]).catch(handleServiceNameError);
   if (d1ChangeCount(results[1]) !== 1) return rejected(env, actor);
   return (await getUser(env, id))!;
 }
@@ -103,7 +113,7 @@ export async function commitLegacyServiceClassification(env: Env, actor: Lifecyc
         AND ${serviceAdminAuthoritySql}`)
       .bind(name, at, id, current.status, input.expected_updated_at, current.console_session_epoch, ...serviceAdminAuthorityBindings(env, actor)),
     audit(env, actor, id, "service.classify", { previous_kind: "legacy_unresolved", account_kind: "service", display_name: name }, at, 1)
-  ]);
+  ]).catch(handleServiceNameError);
   if (d1ChangeCount(results[1]) !== 1) return rejected(env, actor);
   return (await getUser(env, id))!;
 }

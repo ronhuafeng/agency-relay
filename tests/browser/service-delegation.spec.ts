@@ -183,10 +183,10 @@ test.describe('native delegated recovery', () => {
   test.use({identity: 'member', script: false});
   test('native creation replay stays metadata-only and a disabled service remains revocable', async ({page, worker}) => {
     const id = await worker.seedDelegatedService(); const prefix = `/me/service-accounts/${id}`;
-    const namesake = await worker.seedDelegatedService();
-    await page.goto(`/me/service-accounts/${namesake}?view=keys`);
+    const otherService = await worker.seedDelegatedService("Nightly build - staging");
+    await page.goto(`/me/service-accounts/${otherService}?view=keys`);
     await createKey(page, false);
-    const namesakeToken = await page.locator('[data-created-token]').evaluate(node => node.textContent ?? '');
+    const otherServiceToken = await page.locator('[data-created-token]').evaluate(node => node.textContent ?? '');
     worker.setServiceStatus(id, 'disabled'); await page.goto(prefix + '?view=home');
     const codex = page.locator('[data-surface=codex]');
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-status','disabled');
@@ -206,14 +206,14 @@ test.describe('native delegated recovery', () => {
     await page.locator('.member-bulk-actions > button').click();
     await openNativeConfirmation(form);
     await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));
-    await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(namesake));
+    await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(otherService));
     await form.getByRole('checkbox').check(); await form.locator('button[type=submit]').click();
     await expect(page.locator('[data-member-result="confirmed"]')).toContainText('已撤销 1 个密钥');
     worker.setServiceStatus(id, 'active'); await page.getByRole('link', {name: '查看当前密钥', exact: true}).click();
     await expect(page.locator('[data-key-state="revoked"]')).toHaveCount(1);
     expect(worker.keyMetadata(id)[0]?.status).toBe('revoked'); expect(worker.keyMetadata()[0]?.status).toBe('active');
-    expect(worker.keyMetadata(namesake)[0]?.status).toBe('active');
-    expect(await worker.probeCodexModels(namesakeToken)).toEqual({status:200,calls:1});
+    expect(worker.keyMetadata(otherService)[0]?.status).toBe('active');
+    expect(await worker.probeCodexModels(otherServiceToken)).toEqual({status:200,calls:1});
   });
 });
 

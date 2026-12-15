@@ -1,3 +1,4 @@
+import { detailSource } from "./upstream";
 import { d1ChangeCount, nextUtcDayStart, nonNegativeIntegerOrZero, stringOrNull, utcDayStart } from "../records";
 import type { UsageSummaryTotals, UsageSummaryRow, MediaUsageSummaryTotals, MediaUsageSummaryRow, MediaUsageSummaryResult, UsageSummaryResult, MediaUsageDailyPoint, UsageDailyResult } from "./types";
 import type { UsageDailyPoint } from "./types";
@@ -13,6 +14,7 @@ interface UsageRangeQuery {
 }
 
 interface UsageSummaryQuery extends UsageRangeQuery {
+  byUpstream?: boolean;
   user_id?: string | null;
   route_profile_id?: string | null;
   response_model?: string | null;
@@ -20,6 +22,7 @@ interface UsageSummaryQuery extends UsageRangeQuery {
 }
 
 interface MediaUsageSummaryQuery extends UsageRangeQuery {
+  byUpstream?: boolean;
   user_id?: string | null;
   route_profile_id?: string | null;
   limit: number;
@@ -68,7 +71,7 @@ export async function queryUsageSummary(
        MAX(ud.last_seen_at) AS latest_usage_at
      FROM usage_daily AS ud
      ${where}`
-  ).bind(...bindings).first<UsageSummaryTotalsRow>(), queryUsageSummaryRows(env, where, bindings, input.limit)]);
+  ).bind(...bindings).first<UsageSummaryTotalsRow>(), queryUsageSummaryRows(env, where, bindings, input.limit, input.byUpstream)]);
 
   return {
     totals: normalizeUsageTotals(totalsRow),
@@ -83,6 +86,7 @@ export async function queryMediaUsageSummary(
   input: MediaUsageSummaryQuery
 ): Promise<MediaUsageSummaryResult> {
   const { where, bindings } = mediaUsageSummaryWhere(input);
+  const detail = detailSource("mu", where, input.byUpstream);
   const [totalsRow, rowsResult] = await Promise.all([env.DB.prepare(
     `SELECT
        COALESCE(SUM(mu.started_jobs), 0) AS started_jobs,
@@ -98,11 +102,11 @@ export async function queryMediaUsageSummary(
      FROM media_usage_daily AS mu
      ${where}`
   ).bind(...bindings).first<MediaUsageSummaryTotals>(), env.DB.prepare(
-    `SELECT
+    `${detail.cte} SELECT
        MIN(mu.day) AS first_day,
        MAX(mu.day) AS last_day,
        mu.user_id AS user_id,
-       users.email AS email,
+       users.email AS email, ${detail.fields}
        mu.route_profile_id AS route_profile_id,
        mu.capability AS capability,
        SUM(mu.started_jobs) AS started_jobs,
@@ -116,11 +120,12 @@ export async function queryMediaUsageSummary(
        SUM(mu.provider_cost_usd_ticks) AS provider_cost_usd_ticks,
        SUM(mu.cost_measurements) AS cost_measurements,
        MAX(mu.last_seen_at) AS last_seen_at
-     FROM media_usage_daily AS mu
+     FROM ${detail.source} AS mu
      LEFT JOIN users ON users.id = mu.user_id
-     ${where}
-     GROUP BY mu.user_id, users.email, mu.route_profile_id, mu.capability
-     ORDER BY provider_cost_usd_ticks DESC, started_jobs DESC
+     ${detail.joins}
+     ${detail.where}
+     GROUP BY mu.user_id, users.email, mu.route_profile_id, mu.capability${detail.grouping}
+     ORDER BY provider_cost_usd_ticks DESC, started_jobs DESC, mu.user_id, mu.route_profile_id, mu.capability${detail.grouping}
      LIMIT ?`
   ).bind(...bindings, input.limit).all<MediaUsageSummaryRow>()]);
   return {
@@ -259,14 +264,16 @@ async function queryUsageSummaryRows(
   env: Env,
   where: string,
   bindings: unknown[],
-  limit: number
+  limit: number,
+  byUpstream?: boolean
 ): Promise<UsageSummaryRow[]> {
+  const detail = detailSource("ud", where, byUpstream);
   const rowsResult = await env.DB.prepare(
-    `SELECT
+    `${detail.cte} SELECT
        MIN(ud.day) AS first_day,
        MAX(ud.day) AS last_day,
        ud.user_id AS user_id,
-       users.email AS email,
+       users.email AS email, ${detail.fields}
        ud.route_profile_id AS route_profile_id,
        ud.response_model AS response_model,
        SUM(ud.requests) AS requests,
@@ -283,11 +290,12 @@ async function queryUsageSummaryRows(
        SUM(ud.api_equivalent_usd_ticks) AS api_equivalent_usd_ticks,
        SUM(ud.api_equivalent_measurements) AS api_equivalent_measurements,
        MAX(ud.last_seen_at) AS last_seen_at
-     FROM usage_daily AS ud
+     FROM ${detail.source} AS ud
      LEFT JOIN users ON users.id = ud.user_id
-     ${where}
-     GROUP BY ud.user_id, users.email, ud.route_profile_id, ud.response_model
-     ORDER BY total_tokens DESC, requests DESC
+     ${detail.joins}
+     ${detail.where}
+     GROUP BY ud.user_id, users.email, ud.route_profile_id, ud.response_model${detail.grouping}
+     ORDER BY total_tokens DESC, requests DESC, ud.user_id, ud.route_profile_id, ud.response_model${detail.grouping}
      LIMIT ?`
   ).bind(...bindings, limit).all<UsageSummaryRow>();
   return rowsResult.results ?? [];

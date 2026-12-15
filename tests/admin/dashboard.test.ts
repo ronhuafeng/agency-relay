@@ -899,7 +899,7 @@ describe("Dashboard", () => {
     expect(record("N/A")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
     expect(record("N/A")?.getAttribute("data-subscription-authority")).toBe("unattributed");
     expect(html).not.toContain("123,456"); expect(html).not.toContain("987,654");
-    expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000");
+    expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000&breakdown=upstream");
     expect(html).not.toContain("Settled charge");
     expect(html).not.toContain("Invoice");
     expect(html).not.toContain('data-series-primary="true"');

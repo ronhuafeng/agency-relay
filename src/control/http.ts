@@ -12,7 +12,8 @@ import { routeConsoleLogin } from "../auth/feishu-login";
 import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
-import { adminDashboardResponse, consoleReadFailure } from "../console/dashboard";
+import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
+import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
@@ -37,19 +38,21 @@ interface RequestAuditCleanupResult {
 }
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
-  if (request.method==="GET" && url.hostname===env.ADMIN_DASHBOARD_HOST && isAdminDashboardPage(url,env) && wantsHtml(request)) {
-    try { return await dispatchAdmin(request,env,url,deps,requestContext); }
+  if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST && wantsHtml(request)
+    && (isAdminDashboardPage(url, env) || /^\/me\/service-accounts\/[^/]+$/.test(url.pathname))) {
+    const read = new ConsoleRead(request.signal, dashboardReadView(url));
+    try { return await dispatchAdmin(request, env, url, deps, requestContext, read); }
     catch (error) {
       // No previous page or principal may escape if the final authority read failed.
       if (error instanceof HttpError) throw error;
-      console.error(JSON.stringify({event:"console_read_failed",request_id:requestContext.requestId}));
-      return consoleReadFailure(url,requestContext.requestId);
+      read.failure("console_read_failed", error);
+      return consoleReadFailure(url, read.id);
     }
   }
   return dispatchAdmin(request,env,url,deps,requestContext);
 }
 
-async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
+async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext, read?: ConsoleRead): Promise<Response> {
   if (url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "GET" && url.search === "") {
     const asset = consoleVersionedClientResponse(url.pathname) ?? consoleStylesheetResponse(url.pathname);
     if (asset) return asset;
@@ -58,7 +61,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const login = await routeConsoleLogin(request, env, url, deps, requestContext);
     if (login) return login;
   }
-  const authorized = await authorizeConsole(request, env, url, requestContext, deps.now, deps.fetch);
+  const authorized = await authorizeConsole(request, env, url, requestContext, deps.now, deps.fetch, read);
   if (authorized instanceof Response) return authorized;
   const admin = authorized;
   if (["/admin/credential-status", "/admin/events/credentials"].includes(url.pathname)) {
@@ -98,8 +101,8 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
           return unavailableCodexAccountSnapshot();
         }
       }
-    });
-    if (admin.kind === "console") await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now());
+    }, read);
+    if (admin.kind === "console") await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now, read);
     return response;
   }
 
@@ -514,10 +517,11 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
     return jsonResponse(usageQueryGuide(), { headers: { "Cache-Control": "no-store" } });
   }
 
-  const parsed = parseUsageQuery(url);
+  const parsed = parseUsageQuery(url, {allowUpstream: true});
   try {
     const query = {
       mode: parsed.mode,
+      byUpstream: parsed.byUpstream,
       day: parsed.filters.day,
       from: parsed.filters.from,
       to: parsed.filters.to,
@@ -534,7 +538,7 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
       kind: "usage_summary",
       source: ["usage_daily", "media_usage_daily"],
       timezone: "UTC",
-      granularity: "user_plan_model",
+      granularity: parsed.byUpstream ? "user_plan_model_upstream" : "user_plan_model",
       filters: parsed.filters,
       totals: summary.totals,
       rows: summary.rows,

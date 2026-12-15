@@ -22,10 +22,10 @@ async function readIdentity(signal: AbortSignal) {
   return {user};
 }
 
-function recoveryTarget(): string {
+function recoveryTarget(failedRead?: string): string {
   const current = new URL(location.href);
   const main = document.querySelector<HTMLElement>('main#content');
-  const read = main?.dataset.consoleReadUrl ?? main?.dataset.dashboardUrl
+  const read = failedRead ?? main?.dataset.consoleReadUrl ?? main?.dataset.dashboardUrl
     ?? main?.querySelector<HTMLElement>('[data-member-return]')?.dataset.memberReturn;
   if (read) {
     try {
@@ -41,7 +41,8 @@ function recoveryTarget(): string {
       // Both must keep this document's personal, service or organization scope.
       if (target.origin === current.origin && sameScope && (samePath || nativeResult)) {
         const safe = consoleReturnTarget(target.pathname + target.search);
-        if (safe) return safe + (CONSOLE_RETURN_SECTIONS.some(section => section === current.hash) ? current.hash : '');
+        const hash = failedRead ? target.hash : current.hash;
+        if (safe) return safe + (CONSOLE_RETURN_SECTIONS.some(section => section === hash) ? hash : '');
       }
     } catch { /* Invalid metadata cannot prevent privacy cleanup. */ }
   }
@@ -100,9 +101,9 @@ export function initializeRecovery(dispose: () => void): () => void {
     document.title = `${heading?.textContent ?? '重新打开页面'} · Agency Relay`;
     heading?.focus({preventScroll: true});
   };
-  const clear = (message: string, state: RecoveryState | 'verify-session' = 'unavailable', outcome: ConsoleOutcome = 'read', denial?: Promise<ConsoleDenial>): void => {
+  const clear = (message: string, state: RecoveryState | 'verify-session' = 'unavailable', outcome: ConsoleOutcome = 'read', denial?: Promise<ConsoleDenial>, failedRead?: string): void => {
     if (ended) return;
-    const target = recoveryTarget(); const result = currentOutcome(outcome);
+    const target = recoveryTarget(failedRead); const result = currentOutcome(outcome);
     ended = true; invalidate(); dispose();
     // No hidden snapshots, detached React roots, dialogs, or serialized props survive.
     privateNodes().forEach(node => node.remove());
@@ -132,6 +133,10 @@ export function initializeRecovery(dispose: () => void): () => void {
       clearTimeout(timeout); window.removeEventListener('pagehide', leave);
     });
   };
+  document.addEventListener('console:read-unverified', event => {
+    const {target, reference} = (event as CustomEvent<{target: string; reference: string}>).detail;
+    clear('本次未能确认访问权限。请重新读取页面。' + reference, 'unavailable', 'read', undefined, target);
+  }, {signal});
   document.addEventListener('console:actor-changed', event => {
     const {outcome, changed, reason, denial} = (event as CustomEvent<{outcome: ConsoleOutcome; changed: boolean; reason?: ConsoleDenial | "verify-session"; denial?: Promise<ConsoleDenial>}>).detail;
     if (reason) { clear(reason === 'login' ? loginMessage : authorityMessage, reason, outcome, denial); return; }

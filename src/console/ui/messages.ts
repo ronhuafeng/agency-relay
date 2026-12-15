@@ -8,6 +8,7 @@ const errors: Readonly<Record<string, string>> = {
   service_owner_changed: "管理人未更新：成员、权限或分配已变化，请刷新后重新确认。",
   invalid_service_owner_selection: "请选择一位已启用的成员作为管理人，或选择移除分配。不选择则不会更改当前管理人。",
   invalid_service_owner_revision: "请重新打开管理人表单，确认当前分配。",
+  service_name_conflict: "该服务名称已被使用，请使用其他名称。",
   invalid_service_name: "请填写 1 至 64 个字符的服务名称，不含控制字符。",
   service_identity_changed: "账号身份已变化，请重新查看目标后再操作。",
   human_identity_required: "只有已确认组织邮箱的成员可以登录或成为管理员。服务账号不能迁移为成员。",

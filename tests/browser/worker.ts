@@ -368,9 +368,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     totalKeys() { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()?.count); },
     serviceIdentity(id: string) { return db.sqlite.prepare("SELECT id, account_kind, display_name, login_capable, role, status FROM users WHERE id = ?").get(id); },
     serviceCount() { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM users WHERE account_kind = 'service'").get()?.count); },
-    async seedDelegatedService() {
+    async seedDelegatedService(name = "Nightly build") {
       const actor = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "fixture-setup"};
-      const service = await commitServiceAccount(env, actor, "Nightly build", clock);
+      const service = await commitServiceAccount(env, actor, name, clock);
       await commitServiceOwner(env, actor, service.id, {owner_user_id: "member", expected_revision: 0}, clock);
       db.sqlite.prepare("DELETE FROM user_surface_credit_modes WHERE user_id = ? AND surface_grant = 'surface:codex:production'").run(service.id);
       db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?, 'surface:codex:production', 12, ?, ?)").run(service.id, NOW, NOW);

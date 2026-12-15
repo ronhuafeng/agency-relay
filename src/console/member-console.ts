@@ -278,10 +278,11 @@ async function renderView(input: {
       queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query), queryUsageCoverage(input.env,query).catch(()=>null),
       listSurfaceCreditStates(input.env,input.now,query.user_id).then(value=>({known:true as const,value})).catch(()=>({known:false as const}))
     ]);
+    const owner = input.service ? {account_kind: "service" as const, display_name: input.service.display_name} : {};
     const model = {
       search, searchUrl,
       trends: {range, daily, baseline, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
-      rows: usage.rows.slice(0, 100), mediaRows: media.rows.slice(0, 100),
+      rows: usage.rows.slice(0, 100).map(row => ({...row, ...owner})), mediaRows: media.rows.slice(0, 100).map(row => ({...row, ...owner})),
       rowsTruncated: usage.rows.length > 100, mediaRowsTruncated: media.rows.length > 100,
       range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? `/me/service-accounts/${encodeURIComponent(input.service.id)}/usage` : "/me/usage"}?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},
       filterPlaceholder: "搜索模型",

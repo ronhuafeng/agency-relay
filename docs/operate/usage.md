@@ -19,6 +19,28 @@ Supported administrator filters are one of `scope=all`, `day=YYYY-MM-DD`, or `fr
 
 Compatibility changes: explicit `from`/`to` ranges are now limited to 3,660 inclusive UTC days, independently of the trend UI's 30-day maximum. Earlier valid ranges of at most that length, valid `day`, and explicit `scope=all` retain their meaning; larger ranges must be split or use explicit `scope=all`. Impossible dates, repeated/unknown parameters, conflicting modes, incomplete or inverted ranges, and oversized ranges produce repairable 400 responses before database reads. Personal queries no longer silently prioritize `day` over conflicting modes or turn a partial range into all time. A database read failure remains unavailable (503), never an empty result.
 
+## Organization breakdown
+
+The organization report requests `breakdown=upstream` on `GET /admin/usage`. This adds
+`account_kind`, `display_name`, `upstream_id` and `upstream_label` to both sets of detail rows.
+The response granularity is `user_plan_model_upstream`. Without this parameter the existing
+aggregate API stays unchanged. Personal and delegated exports reject this parameter.
+
+The additional dimension identifies the shared Relay connection used at execution.
+A current display label can change. It does not establish a provider billing identity.
+For Responses, retain per-connection daily facts from the observed request. Attribute a
+day, owner, plan and model only when the split matches the original ledger on counts,
+coverage, tokens and amounts. Use the same reconciliation for media by capability.
+Record images at observation and videos against the start connection, including the
+first terminal observation on another day. Historical media without start evidence,
+unreconciled history, private and unrecognized connections have null public identifiers.
+Never infer ownership from a current default or binding.
+
+The console defaults to `group=upstream`. `group=user` and `group=model` rearrange the
+same split rows. Subtotals cover the listed rows and identify truncation. Full-range
+totals and the independent export limit do not change with presentation order. The
+displayed service account name is current. Stable user IDs still own usage and filters.
+
 ## Daily trends
 
 Usage pages offer only `range=1d`, `range=7d` and `range=30d`, inclusive of the current UTC day. `range=1d` is that single UTC day. Exact start/end dates and the unfinished current day appear on chart axes and daily rows; routine read timestamps are not displayed. Legacy `today`/`all` page ranges return a recoverable 400; the API modes above remain available. Overview uses the same three page ranges. Every other console page ignores `range`: it does not reject the page, and it does not copy `range` into the canonical address or a later link. Administrators use organization Usage or its exact `person`, `plan` and `model` URL filters; the model filter applies only to Responses, not media. These same filters reach summaries, daily SQL aggregates, detail rows and the export. Personal Usage, including an administrator's personal area, fixes the owner on the server and does not ship an organization aggregate.

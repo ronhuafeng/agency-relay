@@ -20,10 +20,11 @@ interface UsageQueryFilters {
 interface ParsedUsageQuery {
   mode: "all" | "day" | "range";
   filters: UsageQueryFilters;
+  byUpstream: boolean;
 }
 
-export function parseUsageQuery(url: URL, options: { defaultAll?: boolean; defaultLimit?: number } = {}): ParsedUsageQuery {
-  assertKnownUsageQueryParams(url);
+export function parseUsageQuery(url: URL, options: { allowUpstream?: boolean; defaultAll?: boolean; defaultLimit?: number } = {}): ParsedUsageQuery {
+  assertKnownUsageQueryParams(url, options.allowUpstream === true);
   const scope = optionalUsageQueryParam(url, "scope", "invalid_usage_filters");
   const day = optionalDayQueryParam(url, "day");
   const from = optionalDayQueryParam(url, "from");
@@ -53,6 +54,7 @@ export function parseUsageQuery(url: URL, options: { defaultAll?: boolean; defau
     throw new HttpError(400, `Usage ranges must not exceed ${MAX_USAGE_RANGE_DAYS} UTC days`, "invalid_request_error", "invalid_usage_range");
   }
   return {
+    byUpstream: url.searchParams.get("breakdown") === "upstream",
     mode: scope === "all" || modeCount === 0 ? "all" : day ? "day" : "range",
     filters: {
       scope: scope === "all" ? "all" : null,
@@ -79,9 +81,10 @@ export function parseUsageSearch(url: URL): string {
 }
 
 
-function assertKnownUsageQueryParams(url: URL): void {
+function assertKnownUsageQueryParams(url: URL, allowUpstream: boolean): void {
   for (const key of url.searchParams.keys()) {
-    if (!USAGE_QUERY_PARAMS.has(key) || url.searchParams.getAll(key).length > 1) {
+    const known = USAGE_QUERY_PARAMS.has(key) || (allowUpstream && key === "breakdown" && url.searchParams.get(key) === "upstream");
+    if (!known || url.searchParams.getAll(key).length > 1) {
       throw new HttpError(400, "Unsupported or repeated usage query parameter", "invalid_request_error", "invalid_usage_filters");
     }
   }

@@ -30,3 +30,17 @@ export function retainConsoleActor(incoming: Document, outcome: ConsoleOutcome =
 export function endConsoleRuntime(): void {
   document.dispatchEvent(new Event('console:document-ended'));
 }
+
+/** Only Relay's explicit verification failure supersedes private state. A
+ * generic 503 at the edge gives no new information about this session. */
+export function discardUnverifiedRead(response: Response, url: URL): boolean {
+  if (response.status !== 503 || response.headers.get("X-Console-Authority") !== "unverified") return false;
+  document.dispatchEvent(new window.CustomEvent("console:read-unverified", {
+    detail: {target: url.href, reference: readReference(response)}
+  }));
+  return true;
+}
+export function readReference(response: Response): string {
+  const id = response.headers.get("x-request-id");
+  return id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ? ` 请求 ID：${id}` : "";
+}

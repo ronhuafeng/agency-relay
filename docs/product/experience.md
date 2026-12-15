@@ -111,8 +111,8 @@ Member Home and My keys evaluate each existing xAI key against its stored connec
 People also shows **Service account** and **Unresolved legacy account** context.
 The same exact-account detail owns keys, current allowance and access state;
 there is no separate service ledger or duplicate management application. A service
-uses its safe display name and a visible stable ID to disambiguate duplicate names.
-Search includes the label. Login-email and role-promotion controls are absent
+uses its unique display name. The stable ID in detail identifies the same service
+across renames. Search includes the label. Login-email and role-promotion controls are absent
 for services, and the server rejects those operations independently.
 
 **Add service account** asks for a label, explains the non-login identity and
@@ -121,9 +121,10 @@ disable/enable, configure allowance and manage keys through that detail.
 Classification is offered only for eligible unresolved non-login rows, names the
 exact ID, and explicitly says existing rights and history are preserved. A stale
 review stays rejected until the administrator refreshes and reviews current state.
-Creation/classification failures preserve editable label input, and native forms
-and enhanced forms both show a recoverable outcome. No plaintext key or upstream
-secret belongs in service metadata, identity audit or screenshots.
+Creating, renaming or classifying a service with a name already held by another
+service, including a disabled one, keeps the entered name editable and shows the
+conflict beside the field in both native and enhanced forms. No plaintext key
+or upstream secret belongs in service metadata, identity audit or screenshots.
 
 ### Assigned service management
 

@@ -272,3 +272,47 @@ describe("request history protected router and HTML", () => {
     expect((await f.open("/admin?view=audit&record=audit-private", "admin", cookie, "application/json")).status).toBe(403);
   });
 });
+
+it("shows service names across history, grouping and export without widening personal usage", async () => {
+  const f = setup();
+  f.db.sqlite.exec(`
+    INSERT INTO users (id, account_kind, display_name, role, status, login_capable, created_at, updated_at)
+      VALUES ('usr_service_record', 'service', 'Daily builds', 'user', 'active', 0, 't', 't');
+    INSERT INTO codex_auths (id, kind, label, status, created_at, updated_at)
+      VALUES ('test-a', 'shared', 'Primary', 'active', 't', 't'), ('test-b', 'shared', 'Reserve', 'active', 't', 't');
+    INSERT INTO usage_daily (user_id, day, route_profile_id, response_model, requests, ok_requests, total_tokens, token_measurements, first_seen_at, last_seen_at)
+      VALUES ('usr_service_record','2026-06-24','codex.responses','model-a',2,2,70,2,'t','t');
+  `);
+  for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
+    f.seed(connection, {user_id:"usr_service_record", key_id:null, codex_auth_id:connection, response_model:"model-a", total_tokens:tokens});
+  }
+  const report = "/admin?view=usage&range=7d&q=builds";
+  const page = async (path:string) => {
+    const response = await f.open(path);
+    expect(response.status).toBe(200);
+    return new JSDOM(await response.text()).window.document;
+  };
+  const history = await page("/admin?view=audit");
+  expect(history.querySelector(".request-table tbody")?.textContent).toContain("Daily builds");
+  const doc = await page(report);
+  expect([...doc.querySelectorAll(".usage-group summary strong")].map(node=>node.textContent)).toEqual(["Codex · Primary","Codex · Reserve"]);
+  expect([...doc.querySelectorAll(".usage-record-identity > .record-subline:first-of-type")].map(node=>node.textContent))
+    .toEqual(["Codex · Daily builds","Codex · Daily builds"]);
+  const controls = [...doc.querySelectorAll(".usage-record-inspect")].map(button=>button.getAttribute("aria-label"));
+  expect(controls).toEqual([expect.stringContaining("Primary"),expect.stringContaining("Reserve")]);
+  const exportHref=doc.querySelector<HTMLAnchorElement>("a[download]")!.getAttribute("href")!;
+  const exported=await (await f.open(exportHref,"admin",undefined,"application/json")).json();
+  expect(exported).toMatchObject({granularity:"user_plan_model_upstream", totals:{requests:2,total_tokens:70},
+    rows:[{display_name:"Daily builds",upstream_label:"Primary",total_tokens:50},{display_name:"Daily builds",upstream_label:"Reserve",total_tokens:20}]});
+  for (const [group,label] of [["user","Daily builds"],["model","Codex · model-a"]]) {
+    const grouped = await page(report+"&group="+group);
+    expect(grouped.querySelectorAll(".usage-group")).toHaveLength(1);
+    expect(grouped.querySelector("summary strong")?.textContent).toBe(label);
+    expect(grouped.querySelectorAll(".usage-record")).toHaveLength(2);
+    expect(grouped.querySelector(".usage-period-links a")?.getAttribute("href")).toContain("group="+group);
+    expect(grouped.querySelector("a[download]")?.getAttribute("href")).toBe(exportHref);
+  }
+  for (const suffix of ["&group=other", "&group=model&group=user"]) expect((await f.open(report+suffix)).status).toBe(400);
+  expect((await f.open("/me/usage?breakdown=upstream", "member", undefined, "application/json")).status).toBe(400);
+  expect((await f.open(exportHref, "member", undefined, "application/json")).status).toBe(403);
+});

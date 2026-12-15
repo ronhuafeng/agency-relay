@@ -15,7 +15,7 @@ const memberViews = new Set(['home', 'keys', 'quota', 'usage', 'setup', 'integra
 const adminFields: Record<string, readonly string[]> = {
   search: ["q"], overview: [], credentials: ['account', 'task', 'q', 'page'],
   access: ['kind', 'person', 'key', 'task', 'q', 'page', 'page_size', 'key_q', 'key_page'],
-  setup: ['person', 'key', 'task', 'q', 'page'], usage: ['person', 'plan', 'model', 'q'],
+  setup: ['person', 'key', 'task', 'q', 'page'], usage: ['person', 'plan', 'model', 'q', 'group'],
   audit: ['record', 'audit_from', 'audit_to', 'audit_plan', 'audit_user', 'audit_result', 'audit_request', 'audit_request_type', 'audit_record_id', 'audit_cursor', 'audit_direction'],
   surfaces: [], quotas: [], 'control-audit': ['person'],runtime:['installation','section','q','page']
 };
@@ -67,6 +67,7 @@ export function consoleReturnTarget(value: string): string | null {
   const fields = Object.hasOwn(adminFields, view) ? adminFields[view] : undefined;
   if (view === "search" && (!query.get("q")?.trim() || query.has("range"))) return null;
   if (!fields || [...query.keys()].some(field => !['view', 'range', ...fields].includes(field))) return null;
+  if (query.has('group') && !['upstream', 'user', 'model'].includes(query.get('group')!)) return null;
   if (query.has('kind') && !['all', 'everyone', 'human', 'admin', 'service', 'legacy_unresolved'].includes(query.get('kind')!)) return null;
   if(query.has('installation')&&!/^[a-z][a-z0-9-]{0,63}$/.test(query.get('installation')!))return null;
   if(view==='runtime'&&(query.has('q')||query.has('page')||query.has('section'))&&!query.has('installation'))return null;

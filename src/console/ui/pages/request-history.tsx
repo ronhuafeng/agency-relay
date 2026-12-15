@@ -27,7 +27,7 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
   return <Card role="article" data-request-detail={row.id} className="request-detail-panel">
     <header className="request-detail-head"><div><h2>{row.service}</h2><code>{row.path ?? "路径未记录"}</code></div><div className="task-head-actions"><Result value={row.status} /><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div></header>
     <dl className="request-detail-identity">
-      <Fact label="账号（当前）">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</Fact>
+      <Fact label="账号（当前）">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</Fact>
       <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
       <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
     </dl>
@@ -64,7 +64,7 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
         <Fact label="当前目录方法">{row.catalogMethod ?? "当前目录无此项"}（当前标签，非历史快照）</Fact>
         <Fact label="服务名称">{row.service}（当前目录标签）</Fact>
         <Fact label="账号标识（记录）">{row.userId ?? "未记录"}</Fact>
-        <Fact label="当前邮箱">{row.currentEmail ?? "对象已删除或标签不可用"}（非历史快照）</Fact>
+        <Fact label={row.serviceName ? "当前服务账号名称" : "当前邮箱"}>{row.serviceName ?? row.currentEmail ?? "对象已删除或标签不可用"}（非历史快照）</Fact>
         <Fact label="密钥标识（记录）">{row.keyId ?? "未记录"}</Fact>
         <Fact label="当前密钥名称">{row.currentKeyName ?? "对象已删除或标签不可用"}（非历史快照）</Fact>
         <Fact label="上游凭据标识">{row.credentialId ?? "未记录"}</Fact>
@@ -130,7 +130,7 @@ export function RequestHistory({ model, completion, retryHref }: { readonly mode
         <TableCell role="cell">{row.service}</TableCell>
         <TableCell role="cell"><Result value={row.status}/></TableCell>
         <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{formatOperatorInstant(row.at).split(" ")[0]}</span>{" "}<span>{formatOperatorInstant(row.at).split(" ").slice(1).join(" ")}</span></time></TableCell>
-        <TableCell role="cell">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
+        <TableCell role="cell">{row.userId ? <a href={inventoryUrl("/admin?view=access",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
         <TableCell role="cell"><code>{row.path ?? "路径未记录"}</code></TableCell>
         <TableCell role="cell" className="number"><span className="request-small-label">上游 </span>{row.upstreamStatus ?? "未记录"}</TableCell>
         <TableCell role="cell" className="number"><span className="request-small-label">耗时 </span>{row.latencyMs===null?"未记录":`${formatNumber(row.latencyMs)} ms`}</TableCell>

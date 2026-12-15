@@ -128,6 +128,7 @@ export interface UsageFact {
   readonly tone?: "bad";
 }
 export interface UsageRecord {
+  readonly upstream?: string;
   readonly id: string;
   readonly authority: string;
   readonly service: string;

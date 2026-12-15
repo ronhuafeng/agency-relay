@@ -62,8 +62,13 @@ browser admins use explicit human or service creation instead. The existing oute
 host/route allowlist returns 404 for browser-host `POST /admin/users`; this change
 does not introduce or remove a browser version of that operator endpoint.
 
-Services have a trimmed, safe 1–64-character display label. Labels may repeat and
-are not login identities; management always targets the stable account ID.
+Services have a trimmed, safe 1–64-character name, unique across active and
+disabled service accounts in the organization. Creation, rename and legacy
+classification preserve the submitted case but ignore ASCII case and outer
+whitespace when comparing names. The database enforces uniqueness at commit.
+Conflicts return HTTP 409 (`service_name_conflict`) without changing identity,
+policies or success audit. Renaming frees the old name. Names confer no login
+authority. Management and metering continue to use the stable account ID.
 Services have no email/canonical mailbox, `login_capable = 0` and ordinary `user`
 role. They cannot acquire Feishu/JIT/session access, human lifecycle privileges,
 or administrator authority, and never count toward last-human-admin protection.

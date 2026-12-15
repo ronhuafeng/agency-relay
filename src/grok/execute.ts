@@ -64,10 +64,10 @@ async function executeTransparentGrokPlan(
     env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const imageObserver = isImagePlan(plan)
-    ? createImagePlanObserver(env, auth.user.id, plan, deps.now)
+    ? createImagePlanObserver(env, auth.user.id, plan, deps.now, attempt.credential.physicalAccountId)
     : undefined;
   const videoObserver = plan.protocol === "xai/api" && plan.usageObserver === "video"
-    ? createTransparentVideoPlanObserver(env, ctx, auth.user.id, plan, request, deps.now)
+    ? createTransparentVideoPlanObserver(env, ctx, auth.user.id, plan, request, deps.now, attempt.credential.physicalAccountId)
     : undefined;
   let response: Response;
   try {
@@ -86,6 +86,7 @@ async function executeTransparentGrokPlan(
     if (isImagePlan(plan) && error instanceof ProxyUpstreamError && error.attempted) {
       ctx.waitUntil(recordImageMediaUsage(env, {
         user_id: auth.user.id,
+        upstream_id: attempt.credential.physicalAccountId,
         route_profile_id: plan.id,
         capability: imageCapability(plan),
         status: "error",

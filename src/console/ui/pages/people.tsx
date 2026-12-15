@@ -31,9 +31,20 @@ import { InventoryPages, inventorySearchControl } from "../inventory";
 import { personInputMessage } from "../messages";
 const capabilityView = projectSurfaceCapabilityView(listExecutionPlans());
 const stateLabels = {granted: "密钥有效", paused: "账号已停用", expired: "密钥已过期", none: "无服务密钥"};
+function ServiceNameField({model, action}: {readonly model: AdminDashboardAccessModel; readonly action: "rename" | "classify"}) {
+  const user = model.selectedUser!;
+  const flash = model.mutationFlash;
+  const error = flash?.kind === "service_error" && flash.action === action && flash.user_id === user.id ? flash : null;
+  const conflict = error?.error_code === "service_name_conflict";
+  return <>
+    <Field control={{label: "服务名称", name: "display_name", required: true, maxLength: 64, autoComplete: "off",
+      value: error?.display_name ?? user.display_name ?? "", invalid: Boolean(error), autoFocus: conflict,
+      describedBy: conflict ? "service-name-error" : undefined}} />
+    {conflict ? <p id="service-name-error" className="form-error" role="alert" data-error-code={error.error_code}>{error.message}</p> : null}
+  </>;
+}
 function ServiceIdentity({model, personUrl}: {readonly model: AdminDashboardAccessModel; readonly personUrl: string}) {
   const user = model.selectedUser!;
-  const error = model.mutationFlash?.kind === "service_error" && model.mutationFlash.action === "rename" ? model.mutationFlash : null;
   const owner = model.serviceOwner;
   const assignableOwner = (model.serviceOwnerCandidates ?? []).some(candidate => candidate.id === owner?.owner_user_id);
   const warning: Confirmation = {
@@ -43,7 +54,7 @@ function ServiceIdentity({model, personUrl}: {readonly model: AdminDashboardAcce
   return <section className="workspace-section" id="identity" tabIndex={-1} aria-label="服务账号身份"><h2>服务账号</h2>
     <dl className="person-access-summary"><div><dt>账号 ID</dt><dd><code>{user.id}</code></dd></div></dl>
     <form className="board-form" method="post" action={`/admin/ui/services/${encodeURIComponent(user.id)}/name`} autoComplete="off" data-dashboard-draft="service-name" data-draft-scope={user.id}>
-      <Field control={{label: "服务名称", name: "display_name", required: true, maxLength: 64, autoComplete: "off", value: error?.display_name ?? user.display_name ?? "", invalid: Boolean(error)}} />
+      <ServiceNameField model={model} action="rename" />
       <input type="hidden" name="person_return" value={personUrl} /><Button type="submit" variant="outline">保存名称</Button>
     </form>
     <section aria-label="服务管理人"><h3>服务管理人</h3>
@@ -68,14 +79,13 @@ function ServiceIdentity({model, personUrl}: {readonly model: AdminDashboardAcce
 function ClassifyService({model, personUrl}: {readonly model: AdminDashboardAccessModel; readonly personUrl: string}) {
   const user = model.selectedUser!;
   if (user.account_kind !== "legacy_unresolved" || user.login_capable !== 0 || user.role !== "user" || user.email !== null || user.canonical_email !== null) return null;
-  const error = model.mutationFlash?.kind === "service_error" ? model.mutationFlash : null;
   const warning: Confirmation = {
     primary: `把 ${user.id} 确认为服务账号？此操作不能撤回。`,
     details: "已有密钥、到期时间、绑定、额度、消耗和历史均保留，不会套用新账号的停用额度。服务账号不能转回成员。"
   };
   return <section className="workspace-section" aria-label="确认历史账号用途"><h2>确认历史账号用途</h2>
     <form className="board-form" method="post" action={`/admin/ui/services/${encodeURIComponent(user.id)}/classify`} {...confirmationAttributes(warning)} autoComplete="off" data-dashboard-draft="service-classify" data-draft-scope={user.id}>
-      <Field control={{label: "服务名称", name: "display_name", required: true, maxLength: 64, autoComplete: "off", value: error?.display_name ?? "", invalid: Boolean(error)}} />
+      <ServiceNameField model={model} action="classify" />
       <input type="hidden" name="expected_updated_at" value={user.updated_at} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="confirm" value="1" />
       <ConfirmationFallback message={warning.primary} details={warning.details} /><Button type="submit" variant="outline">确认为服务账号</Button>
     </form>

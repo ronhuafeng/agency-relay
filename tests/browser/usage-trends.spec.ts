@@ -255,6 +255,10 @@ test.describe('native daily ledger', () => {
     await expect(page.locator('.usage-comparison table')).toHaveCount(0);
     await expect(page.locator('.usage-chart-description')).toHaveCount(0);
     await expect(page.locator('[data-trend-plan="grok.production.responses"] .usage-metrics')).toContainText('0 · 已记录 1/4 次请求');
+    const detailDates = page.getByRole("navigation", {name:"明细时间范围"});
+    await detailDates.getByRole("link", {name:"30 天",exact:true}).click();
+    await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
+    await expect(detailDates).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
   });
@@ -274,4 +278,30 @@ test('personal Usage updates the identity header from the current server role af
   await expect(page.getByRole('heading', {name: '我的用量', exact: true, level: 1})).toBeVisible();
   await expect(page.getByRole('link', {name: '组织管理', exact: true})).toHaveCount(0);
   expect(await page.locator('main').textContent()).not.toContain('other@example.test');
+});
+
+for (const identity of ["admin", "member"] as const) test.describe(`Compare ${identity} usage from details`, () => {
+  test.use({identity, viewport: {width: 390, height: 740}});
+  test("keeps the period available and returns to the detail task with the selected grouping", async ({page,worker}) => {
+    worker.seedUsageTrends(identity === "admin" ? await worker.seedDelegatedService() : "member");
+    await page.goto(identity === "admin" ? "/admin?view=usage&range=7d" : "/admin?area=me&view=usage&range=7d");
+    await expect(page.getByRole("combobox", {name:"图表指标"})).toBeEnabled();
+    const details = page.locator("#usage-details");
+    await details.evaluate(element=>element.scrollIntoView());
+    const groups = page.getByRole("navigation",{name:"用量明细分组"});
+    if (identity === "admin") {
+      await groups.getByRole("link", {name:"按使用者"}).click();
+      await expect(page.locator(".usage-group summary").filter({hasText:"Nightly build"})).toBeVisible();
+    } else await expect(groups).toHaveCount(0);
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+    const range = page.getByRole("navigation", {name:"UTC 时间范围"});
+    await expect(range).toBeInViewport({ratio:1});
+    await range.getByRole("link", {name:"30 天",exact:true}).click();
+    await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
+    await expect(details.getByRole("heading",{name:"用量明细"})).toBeInViewport();
+    await expect(range).toBeInViewport({ratio:1});
+    expect(await details.evaluate(node=>node.getBoundingClientRect().top >= document.querySelector(".usage-period")!.getBoundingClientRect().bottom)).toBe(true);
+    if (identity === "admin") await expect(groups.getByRole("link", {name:"按使用者"})).toHaveAttribute("aria-current","true");
+    await expect(page.locator(".usage-record").filter({hasText:"older-observation"})).toBeVisible();
+  });
 });

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTaskController, type TaskController } from "../../src/console/client/navigation";
+import { initializeRecovery } from "../../src/console/client/recovery";
 import { createDrafts } from "../../src/console/client/drafts";
 import { browserLayout, dashboardHtml as pageHtml, element, submit } from "../support/browser-dom";
 function dashboardHtml(view = "access", body = ""): string {
@@ -35,6 +36,37 @@ describe("fresh in-document task navigation", () => {
     await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error"));
     expect(document.querySelector("main")?.dataset.dashboardView).toBe("access"); expect(document.body.textContent).toContain("仍显示上次的数据");
     expect(element("[data-dashboard-notice] a", HTMLAnchorElement).textContent).toBe("重试");
+  });
+  it("discards unverified state and reopens the exact failed read without replaying writes", async () => {
+    const target = "/admin?view=audit&audit_from=2026-10-01&audit_to=2026-10-06#request-history";
+    const id = "fa717770-9962-4454-9c4a-a5d6edfd873c";
+    const fetch = vi.fn().mockResolvedValue(new Response("", {status: 503, headers: {
+      "X-Console-Authority": "unverified", "X-Request-Id": id
+    }}));
+    vi.stubGlobal("fetch", fetch);
+    const current = start();
+    const stop = initializeRecovery(() => current.dispose());
+    try {
+      const link = element("#task-account-link", HTMLAnchorElement);
+      link.href = target;
+      link.click();
+      await vi.waitFor(() => expect(document.querySelector('[data-recovery-state="unavailable"]')).not.toBeNull());
+      expect(document.querySelector(".shell,.identity,[data-console-actor-id]")).toBeNull();
+      expect(document.querySelector("[data-console-recovery] a")?.getAttribute("href")).toBe(target);
+      expect(document.querySelector("[data-console-recovery]")?.textContent).toContain(id);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally { stop(); }
+  });
+  it("retains the last verified task with the failed read's reference and exact retry link", async () => {
+    const id = "6246ab7f-027d-4b29-88f0-2f340d24201d";
+    const html = dashboardHtml("credentials", "<section data-dashboard-unavailable></section>");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(html, {status: 503,
+      headers: {"Content-Type":"text/html", "X-Request-Id":id}})));
+    start();
+    element("#task-account-link", HTMLAnchorElement).click();
+    await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).textContent).toContain(id));
+    expect(element("main", HTMLElement).dataset.dashboardView).toBe("access");
+    expect(element("[data-dashboard-notice] a", HTMLAnchorElement).search).toBe("?view=credentials");
   });
   it("clears private content on confirmed session expiry and offers login recovery", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "admin_auth_required"}}), {status: 403}))); start(); element("#task-account-link", HTMLAnchorElement).click();

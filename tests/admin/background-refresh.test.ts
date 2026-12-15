@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { initializeRecovery } from "../../src/console/client/recovery";
 import { initializeBackgroundRefresh } from "../../src/console/client/background-refresh";
 import { browserLayout, dashboardHtml, element } from "../support/browser-dom";
 
@@ -82,4 +83,18 @@ it("retains last verified content and reports a timed-out read without replaying
   const root = element("main", HTMLElement); const apply = start(fetch); await read(); await vi.advanceTimersByTimeAsync(20000);
   expect(element("main", HTMLElement)).toBe(root); expect(apply).not.toHaveBeenCalled();
   expect(element("[data-console-status]", HTMLElement).textContent).toBe("更新暂不可用"); expect(fetch).toHaveBeenCalledOnce();
+});
+
+
+it.each([false, true])("discards private state only for an explicit authority failure on a 503 (unverified=%s)", async unverified => {
+  const headers = new Headers({"Content-Type": "text/html"});
+  if (unverified) headers.set("X-Console-Authority", "unverified");
+  const apply = start(vi.fn().mockResolvedValue(new Response("Unavailable", {status: 503, headers})));
+  const stop = initializeRecovery(() => dispose?.());
+  try {
+    await read();
+    expect(apply).not.toHaveBeenCalled();
+    expect(Boolean(document.querySelector(".shell"))).toBe(!unverified);
+    expect(Boolean(document.querySelector('[data-recovery-state="unavailable"]'))).toBe(unverified);
+  } finally { stop(); }
 });

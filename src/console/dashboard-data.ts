@@ -1,3 +1,4 @@
+import { personLabel } from "./format";
 import {isRuntimeSection} from "./runtime-location";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
 import { parseUsageTrendRange, parseUsageQuery } from "./usage-query";
@@ -322,9 +323,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "usage": {
-    const parsed = parseUsageQuery(new URL(base.range.rawUsageUrl, input.url));
-    const usageQuery = { mode: parsed.mode, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
-    const [usage, mediaUsage, daily, baseline] = await Promise.all([
+    const parsed = parseUsageQuery(new URL(base.range.rawUsageUrl, input.url), {allowUpstream: true});
+    const usageQuery = { mode: parsed.mode, byUpstream: parsed.byUpstream, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
+    const [account, usage, mediaUsage, daily, baseline] = await Promise.all([
+      requestedPerson ? getUser(input.env, requestedPerson) : null,
       queryUsageSummary(input.env, usageQuery),
       queryMediaUsageSummary(input.env, usageQuery),
       queryUsageDaily(input.env, usageQuery), queryUsageCoverage(input.env,usageQuery).catch(()=>null)
@@ -335,7 +337,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
       trends: {range: parseUsageTrendRange(input.url, input.now), initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
-        filterLabel: [requestedPerson ? `账号：${requestedPerson}` : "", usageQuery.route_profile_id ? `执行计划：${usageQuery.route_profile_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
+        filterLabel: [requestedPerson ? `账号：${personLabel(account, requestedPerson)}` : "", usageQuery.route_profile_id ? `执行计划：${usageQuery.route_profile_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       rowsTruncated: usage.rows.length > LEDGER_DISPLAY_LIMIT,

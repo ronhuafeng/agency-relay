@@ -60,7 +60,7 @@ export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
 
 interface StoredRequest {
   id: string; request_id: string | null; route_profile_id: string; route: string | null;
-  user_id: string; current_email: string | null; key_id: string | null; current_key_name: string | null;
+  user_id: string; current_email: string | null; service_name: string | null; key_id: string | null; current_key_name: string | null;
   codex_auth_id: string | null; subscription_account_id: string | null; status: string;
   upstream_status: number | null; error_code: string | null; latency_ms: number | null;
   total_tokens: number | null; input_tokens: number | null; cached_input_tokens: number | null;
@@ -71,6 +71,7 @@ interface StoredRequest {
 // account provider IDs, key hashes and live credentials never enter this read model.
 const selection = `SELECT a.id, a.request_id, a.route_profile_id, a.route, a.user_id,
   CASE WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS current_email,
+  CASE WHEN u.account_kind = 'service' THEN u.display_name END AS service_name,
   a.key_id, CASE WHEN length(k.name) > 256 THEN substr(k.name, 1, 255) || '…' ELSE k.name END AS current_key_name,
   CASE WHEN c.codex_auth_id IS NULL THEN a.codex_auth_id END AS codex_auth_id,
   CASE WHEN c.codex_auth_id IS NULL THEN a.subscription_account_id END AS subscription_account_id,
@@ -109,7 +110,7 @@ const reasons: Record<string, { reason: string; check: "key" | "person" | "diagn
 export interface RequestHistoryRecord {
   id: string; href: string; at: string; requestId: string | null; plan: string | null;
   service: string; path: string | null; catalogMethod: string | null;
-  userId: string | null; currentEmail: string | null; keyId: string | null; currentKeyName: string | null;
+  userId: string | null; currentEmail: string | null; serviceName: string | null; keyId: string | null; currentKeyName: string | null;
   connectionKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
   errorCode: string | null; unrecognizedError: boolean; latencyMs: number | null;
   tokens: number | null; inputTokens: number | null; cachedTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; costTicks: number | null;
@@ -131,7 +132,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
     service: catalog || plan === "codex.historical.responses" ? executionPlanPresentation(plan!).usageLabel : "历史服务（当前目录无标签）",
     path: row.route && canonicalPaths.has(row.route) ? row.route : null,
-    catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email,
+    catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email, serviceName: row.service_name,
     keyId, currentKeyName: row.current_key_name,
     connectionKey: safeId(row.codex_auth_id) && !row.subscription_account_id ? `codex:${row.codex_auth_id}`
       : safeId(row.subscription_account_id) && !row.codex_auth_id && plan?.startsWith("grok.") ? `grok:${row.subscription_account_id}` : null,

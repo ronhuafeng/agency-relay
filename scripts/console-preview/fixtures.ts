@@ -126,8 +126,8 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     // It contains no traffic body, prompt, provider token or usable key material.
     const request = db.sqlite.prepare(`INSERT INTO request_audit
       (id,request_id,route_profile_id,route,user_id,key_id,codex_auth_id,status,
-       upstream_status,error_code,latency_ms,total_tokens,created_at)
-      VALUES (?,?,'codex.responses','/v1/responses',?,?,'preview-codex',?,?,?,?,?,?)`);
+       upstream_status,error_code,latency_ms,total_tokens,created_at,response_model,api_equivalent_usd_ticks)
+      VALUES (?,?,'codex.responses','/v1/responses',?,?,?,?,?,?,?,?,?,'gpt-5.5',?)`);
     const usage = db.sqlite.prepare(`INSERT INTO usage_daily
       (user_id,day,route_profile_id,response_model,requests,ok_requests,error_requests,
        total_tokens,token_measurements,first_seen_at,last_seen_at,api_equivalent_usd_ticks,api_equivalent_measurements)
@@ -146,7 +146,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       const at = new Date(now.getTime() - (index * 3 + 1) * 3_600_000).toISOString();
       const failed = index % 5 === 0;
       const tokens = failed || index % 3 === 0 ? null : (index + 1) * 120;
-      request.run(`preview-request-${String(index).padStart(2,"0")}`,`preview-correlation-${index}`,owner,`${owner}-key`,failed ? "error" : "ok",failed ? null : 200,failed ? "provider_upstream_transport_error" : null,failed ? null : 350 + index * 80,tokens,at);
+      request.run(`preview-request-${String(index).padStart(2,"0")}`,`preview-correlation-${index}`,owner,`${owner}-key`,scenario === "long" && index % 3 === 1 ? "preview-alternate" : "preview-codex",failed ? "error" : "ok",failed ? null : 200,failed ? "provider_upstream_transport_error" : null,failed ? null : 350 + index * 80,tokens,at,tokens === null ? null : tokens * 50000);
       usage.run(owner,at.slice(0,10),failed ? 0 : 1,failed ? 1 : 0,tokens ?? 0,tokens === null ? 0 : 1,at,at,tokens === null ? 0 : tokens * 50000,tokens === null ? 0 : 1);
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }

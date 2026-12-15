@@ -16,12 +16,16 @@ export interface VideoJobRow {
   usage_finalized_at: string | null;
 }
 
+interface MediaStart {
+  user_id: string;
+  route_profile_id: string;
+  upstream_id: string;
+}
+
 export async function createVideoJob(
   env: Env,
-  input: {
+  input: MediaStart & {
     request_id_hash: string;
-    user_id: string;
-    route_profile_id: string;
     capability: VideoJobRow["capability"];
   },
   now = new Date()
@@ -31,8 +35,8 @@ export async function createVideoJob(
     `INSERT INTO video_jobs
      (request_id_hash, user_id, route_profile_id, capability, status, video_seconds, outputs,
       provider_cost_usd_ticks, created_at,
-      updated_at, terminal_at, usage_finalized_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      updated_at, terminal_at, usage_finalized_at, start_upstream_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.request_id_hash,
     input.user_id,
@@ -45,51 +49,17 @@ export async function createVideoJob(
     timestamp,
     timestamp,
     null,
-    null
+    null,
+    input.upstream_id
   ).run();
 }
 
-const MEDIA_USAGE_DAILY_COLUMNS = `(user_id, day, route_profile_id, capability, started_jobs, completed_jobs, failed_jobs,
-      expired_jobs, outputs, video_seconds, output_measurements,
-      duration_measurements, provider_cost_usd_ticks, cost_measurements,
-      first_seen_at, last_seen_at)`;
-
 export async function recordUntrackedVideoStart(
   env: Env,
-  input: {
-    user_id: string;
-    route_profile_id: string;
-    capability: VideoJobRow["capability"];
-  },
+  input: MediaStart & { capability: VideoJobRow["capability"] },
   now = new Date()
 ): Promise<void> {
-  const timestamp = nowIso(now);
-  await env.DB.prepare(
-    `INSERT INTO media_usage_daily
-     ${MEDIA_USAGE_DAILY_COLUMNS}
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, day, route_profile_id, capability) DO UPDATE SET
-       started_jobs = media_usage_daily.started_jobs + 1,
-       first_seen_at = MIN(media_usage_daily.first_seen_at, excluded.first_seen_at),
-       last_seen_at = MAX(media_usage_daily.last_seen_at, excluded.last_seen_at)`
-  ).bind(
-    input.user_id,
-    utcDay(now),
-    input.route_profile_id,
-    input.capability,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    timestamp,
-    timestamp
-  ).run();
+  await recordMediaStart(env, input, now);
 }
 
 export async function findVideoJobForUser(
@@ -204,55 +174,37 @@ export async function deleteXaiFileOwner(
   return d1ChangeCount(result) > 0;
 }
 
-export async function recordImageMediaUsage(
+interface ImageStart extends MediaStart {
+  capability: "image_generation" | "image_edit";
+  status: "ok" | "error";
+  outputs: number | null;
+  provider_cost_usd_ticks: number | null;
+}
+
+export async function recordImageMediaUsage(env: Env, input: ImageStart, now = new Date()): Promise<void> {
+  await recordMediaStart(env, input, now);
+}
+
+/** Record a single image outcome or a video start with no pollable ID. Both
+ * projections share exactly the same facts and commit together. Tracked
+ * videos go through the job triggers instead. */
+async function recordMediaStart(
   env: Env,
-  input: {
-    user_id: string;
-    route_profile_id: string;
-    capability: "image_generation" | "image_edit";
-    status: "ok" | "error";
-    outputs: number | null;
-    provider_cost_usd_ticks: number | null;
-  },
-  now = new Date()
+  input: ImageStart | (MediaStart & { capability: VideoJobRow["capability"] }),
+  now: Date
 ): Promise<void> {
   const timestamp = nowIso(now);
-  const completed = input.status === "ok" ? 1 : 0;
-  const failed = input.status === "error" ? 1 : 0;
-  const outputs = input.outputs ?? 0;
-  const outputMeasurements = input.outputs !== null ? 1 : 0;
-  const cost = input.provider_cost_usd_ticks ?? 0;
-  const costMeasurements = input.provider_cost_usd_ticks !== null ? 1 : 0;
+  const image = "status" in input ? input : null;
   await env.DB.prepare(
-    `INSERT INTO media_usage_daily
-     ${MEDIA_USAGE_DAILY_COLUMNS}
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, day, route_profile_id, capability) DO UPDATE SET
-       started_jobs = media_usage_daily.started_jobs + excluded.started_jobs,
-       completed_jobs = media_usage_daily.completed_jobs + excluded.completed_jobs,
-       failed_jobs = media_usage_daily.failed_jobs + excluded.failed_jobs,
-       outputs = media_usage_daily.outputs + excluded.outputs,
-       output_measurements = media_usage_daily.output_measurements + excluded.output_measurements,
-       provider_cost_usd_ticks = media_usage_daily.provider_cost_usd_ticks + excluded.provider_cost_usd_ticks,
-       cost_measurements = media_usage_daily.cost_measurements + excluded.cost_measurements,
-       first_seen_at = MIN(media_usage_daily.first_seen_at, excluded.first_seen_at),
-       last_seen_at = MAX(media_usage_daily.last_seen_at, excluded.last_seen_at)`
+    `INSERT INTO observed_media_starts
+       (user_id, day, route_profile_id, capability, upstream_id, completed_jobs, failed_jobs,
+        outputs, output_measurements, provider_cost_usd_ticks, cost_measurements, last_seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
-    input.user_id,
-    utcDay(now),
-    input.route_profile_id,
-    input.capability,
-    1,
-    completed,
-    failed,
-    0,
-    outputs,
-    0,
-    outputMeasurements,
-    0,
-    cost,
-    costMeasurements,
-    timestamp,
+    input.user_id, utcDay(now), input.route_profile_id, input.capability, input.upstream_id,
+    image?.status === "ok" ? 1 : 0, image?.status === "error" ? 1 : 0,
+    image?.outputs ?? 0, image?.outputs != null ? 1 : 0,
+    image?.provider_cost_usd_ticks ?? 0, image?.provider_cost_usd_ticks != null ? 1 : 0,
     timestamp
   ).run();
 }

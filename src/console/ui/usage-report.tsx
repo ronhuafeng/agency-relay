@@ -12,11 +12,12 @@ function Record({record, costColumn}: {readonly record: UsageRecord; readonly co
   const measured = record.metrics.find(metric => metric.metric === "measurement");
   const failed = record.details.find(fact => fact.metric === "failure");
   const cost = costFact(record);
+  const identity = [record.service, title, record.owner, record.upstream].filter(Boolean).join(" · ");
   const detailId = `usage-detail-${record.id}`;
   const partial = [measured,cost,...record.details].some(fact=>fact?.coverage && fact.coverage.recorded>0 && fact.coverage.recorded<fact.coverage.total);
   return (
     <TableRow role="row" className="usage-record" data-subscription-authority={record.authority} data-usage-plan={record.plan}>
-      <TableCell role="cell" className="usage-record-identity"><Button type="button" variant="ghost" className="usage-record-inspect" popoverTarget={detailId} aria-label={`查看用量详情：${record.service} · ${title} · ${record.owner}`}><strong>{title}</strong></Button><span className="record-subline">{record.service} · {record.owner}</span>{partial ? <span className="record-subline" data-usage-partial="">部分计量</span> : null}<aside id={detailId} popover="auto" className="console-help-popover" aria-label="用量详情">
+      <TableCell role="cell" className="usage-record-identity"><Button type="button" variant="ghost" className="usage-record-inspect" popoverTarget={detailId} aria-label={`查看用量详情：${identity}`}><strong>{title}</strong></Button><span className="record-subline">{record.service} · {record.owner}</span>{partial ? <span className="record-subline" data-usage-partial="">部分计量</span> : null}<aside id={detailId} popover="auto" className="console-help-popover" aria-label="用量详情">
         <header>
           <div><h2>{record.service} · {title}</h2><span className="record-subline">{record.owner}</span></div>
           <Button type="button" variant="ghost" popoverTarget={detailId} popoverTargetAction="hide">关闭</Button>
@@ -28,7 +29,22 @@ function Record({record, costColumn}: {readonly record: UsageRecord; readonly co
     </TableRow>
   );
 }
-export function UsageReport({control, exportScope}: {readonly control: UsageReportControl; readonly exportScope?: string}) {
+export interface UsageGroup {
+  key: string;
+  label: string;
+  totals: string;
+  records: UsageRecord[];
+}
+
+function UsageTable({records, costColumn}: {records: readonly UsageRecord[]; costColumn: boolean}) {
+  return <div className="table-wrap usage-detail-table"><Table role="table" aria-label="按账号和服务的用量"><TableHeader role="rowgroup"><TableRow role="row"><TableHead role="columnheader" scope="col">账号 / 模型</TableHead><TableHead role="columnheader" scope="col" className="number">请求 / 开始</TableHead><TableHead role="columnheader" scope="col" className="number">令牌 / 输出</TableHead><TableHead role="columnheader" scope="col" className="number">失败</TableHead>{costColumn ? <TableHead role="columnheader" scope="col" className="number">参考费用（USD）</TableHead> : null}</TableRow></TableHeader><TableBody role="rowgroup" className="usage-records">{records.map(record => <Record key={record.id} record={record} costColumn={costColumn} />)}</TableBody></Table></div>;
+}
+
+export function UsageReport({control, exportScope, groups}: {
+  readonly control: UsageReportControl;
+  readonly exportScope?: string;
+  readonly groups?: readonly UsageGroup[];
+}) {
   const costColumn = control.records.some(record => costFact(record) !== undefined);
   return (
     <section aria-label="用量" className="usage-report view-stack" data-dashboard-mode="observe" data-view-role="usage">
@@ -37,7 +53,15 @@ export function UsageReport({control, exportScope}: {readonly control: UsageRepo
       </p>}
       {control.records.length > 0 ? <>
         {control.truncated ? <p className="usage-report-tools">当前列表未显示全部记录。</p> : null}
-          <div className="table-wrap usage-detail-table"><Table role="table" aria-label="按账号和服务的用量"><TableHeader role="rowgroup"><TableRow role="row"><TableHead role="columnheader" scope="col">账号 / 模型</TableHead><TableHead role="columnheader" scope="col" className="number">请求 / 开始</TableHead><TableHead role="columnheader" scope="col" className="number">令牌 / 输出</TableHead><TableHead role="columnheader" scope="col" className="number">失败</TableHead>{costColumn ? <TableHead role="columnheader" scope="col" className="number">参考费用（USD）</TableHead> : null}</TableRow></TableHeader><TableBody role="rowgroup" className="usage-records">{control.records.map(record => <Record key={record.id} record={record} costColumn={costColumn} />)}</TableBody></Table></div>
+        {groups ? groups.map(group => (
+          <details key={group.key} open className="usage-group">
+            <summary>
+              <strong>{group.label}</strong>
+              <span>{control.truncated ? "所列记录 · " : ""}{group.totals}</span>
+            </summary>
+            <UsageTable records={group.records} costColumn={costColumn}/>
+          </details>
+        )) : <UsageTable records={control.records} costColumn={costColumn}/>}
       </> : control.emptyLabel ? <p className="empty">{control.emptyLabel}</p> : null}
     </section>
   );

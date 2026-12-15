@@ -26,6 +26,7 @@ import { isRecord } from "../records";
 import { HttpError, adminAuthRequired, adminRequired, adminRouteNotFound, invalidConsoleReturn, jsonObjectRequired, jsonResponse } from "../errors";
 import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { type RequestContext } from "../types";
+import type { ConsoleRead } from "./read-recovery";
 import { listSurfaceCreditStates } from "../auth/credits";
 
 export async function authorizeConsole(
@@ -34,14 +35,18 @@ export async function authorizeConsole(
   url: URL,
   requestContext: RequestContext,
   currentTime: () => Date,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  read?: ConsoleRead
 ): Promise<AdminIdentity | Response> {
   if (url.hostname === CODEX_API_HOSTNAME) return requireOperator(request, env);
   if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
     throw adminRouteNotFound();
   }
   assertConsoleBrowserWrite(request, env, url);
-  const principal = await verifyConsoleAccess(request, env, new Date(requestContext.startedAt));
+  const principal = read
+    ? await read.readOnly("initial_session", () => verifyConsoleAccess(request, env, currentTime()))
+    : await verifyConsoleAccess(request, env, new Date(requestContext.startedAt));
+  if (read) read.stage = "dispatch";
   if (!principal) {
     const accept = request.headers.get("Accept") ?? "";
     if (request.method === "GET" && (request.headers.get("Sec-Fetch-Dest") === "document" || accept.includes("text/html"))) {
@@ -84,7 +89,7 @@ export async function authorizeConsole(
   }
   const finishRead = async (pending: Response | Promise<Response>): Promise<Response> => {
     const response = await pending;
-    await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime());
+    await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime, read);
     return response;
   };
   if (url.pathname.startsWith("/me/subscriptions") && isOwnConsolePath(url.pathname, request.method)) {
@@ -454,8 +459,9 @@ export function consoleAuthorityChanged(): HttpError {
   return new HttpError(403, "Console authority changed", "authentication_error", "console_identity_changed");
 }
 
-export async function assertConsoleReadAuthority(request: Request, env: Env, id: string | null | undefined, email: string | null | undefined, role: string, epoch: number | undefined, now: Date): Promise<void> {
-  const current = await verifyConsoleAccess(request, env, now);
+export async function assertConsoleReadAuthority(request: Request, env: Env, id: string | null | undefined, email: string | null | undefined, role: string, epoch: number | undefined, currentTime: () => Date, read?: ConsoleRead): Promise<void> {
+  const verify = () => verifyConsoleAccess(request, env, currentTime());
+  const current = await (read ? read.readOnly("final_authority", verify) : verify());
   if (!current || current.id !== id || current.email !== email || current.role !== role || current.sessionEpoch !== epoch) {
     throw consoleAuthorityChanged();
   }

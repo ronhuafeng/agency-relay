@@ -519,7 +519,6 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--accen
 .member-delegated-services a { display:flex; align-items:center; gap:var(--space-2); min-height:44px; text-decoration:none; padding:var(--space-2) 0; border-top:1px solid var(--line-soft); }
 .member-delegated-services a strong { flex:1; min-width:0; overflow-wrap:anywhere; font-size:var(--typography-body-font-size); }
 .member-delegated-identity { display:grid; gap:var(--space-1); flex:1; min-width:0; }
-.member-delegated-identity code { font-size:var(--typography-caption-font-size); color:var(--muted-foreground); overflow-wrap:anywhere; }
 .member-delegated-services a>.ui-icon { width:16px; }
 .member-quota-board [data-slot=card-content] { padding:0; }
 table.member-quota-table { table-layout:auto; min-width:0; }

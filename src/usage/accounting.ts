@@ -36,6 +36,7 @@ function prepareAuditInsert(
   env: Env,
   input: RequestAuditSubject & {
     id: string;
+    usage_observer: UsageObserver;
     response_model?: string | null;
     status: string;
     response_id?: string | null;
@@ -51,8 +52,8 @@ function prepareAuditInsert(
       provider_cost_usd_ticks, created_at,
       ingress_profile_id, ingress_protocol, resolved_model, capability_source, subscription_account_id,
       egress_profile_id, cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version,
-      terminal_event, observation_error_code)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      terminal_event, observation_error_code, usage_observer)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.id,
     input.request_id ?? null,
@@ -86,7 +87,8 @@ function prepareAuditInsert(
     input.apiValue?.ticks ?? null,
     input.apiValue?.version ?? null,
     input.terminal_event?.replace(/^response\./, "") ?? null,
-    input.observation_error_code ?? null
+    input.observation_error_code ?? null,
+    input.usage_observer
   );
 }
 
@@ -194,6 +196,7 @@ export async function commitProviderAttemptAccounting(
     ? apiEquivalentValue(input.usage_capture) : null;
   const statements: D1PreparedStatement[] = [prepareAuditInsert(env, {
     id: input.audit_id,
+    usage_observer: input.usage_observer,
     request_id: input.request_id,
     route_profile_id: input.route_profile_id,
     route: input.route,

@@ -21,9 +21,9 @@
 .page-head + .usage-page { padding-block-start:var(--space-3); }
 .usage-page { container:usage-page / inline-size; grid-template-columns:minmax(0,1fr); gap:var(--space-3); }
 .usage-page .usage-trends { grid-template-columns:minmax(0,1fr); gap:var(--space-2); }
-.usage-query { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:var(--space-3); }
+.usage-query { display:contents; align-items:center; }
 @container usage-page (min-width:800px) {
-  .usage-query { grid-template-columns:auto minmax(0,1fr); gap:var(--space-6); }
+  .usage-query { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-6); }
   .usage-query .usage-period { gap:var(--space-4); }
   .usage-query .usage-toolbar { justify-self:end; width:min(100%,28rem); }
 }
@@ -183,4 +183,66 @@
   .usage-totals { margin-bottom:var(--space-2); padding-bottom:var(--space-2); }
   .usage-query .usage-period { gap:var(--space-1); }
   .measurement-gap { padding-block:var(--space-2); font:var(--typography-caption); }
+}
+
+/* One report scope. On narrow layouts only the date row stays above the rows. */
+.usage-intro { display:contents; }
+.usage-period, .usage-query {
+  position:sticky;
+  top:0;
+  z-index:3;
+  background:var(--background);
+  padding-block:var(--space-2);
+}
+@container usage-page (min-width:800px) {
+  .usage-query .usage-period { position:static; padding-block:0; }
+}
+html:has(.usage-page) {
+  scroll-padding-block-start:var(--dashboard-scroll-inset,calc(2 * var(--control-target) + var(--space-4)));
+}
+.usage-group-links { width:fit-content; margin-block-end:var(--space-3); background:var(--card); }
+.usage-group { min-width:0; }
+.usage-group + .usage-group { border-block-start:1px solid var(--border); }
+.usage-group summary {
+  display:flex;
+  align-items:center;
+  gap:var(--space-2);
+  min-height:var(--control-target);
+  cursor:pointer;
+  padding:var(--space-3);
+  overflow-wrap:anywhere;
+  color:var(--foreground);
+  font:var(--typography-label);
+}
+.usage-group summary::-webkit-details-marker { display:none; }
+.usage-group summary::before {
+  content:"";
+  width:var(--space-2);
+  height:var(--space-2);
+  flex:none;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:rotate(-45deg);
+}
+.usage-group[open] summary::before { transform:rotate(45deg); }
+.usage-group summary:hover { background:var(--accent); }
+.usage-group summary span {
+  margin-inline-start:auto;
+  text-align:end;
+  color:var(--muted-foreground);
+  font:var(--typography-caption);
+  font-variant-numeric:tabular-nums;
+}
+@container usage-page (max-width:600px) {
+  .usage-group-links { width:100%; flex-wrap:nowrap; }
+  .usage-group-links a { flex:1 1 auto; padding-inline:var(--space-2); }
+  .usage-group summary { display:grid; grid-template-columns:auto minmax(0,1fr); }
+  .usage-group summary span { grid-column:2; margin:0; text-align:start; }
+}
+
+/* Without enhancement, each section has its own native fragment target.
+ * Constrain the first sticky row to the plot so the two never overlap. */
+@media (scripting:none) {
+  .usage-intro { display:grid; min-width:0; gap:var(--space-3); }
+  .usage-page noscript { display:contents; }
 }

@@ -8,6 +8,30 @@ Distinguish console session authentication, email-to-user resolution, current ro
 
 For an ordinary member, expose only their own service/key state and sanitized recovery. Internal account IDs, provider-team inventories and global logs are administrator/operator diagnostics.
 
+## Console document reads
+
+For a failed console document, match its displayed request ID or
+`x-request-id` header to `request_id` in Workers Logs. Relay generates this
+reference independently of caller input. Read `stage`, `view`, `error_category`
+and `retried`. The log excludes account identifiers, query values and exception
+text.
+
+- `console_read_failed` covers failures outside the verified view, including
+  `initial_session`, `dispatch` and `final_authority`. The private response is
+  withheld. A 503 with `X-Console-Authority: unverified` clears retained private
+  state and offers a fresh GET.
+- `admin_dashboard_read_failed` distinguishes the view read from rendering.
+  A successful final authority check permits the console shell and a retry
+  link for the same filters.
+- `console_read_retry` records one additional attempt for a transient storage
+  error. One budget covers the initial session check, selected local reports
+  (request history, management records, service routes and allowance policy)
+  and the final authority check. The retry excludes provider operations,
+  write handlers and rendering. Each authority check uses its current time.
+
+A retry event alone does not establish that a read succeeded. Use the response
+and any failure with the same reference to identify the outcome.
+
 ## Runtime MCP discovery
 
 Filter Workers Logs on the custom event `runtime_mcp`. The protocol and

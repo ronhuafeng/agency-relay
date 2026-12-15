@@ -1,3 +1,13 @@
+import type { AccountKind } from "../auth/types";
+
+interface UsageIdentity {
+  account_kind?: AccountKind;
+  display_name?: string | null;
+  /** Present only on an organization breakdown. Never identifies a personal connection. */
+  upstream_id?: string | null;
+  upstream_label?: string | null;
+}
+
 export interface UsageSummaryTotals {
   requests: number;
   ok_requests: number;
@@ -17,7 +27,7 @@ export interface UsageSummaryTotals {
   api_equivalent_measurements: number;
 }
 
-export interface UsageSummaryRow extends UsageSummaryTotals {
+export interface UsageSummaryRow extends UsageSummaryTotals, UsageIdentity {
   first_day: string;
   last_day: string;
   user_id: string;
@@ -40,7 +50,7 @@ export interface MediaUsageSummaryTotals {
   cost_measurements: number;
 }
 
-export interface MediaUsageSummaryRow extends MediaUsageSummaryTotals {
+export interface MediaUsageSummaryRow extends MediaUsageSummaryTotals, UsageIdentity {
   first_day: string;
   last_day: string;
   user_id: string;

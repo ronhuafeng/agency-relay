@@ -41,7 +41,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | `runtime` | `readRuntimeAdmin` | Manage installation, members and Feishu tools under the current revision. |
 | `quotas` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
 | `audit` | `readRequestHistory`, `readCompletionTime` | Inspect filtered requests and the eligible duration sample. |
-| `usage` | Same three usage readers in organization scope | Compare measured use and export the committed filter. |
+| `usage` | Organization usage readers with reconciled shared connection breakdown | Compare by connection, user or model and export the same measurements. |
 | `surfaces` | `listExecutionPlans`, `queryRequestAttemptState` | Review supported routes and recent results. |
 | `control-audit` | `readControlAudit` | Inspect management activity, optionally for one subject. |
 

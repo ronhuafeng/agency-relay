@@ -23,6 +23,7 @@ import { RecoveryPage } from "./ui/recovery-page";
 import { consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import { RequestFiltersIsland } from "./ui/islands";
+import { ConsoleRead } from "./read-recovery";
 
 
 
@@ -41,7 +42,7 @@ export function dashboardAccountForMutation(flash: DashboardMutationFlash | null
   return null;
 }
 
-export async function adminDashboardResponse(input: AdminDashboardInput): Promise<Response> {
+export async function adminDashboardResponse(input: AdminDashboardInput, read?: ConsoleRead): Promise<Response> {
   const nonce = randomNonce();
   let range: DashboardRange;
   let view: DashboardViewKey;
@@ -94,7 +95,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput): Promis
   const requestedKey = input.url.searchParams.get("key") ?? setupResult?.key_id ?? null;
   const requestedAccount = view === "credentials" ? input.url.searchParams.get("account") ?? dashboardAccountForMutation(input.mutationFlash) : null;
   const inventoryQuery = new URLSearchParams();
-  for (const key of ["kind", "q", "page", "page_size", "key_q", "key_page", ...(view === "usage" ? ["plan", "model"] : []), ...REQUEST_HISTORY_FIELDS]) {
+  for (const key of ["kind", "q", "page", "page_size", "key_q", "key_page", ...(view === "usage" ? ["plan", "model", "group"] : []), ...REQUEST_HISTORY_FIELDS]) {
     const value = input.url.searchParams.get(key)?.trim();
     if (value && (key !== "audit_request_type" || input.url.searchParams.get("audit_request")?.trim())) inventoryQuery.set(key, key === "kind" && value === "all" ? "human" : value);
   }
@@ -114,8 +115,15 @@ export async function adminDashboardResponse(input: AdminDashboardInput): Promis
     mutationFlash: input.mutationFlash ?? null
   };
   const page = view === "overview" || view === "usage" ? { ...base, view, range } : { ...base, view };
+  const trace = read ?? new ConsoleRead(undefined, view);
+  trace.stage = "view";
   try {
-    const model = await loadDashboard(input, page, {person: requestedPerson, key: requestedKey, account: requestedAccount, task, inventory: inventoryQuery});
+    const load = () => loadDashboard(input, page, {person: requestedPerson, key: requestedKey, account: requestedAccount, task, inventory: inventoryQuery});
+    // Only these reports are bounded, local reads. Never replay a provider
+    // snapshot, a mutation response, a task or the whole document handler.
+    const retryable = !input.mutationFlash && !task && ["audit", "control-audit", "surfaces", "quotas"].includes(view);
+    const model = await (read && retryable ? read.readOnly("view", load) : load());
+    trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.
     // A selection that names no declared tool service is a missing object: answered once, never polled.
@@ -126,18 +134,15 @@ export async function adminDashboardResponse(input: AdminDashboardInput): Promis
     if (unchanged) return unchanged;
     return htmlResponse(renderDashboardDocument(model, nonce, createElement(DashboardContent, {model}), revision), missing ? 404 : 200, nonce, true, input.url.origin);
   } catch (error) {
-    const requestId = crypto.randomUUID();
-    console.error(JSON.stringify({
-      event: "admin_dashboard_read_failed",
-      request_id: requestId,
-      view,
-      error_category: dashboardErrorCategory(error)
-    }));
+    trace.failure("admin_dashboard_read_failed", error);
+    const requestId = trace.id;
     const notice = input.mutationFlash?.kind === "user_create_error"
       ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, personInputMessage(input.mutationFlash))
       : createElement(MutationNotice, {flash: input.mutationFlash});
     const recovery = createElement(ReadUnavailable, {url: base.canonicalUrl, requestId});
-    return htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
+    const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
+    response.headers.set("x-request-id", requestId);
+    return response;
   }
 }
 
@@ -147,9 +152,10 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
     throw new DashboardInputError("invalid request history query");
   }
   const entries = [...url.searchParams.entries()];
-  const allowed = new Set(["range", "view", "plan", "status", "limit", "model", "person", "task", "key", "account", "kind", "q", "page", "page_size", "key_q", "key_page", "installation", "section", ...REQUEST_HISTORY_FIELDS]);
+  const allowed = new Set(["range", "view", "group", "plan", "status", "limit", "model", "person", "task", "key", "account", "kind", "q", "page", "page_size", "key_q", "key_page", "installation", "section", ...REQUEST_HISTORY_FIELDS]);
   if (
     entries.some(([key]) => !allowed.has(key))
+    || (url.searchParams.has("group") && (url.searchParams.get("view") !== "usage" || url.searchParams.getAll("group").length !== 1 || !["upstream", "user", "model"].includes(url.searchParams.get("group")!)))
     || url.searchParams.get("view")==="search" && (!url.searchParams.get("q")?.trim() || entries.some(([key])=>key!=="view" && key!=="q"))
     || (url.searchParams.has("installation")&&(url.searchParams.get("view")!=="runtime"||url.searchParams.getAll("installation").length!==1||!/^[a-z][a-z0-9-]{0,63}$/.test(url.searchParams.get("installation")!)))
     || (url.searchParams.has("section") && (url.searchParams.get("view") !== "runtime" || !url.searchParams.has("installation")
@@ -185,7 +191,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
   if (["overview", "usage"].includes(url.searchParams.get("view") ?? "overview")) {
     try {
       const usage = url.searchParams.get("view") === "usage";
-      if ([...url.searchParams.keys()].some(key => !(usage ? ["view", "range", "person", "plan", "model", "q"] : ["view", "range"]).includes(key))) throw new Error("Unsupported usage page parameter");
+      if ([...url.searchParams.keys()].some(key => !(usage ? ["view", "range", "person", "plan", "model", "q", "group"] : ["view", "range"]).includes(key))) throw new Error("Unsupported usage page parameter");
       const trend = parseUsageTrendRange(url, now);
       const params = new URLSearchParams({from: trend.from, to: trend.to, limit: "1000"});
       if (url.searchParams.has("q")) params.set("q", url.searchParams.get("q")!);
@@ -194,7 +200,8 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
         if (url.searchParams.getAll(page).length > 1) throw new Error("Repeated usage filter");
         if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
       }
-      parseUsageQuery(new URL(`https://usage.invalid/?${params}`));
+      if (usage) params.set("breakdown", "upstream");
+      parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowUpstream: usage});
       return {key: trend.key, title: trend.key === "1d" ? "1 天" : trend.key === "7d" ? "7 天" : "30 天", label: `${trend.from} 至 ${trend.to} UTC`,
         emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, mode: "range", day: null, from: trend.from, to: trend.to,
         rawUsageUrl: `/admin/usage?${params}`};
@@ -213,14 +220,17 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
   };
 }
 
-function parseDashboardView(url: URL): DashboardViewKey {
+export function dashboardReadView(url: URL): DashboardViewKey | "unknown" | "personal" {
+  if (url.searchParams.has("area") || url.pathname.startsWith("/me/")) return "personal";
   const requestedView = url.searchParams.get("view") ?? "overview";
   if (requestedView === "search") return "search";
-  const definition = DASHBOARD_VIEW_DEFINITIONS.find((candidate) => candidate.key === requestedView);
-  if (!definition) {
-    throw invalidDashboardQuery();
-  }
-  return definition.key;
+  return DASHBOARD_VIEW_DEFINITIONS.find(candidate => candidate.key === requestedView)?.key ?? "unknown";
+}
+
+function parseDashboardView(url: URL): DashboardViewKey {
+  const view = dashboardReadView(url);
+  if (view === "unknown" || view === "personal") throw invalidDashboardQuery();
+  return view;
 }
 
 /** A form may return only to its own valid dashboard key address. */
@@ -280,6 +290,7 @@ export function consoleReadFailure(url:URL,requestId:string):Response {
   const response=renderErrorResponse({status:503, title:"页面暂时打不开",message:"本次读取没有完成。请重试，或向管理员提供请求编号。",
     requestId, retryUrl:consoleReturnTarget(url.pathname+url.search) ?? "/admin",retryLabel:"重新读取",nonce:randomNonce()});
   response.headers.set("x-request-id",requestId);
+  response.headers.set("X-Console-Authority", "unverified");
   return response;
 }
 
@@ -317,12 +328,6 @@ function htmlResponse(html: string, status: number, nonce: string, allowScript =
       "X-Robots-Tag": "noindex, nofollow"
     }
   });
-}
-
-function dashboardErrorCategory(error: unknown): "schema_unavailable" | "read_failed" {
-  return error instanceof Error && /no such (?:table|column)/iu.test(error.message)
-    ? "schema_unavailable"
-    : "read_failed";
 }
 
 /** Operator-facing instant (no raw ISO walls). */
