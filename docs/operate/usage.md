@@ -94,6 +94,13 @@ The versioned snapshot lives in [the pricing module](../../src/usage/api-value.t
 
 Keep ChatGPT and Grok authorities distinct, including exact surface/capability breakdown and coverage. Multiple physical credentials do not justify inventing per-account dollar attribution absent ledger evidence. There is no unified cross-provider bill, balance, savings total or invoice. Surface Credits remain admission units, not USD.
 
+For Codex Responses, `gpt-reserve` is a valuation alias for `gpt-5.6-luna`, not `gpt-6-luna`.
+The [Codex source](https://github.com/openai/codex/blob/main/codex-rs/tui/src/model_catalog.rs)
+identifies the slug as Luna Reserve, and [OpenAI](https://help.openai.com/en/articles/20001499-luna-reserve-in-codex-and-chatgpt-work)
+identifies the fallback model as GPT-5.6 Luna. Use the same Standard rates and complete
+usage requirements. Keep the recorded model ID in the audit and daily ledgers.
+This does not measure reserve allowance or a subscription charge.
+
 ## Cost calibration evidence
 
 This research was checked on 2026-10-07 and supports the separate API-equivalent policy above. Public prices cannot replace an absent provider measurement or prove a settled subscription charge.

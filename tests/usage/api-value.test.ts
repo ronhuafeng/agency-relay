@@ -45,7 +45,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
   it("values GPT-6.3 Astra and GPT-5.6 Sol at the current Standard rates", () => {
     // 50 ordinary + 20 read + 30 write + 10 output tokens.
     expect(value("gpt-6.3-astra", {cache_write_input_tokens: 30}))
-      .toEqual({ticks: 11080000, version: "openai-standard-30m-2026-12-15"});
+      .toEqual({ticks: 11080000, version: OPENAI_PRICE_VERSION});
     expect(value("gpt-6.3-astra")).toBeNull();
     expect(value("gpt-6.3-astra", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
       .toBe(43524320000);
@@ -78,6 +78,38 @@ describe("OpenAI Standard API-equivalent USD", () => {
     expect(value("constructor")).toBeNull();
     expect(value("gpt-5.5-guessed-alias")).toBeNull();
     expect(apiEquivalentValue(null)).toBeNull();
+  });
+  it("values Luna Reserve as GPT-5.6 Luna without relabeling or pricing non-Codex usage", async () => {
+    const pricedUsage = {...usage, cache_write_input_tokens: 30};
+    // 50 ordinary, 20 cache reads, 30 cache writes, and 10 output.
+    expect(value("gpt-reserve", pricedUsage)?.ticks).toBe(299000);
+    expect(value("gpt-reserve", {...pricedUsage, input_tokens: 272001})?.ticks).toBe(1088142000);
+    expect(value("gpt-reserve")).toBeNull();
+    expect(value("gpt-reserved", pricedUsage)).toBeNull();
+
+    const fixture = makeFixture();
+    fixture.db.seedUsage({user_id: "reserve-user", day: "2026-12-14", route_profile_id: "codex.responses", requests: 1});
+    for (const plan of ["codex.responses", "grok.production.responses"]) {
+      await commitProviderAttemptAccounting(fixture.env, {
+        audit_id: plan, route_profile_id: plan, user_id: "reserve-user", status: "ok",
+        usage_observer: "responses", usage_capture: {model: "gpt-reserve", response_id: null, usage: pricedUsage}
+      }, new Date("2026-12-15T08:00:00Z"));
+      const expectCodex = plan === "codex.responses";
+      const row = await fixture.env.DB.prepare(
+        "SELECT response_model, api_equivalent_usd_ticks, api_price_version FROM request_audit WHERE id=?"
+      ).bind(plan).first();
+      expect(row).toEqual({
+        response_model: "gpt-reserve", api_equivalent_usd_ticks: expectCodex ? 299000 : null,
+        api_price_version: expectCodex ? "openai-standard-30m-2026-12-15-r2" : null
+      });
+      const result = await queryUsageSummary(fixture.env, {
+        mode: "day", day: "2026-12-15", route_profile_id: plan, response_model: "gpt-reserve", limit: 10
+      });
+      expect(result.totals).toMatchObject({
+        requests: 1, api_equivalent_usd_ticks: expectCodex ? 299000 : 0,
+        api_equivalent_measurements: expectCodex ? 1 : 0, cost_measurements: 0
+      });
+    }
   });
   it("commits exact per-attempt values and coverage atomically with audit and daily SQL", async () => {
     const fixture = makeFixture();
