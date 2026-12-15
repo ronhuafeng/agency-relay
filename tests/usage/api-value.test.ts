@@ -42,10 +42,20 @@ describe("OpenAI Standard API-equivalent USD", () => {
     expect(value("gpt-5.5", {input_tokens: 272001, cached_input_tokens: 0, output_tokens: 10})?.ticks).toBe(27204600000);
     expect(value("gpt-6.2-astra", {input_tokens: 272001, cached_input_tokens: 20, cache_write_input_tokens: 30, output_tokens: 10})?.ticks).toBe(43524320000);
   });
-  it("values newly listed models at the November Standard default-cache rates", () => {
+  it("values GPT-6.3 Astra and GPT-5.6 Sol at the current Standard rates", () => {
     // 50 ordinary + 20 read + 30 write + 10 output tokens.
-    expect(value("gpt-6.1-terra", {cache_write_input_tokens: 30}))
-      .toEqual({ticks: 1385000, version: "openai-standard-30m-2026-11-25"});
+    expect(value("gpt-6.3-astra", {cache_write_input_tokens: 30}))
+      .toEqual({ticks: 11080000, version: "openai-standard-30m-2026-12-15"});
+    expect(value("gpt-6.3-astra")).toBeNull();
+    expect(value("gpt-6.3-astra", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
+      .toBe(43524320000);
+    expect(value("gpt-5.6-sol", {cache_write_input_tokens: 30})?.ticks).toBe(7475000);
+    expect(value("gpt-5.6-sol", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
+      .toBe(27203550000);
+  });
+  it("retains the documented rates for Terra and o3-pro", () => {
+    // 50 ordinary + 20 read + 30 write + 10 output tokens.
+    expect(value("gpt-6.1-terra", {cache_write_input_tokens: 30})?.ticks).toBe(1385000);
     expect(value("gpt-6.1-terra")).toBeNull();
     // Above 272K, every bucket uses the long-context rate, not just the excess.
     expect(value("gpt-6.1-terra", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
