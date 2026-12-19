@@ -473,8 +473,9 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--accen
 .route-inspector .action-link { margin-top:var(--space-2); }
 .route-table table { min-width:720px; }
 .route-table .route-path { display:block; min-width:120px; font-size:var(--typography-technical-font-size); }
-.route-table .route-aliases { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1); }
-.route-table .route-aliases code { font-size:var(--typography-caption-font-size); overflow-wrap:anywhere; }
+/* One alias per line, so the row's height does not depend on the column width the inspector leaves. */
+.route-table .route-aliases { display:grid; grid-template-columns:auto minmax(0,1fr); gap:0 var(--space-1); align-items:baseline; }
+.route-table .route-aliases code { display:block; font-size:var(--typography-caption-font-size); overflow-wrap:anywhere; }
 .route-table .route-markers { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-1); }
 .route-catalog .admin-facts dd [data-route-alias] { display:block; }
 .account-snapshot { padding:var(--space-4); }
