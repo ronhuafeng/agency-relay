@@ -83,7 +83,7 @@ test('desktop route inspection follows the selected path and filter using local 
   const remote = host.locator('[data-route-id="codex.remote_socket"]');
   await remote.locator('.route-inspect-path').click();
   await expect(inspector).toBeInViewport();
-  await expect(inspector).toContainText('WS /backend-api/wham/remote/control/server');
+  await expect(inspector).toContainText('WebSocket /backend-api/wham/remote/control/server');
   await expect(inspector).toContainText('仅限个人连接');
   await host.getByRole('searchbox').fill('/models');
   await expect(inspector).toHaveAttribute('data-inspected-route','codex.models');
