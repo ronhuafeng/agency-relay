@@ -31,6 +31,9 @@ class VoiceUpstream(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    do_GET = do_POST
+    do_PATCH = do_POST
+
     def log_message(self, _format: str, *_args: object) -> None:
         return
 
@@ -67,7 +70,7 @@ class VoicePassthroughTest(unittest.TestCase):
         cls.upstream.server_close()
         cls.upstream_thread.join(timeout=5)
 
-    def post(self, path: str, body: bytes) -> None:
+    def post(self, path: str, body: bytes | None, method: str = "POST") -> None:
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.shim_port}{path}",
             data=body,
@@ -75,26 +78,64 @@ class VoicePassthroughTest(unittest.TestCase):
                 "Authorization": "Bearer shared-token",
                 "Content-Type": "application/json",
             }),
-            method="POST",
+            method=method,
         )
         with urllib.request.urlopen(request, timeout=5) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), b'{"ok":true}')
 
     def test_forwards_realtime_live_and_rewrites_transcribe(self) -> None:
+        before = len(VoiceUpstream.requests)
         self.post("/realtime/calls?intent=quicksilver", b'{"sdp":"v=0"}')
         self.post("/live", b'{"sdp":"v=0"}')
         self.post("/transcribe", b"audio")
         self.assertEqual(
-            [item["path"] for item in VoiceUpstream.requests],
+            [item["path"] for item in VoiceUpstream.requests[before:]],
             [
                 "/backend-api/codex/realtime/calls?intent=quicksilver",
                 "/backend-api/codex/live",
                 "/backend-api/transcribe",
             ],
         )
-        self.assertEqual(VoiceUpstream.requests[0]["authorization"], "Bearer shared-token")
-        self.assertEqual(VoiceUpstream.requests[2]["body"], "audio")
+        self.assertEqual(VoiceUpstream.requests[before]["authorization"], "Bearer shared-token")
+        self.assertEqual(VoiceUpstream.requests[before + 2]["body"], "audio")
+
+    def test_native_image_and_voice_targets(self) -> None:
+        before = len(VoiceUpstream.requests)
+        self.post("/images/generations", b"{}")
+        self.post("/images/edits", b"{}")
+        self.post("/settings/voices?voice_mode=wingman", None, "GET")
+        self.post("/settings/account_user_setting?feature=voice_name&value=test", None, "PATCH")
+        self.assertEqual([item["path"] for item in VoiceUpstream.requests[before:]], [
+            "/backend-api/codex/images/generations", "/backend-api/codex/images/edits",
+            "/backend-api/settings/voices?voice_mode=wingman",
+            "/backend-api/settings/account_user_setting?feature=voice_name&value=test",
+        ])
+
+    def test_search_room_and_content_paths(self) -> None:
+        before = len(VoiceUpstream.requests)
+        self.post("/alpha/search", b"{}")
+        self.post("/messaging/rooms/r_a/files", b"upload")
+        for path in ["/messaging/rooms/r_a/files/f-2", "/estuary/content?id=test",
+                     "/estuary/decryption_proxy", "/estuary/public_content/enc/id_1"]:
+            self.post(path, None, "GET")
+        self.assertEqual([item["path"] for item in VoiceUpstream.requests[before:]], [
+            "/backend-api/codex/alpha/search", "/backend-api/messaging/rooms/r_a/files",
+            "/backend-api/messaging/rooms/r_a/files/f-2", "/backend-api/estuary/content?id=test",
+            "/backend-api/estuary/decryption_proxy", "/backend-api/estuary/public_content/enc/id_1",
+        ])
+        for path in ["/messaging/rooms/r%2Ff/files", "/estuary/content", "/estuary/public_content/enc/x/z"]:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post(path, b"{}")
+            self.assertEqual(caught.exception.code, 404)
+            caught.exception.close()
+
+    def test_file_control_routes_use_the_backend_root(self) -> None:
+        before = len(VoiceUpstream.requests)
+        self.post("/files", b"{}")
+        self.post("/files/file_42/uploaded", b"{}")
+        self.assertEqual([item["path"] for item in VoiceUpstream.requests[before:]],
+                         ["/backend-api/files", "/backend-api/files/file_42/uploaded"])
 
     def test_still_rejects_unknown_post_paths(self) -> None:
         before = len(VoiceUpstream.requests)

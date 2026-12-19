@@ -55,7 +55,7 @@ export interface ResolvedSlotCredential {
 export async function resolveCredentialSlot(
   env: Env,
   slot: CredentialSlotId,
-  input: { apiKeyId: string; surfaceGrant: string; planId?:string }
+  input: { apiKeyId: string; surfaceGrant: string; personalOnly?: boolean }
 ): Promise<ResolvedSlotCredential> {
   const { source, environment } = slotSourceEnvironment(slot);
   const binding = await getApiKeySurfaceCredential(env, input.apiKeyId, input.surfaceGrant);
@@ -84,10 +84,11 @@ export async function resolveCredentialSlot(
         WHERE p.codex_auth_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
         .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,env.CODEX_CLIENT_ID).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
-      if (input.planId !== "codex.models" && input.planId !== "codex.responses")
-        throw new HttpError(403,"This operation is not supported by the personal ChatGPT plan.","invalid_request_error","personal_plan_unsupported");
       const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(physicalAccountId,owned.vault_id,input.apiKeyId,owned.credential_generation));
       return { accessToken: fresh.access_token, accountId: fresh.account_id, physicalAccountId, credentialSlot: slot, source, environment, personalCredentialGeneration: owned.credential_generation };
+    }
+    if (input.personalOnly) {
+      throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
     }
     assertSlotAccountMetadata(slot, account);
     const fresh = readTokenResult(await env.TOKEN_AUTHORITY

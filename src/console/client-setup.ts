@@ -46,7 +46,7 @@ const CODEX_HEADER = `# Agency Relay Codex CLI 安装
 # 地址：${CODEX_BASE_URL}
 # 密钥只在这个文件里。不要分享。
 # 如果不能使用：请管理员在控制台「上游连接」检查 ChatGPT 连接。
-# 这个 base_url 只选择已支持的 ChatGPT HTTP 路径。
+# 实时语音控制连接也使用 Agency Relay。
 `;
 
 const GROK_HEADER = `# Agency Relay Grok Build 安装
@@ -103,6 +103,7 @@ export function buildClientSetupFiles(input: {
       content: `${CODEX_HEADER}
 model = ${tomlString(codexModel)}
 model_provider = "mini_codex"
+experimental_realtime_ws_base_url = "wss://${codexProfile.hostname}/v1"
 
 [model_providers.mini_codex]
 name = "Agency Relay Codex"

@@ -30,7 +30,6 @@ export function isChatgptProductionSlot(slot: string): boolean {
  * - video_start/video_poll: owner-bound xAI asynchronous control responses
  * - file_upload/file_owner: owner-bound xAI Files operations
  * - websocket_transparent: opaque bidirectional WebSocket relay
- * - websocket_426: deprecated Codex WS compatibility rejection
  */
 export type ExecutionMode =
   | "transparent"
@@ -38,8 +37,7 @@ export type ExecutionMode =
   | "file_owner"
   | "video_start"
   | "video_poll"
-  | "websocket_transparent"
-  | "websocket_426";
+  | "websocket_transparent";
 
 /** Provider wire dialect labels only. */
 export type IngressProtocol = "openai/codex" | "xai/grok" | "xai/api";
@@ -59,7 +57,7 @@ export interface ExecutionPlan {
   environment: PlanEnvironment;
   /** Exact surface grant required, e.g. surface:grok:production */
   surfaceGrant: `surface:${string}:${PlanEnvironment}`;
-  method: "GET" | "POST" | "DELETE";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   pathname: string | RegExp;
   upgrade?: "websocket";
   protocol: IngressProtocol;
@@ -77,6 +75,8 @@ export interface ExecutionPlan {
   realTask: boolean;
   /** Usage capability bound when a video start returns a provider request_id. */
   mediaCapability?: VideoCapability;
+  /** Operations on private upstream data or account-wide preferences. */
+  personalOnly?: boolean;
   /** Fixed provider origin for plans that perform Grok egress. */
   providerBaseUrl?: string;
   /** Canonical route label for audit and presentation; required for RegExp pathname. */
@@ -156,6 +156,26 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
   return PROFILE_BY_GRANT.get(grant);
 }
 
+function codexMediaPlan(name: string, auditPath: string, transport: "GET" | "POST" | "PATCH" | "WS", options: { realTask?: boolean; personalOnly?: boolean } = {}): PlanOperation {
+  const socket = transport === "WS";
+  const pattern = auditPath.replace(/\{[a-z_]+\}/g, "[a-zA-Z0-9_-]{1,200}");
+  return {
+    id: `codex.${name}`,
+    auditPath,
+    pathname: pattern === auditPath ? auditPath : new RegExp(`^${pattern}$`),
+    method: socket ? "GET" : transport,
+    ...(socket ? { upgrade: "websocket" as const } : {}),
+    mode: socket ? "websocket_transparent" : "transparent",
+    upstreamClientIdentity: "none",
+    usageObserver: "none",
+    creditCharge: name === "voices" ? 0 : 1,
+    realTask: options.realTask ?? false,
+    ...(options.personalOnly ? { personalOnly: true } : {}),
+    supportStatus: "active",
+    notes: `Codex ${name} transport`
+  };
+}
+
 function codexProductionPlans(): ExecutionPlan[] {
   const plans: PlanOperation[] = [
     {
@@ -189,14 +209,14 @@ function codexProductionPlans(): ExecutionPlan[] {
       method: "GET",
       pathname: "/backend-api/codex/responses",
       upgrade: "websocket",
-      mode: "websocket_426",
+      mode: "websocket_transparent",
       upstreamClientIdentity: "none",
       usageObserver: "none",
-      creditCharge: 0,
+      creditCharge: 1,
       realTask: false,
       auditPath: "/backend-api/codex/responses",
-      supportStatus: "deprecated",
-      notes: "Deprecated compatibility rejection — WebSocket upgrade receives typed 426"
+      supportStatus: "active",
+      notes: "Codex Responses WebSocket handshake"
     },
     {
       id: "codex.audio_transcriptions",
@@ -236,7 +256,29 @@ function codexProductionPlans(): ExecutionPlan[] {
       auditPath: "/backend-api/codex/live",
       supportStatus: "active",
       notes: "Codex Realtime v3 call create — opaque ChatGPT backend /live through egress"
-    }
+    },
+    codexMediaPlan("realtime_websocket", "/backend-api/codex/realtime", "WS"),
+    codexMediaPlan("live_websocket", "/backend-api/codex/live", "WS"),
+    codexMediaPlan("live_sideband", "/backend-api/codex/live/{call_id}", "WS"),
+    codexMediaPlan("audio_speech", "/backend-api/codex/audio/speech", "POST", { realTask: true }),
+    codexMediaPlan("files_create", "/backend-api/files", "POST"),
+    codexMediaPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", { realTask: true }),
+    codexMediaPlan("images_generations", "/backend-api/codex/images/generations", "POST", { realTask: true }),
+    codexMediaPlan("images_edits", "/backend-api/codex/images/edits", "POST", { realTask: true }),
+    codexMediaPlan("voices", "/backend-api/settings/voices", "GET"),
+    codexMediaPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", { personalOnly: true }),
+    codexMediaPlan("search", "/backend-api/codex/alpha/search", "POST", { realTask: true }),
+    codexMediaPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", { personalOnly: true }),
+    codexMediaPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", { personalOnly: true }),
+    codexMediaPlan("content", "/backend-api/estuary/content", "GET", { personalOnly: true }),
+    codexMediaPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", { personalOnly: true }),
+    codexMediaPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", { personalOnly: true }),
+    codexMediaPlan("audio_translations", "/v1/audio/translations", "POST", { realTask: true }),
+    codexMediaPlan("image_variations", "/v1/images/variations", "POST", { realTask: true }),
+    codexMediaPlan("videos_create", "/v1/videos", "POST", { personalOnly: true }),
+    codexMediaPlan("video_status", "/v1/videos/{id}", "GET", { personalOnly: true }),
+    codexMediaPlan("client_secrets", "/v1/realtime/client_secrets", "POST", { personalOnly: true }),
+    codexMediaPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST")
   ];
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.codex, operation));
 }

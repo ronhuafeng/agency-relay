@@ -42,7 +42,10 @@ export type CodexAccountEgressPath =
   | "/account/profile"
   | "/account/rate-limit-reset-credits";
 
-export type CodexChatGptBackendPath = "/realtime/calls" | "/live" | "/transcribe";
+export type CodexChatGptBackendPath = "/realtime/calls" | "/live" | "/transcribe"
+  | "/alpha/search" | `/messaging/rooms/${string}` | `/estuary/${string}`
+  | "/settings/voices" | "/settings/account_user_setting" | "/images/generations" | "/images/edits"
+  | "/files" | `/files/${string}/uploaded`;
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -368,7 +371,7 @@ async function fetchCodex(
   try {
     onUpstreamAttempt?.();
     response = await egress.fetch(target, {
-      method: "POST",
+      method: request.method,
       headers,
       body,
       redirect: "manual",

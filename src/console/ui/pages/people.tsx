@@ -7,8 +7,6 @@ import { parseApiKeyScopes } from "../../../auth/authenticate";
 import { productAccessLabels } from "../../client-setup";
 import { keyIsExpired, keyStateLabel } from "../../key-label";
 import { formatOperatorInstantOrDash, personLabel } from "../../format";
-import { listExecutionPlans } from "../../../plans/execution-plans";
-import { projectSurfaceCapabilityView } from "../../../plans/capabilities";
 import { StatusSwitch } from "../components/status-switch";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";
@@ -20,7 +18,7 @@ import { Field, KeyExpiryField, ConfirmationFallback, InventorySearchView, confi
 import { clientAccess } from "../person-access";
 import { TaskEditorIsland, PeopleCreateIsland } from "../islands";
 import { accountChoices, ClientAccessOption } from "../access-options";
-import { CapabilityComparison } from "../capabilities";
+import { CapabilityComparison, capabilityView } from "../capabilities";
 import { PersonCredits } from "../person-credits";
 import { KeyDetail } from "../key-detail";
 import { ObjectWorkspace, TaskClose } from "../task-workspace";
@@ -29,7 +27,7 @@ import { Icon } from "../icon";
 import { inventoryUrl, DASHBOARD_PEOPLE_PAGE_SIZE } from "../href";
 import { InventoryPages, inventorySearchControl } from "../inventory";
 import { personInputMessage } from "../messages";
-const capabilityView = projectSurfaceCapabilityView(listExecutionPlans());
+
 const stateLabels = {granted: "密钥有效", paused: "账号已停用", expired: "密钥已过期", none: "无服务密钥"};
 function ServiceNameField({model, action}: {readonly model: AdminDashboardAccessModel; readonly action: "rename" | "classify"}) {
   const user = model.selectedUser!;

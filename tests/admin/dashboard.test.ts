@@ -1057,7 +1057,7 @@ describe("Dashboard", () => {
     expect(html).toContain('data-capability-state="in_client"');
     expect(html).toContain('data-capability-state="owner_bound"');
     expect(html).toContain('data-capability-state="team_access"');
-    expect(html).toContain('<span class="capability-state" aria-label="不可用">—</span>');
+    expect(html).toContain('<span class="capability-state" aria-label="尚未接入">—</span>');
     expect(html).toContain('aria-label="服务权限模型"');
     expect(html).toContain('href="?view=surfaces"');
     expect(html).toContain("查看路由");

@@ -1,6 +1,7 @@
 /**
  * Codex (openai/codex) Execution Plan handlers.
  */
+import { bindCreatedMedia, forwardCodexDirect, requestedResource, requireMediaOwner } from "./media";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 import {
   forwardCodexChatGptBackend,
@@ -64,49 +65,55 @@ export async function executeCodexPlan(
       request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
     );
   }
-  const chatGptBackendPath = chatGptBackendEgressPath(plan.id);
-  if (chatGptBackendPath) {
-    return await routeChatGptBackend(
-      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion, chatGptBackendPath
-    );
+  const url = new URL(request.url);
+  if (plan.id === "codex.set_voice") {
+    const params = url.searchParams;
+    if (request.body || params.size !== 2 || params.get("feature") !== "voice_name" || !params.get("value")?.trim()) {
+      throw new HttpError(400, "Expected only voice_name and its value", "invalid_request_error", "invalid_voice_setting");
+    }
   }
-  // Codex plans do not select api.openai.com. Unproven public API speech and
-  // Realtime/Live WebSocket routes are absent, so they never reach this function.
+  const resource = requestedResource(url, plan.id);
+  const direct = plan.upgrade === "websocket" || plan.id === "codex.audio_speech" || url.pathname.startsWith("/v1/");
+  const path = resource?.kind === "file" ? `/files/${resource.id}/uploaded` as const : chatGptBackendEgressPath(plan.id, url.pathname);
+  if (!direct && !path) throw routeNotFound();
+  rememberCodexCaller(requestContext, request, auth);
+  const attempt = await admitProviderAttempt({
+    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal,
+    authorizeResource: resource
+      ? account => requireMediaOwner(env, auth, account, resource, deps.now())
+      : undefined
+  });
+  if (direct) return forwardCodexDirect(request, deps, ctx, attempt, plan);
+  if (path) {
+    const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, request.body, {
+      upstreamClientIdentity: plan.upstreamClientIdentity,
+      fallbackIdentityVersion,
+      onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
+    });
+    return bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.id, response, deps.now());
+  }
   throw routeNotFound();
 }
 
 const CHATGPT_BACKEND_EGRESS = {
+  "codex.search": "/alpha/search",
+  "codex.voices": "/settings/voices",
+  "codex.set_voice": "/settings/account_user_setting",
+  "codex.images_generations": "/images/generations",
+  "codex.images_edits": "/images/edits",
+  "codex.files_create": "/files",
   "codex.audio_transcriptions": "/transcribe",
   "codex.realtime_calls": "/realtime/calls",
   "codex.live": "/live"
 } as const satisfies Record<string, CodexChatGptBackendPath>;
 
-function chatGptBackendEgressPath(planId: string): CodexChatGptBackendPath | null {
+function chatGptBackendEgressPath(planId: string, pathname: string): CodexChatGptBackendPath | null {
+  // The execution plan has already matched the full path and method.
+  const path = pathname.slice("/backend-api".length);
+  if (path.startsWith("/messaging/rooms/") || path.startsWith("/estuary/")) {
+    return path as CodexChatGptBackendPath;
+  }
   return CHATGPT_BACKEND_EGRESS[planId as keyof typeof CHATGPT_BACKEND_EGRESS] ?? null;
-}
-
-async function routeChatGptBackend(
-  request: Request,
-  env: Env,
-  ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
-  requestContext: RequestContext,
-  auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null,
-  path: CodexChatGptBackendPath
-): Promise<Response> {
-  rememberCodexCaller(requestContext, request, auth);
-  const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
-  });
-  return await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, request.body, {
-    upstreamClientIdentity: plan.upstreamClientIdentity,
-    fallbackIdentityVersion,
-    onTerminal: (outcome) => {
-      settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome);
-    }
-  });
 }
 
 async function routeResponses(

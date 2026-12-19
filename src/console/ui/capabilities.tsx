@@ -1,7 +1,10 @@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
-import type { CapabilityComparisonModel } from "./models";
+import { projectSurfaceCapabilityView, type SurfaceCapabilityView } from "../../plans/capabilities";
+import { listExecutionPlans } from "../../plans/execution-plans";
 
-export function CapabilityComparison({ model }: { readonly model: CapabilityComparisonModel }) {
+export const capabilityView = projectSurfaceCapabilityView(listExecutionPlans());
+
+export function CapabilityComparison({ model }: { readonly model: { view: SurfaceCapabilityView; routesHref?: string } }) {
   const { view } = model;
   const content = <>
         <div className="surface-capability-authorities" role="list" aria-label="服务权限模型">
@@ -13,6 +16,7 @@ export function CapabilityComparison({ model }: { readonly model: CapabilityComp
             </article>
           ))}
         </div>
+        <p className="caption">这里列出各服务的接入范围。实际权限取决于密钥、上游账号和模型。未验证表示已有路由，尚未确认任务成功。探索中表示订阅能否使用此接口仍未知。横线表示中继尚未接入。</p>
         <div className="surface-capability-table-wrap">
           <Table className="surface-capability-table" aria-label="服务能力比较">
             <TableHeader>
@@ -39,7 +43,12 @@ export function CapabilityComparison({ model }: { readonly model: CapabilityComp
                           {cell.state === "not_available"
                             ? <span className="capability-state" aria-label={cell.label}>—</span>
                             : <span className="capability-state">{cell.label}</span>}
+                          {cell.routes.some(route => route.personalOnly) && <span className="capability-detail">仅限个人连接</span>}
                           {cell.detail === undefined ? null : <span className="capability-detail">{cell.detail}</span>}
+                          {cell.routes.length > 0 && <details className="capability-paths">
+                            <summary aria-label={`${surface.label} · ${row.label}接口`}>接口 · {cell.routes.length}</summary>
+                            {cell.routes.map(route => <code key={route.sourcePlanId}>{route.transport === "websocket" ? "WS" : route.method} {route.path}</code>)}
+                          </details>}
                         </TableCell>
                       );
                     })}
@@ -49,7 +58,7 @@ export function CapabilityComparison({ model }: { readonly model: CapabilityComp
             ))}
           </Table>
         </div>
-        <a className="action-link" href={model.routesHref} data-dashboard-link="">查看路由</a>
+        {model.routesHref && <a className="action-link" href={model.routesHref} data-dashboard-link="">查看路由</a>}
   </>;
-  return <details id="capabilities" className="surface-capability-view" data-surface-capability-view="true"><summary><strong>比较客户端能力</strong></summary><div className="surface-capability-body">{content}</div></details>;
+  return <details id="capabilities" className="surface-capability-view" data-surface-capability-view="true"><summary><strong>比较客户端能力</strong><small>ChatGPT · Grok · xAI API</small></summary><div className="surface-capability-body">{content}</div></details>;
 }

@@ -1,3 +1,4 @@
+import { CapabilityComparison, capabilityView } from "../capabilities";
 import { MemberStart, latestRequest } from "../member-start";
 import { Terminal, Orbit, Braces } from "lucide-react";
 import { executionPlanEvidence } from "../../../plans/execution-plans";
@@ -150,6 +151,7 @@ export function MemberHomePage({model,tools,personalAvailable=false}: {
       <a className="action-link" href={memberHref("keys")}>管理密钥<Icon name="arrow"/></a>
     </div>
     {needsAdministrator && !blocked && <p className="caption">如需开通或调整受限服务，请联系管理员。</p>}
+    <CapabilityComparison model={{ view: capabilityView }} />
     {!toolsFirst && directory}
   </>;
 }

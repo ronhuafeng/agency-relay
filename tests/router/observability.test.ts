@@ -379,10 +379,10 @@ describe("router transport observability", () => {
       await expect(policyBlocked.json()).resolves.toMatchObject({ error: { code: "query_credential_not_allowed" } });
       await flushWaits(waits);
 
-      const unrelated = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+      const unrelated = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
         method: "GET", headers: { Authorization: "Bearer synthetic", Upgrade: "websocket" }
       }), env, ctx, deps);
-      expect(unrelated.status).toBe(426);
+      expect(unrelated.status).toBe(405);
       expect((await send("/v1/responses/compact")).status).toBe(404);
 
       const ingress = recordedEvents(logSpy.mock.calls, "codex_responses_ingress");
@@ -416,8 +416,8 @@ describe("router transport observability", () => {
     }
   });
 
-  it("authenticates Responses WebSocket upgrades before returning typed 426 without upstream work", async () => {
-    const fetchMock = vi.fn();
+  it("authenticates Responses WebSocket upgrades and preserves upstream rejection", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 403 }));
     const env = environment(fetchMock);
     const ctx = { waitUntil: vi.fn() };
     const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -425,17 +425,11 @@ describe("router transport observability", () => {
       headers: { Authorization: "Bearer local-key", Upgrade: "websocket", Connection: "Upgrade" }
     }), env, ctx, dependencies(env));
 
-    expect(response.status).toBe(426);
-    await expect(response.json()).resolves.toMatchObject({
-      error: { code: "responses_websocket_not_supported" }
-    });
-    expect(response.headers.get("Upgrade")).toBe("websocket");
+    expect(response.status).toBe(403);
     expect(mocks.authenticateEndUser).toHaveBeenCalledWith(expect.any(Request), env, ctx, {
       requiredSurfaceGrant: "surface:codex:production"
     }, expect.any(Date));
-    expect(mocks.getCodexAuth).not.toHaveBeenCalled();
-    expect(mocks.commitProviderAttemptAccounting).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith("https://chatgpt.com/backend-api/codex/responses", expect.objectContaining({ redirect: "manual" }));
   });
 
   it("does not disclose WebSocket transport support before authentication", async () => {

@@ -120,9 +120,12 @@ describe("Execution Plans", () => {
   it("charges no credit for catalog and non-task plans", () => {
     const plans = listExecutionPlans();
 
-    expect(plans.filter((plan) => plan.creditCharge === 0).map((plan) => plan.id)).toEqual([
-      "codex.models",
-      "codex.responses_websocket",
+    for (const plan of plans.filter(plan => plan.protocol === "openai/codex")) {
+      const catalog = ["codex.models", "codex.voices"].includes(plan.id);
+      expect(plan.creditCharge, plan.id).toBe(catalog ? 0 : 1);
+      if (catalog) expect(plan.method).toBe("GET");
+    }
+    expect(plans.filter(plan => plan.protocol !== "openai/codex" && plan.creditCharge === 0).map(plan => plan.id)).toEqual([
       "grok.production.models",
       "grok.production.language_models",
       "grok.production.image_generation_models",
@@ -282,11 +285,7 @@ describe("Execution Plans", () => {
   });
 
   it("keeps product verification bound to active task-producing plans", () => {
-    expect(REAL_TASK_EXECUTION_PLAN_IDS).toEqual([
-      "codex.responses",
-      "codex.audio_transcriptions",
-      "codex.realtime_calls",
-      "codex.live",
+    expect(REAL_TASK_EXECUTION_PLAN_IDS.filter(id => !id.startsWith("codex."))).toEqual([
       "grok.production.chat_completions",
       "grok.production.tts",
       "grok.production.stt",
@@ -599,17 +598,19 @@ describe("Execution Plans", () => {
     ), plans)).toBeNull();
   });
 
-  it("matches canonical ChatGPT backend paths and keeps public OpenAI API routes closed", () => {
+  it("matches canonical ChatGPT backend paths and rejects invalid Upgrade methods", () => {
     const plans = plansForHostname("api.trustedtunnel.app") ?? [];
-    expect(plans.map((plan) => [plan.id, plan.method, plan.auditPath, plan.upgrade ?? null])).toEqual([
-      ["codex.models", "GET", "/backend-api/codex/models", null],
-      ["codex.responses", "POST", "/backend-api/codex/responses", null],
-      ["codex.responses_websocket", "GET", "/backend-api/codex/responses", "websocket"],
-      ["codex.audio_transcriptions", "POST", "/backend-api/transcribe", null],
-      ["codex.realtime_calls", "POST", "/backend-api/codex/realtime/calls", null],
-      ["codex.live", "POST", "/backend-api/codex/live", null]
-    ]);
+    expect(new Set(plans.map(plan => plan.id)).size).toBe(plans.length);
     for (const plan of plans) {
+      const path = publicExecutionPlanPath(plan).replace(/\{[a-z_]+\}/g, "fixture_id");
+      const target = "https://api.trustedtunnel.app" + path;
+      const headers = plan.upgrade ? { Upgrade: "websocket" } : undefined;
+      expect(matchExecutionPlan(new Request(target, { method: plan.method, headers }), plans)?.id).toBe(plan.id);
+      expect(matchExecutionPlan(new Request(target, { method: "DELETE", headers }), plans)).toBeNull();
+      if (plan.upgrade) {
+        expect(plan.realTask).toBe(false);
+        expect(matchExecutionPlan(new Request(target), plans)).toBeNull();
+      }
       expect(plan.providerBaseUrl, plan.id).toBeUndefined();
       expect(plan.credentialSlot).toBe("chatgpt_production");
     }
@@ -626,7 +627,7 @@ describe("Execution Plans", () => {
     }), plans)).toMatchObject({ id: "codex.live" });
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
       headers: { Upgrade: "websocket" }
-    }), plans)).toMatchObject({ id: "codex.responses_websocket", mode: "websocket_426" });
+    }), plans)).toMatchObject({ id: "codex.responses_websocket", mode: "websocket_transparent" });
     for (const url of [
       "https://api.trustedtunnel.app/v1/models",
       "https://api.trustedtunnel.app/v1/audio/speech",
@@ -647,13 +648,13 @@ describe("Execution Plans", () => {
     }
   });
 
-  it("marks the Codex WebSocket 426 compatibility surface deprecated", () => {
+  it("admits Responses WebSocket as a charged transport", () => {
     const plan = listExecutionPlans().find(
       (candidate) => candidate.id === "codex.responses_websocket"
     );
     expect(plan).toMatchObject({
-      mode: "websocket_426",
-      supportStatus: "deprecated"
+      mode: "websocket_transparent",
+      supportStatus: "active", creditCharge: 1
     });
   });
 });

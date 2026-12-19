@@ -169,7 +169,7 @@ describe("canonical Codex ingress", () => {
     expect(mixedCase.text).toBe(MODELS_BODY);
   });
 
-  it("returns the same typed 426 for canonical and legacy Responses upgrades", async () => {
+  it("forwards canonical and legacy Responses upgrades with the selected account", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "upgrade@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
@@ -188,39 +188,33 @@ describe("canonical Codex ingress", () => {
           Connection: "Upgrade"
         }
       }), fixture.env, fixture.ctx, fixture.deps);
-      expect(response.status, url).toBe(426);
-      expect(response.headers.get("Upgrade")).toBe("websocket");
-      await expect(response.json()).resolves.toMatchObject({
-        error: { code: "responses_websocket_not_supported" }
-      });
+      await response.text();
+      const call = fixture.fetchCalls.at(-1)!;
+      expect(call.url).toBe("https://chatgpt.com/backend-api/codex/responses");
+      expect(call.headers.get("Upgrade")).toBe("websocket");
+      expect(call.authorization).toBe("Bearer shared_access");
+      expect(call.headers.get("ChatGPT-Account-Id")).toBe("acct_shared");
     }
-
-    expect(fixture.fetchCalls).toHaveLength(0);
-    expect(fixture.db.audit).toHaveLength(0);
-    expect(await codexCredit(fixture, user.user.id)).toEqual(before);
+    await fixture.ctx.flush();
+    expect(fixture.db.audit).toHaveLength(2);
+    expect(await codexCredit(fixture, user.user.id)).toEqual({ consumed: before.consumed + 2, admitted: before.admitted + 2 });
     const open = await handleRequest(new Request(`${CODEX}/backend-api/codex/responses`, {
       method: "GET",
       headers: { Upgrade: "websocket" }
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(open.status).toBe(401);
-    expect(fixture.fetchCalls).toHaveLength(0);
+    expect(fixture.fetchCalls).toHaveLength(2);
   });
 
-  it("fails closed for removed public OpenAI speech and WebSocket routes", async () => {
+  it("denies unknown or ambiguous call identifiers before dispatch and charging", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "closed@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
     await importSharedAuth(fixture);
     const closed = [
-      { url: `${CODEX}/v1/audio/speech`, method: "POST", websocket: false, status: 404, code: "not_found" },
-      { url: `${CODEX}/backend-api/codex/audio/speech`, method: "POST", websocket: false, status: 404, code: "not_found" },
-      { url: `${CODEX}/v1/realtime`, method: "GET", websocket: true, status: 404, code: "not_found" },
-      { url: `${CODEX}/backend-api/codex/realtime`, method: "GET", websocket: true, status: 404, code: "not_found" },
-      { url: `${CODEX}/v1/live/rtc_test`, method: "GET", websocket: true, status: 404, code: "not_found" },
-      { url: `${CODEX}/backend-api/codex/live/rtc_test`, method: "GET", websocket: true, status: 404, code: "not_found" },
-      { url: `${CODEX}/v1/live`, method: "GET", websocket: true, status: 405, code: "method_not_allowed" },
-      { url: `${CODEX}/backend-api/codex/live`, method: "GET", websocket: true, status: 405, code: "method_not_allowed" }
-    ];
+      "/v1/live/rtc_test", "/backend-api/codex/live/rtc_test", "/v1/realtime?call_id=rtc_test",
+      "/v1/realtime?call_id=x&call_id=y", "/v1/live/rtc_test?call_id=other", "/v1/live/x%2Fy"
+    ].map(path => ({ url: CODEX + path, method: "GET", websocket: true, status: 404, code: "not_found" }));
 
     for (const route of closed) {
       const response = await handleRequest(new Request(route.url, {
@@ -256,7 +250,6 @@ describe("canonical Codex ingress", () => {
       `${CODEX}/v1/models/`,
       `${CODEX}/v1/audio/transcriptions/`,
       `${CODEX}/v1/audio/transcriptions/extra`,
-      `${CODEX}/backend-api/codex/audio/transcriptions`,
       `${CODEX}/backend-api/codex/transcribe`,
       `${CODEX}/backend-api/codex`,
       "https://api.trustedtunnel.app.evil.example/v1/models",
@@ -368,15 +361,16 @@ describe("canonical Codex ingress", () => {
         Upgrade: "websocket"
       }
     }), fixture.env, fixture.ctx, fixture.deps);
-    expect(codexRealtime.status).toBe(404);
-    expect(fixture.fetchCalls).toHaveLength(3);
-    expect(fixture.fetchCalls.every((call) => !call.url.includes("api.openai.com"))).toBe(true);
+    await codexRealtime.text();
+    expect(fixture.fetchCalls[3]).toMatchObject({
+      url: "https://api.openai.com/v1/realtime?model=grok-voice", authorization: "Bearer shared_access"
+    });
 
     const wrongSurface = await handleRequest(new Request(`${CODEX}/backend-api/codex/models`, {
       headers: { Authorization: `Bearer ${grokKey.api_key}` }
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(wrongSurface.status).toBe(403);
-    expect(fixture.fetchCalls).toHaveLength(3);
+    expect(fixture.fetchCalls).toHaveLength(4);
   });
 });
 

@@ -17,7 +17,6 @@ describe("Execution Plan protocol", () => {
       "transparent",
       "video_poll",
       "video_start",
-      "websocket_426",
       "websocket_transparent"
     ].sort());
     for (const plan of listExecutionPlans()) {

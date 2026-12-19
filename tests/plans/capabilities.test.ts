@@ -77,8 +77,10 @@ describe("surface capability catalog", () => {
       "处理数据",
       "实时与高级"
     ]);
-    expect(classifiedPlanIds).not.toContain("codex.audio_transcriptions");
-    expect(classifiedPlanIds).not.toContain("codex.live");
+    expect(classifiedPlanIds.sort()).toEqual(plans.map(plan => plan.id).sort());
+    expect(rows.get("live")?.cells.codex.state).toBe("unverified");
+    expect(rows.get("room_files")?.cells.codex.routes.every(route => route.personalOnly)).toBe(true);
+    expect(rows.get("text_to_speech")?.cells.codex.label).toBe("探索中");
     expect(plans.map(plan=>plan.id)).toEqual(expect.arrayContaining(["codex.audio_transcriptions", "codex.live", "codex.realtime_calls"]));
     expect(rows.get("speech_to_text")?.cells.codex.state).toBe("unverified");
     expect(rows.get("realtime_voice")?.cells.codex).toMatchObject({state:"included",routes:[{sourcePlanId:"codex.realtime_calls"}]});
@@ -93,12 +95,12 @@ describe("surface capability catalog", () => {
       xai: { state: "team_access", label: "远程" }
     });
     expect(rows.get("video")?.cells).toMatchObject({
-      codex: { state: "not_available" },
+      codex: { state: "unverified" },
       grok: { state: "owner_bound" },
       xai: { state: "team_access" }
     });
     expect(rows.get("files_core")?.cells).toMatchObject({
-      codex: { state: "not_available" },
+      codex: { state: "unverified" },
       grok: { state: "owner_bound" },
       xai: { state: "team_access" }
     });
@@ -107,7 +109,7 @@ describe("surface capability catalog", () => {
       label: "仅列出"
     });
     expect(rows.get("responses_websocket")?.cells).toMatchObject({
-      codex: { state: "upgrade_required", label: "需要升级" },
+      codex: { state: "unverified", label: "未验证" },
       grok: { state: "not_available" },
       xai: { state: "team_access", label: "已包含" }
     });

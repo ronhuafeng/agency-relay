@@ -67,13 +67,15 @@ export async function admitProviderAttempt(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   signal?: AbortSignal;
+  authorizeResource?: (physicalAccountId: string) => Promise<void>;
 }): Promise<AdmittedProviderAttempt> {
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
     apiKeyId: input.auth.apiKey.id,
-    planId: input.plan.id,
+    personalOnly: input.plan.personalOnly,
     surfaceGrant: input.plan.surfaceGrant
   });
+  await input.authorizeResource?.(slot.physicalAccountId);
   const admissionStartedAt = input.now();
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
     await enforceCodexDailyUsage(input.env, slot.physicalAccountId, slot.dailyUsagePolicy, {

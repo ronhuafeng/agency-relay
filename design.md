@@ -607,4 +607,4 @@ Functional checks follow [verification gates](docs/develop/gates.md). Human revi
 must assess hierarchy, density, control choice and visual coherence in addition
 to correct task completion.
 
-The capability comparison is a product-support projection, not the registered route inventory. Retained unverified transports do not become included features. Codex Realtime via calls remains distinct from unverified Live creation and file transcription. Keep default cells concise; authority consequences belong at the access decision.
+The member workspace and administrator key form share one capability comparison. Show known capabilities and gaps, including experimental routes. Distinguish provider authority, personal-only access and verification status. Keep methods and public paths expandable. Never infer task success from route registration.

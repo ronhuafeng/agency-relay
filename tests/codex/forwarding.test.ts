@@ -11,7 +11,7 @@ import {
 } from "../router/fixture";
 
 describe("Codex forwarding", () => {
-  it("fails closed for public OpenAI speech without upstream dispatch or a ledger row", async () => {
+  it("forwards speech to the fixed OpenAI endpoint with the bound credential", async () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "speech@example.com");
     const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
@@ -28,11 +28,15 @@ describe("Codex forwarding", () => {
         },
         body: JSON.stringify({ input: "hello", voice: "alloy" })
       }), fixture.env, fixture.ctx, fixture.deps);
-      expect(speech.status, url).toBe(404);
-      await expect(speech.json()).resolves.toMatchObject({ error: { code: "not_found" } });
+      expect(speech.status, url).toBe(200);
+      await speech.arrayBuffer();
+      expect(fixture.fetchCalls.at(-1)).toMatchObject({
+        url: "https://api.openai.com/v1/audio/speech", authorization: "Bearer shared_access",
+        body: { input: "hello", voice: "alloy" }
+      });
     }
-    expect(fixture.fetchCalls).toHaveLength(0);
-    expect(fixture.db.audit).toHaveLength(0);
+    await fixture.ctx.flush();
+    expect(fixture.db.audit.map(row => row.route_profile_id)).toEqual(["codex.audio_speech", "codex.audio_speech"]);
     expect(fixture.db.usageDaily.size).toBe(0);
   });
 

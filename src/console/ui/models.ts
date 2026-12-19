@@ -258,7 +258,6 @@ function isCapabilityState(value: unknown): value is SurfaceCapabilityState {
     case "in_client":
     case "api_building_blocks":
     case "list_only":
-    case "upgrade_required":
     case "unverified":
     case "not_available":
       return true;

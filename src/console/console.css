@@ -205,7 +205,7 @@ td.actions{white-space:nowrap}
 .surface-capability-view>summary small{color:var(--muted-foreground);font-size:var(--typography-technical-font-size);line-height:var(--typography-label-line-height)}
 .surface-capability-view>summary:focus-visible{outline:3px solid var(--ring);outline-offset:4px}
 .surface-capability-view[open]>summary{border-bottom:1px solid var(--border)}
-.surface-capability-body{display:grid;gap:var(--space-4);padding:var(--space-4) 0}
+.surface-capability-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);padding:var(--space-4) 0}
 .surface-capability-authorities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 .surface-capability-authorities article{display:grid;align-content:start;gap:calc(var(--space-inset) - var(--control-divider));padding:0 var(--space-3) 0 0}
 .surface-capability-authorities article>strong{font-size:var(--typography-body-font-size)}
@@ -223,18 +223,27 @@ td.actions{white-space:nowrap}
 .surface-capability-table .capability-group-row th{padding:var(--space-4) 0;background:var(--background);color:var(--foreground);font:var(--typography-section-title-font-weight) var(--typography-body-font-size)/var(--typography-section-title-line-height) var(--font-sans);text-transform:none;letter-spacing:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
 .surface-capability-table tbody:first-of-type .capability-group-row th{border-top:0}
 .surface-capability-table tbody th[scope=row]{vertical-align:top;background:transparent;color:var(--foreground);font:inherit;text-transform:none;letter-spacing:normal}
-.surface-capability-table td{vertical-align:top;background:transparent}
-.capability-name{display:grid;gap:var(--space-1)}
+table.surface-capability-table[data-slot=table] tbody td{vertical-align:top;background:transparent;white-space:normal;overflow-wrap:anywhere}
+.capability-name{display:grid;gap:var(--space-1);white-space:normal;overflow-wrap:anywhere}
 .capability-name strong{font-size:var(--typography-body-font-size);line-height:var(--typography-page-title-line-height)}
 .capability-name span{color:var(--muted-foreground);font-size:var(--typography-technical-font-size);line-height:var(--typography-label-line-height);font-weight:var(--typography-body-font-weight)}
+.capability-paths{margin-top:var(--space-1);white-space:normal;font-size:var(--typography-technical-font-size)}
+.capability-paths summary{cursor:pointer;color:var(--muted-foreground)}
+.capability-paths code{display:block;overflow-wrap:anywhere;white-space:normal;margin-top:var(--space-1)}
 .capability-mobile-surface{display:none}
 .capability-state{display:inline-flex;align-items:center;max-width:100%;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--foreground);font:var(--typography-label-font-weight) var(--typography-body-font-size)/var(--typography-section-title-line-height) var(--font-sans);letter-spacing:0;white-space:normal}
 .surface-capability-table td[data-capability-state=team_access] .capability-state{padding:0;border-radius:0;background:transparent;color:var(--foreground);font-weight:var(--typography-label-font-weight)}
 .surface-capability-table td[data-capability-state=not_available] .capability-state{padding-left:0;border-color:transparent;background:transparent;color:var(--muted-foreground);font-weight:var(--typography-label-font-weight)}
-.surface-capability-table td[data-capability-state=upgrade_required] .capability-state{color:var(--warn)}
 .capability-detail{display:block;margin-top:var(--space-inset);color:var(--muted-foreground);font-size:var(--typography-technical-font-size);line-height:var(--typography-label-line-height)}
 @media(max-width:980px){
 .surface-capability-authorities{grid-template-columns:1fr}
+.surface-capability-table{min-width:0}
+.surface-capability-table thead{display:none}
+table.surface-capability-table[data-slot=table] tbody th{height:auto;white-space:normal}
+.surface-capability-table,.surface-capability-table tbody,.surface-capability-table tr,.surface-capability-table th,.surface-capability-table td{display:block;width:100%;white-space:normal}
+.surface-capability-table td[data-surface-cell]{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:baseline;gap:var(--space-1)}
+.capability-mobile-surface{display:block;color:var(--muted-foreground)}
+.capability-paths,.capability-detail{grid-column:2}
 }
 
 /* Application shell and shared controls */

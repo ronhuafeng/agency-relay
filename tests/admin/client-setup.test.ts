@@ -51,6 +51,8 @@ describe("client setup projection", () => {
     expect(files.find((file) => file.client === "codex")?.content).toContain(
       "experimental_bearer_token"
     );
+    const rootConfig = files.find(file => file.client === "codex")?.content.split("[model_providers.")[0];
+    expect(rootConfig).toContain('experimental_realtime_ws_base_url = "wss://api.trustedtunnel.app/v1"');
     // Accounts are administrator-owned; member setup must not imply permission
     // to reconnect provider credentials (experience.md: Administrator Accounts).
     expect(files.find((file) => file.client === "codex")?.content).toContain("请管理员在控制台「上游连接」检查 ChatGPT 连接");

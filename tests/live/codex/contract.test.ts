@@ -1,19 +1,32 @@
 import { expect, it } from "vitest";
-import { HOST, call, codexLanguageModel, env, expectErrorCode, parseJson, upgrade } from "../support";
+import { HOST, call, codexLanguageModel, env, bytesToUtf8 } from "../support";
+import { StorySocket } from "../websocket";
+import { SocketOutcome } from "../oracles";
+import { assertNoSecret, parseJson } from "../runtime";
 
-it("rejects a Codex websocket upgrade on canonical Responses", async () => {
-  const response = await upgrade(`${HOST.codex}/backend-api/codex/responses`, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {}, 60_000);
-  expect(response.status).toBe(426);
-  expect(response.contentType.toLowerCase()).toContain("application/json");
-  expectErrorCode(parseJson(response.text), "responses_websocket_not_supported");
-});
-
-it("rejects a Codex websocket upgrade on legacy Responses", async () => {
-  const response = await upgrade(`${HOST.codex}/v1/responses`, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {}, 60_000);
-  expect(response.status).toBe(426);
-  expect(response.contentType.toLowerCase()).toContain("application/json");
-  expectErrorCode(parseJson(response.text), "responses_websocket_not_supported");
-});
+it.each(["/backend-api/codex/responses", "/v1/responses"])("completes Codex Responses over WebSocket at %s", async path => {
+  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const model = await codexLanguageModel(key);
+  const socket = await StorySocket.connect(HOST.codex.replace("https:", "wss:") + path, {
+    Authorization: `Bearer ${key}`, "OpenAI-Beta": "responses_websockets=2026-02-06"
+  });
+  try {
+    socket.sendText(JSON.stringify({
+      type: "response.create", model, store: false, instructions: "Reply concisely.",
+      input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "Reply exactly OK." }] }],
+      tools: []
+    }));
+    const outcome = new SocketOutcome("responses");
+    await socket.waitFor(message => {
+      if (message.kind !== "text") return false;
+      const text = bytesToUtf8(message.data);
+      assertNoSecret(text, key);
+      return outcome.observe(parseJson(text));
+    }, 180_000);
+  } finally {
+    socket.close();
+  }
+}, 240_000);
 
 it("rejects a Codex response with an unknown stream option", async () => {
   const model = await codexLanguageModel(env("MINI_ONLY_CODEX_SURFACE_API_KEY"));

@@ -9,16 +9,27 @@ import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 
 const ALLOWED_POST_PATHS = new Set([
   "/responses",
+  "/alpha/search",
+  "/images/generations",
+  "/images/edits",
   "/realtime/calls",
   "/live",
-  "/transcribe"
+  "/transcribe",
+  "/files"
 ]);
+const FILE_FINALIZE = /^\/files\/[a-zA-Z0-9_-]{1,200}\/uploaded$/;
+const ROOM_UPLOAD = /^\/messaging\/rooms\/[A-Za-z0-9_-]{1,200}\/files$/;
+const ROOM_FILE = /^\/messaging\/rooms\/[A-Za-z0-9_-]{1,200}\/files\/[A-Za-z0-9_-]{1,200}$/;
+const CONTENT = /^\/estuary\/(?:content|decryption_proxy|public_content\/enc\/[A-Za-z0-9_-]{1,200})$/;
 const ACCOUNT_READ_PATHS = new Map([
   ["/account/usage", "../wham/usage"],
   ["/account/profile", "../wham/profiles/me"],
   ["/account/rate-limit-reset-credits", "../wham/rate-limit-reset-credits"]
 ]);
-const POST_PATH_REWRITES = new Map([
+const BACKEND_PATH_REWRITES = new Map([
+  ["/settings/voices", "../settings/voices"],
+  ["/settings/account_user_setting", "../settings/account_user_setting"],
+  ["/files", "../files"],
   ["/transcribe", "../transcribe"]
 ]);
 const HOP_BY_HOP_HEADERS = new Set([
@@ -286,9 +297,9 @@ function upstreamUrl(requestUrl) {
   if (accountPath !== undefined) {
     return new URL(accountPath, `${upstreamBaseUrl}/`);
   }
-  const postRewrite = POST_PATH_REWRITES.get(incoming.pathname);
-  if (postRewrite !== undefined) {
-    const rewritten = new URL(postRewrite, `${upstreamBaseUrl}/`);
+  const rewrite = [FILE_FINALIZE, ROOM_UPLOAD, ROOM_FILE, CONTENT].some(pattern => pattern.test(incoming.pathname)) ? `..${incoming.pathname}` : BACKEND_PATH_REWRITES.get(incoming.pathname);
+  if (rewrite !== undefined) {
+    const rewritten = new URL(rewrite, `${upstreamBaseUrl}/`);
     rewritten.search = incoming.search;
     return rewritten;
   }
@@ -340,6 +351,12 @@ function waitForDrain(response) {
   });
 }
 
+function auditPath(path) {
+  if (path.includes("/messaging/rooms/")) return "/messaging/rooms/{room}/files";
+  if (path.includes("/estuary/public_content/enc/")) return "/estuary/public_content/enc/{id}";
+  return path.replace(/\/files\/[^/]+\/uploaded$/, "/files/{file_id}/uploaded");
+}
+
 function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
   const requestPath = new URL(request.url ?? "/", "http://egress.invalid").pathname;
   const target = upstreamUrl(request.url ?? "/");
@@ -348,7 +365,7 @@ function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
   const lifecycle = createTransportLifecycle({
     traceMetadata,
     method: request.method,
-    path: requestPath,
+    path: auditPath(requestPath),
     onFinish: (outcome) => {
       emitTransportEvent(outcomeSink, "egressOutcome", {
         event: egressProtocol.transportTrace.events.egressOutcome,
@@ -360,7 +377,7 @@ function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
   process.stderr.write(`${JSON.stringify({
     event: "header_isolation",
     method: request.method,
-    path: target.pathname,
+    path: auditPath(target.pathname),
     ...headerIsolationEvidence(request, manifestNames)
   })}\n`);
 
@@ -388,7 +405,7 @@ function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
     process.stderr.write(`${JSON.stringify({
       event: "response_header_isolation",
       method: request.method,
-      path: target.pathname,
+      path: auditPath(target.pathname),
       status,
       ...responseHeaderIsolationEvidence(upstreamResponse.headers, selectedResponseHeaders)
     })}\n`);
@@ -478,9 +495,14 @@ function createRequestHandler(outcomeSink) {
       response.end(body);
       return;
     }
-    const allowed = (request.method === "GET" && parsed.pathname === "/models")
+    const allowed = (request.method === "GET" && (parsed.pathname === "/models" || parsed.pathname === "/settings/voices"))
+      || (request.method === "GET" && (ROOM_FILE.test(parsed.pathname) || CONTENT.test(parsed.pathname)))
+      || (request.method === "POST" && ROOM_UPLOAD.test(parsed.pathname))
+      || (request.method === "PATCH" && parsed.pathname === "/settings/account_user_setting"
+        && parsed.searchParams.size === 2 && parsed.searchParams.get("feature") === "voice_name"
+        && Boolean(parsed.searchParams.get("value")?.trim()))
       || (request.method === "GET" && parsed.search === "" && ACCOUNT_READ_PATHS.has(parsed.pathname))
-      || (request.method === "POST" && ALLOWED_POST_PATHS.has(parsed.pathname));
+      || (request.method === "POST" && (ALLOWED_POST_PATHS.has(parsed.pathname) || FILE_FINALIZE.test(parsed.pathname)));
     if (!allowed) {
       sendEmpty(response, 404);
       return;
@@ -503,7 +525,7 @@ function createRequestHandler(outcomeSink) {
       schema_version: egressProtocol.transportTrace.schemaVersion,
       ...traceMetadata,
       method: request.method,
-      path: parsed.pathname
+      path: auditPath(parsed.pathname)
     });
     forward(request, response, manifestNames, traceMetadata, outcomeSink);
   };

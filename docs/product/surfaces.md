@@ -31,40 +31,29 @@ Admission requires a valid/unexpired key, active owning user, exact key grant, s
 
 Defaults choose credentials only when a new key is issued. Runtime uses `api_key_surface_credentials`; replacements copy those bindings. Missing bindings fail closed. A default change does not silently reassign old keys.
 
+## Capability discovery
+
+Members can open **比较客户端能力** in their workspace. Administrators see the same catalog when issuing a key. Expand an interface count to see exact methods and paths. The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, quota, upstream plan and model still apply.
+
+- **未验证** indicates a registered transport without sufficient business-result evidence.
+- **探索中** identifies a candidate interface whose acceptance by that upstream subscription is unknown.
+- **仅限个人连接** requires a member-owned ChatGPT connection. A dash means no integration for that service. It makes no claim about the provider's other products.
+- Grok and explicitly delegated xAI share a credential family with different grants. An xAI operation does not confer equivalent access through Grok.
+
+Document known capabilities even before implementation or successful upstream verification. Keep public routes tied to explicit plans and display their verification and authority separately.
+
 ## Codex
 
-For shared organization credentials, canonical Codex ingress on `api.trustedtunnel.app` uses these exact registered Execution Plans. Registration defines transport routing, not proof of a successful provider business outcome:
+[Execution plans](../../src/plans/execution-plans.ts) own the exact method, path, Upgrade and Credit charge. [Codex ingress](../../src/plans/codex-ingress.ts) maps compatibility paths without converting bodies. Unmatched operations fail before admission.
 
-- `GET /backend-api/codex/models` → shim `/models` → `https://chatgpt.com/backend-api/codex/models`;
-- `POST /backend-api/codex/responses` → shim `/responses` → `https://chatgpt.com/backend-api/codex/responses`;
-- `POST /backend-api/codex/realtime/calls` → shim `/realtime/calls` → `https://chatgpt.com/backend-api/codex/realtime/calls`;
-- `POST /backend-api/codex/live` → shim `/live` → `https://chatgpt.com/backend-api/codex/live`;
-- `POST /backend-api/transcribe` → shim `/transcribe` → `https://chatgpt.com/backend-api/transcribe`.
+Use the API key's bound ChatGPT credential for each attempt. A personal connection must pass owner, session and credential-generation checks. Never fall back to another connection. Personal connections alone can change `voice_name`, use private rooms and content, create or inspect video jobs, and request a temporary Realtime credential. A returned temporary credential can outlive Relay authorization and must be kept private.
 
-Transcription is that separate native path. It is not `/backend-api/codex/audio/transcriptions`. WebSocket `GET /backend-api/codex/responses` stays the typed `426` rejection. The HTTP shim does not forward Upgrade, and Agency Relay does not carry WebRTC UDP.
+- The HTTP shim targets `chatgpt.com/backend-api`. Inference, image generation and editing, call creation and `alpha/search` (including image queries and PDF screenshots) use its Codex prefix. Transcription, file control, room attachments, Estuary content and voice settings use the backend root. V2 compaction uses a `compaction_trigger` input on Responses.
+- The Worker connects Responses WebSockets directly to the ChatGPT Responses path. Realtime and Live WebSockets go to fixed `api.openai.com/v1` paths. Standalone speech, audio translation, image variations, video creation and status, temporary Realtime credentials and hangup are exploratory HTTP operations on that origin. Replace the client bearer before dispatch. The HTTP shim carries no upgrades or WebRTC media.
+- Bind call IDs from Location and file IDs from the creation envelope to the user, key and credential account before returning them. Store HMACs only. Sideband, hangup and file finalization require a matching binding within 24 hours. Clients PUT bytes to the issued upload URL, then confirm the upload. Signed download URLs and optional voice preview URLs are also dynamic. Keep Relay and subscription credentials off third-party storage requests. The gateway has no arbitrary URL forwarding route.
+- Each admitted socket handshake costs one Credit. Frames remain opaque. An accepted handshake proves neither task completion nor token usage.
 
-**Member-owned ChatGPT connection.** An explicitly bound personal key uses
-the same Codex OAuth client, exact model-discovery and HTTP Responses plans,
-and Codex egress shim. Admission checks the owner and exact credential
-generation before sending the matching upstream account and bearer. A failed
-personal authorization stops dispatch. Audio, live/realtime and WebSockets
-are outside the personal connection contract.
-Personal access-token refresh uses the existing OAuth token endpoint with the
-Codex JSON refresh grant. This refresh does not request additional scopes.
-
-Previously configured clients may still call the same operations at the exact legacy paths `GET /v1/models`, `POST /v1/responses`, `POST /v1/realtime/calls`, `POST /v1/live`, and `POST /v1/audio/transcriptions`. Those paths are aliases onto the canonical plans. The alias copies method, query, headers and body unchanged. It does not convert a public-API JSON body into a ChatGPT backend body, and it does not make an old `/v1` client select backend-only request shapes. WebSocket `GET /v1/responses` aliases to the same `426`. Any other method or Upgrade on an aliased path fails closed with the canonical plan's method rule.
-
-Verified end-user capability scope excludes `POST /backend-api/codex/live` and `POST /backend-api/transcribe`, including their exact legacy aliases. These retained opaque transports have no verified producer/wire contract or successful terminal business result. Do not present route registration as verified Live creation or file transcription support. Current Codex backend WebRTC sessions use `realtime/calls`, including FramelessBidi sessions; the non-backend Live branch does not establish a ChatGPT backend Live contract.
-
-Unregistered host/method/path/Upgrade combinations fail closed without a Provider Attempt or Credit charge. This does not require body validation or conversion for retained opaque transports.
-
-These Codex paths are not plans and must not reach a provider or a ledger charge: `POST /v1/audio/speech`, WebSocket `GET /v1/realtime`, WebSocket `GET /v1/live`, WebSocket `GET /v1/live/{call_id}`, and native-looking copies such as `/backend-api/codex/audio/speech`. No Codex plan uses `api.openai.com`. Native ChatGPT Realtime WebSocket and subscription speech remain unproven; they are not implemented here.
-
-New Codex setup files, console downloads and examples use only `https://api.trustedtunnel.app/backend-api/codex`. Grok and xAI stay on their own `/v1` origins. A `base_url` ending in `/backend-api/codex` is necessary for Codex to choose the ChatGPT realtime JSON shape, but it is not sufficient for every first-party gate. Codex `supports_codex_backend_routes` also requires provider name `OpenAI`, and `uses_codex_backend` requires a compatible auth mode without `experimental_bearer_token`. Generated setup keeps `name = "Agency Relay Codex"` and `experimental_bearer_token` so Agency Relay API keys keep working. That combination does not advertise full first-party Codex fidelity.
-
-Generated Codex setup points model discovery at the same-origin `GET /backend-api/codex/models` and declares v2 context compaction. Models and Responses use the selected ChatGPT credential through the Codex egress shim. The ChatGPT backend has no `/responses/compact` path. Context compaction is a `compaction_trigger` input item on canonical `POST /backend-api/codex/responses`. Realtime call creation, Live call creation and transcription use the same ChatGPT credential. Bodies stay opaque.
-
-Codex client voice uses Realtime/WebRTC call creation rather than a speech REST path. Do not infer new provider support from the console service name.
+Generated setup uses `/backend-api/codex` for inference and the Relay's `wss://api.trustedtunnel.app/v1` for realtime control. A custom provider and Relay bearer do not enable every first-party client feature. Route registration does not establish upstream subscription support. Verify client availability and terminal outcomes separately.
 
 ## Grok
 
@@ -116,13 +105,13 @@ The exact xAI allowlist is:
 
 All xAI plans transparently target `https://api.x.ai`. Caller credentials, CLI-only helper headers and inappropriate handshake metadata are removed; the refreshed bound bearer is injected. HTTP bodies and WebSocket frames remain opaque. Accepted sockets use the existing half-open-aware bidirectional relay. Ordinary Grok owner-binding modes are not silently applied to this hostname.
 
-Management API, `management-api.x.ai`, custom-voice mutations, `PUT /v1/files/{file_id}` and every unlisted endpoint remain closed. Endpoint conformance is not equivalence to an official xAI API-key contract. A direct success on one endpoint never authorizes a wildcard. New plans require exact same-authority evidence before admission.
+Management API, custom-voice mutations and file replacement are outside the current xAI integration. Record such gaps separately from subscription availability. A direct success on one endpoint never authorizes a wildcard.
 
 ## Upstream client identity
 
 Plan-declared compatibility identity is `codex_cli`, `grok_build`, or `none`. It never authenticates a caller, selects a credential, or changes grants.
 
-`codex.models` and `codex.responses` select `codex_cli` for both personal and shared ChatGPT connections. `grok.production.models` and `grok.production.responses` select `grok_build`. Direct xAI-backed Grok plans, xAI API plans, Codex transcriptions/realtime/live and the local Codex WebSocket rejection select `none`.
+`codex.models` and `codex.responses` select `codex_cli` for both personal and shared ChatGPT connections. `grok.production.models` and `grok.production.responses` select `grok_build`. Direct xAI-backed Grok plans, xAI API plans, all other Codex plans select `none`.
 
 A native Codex bundle includes official Originator/User-Agent and, for models, one matching client version. A Grok bundle includes matching version, identifier and User-Agent; optional client mode must be interactive or headless. Preserve a complete native bundle as a group, including older versions. Remove mixed/conflicting/incomplete bundles together and use only the reviewed stable-channel fallback when a valid adopted version exists. Never combine caller and fallback identity fields. Invalid channel candidates cannot replace a valid stored version; channel movement alone cannot change the reviewed wire shape.
 

@@ -393,6 +393,8 @@ Existing configuration must be backed up and selectively merged, not replaced
 wholesale. These explanations remain readable without JavaScript or private
 repository access; browser-local file generation still requires JavaScript.
 
+The member workspace offers the same capability comparison as administrator key issuance. Compare services before selecting one, including unverified and personal-only operations. Expanding a route shows the public method and path without granting access or invoking a provider. See [Product surfaces](surfaces.md#capability-discovery).
+
 Member workbench blockers and their existing next actions are visible beside the affected service. Known keys remain manageable under independent quota/default read failures. Service configuration links retain a validated client choice through personal or delegated Setup; a generic Setup entry requires an explicit client selection. Retained successful Codex request metadata establishes HTTP acceptance, not completed client work. Recent evidence retains exact key, plan and time; other successful retained results are described as recorded requests, not proof of completed work.
 
 Usage keeps results primary, with one per-record detail for cost basis, measurement scope, coverage and cache share. A service label distinguishes equivalent model names across sources; no cross-authority bill is implied.

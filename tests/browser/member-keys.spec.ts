@@ -353,3 +353,17 @@ test('key identity, status and dates stay intact across the navigation and inven
     expect(issues,String(width)).toEqual([]);
   }
 });
+
+test('members can inspect potential upstream operations without creating a key or invoking a provider', async ({page, worker}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/admin?area=me&view=home');
+  const catalog = page.locator('[data-surface-capability-view]');
+  await catalog.locator(':scope > summary').click();
+  const cell = catalog.locator('[data-capability-id="room_files"] [data-surface-cell="codex"]');
+  await expect(cell).toContainText('仅限个人连接');
+  await cell.locator('summary').click();
+  await expect(cell.locator('code').first()).toHaveText('POST /backend-api/messaging/rooms/{room}/files');
+  await expect(catalog.locator('[data-capability-id="audio_translation"] [data-surface-cell="codex"]')).toContainText('探索中');
+  await expect(catalog.getByRole('link',{name:'查看路由'})).toHaveCount(0);
+  expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
+});

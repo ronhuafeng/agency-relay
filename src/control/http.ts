@@ -22,7 +22,7 @@ import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
-import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, isChatgptProductionSlot, listExecutionPlans } from "../plans/execution-plans";
+import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, isChatgptProductionSlot, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
 import { codexEgressReadiness } from "../codex/egress-transport";
 import { subscriptionKindForPlan } from "../plans/audit";
 import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount, type CapabilitySource, type SubscriptionEnvironment } from "../auth/subscription-accounts";
@@ -394,6 +394,10 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       plans: listExecutionPlans().map((plan) => ({
         id: plan.id,
         hostname: plan.hostname,
+        method: plan.method,
+        path: publicExecutionPlanPath(plan),
+        transport: plan.upgrade ?? "http",
+        personal_only: plan.personalOnly === true,
         environment: plan.environment,
         surface_grant: plan.surfaceGrant,
         credential_slot: plan.credentialSlot,

@@ -118,13 +118,44 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
   }
 });
 
-it("rejects unsupported operations, disabled credentials, and login changes before any credential or credit", async () => {
+it("keeps personal media and socket requests on their own credential", async () => {
+  const { f } = personalFixture();
+  const { token, connection } = await memberKey(f, "media_owner");
+  for (const path of ["/backend-api/transcribe", "/backend-api/codex/realtime/calls", "/backend-api/codex/live"]) {
+    const response = await ingress(f, token, path, {});
+    expect(response.status).toBe(200);
+    await response.text();
+  }
+  for (const path of ["/backend-api/codex/responses", "/v1/live", "/v1/realtime"]) {
+    await (await ingress(f, token, path, undefined, { Upgrade: "websocket" })).text();
+  }
+  await f.ctx.flush();
+  expect(f.fetchCalls).toHaveLength(6);
+  for (const call of f.fetchCalls) {
+    expect(call.authorization).toBe("Bearer fixture_" + connection);
+    expect(call.headers.get("ChatGPT-Account-Id")).toBe("account_" + connection);
+    expect(call.headers.has("x-openai-actor-authorization")).toBe(false);
+  }
+});
+
+it("changes only the owner's voice preference with the personal credential", async () => {
+  const { f } = personalFixture();
+  const { token, connection } = await memberKey(f, "voice_owner");
+  const path = "/settings/account_user_setting?feature=voice_name&value=test";
+  const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api" + path, {
+    method: "PATCH", headers: { Authorization: "Bearer " + token }
+  }), f.env, f.ctx, f.deps);
+  expect(response.status).toBe(200);
+  await response.text();
+  await f.ctx.flush();
+  expect(f.fetchCalls[0]).toMatchObject({
+    method: "PATCH", url: "http://codex-egress.internal" + path, authorization: "Bearer fixture_" + connection
+  });
+});
+
+it("rejects disabled credentials and login changes before any credential or credit", async () => {
   const { f, reads } = personalFixture();
   const { token, owner, connection } = await memberKey(f, "owner");
-  for (const path of ["/backend-api/transcribe", "/backend-api/codex/realtime/calls", "/backend-api/codex/live"]) {
-    expect((await ingress(f, token, path, {})).status).toBe(403);
-  }
-  expect((await ingress(f, token, "/backend-api/codex/responses", undefined, { Upgrade: "websocket" })).status).toBe(426);
   await f.env.DB.prepare("UPDATE users SET console_session_epoch=1 WHERE id=?").bind(owner).run();
   expect((await ingress(f, token, "/v1/models")).status).toBe(403);
   await f.env.DB.prepare("UPDATE users SET console_session_epoch=0 WHERE id=?").bind(owner).run();
@@ -182,4 +213,26 @@ it("preserves a provider payload rejection as one charged attempt without fallba
   }]);
   expect((await f.env.DB.prepare("SELECT credit_charge FROM credit_admissions WHERE key_id=?").bind(id).all()).results)
     .toEqual([{ credit_charge: 1 }]);
+});
+
+it("uses the member credential for personal room, content and public API paths", async () => {
+  const { f } = personalFixture();
+  const { token, connection } = await memberKey(f, "rooms_owner");
+  for (const [path, method] of [
+    ["/backend-api/messaging/rooms/room_1/files", "POST"],
+    ["/backend-api/messaging/rooms/room_1/files/file-1", "GET"],
+    ["/backend-api/estuary/content/?id=file_1", "GET"],
+    ["/backend-api/estuary/decryption_proxy?id=f", "GET"],
+    ["/backend-api/estuary/public_content/enc/enc_id", "GET"],
+    ["/v1/videos", "POST"], ["/v1/videos/job_1", "GET"], ["/v1/realtime/client_secrets", "POST"]
+  ] as const) {
+    const response = await ingress(f, token, path, method === "GET" ? undefined : {});
+    expect(response.status, path).toBe(200);
+    if (path.endsWith("client_secrets")) expect(response.headers.get("cache-control")).toBe("no-store");
+    await response.arrayBuffer();
+    const url = path.startsWith("/v1/") ? "https://api.openai.com" + path
+      : path.replace("/backend-api", "http://codex-egress.internal").replace("/?", "?");
+    expect(f.fetchCalls.at(-1)).toMatchObject({ url, method, authorization: "Bearer fixture_" + connection });
+  }
+  await f.ctx.flush();
 });

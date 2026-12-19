@@ -6,6 +6,14 @@
 import { CODEX_API_HOSTNAME } from "./execution-plans";
 
 const CODEX_LEGACY_PATH_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["/v1/alpha/search", "/backend-api/codex/alpha/search"],
+  ["/backend-api/estuary/content/", "/backend-api/estuary/content"],
+  ["/v1/realtime", "/backend-api/codex/realtime"],
+  ["/v1/audio/speech", "/backend-api/codex/audio/speech"],
+  ["/backend-api/codex/audio/transcriptions", "/backend-api/transcribe"],
+  ["/v1/images/generations", "/backend-api/codex/images/generations"],
+  ["/v1/images/edits", "/backend-api/codex/images/edits"],
+  ["/v1/files", "/backend-api/files"],
   ["/v1/models", "/backend-api/codex/models"],
   ["/v1/responses", "/backend-api/codex/responses"],
   ["/v1/realtime/calls", "/backend-api/codex/realtime/calls"],
@@ -23,7 +31,12 @@ export function codexIngressRequest(request: Request): Request {
   if (url.hostname.toLowerCase() !== CODEX_API_HOSTNAME) {
     return request;
   }
-  const canonical = CODEX_LEGACY_PATH_ALIASES.get(url.pathname);
+  const canonical = CODEX_LEGACY_PATH_ALIASES.get(url.pathname)
+    ?? (/^\/v1\/live\/[A-Za-z0-9_-]{1,200}$/.test(url.pathname)
+      ? url.pathname.replace("/v1/", "/backend-api/codex/")
+      : /^\/v1\/files\/[A-Za-z0-9_-]{1,200}\/uploaded$/.test(url.pathname)
+        ? url.pathname.replace("/v1/", "/backend-api/")
+        : null);
   if (!canonical) {
     return request;
   }

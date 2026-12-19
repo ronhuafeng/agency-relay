@@ -1,0 +1,126 @@
+import { expect, it } from "vitest";
+import { handleRequest } from "../../src/router";
+import { createKey, createUser, importSharedAuth, makeFixture } from "../router/fixture";
+
+async function mediaFixture() {
+  const f = makeFixture();
+  const user = await createUser(f, "media@example.com");
+  const other = await createUser(f, "other@example.com");
+  const issue = async (id: string) => (await createKey(f, id, ["surface:codex:production"])).api_key;
+  const owner = await issue(user.user.id);
+  const second = await issue(user.user.id);
+  const foreign = await issue(other.user.id);
+  await importSharedAuth(f);
+  async function send(path: string, method: "POST" | "GET" | "WS" | "PATCH", key = owner) {
+    const response = await handleRequest(new Request("https://api.trustedtunnel.app" + path, {
+      method: method === "WS" ? "GET" : method,
+      headers: {
+        Authorization: "Bearer " + key, "ChatGPT-Account-Id": "foreign",
+        ...(method === "WS" ? { Upgrade: "websocket" } : {})
+      },
+      body: method === "POST" ? new Uint8Array([0, 255, 17]) : undefined
+    }), f.env, f.ctx, f.deps);
+    await response.arrayBuffer();
+    await f.ctx.flush();
+    return response.status;
+  }
+  return { f, send, second, foreign };
+}
+
+it("preserves image bytes and uses only the native voice catalog and personal voice preference", async () => {
+  const { f, send } = await mediaFixture();
+  for (const operation of ["generations", "edits"]) {
+    for (const base of ["/v1", "/backend-api/codex"]) {
+      expect(await send(base + "/images/" + operation, "POST")).toBe(200);
+      const call = f.fetchCalls.at(-1)!;
+      expect(call.url).toBe("http://codex-egress.internal/images/" + operation);
+      expect(call.rawBody).toEqual(new Uint8Array([0, 255, 17]));
+      expect(call.authorization).toBe("Bearer shared_access");
+    }
+  }
+  expect(await send("/backend-api/settings/voices?voice_mode=wingman&spoken_language=zh", "GET")).toBe(200);
+  expect(f.fetchCalls.at(-1)).toMatchObject({
+    method: "GET", url: "http://codex-egress.internal/settings/voices?voice_mode=wingman&spoken_language=zh"
+  });
+  const setting = "/backend-api/settings/account_user_setting?feature=";
+  expect(await send(setting + "other&value=test", "PATCH")).toBe(400);
+  expect(await send(setting + "voice_name&value=test", "PATCH")).toBe(403);
+  expect(f.fetchCalls).toHaveLength(5);
+});
+
+it("binds both sideband forms to the call creator before charging", async () => {
+  const { f, send, second, foreign } = await mediaFixture();
+  const fetch = f.deps.fetch;
+  f.deps.fetch = async (url, init) => {
+    await fetch(url, init);
+    return String(url).endsWith("/realtime/calls")
+      ? new Response(null, { status: 201, headers: { Location: "/v1/realtime/calls/rtc_fixture?test=true" } })
+      : new Response(null, { status: 403 });
+  };
+  expect(await send("/v1/realtime/calls", "POST")).toBe(201);
+  for (const path of ["/v1/realtime?call_id=rtc_fixture", "/v1/live/rtc_fixture"]) {
+    const before = f.db.audit.length;
+    expect(await send(path, "WS", foreign)).toBe(404);
+    expect(await send(path, "WS", second)).toBe(404);
+    expect(f.db.audit.length).toBe(before);
+    expect(await send(path, "WS")).toBe(403);
+    const call = f.fetchCalls.at(-1)!;
+    expect(call.url).toBe("https://api.openai.com" + path);
+    expect(call.headers.get("Upgrade")).toBe("websocket");
+    expect(call.headers.get("ChatGPT-Account-Id")).toBe("acct_shared");
+    expect(call.authorization).toBe("Bearer shared_access");
+  }
+  expect(f.fetchCalls).toHaveLength(3);
+  const rows = await f.env.DB.prepare("SELECT * FROM codex_media_bindings").all();
+  expect(rows.results).toHaveLength(1);
+  expect(JSON.stringify(rows.results)).not.toContain("rtc_fixture");
+});
+
+it("binds file creation before releasing it and rejects unknown, expired and foreign finalization", async () => {
+  const { f, send, foreign } = await mediaFixture();
+  f.accountResponses.set("/files", { file_id: "file_fixture" });
+  expect(await send("/backend-api/files", "POST")).toBe(200);
+  const path = "/v1/files/file_fixture/uploaded";
+  expect(await send(path, "POST", foreign)).toBe(404);
+  expect(await send("/backend-api/files/missing/uploaded", "POST")).toBe(404);
+  expect(await send(path, "POST")).toBe(200);
+  await f.env.DB.prepare("UPDATE codex_media_bindings SET expires_at=0").run();
+  expect(await send(path, "POST")).toBe(404);
+  expect(f.fetchCalls.map(call => call.url)).toEqual([
+    "http://codex-egress.internal/files", "http://codex-egress.internal/files/file_fixture/uploaded"
+  ]);
+  f.accountResponses.set("/files", { file_id: "../bad" });
+  expect(await send("/v1/files", "POST")).toBe(502);
+});
+
+it("routes search and experimental media to their respective fixed origins", async () => {
+  const { f, send } = await mediaFixture();
+  for (const [path, target] of [
+    ["/v1/alpha/search", "http://codex-egress.internal/alpha/search"],
+    ["/backend-api/codex/alpha/search", "http://codex-egress.internal/alpha/search"],
+    ["/v1/audio/translations", "https://api.openai.com/v1/audio/translations"],
+    ["/v1/images/variations", "https://api.openai.com/v1/images/variations"]
+  ] as const) {
+    expect(await send(path, "POST")).toBe(200);
+    expect(f.fetchCalls.at(-1)).toMatchObject({ url: target, method: "POST", authorization: "Bearer shared_access" });
+  }
+  expect(await send("/v1/realtime/calls/rtc_unknown/hangup", "POST")).toBe(404);
+  expect(f.fetchCalls).toHaveLength(4);
+});
+
+it("does not grant access to shared rooms, stored media or derived credentials", async () => {
+  const { f, send } = await mediaFixture();
+  for (const path of ["/backend-api/estuary/content", "/backend-api/estuary/decryption_proxy",
+    "/backend-api/estuary/public_content/enc/x", "/backend-api/messaging/rooms/r/files/f", "/v1/videos/v"]) {
+    expect(await send(path, "GET")).toBe(403);
+  }
+  for (const path of ["/backend-api/messaging/rooms/r/files", "/v1/realtime/client_secrets", "/v1/videos"]) {
+    expect(await send(path, "POST")).toBe(403);
+  }
+  for (const path of ["/backend-api/messaging/rooms/x%2Fy/files/f", "/backend-api/estuary/public_content/enc/x/y",
+    "/v1/videos/x%2Fy", "/v1/realtime/calls/x/hangup/more"]) {
+    expect(await send(path, "GET")).toBe(404);
+  }
+  expect(f.fetchCalls).toHaveLength(0);
+  expect(f.db.audit).toHaveLength(0);
+});

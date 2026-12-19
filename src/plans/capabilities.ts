@@ -24,7 +24,6 @@ export type SurfaceCapabilityState =
   | "in_client"
   | "api_building_blocks"
   | "list_only"
-  | "upgrade_required"
   | "not_available"
   | "unverified";
 
@@ -35,6 +34,7 @@ export interface SurfaceCapabilityRoute {
   path: string;
   transport: "http" | "websocket";
   supportStatus: PlanSupportStatus;
+  personalOnly: boolean;
 }
 
 export interface SurfaceCapabilityCell {
@@ -124,7 +124,7 @@ const SURFACES: readonly SurfaceCapabilitySurface[] = [
 
 const unavailable = (): CapabilityCellDefinition => ({
   state: "not_available",
-  label: "不可用"
+  label: "尚未接入"
 });
 
 const capability = (
@@ -133,6 +133,17 @@ const capability = (
   planIds: readonly string[] = [],
   detail?: string
 ): CapabilityCellDefinition => ({ state, label, planIds, ...(detail ? { detail } : {}) });
+
+function codexCapability(id: string, label: string, description: string, planIds: string[], exploratory = false): CapabilityRowDefinition {
+  return {
+    id, label, description,
+    cells: {
+      codex: capability("unverified", exploratory ? "探索中" : "未验证", planIds),
+      grok: unavailable(),
+      xai: unavailable()
+    }
+  };
+}
 
 const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
   {
@@ -154,7 +165,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "模型响应",
         description: "按该服务自己的协议创建模型响应。",
         cells: {
-          codex: capability("included", "已包含", ["codex.responses"]),
+          codex: capability("included", "已包含", ["codex.responses"], "图片、音频与文件引用取决于模型，尚待验证。"),
           grok: capability("included", "Grok CLI 协议", ["grok.production.responses"]),
           xai: capability("team_access", "xAI 协议", ["xai.production.responses"])
         }
@@ -206,17 +217,19 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "图像生成",
         description: "按服务商支持的提示和选项生成图像。",
         cells: {
-          codex: unavailable(),
+          codex: capability("unverified", "未验证", ["codex.images_generations"]),
           grok: capability("included", "已包含", ["grok.production.images_generations"]),
           xai: capability("team_access", "团队访问", ["xai.production.images_generations"])
         }
       },
+      codexCapability("image_variations", "图片变体", "以原图为基础生成不同版本。", ["codex.image_variations"], true),
+      codexCapability("web_search", "网页与图片搜索", "检索网页和图片，截取 PDF 页面。", ["codex.search"]),
       {
         id: "image_editing",
         label: "图像编辑",
         description: "按服务商的图像协议编辑图像。",
         cells: {
-          codex: unavailable(),
+          codex: capability("unverified", "未验证", ["codex.images_edits"]),
           grok: capability("included", "已包含", ["grok.production.images_edits"]),
           xai: capability("team_access", "团队访问", ["xai.production.images_edits"])
         }
@@ -226,7 +239,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "视频创建与编辑",
         description: "生成、编辑、延长视频，并查询异步任务。",
         cells: {
-          codex: unavailable(),
+          codex: capability("unverified", "探索中", ["codex.videos_create", "codex.video_status"], "仅创建和查询，未接入编辑或延长。"),
           grok: capability("owner_bound", "绑定所有者", [
             "grok.production.videos_generations",
             "grok.production.videos_edits",
@@ -252,7 +265,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "文字转语音",
         description: "通过 HTTP 生成语音。支持的服务也可以使用 WebSocket。",
         cells: {
-          codex: capability("not_available", "未证实", [], "没有已证实的 ChatGPT 语音合成路径。公开 OpenAI speech 不再从 Codex 表面转发。"),
+          codex: capability("unverified", "探索中", ["codex.audio_speech"], "独立合成与实时会话中的语音输出分开验证。"),
           grok: capability("included", "HTTP", ["grok.production.tts"]),
           xai: capability("team_access", "HTTP 与 WebSocket", [
             "xai.production.tts",
@@ -265,7 +278,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "语音转文字",
         description: "通过 HTTP 转写语音。支持的服务也可以使用 WebSocket。",
         cells: {
-          codex: capability("unverified", "未验证"),
+          codex: capability("unverified", "未验证", ["codex.audio_transcriptions"]),
           grok: capability("included", "HTTP", ["grok.production.stt"]),
           xai: capability("team_access", "HTTP 与 WebSocket", [
             "xai.production.stt",
@@ -273,12 +286,14 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           ])
         }
       },
+      codexCapability("audio_translation", "音频翻译", "翻译录音中的语音。", ["codex.audio_translations"], true),
+      codexCapability("set_voice", "选择默认音色", "修改个人 ChatGPT 账号的默认音色。", ["codex.set_voice"]),
       {
         id: "voice_catalog",
         label: "音色目录",
         description: "列出标准音色，并在支持时查看单个音色。",
         cells: {
-          codex: unavailable(),
+          codex: capability("unverified", "未验证", ["codex.voices"], "试听使用音色目录返回的地址。"),
           grok: capability("included", "已包含", [
             "grok.production.tts_voices",
             "grok.production.tts_voice"
@@ -357,7 +372,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "文件上传、读取与删除",
         description: "在该服务的权限模型内创建和使用服务商文件。",
         cells: {
-          codex: unavailable(),
+          codex: capability("unverified", "未验证", ["codex.files_create", "codex.files_uploaded"], "创建和确认上传。文件传输使用上游签名地址，未接入删除。"),
           grok: capability("owner_bound", "绑定所有者", [
             "grok.production.files_upload",
             "grok.production.files_metadata",
@@ -372,6 +387,8 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           ])
         }
       },
+      codexCapability("room_files", "消息附件", "上传房间附件，查询附件信息和下载地址。", ["codex.room_upload", "codex.room_file"]),
+      codexCapability("media_content", "媒体内容", "读取附件原文、加密内容或上游解密结果。", ["codex.content", "codex.decryption_proxy", "codex.encrypted_content"]),
       {
         id: "files_team",
         label: "文件列表与公开链接",
@@ -425,17 +442,20 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "模型响应长连接",
         description: "通过持久的双向连接流式传输模型响应。",
         cells: {
-          codex: capability("upgrade_required", "需要升级", ["codex.responses_websocket"]),
+          codex: capability("unverified", "未验证", ["codex.responses_websocket"]),
           grok: unavailable(),
           xai: capability("team_access", "已包含", ["xai.production.responses_websocket"])
         }
       },
+      codexCapability("realtime_control", "实时语音控制", "建立双向连接或通过通话 ID 加入已有会话。", ["codex.realtime_websocket"]),
+      codexCapability("live", "Live 会话", "创建会话，建立长连接或加入通话控制通道。", ["codex.live", "codex.live_websocket", "codex.live_sideband"]),
+      codexCapability("hangup", "结束通话", "结束由当前密钥创建的实时通话。", ["codex.hangup"], true),
       {
         id: "ephemeral_credential",
         label: "临时访问凭证",
         description: "把短期访问凭证交给明确受信任的调用方。",
         cells: {
-          codex: unavailable(),
+          codex: capability("unverified", "探索中", ["codex.client_secrets"], "签发后，短期凭据可在中继之外使用。"),
           grok: unavailable(),
           xai: capability("team_access", "指定权限", ["xai.production.realtime_client_secrets"])
         }
@@ -503,6 +523,7 @@ function publicRoute(plan: ExecutionPlan): SurfaceCapabilityRoute {
     method: plan.method,
     path: publicExecutionPlanPath(plan),
     transport: plan.upgrade === "websocket" ? "websocket" : "http",
+    personalOnly: plan.personalOnly === true,
     supportStatus: plan.supportStatus
   };
 }

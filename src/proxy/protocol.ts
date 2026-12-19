@@ -41,7 +41,8 @@ export async function routeProfilePolicyRejection(
     user_id: auth.user.id,
     key_id: auth.apiKey.id
   };
-  if (pathnameBytes.byteLength <= MAX_LOGGED_PATH_BYTES && SAFE_PATH.test(url.pathname)) {
+  const mediaResource = /^\/(?:backend-api\/(?:codex\/)?|v1\/)(?:files|live|videos|realtime|messaging|estuary)\//.test(url.pathname);
+  if (!mediaResource && pathnameBytes.byteLength <= MAX_LOGGED_PATH_BYTES && SAFE_PATH.test(url.pathname)) {
     event.pathname = url.pathname;
   }
   console.log(JSON.stringify(event));

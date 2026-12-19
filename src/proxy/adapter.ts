@@ -89,6 +89,8 @@ const HOP_BY_HOP_HEADERS = new Set([
 const REQUEST_HEADER_DENYLIST = new Set([
   ...HOP_BY_HOP_HEADERS,
   "authorization",
+  "x-openai-actor-authorization",
+  "x-openai-agent-assertion",
   "x-api-key",
   "api-key",
   "x-goog-api-key",

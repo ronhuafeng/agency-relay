@@ -6,7 +6,7 @@ import { receiptCutoff } from "./usage/admission-receipts";
 import { authenticateEndUser } from "./auth/authenticate";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
-import { HttpError, jsonResponse, routeNotFound } from "./errors";
+import { jsonResponse, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
@@ -112,16 +112,6 @@ export async function handleRequest(
         400
       );
       return recordLocalResponsesRejection(requestContext, response);
-    }
-
-    if (plan.mode === "websocket_426") {
-      throw new HttpError(
-        426,
-        "Responses WebSocket transport is not supported; retry with HTTP Responses",
-        "invalid_request_error",
-        "responses_websocket_not_supported",
-        { headers: new Headers({ Upgrade: "websocket" }) }
-      );
     }
 
     if (plan.protocol === "openai/codex") {
