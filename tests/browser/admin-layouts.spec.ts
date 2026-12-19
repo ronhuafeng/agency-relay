@@ -179,7 +179,7 @@ test.describe('native narrow administrator details', () => {
     worker.seedAdminLayouts();
     await page.goto('/admin?view=surfaces');
     for (const filter of await page.getByRole('searchbox').all()) await expect(filter).toBeDisabled();
-    expect(await page.locator('[data-route-upstream]').evaluateAll(groups => groups.map(group => group.getAttribute('data-route-upstream')))).toEqual(['chatgpt', 'openai', 'grok_cli', 'xai']);
+    expect(await page.locator('[data-route-upstream]').evaluateAll(groups => groups.map(group => group.getAttribute('data-route-upstream')))).toEqual(['chatgpt', 'openai', 'chatgpt_api', 'codex_cloud', 'grok_cli', 'xai']);
     for (const group of await page.locator('[data-route-upstream]').all()) await expect(group).toBeVisible();
     const route=page.locator('[data-route-id="codex.responses"]');
     await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();

@@ -301,9 +301,9 @@ it("keeps subscriber and device bearers separate on personal control, MCP and re
     const url = method === "WS" ? "https://chatgpt.com" + remote
       : path === "/v2/models" ? "https://codex-cloud-backend.chatgpt.com/v2/models"
       : path.includes("/analytics/") ? "https://api.chatgpt.com" + path
-      : path.startsWith("/v1/memories") ? "http://codex-egress.internal/codex/memories/trace_summarize"
+      : path.startsWith("/v1/memories") ? "http://codex-egress.internal/backend-api/codex/memories/trace_summarize"
       : path.startsWith("/v1/") ? "https://api.openai.com" + path
-      : path.replace("/backend-api", "http://codex-egress.internal");
+      : "http://codex-egress.internal" + path;
     const call = f.fetchCalls.at(-1)!;
     expect(call, path).toMatchObject({ url, authorization: device ? "Bearer device.fixture" : "Bearer fixture_" + connection });
     expect(call.headers.has("x-agency-remote-token")).toBe(false);
@@ -336,7 +336,7 @@ it("forwards account and workspace mutations only to their native personal backe
       expect(result.status, suffix).toBe(200);
       await result.arrayBuffer();
       expect(f.fetchCalls.at(-1)).toMatchObject({
-        method, url: "http://codex-egress.internal/" + suffix, authorization: "Bearer fixture_" + connection
+        method, url: "http://codex-egress.internal/backend-api/" + suffix, authorization: "Bearer fixture_" + connection
       });
     }
   }

@@ -6,9 +6,9 @@
  */
 export const UPSTREAMS = {
   chatgpt: { id: "chatgpt", label: "ChatGPT", origin: "https://chatgpt.com" },
+  openai: { id: "openai", label: "OpenAI", origin: "https://api.openai.com" },
   chatgpt_api: { id: "chatgpt_api", label: "ChatGPT API", origin: "https://api.chatgpt.com" },
   codex_cloud: { id: "codex_cloud", label: "Codex Cloud", origin: "https://codex-cloud-backend.chatgpt.com" },
-  openai: { id: "openai", label: "OpenAI", origin: "https://api.openai.com" },
   grok_cli: { id: "grok_cli", label: "Grok", origin: "https://cli-chat-proxy.grok.com" },
   xai: { id: "xai", label: "xAI", origin: "https://api.x.ai" }
 } as const;
