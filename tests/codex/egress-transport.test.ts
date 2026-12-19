@@ -66,15 +66,15 @@ describe("Codex egress over the VPC binding", () => {
     const realGlobalFetch = vi.spyOn(globalThis, "fetch");
     const vpcEnv = env({ CODEX_EGRESS: binding });
 
-    await forwardModels(new Request("https://relay.test/v1/models?client_version=0.99.0&x=a%2Fb"), vpcEnv, token());
+    await forwardModels(new Request("https://relay.test/v1/models?client_version=0.99.0&x=a%2Fb"), vpcEnv, token(), "/backend-api/codex/models");
     await fetchCodexAccountResource(vpcEnv, token(), "/account/usage");
     await forwardResponses(
       new Request("https://relay.test/v1/responses", { method: "POST" }),
-      vpcEnv, deps(globalFetch), requestContext(), token(), bodyStream()
+      vpcEnv, deps(globalFetch), requestContext(), token(), "/backend-api/codex/responses", bodyStream()
     );
     await forwardCodexChatGptBackend(
       new Request("https://relay.test/backend-api/transcribe", { method: "POST" }),
-      vpcEnv, deps(globalFetch), requestContext(), token(), "/transcribe", bodyStream()
+      vpcEnv, deps(globalFetch), requestContext(), token(), "/backend-api/transcribe", bodyStream()
     );
 
     expect(globalFetch).not.toHaveBeenCalled();
@@ -97,7 +97,8 @@ describe("Codex egress over the VPC binding", () => {
       await expect(forwardModels(
         new Request("https://relay.test/v1/models"),
         env({ CODEX_EGRESS: missing }),
-        token()
+        token(),
+        "/backend-api/codex/models"
       )).rejects.toMatchObject({ status: 500, code: "missing_codex_egress_binding" });
     }
     // No fallback: global fetch is never used for Codex egress.
@@ -115,7 +116,7 @@ describe("Codex egress over the VPC binding", () => {
     try {
       await expect(forwardResponses(
         new Request("https://relay.test/v1/responses", { method: "POST" }),
-        env({ CODEX_EGRESS: binding }), deps(vi.fn()), requestContext(), token(), bodyStream()
+        env({ CODEX_EGRESS: binding }), deps(vi.fn()), requestContext(), token(), "/backend-api/codex/responses", bodyStream()
       )).rejects.toMatchObject({ status: 502, code: "codex_upstream_transport_error" });
     } finally {
       spy.mockRestore();

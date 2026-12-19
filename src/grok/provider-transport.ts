@@ -1,5 +1,5 @@
 import { asRecord } from "../records";
-import { type ExecutionPlan } from "../plans/execution-plans";
+import { UPSTREAMS, type ExecutionPlan } from "../plans/execution-plans";
 import { copyBytes } from "../proxy/byte-stream";
 import { assertProviderBaseUrl } from "../proxy/origin";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
@@ -374,11 +374,9 @@ function npeTransparentCredentials(
   return credentials;
 }
 
+/** Grok and xAI plans forward their canonical path unchanged; the catalog enforces that. */
 function providerBaseUrl(plan: ExecutionPlan): string {
-  if (!plan.providerBaseUrl) {
-    throw new ProxyUpstreamError(500, "Plan missing provider base URL", "missing_provider_base_url", null, false);
-  }
-  return assertProviderBaseUrl(plan.providerBaseUrl);
+  return assertProviderBaseUrl(UPSTREAMS[plan.upstream.id].origin);
 }
 
 export function providerResultForBodyOutcome(outcome: ProxyResponseBodyOutcome): ProviderResult {

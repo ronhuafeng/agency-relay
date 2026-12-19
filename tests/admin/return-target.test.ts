@@ -77,7 +77,7 @@ it.each([
   '/admin?view=audit&audit_user=other&audit_result=error#request-history',
   ...['usage-filter', 'usage-trends', 'usage-details'].map(section => `/admin?view=usage&person=other&range=30d#${section}`),
   '/me/service-accounts/svc_one?view=usage&range=30d#usage-trends',
-  ...[0, 1, 2].map(index => `/admin?view=surfaces#route-host-${index}-title`)
+  ...['chatgpt', 'openai', 'grok_cli', 'xai'].map(upstream => `/admin?view=surfaces#route-upstream-${upstream}`)
 ])('retains an actual task section and its exact object/query through login: %s', target => {
   expect(consoleLoginHref(target)).toBe(`/login?${new URLSearchParams({return: target})}`);
   expect(consoleReturnTarget(target)).toBe(target);
@@ -89,7 +89,8 @@ it.each([
   '/admin?view=access&person=other#identity/callback',
   '/admin?view=access&person=other#%69dentity',
   '/admin?view=access&person=other#cfwd_secret',
-  ...['-1', '00', '3', '999999999'].map(index => `/admin?view=surfaces#route-host-${index}-title`),
+  ...['0', 'host', 'Chatgpt', 'chatgpt-x', 'xai%00'].map(upstream => `/admin?view=surfaces#route-upstream-${upstream}`),
+  '/admin?view=surfaces#route-host-0-title',
   '/me/service-accounts/svc_one/ui/keys#member-key-form',
   '/me/service-accounts/svc_one?view=keys&key=cfwd_secret#member-key-inventory',
   '/admin?view=access&person=other&return=https://evil.invalid/#identity'

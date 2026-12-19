@@ -3,7 +3,7 @@ import { HttpError } from "../errors";
 import { connectionHeaderNames } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
-import { resolveCodexEgressTransport } from "./egress-transport";
+import { codexShimPath, resolveCodexEgressTransport } from "./egress-transport";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
 import {
@@ -42,13 +42,8 @@ export type CodexAccountEgressPath =
   | "/account/profile"
   | "/account/rate-limit-reset-credits";
 
-export type CodexChatGptBackendPath = "/realtime/calls" | "/live" | "/transcribe"
-  | `/wham/${string}` | `/codex/${string}` | `/connectors/${string}` | `/ps/${string}`
-  | `/public/plugins/${string}` | `/plugins/${string}` | "/hazelnuts" | `/hazelnuts/${string}`
-  | "/celsius/ws/user" | "/tbo" | `/tbo/${string}`
-  | "/alpha/search" | `/messaging/dots/${string}/dm` | `/messaging/rooms/${string}` | `/estuary/${string}`
-  | "/settings/voices" | "/settings/account_user_setting" | "/images/generations" | "/images/edits"
-  | "/files" | `/files/${string}/uploaded`;
+/** A ChatGPT path declared by a shim-egress Execution Plan, such as `/backend-api/transcribe`. */
+export type ChatGptUpstreamPath = `/backend-api/${string}`;
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -127,6 +122,7 @@ export async function forwardModels(
   request: Request,
   env: Env,
   freshToken: FreshAccessToken,
+  path: ChatGptUpstreamPath,
   options: ForwardOptions = {}
 ): Promise<Response> {
   const projected = projectRequiredUpstreamClientIdentity(
@@ -137,7 +133,7 @@ export async function forwardModels(
   );
   // Resolve the only allowed egress transport before any credential material is attached.
   const egress = resolveCodexEgressTransport(env);
-  const target = codexEgressTarget("/models", projected.search);
+  const target = codexEgressTarget(codexShimPath(path), projected.search);
   const observation = createTransportObservation();
   const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
   const reportTerminal = createTerminalReporter(observation, options, () => true);
@@ -200,10 +196,11 @@ export async function forwardResponses(
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
+  path: ChatGptUpstreamPath,
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions = {}
 ): Promise<Response> {
-  return forwardResponseRoute(request, env, deps, requestContext, freshToken, "/responses", body, options);
+  return forwardResponseRoute(request, env, deps, requestContext, freshToken, path, body, options);
 }
 
 async function forwardResponseRoute(
@@ -212,7 +209,7 @@ async function forwardResponseRoute(
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
-  path: "/responses",
+  path: ChatGptUpstreamPath,
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions
 ): Promise<Response> {
@@ -318,7 +315,7 @@ export async function forwardCodexChatGptBackend(
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
-  path: CodexChatGptBackendPath,
+  path: ChatGptUpstreamPath,
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions = {}
 ): Promise<Response> {
@@ -355,7 +352,7 @@ async function fetchCodex(
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
-  path: "/responses" | CodexChatGptBackendPath,
+  path: ChatGptUpstreamPath,
   body: ReadableStream<Uint8Array> | null,
   observation: CodexTransportObservation,
   upstreamClientIdentity: UpstreamClientIdentity,
@@ -369,7 +366,7 @@ async function fetchCodex(
     fallbackIdentityVersion
   );
   const egress = resolveCodexEgressTransport(env);
-  const target = codexEgressTarget(path, projected.search);
+  const target = codexEgressTarget(codexShimPath(path), projected.search);
   const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
 
   let response: Response;
@@ -611,10 +608,7 @@ function elapsedMs(deps: AppDependencies, requestContext: RequestContext): numbe
   return Math.max(0, deps.now().getTime() - requestContext.startedAt);
 }
 
-function codexEgressTarget(
-  path: "/models" | "/responses" | CodexAccountEgressPath | CodexChatGptBackendPath,
-  search = ""
-): string {
+function codexEgressTarget(path: string, search = ""): string {
   return `${path}${search}`;
 }
 

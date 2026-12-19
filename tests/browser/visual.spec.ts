@@ -41,7 +41,7 @@ for (const scenario of [
       const control = scenario.subject === 'person detail'
         ? page.getByRole('textbox', { name: '新的组织邮箱' })
         : scenario.subject === 'key configuration' ? page.getByLabel('已有密钥',{exact:true})
-        : scenario.subject === 'routes' ? page.getByRole('tab', { name: 'Codex', exact: true })
+        : scenario.subject === 'routes' ? page.getByRole('tab', { name: 'ChatGPT', exact: true })
         : scenario.identity === 'member' ? page.getByRole('textbox', { name: '名称', exact: true }) : page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' });
       if (scenario.subject === 'person detail') {
         await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
@@ -52,10 +52,10 @@ for (const scenario of [
         await control.focus();
         await expect(control).toBeFocused();
         await control.press('ArrowRight');
-        await expect(page.getByRole('tab', { name: 'Grok', exact: true })).toBeFocused();
+        await expect(page.getByRole('tab', { name: 'OpenAI', exact: true })).toBeFocused();
         await expect(page.getByRole('tabpanel')).toHaveCount(1);
-        await expect(page.getByRole('tabpanel')).toContainText('grok.trustedtunnel.app');
-        await page.getByRole('tab', { name: 'Grok', exact: true }).press('ArrowLeft');
+        await expect(page.getByRole('tabpanel')).toContainText('https://api.openai.com');
+        await page.getByRole('tab', { name: 'OpenAI', exact: true }).press('ArrowLeft');
         await control.focus();
       } else await control.click();
       await expect(control).toBeFocused();

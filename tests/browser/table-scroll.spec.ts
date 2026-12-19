@@ -5,7 +5,7 @@ for (const script of [true, false]) test.describe(`table keyboard access, script
   for (const view of ["audit", "surfaces"] as const) test(`${view} exposes reachable rows and uses scrolling only for wide content`, async ({page, worker}) => {
     if (view === "audit") worker.seedRequestHistory();
     await page.goto(`/admin?view=${view}`);
-    const region = page.getByRole("region", {name: view === "audit" ? "保留的请求记录" : /上的路由$/, exact: true}).first();
+    const region = page.getByRole("region", {name: view === "audit" ? "保留的请求记录" : /的路由$/, exact: true}).first();
     await expect(region).toHaveAttribute("data-slot", "table-container");
     const geometry = await region.evaluate(element => ({
       clientWidth: element.clientWidth, scrollWidth: element.scrollWidth,

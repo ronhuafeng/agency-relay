@@ -5,11 +5,16 @@ import { isRuntimeMemberSection, isRuntimeSection } from "./runtime-location";
 import { isDashboardPageToken } from './dashboard-page';
 import { DASHBOARD_PEOPLE_PAGE_SIZES } from './ui/href';
 import { isUtcCalendarDay } from '../records';
+import { UPSTREAMS, type UpstreamId } from '../plans/upstreams';
+/** Exact hash target of an upstream's heading in the route catalog. */
+export function routeUpstreamAnchor(upstream: UpstreamId): string {
+  return `route-upstream-${upstream}`;
+}
 export const CONSOLE_RETURN_SECTIONS = [
   '#content', '#top', '#keys', '#credits', '#xai-access', '#connection-management', '#daily-usage', '#account-keys', '#upstream-usage', '#issuance-defaults', '#people-list', '#accounts-list', '#setup-list', '#request-history', '#add-person', '#give-access', '#capabilities', '#add-chatgpt', '#add-grok',
   '#person-detail', '#key-detail', '#account-detail', '#setup-detail', '#sync-configuration', '#request-detail', '#person-status', '#identity', '#assigned-services', '#member-key-form', '#member-key-inventory', '#usage-filter', '#usage-trends', '#usage-details',
-  // Exact headings for the current three-host catalog, verified against rendered links.
-  '#route-host-0-title', '#route-host-1-title', '#route-host-2-title'
+  // Exact upstream tab headings of the route catalog, verified against rendered links.
+  ...(Object.keys(UPSTREAMS) as UpstreamId[]).map(upstream => `#${routeUpstreamAnchor(upstream)}`)
 ] as const;
 const memberViews = new Set(['home', 'keys', 'quota', 'usage', 'setup', 'integrations', 'subscriptions']);
 const adminFields: Record<string, readonly string[]> = {

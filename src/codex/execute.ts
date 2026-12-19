@@ -7,11 +7,11 @@ import {
   forwardCodexChatGptBackend,
   forwardModels,
   forwardResponses,
-  type CodexChatGptBackendPath,
   type CodexProviderTerminalOutcome
 } from "./adapter";
-import { HttpError, routeNotFound } from "../errors";
+import { HttpError } from "../errors";
 import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
+import { chatgptShimPath, upstreamUrl } from "../plans/plan-paths";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
 import type { CodexTransportObservation } from "./types";
@@ -72,7 +72,7 @@ export async function executeCodexPlan(
     const attempt = await admitProviderAttempt({
       env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
     });
-    return await forwardModels(request, env, codexFreshToken(attempt), {
+    return await forwardModels(request, env, codexFreshToken(attempt), chatgptShimPath(plan, new URL(request.url)), {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
       onTerminal: (outcome) => completeCodexProviderAttempt(attempt, outcome)
@@ -100,9 +100,7 @@ export async function executeCodexPlan(
     throw new HttpError(400, "A remote control server token is required", "invalid_request_error", "remote_token_required");
   }
   const resource = requestedResource(url, plan.id);
-  const direct = plan.id === "codex.cloud_models" || plan.upgrade === "websocket" || plan.id === "codex.audio_speech" || url.pathname.startsWith("/v1/");
-  const path = resource?.kind === "file" ? `/files/${resource.id}/uploaded` as const : chatGptBackendEgressPath(plan.id, url.pathname);
-  if (!direct && !path) throw routeNotFound();
+  const target = upstreamUrl(plan, url);
   rememberCodexCaller(requestContext, request, auth);
   const attempt = await admitProviderAttempt({
     env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal,
@@ -110,43 +108,15 @@ export async function executeCodexPlan(
       ? account => requireMediaOwner(env, auth, account, resource, deps.now())
       : undefined
   });
-  if (direct) return forwardCodexDirect(request, deps, ctx, attempt, plan, serverToken);
-  if (path) {
-    const token = serverToken ? { access_token: serverToken } : codexFreshToken(attempt);
-    const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, token, path, body, {
-      upstreamClientIdentity: plan.upstreamClientIdentity,
-      fallbackIdentityVersion,
-      onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
-    });
-    if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
-    return bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.id, response, deps.now());
-  }
-  throw routeNotFound();
-}
-
-const CHATGPT_BACKEND_EGRESS = {
-  "codex.dot_accounts": "/wham/accounts/check",
-  "codex.dot_socket": "/celsius/ws/user",
-  "codex.dot_catalog": "/tbo",
-  "codex.search": "/alpha/search",
-  "codex.voices": "/settings/voices",
-  "codex.set_voice": "/settings/account_user_setting",
-  "codex.images_generations": "/images/generations",
-  "codex.images_edits": "/images/edits",
-  "codex.files_create": "/files",
-  "codex.audio_transcriptions": "/transcribe",
-  "codex.realtime_calls": "/realtime/calls",
-  "codex.live": "/live"
-} as const satisfies Record<string, CodexChatGptBackendPath>;
-
-function chatGptBackendEgressPath(planId: string, pathname: string): CodexChatGptBackendPath | null {
-  // The execution plan has already matched the full path and method.
-  const path = pathname.slice("/backend-api".length);
-  if (planId.startsWith("codex.personal_") || path.startsWith("/tbo/") || path.startsWith("/messaging/dots/")
-    || path.startsWith("/messaging/rooms/") || path.startsWith("/estuary/")) {
-    return path as CodexChatGptBackendPath;
-  }
-  return CHATGPT_BACKEND_EGRESS[planId as keyof typeof CHATGPT_BACKEND_EGRESS] ?? null;
+  if (plan.upstream.egress === "direct") return forwardCodexDirect(request, target, deps, ctx, attempt, plan, serverToken);
+  const token = serverToken ? { access_token: serverToken } : codexFreshToken(attempt);
+  const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, token, chatgptShimPath(plan, url), body, {
+    upstreamClientIdentity: plan.upstreamClientIdentity,
+    fallbackIdentityVersion,
+    onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
+  });
+  if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
+  return bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.id, response, deps.now());
 }
 
 async function routeResponses(
@@ -173,7 +143,7 @@ async function routeResponses(
         observation: outcome.observation
       });
     };
-    return await forwardResponses(request, env, deps, requestContext, codexFreshToken(attempt), body, {
+    return await forwardResponses(request, env, deps, requestContext, codexFreshToken(attempt), chatgptShimPath(plan, new URL(request.url)), body, {
       onTerminal,
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,

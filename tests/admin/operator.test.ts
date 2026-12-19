@@ -93,7 +93,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(surfaces.status).toBe(200);
     const surfacesBody = await surfaces.text();
     expect(surfacesBody).toContain('data-dashboard-view="surfaces"');
-    expect(surfacesBody).toContain('data-surfaces-grouped="hostname"');
+    expect(surfacesBody).toContain('data-routes-grouped="upstream"');
     expect(surfacesBody).toContain("请求与授权详情");
     expect(new JSDOM(surfacesBody).window.document.querySelector(".route-table th:nth-child(4)")?.textContent).toBe("最近结果");
 

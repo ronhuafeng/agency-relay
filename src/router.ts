@@ -10,9 +10,8 @@ import { jsonResponse, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
-import { codexIngressRequest } from "./plans/codex-ingress";
+import { canonicalIngressRequest } from "./plans/plan-paths";
 import {
-  CODEX_API_HOSTNAME,
   listExecutionPlans,
   matchExecutionPlan,
   pathnameMatches,
@@ -47,9 +46,7 @@ export async function handleRequest(
   let surfaceProbe: ExecutionPlan | undefined;
 
   try {
-    if (new URL(request.url).hostname.toLowerCase() === CODEX_API_HOSTNAME) {
-      request = codexIngressRequest(request);
-    }
+    request = canonicalIngressRequest(request);
     const url = new URL(request.url);
 
     if (codexResponsesPlan && url.hostname === codexResponsesPlan.hostname

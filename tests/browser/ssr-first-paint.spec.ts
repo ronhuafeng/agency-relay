@@ -47,7 +47,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.use({ viewport: { width, height: 900 } });
   test('script arrival preserves shell and task geometry', async ({ page, context, worker }) => {
     worker.seedAdminLayouts();
-    for (const [view, identity] of [['view=access&person=other', 'admin'], ['view=setup', 'admin'], ['view=audit', 'admin'], ['view=surfaces', 'admin'], ['view=surfaces#route-host-1-title', 'admin'], ['area=me&view=setup', 'member']] as const) {
+    for (const [view, identity] of [['view=access&person=other', 'admin'], ['view=setup', 'admin'], ['view=audit', 'admin'], ['view=surfaces', 'admin'], ['view=surfaces#route-upstream-openai', 'admin'], ['area=me&view=setup', 'member']] as const) {
       // Each first-paint case needs a new document. A fragment-only transition
       // within the previous page does not request another enhancement runtime.
       await page.goto('about:blank');
@@ -72,7 +72,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
         // Native parsing and fragment selection must finish without downloading
         // the enhancement runtime. This is an event boundary, not a delay.
         await page.waitForLoadState('domcontentloaded');
-        if (view.includes('#route-host-1-title')) await expect(page.locator(':target')).toHaveAttribute('id', 'route-host-1-title');
+        if (view.includes('#route-upstream-openai')) await expect(page.locator(':target')).toHaveAttribute('id', 'route-upstream-openai');
         await expect(page.locator('main#content')).toBeVisible();
         if (view.includes('view=setup')) await expect(page.getByRole('button', { name: '生成配置文件', exact: true })).toBeDisabled();
         const before = await geometry(page); valid(before);

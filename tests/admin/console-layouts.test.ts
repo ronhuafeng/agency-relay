@@ -106,10 +106,10 @@ describe('task-oriented console layouts',()=>{
       expect(new URL(consoleLoginHref(target),'https://console.invalid').searchParams.get('return')).toBe(target);
     }
     if(path==='/admin?view=surfaces') {
-      // The bounded recovery entries cover exactly the live catalog's host headings.
+      // The bounded recovery entries cover exactly the live catalog's upstream headings.
       const fragments=links.map(link=>link.getAttribute('href'));
-      expect(CONSOLE_RETURN_SECTIONS.filter(section=>section.startsWith('#route-host-'))).toEqual(fragments);
-      expect(consoleReturnTarget(`${path}#route-host-${fragments.length}-title`)).toBeNull();
+      expect(CONSOLE_RETURN_SECTIONS.filter(section=>section.startsWith('#route-upstream-'))).toEqual(fragments);
+      expect(consoleReturnTarget(`${path}#route-upstream-unknown`)).toBeNull();
     }
   });
   it('preserves the selected person, key actions, policy facts and exact filtered parent',async()=>{

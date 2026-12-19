@@ -910,7 +910,7 @@ describe("Dashboard", () => {
   it("renders product pages and advanced diagnostics", async () => {
     const env = emptyEnv();
     for (const [view, markers] of [
-      ["surfaces", ['data-view-role="routes"', "data-surfaces-grouped"]],
+      ["surfaces", ['data-view-role="routes"', 'data-routes-grouped="upstream"']],
       ["credentials", ['data-view-role="accounts"', 'class="account-list"', "添加上游连接"]],
       [
         "access",
@@ -974,14 +974,51 @@ describe("Dashboard", () => {
     expect([...catalog.querySelectorAll('th')].map(node => node.textContent)).toContain('最近结果');
     expect(codex.querySelector('button[popovertarget]')?.getAttribute('aria-label')).toBe('请求与授权详情');
     expect(codex.querySelector('[popover]')?.getAttribute('popover')).toBe('auto');
-    expect([...codex.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['最近失败', '最近 HTTP 接受', '需要的授权', '上游连接类型']);
+    expect([...codex.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['最近失败', '最近 HTTP 接受', '需要的授权', '上游连接类型', '上游路径', '出口', '验证状态', '也接受']);
     expect(codex.querySelector('[popover]')?.textContent).toContain('ChatGPT');
     expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex:production');
-    for (const id of ['codex.live', 'codex.audio_transcriptions']) {
-      expect(catalog.querySelector(`[data-route-id="${id}"] [popover]`)?.textContent).toContain('当前没有经验证的业务完成结果');
+    expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
+    expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('codex_shim');
+
+    // Grouped by the upstream that serves each route, not by the Relay host it arrives on.
+    const group = (upstream: string) => [...catalog.querySelectorAll(`[data-route-upstream="${upstream}"] [data-route-id]`)]
+      .map(row => row.getAttribute('data-route-id'));
+    expect(group('grok_cli').sort()).toEqual(['grok.production.models', 'grok.production.responses']);
+    expect(group('chatgpt')).toEqual(expect.arrayContaining(['codex.responses', 'codex.responses_websocket', 'codex.audio_transcriptions']));
+    expect(group('chatgpt')).not.toContain('codex.realtime_websocket');
+    expect(group('openai')).toEqual(expect.arrayContaining(['codex.realtime_websocket', 'codex.live_sideband', 'codex.audio_translations']));
+    expect(group('xai')).toEqual(expect.arrayContaining(['grok.production.language_models', 'xai.production.language_models']));
+    const sockets = catalog.querySelector('[data-route-upstream="openai"] [data-route-id="codex.realtime_websocket"]')!;
+    expect(sockets.querySelector('[popover] [data-route-upstream-path]')?.parentElement?.textContent).toBe('/v1/realtime' + 'https://api.openai.com');
+    expect(sockets.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('direct');
+
+    // A WebSocket is not presented as an HTTP GET beside the same path's other methods.
+    expect(catalog.querySelector('[data-route-id="codex.responses_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
+    expect(catalog.querySelector('[data-route-id="xai.production.tts_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
+    expect(catalog.querySelector('[data-route-id="xai.production.tts"] .route-method')?.textContent).toBe('POST');
+
+    // Personal-only routes say so; shared-connection routes do not.
+    expect(catalog.querySelector('[data-route-id="codex.set_voice"] [data-route-personal-only]')).not.toBeNull();
+    expect(catalog.querySelector('[data-route-id="codex.voices"] [data-route-personal-only]')).toBeNull();
+
+    // A path a client actually uses finds the route that serves it.
+    const sideband = catalog.querySelector('[data-route-id="codex.live_sideband"]')!;
+    expect([...sideband.querySelectorAll('.route-aliases [data-route-alias]')].map(node => node.textContent)).toEqual(['/v1/live/{call_id}']);
+    expect(sideband.getAttribute('data-filter-text')).toContain('/v1/live/{call_id}');
+    expect(catalog.querySelectorAll('[data-route-id="codex.audio_translations"] .route-aliases [data-route-alias]')).toHaveLength(0);
+
+    // Evidence comes from the capability catalogue, never a page-local route list.
+    for (const [id, evidence] of [['codex.audio_transcriptions', 'tested'], ['codex.room_upload', 'unverified'], ['codex.hangup', 'exploratory'], ['codex.audio_speech', 'exploratory']]) {
+      expect(catalog.querySelector(`[data-route-id="${id}"] [popover] [data-route-evidence]`)?.getAttribute('data-route-evidence'), id).toBe(evidence);
+      // Only routes without tested evidence are flagged in the table itself.
+      expect(catalog.querySelector(`[data-route-id="${id}"] td:nth-child(2) [data-route-evidence]`)?.getAttribute('data-route-evidence') ?? 'tested', id).toBe(evidence);
     }
-    expect(catalog.querySelector('[data-surface-hostname="xai.trustedtunnel.app"]')?.textContent).toContain('上游资源由同一团队共享');
-    expect(catalog.querySelector('[data-surface-hostname="grok.trustedtunnel.app"]')?.textContent).toContain('规定的文件和视频操作');
+    expect(catalog.querySelector('[data-route-id="grok.production.responses"] [data-route-evidence]')).toBeNull();
+    expect(catalog.textContent).not.toContain('当前没有经验证的业务完成结果');
+
+    const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
+    expect(xai.querySelector('[data-route-scope="xai/api"]')?.textContent).toContain('上游资源由同一团队共享');
+    expect(xai.querySelector('[data-route-scope="xai/grok"]')?.textContent).toContain('规定的文件和视频操作');
     expect(catalog.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('本页：过滤路由');
     expect(catalog.textContent).toContain('只搜索当前列表');
     expect(catalog.textContent).toContain('/v1/batches/{batch_id}');

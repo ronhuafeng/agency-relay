@@ -9,6 +9,17 @@ import { HttpError } from "../errors";
  */
 export const CODEX_EGRESS_VPC_ORIGIN = "http://codex-egress.internal";
 
+/**
+ * Shim wire path for a ChatGPT backend path. The shim resolves wire paths
+ * against `https://chatgpt.com/backend-api/codex`, and rewrites the paths outside
+ * `/codex` back to their `/backend-api` origin.
+ */
+export function codexShimPath(chatgptPath: `/backend-api/${string}`): string {
+  return chatgptPath.startsWith("/backend-api/codex/")
+    ? chatgptPath.slice("/backend-api/codex".length)
+    : chatgptPath.slice("/backend-api".length);
+}
+
 export interface CodexEgressTransport {
   /** `pathAndSearch` is an adapter-owned egress path plus its already-projected query. */
   fetch(pathAndSearch: string, init: RequestInit): Promise<Response>;
