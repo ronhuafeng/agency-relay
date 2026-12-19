@@ -1,5 +1,6 @@
+import { assertEdited } from "../media";
 import { it } from "vitest";
-import { HOST, assertImage, bytesToBase64, call, catalogModel, env, generatedImage, imageType } from "../support";
+import { HOST, bytesToBase64, call, catalogModel, env, generatedImage, imageType } from "../support";
 
 const NONE = /$^/;
 it("generates and edits one Grok image", async () => {
@@ -21,5 +22,5 @@ it("generates and edits one Grok image", async () => {
       image: { url: `data:${imageType(created)};base64,${bytesToBase64(created)}` }
     })
   }, 180_000));
-  assertImage(edited);
+  assertEdited(created, edited);
 });

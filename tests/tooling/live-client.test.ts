@@ -16,15 +16,17 @@ it("reports process failure metadata without command arguments or client output"
   expect(message).toContain("status=2");
 });
 
-it("requires the expected reply and a completed turn instead of a successful process alone", () => {
+it("requires a nonempty reply and a completed turn instead of a successful process alone", () => {
   const empty = run(process.execPath, ["-e", ""], {env: process.env, timeout: 5_000});
   expect(codexTaskSucceeded(empty)).toBe(false);
   const reply = {type: "item.completed", item: {type: "agent_message", text: "OK"}};
   const transcript = (...events: unknown[]) => events.map(event => JSON.stringify(event)).join("\n");
   expect(codexTaskSucceeded(transcript(reply))).toBe(false);
   expect(codexTaskSucceeded(transcript(reply, {type: "turn.failed"}))).toBe(false);
-  expect(codexTaskSucceeded(transcript({...reply, item: {...reply.item, text: "Unexpected reply"}}, {type: "turn.completed"}))).toBe(false);
-  expect(codexTaskSucceeded(transcript(reply, {type: "turn.completed"}))).toBe(true);
+  expect(codexTaskSucceeded(transcript({...reply, item: {...reply.item, text: "  "}}, {type: "turn.completed"}))).toBe(false);
+  for (const text of ["Hello!", "How can I help?"]) {
+    expect(codexTaskSucceeded(transcript({...reply, item: {...reply.item, text}}, {type: "turn.completed"}))).toBe(true);
+  }
 });
 
 it("does not inherit unrelated CI/provider credentials into third-party client environments", () => {

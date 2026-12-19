@@ -19,6 +19,7 @@ it("retrieves and deletes a stored xAI response produced by the real Provider", 
     assertResponseHasText(created);
     const found = expectJson(await call(`${HOST.xai}/v1/responses/${encodeURIComponent(id)}`, apiKey));
     assertJsonShape(found, { id, status: "completed" });
+    assertResponseHasText(found);
   }, [{ message: "owned stored response deletion failed", run: async () => {
     const removed = await call(`${HOST.xai}/v1/responses/${encodeURIComponent(id)}`, apiKey, { method: "DELETE" });
     expect([200, 204]).toContain(removed.status);
@@ -31,6 +32,6 @@ it("lists live xAI batches and shared files using the delegated xAI key", async 
   const apiKey = env("MINI_ONLY_XAI_SURFACE_API_KEY");
   for (const path of ["/v1/batches", "/v1/files"]) {
     const response = expectJson(await call(`${HOST.xai}${path}`, apiKey));
-    expect(isRecord(response)).toBe(true);
+    expect(isRecord(response) && Array.isArray(path === "/v1/batches" ? response.batches : response.data)).toBe(true);
   }
 }, 180_000);

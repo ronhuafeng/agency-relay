@@ -14,7 +14,7 @@ it("completes a Codex CLI reply through Agency Relay", async () => {
       "--skip-git-repo-check",
       "--sandbox",
       "read-only",
-      "Reply with the single word OK. Do not use tools or write files."
+      "Say hello. Do not use tools or write files."
     ], { cwd: client.work, env: client.baseEnv, timeout: 900_000 });
     expect(codexTaskSucceeded(output)).toBe(true);
   } finally {

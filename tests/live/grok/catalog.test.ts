@@ -1,10 +1,10 @@
 import { it } from "vitest";
-import { HOST, call, catalogModel, env, expectJson, voiceId } from "../support";
+import { HOST, call, catalogModel, env, expectJson, grokGatewayModel, voiceId } from "../support";
 
 const NONE = /$^/;
 
 it("lists Grok models", async () => {
-  expectJson(await call(`${HOST.grok}/v1/models`, env("MINI_ONLY_GROK_SURFACE_API_KEY")));
+  grokGatewayModel(expectJson(await call(`${HOST.grok}/v1/models`, env("MINI_ONLY_GROK_SURFACE_API_KEY"))));
 });
 
 it("reads one Grok language, image, video, and voice model", async () => {

@@ -187,14 +187,9 @@ describe("Live speech and compact result contracts", () => {
     truncated.writeUInt32LE(8, 40);
     expect(() => waveAudio(truncated)).toThrow();
   });
-  it("matches known spoken words while tolerating punctuation, case and whitespace", () => {
-    expect(() => assertTranscript({ text: "AGENCY,  relay voice probe!" }, "Agency relay voice probe.")).not.toThrow();
-    for (const body of [{}, { text: "" }, { text: "unrelated words" }]) {
-      expect(() => assertTranscript(body, "Agency relay voice probe.")).toThrow();
-    }
-    expect(() => assertTranscript({ text: "broken" }, "OK")).toThrow();
-    expect(() => assertTranscript({ text: "The verification word is `a1b2c3`." }, "a1b2c3")).not.toThrow();
-    expect(() => assertTranscript({ text: "xa1b2c3y" }, "a1b2c3")).toThrow();
+  it("requires usable transcript text without grading wording", () => {
+    assertTranscript({ text: "Good morning!" });
+    for (const body of [{}, { text: "  " }, { text: 10 }]) expect(() => assertTranscript(body)).toThrow();
   });
   it("keeps the complete compact output unchanged, rejecting empty or absent opaque content", () => {
     const output = [{ type: "message", unknown: true }, { type: "compaction", encrypted_content: "synthetic-opaque" }];
@@ -224,45 +219,41 @@ describe("Live WebSocket terminal outcomes", () => {
     expect(final.observe({ type: "response.completed", response: { status: "completed", output_text: "OK" } })).toBe(true);
     expect(() => new SocketOutcome("responses").observe({ type: "response.completed", response: { status: "failed", output_text: "OK" } })).toThrow();
   });
-  it("rejects TTS completion without audio and STT completion without the spoken words", () => {
+  it("rejects TTS completion without audio and STT completion without text", () => {
     expect(() => new SocketOutcome("tts").observe({ type: "audio.done" })).toThrow();
     const tts = new SocketOutcome("tts");
     tts.observe({ type: "audio.delta", delta: audio });
     expect(tts.observe({ type: "audio.done" })).toBe(true);
-    expect(() => new SocketOutcome("stt", "agency relay").observe({ type: "transcript.done", text: "" })).toThrow();
-    expect(new SocketOutcome("stt", "agency relay").observe({ type: "transcript.done", text: "Agency Relay." })).toBe(true);
+    expect(() => new SocketOutcome("stt").observe({ type: "transcript.done", text: "" })).toThrow();
+    expect(new SocketOutcome("stt").observe({ type: "transcript.done", text: "Agency Relay." })).toBe(true);
   });
   it("accepts a locked STT transcript only when the same session completes", () => {
-    const stt = new SocketOutcome("stt", "agency relay");
+    const stt = new SocketOutcome("stt");
     expect(stt.observe({ type: "transcript.partial", is_final: true, text: "Agency Relay." })).toBe(false);
     expect(stt.observe({ type: "transcript.done", text: "" })).toBe(true);
   });
-  it("rejects unlocked, wrong or separately split STT phrases even after completion", () => {
-    const cases = [
-      [{ type: "transcript.partial", is_final: false, text: "Agency Relay." }],
-      [{ type: "transcript.partial", is_final: "true", text: "Agency Relay." }],
-      [{ type: "transcript.partial", is_final: true, text: "unrelated words" }],
-      [{ type: "transcript.partial", is_final: true, text: "Agency" },
-        { type: "transcript.partial", is_final: true, text: "Relay" }]
-    ];
-    for (const events of cases) {
-      const stt = new SocketOutcome("stt", "agency relay");
-      for (const event of events) expect(stt.observe(event)).toBe(false);
-      expect(() => stt.observe({ type: "transcript.done", text: "" })).toThrow("spoken fixture transcript mismatch");
+  it("accepts split final segments and rejects tentative text alone", () => {
+    for (const final of [true, false, "true"]) {
+      const stt = new SocketOutcome("stt");
+      for (const text of ["good", "morning"]) {
+        expect(stt.observe({ type: "transcript.partial", is_final: final, text })).toBe(false);
+      }
+      const finish = () => stt.observe({ type: "transcript.done" });
+      if (final === true) expect(finish()).toBe(true);
+      else expect(finish).toThrow("Missing transcript");
     }
   });
   it("does not turn a locked STT match into success before completion or after an error", () => {
-    const stt = new SocketOutcome("stt", "agency relay");
+    const stt = new SocketOutcome("stt");
     expect(stt.observe({ type: "transcript.partial", is_final: true, text: "Agency Relay." })).toBe(false);
     expect(stt.observe({ type: "transcript.created" })).toBe(false);
     expect(() => stt.observe({ type: "error", message: "SYNTHETIC_PRIVATE_TRANSCRIPT" })).toThrow("provider WebSocket operation failed");
   });
-  it.each(["response.audio.delta", "response.output_audio.delta"])("accepts documented voice audio %s only with transcript and completion", type => {
-    const voice = new SocketOutcome("voice", "OK");
+  it.each(["response.audio.delta", "response.output_audio.delta"])("accepts documented voice audio %s on completion without mandatory captions", type => {
+    const voice = new SocketOutcome("voice");
     voice.observe({ type, delta: audio });
-    voice.observe({ type: "response.output_audio_transcript.delta", delta: "OK." });
     expect(voice.observe({ type: "response.done" })).toBe(true);
-    expect(() => new SocketOutcome("voice", "OK").observe({ type: "response.done" })).toThrow();
+    expect(() => new SocketOutcome("voice").observe({ type: "response.done" })).toThrow();
   });
   it("rejects provider errors without retaining their private payload", () => {
     const secret = "SYNTHETIC_PRIVATE_SOCKET_CONTENT";
@@ -282,9 +273,18 @@ describe("Live WebSocket terminal outcomes", () => {
     result.observe({ type: "audio.delta", delta: Buffer.from([1]).toString("base64") });
     result.observe({ type: "audio.delta", delta: Buffer.from([0]).toString("base64") });
     expect(result.observe({ type: "audio.done" })).toBe(true);
-    const voice = new SocketOutcome("voice", "OK");
+    const voice = new SocketOutcome("voice");
     voice.observe({ type: "response.audio.delta", delta: audio });
     voice.observe({ type: "response.audio_transcript.delta", delta: "OK" });
     expect(() => voice.observe({ type: "response.done", response: { status: "failed" } })).toThrow();
   });
+});
+
+it("requires the detail for the selected catalog entry", async () => {
+  const { assertDetail } = await import("../live/support");
+  assertDetail({ id: "alpha" }, "alpha");
+  assertDetail({ voice_id: "alpha" }, "alpha", "voice_id");
+  for (const wrong of [{}, { id: "other" }, { voice_id: "alpha" }]) {
+    expect(() => assertDetail(wrong, "alpha")).toThrow();
+  }
 });

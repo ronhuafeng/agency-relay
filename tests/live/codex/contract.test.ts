@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { HOST, call, codexLanguageModel, env, bytesToUtf8 } from "../support";
 import { StorySocket } from "../websocket";
 import { SocketOutcome, assertResponseHasText } from "../oracles";
-import { assertNoSecret, parseJson } from "../runtime";
+import { assertNoSecret, isRecord, parseJson } from "../runtime";
 
 it.each(["/backend-api/codex/responses", "/v1/responses"])("completes Codex Responses over WebSocket at %s", async path => {
   const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
@@ -59,7 +59,7 @@ it.each(["/backend-api/codex/responses", "/v1/responses"])("rejects malformed JS
   expect(response.status).toBe(400);
 });
 
-it("checks unary HTTP compatibility without counting a 400 as inference", async () => {
+it("checks unary HTTP compatibility without counting a 400 as inference", async context => {
   const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
   const response = await call(`${HOST.codex}/backend-api/codex/responses`, key, {
@@ -73,9 +73,10 @@ it("checks unary HTTP compatibility without counting a 400 as inference", async 
       stream: false
     })
   }, 180_000);
-  expect([200, 400]).toContain(response.status);
-  if (response.status === 200) {
-    expect(response.contentType.toLowerCase()).toContain("application/json");
-    assertResponseHasText(parseJson(response.text));
-  }
+  if (response.status === 400) context.skip("Unary request rejected (HTTP 400), inference unconfirmed");
+  expect(response.status).toBe(200);
+  expect(response.contentType.toLowerCase()).toContain("application/json");
+  const result = parseJson(response.text);
+  expect(isRecord(result) && result.status === "completed").toBe(true);
+  assertResponseHasText(result);
 });

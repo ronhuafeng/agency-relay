@@ -7,15 +7,16 @@ All files under this directory use actual Agency Relay API keys and deployed Pro
 Use a scoped Relay test key in `MINI_ONLY_CODEX_SURFACE_API_KEY`. Never pass ChatGPT tokens to these examples. They spend real credits. For a CLI-free run choose **Codex-API** in [Live](../../.github/workflows/live.yml), or run the explicit files below with the pinned Node and pnpm versions. An unfiltered Live run includes external clients.
 
 ```sh
-pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/catalog.test.ts tests/live/codex/contract.test.ts tests/live/codex/core.test.ts tests/live/codex/realtime.test.ts tests/live/codex/media.test.ts
+pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/catalog.test.ts tests/live/codex/contract.test.ts tests/live/codex/core.test.ts tests/live/codex/realtime.test.ts tests/live/codex/media.test.ts tests/live/codex/video.test.ts
 ```
 
 | Scope | Executable examples and evidence |
 | --- | --- |
-| Codex-API | [Catalog](codex/catalog.test.ts), [HTTP compatibility and WebSocket responses](codex/contract.test.ts), [SSE and compaction](codex/core.test.ts), plus both stable scopes below. A controlled unary rejection only tests compatibility. |
-| Codex-Realtime | [Call and observers](codex/realtime.test.ts) and [session requests](codex/live-session.ts). Send a different phrase during non-silent output. Verify overlap and both input transcripts on the data channel and both observers. Also check standalone Realtime audio and transcription. Requested names do not prove which model served the call. |
+| Codex-API | [Catalog](codex/catalog.test.ts), [HTTP compatibility and WebSocket responses](codex/contract.test.ts), [SSE and compaction](codex/core.test.ts), plus Realtime, Media and Video. A unary HTTP 400 is reported as skipped, with no inference claim. Malformed requests have separate rejection checks. |
+| Codex-Realtime | [Call and observers](codex/realtime.test.ts) and [session requests](codex/live-session.ts). Speak to the assistant, receive audio and observe speech events on the data channel and both Sideband routes. Also check standalone Realtime audio. Requested names do not prove which model served the call. |
 | Codex-Media | [Media](codex/media.test.ts) uses FFmpeg. Transcribe the fixture, recognize inline images and audio, create and upload a file, confirm it, compare downloaded bytes and recognize the file by ID. Decode a voice preview, search for image links and edit a generated image. Signed transfers use no bearer. The test upload may remain upstream because this surface has no delete operation. |
-| Codex-Diagnostics | [Diagnostics](codex/diagnostics.test.ts) runs separately. Install Chromium with `pnpm exec playwright install chromium`. Probe independent speech, PDF screenshot bytes, Live POST, standalone Live sockets and two changing H.264 scenes per model. The canvas uses no camera. Rejections, missing media and incorrect visual answers fail this job. |
+| Codex-Video | [Camera conversation](#video-conversation) with microphone input, client delegation and spoken output. |
+| Codex-Diagnostics | [Diagnostics](codex/diagnostics.test.ts) runs separately. Install Chromium with `pnpm exec playwright install chromium`. Probe independent speech, PDF screenshot bytes, Live POST and standalone Live sockets. This job reports unconfirmed capabilities separately from the stable API checks. |
 
 Run one scope locally by selecting only its test file. No workflow supplies a personal test credential. For separately authorized **local** private probes, set `MINI_PERSONAL_CHATGPT_TEST_KEY` to an owner-bound Relay test key and filter the diagnostics file with `-t`:
 
@@ -24,9 +25,24 @@ Run one scope locally by selecting only its test file. No workflow supplies a pe
 
 Do not retry uncertain creates. Keep media, credentials, SDP, signed links, transcripts and provider bodies out of logs and uploaded artifacts.
 
+## Video conversation
+
+Install Chromium with `pnpm exec playwright install chromium` for Codex-Video and Codex-API.
+The [camera example](codex/video.test.ts) sends a canvas and recorded speech over WebRTC.
+The application listens for a spoken reply. If the server delegates, the client can send
+its current frame to Responses and return the description to the call.
+A natural acknowledgement is a valid conversational turn. This test makes no claim
+about visual accuracy, simultaneous speech or which model processed a frame.
+See the [Live system card](https://deploymentsafety.openai.com/gpt-live-1-2)
+and [conversation guide](https://developers.openai.com/api/docs/guides/live-prompting).
+
+```sh
+pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/video.test.ts
+```
+
 ## Selection and ownership
 
-`.github/workflows/live.yml` is the single entry point. Each current `tests/live/**/*.test.ts` file is one fixed Job. There is no matrix. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
+`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. Focused STT reuses one test in the WebSocket file. There is no matrix. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
 
 `needs` follows a result dependency, not a directory:
 
@@ -37,7 +53,7 @@ Do not retry uncertain creates. Keep media, credentials, SDP, signed links, tran
 - Authority · Access waits only for Reachability. Authority · Credits waits only for Reachability; it creates its own user.
 - Accounting · Billing waits until every Job that can write the Codex Responses, Grok Responses, Grok Images or Grok Videos ledgers has finished. It still runs when one of those Jobs failed, and it does not run after cancellation. Its own calls must be the only new rows in that window.
 
-Schedules and manual Full runs use the normal graph. Media and Diagnostics are manual only. The selector rejects conflicting choices. Keep Full selected when using a legacy boolean. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
+Schedules and manual Full runs use the normal graph. Codex Media, Video and Diagnostics are manual only. The selector rejects conflicting choices. Keep Full selected when using a legacy boolean. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
 
 Credit-Reconciliation or legacy `credit_reconciliation_only=true` with the other selectors false runs only
 the fixed Credit reconciliation Job: three successful Responses invocations,
@@ -51,13 +67,8 @@ is not a complete receipt-identity proof or a full Live PASS.
 
 Full and the legacy `realtime_only=true` selector use one call with the first configured model. The latter runs only Realtime. Use Codex-Realtime for both requested models and the independent socket. A focused pass does not establish full Live acceptance.
 
-xAI-Audio or legacy `audio_diagnostic=true` selects one xAI STT WebSocket
-using the same checked-in spoken fixture and outcome oracle as the normal
-WebSocket gate. No TTS, HTTP STT or catalog call runs. All normal graph jobs are
-unselected. The job emits fixture lengths/format, event counts and transcript-match
-booleans only. Success establishes this STT operation, not full Audio or Live
-acceptance. This selection needs separate operator authorization; it does not
-retry the full graph.
+xAI-Audio or legacy `audio_diagnostic=true` selects only the STT case in
+[WebSocket](xai/websocket.test.ts). It sends the same fixture as the normal job.
 
 The PCM16 WAV reader accepts observed unknown-size data declarations
 `0x7fffffff` and `0xffffffff` using actual remaining bytes. Ordinary declared
@@ -65,7 +76,15 @@ lengths still require complete data; empty or silent samples remain invalid.
 
 ## Success evidence
 
-Use a completed Provider terminal state, real response content, completed SSE, a validated media artifact, or a completed asynchronous video job as appropriate. A 200 status, SSE Content-Type, open route, empty result collection, or unsuccessful terminal state **alone** is not a completed task.
+Start with one ordinary user action. State what the user can do with the result. A transport check proves reachability only. Keep attribution, timing, style and accuracy out of availability gates.
+
+| Action | Minimum evidence |
+| --- | --- |
+| Discover or retrieve | A selectable catalog ID, matching detail, or the documented collection for a list. A team with no files, batches or custom voices may return an empty list. Health checks prove liveness only. |
+| Generate text or continue a conversation | A successful terminal state and nonempty output. Compaction also needs the retained fact in a continuation. Tokenization must reconstruct the input. |
+| Produce and edit media | Install FFmpeg. Decode real pixels, compare source and edit after decoding, and decode consecutive video frames. This does not measure adherence to art direction or full playback integrity. |
+| Share a file | Check anonymous bytes on the [documented CDN](https://docs.grok.com/developers/files/public-urls), revoke access, confirm anonymous denial and verify the private original still works. |
+| Verify policy or billing | Check the specified denial, resource ownership or ledger effects exactly. These checks do not prove successful inference. CLI completion is separate from direct API coverage. |
 
 External-client tests use isolated synthetic HOME directories with real scoped API keys; CI operator credentials must not be inherited by the installer process. Tests that create external resources must clean their own IDs in failure paths where the Provider API supports it.
 
@@ -77,15 +96,11 @@ continuation output in memory and use secret-safe failure assertions.
 
 xAI compact proof keeps the complete returned output array unchanged and appends
 one question that does not repeat the synthetic fact. The continuation must
-complete and recover that fact. HTTP and WebSocket speech proof requires actual
-audio samples and the known spoken fixture's transcript, not just an open route
-or a completion event. STT requires `transcript.done` plus a known-phrase match
-in its terminal text or one individual locked `transcript.partial` with boolean
-`is_final=true`. Unlocked text and phrases assembled from separate partials do
-not establish the result. The provider's [STT event contract](https://docs.x.ai/developers/model-capabilities/audio/speech-to-text)
-defines locked chunks separately from completion. WebSocket Responses requires generated text and a
-successful terminal state; Voice requires audio, its assistant transcript and
-completion. Chunk counts and chunk boundaries do not decide success.
+complete and recover that fact. TTS and conversational speech must return usable audio.
+STT needs a nonempty transcript. Streaming STT accepts text in the terminal event or
+a final segment followed by completion. Tentative partials alone are insufficient.
+The [STT event contract](https://docs.x.ai/developers/model-capabilities/audio/speech-to-text)
+defines final segments separately from completion. Voice conversations do not require captions.
 
 Failure assertions expose only safe scalar/boolean projections or fixed errors,
 not whole provider/client bodies. Credits cleanup attempts every owned key and

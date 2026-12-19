@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { assertJsonShape, fetchLive, isRecord, newestModel, parseJson, providerUrl, requireEnv, send, sleep } from "../runtime";
-import { verifyVideoTransformations } from "../support";
+import { assertVideo, verifyVideoTransformations } from "../support";
 
 const HOST = "https://grok.trustedtunnel.app";
 
@@ -59,6 +59,5 @@ async function download(body: unknown): Promise<void> {
   expect(response.ok).toBe(true);
   const bytes = Buffer.from(await response.arrayBuffer());
   expect(response.headers.get("content-type") ?? "").toMatch(/^video\/mp4/);
-  expect(bytes.length).toBeGreaterThanOrEqual(32);
-  expect(bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+  assertVideo(bytes);
 }

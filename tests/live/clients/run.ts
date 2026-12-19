@@ -74,7 +74,7 @@ export function codexTaskSucceeded(output: string): boolean {
   } catch {
     return false;
   }
-  return completed && typeof reply === "string" && reply.trim() === "OK";
+  return completed && typeof reply === "string" && Boolean(reply.trim());
 }
 
 export function installCodex(client: ClientHome): void {

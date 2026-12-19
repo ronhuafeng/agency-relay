@@ -89,7 +89,7 @@ async function sttSocket(key: string): Promise<void> {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     socket.sendText(JSON.stringify({ type: "audio.done" }));
-    const outcome = new SocketOutcome("stt", "agency relay");
+    const outcome = new SocketOutcome("stt");
     await socket.waitFor(message => outcome.observe(eventBody(message, key)), 120_000);
   } finally {
     socket.close();
@@ -102,9 +102,9 @@ async function realtimeSocket(key: string, model: string, voice: string): Promis
     await socket.waitFor(message => eventBody(message, key)?.type === "session.created", 60_000);
     socket.sendText(JSON.stringify({ type: "session.update", session: { voice, instructions: "Reply briefly.", turn_detection: { type: "server_vad" } } }));
     await socket.waitFor(message => eventBody(message, key)?.type === "session.updated", 60_000);
-    socket.sendText(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Say OK." }] } }));
+    socket.sendText(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Please introduce yourself." }] } }));
     socket.sendText(JSON.stringify({ type: "response.create" }));
-    const outcome = new SocketOutcome("voice", "OK");
+    const outcome = new SocketOutcome("voice");
     await socket.waitFor(message => outcome.observe(eventBody(message, key)), 180_000);
   } finally {
     socket.close();

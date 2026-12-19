@@ -1,8 +1,8 @@
 import { it } from "vitest";
-import { HOST, call, expectJson } from "./support";
+import { HOST, assertJsonShape, call, expectJson } from "./support";
 
-it("answers health checks as JSON", async () => {
+it("reports Relay liveness", async () => {
   for (const origin of [HOST.codex, HOST.grok, HOST.xai]) {
-    expectJson(await call(`${origin}/healthz`, undefined));
+    assertJsonShape(expectJson(await call(`${origin}/healthz`, undefined)), { ok: true, kind: "liveness" });
   }
 });

@@ -1,3 +1,4 @@
+import { pixels } from "./media";
 import { request as httpsRequest } from "node:https";
 import { expect } from "vitest";
 import {
@@ -192,11 +193,15 @@ export async function codexLanguageModel(apiKey: string): Promise<string> {
   return id;
 }
 
+export function assertDetail(body: unknown, id: string, field: "id" | "voice_id" = "id") {
+  if (!isRecord(body) || body[field] !== id) throw new Error("Wrong catalog detail");
+}
+
 export async function catalogModel(origin: string, apiKey: string, path: string, reject: RegExp): Promise<string> {
   const response = await call(`${origin}${path}`, apiKey);
   const id = newestModel(expectJson(response), reject);
   assertModelId(id);
-  expectJson(await call(`${origin}${path}/${encodeURIComponent(id)}`, apiKey));
+  assertDetail(expectJson(await call(`${origin}${path}/${encodeURIComponent(id)}`, apiKey)), id);
   return id;
 }
 
@@ -212,7 +217,7 @@ export function firstVoice(body: unknown): string {
 export async function voiceId(origin: string, apiKey: string): Promise<string> {
   const response = await call(`${origin}/v1/tts/voices`, apiKey);
   const id = firstVoice(expectJson(response));
-  expectJson(await call(`${origin}/v1/tts/voices/${encodeURIComponent(id)}`, apiKey));
+  assertDetail(expectJson(await call(`${origin}/v1/tts/voices/${encodeURIComponent(id)}`, apiKey)), id, "voice_id");
   return id;
 }
 
@@ -320,11 +325,13 @@ export function imageType(bytes: Buffer): string {
 
 export function assertImage(bytes: Buffer): void {
   imageType(bytes);
+  pixels(bytes);
 }
 
 export function assertVideo(bytes: Buffer): void {
   expect(bytes.length).toBeGreaterThanOrEqual(32);
   expect(bytesToAscii(bytes, 4, 8)).toBe("ftyp");
+  pixels(bytes, true);
 }
 
 export function wavProbe(): Buffer {
@@ -462,7 +469,7 @@ export async function generatedImage(response: LiveResponse): Promise<Buffer> {
     throw new Error("image payload rejected");
   }
   const bytes = Buffer.from(row.b64_json, "base64");
-  assertImage(bytes);
+  imageType(bytes);
   return bytes;
 }
 

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { HOST, assertJsonShape, call, env, expectJson, isRecord } from "../support";
-import { providerUrl, withCleanup } from "../runtime";
+import { fetchLive, providerUrl, withCleanup } from "../runtime";
 
 it("creates and revokes a public URL only for a temporary synthetic xAI image file", async () => {
   const apiKey = env("MINI_ONLY_XAI_SURFACE_API_KEY");
@@ -21,13 +21,25 @@ it("creates and revokes a public URL only for a temporary synthetic xAI image fi
     }));
     assertJsonShape(issued, { public_url: expect.any(String) });
     const publicUrl = providerUrl((issued as { public_url: string }).public_url);
-    expect(publicUrl.protocol).toBe("https:");
+    if (publicUrl.origin !== "https://files-cdn.x.ai" || publicUrl.username || publicUrl.password) {
+      throw new Error("Unrecognized public file origin");
+    }
+    const read = () => fetchLive(publicUrl, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    const opened = await read();
+    expect(opened.status).toBe(200);
+    expect(pixel.equals(Buffer.from(await opened.arrayBuffer()))).toBe(true);
     // Revoke promptly; do not print or retain the secret-bearing public URL.
     const revoked = expectJson(await call(`${HOST.xai}/v1/files/${encodeURIComponent(id)}/public-url/revoke`, apiKey, {
       method: "POST"
     }));
     assertJsonShape(revoked, { revoked: true });
     urlActive = false;
+    const closed = await read();
+    await closed.body?.cancel();
+    expect([403, 404, 410]).toContain(closed.status);
+    const original = await call(`${HOST.xai}/v1/files/${encodeURIComponent(id)}/content`, apiKey);
+    expect(original.status).toBe(200);
+    expect(original.bytes.equals(pixel)).toBe(true);
   }, [{ message: "owned public URL revocation failed", run: async () => {
     if (urlActive) {
       const revoked = await call(`${HOST.xai}/v1/files/${encodeURIComponent(id)}/public-url/revoke`, apiKey, { method: "POST" });

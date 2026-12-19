@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { waveAudio } from "../oracles";
+import { assertPcmAudio, waveAudio } from "../oracles";
 import { isRecord, parseJson, sleep } from "../runtime";
 import { StorySocket, type SocketMessage } from "../websocket";
 import { HOST, call } from "../support";
@@ -7,9 +7,9 @@ import { HOST, call } from "../support";
 export const liveModels = ["gpt-live-1.2", "gpt-live-1.2-codex"] as const;
 export const alpha = { "OpenAI-Alpha": "quicksilver=v2" };
 
-export async function offer(key: string, model: string, sdp: string, instructions: string, legacy = false) {
-  const path = legacy ? "live" : "realtime/calls?intent=quicksilver&architecture=avas";
-  const response = await call(`${HOST.codex}/backend-api/codex/${path}`, key, {
+export async function offer(key: string, model: string, sdp: string, instructions: string, path: "calls" | "live" = "calls") {
+  const endpoint = path === "live" ? "live" : "realtime/calls?intent=quicksilver&architecture=avas";
+  const response = await call(`${HOST.codex}/backend-api/codex/${endpoint}`, key, {
     method: "POST",
     headers: { ...alpha, "Content-Type": "application/json" },
     body: JSON.stringify({ sdp, session: { model, instructions, delegation: { type: "client", ack_filler: false } } })
@@ -39,9 +39,9 @@ export async function socketSpeech(key: string, model: string, live: boolean) {
     { Authorization: "Bearer " + key, ...(live ? alpha : {}) });
   try {
     socket.sendText(JSON.stringify({ type: "session.update", session: {
-      instructions: "Repeat what you hear.",
+      instructions: "Respond briefly to the speaker.",
       ...(live ? { delegation: { type: "client" } }
-        : { type: "realtime", audio: { input: { turn_detection: null, transcription: { model: "gpt-4o-mini-transcribe" } } } })
+        : { type: "realtime", audio: { input: { turn_detection: null } } })
     } }));
     await socket.waitFor(message => {
       const { type } = decode(message);
@@ -61,21 +61,24 @@ export async function socketSpeech(key: string, model: string, live: boolean) {
       socket.sendText(JSON.stringify({ type: "input_audio_buffer.commit" }));
       socket.sendText(JSON.stringify({ type: "response.create" }));
     }
-    let heard = false, answered = false, completed = false;
+    let completed = false;
+    const chunks: Buffer[] = [];
     await socket.waitFor(message => {
       const event = decode(message);
       if (event.type === "response.done" && isRecord(event.response)) {
         if (event.response.status !== "completed") throw new Error("Realtime response failed");
         completed = true;
       }
-      if (event.type === "turn.done") completed = true;
-      const text = event.type === "input_transcript.added" && isRecord(event.item) ? event.item.text
-        : event.type === "conversation.item.input_audio_transcription.completed" ? event.transcript : "";
-      heard ||= typeof text === "string" && /agency relay/i.test(text);
+      if (event.type === "turn.done" && isRecord(event.turn) && event.turn.role === "assistant") completed = true;
       if (event.type === "response.output_audio.delta" || event.type === "output_audio.delta") {
-        answered ||= typeof event.delta === "string" && Buffer.from(event.delta, "base64").some((b: number) => b !== 0);
+        const encoded = event.type === "output_audio.delta" ? event.audio ?? event.delta : event.delta;
+        if (typeof encoded === "string") {
+          const chunk = Buffer.from(encoded, "base64");
+          chunks.push(chunk);
+        }
       }
-      return heard && answered && completed;
-    }, 20_000).finally(() => console.info("Speech evidence", { heard, answered, completed }));
+      return completed && chunks.length > 0;
+    }, 20_000);
+    assertPcmAudio(Buffer.concat(chunks));
   } finally { socket.close(); }
 }

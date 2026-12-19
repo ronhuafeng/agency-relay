@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, it } from "vitest";
 import { HOST, assertJsonShape, call, catalogModel, env, expectJson, isRecord, parseJson } from "../support";
 import { languageModel, requireEnv, send } from "../runtime";
-import { assertResponseHasText, assertTokenization, assertTranscript, compactOutput, responseText } from "../oracles";
+import { assertResponseHasText, assertTokenization, compactOutput, responseText } from "../oracles";
 
 it("completes an xAI HTTP response and enforces surface isolation", async () => {
   const key = requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY");
@@ -50,7 +50,7 @@ it("uses a real xAI key for Chat Completions and Responses compact", async () =>
     }] })
   }, 180_000));
   assertJsonShape(continuation, { status: "completed" });
-  assertTranscript({ text: responseText(continuation) }, remembered);
+  expect(responseText(continuation).includes(remembered)).toBe(true);
 }, 660_000);
 
 it("tokenizes xAI text with a real key", async () => {

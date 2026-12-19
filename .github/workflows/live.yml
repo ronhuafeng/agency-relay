@@ -1,5 +1,5 @@
 name: Live
-run-name: ${{ inputs.credit_reconciliation_only && 'Live · Credit reconciliation only' || inputs.audio_diagnostic && 'Live · Audio metadata diagnostic' || inputs.realtime_only && 'Live · Codex Realtime only' || inputs.scope || 'Full' }}
+run-name: ${{ inputs.credit_reconciliation_only && 'Live · Credit reconciliation only' || inputs.audio_diagnostic && 'Live · xAI STT' || inputs.realtime_only && 'Live · Codex Realtime only' || inputs.scope || 'Full' }}
 
 on:
   schedule:
@@ -10,7 +10,7 @@ on:
         description: Run one scope. Leave Full selected when using a legacy switch.
         type: choice
         default: Full
-        options: [Full, Codex-API, Codex-Realtime, Codex-Media, Codex-Diagnostics, Credit-Reconciliation, xAI-Audio]
+        options: [Full, Codex-API, Codex-Realtime, Codex-Media, Codex-Video, Codex-Diagnostics, Credit-Reconciliation, xAI-Audio]
       credit_reconciliation_only:
         description: Four Responses invocations for Credit reconciliation; no other Live jobs
         type: boolean
@@ -77,7 +77,7 @@ jobs:
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credit-reconciliation.test.ts --no-file-parallelism
 
   audio_diagnostic:
-    name: Diagnostic · Audio metadata
+    name: xAI · STT
     needs: [select]
     if: needs.select.outputs.scope == 'xAI-Audio'
     runs-on: ubuntu-latest
@@ -89,10 +89,10 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
-      - name: Inspect bounded audio metadata
+      - name: Verify spoken input over WebSocket
         env:
           MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/audio-diagnostic.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/websocket.test.ts -t "completes xAI STT over a real WebSocket" --no-file-parallelism
 
   reachability:
     name: Reachability · Production ingress
@@ -215,7 +215,8 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
-      - name: Prepare media decoder
+      - &media_decoder
+        name: Prepare media decoder
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
@@ -225,6 +226,25 @@ jobs:
         env:
           MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/media.test.ts --no-file-parallelism
+
+  codex_video:
+    name: Codex · Video
+    needs: [select]
+    if: needs.select.outputs.scope == 'Codex-Video' || needs.select.outputs.scope == 'Codex-API'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare Live tooling
+        uses: ./.github/actions/setup-live
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Verify Codex · Video
+        env:
+          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.ts --no-file-parallelism
 
   codex_diagnostics:
     name: Codex · Diagnostics
@@ -239,6 +259,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - run: pnpm exec playwright install --with-deps chromium
       - name: Verify Codex · Diagnostics
         env:
@@ -343,6 +364,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - name: Verify Grok · Images
         env:
           MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
@@ -360,6 +382,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - name: Verify Grok · Videos
         env:
           MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
@@ -395,6 +418,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - name: Verify Clients · Grok image
         env:
           MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
@@ -412,6 +436,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - name: Verify Clients · Grok video
         env:
           MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
@@ -498,6 +523,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - name: Verify xAI · Images
         env:
           MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
@@ -515,6 +541,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Live tooling
         uses: ./.github/actions/setup-live
+      - *media_decoder
       - name: Verify xAI · Videos
         env:
           MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
