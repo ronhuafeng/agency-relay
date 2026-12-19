@@ -1,4 +1,4 @@
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
+import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json" with { type: "json" };
 /**
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
