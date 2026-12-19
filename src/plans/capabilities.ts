@@ -387,6 +387,59 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           ])
         }
       },
+      codexCapability("account_data", "个人账号与配置", "查看个人资料、安全设置、工作区消息及配置。", capability("unverified", "未验证", [
+        "codex.personal_user_settings", "codex.personal_profile", "codex.personal_security_setup",
+        "codex.personal_workspace_messages", "codex.personal_config_bundle", "codex.personal_custom_bundle",
+        "codex.personal_statsig"
+      ])),
+      codexCapability("account_usage", "用量与费用", "查看额度和使用记录，查询任务、线程与轮次费用。", capability("unverified", "未验证", [
+        "codex.personal_usage", "codex.personal_reset_credits", "codex.personal_task_usage",
+        "codex.personal_thread_usage", "codex.personal_plan_history", "codex.personal_thread_estimates",
+        "codex.turn_costs", "codex.personal_daily_tokens", "codex.personal_credit_events"
+      ])),
+      codexCapability("account_writes", "额度申请与重置", "会向管理员发送邮件或消耗重置次数。", capability("unverified", "未验证", [
+        "codex.personal_credit_nudge", "codex.personal_consume_reset"
+      ])),
+      codexCapability("workspace_reports", "工作区报表", "汇总工作区用量、插件和技能使用情况。需要上游权限。", capability("unverified", "未验证", [
+        "codex.personal_workspace_tokens", "codex.personal_workspace_credits", "codex.personal_workspace_counts",
+        "codex.personal_plugin_metrics", "codex.personal_skill_metrics"
+      ])),
+      codexCapability("configuration_gateway", "网关与云端模型", "查询组织消息、个人支出和云端模型。部分接口需要独立网关。", capability("unverified", "未验证", [
+        "codex.organization_messages", "codex.provider_usage", "codex.cloud_models"
+      ])),
+      codexCapability("trace_summary", "记忆摘要", "将会话记录提交给模型生成摘要。", capability("unverified", "未验证", [
+        "codex.personal_memory_summary"
+      ])),
+      codexCapability("feedback_events", "反馈与分析", "提交反馈或使用事件。内容会发送给上游。", capability("unverified", "未验证", [
+        "codex.personal_feedback_share", "codex.personal_analytics_events"
+      ])),
+      codexCapability("apps_directory", "应用与连接器", "浏览可连接的应用和工作区目录。", capability("unverified", "未验证", [
+        "codex.personal_connectors", "codex.personal_workspace_connectors", "codex.personal_apps_batch"
+      ])),
+      codexCapability("mcp_session", "应用工具会话", "通过 MCP 连接应用。调用工具可能更改应用数据。", capability("unverified", "未验证", [
+        "codex.personal_mcp_get", "codex.personal_mcp_post", "codex.personal_mcp_delete"
+      ])),
+      codexCapability("plugin_directory", "插件目录", "搜索插件，查看推荐、已安装和共享的插件。", capability("unverified", "未验证", [
+        "codex.personal_suggested_plugins", "codex.personal_plugins", "codex.personal_shared_plugins",
+        "codex.personal_plugin", "codex.personal_plugin_search", "codex.personal_installed_plugins",
+        "codex.personal_plugin_keys", "codex.personal_featured_plugins"
+      ])),
+      codexCapability("plugin_changes", "安装与移除插件", "安装、启用或卸载个人账号的插件。", capability("unverified", "未验证", [
+        "codex.personal_plugin_install", "codex.personal_plugin_uninstall", "codex.personal_legacy_enable",
+        "codex.personal_legacy_uninstall"
+      ])),
+      codexCapability("workspace_plugins", "发布与共享插件", "管理工作区插件。更新、共享和删除会影响其他成员。", capability("unverified", "未验证", [
+        "codex.personal_created_plugins", "codex.personal_plugin_shares", "codex.personal_plugin_upload",
+        "codex.personal_plugin_create", "codex.personal_plugin_update", "codex.personal_plugin_delete"
+      ])),
+      codexCapability("skill_catalog", "技能文件", "列出已安装技能，查看插件技能并下载文件。", capability("unverified", "未验证", [
+        "codex.personal_skills", "codex.personal_skill_download", "codex.personal_plugin_skill"
+      ])),
+      codexCapability("remote_devices", "远程控制", "注册和配对设备，连接控制通道，查看或撤销客户端授权。", capability("unverified", "未验证", [
+        "codex.personal_remote_enroll", "codex.personal_remote_refresh", "codex.personal_remote_pair",
+        "codex.personal_remote_pair_status", "codex.personal_remote_clients", "codex.personal_remote_revoke",
+        "codex.remote_socket"
+      ])),
       codexCapability("dot_discovery", "查找 Dot", "查看账号、Dot 列表、主要 Dot 和详情。", capability("unverified", "探索中", ["codex.dot_accounts", "codex.dot_catalog", "codex.dot_primary", "codex.dot_detail"])),
       codexCapability("dot_rooms", "Dot 私聊", "打开共享 Dot 的个人私聊，查看房间与成员。", capability("unverified", "探索中", ["codex.dot_dm", "codex.dot_room"])),
       codexCapability("dot_messages", "Dot 消息", "读取、发送或回复消息，添加或移除表情。", capability("unverified", "探索中", ["codex.dot_messages", "codex.dot_send", "codex.dot_react", "codex.dot_unreact"])),

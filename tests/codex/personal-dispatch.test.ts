@@ -277,3 +277,68 @@ it("forwards personal Dot operations with the owner's token and preserves messag
   }
   await f.ctx.flush();
 });
+
+it("keeps subscriber and device bearers separate on personal control, MCP and reporting routes", async () => {
+  const { f } = personalFixture();
+  const { token, connection } = await memberKey(f, "control_owner");
+  const remote = "/backend-api/wham/remote/control/server";
+  for (const [method, path, device = false] of [
+    ["GET", "/backend-api/wham/usage"], ["GET", "/backend-api/wham/profiles/me"],
+    ["GET", "/backend-api/wham/rate-limit-reset-credits"],
+    ["POST", "/v1/memories/trace_summarize"], ["PUT", "/backend-api/ps/plugins/a.1/shares"],
+    ["POST", "/backend-api/ps/mcp"], ["GET", "/backend-api/ps/mcp"], ["DELETE", "/backend-api/ps/mcp"],
+    ["POST", remote + "/enroll"], ["POST", remote + "/pair", true], ["POST", remote + "/pair/status", true],
+    ["WS", remote, true], ["GET", "/v2/models"], ["POST", "/v1/analytics/codex/turn-costs"],
+    ["GET", "/v1/usage/me"], ["GET", "/v1/organization-messages"]
+  ] as const) {
+    const body = method === "POST" || method === "PUT" ? '{"sample":1}' : undefined;
+    const response = await handleRequest(new Request("https://api.trustedtunnel.app" + path, {
+      method: method === "WS" ? "GET" : method, body,
+      headers: { Authorization: "Bearer " + token, "X-Agency-Remote-Token": "device.fixture",
+        "ChatGPT-Account-Id": "foreign", ...(method === "WS" ? {Upgrade:"websocket"} : {}) }
+    }), f.env, f.ctx, f.deps);
+    await response.arrayBuffer();
+    const url = method === "WS" ? "https://chatgpt.com" + remote
+      : path === "/v2/models" ? "https://codex-cloud-backend.chatgpt.com/v2/models"
+      : path.includes("/analytics/") ? "https://api.chatgpt.com" + path
+      : path.startsWith("/v1/memories") ? "http://codex-egress.internal/codex/memories/trace_summarize"
+      : path.startsWith("/v1/") ? "https://api.openai.com" + path
+      : path.replace("/backend-api", "http://codex-egress.internal");
+    const call = f.fetchCalls.at(-1)!;
+    expect(call, path).toMatchObject({ url, authorization: device ? "Bearer device.fixture" : "Bearer fixture_" + connection });
+    expect(call.headers.has("x-agency-remote-token")).toBe(false);
+    expect(call.headers.get("chatgpt-account-id")).toBe(device ? null : "account_" + connection);
+    if (body) expect(new TextDecoder().decode(call.rawBody)).toBe(body);
+    if (method !== "WS") expect(response.headers.get("cache-control")).toBe("no-store");
+  }
+  const before = f.fetchCalls.length;
+  expect((await ingress(f, token, remote + "/pair", {})).status).toBe(400);
+  expect(f.fetchCalls.length).toBe(before);
+  await f.ctx.flush();
+});
+
+it("forwards account and workspace mutations only to their native personal backend paths", async () => {
+  const { f } = personalFixture();
+  const { token, connection } = await memberKey(f, "workspace_owner");
+  for (const [method, suffixes] of [
+    ["POST", [
+      "wham/accounts/send_add_credits_nudge_email", "wham/feedback/share", "wham/rate-limit-reset-credits/consume",
+      "ps/plugins/test/install", "ps/plugins/test/uninstall", "public/plugins/workspace/upload-url",
+      "public/plugins/workspace", "public/plugins/workspace/test", "wham/remote/control/server/refresh",
+      "codex/analytics-events/events", "plugins/test/enable", "plugins/test/uninstall"
+    ]],
+    ["DELETE", ["public/plugins/workspace/test", "wham/remote/control/environments/e/clients/c"]]
+  ] as const) {
+    for (const suffix of suffixes) {
+      const result = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/" + suffix, {
+        method, headers: {Authorization: "Bearer " + token}, body: method === "POST" ? "{}" : undefined
+      }), f.env, f.ctx, f.deps);
+      expect(result.status, suffix).toBe(200);
+      await result.arrayBuffer();
+      expect(f.fetchCalls.at(-1)).toMatchObject({
+        method, url: "http://codex-egress.internal/" + suffix, authorization: "Bearer fixture_" + connection
+      });
+    }
+  }
+  await f.ctx.flush();
+});

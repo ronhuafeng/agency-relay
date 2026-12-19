@@ -89,6 +89,7 @@ const HOP_BY_HOP_HEADERS = new Set([
 const REQUEST_HEADER_DENYLIST = new Set([
   ...HOP_BY_HOP_HEADERS,
   "authorization",
+  "x-agency-remote-token",
   "x-openai-actor-authorization",
   "x-openai-agent-assertion",
   "x-api-key",
@@ -118,6 +119,7 @@ const REQUEST_HEADER_DENYLIST = new Set([
 const RESPONSE_HEADER_DENYLIST = new Set([
   ...HOP_BY_HOP_HEADERS,
   "authorization",
+  "x-agency-remote-token",
   "cookie",
   "set-cookie",
   "content-length",

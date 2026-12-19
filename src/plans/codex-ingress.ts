@@ -6,6 +6,8 @@
 import { CODEX_API_HOSTNAME } from "./execution-plans";
 
 const CODEX_LEGACY_PATH_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["/v1/memories/trace_summarize", "/backend-api/codex/memories/trace_summarize"],
+  ["/codex/config/bundle", "/backend-api/codex/config/bundle"],
   ["/v1/alpha/search", "/backend-api/codex/alpha/search"],
   ["/backend-api/estuary/content/", "/backend-api/estuary/content"],
   ["/v1/realtime", "/backend-api/codex/realtime"],

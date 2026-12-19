@@ -1,3 +1,4 @@
+import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 /**
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
@@ -57,7 +58,7 @@ export interface ExecutionPlan {
   environment: PlanEnvironment;
   /** Exact surface grant required, e.g. surface:grok:production */
   surfaceGrant: `surface:${string}:${PlanEnvironment}`;
-  method: "GET" | "POST" | "PATCH" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   pathname: string | RegExp;
   upgrade?: "websocket";
   protocol: IngressProtocol;
@@ -156,10 +157,12 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
   return PROFILE_BY_GRANT.get(grant);
 }
 
-function codexMediaPlan(name: string, auditPath: string, transport: "GET" | "POST" | "PATCH" | "DELETE" | "WS", options: { realTask?: boolean; personalOnly?: boolean } = {}): PlanOperation {
+function codexTransportPlan(name: string, auditPath: string, transport: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS", options: { realTask?: boolean; personalOnly?: boolean } = {}): PlanOperation {
   const socket = transport === "WS";
   const pattern = auditPath.replace(/\{[a-z_]+\}/g, part =>
-    part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}");
+    /^\{(?:plugin_id|remote_plugin_id|skill_id|skill_name|environment_id|client_id)\}$/.test(part)
+      ? "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"
+      : part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}");
   return {
     id: `codex.${name}`,
     auditPath,
@@ -175,6 +178,16 @@ function codexMediaPlan(name: string, auditPath: string, transport: "GET" | "POS
     supportStatus: "active",
     notes: `Codex ${name} transport`
   };
+}
+
+function personalBackendPlans(): PlanOperation[] {
+  return Object.entries(egressProtocol.personalBackend).map(([name, operation]) => {
+    const [method, path] = operation.split(" ");
+    if (!path?.startsWith("/") || !(method === "GET" || method === "POST" || method === "PUT" || method === "DELETE")) {
+      throw new Error("Invalid Codex backend operation");
+    }
+    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, { personalOnly: true });
+  });
 }
 
 function codexProductionPlans(): ExecutionPlan[] {
@@ -258,43 +271,49 @@ function codexProductionPlans(): ExecutionPlan[] {
       supportStatus: "active",
       notes: "Exploratory backend /live POST through egress. Frameless WebRTC uses realtime/calls."
     },
-    codexMediaPlan("realtime_websocket", "/backend-api/codex/realtime", "WS"),
-    codexMediaPlan("live_websocket", "/backend-api/codex/live", "WS"),
-    codexMediaPlan("live_sideband", "/backend-api/codex/live/{call_id}", "WS"),
-    codexMediaPlan("audio_speech", "/backend-api/codex/audio/speech", "POST", { realTask: true }),
-    codexMediaPlan("files_create", "/backend-api/files", "POST"),
-    codexMediaPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", { realTask: true }),
-    codexMediaPlan("images_generations", "/backend-api/codex/images/generations", "POST", { realTask: true }),
-    codexMediaPlan("images_edits", "/backend-api/codex/images/edits", "POST", { realTask: true }),
-    codexMediaPlan("voices", "/backend-api/settings/voices", "GET"),
-    codexMediaPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", { personalOnly: true }),
-    codexMediaPlan("search", "/backend-api/codex/alpha/search", "POST", { realTask: true }),
-    codexMediaPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_catalog", "/backend-api/tbo", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_primary", "/backend-api/tbo/primary", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", { personalOnly: true }),
-    codexMediaPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", { personalOnly: true }),
-    codexMediaPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", { personalOnly: true }),
-    codexMediaPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", { personalOnly: true }),
-    codexMediaPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", { personalOnly: true }),
-    codexMediaPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", { personalOnly: true }),
-    codexMediaPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", { personalOnly: true }),
-    codexMediaPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", { personalOnly: true }),
-    codexMediaPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", { personalOnly: true }),
-    codexMediaPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", { personalOnly: true }),
-    codexMediaPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", { personalOnly: true }),
-    codexMediaPlan("content", "/backend-api/estuary/content", "GET", { personalOnly: true }),
-    codexMediaPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", { personalOnly: true }),
-    codexMediaPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", { personalOnly: true }),
-    codexMediaPlan("audio_translations", "/v1/audio/translations", "POST", { realTask: true }),
-    codexMediaPlan("image_variations", "/v1/images/variations", "POST", { realTask: true }),
-    codexMediaPlan("videos_create", "/v1/videos", "POST", { personalOnly: true }),
-    codexMediaPlan("video_status", "/v1/videos/{id}", "GET", { personalOnly: true }),
-    codexMediaPlan("client_secrets", "/v1/realtime/client_secrets", "POST", { personalOnly: true }),
-    codexMediaPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST")
+    codexTransportPlan("realtime_websocket", "/backend-api/codex/realtime", "WS"),
+    codexTransportPlan("live_websocket", "/backend-api/codex/live", "WS"),
+    codexTransportPlan("live_sideband", "/backend-api/codex/live/{call_id}", "WS"),
+    codexTransportPlan("audio_speech", "/backend-api/codex/audio/speech", "POST", { realTask: true }),
+    codexTransportPlan("files_create", "/backend-api/files", "POST"),
+    codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", { realTask: true }),
+    codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", { realTask: true }),
+    codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", { realTask: true }),
+    codexTransportPlan("voices", "/backend-api/settings/voices", "GET"),
+    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", { personalOnly: true }),
+    codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", { realTask: true }),
+    codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_catalog", "/backend-api/tbo", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_primary", "/backend-api/tbo/primary", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", { personalOnly: true }),
+    codexTransportPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", { personalOnly: true }),
+    codexTransportPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", { personalOnly: true }),
+    codexTransportPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", { personalOnly: true }),
+    codexTransportPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", { personalOnly: true }),
+    codexTransportPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", { personalOnly: true }),
+    codexTransportPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", { personalOnly: true }),
+    codexTransportPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", { personalOnly: true }),
+    codexTransportPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", { personalOnly: true }),
+    codexTransportPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", { personalOnly: true }),
+    codexTransportPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", { personalOnly: true }),
+    codexTransportPlan("content", "/backend-api/estuary/content", "GET", { personalOnly: true }),
+    codexTransportPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", { personalOnly: true }),
+    codexTransportPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", { personalOnly: true }),
+    codexTransportPlan("audio_translations", "/v1/audio/translations", "POST", { realTask: true }),
+    codexTransportPlan("image_variations", "/v1/images/variations", "POST", { realTask: true }),
+    codexTransportPlan("videos_create", "/v1/videos", "POST", { personalOnly: true }),
+    codexTransportPlan("video_status", "/v1/videos/{id}", "GET", { personalOnly: true }),
+    codexTransportPlan("client_secrets", "/v1/realtime/client_secrets", "POST", { personalOnly: true }),
+    ...personalBackendPlans(),
+    codexTransportPlan("remote_socket", "/backend-api/wham/remote/control/server", "WS", { personalOnly: true }),
+    codexTransportPlan("organization_messages", "/v1/organization-messages", "GET", { personalOnly: true }),
+    codexTransportPlan("provider_usage", "/v1/usage/me", "GET", { personalOnly: true }),
+    codexTransportPlan("turn_costs", "/v1/analytics/codex/turn-costs", "POST", { personalOnly: true }),
+    codexTransportPlan("cloud_models", "/v2/models", "GET", { personalOnly: true }),
+    codexTransportPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST")
   ];
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.codex, operation));
 }

@@ -1,6 +1,6 @@
 # Product surfaces and authority
 
-This page owns host, grant, provider and resource-authority boundaries. Exact executable method/path registration remains in `src/plans/execution-plans.ts`; Worker host routing remains in `wrangler.jsonc`. [Organization access](organization-access.md) defines the accepted control-plane target. The provider route catalog is not expanded by that design.
+This page owns host, grant, provider and resource-authority boundaries. The execution plans in `src/plans/execution-plans.ts` include the personal backend methods shared with the egress shim in `deploy/codex-egress-shim/egress-protocol.json`; Worker host routing remains in `wrangler.jsonc`. [Organization access](organization-access.md) defines the accepted control-plane target. The provider route catalog is not expanded by that design.
 
 ## Human console and operator API
 
@@ -66,6 +66,35 @@ Generated setup uses `/backend-api/codex` for inference and the Relay's `wss://a
 - The public API's multipart `POST /v1/live` contract differs from ChatGPT backend call creation. The current Relay alias preserves the payload and targets the backend Live path. Supporting a distinct public multipart upstream would require explicit dispatch and call ownership checks. Do not retry a failed creation against a different origin.
 - Realtime audio output does not establish standalone speech billing eligibility. Search results can contain text references without the requested image bytes. Verify the returned media separately.
 - A shared credential represents one upstream identity. A member's Relay key alone cannot establish ownership of a voice preference, room or attachment. Any future shared access design needs explicit upstream resource authorization for writes, metadata reads and subsequent content fetches. Test private operations with a personal connection and a room owned by the tester.
+
+### Personal Codex services
+
+Use a Relay key bound to your own ChatGPT connection on `api.trustedtunnel.app`. The
+[personalBackend map](../../deploy/codex-egress-shim/egress-protocol.json) lists exact methods
+and suffixes below `/backend-api`. Each admitted request costs one Relay Credit. Responses
+are private and use `no-store`. Upstream plans, workspace roles and enrollment still apply.
+The [service examples](../../tests/live/codex/services.test.ts) exercise reads without
+publishing content or changing the member's connections.
+
+| Application task | Native boundary |
+| --- | --- |
+| Summarize traces | POST to `/backend-api/codex/memories/trace_summarize` or its `/v1/memories/trace_summarize` alias. Use synthetic traces for tests. |
+| Account, policy and reports | `/backend-api/wham` includes the personal profile, usage and available reset credits. The internal maintenance paths under `/account` remain private. Report access may require workspace privileges. |
+| Apps, skills and plugins | Browse connectors and plugin directories, read installed skills, and manage installations and workspace releases. Follow signed storage links separately without Relay credentials. |
+| MCP | POST JSON-RPC, GET event streams or DELETE a session at `/backend-api/ps/mcp`. Preserve the returned session ID and negotiated protocol. Tool calls can change external resources. |
+| Remote control | Enroll or refresh with the installation ID header. Pair, poll pairing status or open the server WebSocket with the enrollment token as described below. Environment clients can be listed or revoked. |
+| Configuration, usage and models | `/codex/config/bundle` aliases `/backend-api/codex/config/bundle`. The default for `/v1/organization-messages` and `/v1/usage/me` is the fixed OpenAI API origin. Codex can instead use a separately enrolled gateway. Relay does not accept a caller-selected gateway. Turn costs go to `api.chatgpt.com` and may require API-key auth. Cloud `/v2/models` goes to `codex-cloud-backend.chatgpt.com`. |
+
+For `POST /backend-api/wham/remote/control/server/pair`, its `/status` child and
+`WS /backend-api/wham/remote/control/server`, keep the Relay bearer in `Authorization`.
+Supply the server's own enrollment bearer in `X-Agency-Remote-Token` without a prefix.
+Relay uses that bearer on these three operations only. The client must preserve the
+native server and installation headers. Never store pairing codes or device tokens in logs.
+
+Treat the key as permission to act on your connection. Sending a credit email, sharing
+feedback, consuming a reset, changing plugin access, publishing, pairing and revoking
+clients can have lasting effects. Verify state before retrying a write. Registration of
+an operation does not guarantee account entitlement or first-party client support.
 
 ### Dot messaging
 

@@ -19,7 +19,8 @@ const ALLOWED_POST_PATHS = new Set([
 ]);
 const FILE_FINALIZE = /^\/files\/[a-zA-Z0-9_-]{1,200}\/uploaded$/;
 // Exact method and segment matches. Use the same templates for redacted diagnostics.
-const dotRoutes = [
+const backendRoutes = [
+  ...Object.values(egressProtocol.personalBackend).map(operation => operation.split(" ")),
   ["GET", "/wham/accounts/check"], ["GET", "/celsius/ws/user"],
   ["GET", "/tbo"], ["GET", "/tbo/primary"], ["GET", "/tbo/{dot}"],
   ["GET", "/tbo/{dot}/automations"], ["POST", "/messaging/dots/{dot}/dm"],
@@ -32,10 +33,12 @@ const dotRoutes = [
   ["POST", "/messaging/rooms/{room}/files"], ["GET", "/messaging/rooms/{room}/files/{file_id}"]
 ].map(([method, path]) => ({
   method, path, pattern: new RegExp("^" + path.replace(/\{[a-z_]+\}/g, part =>
-    part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}") + "$")
+    /^(?:\{(?:plugin_id|remote_plugin_id|skill_id|skill_name|environment_id|client_id)\})$/.test(part)
+      ? "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"
+      : part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}") + "$")
 }));
-function dotRoute(path, method) {
-  return dotRoutes.find(route => (!method || route.method === method) && route.pattern.test(path));
+function backendRoute(path, method) {
+  return backendRoutes.find(route => (!method || route.method === method) && route.pattern.test(path));
 }
 const CONTENT = /^\/estuary\/(?:content|decryption_proxy|public_content\/enc\/[A-Za-z0-9_-]{1,200})$/;
 const ACCOUNT_READ_PATHS = new Map([
@@ -314,7 +317,7 @@ function upstreamUrl(requestUrl) {
   if (accountPath !== undefined) {
     return new URL(accountPath, `${upstreamBaseUrl}/`);
   }
-  const rewrite = dotRoute(incoming.pathname) || FILE_FINALIZE.test(incoming.pathname) || CONTENT.test(incoming.pathname) ? `..${incoming.pathname}` : BACKEND_PATH_REWRITES.get(incoming.pathname);
+  const rewrite = backendRoute(incoming.pathname) || FILE_FINALIZE.test(incoming.pathname) || CONTENT.test(incoming.pathname) ? `..${incoming.pathname}` : BACKEND_PATH_REWRITES.get(incoming.pathname);
   if (rewrite !== undefined) {
     const rewritten = new URL(rewrite, `${upstreamBaseUrl}/`);
     rewritten.search = incoming.search;
@@ -369,8 +372,8 @@ function waitForDrain(response) {
 }
 
 function auditPath(path) {
-  const dot = dotRoute(path.replace(/^\/backend-api\//, "/"));
-  if (dot) return dot.path;
+  const matched = backendRoute(path.replace(/^\/backend-api\//, "/"));
+  if (matched) return matched.path;
   if (path.includes("/estuary/public_content/enc/")) return "/estuary/public_content/enc/{id}";
   return path.replace(/\/files\/[^/]+\/uploaded$/, "/files/{file_id}/uploaded");
 }
@@ -515,7 +518,7 @@ function createRequestHandler(outcomeSink) {
     }
     const allowed = (request.method === "GET" && (parsed.pathname === "/models" || parsed.pathname === "/settings/voices"))
       || (request.method === "GET" && CONTENT.test(parsed.pathname))
-      || dotRoute(parsed.pathname, request.method)
+      || backendRoute(parsed.pathname, request.method)
       || (request.method === "PATCH" && parsed.pathname === "/settings/account_user_setting"
         && parsed.searchParams.size === 2 && parsed.searchParams.get("feature") === "voice_name"
         && Boolean(parsed.searchParams.get("value")?.trim()))

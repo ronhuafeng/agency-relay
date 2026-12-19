@@ -11,7 +11,7 @@ async function mediaFixture() {
   const second = await issue(user.user.id);
   const foreign = await issue(other.user.id);
   await importSharedAuth(f);
-  async function send(path: string, method: "POST" | "GET" | "WS" | "PATCH" | "DELETE", key = owner) {
+  async function send(path: string, method: "POST" | "GET" | "PUT" | "WS" | "PATCH" | "DELETE", key = owner) {
     const response = await handleRequest(new Request("https://api.trustedtunnel.app" + path, {
       method: method === "WS" ? "GET" : method,
       headers: {
@@ -138,5 +138,18 @@ it("denies shared Dot discovery, notification and room access before upstream di
   expect(await send("/backend-api/tbo/d%2Fother", "GET")).toBe(404);
   expect(await send("/backend-api/messaging/rooms/r/messages", "DELETE")).toBe(405);
   expect(await send("/backend-api/messaging/rooms/r/messages/m/reactions", "DELETE")).toBe(403);
+  expect(f.fetchCalls).toHaveLength(0);
+});
+
+it("rejects shared credentials for personal APIs before any provider request", async () => {
+  const { f, send } = await mediaFixture();
+  for (const path of ["wham/usage", "wham/profiles/me", "wham/rate-limit-reset-credits", "ps/plugins/list", "hazelnuts"]) {
+    expect(await send("/backend-api/" + path, "GET")).toBe(403);
+  }
+  expect(await send("/backend-api/ps/plugins/test/shares", "PUT")).toBe(403);
+  expect(await send("/backend-api/ps/mcp", "POST")).toBe(403);
+  expect(await send("/backend-api/wham/remote/control/server/enroll", "POST")).toBe(403);
+  expect(await send("/backend-api/ps/plugins/p%2Fq/shares", "PUT")).toBe(404);
+  expect(await send("/v2/models", "GET")).toBe(403);
   expect(f.fetchCalls).toHaveLength(0);
 });

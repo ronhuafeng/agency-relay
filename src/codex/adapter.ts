@@ -43,7 +43,9 @@ export type CodexAccountEgressPath =
   | "/account/rate-limit-reset-credits";
 
 export type CodexChatGptBackendPath = "/realtime/calls" | "/live" | "/transcribe"
-  | "/wham/accounts/check" | "/celsius/ws/user" | "/tbo" | `/tbo/${string}`
+  | `/wham/${string}` | `/codex/${string}` | `/connectors/${string}` | `/ps/${string}`
+  | `/public/plugins/${string}` | `/plugins/${string}` | "/hazelnuts" | `/hazelnuts/${string}`
+  | "/celsius/ws/user" | "/tbo" | `/tbo/${string}`
   | "/alpha/search" | `/messaging/dots/${string}/dm` | `/messaging/rooms/${string}` | `/estuary/${string}`
   | "/settings/voices" | "/settings/account_user_setting" | "/images/generations" | "/images/edits"
   | "/files" | `/files/${string}/uploaded`;
@@ -62,6 +64,7 @@ const HOP_BY_HOP_HEADERS = new Set([
 const BACKEND_REQUEST_HEADER_DENYLIST = new Set([
   ...HOP_BY_HOP_HEADERS,
   "authorization",
+  "x-agency-remote-token",
   "chatgpt-account-id",
   // Codex hosted-actor credential. Other X-OpenAI-* names are protocol metadata and remain forwarded.
   "x-openai-actor-authorization",
@@ -83,6 +86,7 @@ const BACKEND_REQUEST_HEADER_DENYLIST = new Set([
 const BACKEND_RESPONSE_HEADER_DENYLIST = new Set([
   ...HOP_BY_HOP_HEADERS,
   "authorization",
+  "x-agency-remote-token",
   "chatgpt-account-id",
   "content-length",
   "cookie",

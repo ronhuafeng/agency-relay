@@ -100,17 +100,20 @@ export async function bindCreatedMedia(env: Env, auth: AuthenticatedUser, accoun
 
 export async function forwardCodexDirect(
   request: Request, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
-  attempt: AdmittedProviderAttempt, plan: ExecutionPlan
+  attempt: AdmittedProviderAttempt, plan: ExecutionPlan, serverToken: string | null
 ) {
   const url = new URL(request.url);
-  const responses = plan.id === "codex.responses_websocket";
-  if (!responses) url.pathname = url.pathname.replace(/^\/backend-api\/codex\//, "/v1/");
+  const chatgpt = plan.id === "codex.responses_websocket" || plan.id === "codex.remote_socket";
+  if (!chatgpt) url.pathname = url.pathname.replace(/^\/backend-api\/codex\//, "/v1/");
   const credentials = {
-    baseUrl: responses ? "https://chatgpt.com" : "https://api.openai.com",
-    accessToken: attempt.credential.accessToken,
+    baseUrl: chatgpt ? "https://chatgpt.com"
+      : plan.id === "codex.cloud_models" ? "https://codex-cloud-backend.chatgpt.com"
+      : plan.id === "codex.turn_costs" ? "https://api.chatgpt.com"
+      : "https://api.openai.com",
+    accessToken: serverToken ?? attempt.credential.accessToken,
     upstreamClientIdentity: "none" as const,
     fallbackIdentityVersion: null,
-    extraHeaders: attempt.credential.accountId
+    extraHeaders: !serverToken && attempt.credential.accountId
       ? [["ChatGPT-Account-Id", attempt.credential.accountId] as const] : []
   };
   try {
@@ -120,7 +123,7 @@ export async function forwardCodexDirect(
       ? await forwardTransparentWebSocket(target, deps, credentials)
       : await forwardTransparentProxy(target, deps, credentials, target.body);
     const accepted = socket ? result.status === 101 : result.ok;
-    if (plan.id === "codex.client_secrets") result.headers.set("Cache-Control", "no-store");
+    if (plan.personalOnly && result.status !== 101) result.headers.set("Cache-Control", "no-store");
     ctx.waitUntil(attempt.complete({
       requestStatus: accepted ? "ok" : "error",
       providerResult: accepted ? "accepted" : "rejected",

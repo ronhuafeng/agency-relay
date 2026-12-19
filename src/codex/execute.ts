@@ -92,8 +92,15 @@ export async function executeCodexPlan(
     }
     body = null;
   }
+  // Pairing and the device socket use an enrollment bearer, never the member OAuth token.
+  const requiresServer = plan.id === "codex.remote_socket" || plan.id === "codex.personal_remote_pair"
+    || plan.id === "codex.personal_remote_pair_status";
+  const serverToken = requiresServer ? request.headers.get("x-agency-remote-token") : null;
+  if (requiresServer && (!serverToken || !/^[A-Za-z0-9._~+/-]+=*$/.test(serverToken))) {
+    throw new HttpError(400, "A remote control server token is required", "invalid_request_error", "remote_token_required");
+  }
   const resource = requestedResource(url, plan.id);
-  const direct = plan.upgrade === "websocket" || plan.id === "codex.audio_speech" || url.pathname.startsWith("/v1/");
+  const direct = plan.id === "codex.cloud_models" || plan.upgrade === "websocket" || plan.id === "codex.audio_speech" || url.pathname.startsWith("/v1/");
   const path = resource?.kind === "file" ? `/files/${resource.id}/uploaded` as const : chatGptBackendEgressPath(plan.id, url.pathname);
   if (!direct && !path) throw routeNotFound();
   rememberCodexCaller(requestContext, request, auth);
@@ -103,9 +110,10 @@ export async function executeCodexPlan(
       ? account => requireMediaOwner(env, auth, account, resource, deps.now())
       : undefined
   });
-  if (direct) return forwardCodexDirect(request, deps, ctx, attempt, plan);
+  if (direct) return forwardCodexDirect(request, deps, ctx, attempt, plan, serverToken);
   if (path) {
-    const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, body, {
+    const token = serverToken ? { access_token: serverToken } : codexFreshToken(attempt);
+    const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, token, path, body, {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
       onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
@@ -134,7 +142,7 @@ const CHATGPT_BACKEND_EGRESS = {
 function chatGptBackendEgressPath(planId: string, pathname: string): CodexChatGptBackendPath | null {
   // The execution plan has already matched the full path and method.
   const path = pathname.slice("/backend-api".length);
-  if (path.startsWith("/tbo/") || path.startsWith("/messaging/dots/")
+  if (planId.startsWith("codex.personal_") || path.startsWith("/tbo/") || path.startsWith("/messaging/dots/")
     || path.startsWith("/messaging/rooms/") || path.startsWith("/estuary/")) {
     return path as CodexChatGptBackendPath;
   }

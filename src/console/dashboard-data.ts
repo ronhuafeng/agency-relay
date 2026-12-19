@@ -354,10 +354,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       protocol: plan.protocol,
       grant: plan.surfaceGrant,
       hostname: plan.hostname,
-      method: plan.method,
+      method: plan.upgrade === "websocket" ? "WS" : plan.method,
       path: publicExecutionPlanPath(plan),
       grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
-      slotLabel: isChatgptProductionSlot(plan.credentialSlot) ? "ChatGPT" : plan.credentialSlot === "grok_production" ? "Grok" : "未记录连接",
+      slotLabel: plan.personalOnly ? "ChatGPT（仅限个人连接）" : isChatgptProductionSlot(plan.credentialSlot) ? "ChatGPT" : plan.credentialSlot === "grok_production" ? "Grok" : "未记录连接",
       last_success_at: attempt?.last_success_at ?? null,
       last_failure_at: attempt?.last_failure_at ?? null
       };

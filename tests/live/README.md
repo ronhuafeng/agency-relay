@@ -18,6 +18,23 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 | Codex-Video | [Camera conversation](#video-conversation) with microphone input, client delegation and spoken output. |
 | Codex-Diagnostics | [Diagnostics](codex/diagnostics.test.ts) runs separately. Install Chromium with `pnpm exec playwright install chromium`. Probe independent speech, PDF screenshot bytes, Live POST and standalone Live sockets. This job reports unconfirmed capabilities separately from the stable API checks. |
 | Codex-Personal | [Personal routes](codex/personal.test.ts) plus Realtime and exploratory diagnostics under a dedicated personal key. Manual only. |
+| Codex-Services | [Personal service queries](codex/services.test.ts). Separate manual job on main with a dedicated personal key. |
+
+## Personal service queries
+
+Run `pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts --no-file-parallelism`
+with `MINI_PERSONAL_CHATGPT_TEST_KEY`. The examples use synthetic threads, a synthetic
+trace and a seven-day report window. Each admission uses Relay credit and the summary
+request can consume model quota. Override `LIVE_MEMORY_MODEL` for another available model.
+List plugins before loading app or skill details. Obtain readable account skills from the
+installed catalog. Set `LIVE_REMOTE_ENVIRONMENT_ID` only for an existing environment you own.
+Missing resources are skipped. The MCP example negotiates the protocol without calling tools.
+A rejected request remains visible as a failure even if another query works.
+
+The suite omits email, feedback, analytics submission, quota consumption, device registration,
+pairing, authorization changes, plugin changes and upload URL creation. Local tests use
+synthetic identities and an isolated upstream for these transports. No personal key belongs in
+a checked-in configuration, report or workflow input.
 
 ## Personal subscription
 
