@@ -37,9 +37,16 @@ export interface SurfaceCapabilityRoute {
   personalOnly: boolean;
 }
 
+/**
+ * What bounded Live evidence says about a cell's named task. Absent means the
+ * catalog makes no evidence claim.
+ */
+export type CapabilityEvidence = "tested" | "unverified" | "exploratory";
+
 export interface SurfaceCapabilityCell {
   state: SurfaceCapabilityState;
   label: string;
+  evidence?: CapabilityEvidence;
   detail?: string;
   routes: readonly SurfaceCapabilityRoute[];
 }
@@ -65,6 +72,7 @@ export interface SurfaceCapabilityView {
 interface CapabilityCellDefinition {
   state: SurfaceCapabilityState;
   label: string;
+  evidence?: CapabilityEvidence;
   detail?: string;
   planIds?: readonly string[];
 }
@@ -134,6 +142,16 @@ const capability = (
   detail?: string
 ): CapabilityCellDefinition => ({ state, label, planIds, ...(detail ? { detail } : {}) });
 
+/** The named task completed on a test connection; the label says which task. */
+const tested = (label: string, planIds: readonly string[], detail?: string): CapabilityCellDefinition =>
+  ({ ...capability("included", label, planIds, detail), evidence: "tested" });
+/** A registered transport without sufficient business-result evidence. */
+const unverified = (planIds: readonly string[], detail?: string): CapabilityCellDefinition =>
+  ({ ...capability("unverified", "未验证", planIds, detail), evidence: "unverified" });
+/** A candidate interface without confirmed subscription support. */
+const exploratory = (planIds: readonly string[], detail?: string): CapabilityCellDefinition =>
+  ({ ...capability("unverified", "探索中", planIds, detail), evidence: "exploratory" });
+
 function codexCapability(id: string, label: string, description: string, codex: CapabilityCellDefinition): CapabilityRowDefinition {
   return {
     id, label, description,
@@ -165,7 +183,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "模型响应",
         description: "按该服务自己的协议创建模型响应。",
         cells: {
-          codex: capability("included", "已包含", ["codex.responses"], "已实测图片、录音和音频文件引用。可用输入类型取决于模型。"),
+          codex: tested("已包含", ["codex.responses"], "已实测图片、录音和音频文件引用。可用输入类型取决于模型。"),
           grok: capability("included", "Grok CLI 协议", ["grok.production.responses"]),
           xai: capability("team_access", "xAI 协议", ["xai.production.responses"])
         }
@@ -217,19 +235,19 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "图像生成",
         description: "按服务商支持的提示和选项生成图像。",
         cells: {
-          codex: capability("included", "已实测", ["codex.images_generations"]),
+          codex: tested("已实测", ["codex.images_generations"]),
           grok: capability("included", "已包含", ["grok.production.images_generations"]),
           xai: capability("team_access", "团队访问", ["xai.production.images_generations"])
         }
       },
-      codexCapability("image_variations", "图片变体", "以原图为基础生成不同版本。", capability("unverified", "探索中", ["codex.image_variations"])),
-      codexCapability("web_search", "网页与图片搜索", "可搜索图片。PDF 截图尚未验证成功。", capability("included", "图片链接已实测", ["codex.search"])),
+      codexCapability("image_variations", "图片变体", "以原图为基础生成不同版本。", exploratory(["codex.image_variations"])),
+      codexCapability("web_search", "网页与图片搜索", "可搜索图片。PDF 截图尚未验证成功。", tested("图片链接已实测", ["codex.search"])),
       {
         id: "image_editing",
         label: "图像编辑",
         description: "按服务商的图像协议编辑图像。",
         cells: {
-          codex: capability("included", "已实测", ["codex.images_edits"]),
+          codex: tested("已实测", ["codex.images_edits"]),
           grok: capability("included", "已包含", ["grok.production.images_edits"]),
           xai: capability("team_access", "团队访问", ["xai.production.images_edits"])
         }
@@ -239,7 +257,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "视频创建与编辑",
         description: "生成、编辑、延长视频，并查询异步任务。",
         cells: {
-          codex: capability("unverified", "探索中", ["codex.videos_create", "codex.video_status"], "仅创建和查询，未接入编辑或延长。"),
+          codex: exploratory(["codex.videos_create", "codex.video_status"], "仅创建和查询，未接入编辑或延长。"),
           grok: capability("owner_bound", "绑定所有者", [
             "grok.production.videos_generations",
             "grok.production.videos_edits",
@@ -265,7 +283,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "文字转语音",
         description: "通过 HTTP 生成语音。支持的服务也可以使用 WebSocket。",
         cells: {
-          codex: capability("unverified", "探索中", ["codex.audio_speech"], "测试订阅未开通独立合成计费。实时通话可输出语音。"),
+          codex: exploratory(["codex.audio_speech"], "测试订阅未开通独立合成计费。实时通话可输出语音。"),
           grok: capability("included", "HTTP", ["grok.production.tts"]),
           xai: capability("team_access", "HTTP 与 WebSocket", [
             "xai.production.tts",
@@ -278,7 +296,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "语音转文字",
         description: "通过 HTTP 转写语音。支持的服务也可以使用 WebSocket。",
         cells: {
-          codex: capability("included", "已实测", ["codex.audio_transcriptions"]),
+          codex: tested("已实测", ["codex.audio_transcriptions"]),
           grok: capability("included", "HTTP", ["grok.production.stt"]),
           xai: capability("team_access", "HTTP 与 WebSocket", [
             "xai.production.stt",
@@ -286,14 +304,14 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           ])
         }
       },
-      codexCapability("audio_translation", "音频翻译", "翻译录音中的语音。", capability("unverified", "探索中", ["codex.audio_translations"])),
-      codexCapability("set_voice", "选择默认音色", "修改个人 ChatGPT 账号的默认音色。", capability("unverified", "未验证", ["codex.set_voice"])),
+      codexCapability("audio_translation", "音频翻译", "翻译录音中的语音。", exploratory(["codex.audio_translations"])),
+      codexCapability("set_voice", "选择默认音色", "修改个人 ChatGPT 账号的默认音色。", unverified(["codex.set_voice"])),
       {
         id: "voice_catalog",
         label: "音色目录",
         description: "列出标准音色，并在支持时查看单个音色。",
         cells: {
-          codex: capability("included", "已实测", ["codex.voices"], "试听使用音色目录返回的地址。"),
+          codex: tested("已实测", ["codex.voices"], "试听使用音色目录返回的地址。"),
           grok: capability("included", "已包含", [
             "grok.production.tts_voices",
             "grok.production.tts_voice"
@@ -319,7 +337,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "实时会话",
         description: "与服务商建立双向实时会话。",
         cells: {
-          codex: capability("included", "双向语音", ["codex.realtime_calls"], "可在回复时插话。可传输实时视频，尚未验证画面识别。"),
+          codex: tested("双向语音", ["codex.realtime_calls"], "可在回复时插话。可传输实时视频，尚未验证画面识别。"),
           grok: unavailable(),
           xai: capability("team_access", "WebSocket", ["xai.production.realtime_websocket"])
         }
@@ -335,7 +353,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "模型目录与详情",
         description: "查看每个服务提供的模型。",
         cells: {
-          codex: capability("included", "Codex 目录", ["codex.models"]),
+          codex: tested("Codex 目录", ["codex.models"]),
           grok: capability("included", "Grok 与媒体目录", [
             "grok.production.models",
             "grok.production.language_models",
@@ -372,7 +390,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "文件上传、读取与删除",
         description: "在该服务的权限模型内创建和使用服务商文件。",
         cells: {
-          codex: capability("included", "上传和下载已实测", ["codex.files_create", "codex.files_uploaded"], "使用签名地址传输文件。可按文件 ID 识别录音，未接入删除。"),
+          codex: tested("上传和下载已实测", ["codex.files_create", "codex.files_uploaded"], "使用签名地址传输文件。可按文件 ID 识别录音，未接入删除。"),
           grok: capability("owner_bound", "绑定所有者", [
             "grok.production.files_upload",
             "grok.production.files_metadata",
@@ -387,66 +405,66 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           ])
         }
       },
-      codexCapability("account_data", "个人账号与配置", "查看个人资料、安全设置、工作区消息及配置。", capability("unverified", "未验证", [
+      codexCapability("account_data", "个人账号与配置", "查看个人资料、安全设置、工作区消息及配置。", unverified([
         "codex.personal_user_settings", "codex.personal_profile", "codex.personal_security_setup",
         "codex.personal_workspace_messages", "codex.personal_config_bundle", "codex.personal_custom_bundle",
         "codex.personal_statsig"
       ])),
-      codexCapability("account_usage", "用量与费用", "查看额度和使用记录，查询任务、线程与轮次费用。", capability("unverified", "未验证", [
+      codexCapability("account_usage", "用量与费用", "查看额度和使用记录，查询任务、线程与轮次费用。", unverified([
         "codex.personal_usage", "codex.personal_reset_credits", "codex.personal_task_usage",
         "codex.personal_thread_usage", "codex.personal_plan_history", "codex.personal_thread_estimates",
         "codex.turn_costs", "codex.personal_daily_tokens", "codex.personal_credit_events"
       ])),
-      codexCapability("account_writes", "额度申请与重置", "会向管理员发送邮件或消耗重置次数。", capability("unverified", "未验证", [
+      codexCapability("account_writes", "额度申请与重置", "会向管理员发送邮件或消耗重置次数。", unverified([
         "codex.personal_credit_nudge", "codex.personal_consume_reset"
       ])),
-      codexCapability("workspace_reports", "工作区报表", "汇总工作区用量、插件和技能使用情况。需要上游权限。", capability("unverified", "未验证", [
+      codexCapability("workspace_reports", "工作区报表", "汇总工作区用量、插件和技能使用情况。需要上游权限。", unverified([
         "codex.personal_workspace_tokens", "codex.personal_workspace_credits", "codex.personal_workspace_counts",
         "codex.personal_plugin_metrics", "codex.personal_skill_metrics"
       ])),
-      codexCapability("configuration_gateway", "网关与云端模型", "查询组织消息、个人支出和云端模型。部分接口需要独立网关。", capability("unverified", "未验证", [
+      codexCapability("configuration_gateway", "网关与云端模型", "查询组织消息、个人支出和云端模型。部分接口需要独立网关。", unverified([
         "codex.organization_messages", "codex.provider_usage", "codex.cloud_models"
       ])),
-      codexCapability("trace_summary", "记忆摘要", "将会话记录提交给模型生成摘要。", capability("unverified", "未验证", [
+      codexCapability("trace_summary", "记忆摘要", "将会话记录提交给模型生成摘要。", unverified([
         "codex.personal_memory_summary"
       ])),
-      codexCapability("feedback_events", "反馈与分析", "提交反馈或使用事件。内容会发送给上游。", capability("unverified", "未验证", [
+      codexCapability("feedback_events", "反馈与分析", "提交反馈或使用事件。内容会发送给上游。", unverified([
         "codex.personal_feedback_share", "codex.personal_analytics_events"
       ])),
-      codexCapability("apps_directory", "应用与连接器", "浏览可连接的应用和工作区目录。", capability("unverified", "未验证", [
+      codexCapability("apps_directory", "应用与连接器", "浏览可连接的应用和工作区目录。", unverified([
         "codex.personal_connectors", "codex.personal_workspace_connectors", "codex.personal_apps_batch"
       ])),
-      codexCapability("mcp_session", "应用工具会话", "通过 MCP 连接应用。调用工具可能更改应用数据。", capability("unverified", "未验证", [
+      codexCapability("mcp_session", "应用工具会话", "通过 MCP 连接应用。调用工具可能更改应用数据。", unverified([
         "codex.personal_mcp_get", "codex.personal_mcp_post", "codex.personal_mcp_delete"
       ])),
-      codexCapability("plugin_directory", "插件目录", "搜索插件，查看推荐、已安装和共享的插件。", capability("unverified", "未验证", [
+      codexCapability("plugin_directory", "插件目录", "搜索插件，查看推荐、已安装和共享的插件。", unverified([
         "codex.personal_suggested_plugins", "codex.personal_plugins", "codex.personal_shared_plugins",
         "codex.personal_plugin", "codex.personal_plugin_search", "codex.personal_installed_plugins",
         "codex.personal_plugin_keys", "codex.personal_featured_plugins"
       ])),
-      codexCapability("plugin_changes", "安装与移除插件", "安装、启用或卸载个人账号的插件。", capability("unverified", "未验证", [
+      codexCapability("plugin_changes", "安装与移除插件", "安装、启用或卸载个人账号的插件。", unverified([
         "codex.personal_plugin_install", "codex.personal_plugin_uninstall", "codex.personal_legacy_enable",
         "codex.personal_legacy_uninstall"
       ])),
-      codexCapability("workspace_plugins", "发布与共享插件", "管理工作区插件。更新、共享和删除会影响其他成员。", capability("unverified", "未验证", [
+      codexCapability("workspace_plugins", "发布与共享插件", "管理工作区插件。更新、共享和删除会影响其他成员。", unverified([
         "codex.personal_created_plugins", "codex.personal_plugin_shares", "codex.personal_plugin_upload",
         "codex.personal_plugin_create", "codex.personal_plugin_update", "codex.personal_plugin_delete"
       ])),
-      codexCapability("skill_catalog", "技能文件", "列出已安装技能，查看插件技能并下载文件。", capability("unverified", "未验证", [
+      codexCapability("skill_catalog", "技能文件", "列出已安装技能，查看插件技能并下载文件。", unverified([
         "codex.personal_skills", "codex.personal_skill_download", "codex.personal_plugin_skill"
       ])),
-      codexCapability("remote_devices", "远程控制", "注册和配对设备，连接控制通道，查看或撤销客户端授权。", capability("unverified", "未验证", [
+      codexCapability("remote_devices", "远程控制", "注册和配对设备，连接控制通道，查看或撤销客户端授权。", unverified([
         "codex.personal_remote_enroll", "codex.personal_remote_refresh", "codex.personal_remote_pair",
         "codex.personal_remote_pair_status", "codex.personal_remote_clients", "codex.personal_remote_revoke",
         "codex.remote_socket"
       ])),
-      codexCapability("dot_discovery", "查找 Dot", "查看账号、Dot 列表、主要 Dot 和详情。", capability("unverified", "探索中", ["codex.dot_accounts", "codex.dot_catalog", "codex.dot_primary", "codex.dot_detail"])),
-      codexCapability("dot_rooms", "Dot 私聊", "打开共享 Dot 的个人私聊，查看房间与成员。", capability("unverified", "探索中", ["codex.dot_dm", "codex.dot_room"])),
-      codexCapability("dot_messages", "Dot 消息", "读取、发送或回复消息，添加或移除表情。", capability("unverified", "探索中", ["codex.dot_messages", "codex.dot_send", "codex.dot_react", "codex.dot_unreact"])),
-      codexCapability("dot_activity", "Dot 会话动态", "标记已读、发送输入状态、订阅在线状态并获取通知连接地址。", capability("unverified", "探索中", ["codex.dot_read", "codex.dot_typing", "codex.dot_presence", "codex.dot_socket"])),
-      codexCapability("dot_automations", "Dot 自动化", "查看有权访问的自动化任务。", capability("unverified", "探索中", ["codex.dot_automations"])),
-      codexCapability("room_files", "消息附件", "上传房间附件，查询附件信息和下载地址。", capability("unverified", "未验证", ["codex.room_upload", "codex.room_file"])),
-      codexCapability("media_content", "媒体内容", "读取附件原文、加密内容或上游解密结果。", capability("unverified", "未验证", ["codex.content", "codex.decryption_proxy", "codex.encrypted_content"])),
+      codexCapability("dot_discovery", "查找 Dot", "查看账号、Dot 列表、主要 Dot 和详情。", exploratory(["codex.dot_accounts", "codex.dot_catalog", "codex.dot_primary", "codex.dot_detail"])),
+      codexCapability("dot_rooms", "Dot 私聊", "打开共享 Dot 的个人私聊，查看房间与成员。", exploratory(["codex.dot_dm", "codex.dot_room"])),
+      codexCapability("dot_messages", "Dot 消息", "读取、发送或回复消息，添加或移除表情。", exploratory(["codex.dot_messages", "codex.dot_send", "codex.dot_react", "codex.dot_unreact"])),
+      codexCapability("dot_activity", "Dot 会话动态", "标记已读、发送输入状态、订阅在线状态并获取通知连接地址。", exploratory(["codex.dot_read", "codex.dot_typing", "codex.dot_presence", "codex.dot_socket"])),
+      codexCapability("dot_automations", "Dot 自动化", "查看有权访问的自动化任务。", exploratory(["codex.dot_automations"])),
+      codexCapability("room_files", "消息附件", "上传房间附件，查询附件信息和下载地址。", unverified(["codex.room_upload", "codex.room_file"])),
+      codexCapability("media_content", "媒体内容", "读取附件原文、加密内容或上游解密结果。", unverified(["codex.content", "codex.decryption_proxy", "codex.encrypted_content"])),
       {
         id: "files_team",
         label: "文件列表与公开链接",
@@ -500,21 +518,21 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         label: "模型响应长连接",
         description: "通过持久的双向连接流式传输模型响应。",
         cells: {
-          codex: capability("included", "已实测", ["codex.responses_websocket"]),
+          codex: tested("已实测", ["codex.responses_websocket"]),
           grok: unavailable(),
           xai: capability("team_access", "已包含", ["xai.production.responses_websocket"])
         }
       },
-      codexCapability("realtime_control", "实时语音控制", "可独立通话，也可用同一密钥和通话 ID 加入已有会话。", capability("included", "已实测", ["codex.realtime_websocket"])),
-      codexCapability("live_sideband", "Live 通话控制", "使用创建通话的密钥加入已有通话，接收语音和转写事件。", capability("included", "已实测", ["codex.live_sideband"])),
-      codexCapability("live", "独立 Live 会话", "创建或独立连接 Live 会话，测试订阅尚未成功。", capability("unverified", "探索中", ["codex.live", "codex.live_websocket"])),
-      codexCapability("hangup", "结束通话", "结束由当前密钥创建的实时通话。", capability("unverified", "探索中", ["codex.hangup"])),
+      codexCapability("realtime_control", "实时语音控制", "可独立通话，也可用同一密钥和通话 ID 加入已有会话。", tested("已实测", ["codex.realtime_websocket"])),
+      codexCapability("live_sideband", "Live 通话控制", "使用创建通话的密钥加入已有通话，接收语音和转写事件。", tested("已实测", ["codex.live_sideband"])),
+      codexCapability("live", "独立 Live 会话", "创建或独立连接 Live 会话，测试订阅尚未成功。", exploratory(["codex.live", "codex.live_websocket"])),
+      codexCapability("hangup", "结束通话", "结束由当前密钥创建的实时通话。", exploratory(["codex.hangup"])),
       {
         id: "ephemeral_credential",
         label: "临时访问凭证",
         description: "把短期访问凭证交给明确受信任的调用方。",
         cells: {
-          codex: capability("unverified", "探索中", ["codex.client_secrets"], "签发后，短期凭据可在中继之外使用。"),
+          codex: exploratory(["codex.client_secrets"], "签发后，短期凭据可在中继之外使用。"),
           grok: unavailable(),
           xai: capability("team_access", "指定权限", ["xai.production.realtime_client_secrets"])
         }
@@ -555,6 +573,7 @@ export function projectSurfaceCapabilityView(
         return {
           state: definition.state,
           label: definition.label,
+          ...(definition.evidence ? { evidence: definition.evidence } : {}),
           ...(definition.detail ? { detail: definition.detail } : {}),
           routes
         };
@@ -585,4 +604,18 @@ function publicRoute(plan: ExecutionPlan): SurfaceCapabilityRoute {
     personalOnly: plan.personalOnly === true,
     supportStatus: plan.supportStatus
   };
+}
+
+/** Evidence claimed for each plan by the capability cell that classifies it. */
+export function capabilityEvidenceByPlan(view: SurfaceCapabilityView): ReadonlyMap<string, CapabilityEvidence> {
+  const evidence = new Map<string, CapabilityEvidence>();
+  for (const group of view.groups) {
+    for (const row of group.rows) {
+      for (const cell of Object.values(row.cells)) {
+        if (!cell.evidence) continue;
+        for (const route of cell.routes) evidence.set(route.sourcePlanId, cell.evidence);
+      }
+    }
+  }
+  return evidence;
 }

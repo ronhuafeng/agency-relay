@@ -72,13 +72,13 @@ test('desktop route inspection follows the selected path and filter using local 
   worker.seedAdminLayouts();
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/admin?view=surfaces');
-  const host=page.locator('[data-surface-hostname="api.trustedtunnel.app"]');
+  const host=page.locator('[data-route-upstream="chatgpt"]');
   const inspector=host.getByRole('complementary',{name:'所选路由详情'});
   await expect(inspector).toBeVisible();
   const row=host.locator('[data-route-id="codex.responses_websocket"]');
   await row.locator('.route-inspect-path').press('Enter');
   await expect(row.locator('.route-inspect-path')).toHaveAttribute('aria-pressed','true');
-  await expect(inspector).toContainText('WS /backend-api/codex/responses');
+  await expect(inspector).toContainText('WebSocket /backend-api/codex/responses');
   await expect(inspector).toContainText('surface:codex:production');
   const remote = host.locator('[data-route-id="codex.remote_socket"]');
   await remote.locator('.route-inspect-path').click();
@@ -93,14 +93,14 @@ test('desktop route inspection follows the selected path and filter using local 
   await page.setViewportSize({width:390,height:844});
   await expect(inspector).toBeHidden();
   await row.getByRole('button',{name:'请求与授权详情'}).click();
-  await expect(row.locator('aside:popover-open')).toContainText('WS /backend-api/codex/responses');
+  await expect(row.locator('aside:popover-open')).toContainText('WebSocket /backend-api/codex/responses');
   expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
 });
 
 test('route filtering, exact provider selection and Back retain context', async ({ page, worker }) => {
   worker.seedAdminLayouts();
   await page.goto('/admin?view=surfaces');
-  const host = page.locator('[data-surface-hostname="api.trustedtunnel.app"]');
+  const host = page.locator('[data-route-upstream="chatgpt"]');
   await expect(host.locator('[data-visible-row-filter-ready=true]')).toBeAttached();
   await host.getByRole('searchbox').fill('最近失败');
   await expect(host.locator('[data-route-id="codex.models"]')).toBeHidden();
@@ -110,7 +110,7 @@ test('route filtering, exact provider selection and Back retain context', async 
   const websocket = host.locator('[data-route-id="codex.responses_websocket"]');
   await websocket.getByRole('button', {name:'请求与授权详情'}).press('Enter');
   const routeDetail = page.locator('aside:popover-open');
-  await expect(routeDetail).toContainText('WS /backend-api/codex/responses');
+  await expect(routeDetail).toContainText('WebSocket /backend-api/codex/responses');
   await expect(routeDetail).toContainText('api.trustedtunnel.app');
   await page.keyboard.press('Escape');
   await page.goto('/admin?view=credentials&q=shared');
@@ -179,8 +179,8 @@ test.describe('native narrow administrator details', () => {
     worker.seedAdminLayouts();
     await page.goto('/admin?view=surfaces');
     for (const filter of await page.getByRole('searchbox').all()) await expect(filter).toBeDisabled();
-    expect(await page.locator('[data-surface-hostname]').evaluateAll(hosts => hosts.map(host => host.getAttribute('data-surface-hostname')))).toEqual(['api.trustedtunnel.app', 'grok.trustedtunnel.app', 'xai.trustedtunnel.app']);
-    for (const host of await page.locator('[data-surface-hostname]').all()) await expect(host).toBeVisible();
+    expect(await page.locator('[data-route-upstream]').evaluateAll(groups => groups.map(group => group.getAttribute('data-route-upstream')))).toEqual(['chatgpt', 'openai', 'grok_cli', 'xai']);
+    for (const group of await page.locator('[data-route-upstream]').all()) await expect(group).toBeVisible();
     const route=page.locator('[data-route-id="codex.responses"]');
     await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
     await expect(route.getByText('ChatGPT',{exact:true})).toBeVisible();
@@ -200,7 +200,7 @@ test.describe('enlarged administrator workspace', () => {
   test('200 percent CSS magnification preserves tasks and keyboard disclosure',async ({ page,worker },testInfo) => {
     worker.seedAdminLayouts();
     await page.goto('/admin?view=surfaces');
-    await expect(page.getByRole('tab', {name:'Codex',exact:true})).toHaveAttribute('aria-selected','true');
+    await expect(page.getByRole('tab', {name:'ChatGPT',exact:true})).toHaveAttribute('aria-selected','true');
     // CSS zoom tests 2x layout magnification. This is not browser-chrome or device zoom evidence.
     await page.evaluate(() => { document.documentElement.style.zoom='2'; });
     const route=page.locator('[data-route-id="codex.responses"]');

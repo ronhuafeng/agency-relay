@@ -473,6 +473,10 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--accen
 .route-inspector .action-link { margin-top:var(--space-2); }
 .route-table table { min-width:720px; }
 .route-table .route-path { display:block; min-width:120px; font-size:var(--typography-technical-font-size); }
+.route-table .route-aliases { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1); }
+.route-table .route-aliases code { font-size:var(--typography-caption-font-size); overflow-wrap:anywhere; }
+.route-table .route-markers { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-1); }
+.route-catalog .admin-facts dd [data-route-alias] { display:block; }
 .account-snapshot { padding:var(--space-4); }
 .account-snapshot>.workspace-section { gap:var(--space-3); }
 .account-snapshot>.workspace-section>h2 { margin:0; font-size:var(--typography-body-font-size); }
@@ -566,7 +570,7 @@ table.member-quota-table [data-slot=progress] { height:6px; margin-top:var(--spa
   .route-table tbody { display:block; }
   .route-table tbody tr { display:grid; gap:var(--space-1) var(--space-2); padding:var(--space-3) 0; border-bottom:1px solid var(--line-soft); align-items:center; }
   .route-table table[data-slot=table] td { padding:0; border:0; min-width:0; white-space:normal; overflow-wrap:anywhere; }
-  .route-table tbody tr { grid-template-columns:52px minmax(0,1fr) 44px; }
+  .route-table tbody tr { grid-template-columns:72px minmax(0,1fr) 44px; }
   .route-table td:nth-child(1) { grid-column:1; grid-row:1; align-self:start; }
   .route-table td:nth-child(2) { grid-column:2; grid-row:1; }
   .route-table .route-path { min-width:0; font-size:var(--typography-caption-font-size); }
@@ -972,6 +976,8 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
 .route-inspect-path,.route-inspector { display:none; }
 @media (min-width:1200px) and (scripting:enabled) {
   .route-catalog .route-inspection-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,.42fr); gap:var(--space-4); align-items:start; }
+  /* The native path takes the inspect button's block size, so script arrival does not move rows. */
+  .route-table .route-native-path { min-height:var(--control-target); }
   .route-catalog[data-route-ready] .route-native-path { display:none; }
   .route-inspect-path { display:block; min-height:var(--control-target); text-align:left; color:inherit; }
   .route-inspect-path:is(:hover,:focus-visible) { text-decoration:underline; }
@@ -980,6 +986,7 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
   .route-inspector h3 { font:var(--typography-section-title); margin:0 0 var(--space-3); }
   .route-inspector .admin-facts { display:grid; gap:0; }
   .route-inspector .admin-facts>div { padding:var(--space-2) 0; border-top:var(--control-divider) solid var(--border); display:grid; gap:var(--space-1); }
+  .route-inspector .admin-facts>div:has(.route-path) { grid-template-columns:minmax(0,1fr); }
   .route-inspector dt { font:var(--typography-caption); }
   .route-catalog [data-inspected=true] { background:var(--secondary); }
   .route-catalog [data-inspected=true]>td:first-child { box-shadow:inset var(--space-1) 0 var(--primary); }

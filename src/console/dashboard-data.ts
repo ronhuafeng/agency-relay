@@ -21,7 +21,9 @@ import { listCodexAuths } from "../codex/credential-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import type { CodexAuthRow } from "../codex/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
-import { isChatgptProductionSlot, listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath, type IngressProtocol } from "../plans/execution-plans";
+import { UPSTREAMS, isChatgptProductionSlot, listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath } from "../plans/execution-plans";
+import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../plans/capabilities";
+import type { RouteRow } from "./ui/pages/routes";
 import { projectCodexIdentity, projectGrokIdentity, type AuthManagementProjection } from "./auth-management";
 import { listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/subscription-accounts";
 import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardAccountKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
@@ -178,18 +180,7 @@ export interface AdminDashboardSurfacesModel extends AdminDashboardPageModelBase
   routes: SurfaceRow[];
 }
 
-export interface SurfaceRow {
-  id: string;
-  protocol: IngressProtocol;
-  grant: string;
-  hostname: string;
-  method: string;
-  path: string;
-  grantLabel: string;
-  slotLabel: string;
-  last_success_at: string | null;
-  last_failure_at: string | null;
-}
+export type SurfaceRow = RouteRow;
 
 export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelBase {
   view: "credentials";
@@ -347,19 +338,30 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "surfaces": {
     const attempts = await queryRequestAttemptState(input.env);
-    const routes = listExecutionPlans().map((plan) => {
+    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(listExecutionPlans()));
+    const routes = listExecutionPlans().map((plan): RouteRow => {
       const attempt = attempts.find((row) => row.route_profile_id === plan.id);
+      const upstream = UPSTREAMS[plan.upstream.id];
+      const planEvidence = evidence.get(plan.id);
       return {
-      id: plan.id,
-      protocol: plan.protocol,
-      grant: plan.surfaceGrant,
-      hostname: plan.hostname,
-      method: plan.upgrade === "websocket" ? "WS" : plan.method,
-      path: publicExecutionPlanPath(plan),
-      grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
-      slotLabel: plan.personalOnly ? "ChatGPT（仅限个人连接）" : isChatgptProductionSlot(plan.credentialSlot) ? "ChatGPT" : plan.credentialSlot === "grok_production" ? "Grok" : "未记录连接",
-      last_success_at: attempt?.last_success_at ?? null,
-      last_failure_at: attempt?.last_failure_at ?? null
+        id: plan.id,
+        protocol: plan.protocol,
+        grant: plan.surfaceGrant,
+        hostname: plan.hostname,
+        method: plan.method,
+        transport: plan.upgrade === "websocket" ? "websocket" : "http",
+        path: publicExecutionPlanPath(plan),
+        aliases: [...(plan.aliases ?? [])],
+        personalOnly: plan.personalOnly === true,
+        ...(planEvidence ? { evidence: planEvidence } : {}),
+        upstream: upstream.id,
+        upstreamLabel: upstream.label,
+        upstreamPath: plan.upstream.path,
+        egress: plan.upstream.egress,
+        grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
+        slotLabel: isChatgptProductionSlot(plan.credentialSlot) ? "ChatGPT" : plan.credentialSlot === "grok_production" ? "Grok" : "未记录连接",
+        last_success_at: attempt?.last_success_at ?? null,
+        last_failure_at: attempt?.last_failure_at ?? null
       };
     });
     model = { ...base, view, routes };

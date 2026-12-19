@@ -99,17 +99,11 @@ export async function bindCreatedMedia(env: Env, auth: AuthenticatedUser, accoun
 }
 
 export async function forwardCodexDirect(
-  request: Request, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
+  request: Request, target: URL, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
   attempt: AdmittedProviderAttempt, plan: ExecutionPlan, serverToken: string | null
 ) {
-  const url = new URL(request.url);
-  const chatgpt = plan.id === "codex.responses_websocket" || plan.id === "codex.remote_socket";
-  if (!chatgpt) url.pathname = url.pathname.replace(/^\/backend-api\/codex\//, "/v1/");
   const credentials = {
-    baseUrl: chatgpt ? "https://chatgpt.com"
-      : plan.id === "codex.cloud_models" ? "https://codex-cloud-backend.chatgpt.com"
-      : plan.id === "codex.turn_costs" ? "https://api.chatgpt.com"
-      : "https://api.openai.com",
+    baseUrl: target.origin,
     accessToken: serverToken ?? attempt.credential.accessToken,
     upstreamClientIdentity: "none" as const,
     fallbackIdentityVersion: null,
@@ -117,11 +111,11 @@ export async function forwardCodexDirect(
       ? [["ChatGPT-Account-Id", attempt.credential.accountId] as const] : []
   };
   try {
-    const target = new Request(url, request);
+    const upstream = new Request(target, request);
     const socket = plan.upgrade === "websocket";
     const result = socket
-      ? await forwardTransparentWebSocket(target, deps, credentials)
-      : await forwardTransparentProxy(target, deps, credentials, target.body);
+      ? await forwardTransparentWebSocket(upstream, deps, credentials)
+      : await forwardTransparentProxy(upstream, deps, credentials, upstream.body);
     const accepted = socket ? result.status === 101 : result.ok;
     if (plan.personalOnly && result.status !== 101) result.headers.set("Cache-Control", "no-store");
     ctx.waitUntil(attempt.complete({

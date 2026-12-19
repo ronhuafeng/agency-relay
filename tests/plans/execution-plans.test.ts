@@ -23,7 +23,7 @@ describe("Execution Plans", () => {
         surfaceGrant: "surface:xai:production",
         credentialSlot: "grok_production",
         protocol: "xai/api",
-        providerBaseUrl: "https://api.x.ai",
+        upstream: { id: "xai", egress: "direct" },
         supportStatus: "active"
       });
       expect(plan.mode).toBe(plan.upgrade === "websocket"
@@ -363,7 +363,7 @@ describe("Execution Plans", () => {
       credentialSlot: "grok_production",
       surfaceGrant: "surface:grok:production",
       mode: "transparent",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: "/v1/images/generations"
     });
   });
@@ -384,7 +384,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "GET",
       mode: "transparent",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: pathname
     });
   });
@@ -404,7 +404,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "GET",
       mode: "transparent",
-      providerBaseUrl: "https://api.x.ai"
+      upstream: { id: "xai", egress: "direct" }
     });
   });
 
@@ -435,7 +435,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "POST",
       mode: "transparent",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: "/v1/tokenize-text"
     });
   });
@@ -456,7 +456,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "POST",
       mode: "transparent",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: pathname
     });
   });
@@ -488,7 +488,7 @@ describe("Execution Plans", () => {
       credentialSlot: "grok_production",
       surfaceGrant: "surface:grok:production",
       mode: "transparent",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: "/v1/images/edits"
     });
   });
@@ -507,7 +507,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       mode: "video_start",
       mediaCapability: "video_generation",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: "/v1/videos/generations"
     });
   });
@@ -529,7 +529,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       mode: "video_start",
       mediaCapability,
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: pathname
     });
   });
@@ -543,7 +543,7 @@ describe("Execution Plans", () => {
       id: "grok.production.videos_poll",
       method: "GET",
       mode: "video_poll",
-      providerBaseUrl: "https://api.x.ai",
+      upstream: { id: "xai", egress: "direct" },
       auditPath: "/v1/videos/{request_id}"
     });
     expect(matchExecutionPlan(new Request(
@@ -611,7 +611,6 @@ describe("Execution Plans", () => {
         expect(plan.realTask).toBe(false);
         expect(matchExecutionPlan(new Request(target), plans)).toBeNull();
       }
-      expect(plan.providerBaseUrl, plan.id).toBeUndefined();
       expect(plan.credentialSlot).toBe("chatgpt_production");
     }
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/codex/models"), plans))

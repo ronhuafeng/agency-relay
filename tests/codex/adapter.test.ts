@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import {
   fetchCodexAccountResource,
-  forwardModels,
-  forwardResponses,
+  forwardModels as forwardModelsAt,
+  forwardResponses as forwardResponsesAt,
   type CodexProviderTerminalOutcome
 } from "../../src/codex/adapter";
 import { MAX_RESPONSE_OBSERVATION_LAG_BYTES } from "../../src/proxy/observation";
@@ -13,6 +13,16 @@ import type { FreshAccessToken } from "../../src/codex/types";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
+
+// These adapters serve the declared ChatGPT paths of the Models and Responses plans.
+type ModelsArgs = Parameters<typeof forwardModelsAt>;
+type ResponsesArgs = Parameters<typeof forwardResponsesAt>;
+const forwardModels = (request: ModelsArgs[0], env: ModelsArgs[1], token: ModelsArgs[2], options?: ModelsArgs[4]) =>
+  forwardModelsAt(request, env, token, "/backend-api/codex/models", options);
+const forwardResponses = (
+  request: ResponsesArgs[0], env: ResponsesArgs[1], deps: ResponsesArgs[2], context: ResponsesArgs[3],
+  token: ResponsesArgs[4], body: ResponsesArgs[6], options?: ResponsesArgs[7]
+) => forwardResponsesAt(request, env, deps, context, token, "/backend-api/codex/responses", body, options);
 
 const completedSse = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\"}}\n\n";
 
