@@ -15,7 +15,7 @@ import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
 import type { AdminIdentity } from "../auth/authenticate";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
-import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
+import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryRouteRecentOutcomes, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
 import { listCodexAuths } from "../codex/credential-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
@@ -337,10 +337,11 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "surfaces": {
-    const attempts = await queryRequestAttemptState(input.env);
-    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(listExecutionPlans()));
-    const routes = listExecutionPlans().map((plan): RouteRow => {
-      const attempt = attempts.find((row) => row.route_profile_id === plan.id);
+    const plans = listExecutionPlans();
+    const outcomes = new Map((await queryRouteRecentOutcomes(input.env, plans.map(plan => plan.id))).map(row => [row.route_profile_id, row]));
+    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
+    const routes = plans.map((plan): RouteRow => {
+      const attempt = outcomes.get(plan.id);
       const upstream = UPSTREAMS[plan.upstream.id];
       const planEvidence = evidence.get(plan.id);
       return {

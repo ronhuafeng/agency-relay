@@ -230,6 +230,36 @@ export async function queryDailyRequestObservations(env: Env, range: { from: str
   return result.results;
 }
 
+export interface RouteRecentOutcome {
+  route_profile_id: string;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+}
+
+/**
+ * The latest success and failure of each named route. Two index seeks per route
+ * (idx_request_audit_profile_status_created), independent of retained audit size.
+ */
+export async function queryRouteRecentOutcomes(env: Env, routeProfileIds: readonly string[]): Promise<RouteRecentOutcome[]> {
+  if (routeProfileIds.length === 0) return [];
+  const result = await env.DB.prepare(
+    `SELECT
+       routes.value AS route_profile_id,
+       (SELECT created_at FROM request_audit
+         WHERE route_profile_id = routes.value AND status = 'ok'
+         ORDER BY created_at DESC LIMIT 1) AS last_success_at,
+       (SELECT created_at FROM request_audit
+         WHERE route_profile_id = routes.value AND status = 'error'
+         ORDER BY created_at DESC LIMIT 1) AS last_failure_at
+     FROM json_each(?) AS routes`
+  ).bind(JSON.stringify(routeProfileIds)).all<RouteRecentOutcome>();
+  return (result.results ?? []).map(row => ({
+    route_profile_id: String(row.route_profile_id ?? ""),
+    last_success_at: stringOrNull(row.last_success_at),
+    last_failure_at: stringOrNull(row.last_failure_at)
+  }));
+}
+
 export async function queryRequestAttemptState(env: Env, range?: { from: string; to: string }): Promise<RequestAttemptStateRow[]> {
   const result = await env.DB.prepare(
     `SELECT
