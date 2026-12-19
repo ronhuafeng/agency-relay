@@ -9,14 +9,14 @@ import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
  * Outbound contract for every Codex Execution Plan and every legacy alias.
  * Expected targets are written from the upstream contracts, not computed by the
  * dispatcher: ChatGPT HTTP goes through the Codex egress shim; WebSocket and
- * public-API operations go directly to their fixed origin. A new Codex plan must
+ * public-API, ChatGPT API and Codex Cloud operations go directly to their fixed origin. A new Codex plan must
  * add its row here before it can pass.
  */
 const SHIM = "http://codex-egress.internal";
 const CHATGPT = "https://chatgpt.com";
 const OPENAI = "https://api.openai.com";
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE" | "WS";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS";
 interface Case { readonly plan: string; readonly method: Method; readonly path: string; readonly target: string }
 
 const CANONICAL: readonly Case[] = [
@@ -62,6 +62,69 @@ const CANONICAL: readonly Case[] = [
   { plan: "codex.videos_create", method: "POST", path: "/v1/videos", target: `${OPENAI}/v1/videos` },
   { plan: "codex.video_status", method: "GET", path: "/v1/videos/job_1", target: `${OPENAI}/v1/videos/job_1` },
   { plan: "codex.client_secrets", method: "POST", path: "/v1/realtime/client_secrets", target: `${OPENAI}/v1/realtime/client_secrets` },
+  { plan: "codex.personal_memory_summary", method: "POST", path: "/backend-api/codex/memories/trace_summarize", target: `${SHIM}/backend-api/codex/memories/trace_summarize` },
+  { plan: "codex.personal_user_settings", method: "GET", path: "/backend-api/wham/settings/user", target: `${SHIM}/backend-api/wham/settings/user` },
+  { plan: "codex.personal_config_bundle", method: "GET", path: "/backend-api/wham/config/bundle", target: `${SHIM}/backend-api/wham/config/bundle` },
+  { plan: "codex.personal_workspace_messages", method: "GET", path: "/backend-api/wham/workspace-messages", target: `${SHIM}/backend-api/wham/workspace-messages` },
+  { plan: "codex.personal_credit_nudge", method: "POST", path: "/backend-api/wham/accounts/send_add_credits_nudge_email", target: `${SHIM}/backend-api/wham/accounts/send_add_credits_nudge_email` },
+  { plan: "codex.personal_feedback_share", method: "POST", path: "/backend-api/wham/feedback/share", target: `${SHIM}/backend-api/wham/feedback/share` },
+  { plan: "codex.personal_profile", method: "GET", path: "/backend-api/wham/profiles/me", target: `${SHIM}/backend-api/wham/profiles/me` },
+  { plan: "codex.personal_usage", method: "GET", path: "/backend-api/wham/usage", target: `${SHIM}/backend-api/wham/usage` },
+  { plan: "codex.personal_reset_credits", method: "GET", path: "/backend-api/wham/rate-limit-reset-credits", target: `${SHIM}/backend-api/wham/rate-limit-reset-credits` },
+  { plan: "codex.personal_consume_reset", method: "POST", path: "/backend-api/wham/rate-limit-reset-credits/consume", target: `${SHIM}/backend-api/wham/rate-limit-reset-credits/consume` },
+  { plan: "codex.personal_task_usage", method: "POST", path: "/backend-api/wham/usage/thread_usage/query_v2", target: `${SHIM}/backend-api/wham/usage/thread_usage/query_v2` },
+  { plan: "codex.personal_thread_usage", method: "POST", path: "/backend-api/wham/usage/thread_usage/query", target: `${SHIM}/backend-api/wham/usage/thread_usage/query` },
+  { plan: "codex.personal_plan_history", method: "GET", path: "/backend-api/wham/usage/plan_limit_history", target: `${SHIM}/backend-api/wham/usage/plan_limit_history` },
+  { plan: "codex.personal_thread_estimates", method: "POST", path: "/backend-api/wham/usage/thread-estimates/query", target: `${SHIM}/backend-api/wham/usage/thread-estimates/query` },
+  { plan: "codex.personal_statsig", method: "POST", path: "/backend-api/wham/statsig/bootstrap", target: `${SHIM}/backend-api/wham/statsig/bootstrap` },
+  { plan: "codex.personal_daily_tokens", method: "GET", path: "/backend-api/wham/usage/daily-token-usage-breakdown", target: `${SHIM}/backend-api/wham/usage/daily-token-usage-breakdown` },
+  { plan: "codex.personal_credit_events", method: "GET", path: "/backend-api/wham/usage/credit-usage-events", target: `${SHIM}/backend-api/wham/usage/credit-usage-events` },
+  { plan: "codex.personal_workspace_tokens", method: "GET", path: "/backend-api/wham/usage/daily-workspace-user-token-usage-breakdown", target: `${SHIM}/backend-api/wham/usage/daily-workspace-user-token-usage-breakdown` },
+  { plan: "codex.personal_workspace_credits", method: "GET", path: "/backend-api/wham/usage/daily-workspace-user-credit-usage", target: `${SHIM}/backend-api/wham/usage/daily-workspace-user-credit-usage` },
+  { plan: "codex.personal_workspace_counts", method: "GET", path: "/backend-api/wham/analytics/daily-workspace-usage-counts", target: `${SHIM}/backend-api/wham/analytics/daily-workspace-usage-counts` },
+  { plan: "codex.personal_plugin_metrics", method: "GET", path: "/backend-api/wham/analytics/daily-plugin-usage-metrics", target: `${SHIM}/backend-api/wham/analytics/daily-plugin-usage-metrics` },
+  { plan: "codex.personal_skill_metrics", method: "GET", path: "/backend-api/wham/analytics/daily-skill-usage-metrics", target: `${SHIM}/backend-api/wham/analytics/daily-skill-usage-metrics` },
+  { plan: "codex.personal_security_setup", method: "GET", path: "/backend-api/wham/security-setup", target: `${SHIM}/backend-api/wham/security-setup` },
+  { plan: "codex.personal_connectors", method: "GET", path: "/backend-api/connectors/directory/list", target: `${SHIM}/backend-api/connectors/directory/list` },
+  { plan: "codex.personal_workspace_connectors", method: "GET", path: "/backend-api/connectors/directory/list_workspace", target: `${SHIM}/backend-api/connectors/directory/list_workspace` },
+  { plan: "codex.personal_apps_batch", method: "POST", path: "/backend-api/ps/apps/batch", target: `${SHIM}/backend-api/ps/apps/batch` },
+  { plan: "codex.personal_suggested_plugins", method: "GET", path: "/backend-api/ps/plugins/suggested/codex", target: `${SHIM}/backend-api/ps/plugins/suggested/codex` },
+  { plan: "codex.personal_plugins", method: "GET", path: "/backend-api/ps/plugins/list", target: `${SHIM}/backend-api/ps/plugins/list` },
+  { plan: "codex.personal_shared_plugins", method: "GET", path: "/backend-api/ps/plugins/workspace/shared", target: `${SHIM}/backend-api/ps/plugins/workspace/shared` },
+  { plan: "codex.personal_plugin_search", method: "GET", path: "/backend-api/ps/plugins/search", target: `${SHIM}/backend-api/ps/plugins/search` },
+  { plan: "codex.personal_installed_plugins", method: "GET", path: "/backend-api/ps/plugins/installed", target: `${SHIM}/backend-api/ps/plugins/installed` },
+  { plan: "codex.personal_plugin_keys", method: "GET", path: "/backend-api/ps/plugins/signing-keys", target: `${SHIM}/backend-api/ps/plugins/signing-keys` },
+  { plan: "codex.personal_created_plugins", method: "GET", path: "/backend-api/ps/plugins/workspace/created", target: `${SHIM}/backend-api/ps/plugins/workspace/created` },
+  { plan: "codex.personal_plugin_upload", method: "POST", path: "/backend-api/public/plugins/workspace/upload-url", target: `${SHIM}/backend-api/public/plugins/workspace/upload-url` },
+  { plan: "codex.personal_plugin_create", method: "POST", path: "/backend-api/public/plugins/workspace", target: `${SHIM}/backend-api/public/plugins/workspace` },
+  { plan: "codex.personal_remote_enroll", method: "POST", path: "/backend-api/wham/remote/control/server/enroll", target: `${SHIM}/backend-api/wham/remote/control/server/enroll` },
+  { plan: "codex.personal_remote_refresh", method: "POST", path: "/backend-api/wham/remote/control/server/refresh", target: `${SHIM}/backend-api/wham/remote/control/server/refresh` },
+  { plan: "codex.personal_remote_pair", method: "POST", path: "/backend-api/wham/remote/control/server/pair", target: `${SHIM}/backend-api/wham/remote/control/server/pair` },
+  { plan: "codex.personal_remote_pair_status", method: "POST", path: "/backend-api/wham/remote/control/server/pair/status", target: `${SHIM}/backend-api/wham/remote/control/server/pair/status` },
+  { plan: "codex.personal_custom_bundle", method: "GET", path: "/backend-api/codex/config/bundle", target: `${SHIM}/backend-api/codex/config/bundle` },
+  { plan: "codex.personal_analytics_events", method: "POST", path: "/backend-api/codex/analytics-events/events", target: `${SHIM}/backend-api/codex/analytics-events/events` },
+  { plan: "codex.personal_skills", method: "GET", path: "/backend-api/hazelnuts", target: `${SHIM}/backend-api/hazelnuts` },
+  { plan: "codex.personal_featured_plugins", method: "GET", path: "/backend-api/plugins/featured", target: `${SHIM}/backend-api/plugins/featured` },
+  { plan: "codex.personal_mcp_post", method: "POST", path: "/backend-api/ps/mcp", target: `${SHIM}/backend-api/ps/mcp` },
+  { plan: "codex.personal_mcp_get", method: "GET", path: "/backend-api/ps/mcp", target: `${SHIM}/backend-api/ps/mcp` },
+  { plan: "codex.personal_mcp_delete", method: "DELETE", path: "/backend-api/ps/mcp", target: `${SHIM}/backend-api/ps/mcp` },
+  { plan: "codex.personal_plugin", method: "GET", path: "/backend-api/ps/plugins/plugin.a_1", target: `${SHIM}/backend-api/ps/plugins/plugin.a_1` },
+  { plan: "codex.personal_plugin_install", method: "POST", path: "/backend-api/ps/plugins/plugin.a_1/install", target: `${SHIM}/backend-api/ps/plugins/plugin.a_1/install` },
+  { plan: "codex.personal_plugin_uninstall", method: "POST", path: "/backend-api/ps/plugins/remote~p.2/uninstall", target: `${SHIM}/backend-api/ps/plugins/remote~p.2/uninstall` },
+  { plan: "codex.personal_plugin_shares", method: "PUT", path: "/backend-api/ps/plugins/remote~p.2/shares", target: `${SHIM}/backend-api/ps/plugins/remote~p.2/shares` },
+  { plan: "codex.personal_plugin_update", method: "POST", path: "/backend-api/public/plugins/workspace/remote~p.2", target: `${SHIM}/backend-api/public/plugins/workspace/remote~p.2` },
+  { plan: "codex.personal_plugin_delete", method: "DELETE", path: "/backend-api/public/plugins/workspace/remote~p.2", target: `${SHIM}/backend-api/public/plugins/workspace/remote~p.2` },
+  { plan: "codex.personal_remote_clients", method: "GET", path: "/backend-api/wham/remote/control/environments/env_1/clients", target: `${SHIM}/backend-api/wham/remote/control/environments/env_1/clients` },
+  { plan: "codex.personal_remote_revoke", method: "DELETE", path: "/backend-api/wham/remote/control/environments/env_1/clients/client_1", target: `${SHIM}/backend-api/wham/remote/control/environments/env_1/clients/client_1` },
+  { plan: "codex.personal_skill_download", method: "POST", path: "/backend-api/hazelnuts/skill_1/files/download", target: `${SHIM}/backend-api/hazelnuts/skill_1/files/download` },
+  { plan: "codex.personal_plugin_skill", method: "GET", path: "/backend-api/ps/plugins/plugin.a_1/skills/skill.name", target: `${SHIM}/backend-api/ps/plugins/plugin.a_1/skills/skill.name` },
+  { plan: "codex.personal_legacy_enable", method: "POST", path: "/backend-api/plugins/plugin.a_1/enable", target: `${SHIM}/backend-api/plugins/plugin.a_1/enable` },
+  { plan: "codex.personal_legacy_uninstall", method: "POST", path: "/backend-api/plugins/plugin.a_1/uninstall", target: `${SHIM}/backend-api/plugins/plugin.a_1/uninstall` },
+  { plan: "codex.remote_socket", method: "WS", path: "/backend-api/wham/remote/control/server", target: `${CHATGPT}/backend-api/wham/remote/control/server` },
+  { plan: "codex.organization_messages", method: "GET", path: "/v1/organization-messages", target: `${OPENAI}/v1/organization-messages` },
+  { plan: "codex.provider_usage", method: "GET", path: "/v1/usage/me", target: `${OPENAI}/v1/usage/me` },
+  { plan: "codex.turn_costs", method: "POST", path: "/v1/analytics/codex/turn-costs", target: "https://api.chatgpt.com/v1/analytics/codex/turn-costs" },
+  { plan: "codex.cloud_models", method: "GET", path: "/v2/models", target: "https://codex-cloud-backend.chatgpt.com/v2/models" },
   { plan: "codex.hangup", method: "POST", path: "/v1/realtime/calls/rtc_fixture/hangup", target: `${OPENAI}/v1/realtime/calls/rtc_fixture/hangup` }
 ];
 
@@ -82,7 +145,9 @@ const ALIASES: readonly Case[] = [
   { plan: "codex.images_generations", method: "POST", path: "/v1/images/generations", target: `${SHIM}/backend-api/codex/images/generations` },
   { plan: "codex.images_edits", method: "POST", path: "/v1/images/edits", target: `${SHIM}/backend-api/codex/images/edits` },
   { plan: "codex.search", method: "POST", path: "/v1/alpha/search", target: `${SHIM}/backend-api/codex/alpha/search` },
-  { plan: "codex.content", method: "GET", path: "/backend-api/estuary/content/", target: `${SHIM}/backend-api/estuary/content` }
+  { plan: "codex.content", method: "GET", path: "/backend-api/estuary/content/", target: `${SHIM}/backend-api/estuary/content` },
+  { plan: "codex.personal_memory_summary", method: "POST", path: "/v1/memories/trace_summarize", target: `${SHIM}/backend-api/codex/memories/trace_summarize` },
+  { plan: "codex.personal_custom_bundle", method: "GET", path: "/codex/config/bundle", target: `${SHIM}/backend-api/codex/config/bundle` }
 ];
 
 async function personalKey(f: Fixture) {
@@ -122,9 +187,11 @@ async function dispatchFixture() {
       method: item.method === "WS" ? "GET" : item.method,
       headers: {
         Authorization: "Bearer " + token, "User-Agent": TEST_CODEX_USER_AGENT,
+        // Remote pairing and the device socket require an enrollment bearer; other routes strip it.
+        "X-Agency-Remote-Token": "device.fixture",
         ...(item.method === "WS" ? { Upgrade: "websocket" } : {})
       },
-      body: item.method === "POST" ? "{}" : undefined
+      body: item.method === "POST" || item.method === "PUT" ? "{}" : undefined
     }), f.env, f.ctx, f.deps);
     await response.arrayBuffer().catch(() => undefined);
     await f.ctx.flush();

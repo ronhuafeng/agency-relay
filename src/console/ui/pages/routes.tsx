@@ -175,10 +175,11 @@ export function readRoutes(value: unknown): readonly RouteRow[] | null {
   return valid ? value : null;
 }
 
-/** Upstreams in catalogue order, each with its routes. */
+/** Upstreams in their declared order (the same order as the return anchors), each with its routes. */
 function byUpstream(routes: readonly RouteRow[]): ReadonlyMap<UpstreamId, readonly RouteRow[]> {
+  const order = Object.keys(UPSTREAMS);
   const groups = new Map<UpstreamId, RouteRow[]>();
-  for (const route of routes) {
+  for (const route of [...routes].sort((a, b) => order.indexOf(a.upstream) - order.indexOf(b.upstream))) {
     const list = groups.get(route.upstream) ?? [];
     list.push(route);
     groups.set(route.upstream, list);

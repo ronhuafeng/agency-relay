@@ -77,7 +77,7 @@ it.each([
   '/admin?view=audit&audit_user=other&audit_result=error#request-history',
   ...['usage-filter', 'usage-trends', 'usage-details'].map(section => `/admin?view=usage&person=other&range=30d#${section}`),
   '/me/service-accounts/svc_one?view=usage&range=30d#usage-trends',
-  ...['chatgpt', 'openai', 'grok_cli', 'xai'].map(upstream => `/admin?view=surfaces#route-upstream-${upstream}`)
+  ...['chatgpt', 'openai', 'chatgpt_api', 'codex_cloud', 'grok_cli', 'xai'].map(upstream => `/admin?view=surfaces#route-upstream-${upstream}`)
 ])('retains an actual task section and its exact object/query through login: %s', target => {
   expect(consoleLoginHref(target)).toBe(`/login?${new URLSearchParams({return: target})}`);
   expect(consoleReturnTarget(target)).toBe(target);

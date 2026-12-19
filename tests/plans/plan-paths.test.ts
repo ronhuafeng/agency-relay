@@ -69,11 +69,17 @@ it("states evidence for every Codex route", () => {
 });
 
 it("allowlists in the shared egress protocol exactly the shim plans and account reads", () => {
-  const declared = [
+  const declared = new Set([
     ...plans.filter(candidate => candidate.upstream.egress === "codex_shim").map(candidate => `${candidate.method} ${candidate.upstream.path}`),
     ...CODEX_ACCOUNT_READ_PATHS.map(path => `GET ${path}`)
-  ].sort();
-  expect(egressProtocol.chatgptRoutes.map(route => `${route.method} ${route.path}`).sort()).toEqual(declared);
+  ]);
+  // The shim admits chatgptRoutes plus each personal backend operation below /backend-api.
+  const admitted = [
+    ...egressProtocol.chatgptRoutes.map(route => `${route.method} ${route.path}`),
+    ...Object.values(egressProtocol.personalBackend).map(operation => operation.replace(" ", " /backend-api"))
+  ];
+  expect(new Set(admitted).size).toBe(admitted.length);
+  expect([...new Set(admitted)].sort()).toEqual([...declared].sort());
   for (const route of egressProtocol.chatgptRoutes) expect(route.path.startsWith("/backend-api/"), route.path).toBe(true);
 });
 
