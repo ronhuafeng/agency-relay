@@ -134,7 +134,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
                 <TableCell role="cell">
                   <code className="route-path route-native-path">{presentText(route.path)}</code>
                   {enhanced && <button type="button" className="route-inspect-path" aria-label={`查看 ${methodLabel(route)} ${route.path} 的详情`} aria-pressed={route.id === active?.id} aria-controls={inspectorId} onClick={() => setChosen(route.id)}><code className="route-path">{presentText(route.path)}</code></button>}
-                  {route.aliases.length > 0 && <span className="record-subline route-aliases">也接受 {route.aliases.map(alias => <code key={alias} data-route-alias="">{alias}</code>)}</span>}
+                  {route.aliases.length > 0 && <span className="record-subline route-aliases"><span>也接受</span><span>{route.aliases.map(alias => <code key={alias} data-route-alias="">{alias}</code>)}</span></span>}
                   {(route.personalOnly || (route.evidence && route.evidence !== "tested")) && <span className="route-markers">
                     {route.personalOnly && <Badge className="tone-badge" data-route-personal-only="">仅限个人连接</Badge>}
                     {route.evidence && route.evidence !== "tested" && <Badge className={`tone-badge tone-${EVIDENCE_TONE[route.evidence]}`} data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</Badge>}
