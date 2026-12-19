@@ -17,11 +17,33 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 | Codex-Media | [Media](codex/media.test.ts) uses FFmpeg. Transcribe the fixture, recognize inline images and audio, create and upload a file, confirm it, compare downloaded bytes and recognize the file by ID. Decode a voice preview, search for image links and edit a generated image. Signed transfers use no bearer. The test upload may remain upstream because this surface has no delete operation. |
 | Codex-Video | [Camera conversation](#video-conversation) with microphone input, client delegation and spoken output. |
 | Codex-Diagnostics | [Diagnostics](codex/diagnostics.test.ts) runs separately. Install Chromium with `pnpm exec playwright install chromium`. Probe independent speech, PDF screenshot bytes, Live POST and standalone Live sockets. This job reports unconfirmed capabilities separately from the stable API checks. |
+| Codex-Personal | [Personal routes](codex/personal.test.ts) plus Realtime and exploratory diagnostics under a dedicated personal key. Manual only. |
 
-Run one scope locally by selecting only its test file. No workflow supplies a personal test credential. For separately authorized **local** private probes, set `MINI_PERSONAL_CHATGPT_TEST_KEY` to an owner-bound Relay test key and filter the diagnostics file with `-t`:
+## Personal subscription
 
-- `LIVE_REAPPLY_VOICE=1` and `-t 'reapplies'` send the selected value and read it back. This checks acceptance of an unchanged setting only.
-- `MINI_PERSONAL_CHATGPT_TEST_ROOM` and `-t 'uploads one private'` require an isolated room you own. The probe leaves one synthetic image there and follows only the issued first-party content path. Other Estuary variants remain untested.
+Use an owner-issued Relay key bound to the member’s personal ChatGPT connection.
+The local example assumes `MINI_PERSONAL_CHATGPT_TEST_KEY` is already available in the process environment.
+Keep OAuth tokens, key files and real room IDs outside the checkout.
+
+```sh
+export MINI_ONLY_CODEX_SURFACE_API_KEY="$MINI_PERSONAL_CHATGPT_TEST_KEY"
+LIVE_REAPPLY_VOICE=1 pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
+```
+
+The manual `Codex-Personal` workflow on `main` requires a separately provisioned
+`MINI_PERSONAL_CHATGPT_TEST_KEY` secret. It never uses the team key. It sends no
+real room ID. It may spend credits and reports unavailable API operations as failures.
+Only dispatch it for an authorized test subscription.
+
+| Task | Result and limits |
+| --- | --- |
+| Realtime and Live | Check the WebRTC call with both Sideband routes and the standalone Realtime WebSocket separately from standalone Live WebSockets. A Live session denial does not imply a failed Sideband connection. |
+| Voice preference | With `LIVE_REAPPLY_VOICE=1`, read the selected voice, PATCH the same value with an empty body and read it again. This checks acceptance of an unchanged setting. |
+| Realtime client credential | Request a 60-second credential, check value, expiry and no-store handling in memory. Issuance does not establish a downstream connection. |
+| Room attachment | Locally set `MINI_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and follow only its issued first-party download path. |
+| Content variants | The issuer can select `content`, `decryption_proxy` or `public_content/enc/{id}`. Never construct alternate signed URLs. A successful download covers only the issued variant. |
+| Video job | Attempt one four-second request and read back a returned job ID. The [Sora API is discontinued](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation). The route remains available for diagnostics. |
+| Rejections | Random missing IDs exercise upload, metadata, three content routes and video status separately. These checks do not count as successful resource use. |
 
 Do not retry uncertain creates. Keep media, credentials, SDP, signed links, transcripts and provider bodies out of logs and uploaded artifacts.
 
@@ -42,7 +64,7 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 
 ## Selection and ownership
 
-`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. Focused STT reuses one test in the WebSocket file. There is no matrix. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
+`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. The manual personal scope groups the three API files above. Focused STT reuses one test in the WebSocket file. There is no matrix. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
 
 `needs` follows a result dependency, not a directory:
 
@@ -53,7 +75,7 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 - Authority · Access waits only for Reachability. Authority · Credits waits only for Reachability; it creates its own user.
 - Accounting · Billing waits until every Job that can write the Codex Responses, Grok Responses, Grok Images or Grok Videos ledgers has finished. It still runs when one of those Jobs failed, and it does not run after cancellation. Its own calls must be the only new rows in that window.
 
-Schedules and manual Full runs use the normal graph. Codex Media, Video and Diagnostics are manual only. The selector rejects conflicting choices. Keep Full selected when using a legacy boolean. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
+Schedules and manual Full runs use the normal graph. Codex Media, Video, Diagnostics and Personal are manual only. The selector rejects conflicting choices. Keep Full selected when using a legacy boolean. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
 
 Credit-Reconciliation or legacy `credit_reconciliation_only=true` with the other selectors false runs only
 the fixed Credit reconciliation Job: three successful Responses invocations,

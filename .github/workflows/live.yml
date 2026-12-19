@@ -10,7 +10,7 @@ on:
         description: Run one scope. Leave Full selected when using a legacy switch.
         type: choice
         default: Full
-        options: [Full, Codex-API, Codex-Realtime, Codex-Media, Codex-Video, Codex-Diagnostics, Credit-Reconciliation, xAI-Audio]
+        options: [Full, Codex-API, Codex-Realtime, Codex-Media, Codex-Video, Codex-Diagnostics, Codex-Personal, Credit-Reconciliation, xAI-Audio]
       credit_reconciliation_only:
         description: Four Responses invocations for Credit reconciliation; no other Live jobs
         type: boolean
@@ -265,6 +265,33 @@ jobs:
         env:
           MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/diagnostics.test.ts --no-file-parallelism
+
+  codex_personal:
+    name: Codex · Personal subscription
+    needs: [select]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.select.outputs.scope == 'Codex-Personal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare Live tooling
+        uses: ./.github/actions/setup-live
+      - *media_decoder
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Check personal routes and exploratory APIs
+        env:
+          MINI_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.MINI_PERSONAL_CHATGPT_TEST_KEY }}
+          LIVE_REAPPLY_VOICE: '1'
+        run: |
+          if [[ -z "${MINI_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
+            echo "Missing dedicated personal Relay test key"
+            exit 1
+          fi
+          export MINI_ONLY_CODEX_SURFACE_API_KEY="$MINI_PERSONAL_CHATGPT_TEST_KEY"
+          pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
 
   codex_client:
     if: needs.select.outputs.scope == 'Full'
