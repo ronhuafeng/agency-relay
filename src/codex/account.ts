@@ -135,11 +135,11 @@ export async function readCodexAccountSnapshot(
 ): Promise<CodexAccountSnapshot> {
   const [usage, profile, resetCredits] = await Promise.all([
     readCodexUsage(env, freshToken, signal),
-    readResource(env, freshToken, "/account/profile", parseTokenActivity, signal),
+    readResource(env, freshToken, "/backend-api/wham/profiles/me", parseTokenActivity, signal),
     readResource(
       env,
       freshToken,
-      "/account/rate-limit-reset-credits",
+      "/backend-api/wham/rate-limit-reset-credits",
       parseResetCredits,
       signal
     )
@@ -148,7 +148,7 @@ export async function readCodexAccountSnapshot(
 }
 
 export function readCodexUsage(env: Env, freshToken: FreshAccessToken, signal?: AbortSignal): Promise<CodexAccountRead<CodexUsage>> {
-  return readResource(env, freshToken, "/account/usage", parseUsage, signal);
+  return readResource(env, freshToken, "/backend-api/wham/usage", parseUsage, signal);
 }
 
 export function unavailableCodexAccountSnapshot(): CodexAccountSnapshot {

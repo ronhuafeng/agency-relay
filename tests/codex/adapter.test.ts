@@ -42,7 +42,7 @@ describe("codex adapter", () => {
   it("projects one Codex fallback identity before signing the egress header manifest", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(
-        "http://codex-egress.internal/models?future=a%20b&client_version=1.2.3"
+        "http://codex-egress.internal/backend-api/codex/models?future=a%20b&client_version=1.2.3"
       );
       const headers = new Headers(init?.headers);
       expect(headers.get("Originator")).toBe("codex_exec");
@@ -69,7 +69,7 @@ describe("codex adapter", () => {
     const expected = new TextEncoder().encode('{"models":[{"slug":"future-model"}]}');
     const outcomes: CodexProviderTerminalOutcome[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("http://codex-egress.internal/models?client_version=0.144.0%2Bdev&channel=future");
+      expect(String(input)).toBe("http://codex-egress.internal/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future");
       expect(init?.method).toBe("GET");
       expect(init?.body).toBeUndefined();
       const headers = new Headers(init?.headers);
@@ -256,7 +256,7 @@ describe("codex adapter", () => {
     await expect(fetchCodexAccountResource(
       env({}, fetchMock),
       token(),
-      "/account/profile"
+      "/backend-api/wham/profiles/me"
     )).rejects.toMatchObject({
       status: 502,
       code: "upstream_redirect_rejected"
@@ -1220,7 +1220,7 @@ describe("codex adapter", () => {
 
   it("routes once through configured egress", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("http://codex-egress.internal/responses?future=%2f");
+      expect(String(input)).toBe("http://codex-egress.internal/backend-api/codex/responses?future=%2f");
       const headers = new Headers(init?.headers);
       expect(headers.get("Authorization")).toBe("Bearer codex_access");
       expect(headers.get("X-Codex-Egress-Secret")).toBe("egress-secret");

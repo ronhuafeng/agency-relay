@@ -86,112 +86,95 @@ class VoicePassthroughTest(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), b'{"ok":true}')
 
-    def test_forwards_realtime_live_and_rewrites_transcribe(self) -> None:
+    def rejected(self, path: str, method: str = "POST") -> None:
         before = len(VoiceUpstream.requests)
-        self.post("/realtime/calls?intent=quicksilver", b'{"sdp":"v=0"}')
-        self.post("/live", b'{"sdp":"v=0"}')
-        self.post("/transcribe", b"audio")
-        self.assertEqual(
-            [item["path"] for item in VoiceUpstream.requests[before:]],
-            [
-                "/backend-api/codex/realtime/calls?intent=quicksilver",
-                "/backend-api/codex/live",
-                "/backend-api/transcribe",
-            ],
-        )
-        self.assertEqual(VoiceUpstream.requests[before]["authorization"], "Bearer shared-token")
-        self.assertEqual(VoiceUpstream.requests[before + 2]["body"], "audio")
-
-    def test_native_image_and_voice_targets(self) -> None:
-        before = len(VoiceUpstream.requests)
-        self.post("/images/generations", b"{}")
-        self.post("/images/edits", b"{}")
-        self.post("/settings/voices?voice_mode=wingman", None, "GET")
-        self.post("/settings/account_user_setting?feature=voice_name&value=test", None, "PATCH")
-        self.assertEqual([item["path"] for item in VoiceUpstream.requests[before:]], [
-            "/backend-api/codex/images/generations", "/backend-api/codex/images/edits",
-            "/backend-api/settings/voices?voice_mode=wingman",
-            "/backend-api/settings/account_user_setting?feature=voice_name&value=test",
-        ])
-
-    def test_personal_backend_methods_preserve_path_and_body(self) -> None:
-        for method, path in [
-            ("GET", "/wham/usage"),
-            ("GET", "/wham/profiles/me"),
-            ("GET", "/wham/rate-limit-reset-credits"),
-            ("GET", "/ps/plugins/list?scope=GLOBAL&limit=2"),
-            ("PUT", "/ps/plugins/p.2/shares"),
-            ("DELETE", "/wham/remote/control/environments/e-1/clients/c_2"),
-            ("POST", "/codex/memories/trace_summarize"),
-            ("POST", "/ps/mcp"),
-        ]:
-            body = b'{"a":1}' if method in ("POST", "PUT") else None
-            self.post(path, body, method)
-            self.assertEqual(VoiceUpstream.requests[-1]["path"], "/backend-api" + path)
-            self.assertEqual(VoiceUpstream.requests[-1]["body"], (body or b"").decode())
-        for path in ["/ps/plugins/p%2Fq/shares", "/ps/plugins/p/extra/shares", "/wham/usage"]:
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                self.post(path, b"{}", "PUT")
-            self.assertEqual(caught.exception.code, 404)
-            caught.exception.close()
-
-    def test_dot_methods_and_backend_root(self) -> None:
-        room = "/messaging/rooms/r-1"
-        reaction = room + "/messages/m~2/reactions"
-        for method, paths in [
-            ("GET", ["/wham/accounts/check", "/celsius/ws/user", "/tbo?cursor=a%2Fb", "/tbo/primary",
-                     "/tbo/d~1", "/tbo/d~1/automations", room, room + "/messages?limit=20"]),
-            ("POST", ["/messaging/dots/d~1/dm", room + "/messages", reaction,
-                      room + "/read", room + "/live", room + "/responding_heartbeat"]),
-            ("DELETE", [reaction]),
-        ]:
-            for path in paths:
-                self.post(path, b"{}" if method == "POST" else None, method)
-                self.assertEqual(VoiceUpstream.requests[-1]["path"], "/backend-api" + path)
-        for path in [room, room + "/messages", "/tbo/d~1", "/messaging/dots/d~1/dm", reaction + "/more"]:
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                self.post(path, None, "DELETE")
-            self.assertEqual(caught.exception.code, 404)
-            caught.exception.close()
-
-    def test_search_room_and_content_paths(self) -> None:
-        before = len(VoiceUpstream.requests)
-        self.post("/alpha/search", b"{}")
-        self.post("/messaging/rooms/r_a/files", b"upload")
-        for path in ["/messaging/rooms/r_a/files/f-2", "/estuary/content?id=test",
-                     "/estuary/decryption_proxy", "/estuary/public_content/enc/id_1"]:
-            self.post(path, None, "GET")
-        self.assertEqual([item["path"] for item in VoiceUpstream.requests[before:]], [
-            "/backend-api/codex/alpha/search", "/backend-api/messaging/rooms/r_a/files",
-            "/backend-api/messaging/rooms/r_a/files/f-2", "/backend-api/estuary/content?id=test",
-            "/backend-api/estuary/decryption_proxy", "/backend-api/estuary/public_content/enc/id_1",
-        ])
-        for path in ["/messaging/rooms/r%2Ff/files", "/estuary/content", "/estuary/public_content/enc/x/z"]:
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                self.post(path, b"{}")
-            self.assertEqual(caught.exception.code, 404)
-            caught.exception.close()
-
-    def test_file_control_routes_use_the_backend_root(self) -> None:
-        before = len(VoiceUpstream.requests)
-        self.post("/files", b"{}")
-        self.post("/files/file_42/uploaded", b"{}")
-        self.assertEqual([item["path"] for item in VoiceUpstream.requests[before:]],
-                         ["/backend-api/files", "/backend-api/files/file_42/uploaded"])
-
-    def test_still_rejects_unknown_post_paths(self) -> None:
-        before = len(VoiceUpstream.requests)
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/v1/audio/speech",
-            data=b"{}",
-            headers=protected_headers(self.secret, {
-                "Authorization": "Bearer shared-token",
-                "Content-Type": "application/json",
-            }),
-            method="POST",
-        )
         with self.assertRaises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(request, timeout=5)
+            self.post(path, b"{}" if method == "POST" else None, method)
         self.assertEqual(caught.exception.code, 404)
         caught.exception.close()
         self.assertEqual(len(VoiceUpstream.requests), before)
+
+    def test_forwards_each_allowlisted_chatgpt_path_unchanged(self) -> None:
+        room = "/backend-api/messaging/rooms/r-1"
+        reaction = room + "/messages/m~2/reactions"
+        for method, paths in [
+            ("GET", ["/backend-api/codex/models?client_version=1", "/backend-api/settings/voices?voice_mode=wingman",
+                     "/backend-api/wham/accounts/check", "/backend-api/celsius/ws/user", "/backend-api/tbo?cursor=a%2Fb",
+                     "/backend-api/tbo/primary", "/backend-api/tbo/d~1", "/backend-api/tbo/d~1/automations", room,
+                     room + "/messages?limit=20", "/backend-api/messaging/rooms/r_a/files/f-2",
+                     "/backend-api/estuary/content?id=test", "/backend-api/estuary/decryption_proxy",
+                     "/backend-api/estuary/public_content/enc/id_1"]),
+            ("POST", ["/backend-api/codex/responses", "/backend-api/codex/realtime/calls?intent=quicksilver",
+                      "/backend-api/codex/live", "/backend-api/transcribe", "/backend-api/files",
+                      "/backend-api/files/file_42/uploaded", "/backend-api/codex/images/generations",
+                      "/backend-api/codex/images/edits", "/backend-api/codex/alpha/search",
+                      "/backend-api/messaging/dots/d~1/dm", room + "/messages", reaction, room + "/read", room + "/live",
+                      room + "/responding_heartbeat", "/backend-api/messaging/rooms/r_a/files"]),
+            ("PATCH", ["/backend-api/settings/account_user_setting?feature=voice_name&value=test"]),
+            ("DELETE", [reaction]),
+        ]:
+            for path in paths:
+                with self.subTest(method=method, path=path):
+                    self.post(path, b"{}" if method == "POST" else None, method)
+                    self.assertEqual(VoiceUpstream.requests[-1]["path"], path)
+        self.assertEqual(VoiceUpstream.requests[-1]["authorization"], "Bearer shared-token")
+
+    def test_personal_backend_methods_preserve_path_and_body(self) -> None:
+        for method, path in [
+            ("GET", "/backend-api/wham/usage"),
+            ("GET", "/backend-api/wham/profiles/me"),
+            ("GET", "/backend-api/wham/rate-limit-reset-credits"),
+            ("GET", "/backend-api/ps/plugins/list?scope=GLOBAL&limit=2"),
+            ("PUT", "/backend-api/ps/plugins/p.2/shares"),
+            ("DELETE", "/backend-api/wham/remote/control/environments/e-1/clients/c_2"),
+            ("POST", "/backend-api/codex/memories/trace_summarize"),
+            ("POST", "/backend-api/ps/mcp"),
+        ]:
+            with self.subTest(method=method, path=path):
+                body = b'{"a":1}' if method in ("POST", "PUT") else None
+                self.post(path, body, method)
+                self.assertEqual(VoiceUpstream.requests[-1]["path"], path)
+                self.assertEqual(VoiceUpstream.requests[-1]["body"], (body or b"").decode())
+        for path in ["/backend-api/ps/plugins/p%2Fq/shares", "/backend-api/ps/plugins/p/extra/shares",
+                     "/backend-api/ps/plugins/.p/shares", "/backend-api/wham/usage"]:
+            with self.subTest(path=path):
+                self.rejected(path, "PUT")
+
+    def test_rejects_paths_methods_and_queries_outside_the_allowlist(self) -> None:
+        room = "/backend-api/messaging/rooms/r-1"
+        for method, path in [
+            ("POST", "/v1/audio/speech"), ("POST", "/backend-api/codex/audio/speech"),
+            ("POST", "/backend-api/codex/responses/compact"), ("POST", "/backend-api/responses"),
+            ("POST", "/backend-api/messaging/rooms/r%2Ff/files"), ("POST", "/backend-api/estuary/content"),
+            ("GET", "/backend-api/estuary/public_content/enc/x/z"),
+            ("DELETE", room), ("DELETE", room + "/messages"), ("DELETE", "/backend-api/tbo/d"),
+            ("GET", "/backend-api/messaging/rooms/r~1"), ("GET", "/backend-api/files/f~1/uploaded"),
+            ("DELETE", room + "/messages/m_2/reactions/more"),
+            ("PATCH", "/backend-api/settings/account_user_setting?feature=voice_name&value=%20"),
+            ("PATCH", "/backend-api/settings/account_user_setting?feature=memory&value=on"),
+            ("PATCH", "/backend-api/settings/account_user_setting?feature=voice_name&value=a&extra=1"),
+        ]:
+            with self.subTest(method=method, path=path):
+                self.rejected(path, method)
+
+    def test_legacy_codex_relative_paths_reach_the_same_chatgpt_paths(self) -> None:
+        # Workers released before full ChatGPT paths are still accepted during the transition.
+        for method, legacy, path in [
+            ("GET", "/models", "/backend-api/codex/models"),
+            ("POST", "/realtime/calls?intent=quicksilver", "/backend-api/codex/realtime/calls?intent=quicksilver"),
+            ("POST", "/live", "/backend-api/codex/live"),
+            ("POST", "/transcribe", "/backend-api/transcribe"),
+            ("POST", "/files/file_42/uploaded", "/backend-api/files/file_42/uploaded"),
+            ("GET", "/settings/voices", "/backend-api/settings/voices"),
+            ("PATCH", "/settings/account_user_setting?feature=voice_name&value=test",
+             "/backend-api/settings/account_user_setting?feature=voice_name&value=test"),
+            ("POST", "/messaging/rooms/r-1/live", "/backend-api/messaging/rooms/r-1/live"),
+            ("GET", "/estuary/content", "/backend-api/estuary/content"),
+        ]:
+            with self.subTest(method=method, path=legacy):
+                self.post(legacy, b"{}" if method == "POST" else None, method)
+                self.assertEqual(VoiceUpstream.requests[-1]["path"], path)
+        for method, legacy in [("POST", "/v1/audio/speech"), ("DELETE", "/messaging/rooms/r-1"),
+                               ("PATCH", "/settings/account_user_setting?feature=memory&value=on")]:
+            with self.subTest(method=method, path=legacy):
+                self.rejected(legacy, method)

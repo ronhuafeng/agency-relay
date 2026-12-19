@@ -105,7 +105,7 @@ class ManifestIsolationTest(unittest.TestCase):
         before = len(HeaderCaptureUpstream.requests)
         log_offset = len(self._logs())
         connection = http.client.HTTPConnection("127.0.0.1", self.shim_port, timeout=5)
-        connection.request("GET", "/models", headers={
+        connection.request("GET", "/backend-api/codex/models", headers={
             "Authorization": "Bearer shared-token",
             "X-End-To-End": "preserve-me",
             "X-Transport-Added": "remove-me",

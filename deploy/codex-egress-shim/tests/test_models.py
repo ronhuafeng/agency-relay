@@ -113,7 +113,7 @@ class ModelsPassthroughTest(unittest.TestCase):
 
     def test_preserves_query_body_and_end_to_end_headers(self) -> None:
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/models?client_version=0.144.0%2Bdev&channel=future",
+            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future",
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
                 "Chatgpt-Account-Id": "acct-shared",
@@ -149,7 +149,7 @@ class ModelsPassthroughTest(unittest.TestCase):
         self.assertEqual(
             captured,
             {
-                "path": "/models?client_version=0.144.0%2Bdev&channel=future",
+                "path": "/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future",
                 "authorization": "Bearer shared-token",
                 "account": "acct-shared",
                 "originator": "codex-cli",
@@ -164,7 +164,7 @@ class ModelsPassthroughTest(unittest.TestCase):
     def test_rejects_chatgpt_compact_path_before_upstream(self) -> None:
         before = len(ModelsUpstream.requests)
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/responses/compact",
+            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/responses/compact",
             data=b"{}",
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
@@ -181,7 +181,7 @@ class ModelsPassthroughTest(unittest.TestCase):
     def test_requires_egress_secret_before_forwarding(self) -> None:
         before = len(ModelsUpstream.requests)
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/models?client_version=0.144.0",
+            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0",
             method="GET",
         )
         with self.assertRaises(urllib.error.HTTPError) as caught:
@@ -243,7 +243,7 @@ class ModelsPassthroughTest(unittest.TestCase):
 
     def test_preserves_non_2xx_opaque_chunked_body_and_headers(self) -> None:
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/models?client_version=0.144.0&status=429",
+            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0&status=429",
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
                 "Accept-Encoding": "zstd",
@@ -268,7 +268,7 @@ class ModelsPassthroughTest(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.shim_port, timeout=5)
         connection.request(
             "GET",
-            "/models?client_version=0.144.0",
+            "/backend-api/codex/models?client_version=0.144.0",
             headers=protected_headers(self.secret, {"Authorization": "Bearer shared-token"}),
         )
         response = connection.getresponse()

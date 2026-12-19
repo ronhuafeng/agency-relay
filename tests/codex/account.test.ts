@@ -41,14 +41,14 @@ describe("Codex account snapshot", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(transportTraceIds.size).toBe(3);
     expect([...pending.keys()].sort()).toEqual([
-      "http://codex-egress.internal/account/profile",
-      "http://codex-egress.internal/account/rate-limit-reset-credits",
-      "http://codex-egress.internal/account/usage"
+      "http://codex-egress.internal/backend-api/wham/profiles/me",
+      "http://codex-egress.internal/backend-api/wham/rate-limit-reset-credits",
+      "http://codex-egress.internal/backend-api/wham/usage"
     ]);
 
-    pending.get("http://codex-egress.internal/account/usage")?.(Response.json(CODEX_USAGE_RESPONSE));
-    pending.get("http://codex-egress.internal/account/profile")?.(Response.json(CODEX_PROFILE_RESPONSE));
-    pending.get("http://codex-egress.internal/account/rate-limit-reset-credits")?.(Response.json(CODEX_RESET_CREDITS_RESPONSE));
+    pending.get("http://codex-egress.internal/backend-api/wham/usage")?.(Response.json(CODEX_USAGE_RESPONSE));
+    pending.get("http://codex-egress.internal/backend-api/wham/profiles/me")?.(Response.json(CODEX_PROFILE_RESPONSE));
+    pending.get("http://codex-egress.internal/backend-api/wham/rate-limit-reset-credits")?.(Response.json(CODEX_RESET_CREDITS_RESPONSE));
 
     await expect(snapshotPromise).resolves.toMatchObject({
       usage: {
@@ -101,7 +101,7 @@ describe("Codex account snapshot", () => {
   it("isolates unavailable resources and ignores malformed optional fields", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
-      if (path === "/account/usage") {
+      if (path === "/backend-api/wham/usage") {
         return Response.json({
           plan_type: "business",
           credits: {
@@ -111,7 +111,7 @@ describe("Codex account snapshot", () => {
           }
         });
       }
-      if (path === "/account/profile") {
+      if (path === "/backend-api/wham/profiles/me") {
         return Response.json({ stats: { lifetime_tokens: "not-a-number" } });
       }
       return Response.json({ available_count: 1 });
@@ -146,10 +146,10 @@ describe("Codex account snapshot", () => {
   it("marks a successful usage response without required plan data unavailable", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
-      if (path === "/account/usage") {
+      if (path === "/backend-api/wham/usage") {
         return Response.json({ error: "unexpected-success-shape" });
       }
-      if (path === "/account/profile") {
+      if (path === "/backend-api/wham/profiles/me") {
         return Response.json(CODEX_PROFILE_RESPONSE);
       }
       return Response.json(CODEX_RESET_CREDITS_RESPONSE);
@@ -183,7 +183,7 @@ describe("Codex account snapshot", () => {
     }));
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
-      if (path === "/account/usage") {
+      if (path === "/backend-api/wham/usage") {
         return Response.json({
           ...CODEX_USAGE_RESPONSE,
           credits: {
@@ -194,7 +194,7 @@ describe("Codex account snapshot", () => {
           additional_rate_limits: additionalRateLimits
         });
       }
-      if (path === "/account/profile") {
+      if (path === "/backend-api/wham/profiles/me") {
         return Response.json({ stats: { ...CODEX_PROFILE_RESPONSE.stats, daily_usage_buckets: dailyUsage } });
       }
       return Response.json({ available_count: 321, credits: resetCredits });

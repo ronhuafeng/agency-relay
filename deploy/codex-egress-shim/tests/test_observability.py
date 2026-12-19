@@ -97,7 +97,7 @@ class EgressObservabilityTest(unittest.TestCase):
         try:
             self._wait_until_healthy(shim_port)
             request = urllib.request.Request(
-                f"http://127.0.0.1:{shim_port}/responses",
+                f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
                 data=b'{"model":"fixture","input":"fixture-prompt"}',
                 headers=protected_headers(secret, {
                     "Content-Type": "application/json",
@@ -122,7 +122,7 @@ class EgressObservabilityTest(unittest.TestCase):
             for supplied_trace in (None, "private-invalid-transport-trace"):
                 transport_headers = {} if supplied_trace is None else {TRACE_HEADER: supplied_trace}
                 uncorrelated_request = urllib.request.Request(
-                    f"http://127.0.0.1:{shim_port}/responses",
+                    f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
                     data=b'{"model":"fixture"}',
                     headers=protected_headers(secret, {
                         "Content-Type": "application/json",
@@ -164,7 +164,7 @@ class EgressObservabilityTest(unittest.TestCase):
             "transport_trace_id": trace_id,
             "transport_trace_status": PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
             "method": "POST",
-            "path": "/responses",
+            "path": "/backend-api/codex/responses",
         })
         self.assertEqual(
             set(outcome),
@@ -178,7 +178,7 @@ class EgressObservabilityTest(unittest.TestCase):
             PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
         )
         self.assertEqual(outcome["method"], "POST")
-        self.assertEqual(outcome["path"], "/responses")
+        self.assertEqual(outcome["path"], "/backend-api/codex/responses")
         self.assertEqual(outcome["status"], 200)
         self.assertEqual(
             outcome["transport_outcome"],
@@ -237,7 +237,7 @@ class EgressObservabilityTest(unittest.TestCase):
         )
         self.assertIsNotNone(response_event, stderr)
         assert response_event is not None
-        self.assertEqual(response_event["path"], "/responses")
+        self.assertEqual(response_event["path"], "/backend-api/codex/responses")
         self.assertEqual(response_event["status"], 200)
         self.assertEqual(response_event["received_media_type"], "http_sse")
         self.assertEqual(response_event["selected_media_type"], "http_sse")

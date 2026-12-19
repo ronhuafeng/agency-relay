@@ -85,8 +85,8 @@ export const CODEX_RESET_CREDITS_RESPONSE = {
 
 export function codexAccountResponses(): Map<string, unknown> {
   return new Map<string, unknown>([
-    ["/account/usage", CODEX_USAGE_RESPONSE],
-    ["/account/profile", CODEX_PROFILE_RESPONSE],
-    ["/account/rate-limit-reset-credits", CODEX_RESET_CREDITS_RESPONSE]
+    ["/backend-api/wham/usage", CODEX_USAGE_RESPONSE],
+    ["/backend-api/wham/profiles/me", CODEX_PROFILE_RESPONSE],
+    ["/backend-api/wham/rate-limit-reset-credits", CODEX_RESET_CREDITS_RESPONSE]
   ]);
 }

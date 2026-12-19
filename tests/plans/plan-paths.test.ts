@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
-import { UPSTREAMS, listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
+import { PATH_SEGMENT_PATTERNS, UPSTREAMS, listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
+import { CODEX_ACCOUNT_READ_PATHS } from "../../src/codex/adapter";
+import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 
 const CODEX = "api.trustedtunnel.app";
 const plans = listExecutionPlans();
@@ -64,4 +66,20 @@ it("states evidence for every Codex route", () => {
   expect(evidence.get("codex.hangup")).toBe("exploratory");
   expect(evidence.get("codex.set_voice")).toBe("unverified");
   expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
+});
+
+it("allowlists in the shared egress protocol exactly the shim plans and account reads", () => {
+  const declared = [
+    ...plans.filter(candidate => candidate.upstream.egress === "codex_shim").map(candidate => `${candidate.method} ${candidate.upstream.path}`),
+    ...CODEX_ACCOUNT_READ_PATHS.map(path => `GET ${path}`)
+  ].sort();
+  expect(egressProtocol.chatgptRoutes.map(route => `${route.method} ${route.path}`).sort()).toEqual(declared);
+  for (const route of egressProtocol.chatgptRoutes) expect(route.path.startsWith("/backend-api/"), route.path).toBe(true);
+});
+
+it("shares the path segment grammar with the egress shim", () => {
+  expect(egressProtocol.segmentPatterns).toEqual(PATH_SEGMENT_PATTERNS);
+  // Composite Dot and message ids, but never a composite room or file id.
+  expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/tbo/d~1"), plansForHostname("api.trustedtunnel.app") ?? [])?.id).toBe("codex.dot_detail");
+  expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/messaging/rooms/r~1"), plansForHostname("api.trustedtunnel.app") ?? [])).toBeNull();
 });

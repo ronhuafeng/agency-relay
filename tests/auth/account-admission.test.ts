@@ -464,7 +464,7 @@ describe("ChatGPT daily subscription usage", () => {
     const waits: Promise<unknown>[] = [];
     const upstream = async (target: RequestInfo | URL) => {
       const path = new URL(String(target)).pathname;
-      if (path === "/account/usage") return read();
+      if (path === "/backend-api/wham/usage") return read();
       forward.push(path);
       return Response.json({ models: [] });
     };

@@ -67,7 +67,7 @@ describe("Codex egress over the VPC binding", () => {
     const vpcEnv = env({ CODEX_EGRESS: binding });
 
     await forwardModels(new Request("https://relay.test/v1/models?client_version=0.99.0&x=a%2Fb"), vpcEnv, token(), "/backend-api/codex/models");
-    await fetchCodexAccountResource(vpcEnv, token(), "/account/usage");
+    await fetchCodexAccountResource(vpcEnv, token(), "/backend-api/wham/usage");
     await forwardResponses(
       new Request("https://relay.test/v1/responses", { method: "POST" }),
       vpcEnv, deps(globalFetch), requestContext(), token(), "/backend-api/codex/responses", bodyStream()
@@ -81,10 +81,10 @@ describe("Codex egress over the VPC binding", () => {
     expect(realGlobalFetch).not.toHaveBeenCalled();
     realGlobalFetch.mockRestore();
     expect(calls.map(({ url, init }) => [init.method, url])).toEqual([
-      ["GET", `${VPC_ORIGIN}/models?client_version=0.99.0&x=a%2Fb`],
-      ["GET", `${VPC_ORIGIN}/account/usage`],
-      ["POST", `${VPC_ORIGIN}/responses`],
-      ["POST", `${VPC_ORIGIN}/transcribe`]
+      ["GET", `${VPC_ORIGIN}/backend-api/codex/models?client_version=0.99.0&x=a%2Fb`],
+      ["GET", `${VPC_ORIGIN}/backend-api/wham/usage`],
+      ["POST", `${VPC_ORIGIN}/backend-api/codex/responses`],
+      ["POST", `${VPC_ORIGIN}/backend-api/transcribe`]
     ]);
     for (const { init } of calls) {
       expect(init.redirect).toBe("manual");

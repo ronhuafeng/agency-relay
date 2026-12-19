@@ -57,7 +57,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       return Response.json({ access_token: "fixture-" + account, expires_in: account === "plan-ada" ? 45 : 3600,
         refresh_token: "fixture-refresh-" + account, id_token: "synthetic." + claims + ".synthetic" });
     }
-    if (path === "http://codex-egress.internal/responses") {
+    if (path === "http://codex-egress.internal/backend-api/codex/responses") {
       const headers = new Headers(init.headers);
       const account = headers.get("ChatGPT-Account-Id");
       calls.push(account!);

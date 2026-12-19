@@ -3,7 +3,7 @@ import { HttpError } from "../errors";
 import { connectionHeaderNames } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
-import { codexShimPath, resolveCodexEgressTransport } from "./egress-transport";
+import { resolveCodexEgressTransport } from "./egress-transport";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
 import {
@@ -37,10 +37,13 @@ export interface CodexProviderTerminalOutcome {
   observation: CodexTransportObservation;
 }
 
-export type CodexAccountEgressPath =
-  | "/account/usage"
-  | "/account/profile"
-  | "/account/rate-limit-reset-credits";
+/** ChatGPT account reads. They and every shim-egress plan path are the shim's allowlist. */
+export const CODEX_ACCOUNT_READ_PATHS = [
+  "/backend-api/wham/usage",
+  "/backend-api/wham/profiles/me",
+  "/backend-api/wham/rate-limit-reset-credits"
+] as const;
+export type CodexAccountEgressPath = typeof CODEX_ACCOUNT_READ_PATHS[number];
 
 /** A ChatGPT path declared by a shim-egress Execution Plan, such as `/backend-api/transcribe`. */
 export type ChatGptUpstreamPath = `/backend-api/${string}`;
@@ -133,7 +136,7 @@ export async function forwardModels(
   );
   // Resolve the only allowed egress transport before any credential material is attached.
   const egress = resolveCodexEgressTransport(env);
-  const target = codexEgressTarget(codexShimPath(path), projected.search);
+  const target = codexEgressTarget(path, projected.search);
   const observation = createTransportObservation();
   const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
   const reportTerminal = createTerminalReporter(observation, options, () => true);
@@ -366,7 +369,7 @@ async function fetchCodex(
     fallbackIdentityVersion
   );
   const egress = resolveCodexEgressTransport(env);
-  const target = codexEgressTarget(codexShimPath(path), projected.search);
+  const target = codexEgressTarget(path, projected.search);
   const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
 
   let response: Response;

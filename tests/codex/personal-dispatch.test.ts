@@ -60,9 +60,9 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
   let outputId = "";
   f.deps.fetch = async (url, init) => {
     const headers = new Headers(init?.headers);
-    const isModels = new URL(String(url)).pathname === "/models";
+    const isModels = new URL(String(url)).pathname === "/backend-api/codex/models";
     expect(new URL(String(url)).origin).toBe("http://codex-egress.internal");
-    expect(new URL(String(url)).pathname).toBe(isModels ? "/models" : "/responses");
+    expect(new URL(String(url)).pathname).toBe(isModels ? "/backend-api/codex/models" : "/backend-api/codex/responses");
     expect(headers.get("chatgpt-account-id")).toBe("account_connection_" + expectedOwner);
     expect(headers.get("Originator")).toBe("codex_exec");
     expect(headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
@@ -149,7 +149,7 @@ it.each([undefined, new Uint8Array()])("accepts an empty personal voice PATCH (c
   await response.text();
   await f.ctx.flush();
   expect(f.fetchCalls[0]).toMatchObject({
-    method: "PATCH", url: "http://codex-egress.internal" + path, authorization: "Bearer fixture_" + connection,
+    method: "PATCH", url: "http://codex-egress.internal/backend-api" + path, authorization: "Bearer fixture_" + connection,
     rawBody: new Uint8Array()
   });
 });
@@ -213,7 +213,7 @@ it("preserves a provider payload rejection as one charged attempt without fallba
   let dispatches = 0;
   f.deps.fetch = async (url, init) => {
     dispatches++;
-    expect(String(url)).toBe("http://codex-egress.internal/responses");
+    expect(String(url)).toBe("http://codex-egress.internal/backend-api/codex/responses");
     expect(await new Response(init?.body).json()).toEqual(invalid);
     return Response.json(error, { status: 400 });
   };
@@ -245,7 +245,7 @@ it("uses the member credential for personal room, content and public API paths",
     if (path.endsWith("client_secrets")) expect(response.headers.get("cache-control")).toBe("no-store");
     await response.arrayBuffer();
     const url = path.startsWith("/v1/") ? "https://api.openai.com" + path
-      : path.replace("/backend-api", "http://codex-egress.internal").replace("/?", "?");
+      : "http://codex-egress.internal" + path.replace("/?", "?");
     expect(f.fetchCalls.at(-1)).toMatchObject({ url, method, authorization: "Bearer fixture_" + connection });
   }
   await f.ctx.flush();
@@ -270,7 +270,7 @@ it("forwards personal Dot operations with the owner's token and preserves messag
       expect(response.status, path).toBe(200);
       expect(response.headers.get("cache-control")).toBe("no-store");
       await response.arrayBuffer();
-      expect(f.fetchCalls.at(-1)).toMatchObject({method, url:"http://codex-egress.internal" + path,
+      expect(f.fetchCalls.at(-1)).toMatchObject({method, url:"http://codex-egress.internal/backend-api" + path,
         authorization: "Bearer fixture_" + connection});
       if (body) expect(new TextDecoder().decode(f.fetchCalls.at(-1)?.rawBody)).toBe(body);
     }
