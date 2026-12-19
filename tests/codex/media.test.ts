@@ -11,7 +11,7 @@ async function mediaFixture() {
   const second = await issue(user.user.id);
   const foreign = await issue(other.user.id);
   await importSharedAuth(f);
-  async function send(path: string, method: "POST" | "GET" | "WS" | "PATCH", key = owner) {
+  async function send(path: string, method: "POST" | "GET" | "WS" | "PATCH" | "DELETE", key = owner) {
     const response = await handleRequest(new Request("https://api.trustedtunnel.app" + path, {
       method: method === "WS" ? "GET" : method,
       headers: {
@@ -123,4 +123,20 @@ it("does not grant access to shared rooms, stored media or derived credentials",
   }
   expect(f.fetchCalls).toHaveLength(0);
   expect(f.db.audit).toHaveLength(0);
+});
+
+it("denies shared Dot discovery, notification and room access before upstream dispatch", async () => {
+  const { f, send } = await mediaFixture();
+  for (const path of ["tbo", "tbo/primary", "tbo/d", "tbo/d/automations", "wham/accounts/check",
+    "celsius/ws/user", "messaging/rooms/r", "messaging/rooms/r/messages"]) {
+    expect(await send("/backend-api/" + path, "GET")).toBe(403);
+  }
+  for (const path of ["dots/d/dm", "rooms/r/live", "rooms/r/read", "rooms/r/responding_heartbeat",
+    "rooms/r/messages", "rooms/r/messages/m/reactions"]) {
+    expect(await send("/backend-api/messaging/" + path, "POST")).toBe(403);
+  }
+  expect(await send("/backend-api/tbo/d%2Fother", "GET")).toBe(404);
+  expect(await send("/backend-api/messaging/rooms/r/messages", "DELETE")).toBe(405);
+  expect(await send("/backend-api/messaging/rooms/r/messages/m/reactions", "DELETE")).toBe(403);
+  expect(f.fetchCalls).toHaveLength(0);
 });

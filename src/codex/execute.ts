@@ -110,12 +110,16 @@ export async function executeCodexPlan(
       fallbackIdentityVersion,
       onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
     });
+    if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
     return bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.id, response, deps.now());
   }
   throw routeNotFound();
 }
 
 const CHATGPT_BACKEND_EGRESS = {
+  "codex.dot_accounts": "/wham/accounts/check",
+  "codex.dot_socket": "/celsius/ws/user",
+  "codex.dot_catalog": "/tbo",
   "codex.search": "/alpha/search",
   "codex.voices": "/settings/voices",
   "codex.set_voice": "/settings/account_user_setting",
@@ -130,7 +134,8 @@ const CHATGPT_BACKEND_EGRESS = {
 function chatGptBackendEgressPath(planId: string, pathname: string): CodexChatGptBackendPath | null {
   // The execution plan has already matched the full path and method.
   const path = pathname.slice("/backend-api".length);
-  if (path.startsWith("/messaging/rooms/") || path.startsWith("/estuary/")) {
+  if (path.startsWith("/tbo/") || path.startsWith("/messaging/dots/")
+    || path.startsWith("/messaging/rooms/") || path.startsWith("/estuary/")) {
     return path as CodexChatGptBackendPath;
   }
   return CHATGPT_BACKEND_EGRESS[planId as keyof typeof CHATGPT_BACKEND_EGRESS] ?? null;

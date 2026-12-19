@@ -156,7 +156,7 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
   return PROFILE_BY_GRANT.get(grant);
 }
 
-function codexMediaPlan(name: string, auditPath: string, transport: "GET" | "POST" | "PATCH" | "WS", options: { realTask?: boolean; personalOnly?: boolean } = {}): PlanOperation {
+function codexMediaPlan(name: string, auditPath: string, transport: "GET" | "POST" | "PATCH" | "DELETE" | "WS", options: { realTask?: boolean; personalOnly?: boolean } = {}): PlanOperation {
   const socket = transport === "WS";
   const pattern = auditPath.replace(/\{[a-z_]+\}/g, "[a-zA-Z0-9_-]{1,200}");
   return {
@@ -268,6 +268,21 @@ function codexProductionPlans(): ExecutionPlan[] {
     codexMediaPlan("voices", "/backend-api/settings/voices", "GET"),
     codexMediaPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", { personalOnly: true }),
     codexMediaPlan("search", "/backend-api/codex/alpha/search", "POST", { realTask: true }),
+    codexMediaPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_catalog", "/backend-api/tbo", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_primary", "/backend-api/tbo/primary", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", { personalOnly: true }),
+    codexMediaPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", { personalOnly: true }),
+    codexMediaPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", { personalOnly: true }),
+    codexMediaPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", { personalOnly: true }),
+    codexMediaPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", { personalOnly: true }),
+    codexMediaPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", { personalOnly: true }),
+    codexMediaPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", { personalOnly: true }),
+    codexMediaPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", { personalOnly: true }),
+    codexMediaPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", { personalOnly: true }),
     codexMediaPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", { personalOnly: true }),
     codexMediaPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", { personalOnly: true }),
     codexMediaPlan("content", "/backend-api/estuary/content", "GET", { personalOnly: true }),

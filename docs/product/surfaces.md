@@ -60,12 +60,37 @@ Generated setup uses `/backend-api/codex` for inference and the Relay's `wss://a
 
 - `POST /v1/realtime/client_secrets` can issue a [short-lived client secret](https://developers.openai.com/api/reference/resources/realtime/subresources/client_secrets/methods/create) for a personal connection. The application keeps its Relay key server-side. The secret authorizes a separate upstream session. Relay returns it with `Cache-Control: no-store`.
 - OpenAI [discontinued the Sora API](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation) on September 24, 2026. Relay retains `POST /v1/videos` and `GET /v1/videos/{id}` as exploratory routes. A camera conversation uses WebRTC and does not create a video job.
-- A room ID identifies a messaging destination. It cannot be derived from an API key. Use a room the member controls. Attachment metadata determines the download route. Relay does not expose a room directory.
+- A room ID identifies a messaging destination. It cannot be derived from an API key. Use a room the member controls. Attachment metadata determines the download route. Use the [Dot catalog](#dot-messaging) to discover personal rooms.
 - For a Frameless WebRTC call, send JSON with `sdp` and `session` to `POST /backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas` with `OpenAI-Alpha: quicksilver=v2`. Use the returned Location ID and the same Relay key and protocol header for the observer at `/v1/live/{call_id}` or `/v1/realtime?call_id={call_id}`. Standalone WebSocket sessions require their own session initialization and upstream authorization.
 - For [live video](https://developers.openai.com/api/docs/guides/voice-webrtc), offer an H.264 send-only video track with the microphone before creating the call. WebRTC media travels directly between peers. If a client handles a delegation by sending a still frame to Responses, the user can receive a visual answer without the Live model interpreting the video. The [video probe](../../tests/live/README.md#video-conversation) exercises a camera call with client delegation enabled. Relay does not capture frames or run client tools.
 - The public API's multipart `POST /v1/live` contract differs from ChatGPT backend call creation. The current Relay alias preserves the payload and targets the backend Live path. Supporting a distinct public multipart upstream would require explicit dispatch and call ownership checks. Do not retry a failed creation against a different origin.
 - Realtime audio output does not establish standalone speech billing eligibility. Search results can contain text references without the requested image bytes. Verify the returned media separately.
 - A shared credential represents one upstream identity. A member's Relay key alone cannot establish ownership of a voice preference, room or attachment. Any future shared access design needs explicit upstream resource authorization for writes, metadata reads and subsequent content fetches. Test private operations with a personal connection and a room owned by the tester.
+
+### Dot messaging
+
+These paths use the Relay Codex host, the `/backend-api` prefix and a personal ChatGPT connection.
+Relay preserves the method, body and query and charges one Credit per admission.
+Use the [Dot probe](../../tests/live/README.md#dot-messaging) for an application example.
+
+| Method | Path | Use |
+| --- | --- | --- |
+| GET | `/wham/accounts/check` | Check account inventory and session access |
+| GET | `/tbo`, `/tbo/primary`, `/tbo/{dot}` | List Dots with cursor pagination, get the primary profile or inspect a selected Dot |
+| POST | `/messaging/dots/{dot}/dm` | Explicitly open a viewer DM for a shared Dot. Discovery must not create DMs. |
+| GET | `/messaging/rooms/{room}` | Verify active membership, Dot identity and read receipts |
+| GET | `/messaging/rooms/{room}/messages` | Page by `before` or `after`, filter by `reply_root_message_id` |
+| POST | `/messaging/rooms/{room}/messages` | Send text or attachments with the same UUID in `request_id` and `idempotency_token`. Use `reply_to.message_id` for a reply. Reconcile an uncertain send against the message page. |
+| POST, DELETE | `/messaging/rooms/{room}/messages/{message}/reactions` | Set or remove the viewer’s reaction |
+| POST | `/messaging/rooms/{room}/read`, `/messaging/rooms/{room}/responding_heartbeat` | Advance `last_read_at` or signal typing |
+| POST | `/messaging/rooms/{room}/live` | Keep the SSE presence lease open. A renewed lease has a new subscription ID. |
+| GET | `/celsius/ws/user` | Obtain a sensitive temporary WebSocket URL. The client connects directly without a Relay bearer and subscribes to `calpico-chatgpt-messaging` and `calpico-room-live:{room}`. |
+| GET | `/tbo/{dot}/automations` | List authorized automation tasks with a cursor |
+
+A personal entry can expose `messaging_room_id`. Only use the room after checking
+its `aeon_id`, membership and participants. A shared Dot's private DM does not give
+access to another viewer's messages. The upstream enforces room and automation permissions.
+Relay has no general room creation, member management or message deletion endpoint.
 
 ## Grok
 

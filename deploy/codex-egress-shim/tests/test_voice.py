@@ -33,6 +33,7 @@ class VoiceUpstream(http.server.BaseHTTPRequestHandler):
 
     do_GET = do_POST
     do_PATCH = do_POST
+    do_DELETE = do_POST
 
     def log_message(self, _format: str, *_args: object) -> None:
         return
@@ -111,6 +112,25 @@ class VoicePassthroughTest(unittest.TestCase):
             "/backend-api/settings/voices?voice_mode=wingman",
             "/backend-api/settings/account_user_setting?feature=voice_name&value=test",
         ])
+
+    def test_dot_methods_and_backend_root(self) -> None:
+        room = "/messaging/rooms/r-1"
+        reaction = room + "/messages/m_2/reactions"
+        for method, paths in [
+            ("GET", ["/wham/accounts/check", "/celsius/ws/user", "/tbo?cursor=a%2Fb", "/tbo/primary",
+                     "/tbo/d", "/tbo/d/automations", room, room + "/messages?limit=20"]),
+            ("POST", ["/messaging/dots/d/dm", room + "/messages", reaction,
+                      room + "/read", room + "/live", room + "/responding_heartbeat"]),
+            ("DELETE", [reaction]),
+        ]:
+            for path in paths:
+                self.post(path, b"{}" if method == "POST" else None, method)
+                self.assertEqual(VoiceUpstream.requests[-1]["path"], "/backend-api" + path)
+        for path in [room, room + "/messages", "/tbo/d", "/messaging/dots/d/dm", reaction + "/more"]:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post(path, None, "DELETE")
+            self.assertEqual(caught.exception.code, 404)
+            caught.exception.close()
 
     def test_search_room_and_content_paths(self) -> None:
         before = len(VoiceUpstream.requests)

@@ -43,7 +43,8 @@ export type CodexAccountEgressPath =
   | "/account/rate-limit-reset-credits";
 
 export type CodexChatGptBackendPath = "/realtime/calls" | "/live" | "/transcribe"
-  | "/alpha/search" | `/messaging/rooms/${string}` | `/estuary/${string}`
+  | "/wham/accounts/check" | "/celsius/ws/user" | "/tbo" | `/tbo/${string}`
+  | "/alpha/search" | `/messaging/dots/${string}/dm` | `/messaging/rooms/${string}` | `/estuary/${string}`
   | "/settings/voices" | "/settings/account_user_setting" | "/images/generations" | "/images/edits"
   | "/files" | `/files/${string}/uploaded`;
 

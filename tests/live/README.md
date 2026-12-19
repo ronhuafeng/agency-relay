@@ -47,6 +47,24 @@ Only dispatch it for an authorized test subscription.
 
 Do not retry uncertain creates. Keep media, credentials, SDP, signed links, transcripts and provider bodies out of logs and uploaded artifacts.
 
+## Dot messaging
+
+The manual `Codex-Dot` scope runs [the Dot API client](codex/dot.test.ts) on main with
+`MINI_PERSONAL_CHATGPT_TEST_KEY`. It checks discovery, account inventory, room membership,
+history, automation listing, SSE and the provider-issued notification socket. It signals
+presence but never sends messages or changes read receipts. Use a dedicated personal test key.
+
+```sh
+pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts --no-file-parallelism
+```
+
+For a separately authorized local write, set `LIVE_DOT_WRITE=1`. This selects the primary
+personally owned Dot or the only eligible personal entry. It sends a typing heartbeat,
+leaves one synthetic image and one message, adds and removes a reaction and marks the
+message read. Filter retries by test name. Never repeat an uncertain upload or message.
+Opening a shared viewer DM requires separate permission, `LIVE_DOT_SHARED_DM=1` and
+`MINI_SHARED_DOT_ID`. It does not select that DM for personal writes.
+
 ## Video conversation
 
 Install Chromium with `pnpm exec playwright install chromium` for Codex-Video and Codex-API.

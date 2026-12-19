@@ -606,7 +606,7 @@ describe("Execution Plans", () => {
       const target = "https://api.trustedtunnel.app" + path;
       const headers = plan.upgrade ? { Upgrade: "websocket" } : undefined;
       expect(matchExecutionPlan(new Request(target, { method: plan.method, headers }), plans)?.id).toBe(plan.id);
-      expect(matchExecutionPlan(new Request(target, { method: "DELETE", headers }), plans)).toBeNull();
+      expect(matchExecutionPlan(new Request(target, { method: path.endsWith("/reactions") ? "PUT" : "DELETE", headers }), plans)).toBeNull();
       if (plan.upgrade) {
         expect(plan.realTask).toBe(false);
         expect(matchExecutionPlan(new Request(target), plans)).toBeNull();

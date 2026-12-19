@@ -250,3 +250,30 @@ it("uses the member credential for personal room, content and public API paths",
   }
   await f.ctx.flush();
 });
+
+it("forwards personal Dot operations with the owner's token and preserves message and cursor data", async () => {
+  const { f } = personalFixture();
+  const { token, connection } = await memberKey(f, "dot_owner");
+  const room = "/messaging/rooms/room-1";
+  const reactions = room + "/messages/m_1/reactions";
+  for (const [method, paths] of [
+    ["GET", ["/wham/accounts/check", "/celsius/ws/user", "/tbo?limit=25&cursor=a%2Fb", "/tbo/primary",
+      "/tbo/d", "/tbo/d/automations", room, room + "/messages?reply_root_message_id=m_1"]],
+    ["POST", ["/messaging/dots/d/dm", room + "/messages", reactions, room + "/read", room + "/live", room + "/responding_heartbeat"]],
+    ["DELETE", [reactions]]
+  ] as const) {
+    for (const path of paths) {
+      const body = path.endsWith("/messages") ? JSON.stringify({content:{text:"fixture"}, request_id:"r1"}) : undefined;
+      const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api" + path, {
+        method, headers: { Authorization: "Bearer " + token }, body
+      }), f.env, f.ctx, f.deps);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await response.arrayBuffer();
+      expect(f.fetchCalls.at(-1)).toMatchObject({method, url:"http://codex-egress.internal" + path,
+        authorization: "Bearer fixture_" + connection});
+      if (body) expect(new TextDecoder().decode(f.fetchCalls.at(-1)?.rawBody)).toBe(body);
+    }
+  }
+  await f.ctx.flush();
+});

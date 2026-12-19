@@ -387,6 +387,11 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           ])
         }
       },
+      codexCapability("dot_discovery", "查找 Dot", "查看账号、Dot 列表、主要 Dot 和详情。", capability("unverified", "探索中", ["codex.dot_accounts", "codex.dot_catalog", "codex.dot_primary", "codex.dot_detail"])),
+      codexCapability("dot_rooms", "Dot 私聊", "打开共享 Dot 的个人私聊，查看房间与成员。", capability("unverified", "探索中", ["codex.dot_dm", "codex.dot_room"])),
+      codexCapability("dot_messages", "Dot 消息", "读取、发送或回复消息，添加或移除表情。", capability("unverified", "探索中", ["codex.dot_messages", "codex.dot_send", "codex.dot_react", "codex.dot_unreact"])),
+      codexCapability("dot_activity", "Dot 会话动态", "标记已读、发送输入状态、订阅在线状态并获取通知连接地址。", capability("unverified", "探索中", ["codex.dot_read", "codex.dot_typing", "codex.dot_presence", "codex.dot_socket"])),
+      codexCapability("dot_automations", "Dot 自动化", "查看有权访问的自动化任务。", capability("unverified", "探索中", ["codex.dot_automations"])),
       codexCapability("room_files", "消息附件", "上传房间附件，查询附件信息和下载地址。", capability("unverified", "未验证", ["codex.room_upload", "codex.room_file"])),
       codexCapability("media_content", "媒体内容", "读取附件原文、加密内容或上游解密结果。", capability("unverified", "未验证", ["codex.content", "codex.decryption_proxy", "codex.encrypted_content"])),
       {
