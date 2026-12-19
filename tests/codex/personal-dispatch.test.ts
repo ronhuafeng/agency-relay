@@ -255,11 +255,11 @@ it("forwards personal Dot operations with the owner's token and preserves messag
   const { f } = personalFixture();
   const { token, connection } = await memberKey(f, "dot_owner");
   const room = "/messaging/rooms/room-1";
-  const reactions = room + "/messages/m_1/reactions";
+  const reactions = room + "/messages/m~1/reactions";
   for (const [method, paths] of [
     ["GET", ["/wham/accounts/check", "/celsius/ws/user", "/tbo?limit=25&cursor=a%2Fb", "/tbo/primary",
-      "/tbo/d", "/tbo/d/automations", room, room + "/messages?reply_root_message_id=m_1"]],
-    ["POST", ["/messaging/dots/d/dm", room + "/messages", reactions, room + "/read", room + "/live", room + "/responding_heartbeat"]],
+      "/tbo/d~1", "/tbo/d~1/automations", room, room + "/messages?reply_root_message_id=m_1"]],
+    ["POST", ["/messaging/dots/d~1/dm", room + "/messages", reactions, room + "/read", room + "/live", room + "/responding_heartbeat"]],
     ["DELETE", [reactions]]
   ] as const) {
     for (const path of paths) {

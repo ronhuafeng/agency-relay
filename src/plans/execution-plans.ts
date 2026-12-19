@@ -158,7 +158,8 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
 
 function codexMediaPlan(name: string, auditPath: string, transport: "GET" | "POST" | "PATCH" | "DELETE" | "WS", options: { realTask?: boolean; personalOnly?: boolean } = {}): PlanOperation {
   const socket = transport === "WS";
-  const pattern = auditPath.replace(/\{[a-z_]+\}/g, "[a-zA-Z0-9_-]{1,200}");
+  const pattern = auditPath.replace(/\{[a-z_]+\}/g, part =>
+    part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}");
   return {
     id: `codex.${name}`,
     auditPath,

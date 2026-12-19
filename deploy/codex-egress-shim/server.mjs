@@ -31,7 +31,8 @@ const dotRoutes = [
   ["POST", "/messaging/rooms/{room}/responding_heartbeat"],
   ["POST", "/messaging/rooms/{room}/files"], ["GET", "/messaging/rooms/{room}/files/{file_id}"]
 ].map(([method, path]) => ({
-  method, path, pattern: new RegExp("^" + path.replace(/\{[a-z_]+\}/g, "[A-Za-z0-9_-]{1,200}") + "$")
+  method, path, pattern: new RegExp("^" + path.replace(/\{[a-z_]+\}/g, part =>
+    part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}") + "$")
 }));
 function dotRoute(path, method) {
   return dotRoutes.find(route => (!method || route.method === method) && route.pattern.test(path));

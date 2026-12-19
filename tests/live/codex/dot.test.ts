@@ -10,7 +10,7 @@ const key = () => env("MINI_PERSONAL_CHATGPT_TEST_KEY");
 const enabled = Boolean(process.env.MINI_PERSONAL_CHATGPT_TEST_KEY?.trim());
 const writes = enabled && process.env.LIVE_DOT_WRITE === "1";
 const probe = it.runIf(enabled);
-const segment = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,200}$/.test(value);
+const segment = (value: unknown): value is string => typeof value === "string" && /^[\w~-]{1,200}$/.test(value);
 
 async function request(path: string, method = "GET", data?: object) {
   const response = await call(base + path, key(), { method, redirect: "error",
@@ -54,13 +54,13 @@ probe("opens the primary Dot profile", async () => {
 });
 
 async function personalRoom() {
-  const mine = (v: Record<string, unknown>) => v.scope === "personal" && v.created_by_me === true
+  const mine = (v: Record<string, unknown>) => v.scope === "personal" && v.created_by_me !== false && (v.created_by_me === true || segment(v.owner_account_user_id))
     && !v.service_account_account_user_id && segment(v.id) && segment(v.messaging_room_id);
   const entries = (await catalog()).filter(mine);
   const selected = entries.find(v => v.is_primary === true) ?? (entries.length === 1 ? entries[0] : undefined);
   if (!selected) throw new Error("No unambiguous personally owned Dot");
-  const dot = await json("/tbo/" + selected.id);
-  if (!mine(dot) || dot.id !== selected.id || dot.messaging_room_id !== selected.messaging_room_id) throw new Error("Dot ownership changed");
+  const dot = selected.is_primary === true ? (await json("/tbo/primary")).profile : await json("/tbo/" + selected.id);
+  if (!isRecord(dot) || !mine(dot) || dot.id !== selected.id || dot.messaging_room_id !== selected.messaging_room_id) throw new Error("Dot ownership changed");
   const id = String(dot.messaging_room_id);
   const path = "/messaging/rooms/" + id;
   const room = await json(path);
@@ -68,7 +68,9 @@ async function personalRoom() {
     throw new Error("Inactive or mismatched room");
   }
   const humans = room.members.filter(m => isRecord(m) && !m.aeon_id);
-  if (humans.length !== 1 || !segment(humans[0].account_user_id) || !room.members.some(m => m.aeon_id === dot.id)) {
+  if (humans.length !== 1 || room.members.length !== 2 || !segment(humans[0].account_user_id)
+    || [dot, selected].some(entry => entry.owner_account_user_id != null && entry.owner_account_user_id !== humans[0].account_user_id)
+    || !room.members.some(m => m.aeon_id === dot.id)) {
     throw new Error("Unexpected room membership");
   }
   return { id, path, viewer: humans[0].account_user_id as string, dot: String(dot.id) };
@@ -95,6 +97,11 @@ async function messages(path: string) {
 }
 
 probe("reads a message page", async () => { await messages((await current()).path); });
+probe("reads selected Dot details", async () => {
+  const { dot, id } = await current();
+  const details = await json("/tbo/" + dot);
+  if (details.id !== dot || details.messaging_room_id !== id) throw new Error("Unexpected Dot details");
+});
 probe("reads Dot automations", async () => {
   const { dot } = await current();
   if (!Array.isArray((await json("/tbo/" + dot + "/automations?limit=100")).items)) throw new Error("Missing automations");
