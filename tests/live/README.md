@@ -40,7 +40,7 @@ Only dispatch it for an authorized test subscription.
 | Realtime and Live | Check the WebRTC call with both Sideband routes and the standalone Realtime WebSocket separately from standalone Live WebSockets. A Live session denial does not imply a failed Sideband connection. |
 | Voice preference | With `LIVE_REAPPLY_VOICE=1`, read the selected voice, PATCH the same value with an empty body and read it again. This checks acceptance of an unchanged setting. |
 | Realtime client credential | Request a 60-second credential, check value, expiry and no-store handling in memory. Issuance does not establish a downstream connection. |
-| Room attachment | Locally set `MINI_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and follow only its issued first-party download path. |
+| Room attachment | Locally set `MINI_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and fetch Estuary content via Relay or use the issued HTTPS storage URL without credentials. Reject redirects. Local attachment checks require FFmpeg to compare decoded pixels. |
 | Content variants | The issuer can select `content`, `decryption_proxy` or `public_content/enc/{id}`. Never construct alternate signed URLs. A successful download covers only the issued variant. |
 | Video job | Attempt one four-second request and read back a returned job ID. The [Sora API is discontinued](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation). The route remains available for diagnostics. |
 | Rejections | Random missing IDs exercise upload, metadata, three content routes and video status separately. These checks do not count as successful resource use. |
@@ -61,7 +61,7 @@ pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts
 For a separately authorized local write, set `LIVE_DOT_WRITE=1`. This selects the primary
 personally owned Dot or the only eligible personal entry. It sends a typing heartbeat,
 leaves one synthetic image and one message, adds and removes a reaction and marks the
-message read. Filter retries by test name. Never repeat an uncertain upload or message.
+message read. Confirm the send by request ID in history even if the acknowledgement failed. Filter retries by test name. Never repeat an uncertain upload or message.
 Opening a shared viewer DM requires separate permission, `LIVE_DOT_SHARED_DM=1` and
 `MINI_SHARED_DOT_ID`. It does not select that DM for personal writes.
 

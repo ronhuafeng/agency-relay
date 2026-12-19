@@ -166,15 +166,17 @@ it.runIf(writes)("sends one message, adds and removes a reaction and marks it re
   const request_id = randomUUID();
   const sent = await json(path + "/messages", "POST", {
     request_id, idempotency_token: request_id, content: { text: "Agency Relay 连接测试，无需回复。", attachments: [] }
-  });
-  if (!segment(sent.id) || sent.request_id !== request_id) throw new Error("Unconfirmed send");
+  }).catch(() => undefined);
   async function readBack() {
-    const item = (await messages(path)).find(m => m.id === sent.id && m.account_user_id === viewer);
-    if (!item) throw new Error("Test message missing");
+    const item = (await messages(path)).find(m => m.request_id === request_id && m.account_user_id === viewer);
+    if (!item || !segment(item.id)) throw new Error("Send unconfirmed. Check the room before retrying");
     return item;
   }
   const message = await readBack();
-  const reaction = path + "/messages/" + sent.id + "/reactions";
+  if (sent?.request_id !== request_id || sent.id !== message.id) {
+    console.warn("Send confirmed by message history only");
+  }
+  const reaction = path + "/messages/" + message.id + "/reactions";
   const own = (m: Record<string, unknown>) => isRecord(m.reactions) && m.reactions[viewer];
   await request(reaction, "POST", { reaction: "👍" });
   try {
