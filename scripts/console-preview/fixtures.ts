@@ -81,7 +81,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     const resetAt = (Date.parse(stamp.slice(0, 10)) + 2 * 86_400_000) / 1000;
     env.CODEX_EGRESS = {
       fetch: async (input: RequestInfo | URL) => {
-        if (String(input) !== "http://codex-egress.internal/account/usage") return new Response(null, { status: 503 });
+        if (String(input) !== "http://codex-egress.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
         return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
           used_percent: 70, limit_window_seconds: 604_800, reset_at: resetAt
         } } });

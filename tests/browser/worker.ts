@@ -281,7 +281,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     stubCodexAllowance(usedPercent: number, resetAt: string) {
       env.CODEX_EGRESS = {
         fetch: async (input: RequestInfo | URL) => {
-          if (String(input) !== "http://codex-egress.internal/account/usage") return new Response(null, { status: 503 });
+          if (String(input) !== "http://codex-egress.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
           return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
             used_percent: usedPercent, limit_window_seconds: 604_800, reset_at: Date.parse(resetAt) / 1000
           } } });
@@ -293,7 +293,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       const pending: Promise<unknown>[] = [];
       const fetchEgress = async (input: RequestInfo | URL) => {
         const target = new URL(input instanceof Request ? input.url : String(input));
-        if (target.origin !== "http://codex-egress.internal" || target.pathname !== "/models") throw new Error("Unexpected synthetic egress operation");
+        if (target.origin !== "http://codex-egress.internal" || target.pathname !== "/backend-api/codex/models") throw new Error("Unexpected synthetic egress operation");
         calls++;
         return Response.json({models:[]});
       };

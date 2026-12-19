@@ -382,7 +382,7 @@ class EgressStreamingTest(unittest.TestCase):
 
         try:
             request = urllib.request.Request(
-                f"http://127.0.0.1:{shim_port}/responses",
+                f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
                 data=b'{"model":"fixture"}',
                 headers=protected_headers(secret, {
                     "Authorization": "Bearer shared-token",
@@ -745,7 +745,7 @@ class EgressStreamingMatrixTest(unittest.TestCase):
 
     def _request(self, payload: dict[str, object]) -> urllib.request.Request:
         return urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/responses",
+            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/responses",
             data=json.dumps(payload).encode(),
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",

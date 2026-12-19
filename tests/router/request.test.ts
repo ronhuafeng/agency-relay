@@ -298,7 +298,7 @@ describe("router admission", () => {
     expect(modelsBody.models.map((model) => model.slug)).toEqual(["upstream-model"]);
     expect(fixture.fetchCalls).toHaveLength(1);
     expect(fixture.fetchCalls[0]).toMatchObject({
-      url: `http://codex-egress.internal/models?client_version=${TEST_IDENTITY_VERSION}`,
+      url: `http://codex-egress.internal/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
       method: "GET",
       authorization: "Bearer shared_access"
     });

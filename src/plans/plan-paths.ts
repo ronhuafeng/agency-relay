@@ -6,12 +6,11 @@
 import {
   UPSTREAMS,
   listExecutionPlans,
+  pathSegmentPattern,
   publicExecutionPlanPath,
   type ExecutionPlan
 } from "./execution-plans";
 
-/** One alias path segment, matching the identifiers the Codex aliases historically accepted. */
-const ALIAS_SEGMENT = "[A-Za-z0-9_-]{1,200}";
 const PARAMETER = /^\{([a-z_]+)\}$/;
 
 /** Values of a template's `{name}` segments in a concrete path, or null when the shapes differ. */
@@ -84,7 +83,10 @@ function aliasRules(plans: readonly ExecutionPlan[]): ReadonlyMap<string, readon
         alias,
         canonical,
         pattern: parameterized
-          ? new RegExp(`^${alias.split("/").map(part => PARAMETER.test(part) ? ALIAS_SEGMENT : part).join("/")}$`)
+          ? new RegExp(`^${alias.split("/").map(part => {
+              const name = PARAMETER.exec(part)?.[1];
+              return name === undefined ? part : pathSegmentPattern(name);
+            }).join("/")}$`)
           : null
       });
       byHost.set(plan.hostname, rules);

@@ -159,7 +159,7 @@ class EgressTransportFailureTest(unittest.TestCase):
 
     def _request(self, shim_port: int, trace_id: str) -> urllib.request.Request:
         return urllib.request.Request(
-            f"http://127.0.0.1:{shim_port}/responses",
+            f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
             data=b'{"model":"fixture"}',
             headers=protected_headers(
                 "transport-failure-secret",

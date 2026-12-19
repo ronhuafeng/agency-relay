@@ -1,4 +1,5 @@
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json" with { type: "json" };
+import type { UpstreamTarget } from "./upstreams";
 /**
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
@@ -49,7 +50,6 @@ export type CreditCharge = 0 | 1;
 export type ResponseHeaderPolicy = "complete_missing_sse_content_type";
 export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
 
-import type { UpstreamTarget } from "./upstreams";
 export { UPSTREAMS, type UpstreamEgress, type UpstreamId, type UpstreamTarget } from "./upstreams";
 
 /** Path omitted: the upstream path is the plan's canonical path. */
@@ -176,6 +176,29 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
   return PROFILE_BY_GRANT.get(grant);
 }
 
+/**
+ * Grammar of a `{name}` path segment. Dot and message ids may be composite (`~`);
+ * plugin, skill and remote-control ids may also contain dots.
+ * The egress shim reads the same grammar from its egress protocol.
+ */
+export const PATH_SEGMENT_PATTERNS = {
+  default: "[A-Za-z0-9_-]{1,200}",
+  dot: "[A-Za-z0-9_~-]{1,200}",
+  message: "[A-Za-z0-9_~-]{1,200}",
+  plugin_id: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}",
+  remote_plugin_id: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}",
+  skill_id: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}",
+  skill_name: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}",
+  environment_id: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}",
+  client_id: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"
+} as const;
+
+export function pathSegmentPattern(name: string): string {
+  return Object.hasOwn(PATH_SEGMENT_PATTERNS, name) && name !== "default"
+    ? PATH_SEGMENT_PATTERNS[name as keyof typeof PATH_SEGMENT_PATTERNS]
+    : PATH_SEGMENT_PATTERNS.default;
+}
+
 function codexTransportPlan(
   name: string,
   auditPath: string,
@@ -184,10 +207,7 @@ function codexTransportPlan(
   options: { realTask?: boolean; personalOnly?: boolean; aliases?: readonly string[] } = {}
 ): PlanOperation {
   const socket = transport === "WS";
-  const pattern = auditPath.replace(/\{[a-z_]+\}/g, part =>
-    /^\{(?:plugin_id|remote_plugin_id|skill_id|skill_name|environment_id|client_id)\}$/.test(part)
-      ? "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"
-      : part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}");
+  const pattern = auditPath.replace(/\{([a-z_]+)\}/g, (_, name: string) => pathSegmentPattern(name));
   return {
     id: `codex.${name}`,
     auditPath,

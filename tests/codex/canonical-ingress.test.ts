@@ -52,7 +52,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/models?client_version=0.144.0&future=keep`,
         method: "GET",
         body: undefined,
-        egressUrl: `${EGRESS}/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`,
+        egressUrl: `${EGRESS}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`,
         output: MODELS_BODY,
         plan: "codex.models",
         route: "/backend-api/codex/models",
@@ -64,7 +64,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/responses?future=keep%2F1`,
         method: "POST",
         body: responsesBody,
-        egressUrl: `${EGRESS}/responses?future=keep%2F1`,
+        egressUrl: `${EGRESS}/backend-api/codex/responses?future=keep%2F1`,
         output: RESPONSES_SSE,
         plan: "codex.responses",
         route: "/backend-api/codex/responses",
@@ -76,7 +76,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/realtime/calls?intent=quicksilver&architecture=avas`,
         method: "POST",
         body: realtimeBody,
-        egressUrl: `${EGRESS}/realtime/calls?intent=quicksilver&architecture=avas`,
+        egressUrl: `${EGRESS}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
         output: OPAQUE_SSE,
         plan: "codex.realtime_calls",
         route: "/backend-api/codex/realtime/calls",
@@ -88,7 +88,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/live?client=selected`,
         method: "POST",
         body: liveBody,
-        egressUrl: `${EGRESS}/live?client=selected`,
+        egressUrl: `${EGRESS}/backend-api/codex/live?client=selected`,
         output: OPAQUE_SSE,
         plan: "codex.live",
         route: "/backend-api/codex/live",
@@ -100,7 +100,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/audio/transcriptions?language=en`,
         method: "POST",
         body: audioBody,
-        egressUrl: `${EGRESS}/transcribe?language=en`,
+        egressUrl: `${EGRESS}/backend-api/transcribe?language=en`,
         output: OPAQUE_SSE,
         plan: "codex.audio_transcriptions",
         route: "/backend-api/transcribe",
@@ -165,7 +165,7 @@ describe("canonical Codex ingress", () => {
       user.user.id,
       "GET"
     );
-    expect(mixedCase.call?.url).toBe(`${EGRESS}/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`);
+    expect(mixedCase.call?.url).toBe(`${EGRESS}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`);
     expect(mixedCase.text).toBe(MODELS_BODY);
   });
 

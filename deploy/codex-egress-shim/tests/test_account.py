@@ -97,6 +97,10 @@ class AccountReadMappingTest(unittest.TestCase):
 
     def test_maps_only_the_three_read_routes_to_fixed_wham_paths(self) -> None:
         cases = {
+            "/backend-api/wham/usage": "/backend-api/wham/usage",
+            "/backend-api/wham/profiles/me": "/backend-api/wham/profiles/me",
+            "/backend-api/wham/rate-limit-reset-credits": "/backend-api/wham/rate-limit-reset-credits",
+            # Transition: the names used by Workers released before full ChatGPT paths.
             "/account/usage": "/backend-api/wham/usage",
             "/account/profile": "/backend-api/wham/profiles/me",
             "/account/rate-limit-reset-credits": "/backend-api/wham/rate-limit-reset-credits",
@@ -125,10 +129,11 @@ class AccountReadMappingTest(unittest.TestCase):
                     "manifest": None,
                 })
 
-    def test_rejects_unknown_mutating_or_query_routes_without_reaching_wham(self) -> None:
+    def test_rejects_unknown_or_mutating_account_routes_without_reaching_wham(self) -> None:
         cases = [
+            ("GET", "/backend-api/wham/unknown"),
+            ("POST", "/backend-api/wham/usage"),
             ("GET", "/account/unknown"),
-            ("GET", "/account/usage?future=true"),
             ("POST", "/account/usage"),
             ("POST", "/account/rate-limit-reset-credits/consume"),
         ]

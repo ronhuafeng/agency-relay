@@ -204,9 +204,15 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
 5. Verify: the unit is active, `/healthz` returns `ok`, `readlink current` names the
    new SHA, and one bounded request shows `egress_request_accepted` and
    `egress_transport_outcome` with `transport_trace_status: ok` in the shim journal.
-6. If the change also needs a Worker release, approve it as described above.
+6. If the change also needs a Worker release, approve it as described above. When the
+   Worker→shim wire protocol changes, deploy the shim first and keep it able to accept
+   the running Worker's requests until the new Worker is live. The shim currently
+   accepts full `/backend-api/...` ChatGPT paths and, for Workers released before
+   them, the older paths relative to `/backend-api/codex`; remove that legacy mapping
+   in a later shim release once no such Worker can run.
 7. To roll back, point `current` at the previous release directory, restart, and
-   repeat step 5.
+   repeat step 5. Do not roll the shim back past a protocol change while a Worker that
+   needs it is live; roll the Worker back first.
 
 When a unit file under `deploy/codex-egress-shim/` changes, install it to
 `/etc/systemd/system/` and run `sudo systemctl daemon-reload` before the restart.

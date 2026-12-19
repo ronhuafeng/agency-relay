@@ -7,51 +7,54 @@ import egressProtocol from "./egress-protocol.json" with { type: "json" };
 import { attachDownstreamRuntime, attachRequestRuntime } from "./node-transport-adapter.mjs";
 import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 
-const ALLOWED_POST_PATHS = new Set([
-  "/responses",
-  "/alpha/search",
-  "/images/generations",
-  "/images/edits",
-  "/realtime/calls",
-  "/live",
-  "/transcribe",
-  "/files"
-]);
-const FILE_FINALIZE = /^\/files\/[a-zA-Z0-9_-]{1,200}\/uploaded$/;
-// Exact method and segment matches. Use the same templates for redacted diagnostics.
-const backendRoutes = [
-  ...Object.values(egressProtocol.personalBackend).map(operation => operation.split(" ")),
-  ["GET", "/wham/accounts/check"], ["GET", "/celsius/ws/user"],
-  ["GET", "/tbo"], ["GET", "/tbo/primary"], ["GET", "/tbo/{dot}"],
-  ["GET", "/tbo/{dot}/automations"], ["POST", "/messaging/dots/{dot}/dm"],
-  ["GET", "/messaging/rooms/{room}"],
-  ["GET", "/messaging/rooms/{room}/messages"], ["POST", "/messaging/rooms/{room}/messages"],
-  ["POST", "/messaging/rooms/{room}/messages/{message}/reactions"],
-  ["DELETE", "/messaging/rooms/{room}/messages/{message}/reactions"],
-  ["POST", "/messaging/rooms/{room}/read"], ["POST", "/messaging/rooms/{room}/live"],
-  ["POST", "/messaging/rooms/{room}/responding_heartbeat"],
-  ["POST", "/messaging/rooms/{room}/files"], ["GET", "/messaging/rooms/{room}/files/{file_id}"]
-].map(([method, path]) => ({
-  method, path, pattern: new RegExp("^" + path.replace(/\{[a-z_]+\}/g, part =>
-    /^(?:\{(?:plugin_id|remote_plugin_id|skill_id|skill_name|environment_id|client_id)\})$/.test(part)
-      ? "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"
-      : part === "{dot}" || part === "{message}" ? "[A-Za-z0-9_~-]{1,200}" : "[A-Za-z0-9_-]{1,200}") + "$")
+// The exact ChatGPT routes the Worker may send, shared with the Worker's plan catalog.
+// `{name}` segments match one segment of that name's grammar. A route with `query` admits exactly those
+// parameters (null: any non-empty value); a route without it passes any query through.
+// Personal backend operations are declared once as "METHOD /path" below /backend-api.
+const CHATGPT_ROUTES = [
+  ...egressProtocol.chatgptRoutes,
+  ...Object.values(egressProtocol.personalBackend).map(operation => {
+    const [method, path] = operation.split(" ");
+    return { method, path: `/backend-api${path}` };
+  })
+].map(route => ({
+  ...route,
+  pattern: new RegExp("^" + route.path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{([a-z_]+)\}/g, (_, name) => egressProtocol.segmentPatterns[name] ?? egressProtocol.segmentPatterns.default) + "$")
 }));
-function backendRoute(path, method) {
-  return backendRoutes.find(route => (!method || route.method === method) && route.pattern.test(path));
+// Transition only: Workers released before full ChatGPT paths sent paths relative to
+// /backend-api/codex, with these account reads renamed. Remove once no such Worker runs.
+const LEGACY_ACCOUNT_PATHS = new Map([
+  ["/account/usage", "/backend-api/wham/usage"],
+  ["/account/profile", "/backend-api/wham/profiles/me"],
+  ["/account/rate-limit-reset-credits", "/backend-api/wham/rate-limit-reset-credits"]
+]);
+
+function queryAllowed(query, params) {
+  if (query === undefined) return true;
+  const names = Object.keys(query);
+  return params.size === names.length && names.every(name => {
+    const value = params.get(name);
+    return value !== null && (query[name] === null ? value.trim() !== "" : value === query[name]);
+  });
 }
-const CONTENT = /^\/estuary\/(?:content|decryption_proxy|public_content\/enc\/[A-Za-z0-9_-]{1,200})$/;
-const ACCOUNT_READ_PATHS = new Map([
-  ["/account/usage", "../wham/usage"],
-  ["/account/profile", "../wham/profiles/me"],
-  ["/account/rate-limit-reset-credits", "../wham/rate-limit-reset-credits"]
-]);
-const BACKEND_PATH_REWRITES = new Map([
-  ["/settings/voices", "../settings/voices"],
-  ["/settings/account_user_setting", "../settings/account_user_setting"],
-  ["/files", "../files"],
-  ["/transcribe", "../transcribe"]
-]);
+
+function chatgptRoute(method, pathname, params) {
+  return CHATGPT_ROUTES.find(route => route.method === method && route.pattern.test(pathname) && queryAllowed(route.query, params));
+}
+
+/** The allowlisted ChatGPT route and path a request names, or null. */
+function admitRoute(method, url) {
+  if (url.pathname.startsWith("/backend-api/")) {
+    const route = chatgptRoute(method, url.pathname, url.searchParams);
+    return route ? { route, path: url.pathname } : null;
+  }
+  const account = LEGACY_ACCOUNT_PATHS.get(url.pathname);
+  for (const path of account ? [account] : [`/backend-api${url.pathname}`, `/backend-api/codex${url.pathname}`]) {
+    const route = chatgptRoute(method, path, url.searchParams);
+    if (route) return { route, path };
+  }
+  return null;
+}
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
   "keep-alive",
@@ -82,17 +85,18 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   egressProtocol.transportTrace.header
 ]);
 const TRANSPORT_TRACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const PRODUCTION_UPSTREAM_BASE_URL = "https://chatgpt.com/backend-api/codex";
+// The deployed unit still names the historical Codex base URL; only its origin is used.
+const PRODUCTION_UPSTREAM_BASE_URL = `${egressProtocol.chatgptOrigin}/backend-api/codex`;
 const ALLOW_INSECURE_LOCAL_UPSTREAM = "1";
 
 const bindHost = process.env.BIND_HOST ?? "127.0.0.1";
 const port = Number.parseInt(process.env.PORT ?? "8789", 10);
-const upstreamBaseUrl = readUpstreamBaseUrl();
+const upstreamOrigin = readUpstreamOrigin();
 const egressSecret = process.env.CODEX_EGRESS_SECRET ?? "";
 const drainTimeoutMs = Number(process.env.CODEX_EGRESS_DRAIN_TIMEOUT_MS ?? 25_000);
 let draining = false;
 
-function readUpstreamBaseUrl() {
+function readUpstreamOrigin() {
   const configured = process.env.CODEX_UPSTREAM_BASE_URL?.trim();
   if (!configured) {
     process.stderr.write("CODEX_UPSTREAM_BASE_URL is required\n");
@@ -126,7 +130,7 @@ function readUpstreamBaseUrl() {
     process.stderr.write("CODEX_UPSTREAM_BASE_URL is not an allowed target\n");
     process.exit(1);
   }
-  return normalized;
+  return parsed.origin;
 }
 
 if (!egressSecret) {
@@ -311,21 +315,6 @@ function responseMediaType(value) {
   return "http_other";
 }
 
-function upstreamUrl(requestUrl) {
-  const incoming = new URL(requestUrl, "http://egress.invalid");
-  const accountPath = ACCOUNT_READ_PATHS.get(incoming.pathname);
-  if (accountPath !== undefined) {
-    return new URL(accountPath, `${upstreamBaseUrl}/`);
-  }
-  const rewrite = backendRoute(incoming.pathname) || FILE_FINALIZE.test(incoming.pathname) || CONTENT.test(incoming.pathname) ? `..${incoming.pathname}` : BACKEND_PATH_REWRITES.get(incoming.pathname);
-  if (rewrite !== undefined) {
-    const rewritten = new URL(rewrite, `${upstreamBaseUrl}/`);
-    rewritten.search = incoming.search;
-    return rewritten;
-  }
-  return new URL(`${upstreamBaseUrl}${incoming.pathname}${incoming.search}`);
-}
-
 function sendEmpty(response, status) {
   response.writeHead(status, { "Content-Length": "0" });
   response.end();
@@ -371,22 +360,16 @@ function waitForDrain(response) {
   });
 }
 
-function auditPath(path) {
-  const matched = backendRoute(path.replace(/^\/backend-api\//, "/"));
-  if (matched) return matched.path;
-  if (path.includes("/estuary/public_content/enc/")) return "/estuary/public_content/enc/{id}";
-  return path.replace(/\/files\/[^/]+\/uploaded$/, "/files/{file_id}/uploaded");
-}
-
-function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
-  const requestPath = new URL(request.url ?? "/", "http://egress.invalid").pathname;
-  const target = upstreamUrl(request.url ?? "/");
+function forward(request, response, admitted, search, manifestNames, traceMetadata, outcomeSink) {
+  const target = new URL(admitted.path + search, upstreamOrigin);
+  // Diagnostics carry the route template, never request identifiers.
+  const auditPath = admitted.route.path;
   const transport = target.protocol === "https:" ? https : http;
   let responseStarted = false;
   const lifecycle = createTransportLifecycle({
     traceMetadata,
     method: request.method,
-    path: auditPath(requestPath),
+    path: auditPath,
     onFinish: (outcome) => {
       emitTransportEvent(outcomeSink, "egressOutcome", {
         event: egressProtocol.transportTrace.events.egressOutcome,
@@ -398,7 +381,7 @@ function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
   process.stderr.write(`${JSON.stringify({
     event: "header_isolation",
     method: request.method,
-    path: auditPath(target.pathname),
+    path: auditPath,
     ...headerIsolationEvidence(request, manifestNames)
   })}\n`);
 
@@ -426,7 +409,7 @@ function forward(request, response, manifestNames, traceMetadata, outcomeSink) {
     process.stderr.write(`${JSON.stringify({
       event: "response_header_isolation",
       method: request.method,
-      path: auditPath(target.pathname),
+      path: auditPath,
       status,
       ...responseHeaderIsolationEvidence(upstreamResponse.headers, selectedResponseHeaders)
     })}\n`);
@@ -516,15 +499,8 @@ function createRequestHandler(outcomeSink) {
       response.end(body);
       return;
     }
-    const allowed = (request.method === "GET" && (parsed.pathname === "/models" || parsed.pathname === "/settings/voices"))
-      || (request.method === "GET" && CONTENT.test(parsed.pathname))
-      || backendRoute(parsed.pathname, request.method)
-      || (request.method === "PATCH" && parsed.pathname === "/settings/account_user_setting"
-        && parsed.searchParams.size === 2 && parsed.searchParams.get("feature") === "voice_name"
-        && Boolean(parsed.searchParams.get("value")?.trim()))
-      || (request.method === "GET" && parsed.search === "" && ACCOUNT_READ_PATHS.has(parsed.pathname))
-      || (request.method === "POST" && (ALLOWED_POST_PATHS.has(parsed.pathname) || FILE_FINALIZE.test(parsed.pathname)));
-    if (!allowed) {
+    const admitted = admitRoute(request.method, parsed);
+    if (!admitted) {
       sendEmpty(response, 404);
       return;
     }
@@ -546,9 +522,9 @@ function createRequestHandler(outcomeSink) {
       schema_version: egressProtocol.transportTrace.schemaVersion,
       ...traceMetadata,
       method: request.method,
-      path: auditPath(parsed.pathname)
+      path: admitted.route.path
     });
-    forward(request, response, manifestNames, traceMetadata, outcomeSink);
+    forward(request, response, admitted, parsed.search, manifestNames, traceMetadata, outcomeSink);
   };
 }
 
