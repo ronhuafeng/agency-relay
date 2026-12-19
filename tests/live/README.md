@@ -2,22 +2,44 @@
 
 All files under this directory use actual Agency Relay API keys and deployed Provider/Worker endpoints. They **must not** fall back to mocks or interpret a Provider-side failure as task completion.
 
+## Codex API examples
+
+Use a scoped Relay test key in `MINI_ONLY_CODEX_SURFACE_API_KEY`. Never pass ChatGPT tokens to these examples. They spend real credits. For a CLI-free run choose **Codex-API** in [Live](../../.github/workflows/live.yml), or run the explicit files below with the pinned Node and pnpm versions. An unfiltered Live run includes external clients.
+
+```sh
+pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/catalog.test.ts tests/live/codex/contract.test.ts tests/live/codex/core.test.ts tests/live/codex/realtime.test.ts tests/live/codex/media.test.ts
+```
+
+| Scope | Executable examples and evidence |
+| --- | --- |
+| Codex-API | [Catalog](codex/catalog.test.ts), [HTTP compatibility and WebSocket responses](codex/contract.test.ts), [SSE and compaction](codex/core.test.ts), plus both stable scopes below. A controlled unary rejection only tests compatibility. |
+| Codex-Realtime | [Call and observers](codex/realtime.test.ts) and [session requests](codex/live-session.ts). Send a different phrase during non-silent output. Verify overlap and both input transcripts on the data channel and both observers. Also check standalone Realtime audio and transcription. Requested names do not prove which model served the call. |
+| Codex-Media | [Media](codex/media.test.ts) uses FFmpeg. Transcribe the fixture, recognize inline images and audio, create and upload a file, confirm it, compare downloaded bytes and recognize the file by ID. Decode a voice preview, search for image links and edit a generated image. Signed transfers use no bearer. The test upload may remain upstream because this surface has no delete operation. |
+| Codex-Diagnostics | [Diagnostics](codex/diagnostics.test.ts) runs separately. Install Chromium with `pnpm exec playwright install chromium`. Probe independent speech, PDF screenshot bytes, Live POST, standalone Live sockets and two changing H.264 scenes per model. The canvas uses no camera. Rejections, missing media and incorrect visual answers fail this job. |
+
+Run one scope locally by selecting only its test file. No workflow supplies a personal test credential. For separately authorized **local** private probes, set `MINI_PERSONAL_CHATGPT_TEST_KEY` to an owner-bound Relay test key and filter the diagnostics file with `-t`:
+
+- `LIVE_REAPPLY_VOICE=1` and `-t 'reapplies'` send the selected value and read it back. This checks acceptance of an unchanged setting only.
+- `MINI_PERSONAL_CHATGPT_TEST_ROOM` and `-t 'uploads one private'` require an isolated room you own. The probe leaves one synthetic image there and follows only the issued first-party content path. Other Estuary variants remain untested.
+
+Do not retry uncertain creates. Keep media, credentials, SDP, signed links, transcripts and provider bodies out of logs and uploaded artifacts.
+
 ## Selection and ownership
 
 `.github/workflows/live.yml` is the single entry point. Each current `tests/live/**/*.test.ts` file is one fixed Job. There is no matrix. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
 
 `needs` follows a result dependency, not a directory:
 
-- Reachability is `/healthz` on the three production hosts. Every other Job waits for it.
+- In Full, Reachability checks `/healthz` on the three production hosts before the normal provider graph.
 - Codex runs Catalog, then Contract, then Responses. Realtime and the Codex CLI wait for Responses.
 - Grok runs Catalog, then Responses. Audio, Files, Images, Videos and the Grok text CLI wait for Responses. The Grok image CLI waits for Images. The Grok video CLI waits for Videos. The video owner check uses the separate `agency-relay-2` Grok key. It does not create a user or use the admin secret.
 - xAI runs Catalog, then Responses. Audio, Files, Images, Videos, WebSocket, Resources and Public URL wait for Responses. Responses also receives the Grok surface key because that file checks cross-surface denial.
 - Authority · Access waits only for Reachability. Authority · Credits waits only for Reachability; it creates its own user.
 - Accounting · Billing waits until every Job that can write the Codex Responses, Grok Responses, Grok Images or Grok Videos ledgers has finished. It still runs when one of those Jobs failed, and it does not run after cancellation. Its own calls must be the only new rows in that window.
 
-A scheduled run or a manual run with all diagnostic selectors false starts the whole graph. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
+Schedules and manual Full runs use the normal graph. Media and Diagnostics are manual only. The selector rejects conflicting choices. Keep Full selected when using a legacy boolean. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
 
-Manual `credit_reconciliation_only=true` with the other selectors false runs only
+Credit-Reconciliation or legacy `credit_reconciliation_only=true` with the other selectors false runs only
 the fixed Credit reconciliation Job: three successful Responses invocations,
 one Grok provider-rejected model invocation, one wrong-grant denial and required
 free catalog/operator reads. It changes no permissions, policies or bindings and
@@ -27,16 +49,9 @@ and audit identity readback by the release operator, as specified in
 [Credit operations](../../docs/operate/credits.md#live-acceptance). A Job PASS alone
 is not a complete receipt-identity proof or a full Live PASS.
 
-A manual run with `realtime_only=true` runs only Codex · Realtime, independently
-of the Responses dependency. Reachability and its descendants, including Billing,
-are not selected. This diagnostic run uses only the existing Codex surface secret
-and makes one Realtime creation call without runner retries. It proves neither
-the skipped dependencies nor full Live acceptance. ICE/DTLS/data-channel states
-and allowlisted candidate counts are diagnostics, not substitutes for the caller
-transcript and returned audio. Raw SDP, candidates, transcript and audio remain
-in memory and are not uploaded as artifacts.
+Full and the legacy `realtime_only=true` selector use one call with the first configured model. The latter runs only Realtime. Use Codex-Realtime for both requested models and the independent socket. A focused pass does not establish full Live acceptance.
 
-Manual `audio_diagnostic=true, realtime_only=false` selects one xAI STT WebSocket
+xAI-Audio or legacy `audio_diagnostic=true` selects one xAI STT WebSocket
 using the same checked-in spoken fixture and outcome oracle as the normal
 WebSocket gate. No TTS, HTTP STT or catalog call runs. All normal graph jobs are
 unselected. The job emits fixture lengths/format, event counts and transcript-match
@@ -50,7 +65,7 @@ lengths still require complete data; empty or silent samples remain invalid.
 
 ## Success evidence
 
-Use a completed Provider terminal state, real response content, completed SSE, a validated media artifact, or a completed asynchronous video job as appropriate. A 200 status, SSE Content-Type, open route, empty result collection, or unsuccessful terminal state **alone** is not a completed task. The Codex realtime test calls the issued client base `/backend-api/codex/realtime/calls` and must receive an SDP answer, the caller's transcript, and output audio packets. A non-404 response is not that session. Codex Responses live proof uses canonical `POST /backend-api/codex/responses`, with one legacy `POST /v1/responses` stream as compatibility for the same operation. Deterministic tests own the exact alias. This suite does not establish ChatGPT Realtime WebSocket, subscription speech, or a paid Live session unless that job is actually run.
+Use a completed Provider terminal state, real response content, completed SSE, a validated media artifact, or a completed asynchronous video job as appropriate. A 200 status, SSE Content-Type, open route, empty result collection, or unsuccessful terminal state **alone** is not a completed task.
 
 External-client tests use isolated synthetic HOME directories with real scoped API keys; CI operator credentials must not be inherited by the installer process. Tests that create external resources must clean their own IDs in failure paths where the Provider API supports it.
 

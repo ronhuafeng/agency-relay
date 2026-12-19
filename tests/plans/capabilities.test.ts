@@ -81,8 +81,8 @@ describe("surface capability catalog", () => {
     expect(rows.get("live")?.cells.codex.state).toBe("unverified");
     expect(rows.get("room_files")?.cells.codex.routes.every(route => route.personalOnly)).toBe(true);
     expect(rows.get("text_to_speech")?.cells.codex.label).toBe("探索中");
-    expect(plans.map(plan=>plan.id)).toEqual(expect.arrayContaining(["codex.audio_transcriptions", "codex.live", "codex.realtime_calls"]));
-    expect(rows.get("speech_to_text")?.cells.codex.state).toBe("unverified");
+    expect(rows.get("live_sideband")?.cells.codex).toMatchObject({ state: "included", routes: [{ sourcePlanId: "codex.live_sideband" }] });
+    expect(rows.get("speech_to_text")?.cells.codex.state).toBe("included");
     expect(rows.get("realtime_voice")?.cells.codex).toMatchObject({state:"included",routes:[{sourcePlanId:"codex.realtime_calls"}]});
     expect(new Set(classifiedPlanIds).size).toBe(classifiedPlanIds.length);
     expect(view.groups.flatMap((group) => group.rows).flatMap((row) =>
@@ -100,7 +100,7 @@ describe("surface capability catalog", () => {
       xai: { state: "team_access" }
     });
     expect(rows.get("files_core")?.cells).toMatchObject({
-      codex: { state: "unverified" },
+      codex: { state: "included" },
       grok: { state: "owner_bound" },
       xai: { state: "team_access" }
     });
@@ -109,7 +109,7 @@ describe("surface capability catalog", () => {
       label: "仅列出"
     });
     expect(rows.get("responses_websocket")?.cells).toMatchObject({
-      codex: { state: "unverified", label: "未验证" },
+      codex: { state: "included" },
       grok: { state: "not_available" },
       xai: { state: "team_access", label: "已包含" }
     });

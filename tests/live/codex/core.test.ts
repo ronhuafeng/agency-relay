@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { HOST, call, codexLanguageModel, env } from "../support";
-import { assertCompletedSse, completedSseText, compactionItem } from "../oracles";
+import { completedSseText, compactionItem } from "../oracles";
 
-it("streams a Codex response", async () => {
+it.each(["/backend-api/codex/responses", "/v1/responses"])("streams the requested answer at %s", async path => {
   const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
-  const response = await call(`${HOST.codex}/backend-api/codex/responses`, key, {
+  const response = await call(HOST.codex + path, key, {
     method: "POST",
     headers: {
       Accept: "text/event-stream",
@@ -22,29 +22,7 @@ it("streams a Codex response", async () => {
   }, 180_000);
   expect(response.status).toBe(200);
   expect(response.contentType.toLowerCase()).toContain("text/event-stream");
-  assertCompletedSse(response.text);
-});
-
-it("keeps a legacy Responses stream on the same ChatGPT operation", async () => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
-  const model = await codexLanguageModel(key);
-  const response = await call(`${HOST.codex}/v1/responses`, key, {
-    method: "POST",
-    headers: {
-      Accept: "text/event-stream",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model,
-      instructions: "Reply concisely.",
-      input: [{ role: "user", content: [{ type: "input_text", text: "Reply exactly OK." }] }],
-      store: false,
-      stream: true
-    })
-  }, 180_000);
-  expect(response.status).toBe(200);
-  expect(response.contentType.toLowerCase()).toContain("text/event-stream");
-  assertCompletedSse(response.text);
+  expect(/^OK[.!]?$/i.test(completedSseText(response.text).trim())).toBe(true);
 });
 
 it("compacts a Codex response", async () => {

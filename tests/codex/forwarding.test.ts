@@ -139,18 +139,15 @@ describe("Codex forwarding", () => {
       "Content-Type": "application/json",
       "OpenAI-Alpha": "quicksilver=v2"
     };
-    const session = {
-      instructions: "Say ready.",
-      model: "gpt-live-1-codex",
-      audio: { output: { voice: "cove" } },
-      delegation: { type: "client", ack_filler: false }
-    };
+    const session = { model: "fixture-model", opaque: { nested: true } };
+    const body = JSON.stringify({ sdp: "v=0\r\n", session });
 
     const calls = await handleRequest(new Request(
       "https://api.trustedtunnel.app/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas",
-      { method: "POST", headers, body: JSON.stringify({ sdp: "v=0\r\n", session }) }
+      { method: "POST", headers, body }
     ), fixture.env, fixture.ctx, fixture.deps);
     expect(calls.status).toBe(200);
+    expect(fixture.fetchCalls[0].rawBody).toEqual(new TextEncoder().encode(body));
     expect(fixture.fetchCalls[0]).toMatchObject({
       url: "http://codex-egress.internal/realtime/calls?intent=quicksilver&architecture=avas",
       method: "POST"
@@ -502,15 +499,14 @@ describe("Codex forwarding", () => {
       let fetchAttempts = 0;
       let markFetchStarted: (() => void) | undefined;
       const fetchStarted = new Promise<void>((resolve) => { markFetchStarted = resolve; });
-      let markSourceCancelled: (() => void) | undefined;
-      const sourceCancelled = new Promise<void>((resolve) => { markSourceCancelled = resolve; });
+      let cancellations = 0;
       const body = new ReadableStream<Uint8Array>({
         pull(controller) {
           pullCount += 1;
           controller.enqueue(new Uint8Array(1024));
         },
         cancel() {
-          markSourceCancelled?.();
+          cancellations++;
         }
       });
       fixture.deps.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -521,8 +517,9 @@ describe("Codex forwarding", () => {
         markFetchStarted?.();
         return await new Promise<Response>((_resolve, reject) => {
           const abort = () => {
-            void reader.cancel("client aborted").catch(() => undefined);
-            reject(new Error("client aborted"));
+            void reader.cancel("client aborted").then(
+              () => reject(new Error("client aborted")), reject
+            );
           };
           if (init?.signal?.aborted) {
             abort();
@@ -532,23 +529,30 @@ describe("Codex forwarding", () => {
         });
       }) as typeof fetch;
 
-      const responsePromise = handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+      const request = new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
         headers: { "Authorization": `Bearer ${key.api_key}` },
         body,
         signal: abortController.signal,
         duplex: "half"
-      } as RequestInit), fixture.env, fixture.ctx, fixture.deps);
-
-      await fetchStarted;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(pullCount).toBeLessThan(4);
-
-      abortController.abort();
-      const response = await responsePromise;
-      expect(response.status).toBe(499);
-      await sourceCancelled;
-      await fixture.ctx.flush();
+      } as RequestInit);
+      const responsePromise = handleRequest(request, fixture.env, fixture.ctx, fixture.deps);
+      let pullsBeforeAbort: number;
+      try {
+        await Promise.race([fetchStarted, responsePromise.then(() => {
+          throw new Error("Request finished before the first upload chunk");
+        })]);
+        await new Promise(resolve => setImmediate(resolve));
+        pullsBeforeAbort = pullCount;
+      } finally {
+        abortController.abort();
+        await responsePromise;
+        await fixture.ctx.flush();
+      }
+      expect(request.signal.aborted).toBe(true);
+      expect((await responsePromise).status).toBe(499);
+      expect(pullsBeforeAbort).toBeLessThan(4);
+      expect(cancellations).toBe(1);
 
       expect(fetchAttempts).toBe(1);
       expect(fixture.db.audit).toHaveLength(1);

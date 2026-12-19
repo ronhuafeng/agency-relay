@@ -35,6 +35,24 @@ function codexFreshToken(attempt: AdmittedProviderAttempt) {
   };
 }
 
+// Workers can expose a zero-length PATCH as a stream. Stop at the first byte.
+async function hasPayload(body: Request["body"]): Promise<boolean> {
+  if (!body) return false;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) return false;
+      if (part.value.byteLength) {
+        void reader.cancel().catch(() => undefined);
+        return true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function executeCodexPlan(
   request: Request,
   env: Env,
@@ -66,11 +84,13 @@ export async function executeCodexPlan(
     );
   }
   const url = new URL(request.url);
+  let body = request.body;
   if (plan.id === "codex.set_voice") {
     const params = url.searchParams;
-    if (request.body || params.size !== 2 || params.get("feature") !== "voice_name" || !params.get("value")?.trim()) {
+    if (params.size !== 2 || params.get("feature") !== "voice_name" || !params.get("value")?.trim() || await hasPayload(body)) {
       throw new HttpError(400, "Expected only voice_name and its value", "invalid_request_error", "invalid_voice_setting");
     }
+    body = null;
   }
   const resource = requestedResource(url, plan.id);
   const direct = plan.upgrade === "websocket" || plan.id === "codex.audio_speech" || url.pathname.startsWith("/v1/");
@@ -85,7 +105,7 @@ export async function executeCodexPlan(
   });
   if (direct) return forwardCodexDirect(request, deps, ctx, attempt, plan);
   if (path) {
-    const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, request.body, {
+    const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, codexFreshToken(attempt), path, body, {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
       onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)

@@ -1,33 +1,18 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { RTCPeerConnection, usePCMU } from "werift";
-import { HOST, call, env } from "../support";
+import { HOST, env } from "../support";
 import { projectRtcStats } from "./realtime-diagnostics";
+import { waveAudio } from "../oracles";
+import { isRecord, parseJson } from "../runtime";
+import { StorySocket } from "../websocket";
+import { alpha, liveModels, offer, socketSpeech } from "./live-session";
 
-const SESSION = JSON.parse(readFileSync(new URL("./fixtures/session.json", import.meta.url), "utf8")) as {
-  instructions: string;
-  model: string;
-  audio: { output: { voice: string } };
-  delegation: { type: "client"; ack_filler: false };
-};
-
-function wavPcm(bytes: Uint8Array): Uint8Array {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let offset = 12;
-  while (offset + 8 <= bytes.byteLength) {
-    const id = String.fromCharCode(
-      bytes[offset] ?? 0,
-      bytes[offset + 1] ?? 0,
-      bytes[offset + 2] ?? 0,
-      bytes[offset + 3] ?? 0
-    );
-    const size = view.getUint32(offset + 4, true);
-    if (id === "data") {
-      return bytes.subarray(offset + 8, offset + 8 + size);
-    }
-    offset += 8 + size + (size & 1);
-  }
-  throw new Error("wav data missing");
+function transcript(text: string) {
+  const event = parseJson(text);
+  if (!isRecord(event) || event.type === "error") throw new Error("Realtime event error");
+  return event.type === "input_transcript.added" && isRecord(event.item) && typeof event.item.text === "string"
+    ? event.item.text : "";
 }
 
 function ulaw(sample: number): number {
@@ -49,8 +34,9 @@ function ulaw(sample: number): number {
   return ~(sign | (exponent << 4) | mantissa) & 0xff;
 }
 
-function pcmuFrames(bytes: Uint8Array): Buffer[] {
-  const pcm = wavPcm(bytes);
+function pcmuFrames(bytes: Buffer): Buffer[] {
+  const { pcm, sampleRate } = waveAudio(bytes);
+  expect(sampleRate).toBe(24000);
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   const samples: number[] = [];
   for (let i = 0; i + 1 < pcm.byteLength; i += 6) {
@@ -79,11 +65,13 @@ function rtp(sequence: number, timestamp: number, payload: Buffer): Buffer {
   return Buffer.concat([header, payload]);
 }
 
-it("completes a Codex realtime call and returns the caller's words plus audio", async () => {
+const models = process.env.LIVE_SINGLE_CALL === "1" ? [liveModels[0]] : liveModels;
+it.each(models)("handles speech interruption and both observers with %s", async model => {
   const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
   const wav = readFileSync(new URL("./fixtures/probe.wav", import.meta.url));
   const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-  const messages: string[] = [];
+  const observers: StorySocket[] = [];
+  let input = "", eventError = false, talking = false, overlap = 0, loud = 0;
   let audioPackets = 0;
   const startedAt = performance.now();
   const disposers: (() => void)[] = [];
@@ -107,10 +95,14 @@ it("completes a Codex realtime call and returns the caller's words plus audio", 
       });
     };
     channel.onmessage = (event) => {
-      messages.push(String(event.data));
+      try { input += transcript(String(event.data)); } catch { eventError = true; }
     };
     pc.ontrack = (event) => {
-      event.track.onReceiveRtp.subscribe(() => {
+      event.track.onReceiveRtp.subscribe(packet => {
+        if (packet.payload.some((b: number) => (b & 127) < 83)) {
+          loud++;
+          if (talking) overlap++;
+        }
         audioPackets += 1;
       });
     };
@@ -121,31 +113,16 @@ it("completes a Codex realtime call and returns the caller's words plus audio", 
       disposers.push(transport.onStateChange.subscribe(state => transition("dtls", state)).unSubscribe);
     }
     await snapshot("local_offer");
-    const response = await call(
-      `${HOST.codex}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
-      key,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "OpenAI-Alpha": "quicksilver=v2"
-        },
-        body: JSON.stringify({ sdp: pc.localDescription?.sdp, session: SESSION })
-      }
-    );
-    console.info("Realtime creation status", response.status);
-    expect(response.status).toBe(201);
-    const validSdp = response.text.startsWith("v=") && response.text.includes("m=audio")
-      && !response.text.toLowerCase().includes("<html");
-    console.info("Realtime SDP answer valid", validSdp);
-    expect(validSdp).toBe(true);
-    const callId = response.headers.get("location")?.split("/").filter(Boolean).at(-1) ?? "";
-    expect(/^rtc_[A-Za-z0-9_-]+$/.test(callId)).toBe(true);
-
-    await pc.setRemoteDescription({ type: "answer", sdp: response.text });
+    const { callId, answer } = await offer(key, model, pc.localDescription!.sdp,
+      "Repeat each phrase, then count slowly to twelve. When interrupted, repeat the new phrase immediately.");
+    await pc.setRemoteDescription({ type: "answer", sdp: answer });
     await snapshot("remote_answer");
+    for (const path of ["/live/" + callId, "/realtime?call_id=" + callId]) {
+      observers.push(await StorySocket.connect(HOST.codex.replace("https:", "wss:") + "/v1" + path,
+        { ...alpha, Authorization: "Bearer " + key }));
+    }
     await new Promise<void>(resolve => {
-      const timer = setTimeout(finish, 12_000);
+      const timer = setTimeout(finish, 22_000);
       const subscriptions = [pc.connectionStateChange.subscribe(check), channel.stateChanged.subscribe(check)];
       function finish() { clearTimeout(timer); subscriptions.forEach(s => s.unSubscribe()); resolve(); }
       function check() { if (pc.connectionState === "connected" && channel.readyState === "open") finish(); }
@@ -156,33 +133,44 @@ it("completes a Codex realtime call and returns the caller's words plus audio", 
     expect(pc.connectionState).toBe("connected");
     expect(channel.readyState).toBe("open");
 
-    const sender = pc.getTransceivers()[0]?.sender;
-    if (!sender) {
-      throw new Error("audio sender missing");
-    }
     let sequence = 1;
-    let timestamp = 0;
-    for (const frame of pcmuFrames(wav)) {
-      await sender.sendRtp(rtp(sequence, timestamp, frame));
-      sequence += 1;
-      timestamp += 160;
-      await new Promise((resolve) => setTimeout(resolve, 20));
+    async function send(frame: Buffer, interrupt = false) {
+      // PCMU uses both signs for silence. Count overlap only during voiced input.
+      talking = interrupt && frame.some(b => (b & 127) < 83);
+      await transceiver.sender.sendRtp(rtp(sequence, sequence * 160, frame));
+      sequence++;
+      await new Promise(resolve => setTimeout(resolve, 20));
+      talking = false;
     }
-
-    const heardBy = Date.now() + 8_000;
-    while (Date.now() < heardBy) {
-      if (/agency relay/i.test(messages.join("\n")) && audioPackets > 0) {
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 200));
+    const silence = Buffer.alloc(160, 0xff);
+    for (const frame of pcmuFrames(wav)) await send(frame);
+    const deadline = Date.now() + 10_000;
+    while (loud < 10 && Date.now() < deadline) await send(silence);
+    expect(loud).toBeGreaterThanOrEqual(10);
+    const interrupt = readFileSync(new URL("./fixtures/interrupt.wav", import.meta.url));
+    for (const frame of pcmuFrames(interrupt)) await send(frame, true);
+    const heard = (s: string) => /agency relay[\s\S]*purple turtle/i.test(s);
+    const until = Date.now() + 8_000;
+    while (!heard(input) && Date.now() < until) await send(silence);
+    console.info("Realtime packets", { audioPackets, loud, overlap });
+    expect(heard(input)).toBe(true);
+    expect(overlap).toBeGreaterThan(0);
+    for (const socket of observers) {
+      let words = "";
+      await socket.waitFor(message => {
+        if (message.kind === "text") words += transcript(message.data.toString("utf8"));
+        return heard(words);
+      }, 4_000);
     }
-    const transcript = messages.join("\n");
-    const transcriptMatches = /agency relay/i.test(transcript) && !transcript.toLowerCase().includes("<html");
-    console.info("Realtime transcript matched", transcriptMatches, "audio packets", audioPackets);
-    expect(transcriptMatches).toBe(true);
-    expect(audioPackets).toBeGreaterThan(0);
+    expect(eventError).toBe(false);
   } finally {
+    observers.forEach(socket => socket.close());
     disposers.forEach(dispose => dispose());
     await pc.close();
   }
-}, 60_000);
+}, 90_000);
+
+if (process.env.LIVE_SINGLE_CALL !== "1") {
+  it("transcribes and answers on a standalone Realtime socket", () =>
+    socketSpeech(env("MINI_ONLY_CODEX_SURFACE_API_KEY"), "gpt-realtime-1.5", false));
+}

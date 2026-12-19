@@ -35,8 +35,9 @@ Defaults choose credentials only when a new key is issued. Runtime uses `api_key
 
 Members can open **比较客户端能力** in their workspace. Administrators see the same catalog when issuing a key. Expand an interface count to see exact methods and paths. The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, quota, upstream plan and model still apply.
 
+- **已实测** applies to the named task on a test connection. It does not certify every model, account or adjacent operation. See the [API examples](../../tests/live/README.md#codex-api-examples) for reproducible checks.
 - **未验证** indicates a registered transport without sufficient business-result evidence.
-- **探索中** identifies a candidate interface whose acceptance by that upstream subscription is unknown.
+- **探索中** identifies a candidate interface without confirmed subscription support, including attempts the upstream rejected.
 - **仅限个人连接** requires a member-owned ChatGPT connection. A dash means no integration for that service. It makes no claim about the provider's other products.
 - Grok and explicitly delegated xAI share a credential family with different grants. An xAI operation does not confer equivalent access through Grok.
 
@@ -54,6 +55,14 @@ Use the API key's bound ChatGPT credential for each attempt. A personal connecti
 - Each admitted socket handshake costs one Credit. Frames remain opaque. An accepted handshake proves neither task completion nor token usage.
 
 Generated setup uses `/backend-api/codex` for inference and the Relay's `wss://api.trustedtunnel.app/v1` for realtime control. A custom provider and Relay bearer do not enable every first-party client feature. Route registration does not establish upstream subscription support. Verify client availability and terminal outcomes separately.
+
+### ChatGPT subscription boundaries
+
+- For a Frameless WebRTC call, send JSON with `sdp` and `session` to `POST /backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas` with `OpenAI-Alpha: quicksilver=v2`. Use the returned Location ID and the same Relay key and protocol header for the observer at `/v1/live/{call_id}` or `/v1/realtime?call_id={call_id}`. Standalone WebSocket sessions require their own session initialization and upstream authorization.
+- For [live video](https://developers.openai.com/api/docs/guides/voice-webrtc), offer an H.264 send-only video track with the microphone before creating the call. WebRTC media travels directly between peers. Check that the answer accepts video, outbound frames increase and the reply identifies changes visible only in the video. An observer transcript or a delegation request alone cannot establish visual understanding.
+- The public API's multipart `POST /v1/live` contract differs from ChatGPT backend call creation. The current Relay alias preserves the payload and targets the backend Live path. Supporting a distinct public multipart upstream would require explicit dispatch and call ownership checks. Do not retry a failed creation against a different origin.
+- Realtime audio output does not establish standalone speech billing eligibility. Search results can contain text references without the requested image bytes. Verify the returned media separately.
+- A shared credential represents one upstream identity. A member's Relay key alone cannot establish ownership of a voice preference, room or attachment. Any future shared access design needs explicit upstream resource authorization for writes, metadata reads and subsequent content fetches. Test private operations with a personal connection and a room owned by the tester.
 
 ## Grok
 

@@ -255,7 +255,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       realTask: true,
       auditPath: "/backend-api/codex/live",
       supportStatus: "active",
-      notes: "Codex Realtime v3 call create — opaque ChatGPT backend /live through egress"
+      notes: "Exploratory backend /live POST through egress. Frameless WebRTC uses realtime/calls."
     },
     codexMediaPlan("realtime_websocket", "/backend-api/codex/realtime", "WS"),
     codexMediaPlan("live_websocket", "/backend-api/codex/live", "WS"),

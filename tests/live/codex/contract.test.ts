@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { HOST, call, codexLanguageModel, env, bytesToUtf8 } from "../support";
 import { StorySocket } from "../websocket";
-import { SocketOutcome } from "../oracles";
+import { SocketOutcome, assertResponseHasText } from "../oracles";
 import { assertNoSecret, parseJson } from "../runtime";
 
 it.each(["/backend-api/codex/responses", "/v1/responses"])("completes Codex Responses over WebSocket at %s", async path => {
@@ -47,8 +47,8 @@ it("rejects a Codex response with an unknown stream option", async () => {
   expect(response.status).toBe(400);
 });
 
-it("rejects malformed Codex response JSON", async () => {
-  const response = await call(`${HOST.codex}/backend-api/codex/responses`, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {
+it.each(["/backend-api/codex/responses", "/v1/responses"])("rejects malformed JSON at %s", async path => {
+  const response = await call(HOST.codex + path, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {
     method: "POST",
     headers: {
       Accept: "text/event-stream",
@@ -59,19 +59,7 @@ it("rejects malformed Codex response JSON", async () => {
   expect(response.status).toBe(400);
 });
 
-it("rejects the same malformed legacy Responses body", async () => {
-  const response = await call(`${HOST.codex}/v1/responses`, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {
-    method: "POST",
-    headers: {
-      Accept: "text/event-stream",
-      "Content-Type": "application/json"
-    },
-    body: Uint8Array.from([0xff])
-  });
-  expect(response.status).toBe(400);
-});
-
-it("accepts a unary Codex response or a controlled 400", async () => {
+it("checks unary HTTP compatibility without counting a 400 as inference", async () => {
   const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
   const response = await call(`${HOST.codex}/backend-api/codex/responses`, key, {
@@ -88,5 +76,6 @@ it("accepts a unary Codex response or a controlled 400", async () => {
   expect([200, 400]).toContain(response.status);
   if (response.status === 200) {
     expect(response.contentType.toLowerCase()).toContain("application/json");
+    assertResponseHasText(parseJson(response.text));
   }
 });

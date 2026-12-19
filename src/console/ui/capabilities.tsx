@@ -16,7 +16,7 @@ export function CapabilityComparison({ model }: { readonly model: { view: Surfac
             </article>
           ))}
         </div>
-        <p className="caption">这里列出各服务的接入范围。实际权限取决于密钥、上游账号和模型。未验证表示已有路由，尚未确认任务成功。探索中表示订阅能否使用此接口仍未知。横线表示中继尚未接入。</p>
+        <p className="caption">这里列出各服务的接入范围。实际权限取决于密钥、上游账号和模型。已实测表示测试账号完成过所述任务。未验证表示已有路由，尚未确认任务成功。探索中表示订阅能否使用此接口仍未知。横线表示中继尚未接入。</p>
         <div className="surface-capability-table-wrap">
           <Table className="surface-capability-table" aria-label="服务能力比较">
             <TableHeader>
@@ -39,7 +39,7 @@ export function CapabilityComparison({ model }: { readonly model: { view: Surfac
                       const cell = row.cells[surface.id];
                       return (
                         <TableCell key={surface.id} data-surface-cell={surface.id} data-capability-state={cell.state}>
-                          <span className="capability-mobile-surface" aria-hidden="true">{surface.label}</span>
+                          <span className="capability-mobile-surface">{surface.label}</span>
                           {cell.state === "not_available"
                             ? <span className="capability-state" aria-label={cell.label}>—</span>
                             : <span className="capability-state">{cell.label}</span>}

@@ -1,11 +1,16 @@
 name: Live
-run-name: ${{ inputs.credit_reconciliation_only && 'Live · Credit reconciliation only' || inputs.audio_diagnostic && 'Live · Audio metadata diagnostic' || inputs.realtime_only && 'Live · Codex Realtime only' || 'Live · Full graph' }}
+run-name: ${{ inputs.credit_reconciliation_only && 'Live · Credit reconciliation only' || inputs.audio_diagnostic && 'Live · Audio metadata diagnostic' || inputs.realtime_only && 'Live · Codex Realtime only' || inputs.scope || 'Full' }}
 
 on:
   schedule:
     - cron: "17 19 * * *"
   workflow_dispatch:
     inputs:
+      scope:
+        description: Run one scope. Leave Full selected when using a legacy switch.
+        type: choice
+        default: Full
+        options: [Full, Codex-API, Codex-Realtime, Codex-Media, Codex-Diagnostics, Credit-Reconciliation, xAI-Audio]
       credit_reconciliation_only:
         description: Four Responses invocations for Credit reconciliation; no other Live jobs
         type: boolean
@@ -27,9 +32,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  select:
+    name: Select Live scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.pick.outputs.scope }}
+    steps:
+      - id: pick
+        env:
+          REQUESTED: ${{ inputs.scope || 'Full' }}
+          CREDIT: ${{ inputs.credit_reconciliation_only }}
+          AUDIO: ${{ inputs.audio_diagnostic }}
+          REALTIME: ${{ inputs.realtime_only }}
+        run: |
+          scope="$REQUESTED"
+          for entry in "$CREDIT:Credit-Reconciliation" "$AUDIO:xAI-Audio" "$REALTIME:Codex-Realtime"; do
+            if [[ "$entry" == true:* ]]; then
+              [[ "$scope" == Full ]] || { echo "Choose one Live scope"; exit 1; }
+              scope="${entry#*:}"
+            fi
+          done
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+
   credit_reconciliation:
     name: Accounting · Credit reconciliation
-    if: ${{ inputs.credit_reconciliation_only && !inputs.audio_diagnostic && !inputs.realtime_only }}
+    needs: [select]
+    if: needs.select.outputs.scope == 'Credit-Reconciliation'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -50,7 +78,8 @@ jobs:
 
   audio_diagnostic:
     name: Diagnostic · Audio metadata
-    if: ${{ inputs.audio_diagnostic && !inputs.realtime_only && !inputs.credit_reconciliation_only }}
+    needs: [select]
+    if: needs.select.outputs.scope == 'xAI-Audio'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,7 +96,8 @@ jobs:
 
   reachability:
     name: Reachability · Production ingress
-    if: ${{ !inputs.realtime_only && !inputs.audio_diagnostic && !inputs.credit_reconciliation_only }}
+    needs: [select]
+    if: needs.select.outputs.scope == 'Full'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -102,7 +132,8 @@ jobs:
 
   codex_catalog:
     name: Codex · Catalog
-    needs: [reachability]
+    needs: [select, reachability]
+    if: ${{ !cancelled() && (needs.select.outputs.scope == 'Codex-API' || needs.reachability.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -153,8 +184,10 @@ jobs:
 
   codex_realtime:
     name: Codex · Realtime
-    needs: [codex_responses]
-    if: ${{ !cancelled() && !inputs.audio_diagnostic && !inputs.credit_reconciliation_only && (inputs.realtime_only || needs.codex_responses.result == 'success') }}
+    needs: [select, codex_responses]
+    if: ${{ !cancelled() && (needs.select.outputs.scope == 'Codex-Realtime' || needs.codex_responses.result == 'success') }}
+    env:
+      LIVE_SINGLE_CALL: ${{ (inputs.realtime_only || needs.select.outputs.scope == 'Full') && '1' || '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -169,9 +202,53 @@ jobs:
           MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/realtime.test.ts --no-file-parallelism
 
+  codex_media:
+    name: Codex · Media
+    needs: [select]
+    if: needs.select.outputs.scope == 'Codex-Media' || needs.select.outputs.scope == 'Codex-API'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare Live tooling
+        uses: ./.github/actions/setup-live
+      - name: Prepare media decoder
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Verify Codex · Media
+        env:
+          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/media.test.ts --no-file-parallelism
+
+  codex_diagnostics:
+    name: Codex · Diagnostics
+    needs: [select]
+    if: needs.select.outputs.scope == 'Codex-Diagnostics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare Live tooling
+        uses: ./.github/actions/setup-live
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Verify Codex · Diagnostics
+        env:
+          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/diagnostics.test.ts --no-file-parallelism
+
   codex_client:
+    if: needs.select.outputs.scope == 'Full'
     name: Clients · Codex
-    needs: [codex_responses]
+    needs: [select, codex_responses]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -513,8 +590,8 @@ jobs:
 
   billing:
     name: Accounting · Billing
-    needs: [codex_contract, codex_responses, codex_client, grok_responses, grok_images, grok_videos, grok_client_text, grok_client_image, grok_client_video, credits]
-    if: ${{ !cancelled() && !inputs.realtime_only && !inputs.audio_diagnostic && !inputs.credit_reconciliation_only }}
+    needs: [select, codex_contract, codex_responses, codex_client, grok_responses, grok_images, grok_videos, grok_client_text, grok_client_image, grok_client_video, credits]
+    if: ${{ !cancelled() && needs.select.outputs.scope == 'Full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

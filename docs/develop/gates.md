@@ -136,6 +136,8 @@ Provider observation stays non-interfering. Control-plane transactional audit mu
 
 ## Evidence interpretation
 
+For subscription API changes, choose the [bounded Live scope](../../tests/live/README.md#codex-api-examples) that exercises the affected task. Record the credential family, requested model when relevant, and the last confirmed outcome. A successful handshake, media negotiation or local forwarding check alone cannot establish task completion. Keep exploratory failures separate from scheduled acceptance.
+
 Keep three levels separate: mechanism confirmed by source/deterministic tests; current trigger observed from a supported client/provider/runtime; and user impact observed crossing Agency Relay. Historical rationale deserves investigation but cannot override the accepted authority contract or a reproducible local correctness defect.
 
 A bounded probe not observing a behavior is negative evidence for that experiment only. A timeout proves the desired result was not established in its window, not which component failed. Counts, timings, order and intermediate trajectories are diagnostics unless an owned contract guarantees them.

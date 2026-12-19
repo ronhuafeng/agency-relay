@@ -138,19 +138,33 @@ it("keeps personal media and socket requests on their own credential", async () 
   }
 });
 
-it("changes only the owner's voice preference with the personal credential", async () => {
+it.each([undefined, new Uint8Array()])("accepts an empty personal voice PATCH (case %#)", async body => {
   const { f } = personalFixture();
   const { token, connection } = await memberKey(f, "voice_owner");
   const path = "/settings/account_user_setting?feature=voice_name&value=test";
   const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api" + path, {
-    method: "PATCH", headers: { Authorization: "Bearer " + token }
+    method: "PATCH", headers: { Authorization: "Bearer " + token }, body
   }), f.env, f.ctx, f.deps);
   expect(response.status).toBe(200);
   await response.text();
   await f.ctx.flush();
   expect(f.fetchCalls[0]).toMatchObject({
-    method: "PATCH", url: "http://codex-egress.internal" + path, authorization: "Bearer fixture_" + connection
+    method: "PATCH", url: "http://codex-egress.internal" + path, authorization: "Bearer fixture_" + connection,
+    rawBody: new Uint8Array()
   });
+});
+
+it("rejects voice PATCH bytes before reading a personal credential", async () => {
+  const { f, reads } = personalFixture();
+  const { token } = await memberKey(f, "voice_owner");
+  const response = await handleRequest(new Request(
+    "https://api.trustedtunnel.app/backend-api/settings/account_user_setting?feature=voice_name&value=test",
+    { method: "PATCH", headers: { Authorization: "Bearer " + token }, body: new Uint8Array([0]) }
+  ), f.env, f.ctx, f.deps);
+  expect(response.status).toBe(400);
+  await f.ctx.flush();
+  expect(reads).toEqual([]);
+  expect(f.fetchCalls).toHaveLength(0);
 });
 
 it("rejects disabled credentials and login changes before any credential or credit", async () => {
