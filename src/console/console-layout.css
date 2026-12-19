@@ -970,12 +970,13 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
 .route-inspection-grid { min-width:0; }
 .route-inspection-grid>.visible-row-filter { min-width:0; padding:var(--space-3) var(--space-4); }
 .route-inspect-path,.route-inspector { display:none; }
-@media (min-width:1200px) {
-  .route-catalog[data-route-ready] .route-inspection-grid:has(.route-inspector) { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,.42fr); gap:var(--space-4); align-items:start; }
+@media (min-width:1200px) and (scripting:enabled) {
+  .route-catalog .route-inspection-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,.42fr); gap:var(--space-4); align-items:start; }
   .route-catalog[data-route-ready] .route-native-path { display:none; }
   .route-inspect-path { display:block; min-height:var(--control-target); text-align:left; color:inherit; }
   .route-inspect-path:is(:hover,:focus-visible) { text-decoration:underline; }
-  .route-inspector { display:block; min-width:0; padding:var(--space-4); background:var(--card); border:var(--control-divider) solid var(--border); overflow-wrap:anywhere; }
+  .route-inspection-grid .route-table td:nth-child(4) .tone-badge { white-space:nowrap; }
+  .route-inspector { display:block; position:sticky; top:var(--space-4); min-width:0; padding:var(--space-4); background:var(--card); border:var(--control-divider) solid var(--border); overflow-wrap:anywhere; }
   .route-inspector h3 { font:var(--typography-section-title); margin:0 0 var(--space-3); }
   .route-inspector .admin-facts { display:grid; gap:0; }
   .route-inspector .admin-facts>div { padding:var(--space-2) 0; border-top:var(--control-divider) solid var(--border); display:grid; gap:var(--space-1); }

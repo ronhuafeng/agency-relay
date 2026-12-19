@@ -78,8 +78,13 @@ test('desktop route inspection follows the selected path and filter using local 
   const row=host.locator('[data-route-id="codex.responses_websocket"]');
   await row.locator('.route-inspect-path').press('Enter');
   await expect(row.locator('.route-inspect-path')).toHaveAttribute('aria-pressed','true');
-  await expect(inspector).toContainText('GET /backend-api/codex/responses');
+  await expect(inspector).toContainText('WS /backend-api/codex/responses');
   await expect(inspector).toContainText('surface:codex:production');
+  const remote = host.locator('[data-route-id="codex.remote_socket"]');
+  await remote.locator('.route-inspect-path').click();
+  await expect(inspector).toBeInViewport();
+  await expect(inspector).toContainText('WS /backend-api/wham/remote/control/server');
+  await expect(inspector).toContainText('仅限个人连接');
   await host.getByRole('searchbox').fill('/models');
   await expect(inspector).toHaveAttribute('data-inspected-route','codex.models');
   await host.getByRole('searchbox').fill('zero_matching_path');
@@ -88,7 +93,7 @@ test('desktop route inspection follows the selected path and filter using local 
   await page.setViewportSize({width:390,height:844});
   await expect(inspector).toBeHidden();
   await row.getByRole('button',{name:'请求与授权详情'}).click();
-  await expect(row.locator('aside:popover-open')).toContainText('GET /backend-api/codex/responses');
+  await expect(row.locator('aside:popover-open')).toContainText('WS /backend-api/codex/responses');
   expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
 });
 
@@ -105,7 +110,7 @@ test('route filtering, exact provider selection and Back retain context', async 
   const websocket = host.locator('[data-route-id="codex.responses_websocket"]');
   await websocket.getByRole('button', {name:'请求与授权详情'}).press('Enter');
   const routeDetail = page.locator('aside:popover-open');
-  await expect(routeDetail).toContainText('GET /backend-api/codex/responses');
+  await expect(routeDetail).toContainText('WS /backend-api/codex/responses');
   await expect(routeDetail).toContainText('api.trustedtunnel.app');
   await page.keyboard.press('Escape');
   await page.goto('/admin?view=credentials&q=shared');
