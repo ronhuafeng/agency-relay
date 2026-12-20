@@ -50,7 +50,7 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   expect(response?.headers()['cache-control']).toBe('no-store');
   await expect(page.getByRole('navigation', { name: '控制台页面' })).toBeVisible();
   await expect(page.locator('[data-user-id="other"]')).toContainText('other@example.test');
-  const cookie = (await context.cookies()).find((item) => item.name === '__Host-mini-console');
+  const cookie = (await context.cookies()).find((item) => item.name === '__Host-agency-console');
   expect(Boolean(cookie?.secure && cookie.httpOnly && cookie.sameSite === 'Lax' && !cookie.domain.startsWith('.'))).toBe(true);
 
   await authenticate(context, worker, 'member');
@@ -109,7 +109,7 @@ test('cookie-free API transport failures cannot carry browser-session authority 
     const fault = worker.hold({ method: 'POST', path: '/me/ui/keys/member-key/revoke' });
     const result = probe.post('/me/ui/keys/member-key/revoke', { maxRetries: 0 }).then(() => ({ failed: false, credentialInError: false }), error => ({
       failed: true,
-      credentialInError: /__Host-mini-console=|(?:^|\n)\s*-?\s*(?:cookie|authorization):/i.test(String(error))
+      credentialInError: /__Host-agency-console=|(?:^|\n)\s*-?\s*(?:cookie|authorization):/i.test(String(error))
     }));
     await fault.entered; fault.disconnect();
     expect(await result).toEqual({ failed: true, credentialInError: false });

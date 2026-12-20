@@ -12,7 +12,7 @@ import time
 import unittest
 import urllib.request
 
-from egress_test_support import PROTOCOL, SHIM_DIR, TRACE_HEADER, protected_headers
+from egress_test_support import PROTOCOL, PROXY_DIR, TRACE_HEADER, loopback_origin, protected_headers
 
 
 EVENTS = [
@@ -56,7 +56,6 @@ class DelayedUpstream(http.server.BaseHTTPRequestHandler):
     def log_message(self, _format: str, *_args: object) -> None:
         return
 
-RESPONSES_ROUTE = "/backend-api/codex/responses"
 
 
 def unused_port() -> int:
@@ -71,22 +70,22 @@ class EgressObservabilityTest(unittest.TestCase):
         upstream.received_trace_ids = []  # type: ignore[attr-defined]
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
-        shim_port = unused_port()
+        proxy_port = unused_port()
         secret = "fixture-egress-secret"
         trace_id = "11111111-1111-4111-8111-111111111111"
-        server_path = SHIM_DIR / "server.mjs"
+        server_path = PROXY_DIR / "server.mjs"
         environment = {
             **os.environ,
             "BIND_HOST": "127.0.0.1",
-            "PORT": str(shim_port),
-            "CODEX_EGRESS_SECRET": secret,
-            "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
+            "PORT": str(proxy_port),
+            "EGRESS_PROXY_SECRET": secret,
+            "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
         }
         stderr_file = tempfile.NamedTemporaryFile(prefix="egress-observability-", suffix=".log", delete=False)
         stderr_path = pathlib.Path(stderr_file.name)
         stderr_file.close()
         stderr_writer = stderr_path.open("w")
-        shim = subprocess.Popen(
+        proxy = subprocess.Popen(
             ["node", str(server_path)],
             env=environment,
             stdout=subprocess.DEVNULL,
@@ -96,9 +95,9 @@ class EgressObservabilityTest(unittest.TestCase):
         stderr = ""
 
         try:
-            self._wait_until_healthy(shim_port)
+            self._wait_until_healthy(proxy_port)
             request = urllib.request.Request(
-                f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
+                f"http://127.0.0.1:{proxy_port}/backend-api/codex/responses",
                 data=b'{"model":"fixture","input":"fixture-prompt"}',
                 headers=protected_headers(secret, {
                     "Content-Type": "application/json",
@@ -107,7 +106,7 @@ class EgressObservabilityTest(unittest.TestCase):
                     "Cookie": "fixture-cookie",
                     "Forwarded": "for=fixture-forwarded-identity",
                     TRACE_HEADER: trace_id,
-                }, upstream_port=upstream.server_port, route=RESPONSES_ROUTE),
+                }, upstream_port=upstream.server_port),
                 method="POST",
             )
             started_at = time.monotonic()
@@ -123,20 +122,20 @@ class EgressObservabilityTest(unittest.TestCase):
             for supplied_trace in (None, "private-invalid-transport-trace"):
                 transport_headers = {} if supplied_trace is None else {TRACE_HEADER: supplied_trace}
                 uncorrelated_request = urllib.request.Request(
-                    f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
+                    f"http://127.0.0.1:{proxy_port}/backend-api/codex/responses",
                     data=b'{"model":"fixture"}',
                     headers=protected_headers(secret, {
                         "Content-Type": "application/json",
                         "Authorization": "Bearer fixture-bearer-token",
-                    }, transport_headers, upstream_port=upstream.server_port, route=RESPONSES_ROUTE),
+                    }, transport_headers, upstream_port=upstream.server_port),
                     method="POST",
                 )
                 with urllib.request.urlopen(uncorrelated_request, timeout=5) as response:
                     self.assertEqual(response.read(), b"".join(EVENTS))
             self._wait_for_outcome_count(stderr_path, stderr_writer, 3)
         finally:
-            shim.terminate()
-            shim.wait(timeout=5)
+            proxy.terminate()
+            proxy.wait(timeout=5)
             stderr_writer.close()
             stderr = stderr_path.read_text()
             stderr_path.unlink(missing_ok=True)
@@ -165,7 +164,7 @@ class EgressObservabilityTest(unittest.TestCase):
             "transport_trace_id": trace_id,
             "transport_trace_status": PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
             "method": "POST",
-            "path": "/backend-api/codex/responses",
+            "origin": loopback_origin(upstream.server_port),
         })
         self.assertEqual(
             set(outcome),
@@ -179,7 +178,7 @@ class EgressObservabilityTest(unittest.TestCase):
             PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
         )
         self.assertEqual(outcome["method"], "POST")
-        self.assertEqual(outcome["path"], "/backend-api/codex/responses")
+        self.assertEqual(outcome["origin"], loopback_origin(upstream.server_port))
         self.assertEqual(outcome["status"], 200)
         self.assertEqual(
             outcome["transport_outcome"],
@@ -238,7 +237,7 @@ class EgressObservabilityTest(unittest.TestCase):
         )
         self.assertIsNotNone(response_event, stderr)
         assert response_event is not None
-        self.assertEqual(response_event["path"], "/backend-api/codex/responses")
+        self.assertEqual(response_event["origin"], loopback_origin(upstream.server_port))
         self.assertEqual(response_event["status"], 200)
         self.assertEqual(response_event["received_media_type"], "http_sse")
         self.assertEqual(response_event["selected_media_type"], "http_sse")
@@ -254,7 +253,7 @@ class EgressObservabilityTest(unittest.TestCase):
             if self._health_is_ready(port):
                 return
             time.sleep(0.02)
-        self.fail("egress shim did not become healthy")
+        self.fail("egress proxy did not become healthy")
 
     def _wait_for_outcome_count(
         self,

@@ -96,7 +96,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       loadCodexAccount: async (authId) => {
         try {
           const freshToken = readTokenResult(await codexTokenAuthority(env, authId).getFreshAccessToken());
-          return await readCodexAccountSnapshot(env, freshToken, request.signal);
+          return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
         } catch {
           return unavailableCodexAccountSnapshot();
         }
@@ -665,7 +665,7 @@ async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Res
         expires_at: codexAuths.find((auth) => auth.status === "active")?.expires_at ?? null
       }
     },
-    codex_egress: egressConfigured,
+    egress_proxy: egressConfigured,
     production_ready: database === "available"
       && tokenAuthority === "available"
       && egressConfigured === "configured",

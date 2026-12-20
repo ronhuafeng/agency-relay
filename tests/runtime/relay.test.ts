@@ -11,13 +11,13 @@ it("relays exact JSON bytes and metadata to the reviewed profile with isolated c
   const output=new Uint8Array([32,123,34,120,34,58,49,125,10]);
   const seen:{url:string;isolated:boolean;credential:boolean;bytes:boolean;method:string|null}[]=[];
   const f=await oauthFixture(undefined,{upstream:async request=>{
-    seen.push({url:request.url,isolated:!["Authorization","Cookie","X-Api-Key","X-Mini-Route","X-OpenAI-Actor-Authorization"].some(name=>request.headers.has(name)),
+    seen.push({url:request.url,isolated:!["Authorization","Cookie","X-Api-Key","X-Agency-Route","X-OpenAI-Actor-Authorization"].some(name=>request.headers.has(name)),
       credential:request.headers.get("X-Goog-Api-Key")==="synthetic-stitch-key",bytes:Buffer.from(await request.arrayBuffer()).equals(payload),method:request.headers.get("Mcp-Method")});
     return new Response(output,{headers:{"Content-Type":"application/json","X-Goog-Api-Key":"synthetic-secret","WWW-Authenticate":"synthetic-challenge","Set-Cookie":"synthetic-cookie","Mcp-Protocol-Version":"2026-07-28"}});
   }});
   try{
     const a=await authorizedTokens(f);
-    const response=await f.runtime.dispatchFetch(RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${a.tokens.access_token}`,Cookie:"caller-cookie","X-Api-Key":"caller-key","X-Goog-Api-Key":"caller-key","X-Mini-Route":"caller-route","X-OpenAI-Actor-Authorization":"caller-actor","Mcp-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list","Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:payload});
+    const response=await f.runtime.dispatchFetch(RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${a.tokens.access_token}`,Cookie:"caller-cookie","X-Api-Key":"caller-key","X-Goog-Api-Key":"caller-key","X-Agency-Route":"caller-route","X-OpenAI-Actor-Authorization":"caller-actor","Mcp-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list","Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:payload});
     expect(response.status).toBe(200);
     expect(Buffer.from(await response.arrayBuffer()).equals(output)).toBe(true);
     expect(seen).toEqual([{url:"https://stitch.googleapis.com/mcp",isolated:true,credential:true,bytes:true,method:"tools/list"}]);
@@ -57,7 +57,7 @@ it("caps one installation at sixteen leases across members and keeps another ins
   try{
     for(const member of ["second","third","fourth","fifth"]){
       await f.db.prepare("INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES(?,?,?,'human','user','active',1,?,?)").bind(member,`${member}@example.test`,`${member}@example.test`,new Date().toISOString(),new Date().toISOString()).run();
-      f.cookies.set(member,`__Host-mini-console=${await createConsoleSession(f.env,{id:member,email:`${member}@example.test`,sessionEpoch:0})}`);
+      f.cookies.set(member,`__Host-agency-console=${await createConsoleSession(f.env,{id:member,email:`${member}@example.test`,sessionEpoch:0})}`);
       const granted=await f.runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/design/access/${member}`,{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"granted",expectedRevision:0,expiresAt:null})});
       expect(granted.status).toBe(200);
     }

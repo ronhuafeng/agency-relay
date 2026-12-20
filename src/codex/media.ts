@@ -5,24 +5,22 @@ import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
 import { forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import type { ExecutionDependencies } from "../types";
+import type { FreshAccessToken } from "./types";
 
 type Resource = { kind: "file" | "call"; id: string };
 const validId = /^[a-zA-Z0-9_-]{1,200}$/;
 
-export function requestedResource(url: URL, plan: string): Resource | undefined {
+/** The owner-bound resource a request names. Only a plan that declares `call_id` may carry that query. */
+export function requestedResource(url: URL, plan: ExecutionPlan): Resource | undefined {
+  const owned = plan.ownedResource;
   const calls = [...url.searchParams].filter(([key]) => key.toLowerCase() === "call_id");
-  if (calls.length && plan !== "codex.realtime_websocket") {
-    throw routeNotFound();
-  }
   if (calls.length) {
     const [key, id] = calls[0]!;
-    if (calls.length !== 1 || key !== "call_id" || !validId.test(id)) throw routeNotFound();
+    if (owned?.from !== "call_id" || calls.length !== 1 || key !== "call_id" || !validId.test(id)) throw routeNotFound();
     return { kind: "call", id };
   }
-  if (plan === "codex.hangup") return { kind: "call", id: url.pathname.split("/").at(-2)! };
-  if (plan === "codex.live_sideband") return { kind: "call", id: url.pathname.split("/").at(-1)! };
-  if (plan === "codex.files_uploaded") return { kind: "file", id: url.pathname.split("/").at(-2)! };
-  return undefined;
+  if (!owned || owned.from === "call_id") return undefined;
+  return { kind: owned.kind, id: url.pathname.split("/").at(owned.from)! };
 }
 
 async function binding(env: Env, auth: AuthenticatedUser, account: string, resource: Resource) {
@@ -72,20 +70,21 @@ async function fileMetadata(response: Response) {
   return { id, response: new Response(body, response) };
 }
 
-export async function bindCreatedMedia(env: Env, auth: AuthenticatedUser, account: string, plan: string, response: Response, now: Date) {
-  if (!response.ok) return response;
+/** Bind the resource a successful response creates to its caller: a file by its body, a call by Location. */
+export async function bindCreatedMedia(
+  env: Env, auth: AuthenticatedUser, account: string, created: ExecutionPlan["createdResource"], response: Response, now: Date
+) {
+  if (!response.ok || !created) return response;
   let resource: Resource;
-  if (plan === "codex.files_create") {
+  if (created === "file") {
     const file = await fileMetadata(response);
     response = file.response;
     resource = { kind: "file", id: file.id };
-  } else if (plan === "codex.realtime_calls" || plan === "codex.live") {
+  } else {
     const id = response.headers.get("location")?.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1);
     if (!id) return response;
     if (!validId.test(id)) throw invalidMedia();
     resource = { kind: "call", id };
-  } else {
-    return response;
   }
   const [key, owner] = await binding(env, auth, account, resource);
   const [, write] = await env.DB.batch([
@@ -101,15 +100,14 @@ export async function bindCreatedMedia(env: Env, auth: AuthenticatedUser, accoun
 /** A Codex WebSocket: authenticate the upstream handshake, then relay frames unread. */
 export async function forwardCodexWebSocket(
   request: Request, target: URL, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
-  attempt: AdmittedProviderAttempt, plan: ExecutionPlan, serverToken: string | null
+  attempt: AdmittedProviderAttempt, plan: ExecutionPlan, token: FreshAccessToken
 ) {
   const credentials = {
     baseUrl: target.origin,
-    accessToken: serverToken ?? attempt.credential.accessToken,
+    accessToken: token.access_token,
     upstreamClientIdentity: "none" as const,
     fallbackIdentityVersion: null,
-    extraHeaders: !serverToken && attempt.credential.accountId
-      ? [["ChatGPT-Account-Id", attempt.credential.accountId] as const] : []
+    extraHeaders: token.account_id ? [["ChatGPT-Account-Id", token.account_id] as const] : []
   };
   try {
     const result = await forwardTransparentWebSocket(new Request(target, request), deps, credentials);

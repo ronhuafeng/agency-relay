@@ -407,7 +407,7 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     // The IdP itself is not under test. Restore a fresh native session, then use
     // the exact allowed GET destination encoded by the rejected form's recovery.
     const session=await createConsoleSession(f.env,{id:identity,email:`${identity}@example.test`,sessionEpoch:0});
-    f.cookies.set(identity,`__Host-mini-console=${session}`);
+    f.cookies.set(identity,`__Host-agency-console=${session}`);
     await authenticate(context,worker,identity);
     await page.goto(destination.searchParams.get("return")!);
     if(identity==="admin"){await expect(page.getByRole("region",{name:"Design 管理",exact:true})).toBeVisible();await expect(page.getByRole("textbox",{name:"服务名称",exact:true})).toHaveValue("Design");}

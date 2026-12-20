@@ -63,8 +63,8 @@ describe("client setup projection", () => {
     expect(grokConfig).toContain(
       '[endpoints]\nxai_api_base_url = "https://grok.trustedtunnel.app/v1"'
     );
-    expect(grokConfig).toContain('default = "mini-grok-4-7"');
-    expect(grokConfig).toContain('[model.mini-grok-4-7]\nmodel = "grok-4.7"');
+    expect(grokConfig).toContain('default = "agency-grok-4-7"');
+    expect(grokConfig).toContain('[model.agency-grok-4-7]\nmodel = "grok-4.7"');
     expect(grokConfig).toContain('name = "Agency Relay Grok 4.7"');
     expect(grokConfig).not.toContain("grok-4.6");
     expect(grokConfig).toContain("请管理员在控制台「上游连接」检查 Grok 连接");

@@ -13,7 +13,7 @@ import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
  * public-API, ChatGPT API and Codex Cloud operations go directly to their fixed origin. A new
  * Codex plan must add its row here before it can pass.
  */
-const PROXY = "http://codex-egress.internal";
+const PROXY = "http://egress-proxy.internal";
 const CHATGPT = "https://chatgpt.com";
 const OPENAI = "https://api.openai.com";
 
@@ -202,7 +202,7 @@ async function dispatchFixture() {
       status: response.status,
       target: call ? call.url.split("?")[0] : null,
       upgrade: call?.headers.get("Upgrade") ?? null,
-      proxyOrigin: call?.headers.get("x-codex-egress-origin") ?? null,
+      proxyOrigin: call?.headers.get("x-egress-origin") ?? null,
       proxyRoute: call?.headers.get("x-codex-egress-route") ?? null,
       plan: audit?.route_profile_id ?? null
     };

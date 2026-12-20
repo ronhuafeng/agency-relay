@@ -1,11 +1,10 @@
 {
-  "manifestHeader": "x-mini-header-manifest",
-  "secretHeader": "x-codex-egress-secret",
-  "originHeader": "x-codex-egress-origin",
-  "routeHeader": "x-codex-egress-route",
+  "manifestHeader": "x-egress-manifest",
+  "secretHeader": "x-egress-secret",
+  "originHeader": "x-egress-origin",
   "transportTrace": {
-    "header": "x-mini-transport-trace-id",
-    "schemaVersion": 1,
+    "header": "x-egress-trace-id",
+    "schemaVersion": 2,
     "events": {
       "workerOutcome": "worker_request_outcome",
       "egressAccepted": "egress_request_accepted",
@@ -48,7 +47,7 @@
         "transport_trace_id",
         "transport_trace_status",
         "method",
-        "path"
+        "origin"
       ],
       "egressOutcome": [
         "event",
@@ -56,7 +55,7 @@
         "transport_trace_id",
         "transport_trace_status",
         "method",
-        "path",
+        "origin",
         "status",
         "transport_outcome",
         "transport_stage",
@@ -91,27 +90,10 @@
       "responseWrite": "response_write",
       "unknown": "unknown"
     },
-    "diagnoses": {
-      "protocolTerminalObserved": "protocol_terminal_observed",
-      "backendConnectionFailed": "backend_connection_failed",
-      "backendStreamTerminated": "backend_stream_terminated",
-      "backendCleanEofWithoutTerminal": "backend_clean_eof_without_terminal",
-      "workerToEgressTransportFailed": "worker_to_egress_transport_failed",
-      "clientOrEdgeCancelled": "client_or_edge_cancelled",
-      "postTerminalConnectionRelease": "post_terminal_connection_release",
-      "workerOutcomeMissing": "worker_outcome_missing",
-      "egressOutcomeMissing": "egress_outcome_missing",
-      "indeterminate": "indeterminate"
-    },
     "traceStatuses": {
       "ok": "ok",
       "missing": "missing",
       "invalid": "invalid"
-    },
-    "schemaEvolution": {
-      "additiveOptionalFields": "compatible",
-      "removeOrChangeMeaning": "new_schema_version",
-      "unknownFields": "ignore"
     }
   },
   "errors": {

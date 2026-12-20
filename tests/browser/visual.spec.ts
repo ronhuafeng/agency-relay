@@ -12,7 +12,7 @@ const fonts = [
 ];
 // CI opts into its reproducible Linux inputs. Local layout and reachability
 // checks run with the platform's fonts; they do not compare pixel baselines.
-const referenceFonts = process.env.MINI_BROWSER_REFERENCE_FONTS === '1';
+const referenceFonts = process.env.BROWSER_REFERENCE_FONTS === '1';
 
 for (const scenario of [
   { width: 390, colorScheme: 'dark', identity: 'member', view: 'keys', subject: 'representative' },

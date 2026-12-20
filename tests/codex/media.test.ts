@@ -33,14 +33,14 @@ it("preserves image bytes and uses only the native voice catalog and personal vo
     for (const base of ["/v1", "/backend-api/codex"]) {
       expect(await send(base + "/images/" + operation, "POST")).toBe(200);
       const call = f.fetchCalls.at(-1)!;
-      expect(call.url).toBe("http://codex-egress.internal/backend-api/codex/images/" + operation);
+      expect(call.url).toBe("http://egress-proxy.internal/backend-api/codex/images/" + operation);
       expect(call.rawBody).toEqual(new Uint8Array([0, 255, 17]));
       expect(call.authorization).toBe("Bearer shared_access");
     }
   }
   expect(await send("/backend-api/settings/voices?voice_mode=wingman&spoken_language=zh", "GET")).toBe(200);
   expect(f.fetchCalls.at(-1)).toMatchObject({
-    method: "GET", url: "http://codex-egress.internal/backend-api/settings/voices?voice_mode=wingman&spoken_language=zh"
+    method: "GET", url: "http://egress-proxy.internal/backend-api/settings/voices?voice_mode=wingman&spoken_language=zh"
   });
   const setting = "/backend-api/settings/account_user_setting?feature=";
   expect(await send(setting + "other&value=test", "PATCH")).toBe(400);
@@ -87,7 +87,7 @@ it("binds file creation before releasing it and rejects unknown, expired and for
   await f.env.DB.prepare("UPDATE codex_media_bindings SET expires_at=0").run();
   expect(await send(path, "POST")).toBe(404);
   expect(f.fetchCalls.map(call => call.url)).toEqual([
-    "http://codex-egress.internal/backend-api/files", "http://codex-egress.internal/backend-api/files/file_fixture/uploaded"
+    "http://egress-proxy.internal/backend-api/files", "http://egress-proxy.internal/backend-api/files/file_fixture/uploaded"
   ]);
   f.accountResponses.set("/backend-api/files", { file_id: "../bad" });
   expect(await send("/v1/files", "POST")).toBe(502);
@@ -96,8 +96,8 @@ it("binds file creation before releasing it and rejects unknown, expired and for
 it("routes search and experimental media to their respective fixed origins", async () => {
   const { f, send } = await mediaFixture();
   for (const [path, target] of [
-    ["/v1/alpha/search", "http://codex-egress.internal/backend-api/codex/alpha/search"],
-    ["/backend-api/codex/alpha/search", "http://codex-egress.internal/backend-api/codex/alpha/search"],
+    ["/v1/alpha/search", "http://egress-proxy.internal/backend-api/codex/alpha/search"],
+    ["/backend-api/codex/alpha/search", "http://egress-proxy.internal/backend-api/codex/alpha/search"],
     ["/v1/audio/translations", "https://api.openai.com/v1/audio/translations"],
     ["/v1/images/variations", "https://api.openai.com/v1/images/variations"]
   ] as const) {

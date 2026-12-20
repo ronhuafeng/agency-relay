@@ -10,7 +10,7 @@ import {
   type Fixture
 } from "../router/fixture";
 
-const EGRESS = "http://codex-egress.internal";
+const EGRESS = "http://egress-proxy.internal";
 const CODEX = "https://api.trustedtunnel.app";
 const ACTOR_HEADER = "x-openai-actor-authorization";
 const ACTOR_SECRET = "caller-spoofed-test-actor-secret";
@@ -196,7 +196,7 @@ function selectedEgress(headers: Headers, apiKey: string): { authorization: stri
   const names = [...headers.keys()].map((name) => name.toLowerCase());
   expect(names).not.toContain(ACTOR_HEADER);
   expect(headers.get(ACTOR_HEADER)).toBeNull();
-  const manifest = JSON.parse(headers.get("x-mini-header-manifest") ?? "null") as unknown;
+  const manifest = JSON.parse(headers.get("x-egress-manifest") ?? "null") as unknown;
   expect(Array.isArray(manifest)).toBe(true);
   const manifestNames = (manifest as string[]).map((name) => name.toLowerCase());
   expect(manifestNames).not.toContain(ACTOR_HEADER);

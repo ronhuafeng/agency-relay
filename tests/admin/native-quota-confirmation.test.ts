@@ -6,7 +6,7 @@ import { consoleCookie, makeFixture, seedDashboardAdmin } from "../router/fixtur
 it("retains a native quota commit acknowledgement through a following read failure and recovers with GET", async () => {
   const fixture = makeFixture();
   seedDashboardAdmin(fixture);
-  const cookie = `__Host-mini-console=${await consoleCookie(fixture, "operator@example.com")}`;
+  const cookie = `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}`;
   const real = fixture.env.DB;
   let quotaReads = 0;
   let failedReads = 0;

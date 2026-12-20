@@ -30,7 +30,7 @@ async function open(fault: (stage: Stage, db: TestD1) => void) {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   onTestFinished(() => { error.mockRestore(); warn.mockRestore(); });
   const response = await handleRequest(new Request("https://admin.example.test" + path, {
-    headers: {Accept: "text/html", Cookie: "__Host-mini-console=" + session, "X-Client-Request-Id": "caller-private"}
+    headers: {Accept: "text/html", Cookie: "__Host-agency-console=" + session, "X-Client-Request-Id": "caller-private"}
   }), f.env, f.ctx, {...f.deps, now: () => at});
   const logs = [...warn.mock.calls, ...error.mock.calls].map(([message]) => JSON.parse(message));
   expect(JSON.stringify(logs)).not.toMatch(/diagnostic-private|caller-private|private@example|audit_from/);

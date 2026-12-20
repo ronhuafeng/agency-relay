@@ -593,7 +593,7 @@ function makeTokenAuthorityFixture(options: {
     });
   }));
   const env: Env = {
-    CODEX_EGRESS_SECRET: "",
+    EGRESS_PROXY_SECRET: "",
     CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
     CODEX_CLIENT_ID: "client",
     TOKEN_ENCRYPTION_KEY_V1: "secret",

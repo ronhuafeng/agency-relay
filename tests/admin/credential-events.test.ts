@@ -161,8 +161,8 @@ describe("credential invalidation handler SQL authority", () => {
     const requests = [
       [new Request("https://credential-events.internal/"), 426],
       [new Request("https://credential-events.internal/", { method: "POST", headers: { Upgrade: "websocket" } }), 426],
-      [new Request("https://credential-events.internal/", { headers: { Upgrade: "websocket", "X-Mini-Session-Hash": "invalid" } }), 403],
-      [new Request("https://credential-events.internal/", { headers: { Upgrade: "websocket", "X-Mini-Session-Hash": member.sessionHash } }), 403]
+      [new Request("https://credential-events.internal/", { headers: { Upgrade: "websocket", "X-Agency-Session-Hash": "invalid" } }), 403],
+      [new Request("https://credential-events.internal/", { headers: { Upgrade: "websocket", "X-Agency-Session-Hash": member.sessionHash } }), 403]
     ] as const;
     for (const [request, status] of requests) expect((await f.events.fetch(request)).status).toBe(status);
   });

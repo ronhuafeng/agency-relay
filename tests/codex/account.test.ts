@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { readCodexAccountSnapshot } from "../../src/codex/account";
+import { egressFetch } from "../../src/egress/fetch";
 import type { FreshAccessToken } from "../../src/codex/types";
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
+import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import {
   CODEX_PROFILE_RESPONSE,
   CODEX_RESET_CREDITS_RESPONSE,
@@ -34,21 +35,21 @@ describe("Codex account snapshot", () => {
     });
 
     const snapshotPromise = readCodexAccountSnapshot(
-      env({}, fetchMock as typeof fetch),
+      egressFetch(env({}, fetchMock as typeof fetch), fetch),
       token()
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(transportTraceIds.size).toBe(3);
     expect([...pending.keys()].sort()).toEqual([
-      "http://codex-egress.internal/backend-api/wham/profiles/me",
-      "http://codex-egress.internal/backend-api/wham/rate-limit-reset-credits",
-      "http://codex-egress.internal/backend-api/wham/usage"
+      "http://egress-proxy.internal/backend-api/wham/profiles/me",
+      "http://egress-proxy.internal/backend-api/wham/rate-limit-reset-credits",
+      "http://egress-proxy.internal/backend-api/wham/usage"
     ]);
 
-    pending.get("http://codex-egress.internal/backend-api/wham/usage")?.(Response.json(CODEX_USAGE_RESPONSE));
-    pending.get("http://codex-egress.internal/backend-api/wham/profiles/me")?.(Response.json(CODEX_PROFILE_RESPONSE));
-    pending.get("http://codex-egress.internal/backend-api/wham/rate-limit-reset-credits")?.(Response.json(CODEX_RESET_CREDITS_RESPONSE));
+    pending.get("http://egress-proxy.internal/backend-api/wham/usage")?.(Response.json(CODEX_USAGE_RESPONSE));
+    pending.get("http://egress-proxy.internal/backend-api/wham/profiles/me")?.(Response.json(CODEX_PROFILE_RESPONSE));
+    pending.get("http://egress-proxy.internal/backend-api/wham/rate-limit-reset-credits")?.(Response.json(CODEX_RESET_CREDITS_RESPONSE));
 
     await expect(snapshotPromise).resolves.toMatchObject({
       usage: {
@@ -117,7 +118,7 @@ describe("Codex account snapshot", () => {
       return Response.json({ available_count: 1 });
     });
 
-    await expect(readCodexAccountSnapshot(env({}, fetchMock), token())).resolves.toMatchObject({
+    await expect(readCodexAccountSnapshot(egressFetch(env({}, fetchMock), fetch), token())).resolves.toMatchObject({
       usage: {
         status: "available",
         data: {
@@ -155,7 +156,7 @@ describe("Codex account snapshot", () => {
       return Response.json(CODEX_RESET_CREDITS_RESPONSE);
     });
 
-    const snapshot = await readCodexAccountSnapshot(env({}, fetchMock), token());
+    const snapshot = await readCodexAccountSnapshot(egressFetch(env({}, fetchMock), fetch), token());
 
     expect(snapshot.usage).toEqual({ status: "unavailable" });
     expect(snapshot.profile.status).toBe("available");
@@ -200,7 +201,7 @@ describe("Codex account snapshot", () => {
       return Response.json({ available_count: 321, credits: resetCredits });
     });
 
-    const snapshot = await readCodexAccountSnapshot(env({}, fetchMock), token());
+    const snapshot = await readCodexAccountSnapshot(egressFetch(env({}, fetchMock), fetch), token());
 
     expect(snapshot.usage.status).toBe("available");
     if (snapshot.usage.status !== "available") {
@@ -228,10 +229,10 @@ describe("Codex account snapshot", () => {
   });
 });
 
-function env(_overrides: Partial<Env> = {}, egressFetch?: typeof fetch): Env {
+function env(_overrides: Partial<Env> = {}, proxyFetch?: typeof fetch): Env {
   return {
-    CODEX_EGRESS: egressFetch ? ({ fetch: egressFetch } as unknown as Fetcher) : undefined,
-    CODEX_EGRESS_SECRET: "egress-secret"
+    EGRESS_PROXY: proxyFetch ? ({ fetch: proxyFetch } as unknown as Fetcher) : undefined,
+    EGRESS_PROXY_SECRET: "egress-secret"
   } as Env;
 }
 

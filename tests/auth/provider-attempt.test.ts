@@ -11,7 +11,7 @@ const COMPLETED_AT = new Date("2026-08-10T08:00:02.000Z");
 describe("Provider Attempt gate", () => {
   it("attributes Credit at admission and terminal usage at request start across a UTC month", async () => {
     const { env, sqlite } = fixture();
-    const attempt = await admitProviderAttempt({ env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
+    const attempt = await admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
       requestContext: { requestId: "month_boundary", startedAt: Date.parse("2026-07-31T23:59:59.000Z") },
       auth: { user: { id: "user_provider_attempt" }, apiKey: { id: "key_provider_attempt" } } as never,
       plan: listExecutionPlans().find(({ id }) => id === "grok.production.responses")! });
@@ -94,7 +94,7 @@ describe("Provider Attempt gate", () => {
     const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
     const ticks = [100, 350, 500].map((offset) => new Date(STARTED_AT.getTime() + offset));
 
-    const attempt = await admitProviderAttempt({
+    const attempt = await admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil() {} },
       now: () => ticks.shift()!,
@@ -123,7 +123,7 @@ describe("Provider Attempt gate", () => {
     const waits: Promise<unknown>[] = [];
     const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses");
     expect(plan).toBeDefined();
-    const attempt = await admitProviderAttempt({
+    const attempt = await admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil: (promise) => waits.push(promise) },
       now: () => COMPLETED_AT,
@@ -163,7 +163,7 @@ describe("Provider Attempt gate", () => {
       requestStatus: "error" as const,
       providerResult: "accepted" as const,
       upstreamStatus: 200,
-      errorCode: "mini_postprocess_failed",
+      errorCode: "relay_postprocess_failed",
       usage: {
         response_id: "response_provider_attempt",
         model: "grok-4.5",
@@ -206,7 +206,7 @@ describe("Provider Attempt gate", () => {
       route_profile_id: "grok.production.responses",
       status: "error",
       upstream_status: 200,
-      error_code: "mini_postprocess_failed",
+      error_code: "relay_postprocess_failed",
       response_model: "grok-4.5",
       response_id: "response_provider_attempt",
       input_tokens: 10,
@@ -243,7 +243,7 @@ describe("Provider Attempt gate", () => {
     const waits: Promise<unknown>[] = [];
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const plan = listExecutionPlans().find(({ id }) => id === "grok.production.models")!;
-    const attempt = await admitProviderAttempt({
+    const attempt = await admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil: (promise) => waits.push(promise) },
       now: () => COMPLETED_AT,
@@ -293,7 +293,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture({ credentialFailure: true });
     const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
 
-    await expect(admitProviderAttempt({
+    await expect(admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil() {} },
       now: () => COMPLETED_AT,
@@ -315,7 +315,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture({ omitBinding: true });
     const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
 
-    await expect(admitProviderAttempt({
+    await expect(admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil() {} },
       now: () => COMPLETED_AT,
@@ -335,7 +335,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture({ allowance: 0 });
     const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
 
-    await expect(admitProviderAttempt({
+    await expect(admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil() {} },
       now: () => COMPLETED_AT,
@@ -356,7 +356,7 @@ describe("Provider Attempt gate", () => {
 
 const OK = { requestStatus: "ok" as const, providerResult: "accepted" as const, upstreamStatus: 200, errorCode: null };
 function admit(env: Env) {
-  return admitProviderAttempt({ env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
+  return admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
     requestContext: { requestId: "repeatable_caller_id", startedAt: STARTED_AT.getTime() },
     auth: { user: { id: "user_provider_attempt" }, apiKey: { id: "key_provider_attempt" } } as never,
     plan: listExecutionPlans().find(({ id }) => id === "grok.production.responses")! });

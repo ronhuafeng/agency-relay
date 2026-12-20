@@ -2,7 +2,7 @@ import { HttpError } from "../errors";
 import { forwardableRequestHeaders, forwardableResponseHeaders } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
-import { TRANSPORT_TRACE_HEADER, egressFetch } from "../egress/fetch";
+import { TRANSPORT_TRACE_HEADER } from "../egress/fetch";
 import { UPSTREAMS } from "../plans/upstreams";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
@@ -70,61 +70,12 @@ function createTerminalReporter(
   };
 }
 
-export async function forwardModels(
-  request: Request,
-  upstreamFetch: typeof fetch,
-  freshToken: FreshAccessToken,
-  target: URL,
-  options: ForwardOptions = {}
-): Promise<Response> {
-  const projected = projectRequiredUpstreamClientIdentity(
-    options.upstreamClientIdentity ?? "none",
-    request,
-    backendRequestHeaders(request.headers, freshToken),
-    options.fallbackIdentityVersion ?? null
-  );
-  const observation = createTransportObservation();
-  const reportTerminal = createTerminalReporter(observation, options, () => true);
-
-  let upstream: Response;
-  try {
-    upstream = await upstreamFetch(withSearch(target, projected.search), {
-      method: "GET",
-      headers: traced(projected.headers, observation),
-      redirect: "manual",
-      signal: request.signal
-    });
-  } catch (error) {
-    const projected = upstreamTransportError(request, error, observation.transport_trace_id);
-    reportTerminal(null, projected.code ?? null);
-    throw projected;
-  }
-  observation.upstream_status = upstream.status;
-  observation.transport = responseTransport(
-    upstream.headers.get("content-type"),
-    request.headers.get("accept")
-  );
-  observation.content_encoding = observedContentEncoding(
-    upstream.headers.get("content-encoding")
-  );
-  try {
-    upstream = await rejectCodexRedirect(upstream);
-  } catch (error) {
-    reportTerminal(null, error instanceof HttpError ? error.code ?? null : null);
-    throw error;
-  }
-
-  reportTerminal(null);
-  return transparentUpstream(upstream);
-}
-
 export async function fetchCodexAccountResource(
-  env: Env,
+  upstreamFetch: typeof fetch,
   freshToken: FreshAccessToken,
   path: CodexAccountReadPath,
   signal?: AbortSignal
 ): Promise<Response> {
-  const upstreamFetch = egressFetch(env, (input, init) => fetch(input, init), path);
   return rejectCodexRedirect(await upstreamFetch(new URL(path, UPSTREAMS.chatgpt.origin).href, {
     method: "GET",
     headers: backendRequestHeaders(new Headers({ Accept: "application/json" }), freshToken),
@@ -133,6 +84,7 @@ export async function fetchCodexAccountResource(
   }));
 }
 
+/** A Codex HTTP operation whose response is observed for usage: the Responses stream. */
 export async function forwardResponses(
   request: Request,
   deps: AppDependencies,
@@ -141,18 +93,6 @@ export async function forwardResponses(
   target: URL,
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions = {}
-): Promise<Response> {
-  return forwardResponseRoute(request, deps, requestContext, freshToken, target, body, options);
-}
-
-async function forwardResponseRoute(
-  request: Request,
-  deps: AppDependencies,
-  requestContext: RequestContext,
-  freshToken: FreshAccessToken,
-  target: URL,
-  body: ReadableStream<Uint8Array> | null,
-  options: ForwardOptions
 ): Promise<Response> {
   const observation = createTransportObservation(requestContext.codexResponsesTraceId);
   let providerAttempted = false;

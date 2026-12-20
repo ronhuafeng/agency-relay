@@ -51,7 +51,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     RUNTIME_CREDENTIALS: undefined as unknown as Env["RUNTIME_CREDENTIALS"],
     RUNTIME_OAUTH: undefined as unknown as Env["RUNTIME_OAUTH"],
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    ADMIN_SECRET: "local-preview-only", CODEX_EGRESS_SECRET: "local-preview-only",
+    ADMIN_SECRET: "local-preview-only", EGRESS_PROXY_SECRET: "local-preview-only",
     CODEX_OAUTH_TOKEN_URL: "https://provider.invalid/token",
     CODEX_CLIENT_ID: "local-preview", FEISHU_APP_ID: "local-preview", FEISHU_APP_SECRET: "local-preview",
     REQUEST_AUDIT_RETENTION_DAYS: "7",
@@ -79,9 +79,9 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
   }
   if (scenario === "populated" || scenario === "long") {
     const resetAt = (Date.parse(stamp.slice(0, 10)) + 2 * 86_400_000) / 1000;
-    env.CODEX_EGRESS = {
+    env.EGRESS_PROXY = {
       fetch: async (input: RequestInfo | URL) => {
-        if (String(input) !== "http://codex-egress.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
+        if (String(input) !== "http://egress-proxy.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
         return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
           used_percent: 70, limit_window_seconds: 604_800, reset_at: resetAt
         } } });

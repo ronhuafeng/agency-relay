@@ -40,7 +40,7 @@ export interface AdmittedProviderAttempt {
   readonly credential: {
     readonly accessToken: string;
     readonly accountId?: string;
-    /** Metadata identity only. Never send this Mini-owned id upstream. */
+    /** Metadata identity only. Never send this Relay-owned id upstream. */
     readonly physicalAccountId: string;
   };
   readonly timing: ProviderAttemptAdmissionTiming;
@@ -63,6 +63,8 @@ export async function admitProviderAttempt(input: {
   env: Env;
   ctx: Pick<ExecutionContext, "waitUntil">;
   now: () => Date;
+  /** The egress-wrapped fetch; the daily-usage gate reads the account's allowance through it. */
+  fetch: typeof fetch;
   requestContext: RequestContext;
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
@@ -78,12 +80,12 @@ export async function admitProviderAttempt(input: {
   await input.authorizeResource?.(slot.physicalAccountId);
   const admissionStartedAt = input.now();
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
-    await enforceCodexDailyUsage(input.env, slot.physicalAccountId, slot.dailyUsagePolicy, {
+    await enforceCodexDailyUsage(input.env, input.fetch, slot.physicalAccountId, slot.dailyUsagePolicy, {
       access_token: slot.accessToken, account_id: slot.accountId
     }, admissionStartedAt, input.now, input.signal);
   }
   const attemptId = generateId("audit");
-  const lookupHash = input.plan.id === "codex.responses"
+  const lookupHash = input.plan.admissionReceipt
     ? await admissionLookupHash(input.env, input.auth.user.id, input.auth.apiKey.id, input.requestContext.clientRequestId) : null;
   await consumeExecutionPlanCredits(
     input.env,

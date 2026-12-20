@@ -30,7 +30,7 @@ describe("own API key families", () => {
     const call = async (email: string, path: string, method = "GET", body?: unknown) => handleRequest(new Request(`https://admin.example.test${path}`, {
       method,
       headers: {
-        Cookie: `__Host-mini-console=${await consoleCookie(fixture, email)}`,
+        Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`,
         Origin: "https://admin.example.test",
         "Content-Type": "application/json"
       },

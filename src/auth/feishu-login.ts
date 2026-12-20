@@ -264,7 +264,7 @@ function loginTarget(url: URL): string {
   return safe;
 }
 
-const LOGIN_STATE_COOKIE = "__Host-mini_login";
+const LOGIN_STATE_COOKIE = "__Host-agency_login";
 
 function loginStateCookie(state: string): string {
   return httpOnlyLaxCookie(LOGIN_STATE_COOKIE, state, STATE_SECONDS);

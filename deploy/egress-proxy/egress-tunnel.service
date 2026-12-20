@@ -1,0 +1,17 @@
+[Unit]
+Description=Agency Relay egress tunnel
+After=network-online.target egress-proxy.service
+Wants=network-online.target
+Requires=egress-proxy.service
+
+[Service]
+Type=simple
+User=bef0rewind
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel info --metrics 127.0.0.1:20241 run --token-file /home/bef0rewind/egress-proxy/.tunnel-token
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

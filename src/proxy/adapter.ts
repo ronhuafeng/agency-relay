@@ -14,7 +14,7 @@ import type { CodexTransportObservation } from "../codex/types";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
 import {cancelUnreadBody, clientDrivenStream} from "./byte-stream";
 
-/** Mini-owned provider credentials for a transparent forward. */
+/** Relay-owned provider credentials for a transparent forward. */
 export interface ProxyUpstreamCredentials {
   baseUrl: string;
   accessToken: string;
@@ -22,7 +22,7 @@ export interface ProxyUpstreamCredentials {
   upstreamClientIdentity: UpstreamClientIdentity;
   /** Null when the bundle is native or the plan selects none. Chosen before credit admission. */
   fallbackIdentityVersion: string | null;
-  /** Mini-owned provider headers applied after the security denylist. */
+  /** Relay-owned provider headers applied after the security denylist. */
   extraHeaders?: ReadonlyArray<readonly [string, string]>;
 }
 
@@ -169,7 +169,7 @@ const WEBSOCKET_RESPONSE_HEADER_DENYLIST = new Set([
 ]);
 
 /**
- * Opaque single-pass forward to a Mini-owned provider origin (Grok).
+ * Opaque single-pass forward to a Relay-owned provider origin (Grok).
  */
 export async function forwardTransparentProxy(
   request: Request,
@@ -226,7 +226,7 @@ async function rejectProviderRedirect(upstream: Response): Promise<void> {
 
 /**
  * Opaque xAI WebSocket proxy: authenticate the upstream handshake with the
- * Mini-owned bearer, then relay frames without inspecting their contents.
+ * Relay-owned bearer, then relay frames without inspecting their contents.
  */
 function invalidWebSocketHandshake(status: number): ProxyUpstreamError {
   return new ProxyUpstreamError(502, "Provider returned an invalid WebSocket handshake", "provider_websocket_handshake_invalid", status);
@@ -605,7 +605,7 @@ function filteredHeaders(incoming: Headers, denylist: ReadonlySet<string>, reque
     const lowerName = name.toLowerCase();
     // `cf-` and `x-forwarded-` describe the caller's network on a request; on a response they
     // are the provider's own diagnostics.
-    const prefixDenied = lowerName.startsWith("x-mini-")
+    const prefixDenied = lowerName.startsWith("x-agency-")
       || (requestSide && (lowerName.startsWith("cf-") || lowerName.startsWith("x-forwarded-")));
     if (!denylist.has(lowerName) && !connectionOwnedNames.has(lowerName) && !prefixDenied) {
       headers.set(name, value);

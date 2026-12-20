@@ -109,7 +109,7 @@ export class TokenAuthority extends DurableObject<Env> {
     this.notifyChange();
   }
 
-  /** Phase 1: import/save Mini-owned Subscription Account credential (encrypted). */
+  /** Phase 1: import/save Relay-owned Subscription Account credential (encrypted). */
   async saveSubscriptionCredential(credential: SubscriptionCredential): Promise<TokenResult<null>> {
     return this.asResult(async () => {
       const normalized = normalizeSubscriptionCredential(credential, this.deps.now());

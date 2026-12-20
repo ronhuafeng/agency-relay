@@ -117,7 +117,7 @@ it("keeps service families and consumption independent, allows recovery revocati
 
 for(const operation of ["issue","replace","rename","revoke","revoke-all"] as const) {
   for(const drift of ["transfer","remove","human-disable","epoch","mailbox","service-disable"] as const) it(`committing ${operation} respects ${drift} from a separate connection`,async()=>{
-    const directory=mkdtempSync(join(tmpdir(),"mini-service-owner-"));const file=join(directory,"db.sqlite");
+    const directory=mkdtempSync(join(tmpdir(),"relay-service-owner-"));const file=join(directory,"db.sqlite");
     let armed=false;let competitor:ReturnType<typeof createTestD1>;let serviceId="";
     const db=createTestD1({file,onBatch:()=>{
       if(!armed)return;armed=false;
@@ -153,7 +153,7 @@ it("rejects stale assignment versions and rolls back ownership if the canonical 
 
 for (const drift of ["transfer", "new-owner-disable", "admin-demotion", "admin-disable", "admin-epoch"] as const) {
   it(`owner assignment checks ${drift} inside the committing transaction`, async () => {
-    const directory = mkdtempSync(join(tmpdir(), "mini-service-assignment-")); const file = join(directory, "db.sqlite");
+    const directory = mkdtempSync(join(tmpdir(), "relay-service-assignment-")); const file = join(directory, "db.sqlite");
     let armed = false; let serviceId = ""; let competitor: ReturnType<typeof createTestD1>;
     const db = createTestD1({file, onBatch: () => {
       if (!armed) return; armed = false;
@@ -173,7 +173,7 @@ for (const drift of ["transfer", "new-owner-disable", "admin-demotion", "admin-d
 }
 
 it("rejects a guessed next revision rather than auditing an earlier owner after an intervening transfer", async () => {
-  const directory=mkdtempSync(join(tmpdir(),"mini-owner-audit-"));const file=join(directory,"db.sqlite");
+  const directory=mkdtempSync(join(tmpdir(),"relay-owner-audit-"));const file=join(directory,"db.sqlite");
   let armed=false;let serviceId="";let competitor:ReturnType<typeof createTestD1>;
   const db=createTestD1({file,onBatch:()=>{
     if(!armed)return;armed=false;

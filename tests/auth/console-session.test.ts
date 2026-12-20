@@ -6,7 +6,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
 const actor: LifecycleActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "session-boundary" };
-const request = (token: string) => new Request("https://admin.example.test/me", { headers: { Cookie: `__Host-mini-console=${token}` } });
+const request = (token: string) => new Request("https://admin.example.test/me", { headers: { Cookie: `__Host-agency-console=${token}` } });
 
 it("invalidates existing browser sessions on mailbox migration without relinking the user", async () => {
   const db = createTestD1();

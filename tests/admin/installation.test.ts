@@ -26,7 +26,7 @@ describe("shared authenticated console installation", () => {
     const f = makeFixture();
     f.db.seedConsoleUser({ id: "viewer", email: "viewer@example.com", role });
     const token = await consoleCookie(f, "viewer@example.com");
-    const call = (path: string, cookie = true, origin = ORIGIN) => handleRequest(new Request(`${origin}${path}`, { headers: cookie ? { Cookie: `__Host-mini-console=${token}` } : {} }), f.env, f.ctx, f.deps);
+    const call = (path: string, cookie = true, origin = ORIGIN) => handleRequest(new Request(`${origin}${path}`, { headers: cookie ? { Cookie: `__Host-agency-console=${token}` } : {} }), f.env, f.ctx, f.deps);
     for (const path of DASHBOARD_APP_PATHS) {
       const response = await call(path);
       expect(response.status).toBe(200);
@@ -75,7 +75,7 @@ describe("shared authenticated console installation", () => {
     f.db.seedConsoleUser({ id: "viewer", email: "viewer@example.com", role: "admin" });
     f.db.seedConsoleUser({ id: "other", email: "other-private@example.com", role: "user" });
     const token = await consoleCookie(f, "viewer@example.com");
-    const call = (path: string) => handleRequest(new Request(`${ORIGIN}${path}`, { headers: { Cookie: `__Host-mini-console=${token}` } }), f.env, f.ctx, f.deps);
+    const call = (path: string) => handleRequest(new Request(`${ORIGIN}${path}`, { headers: { Cookie: `__Host-agency-console=${token}` } }), f.env, f.ctx, f.deps);
     const own = await call(memberHref("keys"));
     expect(own.status).toBe(200);
     const ownDoc = new JSDOM(await own.text()).window.document;

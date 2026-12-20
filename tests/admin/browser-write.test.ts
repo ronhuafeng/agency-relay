@@ -13,7 +13,7 @@ async function consoleWrite(
     const existing = await fixture.env.DB.prepare(
       "SELECT id FROM users WHERE canonical_email = 'operator@example.com' AND login_capable = 1"
     ).first();
-    if (existing) headers.set("Cookie", `__Host-mini-console=${await consoleCookie(fixture, "operator@example.com")}`);
+    if (existing) headers.set("Cookie", `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}`);
   }
   if (input.origin) headers.set("Origin", input.origin);
   if (input.fetchSite) headers.set("Sec-Fetch-Site", input.fetchSite);

@@ -87,7 +87,7 @@ test.describe('390px self-email confirmation', () => {
     await expect(page.locator('[data-console-terminal-result]')).toContainText('旧控制台会话已失效');
     await expect(page.locator('[data-dashboard-nav]')).toHaveCount(0);
     expect(worker.person('admin.changed@example.test')?.id).toBe('admin');
-    expect((await context.cookies()).some((cookie) => cookie.name === '__Host-mini-console')).toBe(false);
+    expect((await context.cookies()).some((cookie) => cookie.name === '__Host-agency-console')).toBe(false);
     // Restore only the old, now-invalid browser authority to prove a real route rejection.
     await context.addCookies(oldCookies);
     const rejected = await page.evaluate(async () => {

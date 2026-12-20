@@ -22,7 +22,7 @@ function setup() {
   };
   const open = async (path: string, identity = "admin", cookie?: string, accept = "text/html") => {
     const session = cookie ?? await createConsoleSession(fixture.env, { id: identity, email: `${identity}@example.com`, sessionEpoch: 0 }, new Date(at));
-    return handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-mini-console=${session}`, Accept: accept } }), fixture.env, fixture.ctx, { ...fixture.deps, now: () => new Date(at) });
+    return handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-agency-console=${session}`, Accept: accept } }), fixture.env, fixture.ctx, { ...fixture.deps, now: () => new Date(at) });
   };
   return { ...fixture, db, reads, seed, open, url: (query = "") => new URL(`https://admin.example.test/admin?view=audit${query}`) };
 }

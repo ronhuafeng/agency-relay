@@ -9,7 +9,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 const host = "https://admin.example.test";
 function form(fixture: Fixture, token: string, id: string, action: string, values: Record<string, string>): Promise<Response> {
   return handleRequest(new Request(`${host}/admin/ui/users/${encodeURIComponent(id)}/${action}`, {
-    method: "POST", headers: { Cookie: `__Host-mini-console=${token}`, Origin: host, Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
+    method: "POST", headers: { Cookie: `__Host-agency-console=${token}`, Origin: host, Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ confirm: "1", ...values })
   }), fixture.env, fixture.ctx, fixture.deps);
 }
@@ -70,7 +70,7 @@ it("ends self-email migration at reauthentication and renders login for the stal
   expect(html).toContain("旧控制台会话已失效");
   expect(html).toContain("密钥和历史不变");
   expect(html).not.toContain("data-dashboard-nav");
-  const login = await handleRequest(new Request(`${host}/login`, { headers: { Cookie: `__Host-mini-console=${token}` } }), fixture.env, fixture.ctx, fixture.deps);
+  const login = await handleRequest(new Request(`${host}/login`, { headers: { Cookie: `__Host-agency-console=${token}` } }), fixture.env, fixture.ctx, fixture.deps);
   expect(login.status).toBe(200);
   expect(login.headers.has("Location")).toBe(false);
   const rejected = await form(fixture, token, "admin", "email", { email: "again@example.com" });
@@ -115,7 +115,7 @@ it("gives native human creation a known rejection when authority changes before 
     const token = await createConsoleSession(fixture.env, principal, fixture.deps.now());
     revoke = true;
     const response = await handleRequest(new Request(`${host}/admin/ui/users`, {
-      method: "POST", headers: { Cookie: `__Host-mini-console=${token}`, Origin: host, Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
+      method: "POST", headers: { Cookie: `__Host-agency-console=${token}`, Origin: host, Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ email: "new@example.com" })
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(403);

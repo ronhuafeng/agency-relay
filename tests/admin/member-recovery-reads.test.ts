@@ -18,7 +18,7 @@ describe("member unavailable exact GET", () => {
     const cookie = await consoleCookie(fixture,"recover@example.com");
     const path = service ? `/me/service-accounts/${service.id}?view=usage&range=30d` : "/admin?area=me&view=usage&range=30d";
     failUsage = true;
-    const response = await handleRequest(new Request(`https://admin.example.test${path}`,{headers:{Cookie:`__Host-mini-console=${cookie}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);
+    const response = await handleRequest(new Request(`https://admin.example.test${path}`,{headers:{Cookie:`__Host-agency-console=${cookie}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);
     expect(response.status).toBe(503);
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-read-state="unavailable"] a')?.getAttribute("href")).toBe(path);

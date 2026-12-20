@@ -17,16 +17,16 @@ interface Config {
 
 type ProductionRoute = { pattern: string; zone_name?: string; custom_domain?: true };
 const privateVariables = ["ADMIN_DASHBOARD_HOST", "CONSOLE_EMAIL_DOMAIN", "RUNTIME_MCP_ORIGIN"] as const;
-const CODEX_EGRESS_BINDING = "CODEX_EGRESS";
+const EGRESS_PROXY_BINDING = "EGRESS_PROXY";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function productionConfig(base: Config, input: unknown) {
   const invalid = () => new Error("Invalid private production Worker configuration");
   if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();
   const settings = input as Record<string, unknown>;
-  const { name, databaseName, databaseId, routes, vars, codexEgressServiceId } = settings;
-  if (Object.keys(settings).some(key => !["name", "databaseName", "databaseId", "routes", "vars", "codexEgressServiceId"].includes(key)) ||
-      typeof codexEgressServiceId !== "string" || !uuid.test(codexEgressServiceId) ||
+  const { name, databaseName, databaseId, routes, vars, egressProxyServiceId } = settings;
+  if (Object.keys(settings).some(key => !["name", "databaseName", "databaseId", "routes", "vars", "egressProxyServiceId"].includes(key)) ||
+      typeof egressProxyServiceId !== "string" || !uuid.test(egressProxyServiceId) ||
       typeof name !== "string" || !/^[a-z0-9-]{1,63}$/.test(name) || name === base.name ||
       typeof databaseName !== "string" || !/^[a-zA-Z0-9_-]{1,63}$/.test(databaseName) ||
       typeof databaseId !== "string" || !uuid.test(databaseId) ||
@@ -50,7 +50,7 @@ export function productionConfig(base: Config, input: unknown) {
   if (new Set(checkedRoutes.map(route=>route.pattern)).size !== checkedRoutes.length ||
       ![values.ADMIN_DASHBOARD_HOST,values.RUNTIME_MCP_ORIGIN.slice(8)].every(domain=>
         checkedRoutes.some(route=>route.custom_domain && route.pattern === domain))) throw invalid();
-  return { ...base, vpc_services: [{ binding: CODEX_EGRESS_BINDING, service_id: codexEgressServiceId }],
+  return { ...base, vpc_services: [{ binding: EGRESS_PROXY_BINDING, service_id: egressProxyServiceId }],
     name, routes: checkedRoutes, vars: { ...base.vars, ...values },
     d1_databases: base.d1_databases.map(db => db.binding === "DB" ? {...db,database_name:databaseName,database_id:databaseId} : db) };
 }
@@ -149,7 +149,7 @@ async function run(mode: string): Promise<void> {
     const oldSha = previous.annotations["workers/message"]?.match(/^release ([a-f0-9]{40})$/)?.[1];
     if (!oldSha) throw new Error("Current release source cannot be established");
     // Release never applies schema or egress-node changes; configuration needs operator approval.
-    const operatorOwnedFilesChanged = execFileSync("git", ["diff", "--name-only", oldSha, sha, "--", "migrations", "deploy/codex-egress-shim/server.mjs", "deploy/codex-egress-shim/*.ts", "deploy/codex-egress-shim/egress-protocol.json"], { encoding: "utf8" }).trim() !== "";
+    const operatorOwnedFilesChanged = execFileSync("git", ["diff", "--name-only", oldSha, sha, "--", "migrations", "deploy/egress-proxy/server.mjs", "deploy/egress-proxy/*.ts", "deploy/egress-proxy/egress-protocol.json"], { encoding: "utf8" }).trim() !== "";
     const scope = releaseConfigScope(
       JSON.parse(execFileSync("git", ["show", `${oldSha}:wrangler.jsonc`], { encoding: "utf8" })),
       JSON.parse(readFileSync("wrangler.jsonc", "utf8")),

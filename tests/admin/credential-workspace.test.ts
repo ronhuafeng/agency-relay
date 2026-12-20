@@ -48,7 +48,7 @@ async function fixture() {
   const session = await createConsoleSession(runtime.env, {id: "admin", email: "admin@example.com", sessionEpoch: 0}, NOW);
   const request = (path: string, fields?: [string, string][], accept = "text/html") => handleRequest(new Request(`${ORIGIN}${path}`, {
     method: fields ? "POST" : "GET",
-    headers: {Cookie: `__Host-mini-console=${session}`, Accept: accept, ...(fields ? {Origin: ORIGIN} : {})},
+    headers: {Cookie: `__Host-agency-console=${session}`, Accept: accept, ...(fields ? {Origin: ORIGIN} : {})},
     body: fields ? new URLSearchParams(fields) : undefined
   }), runtime.env, runtime.ctx, {...runtime.deps, now: () => NOW, fetch: async () => { throw new Error("Unexpected provider call"); }});
   const bindings = () => db.sqlite.prepare("SELECT api_key_id,surface_grant,subscription_account_id FROM api_key_surface_credentials ORDER BY api_key_id,surface_grant").all();

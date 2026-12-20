@@ -45,7 +45,7 @@ describe("Feishu console login", () => {
     expect(signedIn.status).toBe(302);
     expect(signedIn.headers.get("Location")).toBe(`${HOST}/`);
     const cookie = signedIn.headers.get("Set-Cookie") ?? "";
-    expect(cookie.startsWith("__Host-mini-console=")).toBe(true);
+    expect(cookie.startsWith("__Host-agency-console=")).toBe(true);
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("Secure");
     expect(cookie).not.toContain("Domain=");
@@ -86,7 +86,7 @@ describe("Feishu console login", () => {
 
 function callback(fixture: Fixture, state: string, cookie: string | null = state): Promise<Response> {
   const headers = new Headers();
-  if (cookie !== null) headers.set("Cookie", `__Host-mini_login=${cookie}`);
+  if (cookie !== null) headers.set("Cookie", `__Host-agency_login=${cookie}`);
   return handleRequest(new Request(`${HOST}/login/callback?code=code-1&state=${encodeURIComponent(state)}`, { headers }), fixture.env, fixture.ctx, fixture.deps);
 }
 
@@ -116,7 +116,7 @@ it("binds the callback to the browser that started login", async () => {
     headers: { Origin: HOST }
   }), fixture.env, fixture.ctx, fixture.deps);
   const firstState = new URL(first.headers.get("Location") ?? "").searchParams.get("state") ?? "";
-  const firstCookie = first.headers.getSetCookie().find((cookie) => cookie.startsWith("__Host-mini_login=")) ?? "";
+  const firstCookie = first.headers.getSetCookie().find((cookie) => cookie.startsWith("__Host-agency_login=")) ?? "";
   expect(firstCookie).toContain("HttpOnly");
   expect(firstCookie).toContain("Secure");
   expect(firstCookie).toContain("SameSite=Lax");
@@ -145,14 +145,14 @@ it("binds the callback to the browser that started login", async () => {
 
   const signedIn = await callback(fixture, secondState);
   expect(signedIn.headers.get("Location")).toBe(`${HOST}/`);
-  const session = signedIn.headers.getSetCookie().find((cookie) => cookie.startsWith("__Host-mini-console=")) ?? "";
-  expect(session.startsWith("__Host-mini-console=")).toBe(true);
+  const session = signedIn.headers.getSetCookie().find((cookie) => cookie.startsWith("__Host-agency-console=")) ?? "";
+  expect(session.startsWith("__Host-agency-console=")).toBe(true);
   const replay = await callback(fixture, secondState);
   expect(replay.headers.get("Location")).toBe(`${HOST}/login?error=expired`);
 
   const stale = await callback(fixture, firstState, secondState);
   expect(stale.headers.get("Location")).toBe(`${HOST}/login?error=restart`);
-  expect(stale.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-mini_login=") && cookie.includes("Max-Age=0"))).toBe(false);
+  expect(stale.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-agency_login=") && cookie.includes("Max-Age=0"))).toBe(false);
 });
 
 async function start(fixture: Fixture, target: string): Promise<string> {
@@ -186,7 +186,7 @@ it("keeps cancellation distinct from an incomplete Feishu identity", async () =>
   const f = makeFixture();
   const state = await start(f, "/admin");
   const cancelled = await handleRequest(new Request(`${HOST}/login/callback?state=${state}&error=access_denied`, {
-    headers: {Cookie: `__Host-mini_login=${state}`}
+    headers: {Cookie: `__Host-agency_login=${state}`}
   }), f.env, f.ctx, f.deps);
   expect(new URL(cancelled.headers.get("Location")!).searchParams.get("error")).toBe("cancelled");
   const nextState = await start(f, "/admin");
@@ -201,7 +201,7 @@ it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-u
   const token = await consoleCookie(f, "viewer@example.com");
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
   const target = role === "admin" ? "/admin?view=access&person=viewer&range=30d&q=viewer%40example.com#credits" : "/admin?area=me&view=setup&key=missing-key#content";
-  const initial = await handleRequest(new Request(`${HOST}${target}`, {headers: {Accept: "text/html", Cookie: `__Host-mini-console=${token}`}}), f.env, f.ctx, f.deps);
+  const initial = await handleRequest(new Request(`${HOST}${target}`, {headers: {Accept: "text/html", Cookie: `__Host-agency-console=${token}`}}), f.env, f.ctx, f.deps);
   const login = new URL(initial.headers.get("Location")!);
   expect(login.pathname).toBe("/login");
   expect(login.searchParams.get("return")).toBe(target.split("#")[0]);
@@ -209,7 +209,7 @@ it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-u
   const otherState = await start(f, "/admin?area=me&view=quota");
   installFeishu(f, {email: "viewer@example.com", enterprise_email: "", tenant_key: "tenant-a"});
   const result = await handleRequest(new Request(`${HOST}/login/callback?${new URLSearchParams({state, code: "synthetic-code", return: "https://untrusted.invalid/"})}`, {
-    headers: { Cookie: `__Host-mini_login=${state}` }
+    headers: { Cookie: `__Host-agency_login=${state}` }
   }), f.env, f.ctx, f.deps);
   expect(result.headers.get("Location")).toBe(`${HOST}${target}`);
   const cookie = result.headers.get("Set-Cookie")!.split(";")[0];
@@ -268,7 +268,7 @@ it('binds delegated HTML to one-use state and authorizes the current human separ
   const target = `/me/service-accounts/${service.id}?view=usage&range=30d#content`;
   const cookie = await consoleCookie(f,'viewer@example.com');
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
-  const response = await handleRequest(new Request(`${HOST}${target}`,{headers:{Accept:'text/html',Cookie:`__Host-mini-console=${cookie}`}}),f.env,f.ctx,f.deps);
+  const response = await handleRequest(new Request(`${HOST}${target}`,{headers:{Accept:'text/html',Cookie:`__Host-agency-console=${cookie}`}}),f.env,f.ctx,f.deps);
   expect(new URL(response.headers.get('Location')!).searchParams.get('return')).toBe(target.split('#')[0]);
   const state = await start(f,target);
   installFeishu(f,{email:'viewer@example.com',enterprise_email:'',tenant_key:'tenant-a'});

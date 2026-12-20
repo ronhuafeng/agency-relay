@@ -21,7 +21,7 @@ describe("role-aware console", () => {
       DROP TABLE codex_auths;
       DROP TABLE subscription_accounts;`);
     const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=setup", {
-      headers:{Cookie:`__Host-mini-console=${cookie}`}
+      headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -43,7 +43,7 @@ describe("role-aware console", () => {
     await createUser(fixture, "policy@example.com");
     const cookie = await consoleCookie(fixture, "policy@example.com");
     for (const path of ["/admin?area=me&view=keys", "/admin?area=me&view=absent"]) {
-      const response = await handleRequest(new Request(`https://admin.example.test${path}`, {headers:{Cookie:`__Host-mini-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
+      const response = await handleRequest(new Request(`https://admin.example.test${path}`, {headers:{Cookie:`__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
       const policy = response.headers.get("Content-Security-Policy") ?? "";
       expect(policy).toContain("default-src 'none'");
       expect(policy).toContain("frame-ancestors 'none'");
@@ -67,7 +67,7 @@ describe("role-aware console", () => {
     const fixture = makeFixture({env:{DB:db.binding}});
     await createUser(fixture, "missing-page@example.com");
     const cookie = await consoleCookie(fixture, "missing-page@example.com");
-    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=absent", {headers:{Cookie:`__Host-mini-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
+    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=absent", {headers:{Cookie:`__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(404);
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
@@ -91,7 +91,7 @@ describe("role-aware console", () => {
     insertTask.run('selected-task','selected-correlation',owner.user.id,'selected-key','error',500,at);
     insertTask.run('other-task','other-correlation',owner.user.id,'other-key','ok',200,new Date(Date.parse(at)-3600000).toISOString());
     const response = await handleRequest(new Request('https://admin.example.test/admin?area=me&view=keys&key=selected-key', {
-      headers:{Cookie:`__Host-mini-console=${cookie}`}
+      headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
@@ -101,7 +101,7 @@ describe("role-aware console", () => {
     expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).toContain('未记录成功请求');
     expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).not.toContain('最近成功');
     const home = await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home', {
-      headers:{Cookie:`__Host-mini-console=${cookie}`}
+      headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(home.status).toBe(200);
     const homeDoc = new JSDOM(await home.text()).window.document;
@@ -114,7 +114,7 @@ describe("role-aware console", () => {
     expect(homeDoc.querySelector('[data-surface="grok"] .service-activity time')).toBeNull();
     db.sqlite.exec('DROP TABLE request_audit');
     const unread=await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home',{
-      headers:{Cookie:`__Host-mini-console=${cookie}`}
+      headers:{Cookie:`__Host-agency-console=${cookie}`}
     }),fixture.env,fixture.ctx,fixture.deps);
     expect(unread.status).toBe(200);
     const unreadDoc=new JSDOM(await unread.text()).window.document;
@@ -130,14 +130,14 @@ describe("role-aware console", () => {
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {method: "PUT", body: {monthly_allowance: 1}})).status).toBe(200);
     fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex:production", {consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
     const cookie = await consoleCookie(fixture, "exhausted-member@example.com");
-    const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-mini-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
+    const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const home = new JSDOM(await (await open("/admin")).text()).window.document;
     expect(home.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("exhausted");
     const keys = new JSDOM(await (await open("/admin?view=keys")).text()).window.document;
     expect(keys.querySelector('input[name="surfaces"][value="codex"]')?.hasAttribute("disabled")).toBe(false);
     const created = await handleRequest(new Request("https://admin.example.test/me/ui/keys", {
       method: "POST",
-      headers: {Cookie: `__Host-mini-console=${cookie}`, Origin: "https://admin.example.test", "Content-Type": "application/x-www-form-urlencoded"},
+      headers: {Cookie: `__Host-agency-console=${cookie}`, Origin: "https://admin.example.test", "Content-Type": "application/x-www-form-urlencoded"},
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(created.status).toBe(200);
@@ -168,7 +168,7 @@ describe("role-aware console", () => {
       }
     })).status).toBe(201);
     const open = async (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {
-      headers: { Cookie: `__Host-mini-console=${await consoleCookie(fixture, "member@example.com")}` }
+      headers: { Cookie: `__Host-agency-console=${await consoleCookie(fixture, "member@example.com")}` }
     }), fixture.env, fixture.ctx, fixture.deps);
 
     const home = await open("/admin");
@@ -213,7 +213,7 @@ describe("role-aware console", () => {
     const created = await handleRequest(new Request("https://admin.example.test/me/ui/keys", {
       method: "POST",
       headers: {
-        Cookie: `__Host-mini-console=${await consoleCookie(fixture, "member@example.com")}`,
+        Cookie: `__Host-agency-console=${await consoleCookie(fixture, "member@example.com")}`,
         Origin: "https://admin.example.test",
         "Content-Type": "application/x-www-form-urlencoded"
       },
@@ -288,7 +288,7 @@ describe("role-aware console", () => {
     const owner = await createUser(fixture, "bounded-usage@example.com");
     for (let i = 0; i < 101; i++) fixture.db.seedUsage({user_id: owner.user.id, day: "2026-06-24", route_profile_id: "codex.responses", response_model: `model-${i}`, requests: 1, ok_requests: 1, error_requests: 0, input_tokens: 1, output_tokens: 0, total_tokens: 1, token_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 0});
     const cookie = await consoleCookie(fixture, "bounded-usage@example.com");
-    const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-mini-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
+    const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const html = await (await open('/admin?view=usage')).text();
     const document = new JSDOM(html).window.document;
     expect(document.querySelectorAll('.usage-record')).toHaveLength(100);

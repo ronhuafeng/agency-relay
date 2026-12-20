@@ -14,12 +14,12 @@ it("protects Runtime control with the current administrator and same-origin boun
   expect(await (await admin(fixture,api,{method:"GET"})).json()).toMatchObject({state:"disabled",revision:1,credential_ready:false});
   // Seed the established admin session through the existing fixture path.
   expect((await admin(fixture,consoleUrl,{method:"GET"})).status).toBe(200);
-  const cookie=`__Host-mini-console=${await consoleCookie(fixture,"admin@example.com")}`;
+  const cookie=`__Host-agency-console=${await consoleCookie(fixture,"admin@example.com")}`;
   const change={action:"rename",label:"Browser label",expectedRevision:1,operationId:"browser-rename"};
   for(const origin of [undefined,"https://foreign.example.test"]) {
     expect((await call(consoleUrl,"POST",{Cookie:cookie,...(origin?{Origin:origin}:{})},change)).status).toBe(403);
   }
-  const member=`__Host-mini-console=${await consoleCookie(fixture,"member@example.com")}`;
+  const member=`__Host-agency-console=${await consoleCookie(fixture,"member@example.com")}`;
   expect((await call(consoleUrl,"POST",{Cookie:member,Origin:"https://admin.example.test"},change)).status).toBe(403);
   expect((await call(consoleUrl,"GET",{Cookie:member})).status).toBe(403);
   expect((await admin(fixture,consoleUrl,{method:"POST",body:change})).status).toBe(200);

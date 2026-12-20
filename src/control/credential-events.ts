@@ -10,7 +10,7 @@ interface Subscriber { sessionHash: string; actorId: string }
 export class CredentialEvents extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
-    const sessionHash = request.headers.get("X-Mini-Session-Hash") ?? "";
+    const sessionHash = request.headers.get("X-Agency-Session-Hash") ?? "";
     const actor = /^[a-f0-9]{64}$/.test(sessionHash) ? await readConsoleSessionPrincipalByHash(this.env, sessionHash) : null;
     if (actor?.role !== "admin") return new Response(null, { status: 403 });
     if (this.ctx.getWebSockets().length >= MAX_SUBSCRIBERS) return new Response(null, { status: 429 });

@@ -79,7 +79,7 @@ export interface ExecutionPlan {
   usageObserver: UsageObserver;
   /** Exact response-header projection; absent means preserve Provider headers. */
   responseHeaderPolicy?: ResponseHeaderPolicy;
-  /** Mini-owned fixed Credit charged before this plan's Provider attempt. */
+  /** Relay-owned fixed Credit charged before this plan's Provider attempt. */
   creditCharge: CreditCharge;
   /** Selects task-related request observations; an ok status alone does not prove terminal task completion. */
   realTask: boolean;
@@ -87,6 +87,16 @@ export interface ExecutionPlan {
   mediaCapability?: VideoCapability;
   /** Operations on private upstream data or account-wide preferences. */
   personalOnly?: boolean;
+  /** Sends the caller's remote-control enrollment bearer upstream instead of the slot credential. */
+  upstreamCredential?: "remote_token";
+  /** The only request this operation accepts. voice_setting: `feature=voice_name`, a value, no body. */
+  requestGuard?: "voice_setting";
+  /** An owner-bound media resource the request names, by path segment or the `call_id` query. */
+  ownedResource?: { readonly kind: "file" | "call"; readonly from: -1 | -2 | "call_id" };
+  /** An owner-bound media resource a successful response creates. */
+  createdResource?: "file" | "call";
+  /** Records an admission receipt the caller can look up by its client request id. */
+  admissionReceipt?: true;
   /** The one upstream operation this plan performs, reached through one egress. */
   upstream: UpstreamTarget;
   /** Historical ingress paths on the same host that are rewritten onto this plan's canonical path. */
@@ -200,7 +210,8 @@ function codexTransportPlan(
   auditPath: string,
   transport: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS",
   upstream: UpstreamDeclaration,
-  options: { realTask?: boolean; personalOnly?: boolean; aliases?: readonly string[] } = {}
+  options: { realTask?: boolean } &
+    Pick<ExecutionPlan, "personalOnly" | "aliases" | "upstreamCredential" | "requestGuard" | "ownedResource" | "createdResource"> = {}
 ): PlanOperation {
   const socket = transport === "WS";
   const pattern = auditPath.replace(/\{([a-z_]+)\}/g, (_, name: string) => pathSegmentPattern(name));
@@ -214,10 +225,9 @@ function codexTransportPlan(
     upstreamClientIdentity: "none",
     usageObserver: "none",
     creditCharge: name === "voices" ? 0 : 1,
+    ...options,
     realTask: options.realTask ?? false,
-    ...(options.personalOnly ? { personalOnly: true } : {}),
     upstream,
-    ...(options.aliases ? { aliases: options.aliases } : {}),
     supportStatus: "active",
     notes: `Codex ${name} transport`
   };
@@ -291,6 +301,9 @@ const PERSONAL_BACKEND_OPERATIONS: Readonly<Record<string, string>> = {
   legacy_uninstall: "POST /plugins/{plugin_id}/uninstall"
 };
 
+/** Pairing uses the device's enrollment bearer, never the member OAuth token. */
+const REMOTE_TOKEN_OPERATIONS: ReadonlySet<string> = new Set(["remote_pair", "remote_pair_status"]);
+
 function personalBackendPlans(): PlanOperation[] {
   return Object.entries(PERSONAL_BACKEND_OPERATIONS).map(([name, operation]) => {
     const [method, path] = operation.split(" ");
@@ -298,8 +311,11 @@ function personalBackendPlans(): PlanOperation[] {
       throw new Error("Invalid Codex backend operation");
     }
     const aliases = PERSONAL_BACKEND_ALIASES[name];
-    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT,
-      { personalOnly: true, ...(aliases ? { aliases } : {}) });
+    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT, {
+      personalOnly: true,
+      ...(aliases ? { aliases } : {}),
+      ...(REMOTE_TOKEN_OPERATIONS.has(name) ? { upstreamCredential: "remote_token" as const } : {})
+    });
   });
 }
 
@@ -329,6 +345,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       usageObserver: "responses",
       creditCharge: 1,
       realTask: true,
+      admissionReceipt: true,
       auditPath: "/backend-api/codex/responses",
       upstream: CHATGPT,
       aliases: ["/v1/responses"],
@@ -397,22 +414,23 @@ function codexProductionPlans(): ExecutionPlan[] {
       notes: "Exploratory backend /live POST through egress. Frameless WebRTC uses realtime/calls."
     },
     codexTransportPlan("realtime_websocket", "/backend-api/codex/realtime", "WS",
-      { ...OPENAI, path: "/v1/realtime" }, { aliases: ["/v1/realtime"] }),
+      { ...OPENAI, path: "/v1/realtime" }, { aliases: ["/v1/realtime"], ownedResource: { kind: "call", from: "call_id" } }),
     codexTransportPlan("live_websocket", "/backend-api/codex/live", "WS",
       { ...OPENAI, path: "/v1/live" }, { aliases: ["/v1/live"] }),
     codexTransportPlan("live_sideband", "/backend-api/codex/live/{call_id}", "WS",
-      { ...OPENAI, path: "/v1/live/{call_id}" }, { aliases: ["/v1/live/{call_id}"] }),
+      { ...OPENAI, path: "/v1/live/{call_id}" }, { aliases: ["/v1/live/{call_id}"], ownedResource: { kind: "call", from: -1 } }),
     codexTransportPlan("audio_speech", "/backend-api/codex/audio/speech", "POST",
       { ...OPENAI, path: "/v1/audio/speech" }, { realTask: true, aliases: ["/v1/audio/speech"] }),
-    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT, { aliases: ["/v1/files"] }),
+    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT, { aliases: ["/v1/files"], createdResource: "file" }),
     codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", CHATGPT,
-      { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"] }),
+      { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"], ownedResource: { kind: "file", from: -2 } }),
     codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/images/generations"] }),
     codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/images/edits"] }),
     codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT),
-    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT,
+      { personalOnly: true, requestGuard: "voice_setting" }),
     codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/alpha/search"] }),
     codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", CHATGPT, { personalOnly: true }),
@@ -442,12 +460,14 @@ function codexProductionPlans(): ExecutionPlan[] {
     codexTransportPlan("video_status", "/v1/videos/{id}", "GET", OPENAI, { personalOnly: true }),
     codexTransportPlan("client_secrets", "/v1/realtime/client_secrets", "POST", OPENAI, { personalOnly: true }),
     ...personalBackendPlans(),
-    codexTransportPlan("remote_socket", "/backend-api/wham/remote/control/server", "WS", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("remote_socket", "/backend-api/wham/remote/control/server", "WS", CHATGPT,
+      { personalOnly: true, upstreamCredential: "remote_token" }),
     codexTransportPlan("organization_messages", "/v1/organization-messages", "GET", OPENAI, { personalOnly: true }),
     codexTransportPlan("provider_usage", "/v1/usage/me", "GET", OPENAI, { personalOnly: true }),
     codexTransportPlan("turn_costs", "/v1/analytics/codex/turn-costs", "POST", CHATGPT_API, { personalOnly: true }),
     codexTransportPlan("cloud_models", "/v2/models", "GET", CODEX_CLOUD, { personalOnly: true }),
-    codexTransportPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST", OPENAI)
+    codexTransportPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST", OPENAI,
+      { ownedResource: { kind: "call", from: -2 } })
   ];
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.codex, operation));
 }

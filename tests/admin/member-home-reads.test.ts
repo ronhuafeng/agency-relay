@@ -32,7 +32,7 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
     (id,request_id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
     VALUES ('home-task','home-correlation','codex.responses',?,'home-key','ok',200,?)`).run(owner.user.id, at);
   const open = (path = "/admin?area=me&view=home") => handleRequest(new Request(origin + path, {
-    headers: {Cookie: `__Host-mini-console=${cookie}`, Accept: "text/html"}
+    headers: {Cookie: `__Host-agency-console=${cookie}`, Accept: "text/html"}
   }), fixture.env, fixture.ctx, fixture.deps);
   return {db, fixture, owner, foreign, open};
 }

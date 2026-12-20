@@ -39,7 +39,7 @@ export interface FixtureOptions {
 }
 
 const fixtureEnvBindings = {
-  CODEX_EGRESS_SECRET: "egress-secret",
+  EGRESS_PROXY_SECRET: "egress-secret",
   CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
   CODEX_CLIENT_ID: "client",
   TOKEN_ENCRYPTION_KEY_V1: "secret",
@@ -205,10 +205,10 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
     },
     now: () => new Date("2026-06-24T00:00:00.000Z")
   };
-  // Proxied egress leaves only through the CODEX_EGRESS VPC binding. The fixture's
+  // Proxied egress leaves only through the EGRESS_PROXY VPC binding. The fixture's
   // upstream double stands in for that binding, resolved per call so tests may replace it.
-  if (!("CODEX_EGRESS" in (options.env ?? {}))) {
-    env.CODEX_EGRESS = { fetch: (input: RequestInfo | URL, init?: RequestInit) => deps.fetch(input, init) } as unknown as Fetcher;
+  if (!("EGRESS_PROXY" in (options.env ?? {}))) {
+    env.EGRESS_PROXY = { fetch: (input: RequestInfo | URL, init?: RequestInit) => deps.fetch(input, init) } as unknown as Fetcher;
   }
   return { env, db, tokenAuthority, accountResponses, fetchCalls, ctx: new FakeExecutionContext(), deps };
 }
@@ -279,7 +279,7 @@ export async function admin(fixture: Fixture, url: string, input: { method: stri
   if (new URL(url).hostname === fixture.env.ADMIN_DASHBOARD_HOST) {
     seedDashboardAdmin(fixture);
     const headers: Record<string, string> = {
-      Cookie: `__Host-mini-console=${await consoleCookie(fixture, DASHBOARD_ADMIN_EMAIL)}`,
+      Cookie: `__Host-agency-console=${await consoleCookie(fixture, DASHBOARD_ADMIN_EMAIL)}`,
       "Content-Type": "application/json"
     };
     if (input.method !== "GET" && input.method !== "HEAD") {

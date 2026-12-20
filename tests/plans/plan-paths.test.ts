@@ -65,13 +65,6 @@ it("states evidence for every Codex route", () => {
   expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
 });
 
-it("gives every plan a route label the proxy accepts in place of its path", () => {
-  // The proxy logs this label and never the request path, so it must carry no identifier.
-  for (const candidate of plans) {
-    expect(candidate.upstream.path, candidate.id).toMatch(/^\/[A-Za-z0-9_.~{}:\/-]{0,300}$/);
-  }
-});
-
 it("accepts composite Dot and message ids but never a composite room or file id", () => {
   expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/tbo/d~1"), plansForHostname("api.trustedtunnel.app") ?? [])?.id).toBe("codex.dot_detail");
   expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/messaging/rooms/r~1"), plansForHostname("api.trustedtunnel.app") ?? [])).toBeNull();

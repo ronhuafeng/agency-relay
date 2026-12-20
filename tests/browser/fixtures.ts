@@ -41,7 +41,7 @@ export const test = base.extend<{ worker: ConsoleWorker; identity: Identity; scr
 
 export async function authenticate(context: BrowserContext, worker: ConsoleWorker, identity: Identity): Promise<void> {
   // Session values never enter a URL, test title, trace, storageState file or log.
-  await context.addCookies([{ name: "__Host-mini-console", value: await worker.session(identity), url: ORIGIN, httpOnly: true, secure: true, sameSite: "Lax" }]);
+  await context.addCookies([{ name: "__Host-agency-console", value: await worker.session(identity), url: ORIGIN, httpOnly: true, secure: true, sameSite: "Lax" }]);
 }
 /** Explicitly leave an unresolved write for its native read-only recovery. */
 export async function acceptUnknownOutcomeRead(page: Page, link: Locator): Promise<void> {

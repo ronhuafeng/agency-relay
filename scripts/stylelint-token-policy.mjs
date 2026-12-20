@@ -1,6 +1,6 @@
 import stylelint from "stylelint";
 
-const ruleName = "mini/token-policy";
+const ruleName = "relay/token-policy";
 const messages = stylelint.utils.ruleMessages(ruleName, {
   redeclared: (property) => `Do not redeclare generated token ${property}.`,
   literal: (property) => `Use tokens for fixed values in ${property}.`,

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import {
   fetchCodexAccountResource,
-  forwardModels as forwardModelsAt,
+  forwardCodexBackend,
   forwardResponses as forwardResponsesAt,
   type CodexProviderTerminalOutcome
 } from "../../src/codex/adapter";
@@ -11,23 +11,27 @@ import { MAX_RESPONSE_OBSERVATION_LAG_BYTES } from "../../src/proxy/observation"
 import type { AppDependencies, RequestContext } from "../../src/types";
 import type { CapturedResponseUsage } from "../../src/usage/types";
 import type { FreshAccessToken } from "../../src/codex/types";
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
+import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
 
-// These adapters serve the Models and Responses plans, which reach ChatGPT through the egress proxy.
-type ModelsArgs = Parameters<typeof forwardModelsAt>;
+// The Models and Responses plans reach ChatGPT through the egress proxy. Models takes the forwarder
+// every unobserved Codex HTTP operation takes.
+type BackendArgs = Parameters<typeof forwardCodexBackend>;
 type ResponsesArgs = Parameters<typeof forwardResponsesAt>;
 const MODELS = "/backend-api/codex/models";
 const RESPONSES = "/backend-api/codex/responses";
 const noDirectFetch: typeof fetch = async () => { throw new Error("ChatGPT HTTP must leave through the egress proxy"); };
-const forwardModels = async (request: ModelsArgs[0], env: Env, token: ModelsArgs[2], options?: ModelsArgs[4]) =>
-  forwardModelsAt(request, egressFetch(env, noDirectFetch, MODELS), token, new URL(MODELS, "https://chatgpt.com"), options);
+const forwardModels = async (request: BackendArgs[0], env: Env, token: BackendArgs[3], options?: BackendArgs[6]) =>
+  forwardCodexBackend(
+    request, { ...deps(), fetch: egressFetch(env, noDirectFetch) }, requestContext(), token,
+    new URL(MODELS, "https://chatgpt.com"), null, options
+  );
 const forwardResponses = async (
   request: ResponsesArgs[0], env: Env, deps: ResponsesArgs[1], context: ResponsesArgs[2],
   token: ResponsesArgs[3], body: ResponsesArgs[5], options?: ResponsesArgs[6]
 ) => forwardResponsesAt(
-  request, { ...deps, fetch: egressFetch(env, deps.fetch, RESPONSES) }, context, token,
+  request, { ...deps, fetch: egressFetch(env, deps.fetch) }, context, token,
   new URL(RESPONSES, "https://chatgpt.com"), body, options
 );
 
@@ -49,7 +53,7 @@ describe("codex adapter", () => {
   it("projects one Codex fallback identity before signing the egress header manifest", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(
-        "http://codex-egress.internal/backend-api/codex/models?future=a%20b&client_version=1.2.3"
+        "http://egress-proxy.internal/backend-api/codex/models?future=a%20b&client_version=1.2.3"
       );
       const headers = new Headers(init?.headers);
       expect(headers.get("Originator")).toBe("codex_exec");
@@ -76,13 +80,13 @@ describe("codex adapter", () => {
     const expected = new TextEncoder().encode('{"models":[{"slug":"future-model"}]}');
     const outcomes: CodexProviderTerminalOutcome[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("http://codex-egress.internal/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future");
+      expect(String(input)).toBe("http://egress-proxy.internal/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future");
       expect(init?.method).toBe("GET");
-      expect(init?.body).toBeUndefined();
+      expect(init?.body ?? null).toBeNull();
       const headers = new Headers(init?.headers);
       expect(headers.get("Authorization")).toBe("Bearer codex_access");
       expect(headers.get("Chatgpt-Account-Id")).toBe("acct_1");
-      expect(headers.get("X-Codex-Egress-Secret")).toBe("egress-secret");
+      expect(headers.get("X-Egress-Secret")).toBe("egress-secret");
       expect(headers.get(egressProtocol.transportTrace.header)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(headers.get(egressProtocol.transportTrace.header)).not.toBe("forged-transport-trace");
       expect(headers.get(egressProtocol.manifestHeader)).toBe(JSON.stringify([
@@ -106,7 +110,7 @@ describe("codex adapter", () => {
           "Set-Cookie": "backend-secret=value",
           Authorization: "Bearer backend-secret",
           "Chatgpt-Account-Id": "acct-internal",
-          "X-Mini-Transport-Trace-Id": "forged-backend-transport-trace",
+          "X-Egress-Trace-Id": "forged-backend-transport-trace",
           Server: "internal-backend",
           "CF-Ray": "internal-ray"
         }
@@ -123,13 +127,13 @@ describe("codex adapter", () => {
           "CF-Connecting-IP": "127.0.0.1",
           Connection: "keep-alive, X-Hop",
           "X-Hop": "hop-local-value",
-          "X-Codex-Egress-Secret": "forged-secret",
-          "X-Mini-Header-Manifest": "[\"forged\"]",
-          "X-Mini-Transport-Trace-Id": "forged-transport-trace"
+          "X-Egress-Secret": "forged-secret",
+          "X-Egress-Manifest": "[\"forged\"]",
+          "X-Egress-Trace-Id": "forged-transport-trace"
         }
       }
     ), env({
-      CODEX_EGRESS_SECRET: "egress-secret"
+      EGRESS_PROXY_SECRET: "egress-secret"
     }, fetchMock), token(), {
       onTerminal: (outcome) => outcomes.push(outcome)
     });
@@ -261,7 +265,7 @@ describe("codex adapter", () => {
     });
 
     await expect(fetchCodexAccountResource(
-      env({}, fetchMock),
+      egressFetch(env({}, fetchMock), noDirectFetch),
       token(),
       "/backend-api/wham/profiles/me"
     )).rejects.toMatchObject({
@@ -1227,15 +1231,15 @@ describe("codex adapter", () => {
 
   it("routes once through configured egress", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("http://codex-egress.internal/backend-api/codex/responses?future=%2f");
+      expect(String(input)).toBe("http://egress-proxy.internal/backend-api/codex/responses?future=%2f");
       const headers = new Headers(init?.headers);
       expect(headers.get("Authorization")).toBe("Bearer codex_access");
-      expect(headers.get("X-Codex-Egress-Secret")).toBe("egress-secret");
+      expect(headers.get("X-Egress-Secret")).toBe("egress-secret");
       return sseResponse(completedSse);
     });
     const response = await forwardResponses(
       new Request("https://example.test/v1/responses?future=%2f", { method: "POST" }),
-      env({ CODEX_EGRESS_SECRET: "egress-secret" }, fetchMock),
+      env({ EGRESS_PROXY_SECRET: "egress-secret" }, fetchMock),
       deps(),
       requestContext(),
       token(),
@@ -1278,7 +1282,7 @@ function token(): FreshAccessToken {
   };
 }
 
-// Codex egress leaves only through the CODEX_EGRESS VPC binding, the external seam these
+// Codex egress leaves only through the EGRESS_PROXY VPC binding, the external seam these
 // tests replace. Global fetch must never carry Codex egress.
 function deps(): AppDependencies {
   return { fetch: unexpectedGlobalFetch, now: () => new Date("2026-07-12T00:00:00.000Z") };
@@ -1288,10 +1292,10 @@ function unexpectedGlobalFetch(): Promise<Response> {
   throw new Error("Codex egress must not use global fetch");
 }
 
-function env(overrides: Partial<Env> = {}, egressFetch?: AppDependencies["fetch"]): Env {
+function env(overrides: Partial<Env> = {}, proxyFetch?: AppDependencies["fetch"]): Env {
   return {
-    CODEX_EGRESS: egressFetch ? ({ fetch: egressFetch } as unknown as Fetcher) : undefined,
-    CODEX_EGRESS_SECRET: "egress-secret",
+    EGRESS_PROXY: proxyFetch ? ({ fetch: proxyFetch } as unknown as Fetcher) : undefined,
+    EGRESS_PROXY_SECRET: "egress-secret",
     CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
     CODEX_CLIENT_ID: "client",
     TOKEN_ENCRYPTION_KEY_V1: "secret",

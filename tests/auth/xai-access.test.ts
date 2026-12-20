@@ -49,7 +49,7 @@ describe("connection-specific xAI access", () => {
     expect(issued.status).toBe(201);
     const {api_key: token} = await issued.json() as {api_key: string};
     const origin = `https://${f.env.ADMIN_DASHBOARD_HOST}`;
-    const cookie = `__Host-mini-console=${await consoleCookie(f, "owner@example.com")}`;
+    const cookie = `__Host-agency-console=${await consoleCookie(f, "owner@example.com")}`;
     const readAccount = () => handleRequest(new Request(origin + "/me", {headers: {Cookie: cookie}}), f.env, f.ctx, f.deps);
     expect((await readAccount()).status).toBe(200);
     expect(await f.call(token, "/v1/batches", "GET")).toBe(204);

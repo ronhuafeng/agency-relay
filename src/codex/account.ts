@@ -129,15 +129,15 @@ export interface CodexResetCredit {
 }
 
 export async function readCodexAccountSnapshot(
-  env: Env,
+  upstreamFetch: typeof fetch,
   freshToken: FreshAccessToken,
   signal?: AbortSignal
 ): Promise<CodexAccountSnapshot> {
   const [usage, profile, resetCredits] = await Promise.all([
-    readCodexUsage(env, freshToken, signal),
-    readResource(env, freshToken, "/backend-api/wham/profiles/me", parseTokenActivity, signal),
+    readCodexUsage(upstreamFetch, freshToken, signal),
+    readResource(upstreamFetch, freshToken, "/backend-api/wham/profiles/me", parseTokenActivity, signal),
     readResource(
-      env,
+      upstreamFetch,
       freshToken,
       "/backend-api/wham/rate-limit-reset-credits",
       parseResetCredits,
@@ -147,8 +147,8 @@ export async function readCodexAccountSnapshot(
   return { usage, profile, resetCredits };
 }
 
-export function readCodexUsage(env: Env, freshToken: FreshAccessToken, signal?: AbortSignal): Promise<CodexAccountRead<CodexUsage>> {
-  return readResource(env, freshToken, "/backend-api/wham/usage", parseUsage, signal);
+export function readCodexUsage(upstreamFetch: typeof fetch, freshToken: FreshAccessToken, signal?: AbortSignal): Promise<CodexAccountRead<CodexUsage>> {
+  return readResource(upstreamFetch, freshToken, "/backend-api/wham/usage", parseUsage, signal);
 }
 
 export function unavailableCodexAccountSnapshot(): CodexAccountSnapshot {
@@ -160,7 +160,7 @@ export function unavailableCodexAccountSnapshot(): CodexAccountSnapshot {
 }
 
 async function readResource<T>(
-  env: Env,
+  upstreamFetch: typeof fetch,
   freshToken: FreshAccessToken,
   path: CodexAccountReadPath,
   parse: (value: unknown) => T | null,
@@ -170,7 +170,7 @@ async function readResource<T>(
     const resourceSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(ACCOUNT_RESOURCE_TIMEOUT_MS)])
       : AbortSignal.timeout(ACCOUNT_RESOURCE_TIMEOUT_MS);
-    const response = await fetchCodexAccountResource(env, freshToken, path, resourceSignal);
+    const response = await fetchCodexAccountResource(upstreamFetch, freshToken, path, resourceSignal);
     if (!response.ok) {
       await cancelUnreadBody(response);
       return { status: "unavailable" };

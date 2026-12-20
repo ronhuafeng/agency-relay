@@ -15,7 +15,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import PROTOCOL, SHIM_DIR, TRACE_HEADER, protected_headers
+from egress_test_support import PROTOCOL, PROXY_DIR, TRACE_HEADER, protected_headers
 
 
 def unused_port() -> int:
@@ -33,7 +33,7 @@ def wait_until_healthy(port: int) -> None:
                     return
         except Exception:
             time.sleep(0.02)
-    raise AssertionError("egress shim did not become healthy")
+    raise AssertionError("egress proxy did not become healthy")
 
 
 class QuietThreadingHttpServer(http.server.ThreadingHTTPServer):
@@ -71,16 +71,16 @@ class EgressTransportFailureTest(unittest.TestCase):
     def test_classifies_connection_failure_before_upstream_headers(self) -> None:
         upstream_port = unused_port()
         trace_id = "33333333-3333-4333-8333-333333333333"
-        shim, shim_port, stderr_path, stderr_writer = self._start_shim(upstream_port)
+        proxy, proxy_port, stderr_path, stderr_writer = self._start_proxy(upstream_port)
         try:
             with self.assertRaises(urllib.error.HTTPError) as caught:
-                urllib.request.urlopen(self._request(shim_port, upstream_port, trace_id), timeout=5)
+                urllib.request.urlopen(self._request(proxy_port, upstream_port, trace_id), timeout=5)
             self.assertEqual(caught.exception.code, 502)
             self.assertEqual(caught.exception.read(), b"")
             caught.exception.close()
             outcome = self._wait_for_outcome(stderr_path, stderr_writer, trace_id)
         finally:
-            self._stop_shim(shim, stderr_path, stderr_writer)
+            self._stop_proxy(proxy, stderr_path, stderr_writer)
 
         self._assert_safe_outcome(outcome)
         self.assertEqual(outcome["transport_outcome"], "upstream_request_failed")
@@ -95,11 +95,11 @@ class EgressTransportFailureTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         trace_id = "44444444-4444-4444-8444-444444444444"
-        shim, shim_port, stderr_path, stderr_writer = self._start_shim(upstream.server_port)
+        proxy, proxy_port, stderr_path, stderr_writer = self._start_proxy(upstream.server_port)
         received = b""
         try:
             try:
-                with urllib.request.urlopen(self._request(shim_port, upstream.server_port, trace_id), timeout=5) as response:
+                with urllib.request.urlopen(self._request(proxy_port, upstream.server_port, trace_id), timeout=5) as response:
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers.get_content_type(), "text/event-stream")
                     received = response.read()
@@ -107,7 +107,7 @@ class EgressTransportFailureTest(unittest.TestCase):
                 received = getattr(error, "partial", b"")
             outcome = self._wait_for_outcome(stderr_path, stderr_writer, trace_id)
         finally:
-            self._stop_shim(shim, stderr_path, stderr_writer)
+            self._stop_proxy(proxy, stderr_path, stderr_writer)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)
@@ -120,45 +120,45 @@ class EgressTransportFailureTest(unittest.TestCase):
         self.assertEqual(outcome["downstream_submit_bytes"], len(received))
         self.assertEqual(outcome["upstream_read_chunks"], outcome["downstream_submit_chunks"])
 
-    def _start_shim(
+    def _start_proxy(
         self,
         upstream_port: int,
     ) -> tuple[subprocess.Popen[str], int, pathlib.Path, object]:
-        shim_port = unused_port()
+        proxy_port = unused_port()
         stderr_file = tempfile.NamedTemporaryFile(prefix="egress-failure-", suffix=".log", delete=False)
         stderr_path = pathlib.Path(stderr_file.name)
         stderr_file.close()
         stderr_writer = stderr_path.open("w")
-        shim = subprocess.Popen(
-            ["node", str(SHIM_DIR / "server.mjs")],
+        proxy = subprocess.Popen(
+            ["node", str(PROXY_DIR / "server.mjs")],
             env={
                 **os.environ,
                 "BIND_HOST": "127.0.0.1",
-                "PORT": str(shim_port),
-                "CODEX_EGRESS_SECRET": "transport-failure-secret",
-                "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
+                "PORT": str(proxy_port),
+                "EGRESS_PROXY_SECRET": "transport-failure-secret",
+                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
             },
             stdout=subprocess.DEVNULL,
             stderr=stderr_writer,
             text=True,
         )
-        wait_until_healthy(shim_port)
-        return shim, shim_port, stderr_path, stderr_writer
+        wait_until_healthy(proxy_port)
+        return proxy, proxy_port, stderr_path, stderr_writer
 
-    def _stop_shim(
+    def _stop_proxy(
         self,
-        shim: subprocess.Popen[str],
+        proxy: subprocess.Popen[str],
         stderr_path: pathlib.Path,
         stderr_writer: object,
     ) -> None:
-        shim.terminate()
-        shim.wait(timeout=5)
+        proxy.terminate()
+        proxy.wait(timeout=5)
         stderr_writer.close()  # type: ignore[attr-defined]
         stderr_path.unlink(missing_ok=True)
 
-    def _request(self, shim_port: int, upstream_port: int, trace_id: str) -> urllib.request.Request:
+    def _request(self, proxy_port: int, upstream_port: int, trace_id: str) -> urllib.request.Request:
         return urllib.request.Request(
-            f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
+            f"http://127.0.0.1:{proxy_port}/backend-api/codex/responses",
             data=b'{"model":"fixture"}',
             headers=protected_headers(
                 "transport-failure-secret",

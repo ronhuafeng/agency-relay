@@ -43,6 +43,8 @@ export async function handleRequest(
     clientRequestId,
     startedAt: deps.now().getTime()
   };
+  // Everything below fetches the real upstream URL; the egress policy applies beneath it.
+  deps = { ...deps, fetch: egressFetch(env, deps.fetch) };
   let plan: ExecutionPlan | undefined;
   let surfaceProbe: ExecutionPlan | undefined;
 
@@ -62,7 +64,7 @@ export async function handleRequest(
     }
 
     if (url.pathname === "/healthz" && request.method === "GET") {
-      return jsonResponse({ ok: true, service: "mini-proxy-core", kind: "liveness" });
+      return jsonResponse({ ok: true, service: "agency-relay", kind: "liveness" });
     }
 
     const runtimeResponse=await runtimeAuthorizationResponse(request,env);
@@ -112,13 +114,11 @@ export async function handleRequest(
       return recordLocalResponsesRejection(requestContext, response);
     }
 
-    // Forwarders fetch the real upstream URL; the egress policy applies beneath them.
-    const upstream = { ...deps, fetch: egressFetch(env, deps.fetch, plan.upstream.path) };
     if (plan.protocol === "openai/codex") {
-      return await executeCodexPlan(request, env, ctx, upstream, requestContext, auth, plan);
+      return await executeCodexPlan(request, env, ctx, deps, requestContext, auth, plan);
     }
 
-    return await executeGrokPlan(request, env, ctx, upstream, requestContext, auth, plan);
+    return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
   } catch (error) {
     return recordLocalResponsesRejection(requestContext, renderPlanError(error, requestContext.requestId));
   }

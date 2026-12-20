@@ -11,7 +11,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import SHIM_DIR, protected_headers
+from egress_test_support import PROXY_DIR, protected_headers
 
 MODELS_BODY = b'{"models":[{"slug":"future-model"}]}'
 OPAQUE_ERROR_BODY = bytes((0, 255, 17, 128, 3, 9))
@@ -32,7 +32,7 @@ class ModelsUpstream(http.server.BaseHTTPRequestHandler):
                 "user_agent": self.headers.get("User-Agent"),
                 "cookie": self.headers.get("Cookie"),
                 "forwarded": self.headers.get("Forwarded"),
-                "egress_secret": self.headers.get("X-Codex-Egress-Secret"),
+                "egress_secret": self.headers.get("X-Egress-Secret"),
             }
         )
         is_error = "status=429" in self.path
@@ -76,7 +76,7 @@ def wait_until_healthy(port: int) -> None:
                     return
         except Exception:
             time.sleep(0.02)
-    raise AssertionError("egress shim did not become healthy")
+    raise AssertionError("egress proxy did not become healthy")
 
 
 class ModelsPassthroughTest(unittest.TestCase):
@@ -87,32 +87,32 @@ class ModelsPassthroughTest(unittest.TestCase):
         cls.upstream_thread = threading.Thread(target=cls.upstream.serve_forever, daemon=True)
         cls.upstream_thread.start()
         cls.secret = "models-fixture-secret"
-        cls.shim_port = unused_port()
-        cls.shim = subprocess.Popen(
-            ["node", str(SHIM_DIR / "server.mjs")],
+        cls.proxy_port = unused_port()
+        cls.proxy = subprocess.Popen(
+            ["node", str(PROXY_DIR / "server.mjs")],
             env={
                 **os.environ,
                 "BIND_HOST": "127.0.0.1",
-                "PORT": str(cls.shim_port),
-                "CODEX_EGRESS_SECRET": cls.secret,
-                "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
+                "PORT": str(cls.proxy_port),
+                "EGRESS_PROXY_SECRET": cls.secret,
+                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
             },
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        wait_until_healthy(cls.shim_port)
+        wait_until_healthy(cls.proxy_port)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.shim.terminate()
-        cls.shim.wait(timeout=5)
+        cls.proxy.terminate()
+        cls.proxy.wait(timeout=5)
         cls.upstream.shutdown()
         cls.upstream.server_close()
         cls.upstream_thread.join(timeout=5)
 
     def test_preserves_query_body_and_end_to_end_headers(self) -> None:
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future",
+            f"http://127.0.0.1:{self.proxy_port}/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future",
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
                 "Chatgpt-Account-Id": "acct-shared",
@@ -163,7 +163,7 @@ class ModelsPassthroughTest(unittest.TestCase):
     def test_requires_egress_secret_before_forwarding(self) -> None:
         before = len(ModelsUpstream.requests)
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0",
+            f"http://127.0.0.1:{self.proxy_port}/backend-api/codex/models?client_version=0.144.0",
             method="GET",
         )
         with self.assertRaises(urllib.error.HTTPError) as caught:
@@ -175,7 +175,7 @@ class ModelsPassthroughTest(unittest.TestCase):
 
     def test_preserves_non_2xx_opaque_chunked_body_and_headers(self) -> None:
         request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0&status=429",
+            f"http://127.0.0.1:{self.proxy_port}/backend-api/codex/models?client_version=0.144.0&status=429",
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
                 "Accept-Encoding": "zstd",
@@ -197,7 +197,7 @@ class ModelsPassthroughTest(unittest.TestCase):
         self.assertEqual(ModelsUpstream.requests[-1]["accept_encoding"], "zstd")
 
     def test_does_not_synthesize_user_agent(self) -> None:
-        connection = http.client.HTTPConnection("127.0.0.1", self.shim_port, timeout=5)
+        connection = http.client.HTTPConnection("127.0.0.1", self.proxy_port, timeout=5)
         connection.request(
             "GET",
             "/backend-api/codex/models?client_version=0.144.0",
