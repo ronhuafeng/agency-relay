@@ -1,8 +1,8 @@
 import { HttpError } from "../errors";
-import { connectionHeaderNames, forwardableRequestHeaders } from "../proxy/adapter";
+import { forwardableRequestHeaders, forwardableResponseHeaders } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
-import { EGRESS_CONTROL_HEADERS, TRANSPORT_TRACE_HEADER, egressFetch } from "../egress/fetch";
+import { TRANSPORT_TRACE_HEADER, egressFetch } from "../egress/fetch";
 import { UPSTREAMS } from "../plans/upstreams";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
@@ -42,28 +42,6 @@ export type CodexAccountReadPath =
   | "/backend-api/wham/usage"
   | "/backend-api/wham/profiles/me"
   | "/backend-api/wham/rate-limit-reset-credits";
-
-const HOP_BY_HOP_HEADERS = new Set([
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade"
-]);
-
-const BACKEND_RESPONSE_HEADER_DENYLIST = new Set([
-  ...HOP_BY_HOP_HEADERS,
-  "authorization",
-  "x-agency-remote-token",
-  "chatgpt-account-id",
-  "content-length",
-  "cookie",
-  "set-cookie",
-  ...EGRESS_CONTROL_HEADERS
-]);
 
 function createTerminalReporter(
   observation: CodexTransportObservation,
@@ -462,7 +440,7 @@ function transparentUpstream(
   body: ReadableStream<Uint8Array> | null = upstream.body,
   transport: CodexTransportObservation["transport"] | null = null
 ): Response {
-  const headers = backendResponseHeaders(upstream.headers);
+  const headers = forwardableResponseHeaders(upstream.headers);
   if (upstream.status === 200 && transport === "http_sse" && !headers.has("content-type")) {
     headers.set("content-type", "text/event-stream");
   }
@@ -590,16 +568,3 @@ function backendRequestHeaders(incoming: Headers, freshToken: FreshAccessToken):
   }
   return headers;
 }
-
-function backendResponseHeaders(upstream: Headers): Headers {
-  const headers = new Headers();
-  const connectionOwnedNames = connectionHeaderNames(upstream.get("connection"));
-  upstream.forEach((value, name) => {
-    const lowerName = name.toLowerCase();
-    if (!BACKEND_RESPONSE_HEADER_DENYLIST.has(lowerName) && !connectionOwnedNames.has(lowerName)) {
-      headers.set(name, value);
-    }
-  });
-  return headers;
-}
-

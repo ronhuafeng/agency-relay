@@ -133,12 +133,20 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   "cookie",
   "set-cookie",
   "content-length",
-  "via",
   ...EGRESS_CONTROL_HEADERS,
   "chatgpt-account-id",
   "cf-access-client-id",
   "cf-access-client-secret"
 ]);
+
+/**
+ * The upstream headers any forwarder returns to the caller. Provider headers are preserved; only
+ * connection-owned headers, credentials and session state, and Agency Relay's own control headers
+ * are removed.
+ */
+export function forwardableResponseHeaders(upstream: Headers): Headers {
+  return filteredHeaders(upstream, RESPONSE_HEADER_DENYLIST, false);
+}
 
 const WEBSOCKET_REQUEST_HEADER_DENYLIST = new Set([
   ...REQUEST_HEADER_DENYLIST,
@@ -385,7 +393,7 @@ function transparentResponse(
   options: ProxyForwardOptions,
   deps: AppDependencies
 ): Response {
-  const headers = filteredHeaders(upstream.headers, RESPONSE_HEADER_DENYLIST, false);
+  const headers = forwardableResponseHeaders(upstream.headers);
   const completedSseContentType =
     options.completeMissingSseContentType === true
     && upstream.status === 200
@@ -595,9 +603,10 @@ function filteredHeaders(incoming: Headers, denylist: ReadonlySet<string>, reque
   const connectionOwnedNames = connectionHeaderNames(incoming.get("connection"));
   incoming.forEach((value, name) => {
     const lowerName = name.toLowerCase();
-    const prefixDenied = lowerName.startsWith("cf-")
-      || lowerName.startsWith("x-mini-")
-      || (requestSide && lowerName.startsWith("x-forwarded-"));
+    // `cf-` and `x-forwarded-` describe the caller's network on a request; on a response they
+    // are the provider's own diagnostics.
+    const prefixDenied = lowerName.startsWith("x-mini-")
+      || (requestSide && (lowerName.startsWith("cf-") || lowerName.startsWith("x-forwarded-")));
     if (!denylist.has(lowerName) && !connectionOwnedNames.has(lowerName) && !prefixDenied) {
       headers.set(name, value);
     }
