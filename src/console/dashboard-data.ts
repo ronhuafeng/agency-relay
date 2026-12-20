@@ -35,10 +35,10 @@ import { listCredentialDefaults, previewCredentialRetirement, type RetirementPre
 
 import {credentialUsableAs} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
+import { adminHref } from "./ui/href";
 
 const LEDGER_QUERY_LIMIT = 251;
 const LEDGER_DISPLAY_LIMIT = 250;
-/** Product pages first, followed by operational pages. */
 export type DashboardMutationFlash =
   | {kind:"runtime_changed";return_url:string;message:string}
   | {kind:"runtime_error";return_url:string;message:string;error_code?:string}
@@ -468,7 +468,7 @@ async function readRetirement(env: Env, source: CapabilitySource, credentialId: 
 /** Project short, independently recoverable result sets. Never imply an empty
  * collection when a provider or the request history could not be read. */
 async function findObjects(env: Env, q: string) {
-  const requestUrl = new URL("https://console.invalid/admin?view=requests");
+  const requestUrl = new URL(adminHref("requests"), "https://console.invalid");
   requestUrl.searchParams.set("audit_request",q);
   const [people, credentialRows, requests] = await Promise.all([
     dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({

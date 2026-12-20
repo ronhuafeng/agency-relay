@@ -17,6 +17,7 @@ import { SetupWorkbenchIsland } from "../islands";
 import { Card } from "../components/card";
 import { SetupKeyChoices, type SetupKeyInventoryControl } from "../setup-key-inventory";
 import { TaskClose } from "../task-workspace";
+import { adminHref } from "../href";
 
 interface SetupUser {
   readonly id: string;
@@ -62,7 +63,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const files = configurationTargets(parseApiKeyScopes(key.scopes));
   const expired = keyIsExpired(key,model.nowMs);
   const justCreated = (model.mutationFlash?.kind==="key_created" || model.mutationFlash?.kind==="key_replacement_created") && model.mutationFlash.key_id===key.id;
-  const subject = "/admin?view=people&person=" + encodeURIComponent(person.id);
+  const subject = adminHref("people", {person: person.id});
   const reason = person.status !== "active" ? "account-disabled" : key.status !== "active" ? "revoked"
     : model.replacement?.reason ?? (!model.replacement ? "unknown" : null);
   const blockers = {

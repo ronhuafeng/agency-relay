@@ -4,6 +4,7 @@ import { inventoryUrl } from "./ui/href";
 import { isSafePublicId } from "./public-id";
 import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
+import { adminHref } from "./ui/href";
 
 export const REQUEST_HISTORY_PAGE_SIZE = 25;
 const diagnosticUrl = "https://github.com/ronhuafeng/agency-relay/blob/main/docs/operate/debug-transport.md";
@@ -72,7 +73,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
   const credentialId = safeId(row.credential_id);
   const catalog = plans.find(candidate => candidate.id === plan);
   const recognized = row.error_code ? reasons[row.error_code] : undefined;
-  const personUrl = userId ? `/admin?view=people&person=${encodeURIComponent(userId)}` : null;
+  const personUrl = userId ? adminHref("people", {person: userId}) : null;
   const check = recognized?.check === "key" && personUrl && keyId
     ? { href: `${personUrl}&key=${encodeURIComponent(keyId)}`, label: "核对当前密钥状态" }
     : recognized?.check === "person" && personUrl

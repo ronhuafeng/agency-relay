@@ -9,6 +9,7 @@ import { Button } from "../components/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../components/input-group";
 import { Download, Search } from "lucide-react";
 import { inventoryUrl } from "../href";
+import { adminHref } from "../href";
 
 export interface UsagePageModel {
   readonly trends?: UsageTrendsModel;
@@ -143,7 +144,7 @@ function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy):
 }
 
 export function UsagePage({model, organization = false}: {readonly model: UsagePageModel; readonly organization?: boolean}) {
-  const url = new URL(model.searchUrl ?? model.trends?.navigationUrl ?? "/admin?view=usage", "https://console.invalid");
+  const url = new URL(model.searchUrl ?? model.trends?.navigationUrl ?? adminHref("usage"), "https://console.invalid");
   const limitNote = model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。";
   const range = model.trends?.range;
   const navigation = model.trends?.navigationUrl;
@@ -184,7 +185,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
       {lines.length > 0 && <noscript>{period(true)}</noscript>}
       <header className="section-task">
         {model.rows.length+model.mediaRows.length>0 && <h2>用量明细</h2>}
-        {organization && range && !filters && <a data-dashboard-link="" href={inventoryUrl("/admin?view=requests",{
+        {organization && range && !filters && <a data-dashboard-link="" href={adminHref("requests",{
           audit_from:range.from, audit_to:range.to
         },"request-history")}>查看同期组织请求</a>}
       </header>

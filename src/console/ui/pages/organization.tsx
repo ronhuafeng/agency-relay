@@ -11,6 +11,7 @@ import { Badge } from "../components/badge";
 import { InfoPopover } from "../components/info-popover";
 import { Card, CardContent, CardFooter } from "../components/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../components/table";
+import { adminHref } from "../href";
 
 interface QuotaDefault {
   readonly surface_grant: string;
@@ -32,7 +33,7 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
     <section className="organization-policy-workspace" aria-label="组织默认额度" data-view-role="credit-policy">
       <header className="organization-policy-heading">
         <h2>组织默认额度</h2>
-        <DashLink className="action-link" href="/admin?view=people">调整单个账号额度</DashLink>
+        <DashLink className="action-link" href={adminHref("people")}>调整单个账号额度</DashLink>
       </header>
       {impact===null && <p role="alert">账号额度来源暂时无法读取。</p>}
       <form className="organization-policy-form" data-approval-heading="本次保存的三项月额度" autoComplete="off" data-dashboard-draft="credit-defaults" method="post" action="/admin/ui/credit-defaults" {...confirmationAttributes(warning)}><Card className="organization-policy-board">
@@ -48,7 +49,7 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
               <Label htmlFor={id}>{surfaceTitle(surface)}<span className="sr-only"> 每月额度</span></Label>
               <div className="organization-policy-impact" id={`${id}-impact`}>
                 {affected && <strong>继承 {formatNumber(affected.inherited)} · 个人覆盖 {formatNumber(affected.overridden)}</strong>}
-                {surface === "xai" ? <><span>访问权限按上游连接单独授予</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>在<a href="/admin?view=people">成员与服务</a>中为指定账号授予连接权限。此处只调整每月额度。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
+                {surface === "xai" ? <><span>访问权限按上游连接单独授予</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>在<a href={adminHref("people")}>成员与服务</a>中为指定账号授予连接权限。此处只调整每月额度。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
               <div className="organization-policy-value"><input type="hidden" name={`expected_${surface}`} value={row.monthly_allowance}/><InputGroup><InputGroupInput id={id} aria-describedby={`${id}-impact ${id}-current`} name={surface} defaultValue={row.monthly_allowance} type="number" min="0" step="1" required inputMode="numeric"/><InputGroupAddon align="inline-end">credits / 月</InputGroupAddon></InputGroup><span className="caption" id={`${id}-current`}>当前额度：{formatNumber(row.monthly_allowance)}</span></div>
             </div>
           );
@@ -65,11 +66,11 @@ export function ControlAuditPage({ rows, truncated = false, person }: { readonly
     <section className="view-stack" aria-label="管理记录" data-view-role="control-audit">
       {person ? <div className="person-access-head"><div className="person-identity"><strong>账号 <code>{person}</code></strong>
         <p className="caption">显示最近 100 条直接以此账号为对象的管理操作。</p></div>
-        <div className="person-access-head"><DashLink className="action-link" href={"/admin?view=people&person=" + encodeURIComponent(person)}>返回账号</DashLink>
-          <DashLink className="action-link" href="/admin?view=control-audit">查看组织记录</DashLink></div></div> : null}
+        <div className="person-access-head"><DashLink className="action-link" href={adminHref("people", {person})}>返回账号</DashLink>
+          <DashLink className="action-link" href={adminHref("control-audit")}>查看组织记录</DashLink></div></div> : null}
       <header className="section-task">
         <h2>{person ? "此账号的管理操作" : "组织管理操作"}</h2>
-        <DashLink href={person ? `/admin?view=requests&audit_user=${encodeURIComponent(person)}` : "/admin?view=requests"}>查看服务请求</DashLink>
+        <DashLink href={adminHref("requests", {audit_user: person})}>查看服务请求</DashLink>
       </header>
       <VisibleRowFilter label="管理记录" placeholder="过滤当前管理记录" countLabel={`${formatNumber(rows.length)} 条`} rowCount={rows.length} shownRowsOnly action={truncated ? <Badge>最近 100 条 · 未显示全部记录</Badge> : undefined}>
         <div className="management-table"><Table scrollLabel="管理操作记录" aria-label="管理操作记录"><TableHeader><TableRow><TableHead>操作与对象</TableHead><TableHead>操作人</TableHead><TableHead>时间 (UTC)</TableHead><TableHead>结果</TableHead><TableHead className="table-header-help"><span className="sr-only">详情</span><InfoPopover id="management-history-scope" label="记录范围" iconOnly><p>按时间倒序显示最近 100 条管理操作。对象使用当前名称，操作人保留当时的邮箱。</p><p>请求结果请查看请求记录。</p></InfoPopover></TableHead></TableRow></TableHeader><TableBody>

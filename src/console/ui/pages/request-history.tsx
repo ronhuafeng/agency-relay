@@ -13,6 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from ".
 import { RequestFiltersIsland } from "../islands";
 import { TaskClose } from "../task-workspace";
 import { RequestScope } from "../request-filters";
+import { adminHref } from "../href";
 
 function Result({ value }: { readonly value: RequestHistoryRecord["status"] }) {
   return <Badge data-tone={value === "error" ? "bad" : value === "ok" ? "ok" : undefined}>{value === "ok" ? "成功" : value === "error" ? "失败" : "未识别"}</Badge>;
@@ -27,14 +28,14 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
   return <Card role="article" data-request-detail={row.id} className="request-detail-panel">
     <header className="request-detail-head"><div><h2>{row.service}</h2><code>{row.path ?? "路径未记录"}</code></div><div className="task-head-actions"><Result value={row.status} /><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div></header>
     <dl className="request-detail-identity">
-      <Fact label="账号（当前）">{row.userId ? <a href={inventoryUrl("/admin?view=people",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</Fact>
-      <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={inventoryUrl("/admin?view=people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
+      <Fact label="账号（当前）">{row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</Fact>
+      <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
       <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
     </dl>
     <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined}>
       <p>{row.status==="ok" ? "Relay 已记录请求成功。" : row.reason}</p><p className="caption">客户端任务是否完成，需结合客户端结果核对。</p>
       {row.check.href.startsWith("/") ? <Button asChild><a href={row.check.href}>{row.check.label}<ChevronRight className="ui-icon" aria-hidden="true" /></a></Button> :
-        row.status==="error" && row.credentialKey ? <Button asChild><a href={inventoryUrl("/admin?view=credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
+        row.status==="error" && row.credentialKey ? <Button asChild><a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
     </section>
     <section aria-label="本次请求的证据" className="request-evidence"><h3>本次请求的证据</h3><dl className="decision-facts">
       <Fact label="准入计次">{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
@@ -48,10 +49,10 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
     </dl>
     <div className="usage-details request-detail-tools">
       {!row.check.href.startsWith("/") && <a className="action-link" href={row.check.href}>{row.check.label}</a>}
-      {(row.status!=="error" || row.check.href.startsWith("/")) && row.credentialKey && <a className="action-link" href={inventoryUrl("/admin?view=credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a>}
-      {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=control-audit",{person:row.userId})}>查看账号变更</a>}
-      {row.userId && <a className="action-link" href={inventoryUrl("/admin?view=requests",{audit_user:row.userId},"request-history")}>此账号的全部请求</a>}
-      {row.requestId && <a className="action-link" href={inventoryUrl("/admin?view=requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a>}
+      {(row.status!=="error" || row.check.href.startsWith("/")) && row.credentialKey && <a className="action-link" href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a>}
+      {row.userId && <a className="action-link" href={adminHref("control-audit",{person:row.userId})}>查看账号变更</a>}
+      {row.userId && <a className="action-link" href={adminHref("requests",{audit_user:row.userId},"request-history")}>此账号的全部请求</a>}
+      {row.requestId && <a className="action-link" href={adminHref("requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a>}
       <InfoPopover id="request-detail-fields" label="记录字段与当前标签">
       <p>HTTP 状态不单独证明 SSE 终止成功或 WebSocket 会话完成；未记录时也不能判断提供商是否被调用。计量缺失或观测失败不单独证明客户任务失败。</p>
       <p>检查入口显示当前状态。记录未保存阶段耗时、终止事件或完整账本，当前标签也不是历史快照。</p>
@@ -130,7 +131,7 @@ export function RequestHistory({ model, completion, retryHref }: { readonly mode
         <TableCell role="cell">{row.service}</TableCell>
         <TableCell role="cell"><Result value={row.status}/></TableCell>
         <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{formatOperatorInstant(row.at).split(" ")[0]}</span>{" "}<span>{formatOperatorInstant(row.at).split(" ").slice(1).join(" ")}</span></time></TableCell>
-        <TableCell role="cell">{row.userId ? <a href={inventoryUrl("/admin?view=people",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
+        <TableCell role="cell">{row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
         <TableCell role="cell"><code>{row.path ?? "路径未记录"}</code></TableCell>
         <TableCell role="cell" className="number"><span className="request-small-label">上游 </span>{row.upstreamStatus ?? "未记录"}</TableCell>
         <TableCell role="cell" className="number"><span className="request-small-label">耗时 </span>{row.latencyMs===null?"未记录":`${formatNumber(row.latencyMs)} ms`}</TableCell>
