@@ -101,11 +101,12 @@ can include history without receipts. None of these counts is a provider token
 measurement or a monetary charge. Confirmation counts a persisted terminal
 outcome, including provider rejection or transport error, not just success.
 
-The [focused state model](../../tests/models/CreditFacts.tla) checks admission
-conservation and cap safety for two owners, two months and competing attempts.
-Its missing-receipt witness rejects a counter-only commit. It permits absent
-terminal confirmation and makes no provider-progress or unbounded refinement
-claim. Real SQL, deployed D1 readback and completed provider tasks remain required.
+The [state model](../../tests/models/CreditFacts.tla) is a design model: CI does
+not execute it. It describes admission conservation and cap safety for two
+owners, two months and competing attempts, and its missing-receipt configuration
+describes the rejected counter-only commit. It permits absent terminal
+confirmation and makes no provider-progress or unbounded refinement claim. Real
+SQL tests, deployed D1 readback and completed provider tasks are the evidence.
 
 ### Member request lookup
 
@@ -125,37 +126,6 @@ plans and admissions predating the index remain available by key and time.
 Administrators can use the displayed Relay record ID to find a retained outcome
 in Requests. An empty search cannot establish that a provider action is safe
 to repeat.
-
-### Live acceptance
-
-Given a known deployed revision and dedicated keys bound to one approved test
-user, complete one text Responses operation on each Codex, Grok and xAI surface,
-then one Grok provider-rejected model request. Make one wrong-grant request and
-use the required model catalog reads as zero-charge controls. No permissions,
-allowances, bindings or upstream credentials change.
-
-The proof budget is four charged request invocations, one denied invocation and
-the necessary free catalog/readback calls, without runner retries. Read the same
-user's operator credit projection before and after. Require real text and
-successful terminal completion for positive tasks, a real provider rejection
-for the negative model case, preserved effective opening balances, exact per-surface
-admission/terminal deltas and zero balance differences. Poll only readback for
-bounded asynchronous persistence; never repeat paid operations to obtain a pass.
-Concurrent unrelated use of this dedicated identity makes exact-delta acceptance
-inconclusive, not permission to widen the window or discard rows.
-
-Before first capture, the existing consumption is the effective opening balance.
-The first receipted charge freezes that value; its capture flag may change from
-false to true. Later captured openings must not change. Each credit projection
-is one database snapshot. Fix the UTC month for the proof; month rollover makes
-the proof inconclusive. Internally correlate the four admissions to the tested
-invocations; counts alone cannot distinguish unrelated traffic.
-
-Retain only revision/deployment identities, counts, status codes, coverage and
-booleans. No prompts, responses, tokens, key hashes or provider resource IDs.
-This establishes the new model for those operations, not a reconstructed
-historical bill or a full Live workflow rerun. Existing un-attributed historical
-differences remain explicitly outside request-level coverage.
 
 ## Operator and member interfaces
 
