@@ -23,8 +23,6 @@
     "egress:build": "tsx ./scripts/build-egress.ts",
     "egress:test": "python3 -m unittest discover -s deploy/egress-proxy/tests -p 'test_*.py' -v",
     "dev": "pnpm run console:build && CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler dev",
-    "deploy:dry-run": "wrangler deploy --dry-run",
-    "scan:git-artifacts": "tsx ./scripts/scan-git-artifacts.ts",
     "console:build": "tsx ./scripts/build-console-client.ts",
     "design:update": "tsx ./scripts/design-document.ts update",
     "design:check": "tsx ./scripts/design-document.ts check",

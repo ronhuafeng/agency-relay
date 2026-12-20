@@ -40,7 +40,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const sha = git("HEAD"), tree = git("HEAD^{tree}");
   if (process.argv[2] === "seal") {
     execFileSync("git", ["diff", "--exit-code", "HEAD"], { stdio: "pipe" });
-    writeFileSync("candidate.json", JSON.stringify(sealCandidate(".", sha, tree), null, 2) + "\n");
+    const candidate = sealCandidate(".", sha, tree);
+    writeFileSync("candidate.json", JSON.stringify(candidate, null, 2) + "\n");
+    // The archive holds exactly the sealed inventory, so verification covers every shipped byte.
+    execFileSync("tar", ["-czf", "candidate.tar.gz", "candidate.json", ...Object.keys(candidate.files)]);
   } else if (process.argv[2] === "verify") {
     verifyCandidate(".", JSON.parse(readFileSync("candidate.json", "utf8")), sha, tree);
   } else throw new Error("Expected seal or verify");

@@ -1,0 +1,11 @@
+name: Install Codex CLI
+description: Install the repository's one pinned Codex CLI with lifecycle scripts disabled, put it on PATH and record its version.
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Codex CLI
+      shell: bash
+      run: |
+        npm install --prefix "$RUNNER_TEMP/codex" --ignore-scripts --no-audit --no-fund @openai/codex@0.177.3
+        echo "$RUNNER_TEMP/codex/node_modules/.bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/codex/node_modules/.bin/codex" --version

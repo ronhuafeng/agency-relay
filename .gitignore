@@ -21,6 +21,7 @@ worker-configuration.d.ts
 deploy/egress-proxy/node-transport-adapter.mjs
 deploy/egress-proxy/transport-lifecycle.mjs
 tmp/
+.scratch/
 # Local third-party checkouts for reading only; not part of this repo
 reference/
 *.log
@@ -37,6 +38,7 @@ local-secrets/
 .stitch/
 .codex/*
 !.codex/config.toml
+*/**/.codex/
 auth.json
 **/auth.json
 worker-secret.json

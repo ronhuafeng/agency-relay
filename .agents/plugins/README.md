@@ -9,7 +9,7 @@ From a trusted checkout, install or refresh the declared plugins:
 
 ```sh
 plugin_repo_root=$(git rev-parse --show-toplevel)
-for project_plugin in cloudflare stitch-design stitch-build stitch-utilities; do
+for project_plugin in $(node -p "require('$plugin_repo_root/.agents/plugins/marketplace.json').plugins.map(p => p.name).join(' ')"); do
   codex \
     -c 'marketplaces.agency-relay.source_type="local"' \
     -c "marketplaces.agency-relay.source=\"$plugin_repo_root\"" \
