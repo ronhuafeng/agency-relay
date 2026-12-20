@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
 import { UPSTREAMS, originEgress } from "../../src/plans/upstreams";
-import { listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
+import { listExecutionPlans, matchExecutionPlan, plansForHostname } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
 
 const CODEX = "api.trustedtunnel.app";
@@ -51,7 +51,7 @@ it("never lets an alias shadow another route's canonical path on its host", () =
         }
       }
       expect(canonicalAliasPath(candidate.hostname, concrete)?.replace(/fixture_id/g, "{x}"))
-        .toBe(publicExecutionPlanPath(candidate).replace(/\{[a-z_]+\}/g, "{x}"));
+        .toBe(candidate.path.replace(/\{[a-z_]+\}/g, "{x}"));
     }
   }
 });

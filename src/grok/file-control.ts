@@ -16,11 +16,11 @@ export async function executeFileUploadPlan(
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
 ): Promise<Response> {
-  const { attempt, credentials } = await beginGrokProviderAttempt(
-    env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+  const { attempt, target, credentials } = await beginGrokProviderAttempt(
+    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const { upstream, bytes } = await forwardProviderControl(
-    request, deps, credentials, attempt, request.body
+    request, deps, target, credentials, attempt, request.body
   );
   const rejected = rejectedControlResponse(attempt, upstream, bytes);
   if (rejected) return rejected;
@@ -48,11 +48,11 @@ export async function executeFileOwnerPlan(
   if (!await findXaiFileOwner(env, fileIdHash, auth.user.id)) {
     throw xaiFileNotFound();
   }
-  const { attempt, credentials } = await beginGrokProviderAttempt(
-    env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+  const { attempt, target, credentials } = await beginGrokProviderAttempt(
+    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   try {
-    const response = await forwardTransparentProxy(request, deps, credentials, request.body, {
+    const response = await forwardTransparentProxy(request, deps, target, credentials, request.body, {
       onResponseBodyDone: (outcome) => {
         const ok = outcome.kind === "completed" && isSuccess(outcome.upstreamStatus);
         attempt.complete({

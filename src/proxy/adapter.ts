@@ -1,7 +1,6 @@
 import { HttpError } from "../errors";
 import { EGRESS_CONTROL_HEADERS } from "../egress/fetch";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
-import { assertProviderBaseUrl } from "./origin";
 import {
   classifyResponse,
   createObservation,
@@ -18,7 +17,6 @@ import {cancelUnreadBody, clientDrivenStream} from "./byte-stream";
 
 /** Relay-owned provider credentials for a transparent forward. */
 export interface ProxyUpstreamCredentials {
-  baseUrl: string;
   accessToken: string;
   /** Plan-selected Provider client identity; never used as authority. */
   upstreamClientIdentity: UpstreamClientIdentity;
@@ -44,8 +42,6 @@ export interface ProxyForwardOptions {
   onResponseChunk?: (chunk: Uint8Array) => void;
   /** When true, non-interfering response observation runs. */
   observeUsage?: boolean;
-  /** Complete only a missing Content-Type on a caller-declared successful SSE response. */
-  completeMissingSseContentType?: boolean;
   now?: () => Date;
   waitUntil?: (promise: Promise<void>) => void;
 }
@@ -150,6 +146,28 @@ export function forwardableResponseHeaders(upstream: Headers): Headers {
   return filteredHeaders(upstream, RESPONSE_HEADER_DENYLIST, false);
 }
 
+/**
+ * The headers a forwarder returns for a response it observes as `transport`: the forwardable
+ * upstream headers, with the Content-Type a successful event stream left out. Null: not observed.
+ */
+export function observedResponseHeaders(
+  upstream: Response,
+  transport: TransportObservation["transport"] | null
+): Headers {
+  const headers = forwardableResponseHeaders(upstream.headers);
+  if (upstream.status === 200 && transport === "http_sse" && !headers.has("content-type")) {
+    headers.set("content-type", "text/event-stream");
+  }
+  return headers;
+}
+
+/** A plan's upstream URL with the query the identity projection settled on. */
+export function withSearch(target: URL, search: string): string {
+  const url = new URL(target);
+  url.search = search;
+  return url.href;
+}
+
 const WEBSOCKET_REQUEST_HEADER_DENYLIST = new Set([
   ...REQUEST_HEADER_DENYLIST,
   "sec-websocket-key",
@@ -171,18 +189,19 @@ const WEBSOCKET_RESPONSE_HEADER_DENYLIST = new Set([
 ]);
 
 /**
- * Opaque single-pass forward to a Relay-owned provider origin (Grok).
+ * Opaque single-pass forward to the plan's upstream URL (Grok and xAI).
  */
 export async function forwardTransparentProxy(
   request: Request,
   deps: AppDependencies,
+  target: URL,
   credentials: ProxyUpstreamCredentials,
   body?: BodyInit | null,
   options: ProxyForwardOptions = {}
 ): Promise<Response> {
-  validateCredentials(credentials);
+  requireCredential(credentials);
   const projected = requestProjection(request, credentials, REQUEST_HEADER_DENYLIST);
-  const upstream = await fetchManualProvider(request, deps, targetUrl(request, credentials.baseUrl, projected.search), projected.headers, body);
+  const upstream = await fetchManualProvider(request, deps, withSearch(target, projected.search), projected.headers, body);
   await rejectProviderRedirect(upstream);
 
   if(!upstream.body&&options.beforeResponseClose){
@@ -227,7 +246,7 @@ async function rejectProviderRedirect(upstream: Response): Promise<void> {
 }
 
 /**
- * Opaque xAI WebSocket proxy: authenticate the upstream handshake with the
+ * Opaque WebSocket proxy: authenticate the upstream handshake with the
  * Relay-owned bearer, then relay frames without inspecting their contents.
  */
 function invalidWebSocketHandshake(status: number): ProxyUpstreamError {
@@ -237,13 +256,14 @@ function invalidWebSocketHandshake(status: number): ProxyUpstreamError {
 export async function forwardTransparentWebSocket(
   request: Request,
   deps: AppDependencies,
+  target: URL,
   credentials: ProxyUpstreamCredentials,
   options: ProxyWebSocketForwardOptions = {}
 ): Promise<Response> {
-  validateCredentials(credentials);
+  requireCredential(credentials);
   const projected = requestProjection(request, credentials, WEBSOCKET_REQUEST_HEADER_DENYLIST);
   projected.headers.set("Upgrade", "websocket");
-  const upstream = await fetchManualProvider(request, deps, targetUrl(request, credentials.baseUrl, projected.search), projected.headers);
+  const upstream = await fetchManualProvider(request, deps, withSearch(target, projected.search), projected.headers);
   await rejectProviderRedirect(upstream);
 
   if (!upstream.webSocket) {
@@ -270,16 +290,10 @@ export async function forwardTransparentWebSocket(
   );
 }
 
-function validateCredentials(credentials: ProxyUpstreamCredentials): void {
-  assertProviderBaseUrl(credentials.baseUrl);
+function requireCredential(credentials: ProxyUpstreamCredentials): void {
   if (!credentials.accessToken) {
     throw new ProxyUpstreamError(500, "Provider credential is required", "missing_provider_credential", null, false);
   }
-}
-
-function targetUrl(request: Request, baseUrl: string, search?: string): string {
-  const incoming = new URL(request.url);
-  return `${baseUrl.trim().replace(/\/+$/, "")}${incoming.pathname}${search ?? incoming.search}`;
 }
 
 function requestProjection(
@@ -395,29 +409,21 @@ function transparentResponse(
   options: ProxyForwardOptions,
   deps: AppDependencies
 ): Response {
-  const headers = forwardableResponseHeaders(upstream.headers);
-  const completedSseContentType =
-    options.completeMissingSseContentType === true
-    && upstream.status === 200
-    && request.headers.get("accept")?.trim().toLowerCase() === "text/event-stream"
-    && !headers.has("content-type");
-  if (completedSseContentType) {
-    headers.set("content-type", "text/event-stream");
-  }
-  return new Response(observeResponseBody(upstream, request, options, deps), {
+  const classified = options.observeUsage ? classifyResponse(upstream, request.headers.get("accept")) : null;
+  return new Response(observeResponseBody(upstream, request.signal, options, deps, classified), {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers
+    headers: observedResponseHeaders(upstream, classified?.transport ?? null)
   });
 }
 
 function observeResponseBody(
   upstream: Response,
-  request: Request,
+  requestSignal: AbortSignal,
   options: ProxyForwardOptions,
-  deps: AppDependencies
+  deps: AppDependencies,
+  classified: ReturnType<typeof classifyResponse> | null
 ): ReadableStream<Uint8Array> | null {
-  const requestSignal = request.signal;
   const body = upstream.body;
   if (!options.onResponseBodyDone && !options.onResponseChunk && !options.observeUsage && !options.beforeResponseClose) {
     return body;
@@ -430,14 +436,14 @@ function observeResponseBody(
     return null;
   }
 
-  if (!options.observeUsage) {
+  if (!classified) {
     return teeCompletionOnly(body, requestSignal, upstream.status, options);
   }
 
-  const { detect, ...classified } = classifyResponse(upstream, request.headers.get("accept"));
+  const { detect, ...observed } = classified;
   const observation: TransportObservation = {
     ...createObservation(),
-    ...classified,
+    ...observed,
     upstream_status: upstream.status,
     observation_error_code: null
   };

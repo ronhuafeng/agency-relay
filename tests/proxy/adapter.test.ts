@@ -1,19 +1,44 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 import {
-  forwardTransparentProxy,
-  forwardTransparentWebSocket,
-  type ProxyUpstreamCredentials
+  forwardTransparentProxy as forwardProxyTo,
+  forwardTransparentWebSocket as forwardWebSocketTo,
+  type ProxyForwardOptions,
+  type ProxyUpstreamCredentials,
+  type ProxyWebSocketForwardOptions
 } from "../../src/proxy/adapter";
 import type { AppDependencies } from "../../src/types";
 import { TEST_IDENTITY_VERSION } from "../support/identity-version";
 
 const credentials: ProxyUpstreamCredentials = {
-  baseUrl: "https://cli-chat-proxy.grok.com",
   accessToken: "provider-grok-secret",
   upstreamClientIdentity: "none",
   fallbackIdentityVersion: null
 };
+
+/** Every case forwards to the Grok origin at the request's own path, as a Grok plan does. */
+function target(request: Request): URL {
+  return new URL(new URL(request.url).pathname, "https://cli-chat-proxy.grok.com");
+}
+
+function forwardTransparentProxy(
+  request: Request,
+  deps: AppDependencies,
+  upstreamCredentials: ProxyUpstreamCredentials,
+  body?: BodyInit | null,
+  options?: ProxyForwardOptions
+): Promise<Response> {
+  return forwardProxyTo(request, deps, target(request), upstreamCredentials, body, options);
+}
+
+function forwardTransparentWebSocket(
+  request: Request,
+  deps: AppDependencies,
+  upstreamCredentials: ProxyUpstreamCredentials,
+  options?: ProxyWebSocketForwardOptions
+): Promise<Response> {
+  return forwardWebSocketTo(request, deps, target(request), upstreamCredentials, options);
+}
 
 describe("Native Provider Execution adapter", () => {
   it("projects one Grok fallback bundle after caller credential isolation", async () => {
@@ -325,7 +350,7 @@ describe("Native Provider Execution adapter", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(encoded);
   });
 
-  it("completes a missing SSE Content-Type only for an opted-in successful response", async () => {
+  it("completes a missing SSE Content-Type only for an observed successful response", async () => {
     const bytes = new TextEncoder().encode(
       "event: response.completed\n"
       + "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_sse\",\"model\":\"grok-4.5\",\"usage\":{\"input_tokens\":2,\"output_tokens\":3,\"total_tokens\":5}}}\n\n"
@@ -342,7 +367,6 @@ describe("Native Provider Execution adapter", () => {
       credentials,
       bodyStream(new TextEncoder().encode("{}")),
       {
-        completeMissingSseContentType: true,
         observeUsage: true,
         onResponseBodyDone: (outcome) => { outcomes.push(outcome); }
       }
@@ -360,10 +384,10 @@ describe("Native Provider Execution adapter", () => {
   });
 
   it.each([
-    { name: "policy absent", status: 200, accept: "text/event-stream", enabled: false },
-    { name: "provider rejection", status: 422, accept: "text/event-stream", enabled: true },
-    { name: "non-exact Accept", status: 200, accept: "text/event-stream, application/json", enabled: true }
-  ])("does not complete Content-Type when $name", async ({ status, accept, enabled }) => {
+    { name: "the response is not observed", status: 200, accept: "text/event-stream", observed: false },
+    { name: "provider rejection", status: 422, accept: "text/event-stream", observed: true },
+    { name: "non-exact Accept", status: 200, accept: "text/event-stream, application/json", observed: true }
+  ])("does not complete Content-Type when $name", async ({ status, accept, observed }) => {
     const fetchMock = vi.fn(async () => new Response(bodyStream(new Uint8Array([1])), { status }));
     const response = await forwardTransparentProxy(
       new Request("https://grok.trustedtunnel.app/v1/responses", {
@@ -374,14 +398,14 @@ describe("Native Provider Execution adapter", () => {
       dependencies(fetchMock),
       credentials,
       bodyStream(new TextEncoder().encode("{}")),
-      enabled ? { completeMissingSseContentType: true } : {}
+      observed ? { observeUsage: true } : {}
     );
 
     expect(response.headers.get("Content-Type")).toBeNull();
     await response.arrayBuffer();
   });
 
-  it("preserves an existing Provider Content-Type when SSE completion is enabled", async () => {
+  it("preserves an existing Provider Content-Type on an observed response", async () => {
     const fetchMock = vi.fn(async () => new Response(bodyStream(new Uint8Array([1])), {
       status: 200,
       headers: { "Content-Type": "application/json" }
@@ -395,7 +419,7 @@ describe("Native Provider Execution adapter", () => {
       dependencies(fetchMock),
       credentials,
       bodyStream(new TextEncoder().encode("{}")),
-      { completeMissingSseContentType: true }
+      { observeUsage: true }
     );
 
     expect(response.headers.get("Content-Type")).toBe("application/json");
@@ -428,27 +452,6 @@ describe("Native Provider Execution adapter", () => {
     });
     expect(bodyCancelled).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    "not-a-url",
-    "http://provider.example.test",
-    "https://user:password@provider.example.test",
-    "https://provider.example.test/base",
-    "https://provider.example.test?secret=query"
-  ])("classifies malformed base URL %s as configuration failure before fetch", async (baseUrl) => {
-    const fetchMock = vi.fn();
-
-    await expect(forwardTransparentProxy(
-      new Request("https://grok.trustedtunnel.app/v1/models"),
-      dependencies(fetchMock),
-      { ...credentials, baseUrl }
-    )).rejects.toMatchObject({
-      status: 500,
-      code: "invalid_provider_base_url",
-      attempted: false
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("stays lazy and classifies response-body cancellation after headers", async () => {

@@ -1,5 +1,5 @@
 /** Read-only projection of retained request metadata. Never consult live routing authority. */
-import { executionPlanPresentation, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
+import { executionPlanPresentation, listExecutionPlans } from "../plans/execution-plans";
 import { inventoryUrl } from "./ui/href";
 import { isSafePublicId, isUtcDay } from "./return-target";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
@@ -130,7 +130,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
   return {
     id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
     service: catalog ? executionPlanPresentation(catalog.id).usageLabel : "历史服务（当前目录无标签）",
-    path: catalog ? publicExecutionPlanPath(catalog) : null,
+    path: catalog ? catalog.path : null,
     catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email, serviceName: row.service_name,
     keyId, currentKeyName: row.current_key_name,
     connectionKey: credentialId && plan?.startsWith("codex.") ? `codex:${credentialId}`
@@ -155,7 +155,7 @@ export interface RequestHistoryModel {
 export function requestHistoryFilterOptions(env: Env): Pick<RequestHistoryModel, "retentionDays" | "services"> {
   const retention = Number(env.REQUEST_AUDIT_RETENTION_DAYS);
   return {retentionDays: Number.isInteger(retention) && retention >= 1 && retention <= 3650 ? retention : null,
-    services: plans.map(plan => ({id: plan.id, label: `${executionPlanPresentation(plan.id).usageLabel} · ${plan.method} ${publicExecutionPlanPath(plan)}`}))};
+    services: plans.map(plan => ({id: plan.id, label: `${executionPlanPresentation(plan.id).usageLabel} · ${plan.method} ${plan.path}`}))};
 }
 
 async function requestAdmission(env: Env, row: StoredRequest) {

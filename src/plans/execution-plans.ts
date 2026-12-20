@@ -21,15 +21,14 @@ export type CredentialSlotId = "chatgpt" | "grok";
  * - transparent: opaque single-pass request/response (no body parse)
  * - video_start/video_poll: owner-bound xAI asynchronous control responses
  * - file_upload/file_owner: owner-bound xAI Files operations
- * - websocket_transparent: opaque bidirectional WebSocket relay
+ * A plan with `upgrade: "websocket"` is the opaque bidirectional WebSocket relay.
  */
 export type ExecutionMode =
   | "transparent"
   | "file_upload"
   | "file_owner"
   | "video_start"
-  | "video_poll"
-  | "websocket_transparent";
+  | "video_poll";
 
 /** Provider wire dialect labels only. */
 export type IngressProtocol = "openai/codex" | "xai/grok" | "xai/api";
@@ -37,7 +36,6 @@ export type IngressProtocol = "openai/codex" | "xai/grok" | "xai/api";
 export type VideoCapability = "video_generation" | "video_edit" | "video_extension";
 export type UsageObserver = "responses" | "image" | "video" | "none";
 export type CreditCharge = 0 | 1;
-export type ResponseHeaderPolicy = "complete_missing_sse_content_type";
 export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
 
 
@@ -58,7 +56,10 @@ export interface ExecutionPlan {
   /** Exact surface grant required, e.g. surface:grok */
   surfaceGrant: `surface:${string}`;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  pathname: string | RegExp;
+  /** Canonical path. `{name}` marks a segment whose value the request supplies. */
+  path: string;
+  /** Matches the request path of a plan whose `path` has `{name}` segments; without it the request path equals `path`. */
+  pattern?: RegExp;
   upgrade?: "websocket";
   protocol: IngressProtocol;
   credentialSlot: CredentialSlotId;
@@ -67,8 +68,6 @@ export interface ExecutionPlan {
   upstreamClientIdentity: UpstreamClientIdentity;
   /** Exact provider metadata observer; none preserves a fully opaque body. */
   usageObserver: UsageObserver;
-  /** Exact response-header projection; absent means preserve Provider headers. */
-  responseHeaderPolicy?: ResponseHeaderPolicy;
   /** Relay-owned fixed Credit charged before this plan's Provider attempt. */
   creditCharge: CreditCharge;
   /** Selects task-related request observations; an ok status alone does not prove terminal task completion. */
@@ -91,16 +90,6 @@ export interface ExecutionPlan {
   upstream: UpstreamTarget;
   /** Other ingress paths on the same host that clients call and that are rewritten onto this plan's canonical path. */
   aliases?: readonly string[];
-  /** Canonical route label for audit and presentation; required for RegExp pathname. */
-  auditPath?: string;
-}
-
-export function publicExecutionPlanPath(plan: ExecutionPlan): string {
-  const path = plan.auditPath ?? (typeof plan.pathname === "string" ? plan.pathname : null);
-  if (!path) {
-    throw new Error(`Execution Plan ${plan.id} has no canonical public path`);
-  }
-  return path;
 }
 
 /** One writable declaration of the facts shared by every operation on a surface. */
@@ -145,11 +134,9 @@ type PlanOperation = Omit<ExecutionPlan, "hostname" | "surfaceGrant" | "protocol
 };
 
 function bindProfile(profile: ProviderRelayProfile, operation: PlanOperation): ExecutionPlan {
-  const canonical = operation.auditPath ?? (typeof operation.pathname === "string" ? operation.pathname : null);
-  if (!canonical) throw new Error(`Execution Plan ${operation.id} has no canonical public path`);
   return {
     ...operation,
-    upstream: { ...operation.upstream, path: operation.upstream.path ?? canonical },
+    upstream: { ...operation.upstream, path: operation.upstream.path ?? operation.path },
     hostname: profile.hostname,
     surfaceGrant: profile.surfaceGrant,
     protocol: profile.protocol,
@@ -190,21 +177,21 @@ export function pathSegmentPattern(name: string): string {
 
 function codexTransportPlan(
   name: string,
-  auditPath: string,
+  path: string,
   transport: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS",
   upstream: UpstreamDeclaration,
   options: { realTask?: boolean } &
     Pick<ExecutionPlan, "personalOnly" | "aliases" | "upstreamCredential" | "requestGuard" | "ownedResource" | "createdResource"> = {}
 ): PlanOperation {
   const socket = transport === "WS";
-  const pattern = auditPath.replace(/\{([a-z_]+)\}/g, (_, name: string) => pathSegmentPattern(name));
+  const pattern = path.replace(/\{([a-z_]+)\}/g, (_, name: string) => pathSegmentPattern(name));
   return {
     id: `codex.${name}`,
-    auditPath,
-    pathname: pattern === auditPath ? auditPath : new RegExp(`^${pattern}$`),
+    path,
+    ...(pattern === path ? {} : { pattern: new RegExp(`^${pattern}$`) }),
     method: socket ? "GET" : transport,
     ...(socket ? { upgrade: "websocket" as const } : {}),
-    mode: socket ? "websocket_transparent" : "transparent",
+    mode: "transparent",
     upstreamClientIdentity: "none",
     usageObserver: "none",
     creditCharge: name === "voices" ? 0 : 1,
@@ -305,67 +292,62 @@ function codexPlans(): ExecutionPlan[] {
     {
       id: "codex.models",
       method: "GET",
-      pathname: "/backend-api/codex/models",
+      path: "/backend-api/codex/models",
       mode: "transparent",
       upstreamClientIdentity: "codex_cli",
       usageObserver: "none",
       creditCharge: 0,
       realTask: false,
-      auditPath: "/backend-api/codex/models",
       upstream: CHATGPT,
       aliases: ["/v1/models"],
     },
     {
       id: "codex.responses",
       method: "POST",
-      pathname: "/backend-api/codex/responses",
+      path: "/backend-api/codex/responses",
       mode: "transparent",
       upstreamClientIdentity: "codex_cli",
       usageObserver: "responses",
       creditCharge: 1,
       realTask: true,
       admissionReceipt: true,
-      auditPath: "/backend-api/codex/responses",
       upstream: CHATGPT,
       aliases: ["/v1/responses"],
     },
     {
       id: "codex.responses_websocket",
       method: "GET",
-      pathname: "/backend-api/codex/responses",
+      path: "/backend-api/codex/responses",
       upgrade: "websocket",
-      mode: "websocket_transparent",
+      mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "none",
       creditCharge: 1,
       realTask: false,
-      auditPath: "/backend-api/codex/responses",
       upstream: CHATGPT,
       aliases: ["/v1/responses"],
     },
     {
       id: "codex.audio_transcriptions",
       method: "POST",
-      pathname: "/backend-api/transcribe",
+      path: "/backend-api/transcribe",
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "none",
       creditCharge: 1,
       realTask: true,
-      auditPath: "/backend-api/transcribe",
       upstream: CHATGPT,
       aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"],
     },
     {
       id: "codex.realtime_calls",
       method: "POST",
-      pathname: "/backend-api/codex/realtime/calls",
+      path: "/backend-api/codex/realtime/calls",
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "none",
       creditCharge: 1,
       realTask: true,
-      auditPath: "/backend-api/codex/realtime/calls",
       createdResource: "call",
       upstream: CHATGPT,
       aliases: ["/v1/realtime/calls"],
@@ -373,13 +355,12 @@ function codexPlans(): ExecutionPlan[] {
     {
       id: "codex.live",
       method: "POST",
-      pathname: "/backend-api/codex/live",
+      path: "/backend-api/codex/live",
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "none",
       creditCharge: 1,
       realTask: true,
-      auditPath: "/backend-api/codex/live",
       createdResource: "call",
       upstream: CHATGPT,
       aliases: ["/v1/live"],
@@ -451,11 +432,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/models",
+      path: "/v1/models",
       mode: "transparent",
       upstreamClientIdentity: "grok_build",
-      upstream: GROK_CLI,
-      auditPath: "/v1/models",
+      upstream: GROK_CLI
     },
     {
       id: "grok.language_models",
@@ -463,11 +443,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/language-models",
+      path: "/v1/language-models",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/language-models",
+      upstream: XAI
     },
     {
       id: "grok.image_generation_models",
@@ -475,11 +454,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/image-generation-models",
+      path: "/v1/image-generation-models",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/image-generation-models",
+      upstream: XAI
     },
     {
       id: "grok.video_generation_models",
@@ -487,11 +465,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/video-generation-models",
+      path: "/v1/video-generation-models",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/video-generation-models",
+      upstream: XAI
     },
     {
       id: "grok.tts_voices",
@@ -499,11 +476,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/tts/voices",
+      path: "/v1/tts/voices",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/tts/voices",
+      upstream: XAI
     },
     {
       id: "grok.language_model",
@@ -511,11 +487,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
+      pattern: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/language-models/{model_id}",
+      path: "/v1/language-models/{model_id}"
     },
     {
       id: "grok.image_generation_model",
@@ -523,11 +499,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
+      pattern: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/image-generation-models/{model_id}",
+      path: "/v1/image-generation-models/{model_id}"
     },
     {
       id: "grok.video_generation_model",
@@ -535,11 +511,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
+      pattern: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/video-generation-models/{model_id}",
+      path: "/v1/video-generation-models/{model_id}"
     },
     {
       id: "grok.tts_voice",
@@ -547,11 +523,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
+      pattern: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/tts/voices/{voice_id}",
+      path: "/v1/tts/voices/{voice_id}"
     },
     {
       id: "grok.tokenize_text",
@@ -559,11 +535,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: "/v1/tokenize-text",
+      path: "/v1/tokenize-text",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/tokenize-text",
+      upstream: XAI
     },
     {
       id: "grok.chat_completions",
@@ -571,11 +546,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/chat/completions",
+      path: "/v1/chat/completions",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/chat/completions",
+      upstream: XAI
     },
     {
       id: "grok.tts",
@@ -583,11 +557,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/tts",
+      path: "/v1/tts",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/tts",
+      upstream: XAI
     },
     {
       id: "grok.stt",
@@ -595,99 +568,91 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/stt",
+      path: "/v1/stt",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/stt",
+      upstream: XAI
     },
     {
       id: "grok.responses",
       creditCharge: 1,
       realTask: true,
       method: "POST",
-      pathname: "/v1/responses",
+      path: "/v1/responses",
       mode: "transparent",
       upstreamClientIdentity: "grok_build",
       usageObserver: "responses",
-      responseHeaderPolicy: "complete_missing_sse_content_type",
-      upstream: GROK_CLI,
-      auditPath: "/v1/responses",
+      upstream: GROK_CLI
     },
     {
       id: "grok.images_generations",
       creditCharge: 1,
       realTask: true,
       method: "POST",
-      pathname: "/v1/images/generations",
+      path: "/v1/images/generations",
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "image",
-      upstream: XAI,
-      auditPath: "/v1/images/generations",
+      upstream: XAI
     },
     {
       id: "grok.images_edits",
       creditCharge: 1,
       realTask: true,
       method: "POST",
-      pathname: "/v1/images/edits",
+      path: "/v1/images/edits",
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "image",
-      upstream: XAI,
-      auditPath: "/v1/images/edits",
+      upstream: XAI
     },
     {
       id: "grok.videos_generations",
       creditCharge: 1,
       realTask: true,
       method: "POST",
-      pathname: "/v1/videos/generations",
+      path: "/v1/videos/generations",
       mode: "video_start",
       upstreamClientIdentity: "none",
       usageObserver: "video",
       mediaCapability: "video_generation",
-      upstream: XAI,
-      auditPath: "/v1/videos/generations",
+      upstream: XAI
     },
     {
       id: "grok.videos_edits",
       creditCharge: 1,
       realTask: true,
       method: "POST",
-      pathname: "/v1/videos/edits",
+      path: "/v1/videos/edits",
       mode: "video_start",
       upstreamClientIdentity: "none",
       usageObserver: "video",
       mediaCapability: "video_edit",
-      upstream: XAI,
-      auditPath: "/v1/videos/edits",
+      upstream: XAI
     },
     {
       id: "grok.videos_extensions",
       creditCharge: 1,
       realTask: true,
       method: "POST",
-      pathname: "/v1/videos/extensions",
+      path: "/v1/videos/extensions",
       mode: "video_start",
       upstreamClientIdentity: "none",
       usageObserver: "video",
       mediaCapability: "video_extension",
-      upstream: XAI,
-      auditPath: "/v1/videos/extensions",
+      upstream: XAI
     },
     {
       id: "grok.videos_poll",
       creditCharge: 1,
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/videos/${XAI_OBJECT_ID}$`),
+      pattern: new RegExp(`^/v1/videos/${XAI_OBJECT_ID}$`),
       mode: "video_poll",
       upstreamClientIdentity: "none",
       usageObserver: "video",
       upstream: XAI,
-      auditPath: "/v1/videos/{request_id}",
+      path: "/v1/videos/{request_id}"
     },
     {
       id: "grok.files_upload",
@@ -695,11 +660,10 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: "/v1/files",
+      path: "/v1/files",
       mode: "file_upload",
       upstreamClientIdentity: "none",
-      upstream: XAI,
-      auditPath: "/v1/files",
+      upstream: XAI
     },
     {
       id: "grok.files_metadata",
@@ -707,11 +671,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
+      pattern: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
       mode: "file_owner",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/files/{file_id}",
+      path: "/v1/files/{file_id}"
     },
     {
       id: "grok.files_content",
@@ -719,11 +683,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}/content$`),
+      pattern: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}/content$`),
       mode: "file_owner",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/files/{file_id}/content",
+      path: "/v1/files/{file_id}/content"
     },
     {
       id: "grok.files_delete",
@@ -731,11 +695,11 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "DELETE",
-      pathname: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
+      pattern: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
       mode: "file_owner",
       upstreamClientIdentity: "none",
       upstream: XAI,
-      auditPath: "/v1/files/{file_id}",
+      path: "/v1/files/{file_id}"
     }
   ];
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.grok, operation));
@@ -745,17 +709,14 @@ function xaiPlans(): ExecutionPlan[] {
   type XaiRoute = Pick<ExecutionPlan,
     | "id"
     | "method"
-    | "pathname"
-    | "auditPath"
+    | "path"
+    | "pattern"
     | "upgrade"
     | "mediaCapability"
     | "creditCharge"
     | "usageObserver"
-    | "responseHeaderPolicy"
     | "realTask"
-  > & {
-    mode?: ExecutionMode;
-  };
+  >;
   const routes: ReadonlyArray<XaiRoute> = [
     {
       id: "xai.models",
@@ -763,8 +724,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/models",
-      auditPath: "/v1/models"
+      path: "/v1/models"
     },
     {
       id: "xai.model",
@@ -772,8 +732,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/models/${providerPathSegment}$`),
-      auditPath: "/v1/models/{model_id}"
+      pattern: new RegExp(`^/v1/models/${providerPathSegment}$`),
+      path: "/v1/models/{model_id}"
     },
     {
       id: "xai.language_models",
@@ -781,8 +741,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/language-models",
-      auditPath: "/v1/language-models"
+      path: "/v1/language-models"
     },
     {
       id: "xai.image_generation_models",
@@ -790,8 +749,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/image-generation-models",
-      auditPath: "/v1/image-generation-models"
+      path: "/v1/image-generation-models"
     },
     {
       id: "xai.video_generation_models",
@@ -799,8 +757,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/video-generation-models",
-      auditPath: "/v1/video-generation-models"
+      path: "/v1/video-generation-models"
     },
     {
       id: "xai.tts_voices",
@@ -808,8 +765,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/tts/voices",
-      auditPath: "/v1/tts/voices"
+      path: "/v1/tts/voices"
     },
     {
       id: "xai.language_model",
@@ -817,8 +773,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
-      auditPath: "/v1/language-models/{model_id}"
+      pattern: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
+      path: "/v1/language-models/{model_id}"
     },
     {
       id: "xai.image_generation_model",
@@ -826,8 +782,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
-      auditPath: "/v1/image-generation-models/{model_id}"
+      pattern: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
+      path: "/v1/image-generation-models/{model_id}"
     },
     {
       id: "xai.video_generation_model",
@@ -835,8 +791,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
-      auditPath: "/v1/video-generation-models/{model_id}"
+      pattern: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
+      path: "/v1/video-generation-models/{model_id}"
     },
     {
       id: "xai.tts_voice",
@@ -844,8 +800,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
-      auditPath: "/v1/tts/voices/{voice_id}"
+      pattern: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
+      path: "/v1/tts/voices/{voice_id}"
     },
     {
       id: "xai.tokenize_text",
@@ -853,8 +809,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/tokenize-text",
-      auditPath: "/v1/tokenize-text"
+      path: "/v1/tokenize-text"
     },
     {
       id: "xai.chat_completions",
@@ -862,8 +817,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/chat/completions",
-      auditPath: "/v1/chat/completions"
+      path: "/v1/chat/completions"
     },
     {
       id: "xai.chat_deferred_completion",
@@ -871,8 +825,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/chat/deferred-completion/${providerPathSegment}$`),
-      auditPath: "/v1/chat/deferred-completion/{request_id}"
+      pattern: new RegExp(`^/v1/chat/deferred-completion/${providerPathSegment}$`),
+      path: "/v1/chat/deferred-completion/{request_id}"
     },
     {
       id: "xai.tts",
@@ -880,8 +834,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/tts",
-      auditPath: "/v1/tts"
+      path: "/v1/tts"
     },
     {
       id: "xai.stt",
@@ -889,18 +842,15 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/stt",
-      auditPath: "/v1/stt"
+      path: "/v1/stt"
     },
     {
       id: "xai.responses",
       creditCharge: 1,
       usageObserver: "responses",
-      responseHeaderPolicy: "complete_missing_sse_content_type",
       realTask: true,
       method: "POST",
-      pathname: "/v1/responses",
-      auditPath: "/v1/responses"
+      path: "/v1/responses"
     },
     {
       id: "xai.responses_compact",
@@ -908,8 +858,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: "/v1/responses/compact",
-      auditPath: "/v1/responses/compact"
+      path: "/v1/responses/compact"
     },
     {
       id: "xai.response",
@@ -917,8 +866,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/responses/${providerPathSegment}$`),
-      auditPath: "/v1/responses/{response_id}"
+      pattern: new RegExp(`^/v1/responses/${providerPathSegment}$`),
+      path: "/v1/responses/{response_id}"
     },
     {
       id: "xai.response_delete",
@@ -926,8 +875,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "DELETE",
-      pathname: new RegExp(`^/v1/responses/${providerPathSegment}$`),
-      auditPath: "/v1/responses/{response_id}"
+      pattern: new RegExp(`^/v1/responses/${providerPathSegment}$`),
+      path: "/v1/responses/{response_id}"
     },
     {
       id: "xai.images_generations",
@@ -935,8 +884,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "image",
       realTask: true,
       method: "POST",
-      pathname: "/v1/images/generations",
-      auditPath: "/v1/images/generations"
+      path: "/v1/images/generations"
     },
     {
       id: "xai.images_edits",
@@ -944,8 +892,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "image",
       realTask: true,
       method: "POST",
-      pathname: "/v1/images/edits",
-      auditPath: "/v1/images/edits"
+      path: "/v1/images/edits"
     },
     {
       id: "xai.videos_generations",
@@ -953,8 +900,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "video",
       realTask: true,
       method: "POST",
-      pathname: "/v1/videos/generations",
-      auditPath: "/v1/videos/generations",
+      path: "/v1/videos/generations",
       mediaCapability: "video_generation"
     },
     {
@@ -963,8 +909,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "video",
       realTask: true,
       method: "POST",
-      pathname: "/v1/videos/edits",
-      auditPath: "/v1/videos/edits",
+      path: "/v1/videos/edits",
       mediaCapability: "video_edit"
     },
     {
@@ -973,8 +918,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "video",
       realTask: true,
       method: "POST",
-      pathname: "/v1/videos/extensions",
-      auditPath: "/v1/videos/extensions",
+      path: "/v1/videos/extensions",
       mediaCapability: "video_extension"
     },
     {
@@ -983,8 +927,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "video",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/videos/${providerPathSegment}$`),
-      auditPath: "/v1/videos/{request_id}"
+      pattern: new RegExp(`^/v1/videos/${providerPathSegment}$`),
+      path: "/v1/videos/{request_id}"
     },
     {
       id: "xai.files_upload",
@@ -992,8 +936,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: true,
       method: "POST",
-      pathname: "/v1/files",
-      auditPath: "/v1/files"
+      path: "/v1/files"
     },
     {
       id: "xai.files_list",
@@ -1001,8 +944,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/files",
-      auditPath: "/v1/files"
+      path: "/v1/files"
     },
     {
       id: "xai.file",
@@ -1010,8 +952,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/files/${providerPathSegment}$`),
-      auditPath: "/v1/files/{file_id}"
+      pattern: new RegExp(`^/v1/files/${providerPathSegment}$`),
+      path: "/v1/files/{file_id}"
     },
     {
       id: "xai.file_content",
@@ -1019,8 +961,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/files/${providerPathSegment}/content$`),
-      auditPath: "/v1/files/{file_id}/content"
+      pattern: new RegExp(`^/v1/files/${providerPathSegment}/content$`),
+      path: "/v1/files/{file_id}/content"
     },
     {
       id: "xai.file_delete",
@@ -1028,8 +970,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "DELETE",
-      pathname: new RegExp(`^/v1/files/${providerPathSegment}$`),
-      auditPath: "/v1/files/{file_id}"
+      pattern: new RegExp(`^/v1/files/${providerPathSegment}$`),
+      path: "/v1/files/{file_id}"
     },
     {
       id: "xai.custom_voices",
@@ -1037,8 +979,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/custom-voices",
-      auditPath: "/v1/custom-voices"
+      path: "/v1/custom-voices"
     },
     {
       id: "xai.batches",
@@ -1046,8 +987,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/batches",
-      auditPath: "/v1/batches"
+      path: "/v1/batches"
     },
     {
       id: "xai.batches_create",
@@ -1055,8 +995,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: "/v1/batches",
-      auditPath: "/v1/batches"
+      path: "/v1/batches"
     },
     {
       id: "xai.batch",
@@ -1064,8 +1003,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/batches/${providerPathSegment}$`),
-      auditPath: "/v1/batches/{batch_id}"
+      pattern: new RegExp(`^/v1/batches/${providerPathSegment}$`),
+      path: "/v1/batches/{batch_id}"
     },
     {
       id: "xai.batch_requests",
@@ -1073,8 +1012,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/batches/${providerPathSegment}/requests$`),
-      auditPath: "/v1/batches/{batch_id}/requests"
+      pattern: new RegExp(`^/v1/batches/${providerPathSegment}/requests$`),
+      path: "/v1/batches/{batch_id}/requests"
     },
     {
       id: "xai.batch_requests_add",
@@ -1082,8 +1021,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: new RegExp(`^/v1/batches/${providerPathSegment}/requests$`),
-      auditPath: "/v1/batches/{batch_id}/requests"
+      pattern: new RegExp(`^/v1/batches/${providerPathSegment}/requests$`),
+      path: "/v1/batches/{batch_id}/requests"
     },
     {
       id: "xai.batch_results",
@@ -1091,8 +1030,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: new RegExp(`^/v1/batches/${providerPathSegment}/results$`),
-      auditPath: "/v1/batches/{batch_id}/results"
+      pattern: new RegExp(`^/v1/batches/${providerPathSegment}/results$`),
+      path: "/v1/batches/{batch_id}/results"
     },
     {
       id: "xai.batch_cancel",
@@ -1100,8 +1039,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: new RegExp(`^/v1/batches/${providerPathSegment}:cancel$`),
-      auditPath: "/v1/batches/{batch_id}:cancel"
+      pattern: new RegExp(`^/v1/batches/${providerPathSegment}:cancel$`),
+      path: "/v1/batches/{batch_id}:cancel"
     },
     {
       id: "xai.file_public_url",
@@ -1109,8 +1048,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: new RegExp(`^/v1/files/${providerPathSegment}/public-url$`),
-      auditPath: "/v1/files/{file_id}/public-url"
+      pattern: new RegExp(`^/v1/files/${providerPathSegment}/public-url$`),
+      path: "/v1/files/{file_id}/public-url"
     },
     {
       id: "xai.file_public_url_revoke",
@@ -1118,8 +1057,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: new RegExp(`^/v1/files/${providerPathSegment}/public-url/revoke$`),
-      auditPath: "/v1/files/{file_id}/public-url/revoke"
+      pattern: new RegExp(`^/v1/files/${providerPathSegment}/public-url/revoke$`),
+      path: "/v1/files/{file_id}/public-url/revoke"
     },
     {
       id: "xai.documents_search",
@@ -1127,8 +1066,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: "/v1/documents/search",
-      auditPath: "/v1/documents/search"
+      path: "/v1/documents/search"
     },
     {
       id: "xai.realtime_client_secrets",
@@ -1136,8 +1074,7 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "POST",
-      pathname: "/v1/realtime/client_secrets",
-      auditPath: "/v1/realtime/client_secrets"
+      path: "/v1/realtime/client_secrets"
     },
     {
       id: "xai.responses_websocket",
@@ -1145,10 +1082,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/responses",
-      auditPath: "/v1/responses",
-      upgrade: "websocket",
-      mode: "websocket_transparent"
+      path: "/v1/responses",
+      upgrade: "websocket"
     },
     {
       id: "xai.tts_websocket",
@@ -1156,10 +1091,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/tts",
-      auditPath: "/v1/tts",
-      upgrade: "websocket",
-      mode: "websocket_transparent"
+      path: "/v1/tts",
+      upgrade: "websocket"
     },
     {
       id: "xai.stt_websocket",
@@ -1167,10 +1100,8 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/stt",
-      auditPath: "/v1/stt",
-      upgrade: "websocket",
-      mode: "websocket_transparent"
+      path: "/v1/stt",
+      upgrade: "websocket"
     },
     {
       id: "xai.realtime_websocket",
@@ -1178,16 +1109,14 @@ function xaiPlans(): ExecutionPlan[] {
       usageObserver: "none",
       realTask: false,
       method: "GET",
-      pathname: "/v1/realtime",
-      auditPath: "/v1/realtime",
-      upgrade: "websocket",
-      mode: "websocket_transparent"
+      path: "/v1/realtime",
+      upgrade: "websocket"
     }
   ];
 
   return routes.map((route) => bindProfile(PROVIDER_RELAY_PROFILES.xai, {
     ...route,
-    mode: route.mode ?? "transparent",
+    mode: "transparent",
     upstreamClientIdentity: "none",
     upstream: XAI,
   }));
@@ -1203,12 +1132,6 @@ export const EXECUTION_PLANS: readonly ExecutionPlan[] = [
 const PLAN_BY_ID = new Map(EXECUTION_PLANS.map((plan) => [plan.id, plan]));
 if (PLAN_BY_ID.size !== EXECUTION_PLANS.length) {
   throw new Error("Execution Plan ids must be unique");
-}
-for (const plan of EXECUTION_PLANS) {
-  // The Grok and xAI transports forward the canonical path unchanged.
-  if (plan.protocol !== "openai/codex" && plan.upstream.path !== publicExecutionPlanPath(plan)) {
-    throw new Error(`Execution Plan ${plan.id} must forward its canonical path`);
-  }
 }
 
 /** Exact task-producing plans that can prove a client did real work. */
@@ -1304,14 +1227,14 @@ export function matchExecutionPlan(request: Request, plans: readonly ExecutionPl
     const ws = plans.find((plan) =>
       plan.upgrade === "websocket"
       && plan.method === request.method
-      && pathnameMatches(plan.pathname, url.pathname)
+      && planPathMatches(plan, url.pathname)
     );
     return ws ?? null;
   }
   return plans.find((plan) =>
     plan.upgrade === undefined
     && plan.method === request.method
-    && pathnameMatches(plan.pathname, url.pathname)
+    && planPathMatches(plan, url.pathname)
   ) ?? null;
 }
 
@@ -1320,11 +1243,8 @@ export const ISSUABLE_SURFACE_GRANTS: ReadonlySet<string> = new Set(
   Object.values(PROVIDER_RELAY_PROFILES).map(profile => profile.surfaceGrant)
 );
 
-export function pathnameMatches(pattern: string | RegExp, pathname: string): boolean {
-  if (typeof pattern === "string") {
-    return pattern === pathname;
-  }
-  return pattern.test(pathname);
+export function planPathMatches(plan: Pick<ExecutionPlan, "path" | "pattern">, pathname: string): boolean {
+  return plan.pattern ? plan.pattern.test(pathname) : plan.path === pathname;
 }
 
 /** Retained ok metadata is bounded by the originating protocol, not a client-success assertion. */

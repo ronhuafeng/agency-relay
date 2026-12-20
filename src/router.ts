@@ -14,7 +14,7 @@ import { canonicalIngressRequest } from "./plans/plan-paths";
 import {
   listExecutionPlans,
   matchExecutionPlan,
-  pathnameMatches,
+  planPathMatches,
   plansForHostname,
   type ExecutionPlan
 } from "./plans/execution-plans";
@@ -53,7 +53,7 @@ export async function handleRequest(
     const url = new URL(request.url);
 
     if (codexResponsesPlan && url.hostname === codexResponsesPlan.hostname
-      && request.method === codexResponsesPlan.method && pathnameMatches(codexResponsesPlan.pathname, url.pathname)) {
+      && request.method === codexResponsesPlan.method && planPathMatches(codexResponsesPlan, url.pathname)) {
       const traceId = crypto.randomUUID();
       requestContext.codexResponsesTraceId = traceId;
       console.log(JSON.stringify({
@@ -89,14 +89,14 @@ export async function handleRequest(
 
     const matched = matchExecutionPlan(request, hostPlans);
     if (!matched) {
-      const pathKnown = hostPlans.some((plan) => pathnameMatches(plan.pathname, url.pathname));
+      const pathKnown = hostPlans.some((plan) => planPathMatches(plan, url.pathname));
       const response = await planPolicyRejection(
         request,
         auth,
         { id: surfaceProbe.id },
         pathKnown ? "method_not_allowed" : "path_not_allowed",
         pathKnown ? 405 : 404,
-        pathKnown ? [...new Set(hostPlans.filter((plan) => pathnameMatches(plan.pathname, url.pathname)).map((plan) => plan.method))].join(", ") : undefined
+        pathKnown ? [...new Set(hostPlans.filter((plan) => planPathMatches(plan, url.pathname)).map((plan) => plan.method))].join(", ") : undefined
       );
       return recordLocalResponsesRejection(requestContext, response);
     }

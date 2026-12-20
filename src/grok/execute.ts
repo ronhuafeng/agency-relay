@@ -60,8 +60,8 @@ async function executeTransparentGrokPlan(
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
 ): Promise<Response> {
-  const { attempt, credentials } = await beginGrokProviderAttempt(
-    env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+  const { attempt, target, credentials } = await beginGrokProviderAttempt(
+    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const imageObserver = isImagePlan(plan)
     ? createImagePlanObserver(env, auth.user.id, plan, deps.now, attempt.credential.physicalAccountId)
@@ -77,6 +77,7 @@ async function executeTransparentGrokPlan(
       deps,
       requestContext,
       plan,
+      target,
       credentials,
       request.body,
       attempt,
