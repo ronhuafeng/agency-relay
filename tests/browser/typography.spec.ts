@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Locator } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect, REVIEW_WIDTHS } from "./fixtures";
 
 const source = JSON.parse(readFileSync("tokens/shared.tokens.json", "utf8"));
 type TypographyRole = "body" | "label" | "input-phone" | "page-title" | "section-title";
@@ -20,7 +20,7 @@ async function expectTypography(element: Locator, role: TypographyRole): Promise
   expect(computed.fontFamily).toContain(source.font.sans.$value[0]);
 }
 
-for (const width of [390, 1440]) test.describe(`semantic typography ${width}px`, () => {
+for (const width of REVIEW_WIDTHS) test.describe(`semantic typography ${width}px`, () => {
   test.use({viewport: {width, height: 900}});
   test("uses canonical fonts in the body and shared form primitives", async ({page}) => {
     await page.goto("/admin?view=audit");

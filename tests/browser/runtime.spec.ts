@@ -1,5 +1,5 @@
 import type {Locator,Page} from "@playwright/test";
-import {test,expect,openNativeConfirmation,authenticate} from "./fixtures";
+import { test, expect, openNativeConfirmation, authenticate, expectNoPageOverflow } from "./fixtures";
 import {authorizedTokens,pendingConsent,resourceRequest,tokenRequest} from "../runtime/oauth-fixture";
 import {ORIGIN} from "./worker";
 import {createConsoleSession} from "../../src/auth/console-session";
@@ -71,7 +71,7 @@ test.describe("Feishu tool selection",()=>{
     await expect(fetchDoc).not.toBeChecked();
     await search.fill("add-comments");
     await expect(addComment).toBeChecked();
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await expectNoPageOverflow(page);
   });
   test("reviews new high-risk tools outside the first page before saving a complete filtered set",async({page,worker})=>{
     const fixture=worker.runtimeFixture!;
@@ -377,7 +377,7 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await expect(page.getByText("目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。",{exact:true})).toBeVisible();
     const foreign=await page.goto("/admin?area=me&view=integrations&installation=google-stitch");expect(foreign?.status()).toBe(404);
     await expect(page.getByRole("heading",{name:"没有这个工具服务",exact:true})).toBeVisible();
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await expectNoPageOverflow(page);
   });
 });
 
@@ -559,7 +559,7 @@ for (const script of [true,false]) test.describe(`Runtime workspace script ${scr
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("radio",{name:"同一上游账号",exact:true})).toBeChecked();
     await expect(same).toBeVisible();await expect(rebind).toBeHidden();
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await expectNoPageOverflow(page);
     if(script){
       const retire=page.getByRole("button",{name:"永久退役服务",exact:true});
       await retire.click();const dialog=page.getByRole("alertdialog");

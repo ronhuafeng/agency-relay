@@ -1,36 +1,23 @@
 import { writeFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
-import { test, expect, reopenRestoredConsolePage } from './fixtures';
+import { test, expect, expectLayout, LAYOUT_ROUTES, LAYOUT_WIDTHS, layoutColorScheme, REVIEW_WIDTHS, reopenRestoredConsolePage } from './fixtures';
 
-async function geometry(page: Page) {
-  return page.locator('main').evaluate(main => {
-    const targets = [...main.querySelectorAll('button:not(:disabled),input:not([type=hidden]):not([type=checkbox]),select,summary,.action-link,.account-link,.linked-key-link')]
-      .filter(element => element.checkVisibility());
-    return { documentWidth: document.documentElement.scrollWidth, viewport: innerWidth,
-      tooSmall: targets.filter(element => { const box = element.getBoundingClientRect(); return box.width < 44 || box.height < 44; }).length,
-      outside: targets.filter(element => { const box = element.getBoundingClientRect(); return (box.x < -1 || box.right > innerWidth + 1) && !element.closest('.table-wrap,.table-scroll'); }).length,
-      paths: [...main.querySelectorAll('.route-path')].filter(element=>element.checkVisibility()).map(element => { const box = element.getBoundingClientRect(); return { width: box.width, height: box.height }; }) };
-  });
-}
+const TASK_ROUTES = ['surfaces', 'credentials', 'credential-detail', 'quotas', 'control-audit', 'setup', 'setup-key'] as const;
 
-for (const width of [320,390,768,999,1000,1024,1199,1200,1440,1920,2560]) {
+for (const width of LAYOUT_WIDTHS) {
   test.describe(`admin task layouts ${width}px`, () => {
-    const colorScheme = width < 1000 ? 'dark' : 'light';
+    const colorScheme = layoutColorScheme(width);
     test.use({ viewport: { width, height: 900 }, colorScheme });
     test('display-only task surfaces reflow and keep full facts reachable', async ({ page, worker }, testInfo) => {
       worker.seedAdminLayouts();
       const reports: unknown[] = [];
-      for (const view of ['surfaces','credentials','credentials&account=grok%3Afixture-grok','quotas','control-audit','setup','setup&person=member&key=member-key']) {
-        await page.goto(`/admin?view=${view}`);
-        await page.evaluate(() => document.fonts.ready);
+      for (const view of TASK_ROUTES) {
+        await page.goto(LAYOUT_ROUTES.admin[view]);
         await expect(page.locator('[data-one-time-key],[data-created-token],[data-authorizing]')).toHaveCount(0);
-        const measurement = await geometry(page);
-        reports.push({ view, role: 'admin', cssViewport: width, scale: 1, colorScheme, browser: testInfo.project.name, ...measurement });
-        expect.soft(measurement.documentWidth, view).toBeLessThanOrEqual(width + 1);
-        expect.soft(measurement.tooSmall, `${view} 44px targets`).toBe(0);
-        expect.soft(measurement.outside, `${view} controls within viewport`).toBe(0);
+        const measurement = await expectLayout(page, page.locator('main'), view);
+        reports.push({ view, role: 'admin', scale: 1, colorScheme, browser: testInfo.project.name, ...measurement });
         if (view === 'surfaces') {
-          expect(measurement.paths.every(path => path.width >= Math.min(width - 48, 120))).toBe(true);
+          const paths = await page.locator('main .route-path').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
+          expect(paths.every(path => path >= Math.min(width - 48, 120))).toBe(true);
           const route = page.locator('[data-route-id="codex.responses"]');
           await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
           await expect(route.getByText('最近失败', { exact: true })).toBeVisible();
@@ -49,13 +36,13 @@ for (const width of [320,390,768,999,1000,1024,1199,1200,1440,1920,2560]) {
           await expect(form.getByRole('button', {name:'保存额度',exact:true})).toHaveCount(1);
 
         }
-        if (view === 'setup&person=member&key=member-key') {
+        if (view === 'setup-key') {
           await expect(page.locator('[data-setup-selected-key="member-key"]').getByText('~/.codex/config.toml', { exact: true })).toBeVisible();
         }
-        if ([390,1440].includes(width)) {
+        if ((REVIEW_WIDTHS as readonly number[]).includes(width)) {
           // Capture only fixture metadata and invalid display prefixes, never a write result.
           await page.evaluate(() => scrollTo(0,0));
-          const name = `safe-admin-${view.replaceAll(/[^a-z0-9-]/g,'-')}-${width}-${colorScheme}.png`;
+          const name = `safe-admin-${view}-${width}-${colorScheme}.png`;
           const path = testInfo.outputPath(name);
           await page.screenshot({ path, animations: 'disabled', fullPage: view !== 'surfaces' && view !== 'control-audit' && view !== 'credentials' });
           await testInfo.attach(name,{ path, contentType:'image/png' });

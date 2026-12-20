@@ -1,53 +1,20 @@
 import { writeFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor } from './fixtures';
-
-// Scope: primary actions, navigation, editable fields and the actual associated
-// labels of compact checkbox/radio indicators. Inline prose links are not actions.
-const targets = [
-  'button:not([role="checkbox"]):not([role="radio"]):not(:disabled)',
-  '[data-slot="button"]', '.identity a', '.nav-rail a', '.action-link',
-  '.nav-toggle-label', '.section-links a', '.ranges a', '.person-link', '.account-link',
-  '.linked-key-link', '.console-simple .keys a',
-  '[data-slot="input"]:not(:disabled)', '[data-slot="native-select"]:not(:disabled)',
-  '.radix-check label', 'label.radix-check', '.access-choice > label',
-  'label.confirmation-fallback'
-].join(',');
-
-async function inventory(scope: Locator) {
-  return scope.locator(targets).evaluateAll((elements) => elements.filter((element) => {
-    const box = element.getBoundingClientRect();
-    // Closed native details can retain layout bounds for unrendered descendants.
-    // Measure rendered controls only; the expanded key detail is measured below.
-    return element.checkVisibility() && box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
-  }).map((element) => {
-    const box = element.getBoundingClientRect();
-    const label = element.getAttribute('aria-label') ?? (element instanceof HTMLInputElement || element instanceof HTMLSelectElement
-      ? Array.from(element.labels ?? []).map((item) => item.textContent?.trim()).join(' ') : element.textContent?.trim()) ?? '';
-    return {
-      name: label.replace(/\s+/g, ' ').slice(0, 120), tag: element.tagName.toLowerCase(),
-      width: box.width, height: box.height, font: Number.parseFloat(getComputedStyle(element).fontSize),
-      editable: element.matches('input,select,textarea'),
-      zone: element.closest('[role="alertdialog"]') ? 'dialog' : element.closest('.nav-rail') ? 'navigation' : element.closest('.site-header') ? 'header' : 'content',
-      x: box.x, y: box.y
-    };
-  }));
-}
+import { openNativeConfirmation, test, expect, authenticate, expectLayout, openMemberCreate, openKeyEditor } from './fixtures';
 
 async function inspect(page: Page, testInfo: TestInfo, name: string, width: number, scope = page.locator('body')) {
-  await page.evaluate(() => document.fonts.ready);
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
-  const controls = await inventory(scope);
+  const layout = await expectLayout(page, scope, name);
+  const controls = layout.targets;
   expect(controls.length).toBeGreaterThan(0);
   expect(controls.every((control) => control.name.length > 0), `${name}: accessible control names`).toBe(true);
   const report = {
-    surface: name, viewport: width,
+    surface: name,
     ...await page.evaluate(() => ({
-      documentWidth: document.documentElement.scrollWidth,
       rootFont: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
       colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
     })),
-    controls
+    ...layout
   };
   expect(report.rootFont, 'Root typography remains unchanged').toBe(14);
   // Only display fixtures, names and geometry are retained, never field values,
@@ -59,11 +26,7 @@ async function inspect(page: Page, testInfo: TestInfo, name: string, width: numb
   const path = testInfo.outputPath(`safe-${name}.png`);
   await page.screenshot({ path, animations: 'disabled', fullPage: true });
   await testInfo.attach(`${name} display fixture`, { path, contentType: 'image/png' });
-  expect.soft(controls.filter((control) => control.width < 44 || control.height < 44), `${name}: actual 44×44 CSS pixel targets`).toEqual([]);
   if (width < 600) expect.soft(controls.filter((control) => control.editable && control.font < 16), `${name}: phone input font`).toEqual([]);
-  // Existing narrow person-credit table layout belongs to #360. It is contained
-  // by its scroller; this gate rejects page-level horizontal overflow instead.
-  expect.soft(report.documentWidth, `${name}: page overflow`).toBeLessThanOrEqual(width + 1);
   const overlaps: Array<{ first: string; second: string }> = [];
   controls.forEach((first, index) => controls.slice(index + 1).forEach((second) => {
     if (first.zone !== second.zone) return;

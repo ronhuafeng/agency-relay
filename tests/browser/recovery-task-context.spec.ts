@@ -1,4 +1,4 @@
-import {test,expect,openMemberCreate,openKeyEditor} from './fixtures';
+import { test, expect, openMemberCreate, openKeyEditor, expectNoPageOverflow, REVIEW_WIDTHS } from './fixtures';
 
 // These are controlled foreground-handler checks with real browser layout and
 // route/SQL behavior. They do not claim OS resume or a persisted BFCache entry.
@@ -31,7 +31,7 @@ test('an email draft stays visible for its exact person and regains focus after 
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
-for(const width of [390,1440]) test.describe(`stopped management wait ${width}px`,()=>{
+for(const width of REVIEW_WIDTHS) test.describe(`stopped management wait ${width}px`,()=>{
 test.use({viewport:{width,height:900}});
 test('a stopped management wait remains unknown when the next foreground read requires login',async({page,worker},testInfo)=>{
   const target='/admin?view=access&person=other';
@@ -56,7 +56,7 @@ test('a stopped management wait remains unknown when the next foreground read re
   await expect(recovery.getByRole('heading',{level:1})).toBeVisible();
   const action=recovery.getByRole('link',{name:'重新登录',exact:true}); await expect(action).toHaveCount(1);
   expect(await action.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await expectNoPageOverflow(page);
   const screenshot=testInfo.outputPath(`public-unknown-login-${width}.png`);
   await page.screenshot({path:screenshot,fullPage:true,animations:'disabled'});
   await testInfo.attach('Public unknown-result login recovery',{path:screenshot,contentType:'image/png'});

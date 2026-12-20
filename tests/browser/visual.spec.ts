@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { release } from 'node:os';
-import { test, expect, authenticate, openMemberCreate } from './fixtures';
+import { test, expect, authenticate, openMemberCreate, expectNoPageOverflow } from './fixtures';
 import { ORIGIN } from './worker';
 
 // These are the actual Noto CJK 2.004 TTC bytes, not the mutable OS package label.
@@ -35,7 +35,7 @@ for (const scenario of [
       await page.goto(`/admin?view=${scenario.view}`);
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await expectNoPageOverflow(page);
       if (scenario.subject === 'person detail') await page.getByRole('button', { name: '更改登录邮箱', exact: true }).click();
       else if (scenario.identity === 'member' && scenario.subject !== 'key configuration') await openMemberCreate(page);
       const control = scenario.subject === 'person detail'

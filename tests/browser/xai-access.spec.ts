@@ -1,4 +1,4 @@
-import { authenticate, expect, openNativeConfirmation, test } from "./fixtures";
+import { authenticate, expect, openNativeConfirmation, test, expectNoPageOverflow } from "./fixtures";
 
 test.describe("xAI connection permission on mobile", () => {
   test.use({viewport: {width: 390, height: 844}, colorScheme: "dark"});
@@ -61,7 +61,7 @@ test.describe("xAI connection permission on mobile", () => {
     await recovery.click();
     await expect(row).toHaveAttribute("data-granted", "true");
     expect(worker.requests.filter(item => item.method === "POST" && item.path === route)).toHaveLength(2);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expectNoPageOverflow(page);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, acceptUnknownOutcomeRead } from './fixtures';
+import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, acceptUnknownOutcomeRead, expectNoPageOverflow } from './fixtures';
 import { ORIGIN } from './worker';
 
 async function createKey(page: Page, enhanced = true) {
@@ -88,7 +88,7 @@ test.describe('delegated service management', () => {
     await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] .usage-chart-bar')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id', id);
     await expect(page.locator('a[download]')).toHaveAttribute('href', prefix + '/usage?from=2026-05-26&to=2026-06-24');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expectNoPageOverflow(page);
     await page.goto('/admin?area=me&view=keys'); await expect(page.locator('[data-key-id]')).toHaveCount(1);
     await expect(page.locator('[data-key-id]')).toHaveAttribute('data-key-id', 'member-key');
   });
@@ -259,7 +259,7 @@ test.describe('service owner review regressions', () => {
     await page.goto('/admin?view=access&person=member');
     const impact=page.locator('[data-assigned-service-impact]');
     await expect(impact).toContainText('Nightly build');await expect(impact).toContainText('Automation key');
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expectNoPageOverflow(page);
     await expect(impact.getByRole('link',{name:'单独撤销或更换',exact:true})).toHaveAttribute('href',prefix+'?view=keys&key='+keyId);
     const form=page.locator('[data-action="user-status"]');
     await form.getByRole('switch',{name:/启用账号/}).click();

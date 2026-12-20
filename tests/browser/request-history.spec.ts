@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, expectNoPageOverflow } from "./fixtures";
 
 for (const selected of [false, true]) test(`retrying the completion chart keeps the ${selected ? "selected request" : "filtered list"}`, async ({page, worker}) => {
   worker.seedRequestHistory();
@@ -70,7 +70,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await expect(page.locator('[data-request-record]')).toHaveCount(1);
     await expect(page.locator('[data-request-record="history-27"]')).toBeVisible();
     await expect(page.getByRole('form',{name:'筛选请求记录'}).getByRole('alert')).toHaveCount(0);
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expectNoPageOverflow(page);
   });
 });
 
@@ -171,7 +171,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
     await page.getByRole("button", { name:"记录字段与当前标签", exact: true }).focus(); await page.keyboard.press("Space");
     await expect(page.getByText("当前密钥名称", { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     await expect.poll(() => page.locator("[data-one-time-key],[data-created-token]").count()).toBe(0);
     await expect(page.locator("main")).not.toContainText(/not-a-key-hash|synthetic-provider-token|browser-fixture-/);
     await page.evaluate(() => document.fonts.ready);
