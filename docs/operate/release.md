@@ -125,7 +125,7 @@ authenticates with the secret `EGRESS_PROXY_SECRET`. The production node is acce
 from the operator's private configuration, not a hardcoded IP or key path.
 
 The Worker reaches the node only through the `EGRESS_PROXY` Workers VPC Service
-([invariant](../develop/responses.md)): an `http` Service on the `egress-sg` tunnel
+([invariant](../develop/responses.md#forwarding-and-egress)): an `http` Service on the `egress-sg` tunnel
 targeting the proxy at `127.0.0.1:8789`. The node has no public Worker-facing hostname.
 The connector must stay on cloudflared 2025.7.0 or later with the QUIC protocol and
 outbound UDP 7844. Before an update, read back the Tunnel connector, local service
@@ -137,9 +137,8 @@ Runtime files are `server.mjs`, `node-transport-adapter.mjs`,
 units active/enabled; unit definitions remain under `deploy/egress-proxy/`.
 Read the Tunnel readiness address from its service configuration. `.env` and
 `.tunnel-token` in the service directory are service-user-only. Worker and proxy
-`EGRESS_PROXY_SECRET` must agree. The proxy reads no upstream setting and holds no list
-of routes or upstreams: it forwards to the https origin each authenticated request names.
-Which origins use it is the Worker's egress policy, so the proxy is redeployed only when
+`EGRESS_PROXY_SECRET` must agree. The proxy holds no route, upstream or policy
+configuration ([design](../develop/responses.md#forwarding-and-egress)), so it is redeployed only when
 the proxy's own code or the Worker-to-proxy protocol changes. Egress changes require `pnpm run egress:test` and
 release-identified artifacts.
 

@@ -161,29 +161,17 @@ Bootstrap uses `ADMIN_SECRET`: the intended administrator first logs in as an or
 
 ### Disable and logout
 
-V1 offboarding is manual: remove the person from the Feishu app's available range and disable the Agency Relay account. Agency Relay checks account status for console requests and API-key authentication. The guarantee is rejection of subsequent authorization/admission checks; it does not retroactively cancel a provider request or an already-established opaque WebSocket.
+V1 offboarding is manual: remove the person from the Feishu app's available range and disable the Agency Relay account. Agency Relay checks account status for console requests and API-key authentication. The guarantee is rejection of subsequent authorization/admission checks; it does not retroactively cancel a provider request or an already-established opaque WebSocket, or revoke a provider-derived credential already returned outside Agency Relay.
 
-Disabling is distinct from permanent key revocation. Preserve records and usage. Permanently revoke old keys during offboarding when reuse must remain impossible after an intentional re-enable. Revoked keys never revive through login, role changes, or account restoration.
+Disabling is distinct from permanent key revocation. Preserve records and usage. Permanently revoke old keys during offboarding when reuse must remain impossible after an intentional re-enable, and revoke a provider-derived credential at the provider where necessary. Revoked keys never revive through login, role changes, or account restoration.
 
 Users may revoke their own keys and sign out, but cannot self-deactivate. Signing out ends the browser session; it does not revoke client keys. Future SCIM/directory integration may invoke the same lifecycle operations but is outside V1.
 
 ## 4. Allowance and entitlement
 
-The effective monthly allowance for a user and surface is:
+[Credit operations](../operate/credits.md) owns the effective monthly policy for a user and surface: how a personal policy and the organization default resolve, what Unlimited, a finite cap, zero and Disabled mean, exhaustion, zero-charge plans and atomic admission. [Surfaces](surfaces.md#client-ingress-and-gates) lists every gate a request passes.
 
-```text
-personal override ?? organization default ?? 0
-```
-
-A personal policy is explicit Unlimited, a finite cap, or disabled. It overrides the organization default. Removing a personal override means inherit, never Unlimited. A missing final policy fails closed. Defaults live in D1 and are administrator-managed. Initial Codex, Grok and xAI defaults are all zero; an operator explicitly configures access before enabling the new runtime.
-
-A positive effective allowance satisfies the credit requirement for issuance. xAI also requires a current grant to the exact connection used by the new or replacement key. Explicit Disabled denies the surface; finite zero permits only otherwise-authorized zero-charge operations and grants no issuance entitlement. A positive allowance with no remaining credits is exhausted, not a removal of entitlement. All keys and families owned by the same user share one UTC-month surface allowance. Creating, replacing, or revoking a key never resets consumption.
-
-Every request still needs a valid key, active user, matching exact key grant, a supported plan, usable bound credentials, and admission. An explicit Disabled mode denies the surface. A finite zero cap denies positive-charge admission but still permits otherwise-authorized zero-charge operations; it is not issuance entitlement. Raising the cap can restore positive-charge use without rewriting scopes. Issuing or replacing a key requires positive current entitlement for every requested/copied surface. Reject rather than silently omit disallowed scopes.
-
-Entitlement checks apply even when a plan's `creditCharge` is zero. A free catalog, poll, file, or control operation is not an exception to disabled-surface authorization. With a positive but exhausted allowance, a zero-charge supported operation may remain usable. Chargeable requests use atomic admission; database failure is not Unlimited.
-
-Credits are Agency Relay admission units, not tokens, dollars, settlement, provider balance, rate limits, or a hard provider-cost budget. Existing plan charges and metering semantics remain owned by the proxy contract. See [credit operations](../operate/credits.md).
+Issuing or replacing a key requires current issuance entitlement for every requested or copied surface. Reject rather than silently omit disallowed scopes. xAI also requires a current grant to the exact connection used by the new or replacement key.
 
 The administrator can inspect `GET /admin/users/:id/xai-access` and conditionally set one
 connection through `PUT /admin/users/:id/xai-access/:account` with the last read
@@ -303,7 +291,9 @@ encrypted candidate under the operation identity, conditionally commit the D1
 binding, then clean obsolete material. A stored candidate alone never grants
 access. Retirement first denies admission, then cleans the secret. Lost results
 require receipt/readback reconciliation; failed cleanup leaves the installation
-unavailable, not restored. The configured enablement and operation phase are
+unavailable, not restored. A stale completion cannot restore a newer disabled or
+retired state. Metadata and successful stage audit share a SQL transaction; D1
+and the credential Durable Object do not. The configured enablement and operation phase are
 separate facts: `writing` or `cleaning` always denies admission, even if configured
 enablement is still `enabled`. Recovery of an unknown write aborts it, disables
 the installation, invalidates consent and clears all secret versions. Recovery
@@ -333,13 +323,13 @@ health. Browser logout ends the session only; it does not revoke these grants.
 
 ## 7. Browser and transport safety
 
-Apply one browser-mutation guard before all console-session writes, including JSON POST/PUT/PATCH/DELETE and native `/me/ui/*` and `/admin/ui/*` POST forms. Require an exact canonical Origin match and reject cross-site Fetch Metadata. Reject missing/invalid origin for this browser-only write surface. Console session verification and server-side authorization are still required. Checking only a subset of forms is insufficient; readable confirmation text is not CSRF protection.
+Apply one browser-mutation guard before all console-session writes, including JSON POST/PUT/PATCH/DELETE and native `/me/ui/*` and `/admin/ui/*` POST forms. Require an exact canonical Origin match and reject cross-site Fetch Metadata. Reject missing/invalid origin for this browser-only write surface. Console session verification and server-side authorization are still required. Checking only a subset of forms is insufficient; readable confirmation text and SameSite assumptions are not CSRF protection.
 
-The operator bearer API is a separate non-cookie interface. Do not make `ADMIN_SECRET` a dashboard fallback. Keep the canonical dashboard host and validate the console session at the Worker boundary; an alternate Worker URL must not bypass the console guard.
+The operator bearer API is a separate non-cookie interface; [surfaces](surfaces.md#human-console-and-operator-api) owns the rule that neither credential substitutes for the other. Keep the canonical dashboard host and validate the console session at the Worker boundary; an alternate Worker URL must not bypass the console guard.
 
 Runtime consent, revocation, account rebind, and personal ChatGPT connection writes use this same guard. Submitting a personal Codex loopback callback also requires the unexpired initiating login and consumes a one-use state bound to the fixed redirect and PKCE verifier. Public OAuth discovery, client registration, and token exchange stay outside it. A public path under `/oauth/` gains no exemption from the guard.
 
-Console responses and one-time secret responses are private and non-cacheable. No service-worker cache, local storage, history payload, analytics event, log, or background retry may retain credentials or privileged HTML. Full logout/deauthorization clears sensitive visible state; subsequent server requests always recheck authorization.
+Console responses and one-time secret responses are private and non-cacheable. No service-worker cache, shared cache, local storage, history payload, analytics event, log, or background retry may retain credentials, identity responses or privileged HTML. Full logout/deauthorization and page restoration clear sensitive visible state; subsequent server requests always recheck authorization. A lost mutation response is uncertain, not permission for blind replay.
 
 ## 8. Audit and consistency
 

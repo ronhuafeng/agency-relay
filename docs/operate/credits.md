@@ -6,7 +6,7 @@ This page specifies the explicit organization credit contract implemented by [`s
 
 Surface Credit is Agency Relay-owned request admission, separate from provider tokens, media measurements and Provisional Billing. Each exact Execution Plan owns its fixed `creditCharge`, currently zero or one. One credit is not a token, a dollar, an RPM allowance, a subscription balance or a hard cost cap.
 
-Identity is `user_id + surface_grant + UTC calendar month`. All keys and key families belonging to one user share that month's surface usage. Rotation, rename, binding changes and new keys never reset usage.
+Identity is `user_id + surface_grant + UTC calendar month`. All keys and key families belonging to one user share that month's surface usage. Rotation, rename, revocation, binding changes and new keys never reset usage.
 
 ## Effective policy
 
@@ -139,7 +139,7 @@ Operator paths:
 | `PUT /admin/users/:userId/credits/:surface` | Set a personal policy: `{monthly_allowance}` for a finite cap, or `{mode:"unlimited"}` / `{mode:"disabled"}` with no allowance |
 | `DELETE /admin/users/:userId/credits/:surface` | Remove override and inherit organization default |
 
-Here `:surface` is `codex`, `grok` or `xai`. Organization default management is admin-only. The operator API on `api.trustedtunnel.app` continues requiring `ADMIN_SECRET` for bootstrap/recovery; a console session never authorizes that host's operator routes.
+Here `:surface` is `codex`, `grok` or `xai`. Organization default management is admin-only. The operator paths use the [operator API](../product/surfaces.md#human-console-and-operator-api), which a console session never authorizes.
 
 Every default/override mutation records actor, scope, previous/new mode and finite value, and result in canonical audit. Removing a policy must preserve usage. UI says Unlimited only for an explicit Unlimited policy and does not invent a remaining balance. It names whether a finite value is personal or inherited.
 

@@ -11,9 +11,7 @@ This page owns host, grant, provider and resource-authority boundaries. The exec
 | Console `/admin/*` and native `/admin/ui/*` | Same verified email principal | Current active admin; object/lifecycle safeguards |
 | `api.trustedtunnel.app/admin/*` | `Authorization: Bearer <ADMIN_SECRET>` | Restricted operator bootstrap, break-glass and recovery; not browser login |
 
-All console browser writes require the central same-origin mutation guard. JSON mutations are not exempt. An API-host operator route must never accept the console session as a substitute; the dashboard must never accept `ADMIN_SECRET` as a login fallback.
-
-The console session lasts 8 hours. Alternate hosts must not bypass the same Worker authentication boundary.
+An API-host operator route must never accept the console session as a substitute; the dashboard must never accept `ADMIN_SECRET` as a login fallback. Console browser writes, the session and the host boundary follow [organization access](organization-access.md#7-browser-and-transport-safety).
 
 ## Client ingress and gates
 
@@ -27,9 +25,9 @@ Each row is one Provider profile in [`src/plans/execution-plans.ts`](../../src/p
 
 All use Agency Relay bearer API keys. Browser Access cookies, application role and another surface's grant never imply a client grant. No interactive login redirect is inserted into client API paths.
 
-Admission requires a valid/unexpired key, active owning user, exact key grant, supported Execution Plan, usable stored binding, and an effective credit policy that permits the plan's charge. A personal policy overrides the organization default; a missing final policy fails closed. A finite zero cap permits otherwise-authorized zero-charge operations. See [credits](../operate/credits.md) for policy and issuance rules.
+Admission requires a valid/unexpired key, active owning user, exact key grant, supported Execution Plan, usable stored binding, and an effective credit policy that permits the plan's charge. [Credits](../operate/credits.md) owns that policy and the issuance rules.
 
-Defaults choose credentials only when a new key is issued. Runtime uses `api_key_surface_credentials`; replacements copy those bindings. Missing bindings fail closed. A default change does not silently reassign old keys.
+Each request uses the key's stored binding in `api_key_surface_credentials`; a missing binding fails closed. [Organization access](organization-access.md#6-default-and-sticky-credentials) owns defaults, sticky selection and replacement.
 
 ## Capability discovery
 
@@ -49,7 +47,7 @@ Document known capabilities even before implementation or successful upstream ve
 
 Use the API key's bound ChatGPT credential for each attempt. A personal connection must pass owner, session and credential-generation checks. Never fall back to another connection. Relay requires a personal connection for voice preference writes, private rooms and content, video job creation and status, and temporary Realtime credentials. See the [personal API examples](../../tests/live/README.md#personal-subscription). A returned temporary credential can outlive Relay authorization and must be kept private.
 
-- The egress policy sends ChatGPT HTTP through the egress proxy. A proxied request keeps its upstream path and query, such as `/backend-api/codex/responses` or `/backend-api/transcribe`, and names its upstream origin in a control header. The proxy holds no list of routes or upstreams: it authenticates the Worker, forwards to the https origin the Worker names, forwards only the header names the Worker lists, and logs the upstream origin, never the path. Which operations exist is decided by the plans alone. V2 compaction uses a `compaction_trigger` input on Responses.
+- ChatGPT HTTP leaves through the egress proxy under the [egress policy](../develop/responses.md#forwarding-and-egress). Which operations exist is decided by the plans alone. V2 compaction uses a `compaction_trigger` input on Responses.
 - The Worker connects Responses WebSockets directly to the ChatGPT Responses path. Realtime and Live WebSockets go to fixed `api.openai.com/v1` paths. Standalone speech, audio translation, image variations, video creation and status, temporary Realtime credentials and hangup are exploratory HTTP operations on that origin. Replace the client bearer before dispatch. The egress proxy carries no upgrades or WebRTC media.
 - Bind call IDs from Location and file IDs from the creation envelope to the user, key and credential account before returning them. Store HMACs only. Sideband, hangup and file finalization require a matching binding within 24 hours. Clients PUT bytes to the issued upload URL, then confirm the upload. Signed download URLs and optional voice preview URLs are also dynamic. Keep Relay and subscription credentials off third-party storage requests. The gateway has no arbitrary URL forwarding route.
 - Each admitted socket handshake costs one Credit. Frames remain opaque. An accepted handshake proves neither task completion nor token usage.
@@ -197,40 +195,22 @@ Details: [usage](../operate/usage.md), [Responses development](../develop/respon
 
 Provider profiles above do not admit an MCP client. A Runtime client presents a resource-bound OAuth bearer to one exact resource. That grant is separate from an Agency Relay API key, a console session, and a Provider credential.
 
-The canonical console origin owns the OAuth issuer role. The deployment configures an MCP origin separate from the console and Providers,
-in the same Worker. The console configures each connector's path on that origin.
-Exact discovery and
-OAuth paths are listed in [Security](../../SECURITY.md#runtime-admission-and-lifecycle).
-Public registration and token routes stay outside the console browser-write
-guard. Consent and own-client revocation stay inside it; administrator Authority
-Rebind remains the installation control operation, not a public OAuth route.
-[Organization access](organization-access.md) owns that guard. Empty declarations
-keep the OAuth surface closed. Protected MCP forwarding is a separate transport
-boundary, not established by discovery or token issuance.
+The canonical console origin owns the OAuth issuer role. The deployment configures
+an MCP origin separate from the console and Providers, in the same Worker. The
+console configures each connector's path on that origin.
+[Security](../../SECURITY.md#runtime-admission-and-lifecycle) owns discovery and
+OAuth paths, registration and PKCE rules, the resource path rule, scope
+enforcement, grant limits, request leases and cleanup.
+[Organization access](organization-access.md#runtime-installation-and-member-authority)
+owns installation state, revisions, the effect of a path change and the
+browser-write guard around consent and revocation. Protected MCP forwarding,
+described here, is a separate transport boundary, not established by discovery
+or token issuance.
 
-Each protected resource is the exact current installation URI. A
-descendant path is a different resource. A bearer for one resource is rejected
-by another. Production admission enforces the actual `runtime.use` consent for
-installation use, not per-tool read-only authority. Advertising a scope does not
-enforce it. Browser, Provider and operator credentials cannot replace that bearer.
-
-Discovery advertises only the authorization-code response, authorization-code
-and refresh-token grants, PKCE `S256`, and public-client authentication `none`.
-Registration accepts one redirect URI and allocates an independent client ID;
-it cannot replace an older registration. An HTTP loopback redirect on
-`127.0.0.1`, `localhost`, or `::1` may change only its port. The verifier has
-43–128 characters. Registration rejects client-secret/JWK authentication and
-does not fetch unrecognized metadata. Production grant limits, protocol body
-bounds and cleanup are owned by [Security](../../SECURITY.md#runtime-admission-and-lifecycle).
+There are no aliases or redirects between resources. The existing Stitch
+installation retains `/google-stitch` until an administrator changes it.
 Synthetic identity, task output and controlled clocks are test inputs, not live
 Feishu, upstream capability or transport-capacity evidence.
-
-Runtime resources use one lowercase letter-led path segment (letters, digits
-and hyphens, at most 64 characters). Two installations can share the MCP origin.
-D1 reserves each full URL through creation, change and retirement. Path changes
-invalidate the installation's client consent and close the old URL. There are no
-aliases or redirects between these resources. The existing Stitch installation
-retains `/google-stitch` until an administrator changes it.
 
 The relay implements request-scoped POST to the exact resource. The
 `google.stitch` profile fixes the upstream to `https://stitch.googleapis.com/mcp`.
@@ -296,13 +276,12 @@ returns 503 before dispatch. Other upstream statuses and bodies are preserved.
 The downstream OAuth challenge remains exclusively the admission owner's rule.
 
 The V1 transport envelope is a streamed request of at most 8 MiB, a
-sixty-second idle upload/header/response-read limit, and a ten-minute admission lease.
+sixty-second idle upload/header/response-read limit, and the admission lease whose
+duration and caps [Security](../../SECURITY.md#runtime-admission-and-lifecycle) owns.
 Other profiles have no aggregate response-byte cap or JSON parse. The Worker cancels its
 relay at lease expiry or client disconnect and releases admission on EOF/error;
 it does not claim that the upstream tool action was undone. The OAuth authority
-owns at most four outstanding leases per member/installation and sixteen per
-installation, without holding response streams. Expired leases are removed
-before admission; recovery cannot reuse a lease or replay an upstream request.
+holds no response stream. Recovery cannot reuse a lease or replay an upstream request.
 The idle read timer runs while a read waits, not while downstream backpressure
 withholds a pull. The absolute lease still bounds that hold. A declared oversize
 Content-Length rejects before dispatch; an unknown-length upload can be stopped
