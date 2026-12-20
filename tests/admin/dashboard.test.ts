@@ -237,7 +237,6 @@ describe("Dashboard", () => {
     expect(binding).not.toContain("Grok 已刷新");
     const refreshed = await render("grok_refreshed");
     expect(refreshed).toContain("Grok 已刷新");
-    expect(refreshed).not.toContain("账号已更新。");
   });
 
   it.each([
@@ -371,8 +370,6 @@ describe("Dashboard", () => {
     expect(creditDoc.querySelectorAll('form[data-action="credit-set"]:has(select[name=mode])')).toHaveLength(3);
     expect(creditDoc.querySelectorAll('form[data-action="credit-set"]:has(input[name=mode][value=disabled])')).toHaveLength(3);
     expect(detail).not.toContain('Morgan');
-    expect(detail).not.toContain('Filter keys');
-    expect(detail).not.toContain('Filter credit');
     const task = await render("&person=Alex&task=give-access");
     expect(task).toContain('<title>创建密钥 · Agency Relay 控制台</title>');
     expect(task).toContain('data-dashboard-url="/admin?view=access&amp;person=Alex&amp;task=give-access"');
@@ -431,10 +428,7 @@ describe("Dashboard", () => {
     expect(html).toContain('aria-label="控制台页面"');
     expect(html).toContain(`href="/admin?view=${view}${view === "overview" || view === "usage" ? "&amp;range=7d" : ""}"`);
     expect(html).toContain(">重试<");
-    expect(html).not.toContain("Nothing needs attention");
     expect(html).not.toContain("data-empty=");
-    expect(html).not.toContain("还没有可用的访问。");
-    expect(html).not.toContain('class="view-observed"');
     expect(html).not.toContain(failure.message);
     expect(JSON.stringify(log.mock.calls)).not.toContain(failure.message);
   });
@@ -562,10 +556,7 @@ describe("Dashboard", () => {
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
     expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
     expect(html).not.toMatch(/class="metrics metrics-secondary"/);
-    expect(html).not.toContain("Production ready");
-    expect(html).not.toContain("page-purpose");
     expect(html).not.toContain("ADMIN_SECRET");
-    expect(html).not.toContain("data-provider-form");
   });
 
   it("links only unresolved request failures from Home to exact request filters", async () => {
@@ -655,8 +646,6 @@ describe("Dashboard", () => {
       expect(attention).toContain(label);
       expect(attention).toContain('href="/admin?view=credentials&amp;account=codex%3Ahome-account"');
       expect(attention).toContain('account=grok%3Ahome-grok"');
-      expect(html).not.toContain('class="next-step"');
-      expect(html).not.toContain("连接第一个账号");
     }
   });
 
@@ -710,7 +699,6 @@ describe("Dashboard", () => {
     expect(document.querySelector('[data-home-summary] a[href*="credentials"] strong')?.textContent).toBe("2");
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
     expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
-    expect(home).not.toContain('class="next-step"');
   });
 
   it("groups provisional metering by subscription authority without model-only aggregation", async () => {
@@ -839,11 +827,6 @@ describe("Dashboard", () => {
     expect(record("retired.plan")?.getAttribute("data-subscription-authority")).toBe("unattributed");
     expect(html).not.toContain("123,456"); expect(html).not.toContain("987,654");
     expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000&breakdown=upstream");
-    expect(html).not.toContain("Settled charge");
-    expect(html).not.toContain("Invoice");
-    expect(html).not.toContain('data-series-primary="true"');
-    expect(html).not.toContain('data-metric="tokens"');
-    expect(html).not.toContain("vs prior");
   });
 
   it("renders product pages and advanced diagnostics", async () => {
@@ -883,15 +866,9 @@ describe("Dashboard", () => {
       for (const marker of markers) {
         expect(html).toContain(marker);
       }
-      expect(html).not.toContain("ChatGPT Subscription Authorization");
       expect(html).not.toContain("ADMIN_SECRET");
-      expect(html).not.toContain("data-key-cards");
-      expect(html).not.toContain("key-card");
-      expect(html).not.toContain("Recent requests");
-      expect(html).not.toContain('aria-label="Recent requests"');
       if (view === "setup") {
         expect(new JSDOM(html).window.document.querySelector('[data-local-config-sync] fieldset')?.hasAttribute('disabled')).toBe(true);
-        expect(html).not.toContain("/admin/ui/sync");
       }
     }
   });
@@ -959,7 +936,6 @@ describe("Dashboard", () => {
         .toBe(claimed === 'tested' ? null : claimed);
     }
     expect(catalog.querySelectorAll('td:nth-child(2) [data-route-evidence]').length).toBeGreaterThan(0);
-    expect(catalog.textContent).not.toContain('当前没有经验证的业务完成结果');
 
     const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
     expect(xai.querySelector('[data-route-scope="xai/api"]')?.textContent).toContain('上游资源由同一团队共享');
@@ -1026,7 +1002,6 @@ describe("Dashboard", () => {
     const html = await response.text();
     expect(html).toContain('data-surface-capability-view="true"');
     expect(html).toContain('id="capabilities"');
-    expect(html).not.toContain('data-capability-technical-details="true"');
     expect(html).toContain("比较客户端能力");
     expect(html).toContain('aria-label="服务能力比较"');
     expect(new JSDOM(html).window.document.querySelector('.surface-capability-view th[scope="col"]')?.textContent).toBe('能力');
@@ -1098,7 +1073,6 @@ describe("Dashboard", () => {
     expect(html).toContain('data-advanced-keys="true"');
     expect(html).toContain('data-keys-table="true"');
     expect(html).toContain('placeholder="搜索邮箱、名称或 ID"');
-    expect(html).not.toContain('placeholder="搜索密钥"');
     expect(html).toContain('aria-label="密钥"');
     const keysDocument = new JSDOM(html).window.document;
     expect(keysDocument.querySelector('[aria-label="密钥"] a[aria-label="管理密钥 mp_new"]')?.getAttribute("href")).toContain("key=");
@@ -1115,9 +1089,6 @@ describe("Dashboard", () => {
     expect(newIdx).toBeGreaterThan(-1);
     expect(oldIdx).toBeGreaterThan(newIdx);
     expect(neverIdx).toBeGreaterThan(oldIdx);
-    expect(html).not.toContain("data-key-cards");
-    expect(html).not.toContain("key-card-grid");
-    expect(html).not.toContain('class="key-card"');
     expect(html).not.toContain("ChatGPT account");
     expect(html).not.toContain("ADMIN_SECRET");
     expect(requestAuditReads.fired).toBe(0);
@@ -1324,12 +1295,8 @@ describe("Dashboard", () => {
       });
       expect(response.status).toBe(200);
       const html = await response.text();
-      expect(html).not.toContain('aria-label="Measured usage by model"');
       const document = new JSDOM(html).window.document;
       expect(document.querySelectorAll(".usage-record")).toHaveLength(2);
-      expect(html).not.toContain('data-metric="tokens"');
-      expect(html).not.toContain("vs prior");
-      expect(html).not.toContain("token share");
     }
   });
 

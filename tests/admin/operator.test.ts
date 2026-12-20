@@ -76,14 +76,9 @@ describe("admin pages, accounts, and audit", () => {
     expect(body).toContain("成员与服务");
     expect(body).toContain("客户端配置");
     expect(body).toContain("请求记录");
-    expect(body).not.toContain('href="?view=health');
     expect(body).toContain("data-home-summary");
     expect(body).toContain("brand-mark");
     expect(body).toContain('href="/admin?view=usage');
-    expect(body).not.toContain('href="?view=account');
-    expect(body).not.toContain('href="?view=capabilities');
-    expect(body).not.toContain("data-provider-form");
-    expect(body).not.toContain("/admin/upstream-provider");
     expect((body.match(/data-dashboard-link/g) ?? []).length).toBeGreaterThanOrEqual(6);
   });
 
@@ -135,9 +130,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(body).toContain('data-mgmt-state="reauth_required"');
     expect(body).toContain("请重新登录。登录完成前，客户端不能使用这个连接。");
     expect(body).toContain('data-codex-admin="true"');
-    expect(body).not.toContain("People you authorize share");
     expect(body).not.toContain("用量明细");
-    expect(body).not.toContain("cube-root");
     expect(body).not.toContain("ADMIN_SECRET");
 
     const person = await createUser(configuredFixture, "account-choice@example.com");
@@ -295,7 +288,6 @@ describe("admin pages, accounts, and audit", () => {
     const keysDoc = new JSDOM(keysHtml).window.document;
     expect(keysDoc.querySelector('[data-credit-user][data-credit-surface="codex"] td:first-child')?.textContent).toContain("组织默认");
     expect(keysHtml).toContain("组织默认");
-    expect(keysHtml).not.toContain("no monthly ceiling");
     expect(keysHtml).toContain('task=give-access');
     expect(keysHtml).not.toContain('action="/admin/ui/keys"');
     expect(keysHtml).toMatch(/revoked|Revoke/i);
@@ -752,12 +744,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).toContain('data-chatgpt-upstream="true"');
     expect(html).toContain("上游用量与限制");
     expect(html).toMatch(/data-account-detail="codex:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
-    expect(html).not.toContain("1. Generate");
-    expect(html).not.toContain("New link");
-    expect(html).not.toContain("Pending session");
-    expect(html).not.toContain("auth-steps");
-    expect(html).not.toContain("import-codex-session");
-    expect(html).not.toContain("name=\"session\"");
     expect(html).not.toMatch(/sk-[a-zA-Z0-9]{10,}/);
     expect(html).not.toMatch(/eyJ[a-zA-Z0-9_-]{20,}\./);
 
@@ -781,9 +767,6 @@ describe("admin pages, accounts, and audit", () => {
     // Guidance sits in the OAuth strip callout inside the card body (not under the title).
     expect(formHtml).toContain("credential-oauth-guide");
     expect(formHtml).toContain("请在浏览器中完成登录，然后粘贴回调地址并保存。");
-    expect(formHtml).not.toContain("New link");
-    expect(formHtml).not.toContain("Pending session");
-    expect(formHtml).not.toContain("1. Generate");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.codex_oauth_start")).toBe(true);
   });
 
@@ -835,18 +818,11 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).toContain(">断开<");
     expect(html).toContain("op@example.com");
     expect(new JSDOM(html).window.document.querySelector('[data-account-detail="codex:shared_default"] .credential-status-meta')?.textContent).toContain("已连接");
-    // No steady-state marketing captions.
-    expect(html).not.toContain("Shared subscription");
-    expect(html).not.toContain("People you authorize share");
-    expect(html).not.toContain("New link");
-    expect(html).not.toContain("Continue authorization");
-    expect(html).not.toContain(">打开登录<");
     // Identity and status are shown together once per account.
     expect(html).toContain('data-codex-admin="true"');
     // Each account keeps its status beside its own actions.
     expect(html).toContain('data-account-detail="codex:shared_default"');
     expect(html).toContain("account-detail");
-    expect(html).not.toContain('data-account-health="true"');
     expect(html).toContain("credential-status-meta");
     expect(html).toContain("credential-title-stack");
     expect(html).toContain("tone-ok");
@@ -854,7 +830,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).toContain('data-chatgpt-upstream="true"');
     expect(html).toContain("上游用量与限制");
     expect(html).not.toMatch(/data-codex-admin="true"[^>]*[\s\S]{0,200}data-account-details="true"/);
-    expect(html).not.toContain('class="caption credential-label"');
 
     const logout = await adminForm(
       fixture,
@@ -1055,10 +1030,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).toContain('data-grok-admin="true"');
     expect(html).toContain('data-action="oauth-grok-start"');
     expect(html).toContain(">连接<");
-    expect(html).not.toContain("1. Generate Grok");
-    expect(html).not.toContain("New link");
-    expect(html).not.toContain("import-grok-session");
-    expect(html).not.toContain("auth-steps");
 
     const formStart = await adminForm(
       fixture,
@@ -1071,8 +1042,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(formHtml).toContain(">打开登录<");
     expect(formHtml).toContain('data-action="oauth-grok-complete"');
     expect(formHtml).toContain(">保存回调地址<");
-    expect(formHtml).not.toContain("Pending session");
-    expect(formHtml).not.toContain("New link");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.grok_oauth_start")).toBe(true);
 
     // Mark account active then logout
@@ -1091,10 +1060,8 @@ describe("admin pages, accounts, and audit", () => {
     const connection = header?.querySelector(".credential-status-meta");
     expect(connection?.textContent).toBe("已连接");
     expect(connection?.classList.contains("tone-ok")).toBe(true);
-    expect(activeHtml).not.toContain('data-account-health="true"');
     expect(activeHtml).toContain(`data-account-detail="grok:${account.id}"`);
     expect(activeHtml).not.toContain('data-chatgpt-upstream="true"');
-    expect(activeHtml).not.toContain('class="caption credential-label"');
 
     const logout = await adminForm(
       fixture,

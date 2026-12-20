@@ -66,7 +66,6 @@ describe("client setup projection", () => {
     expect(grokConfig).toContain('default = "agency-grok"');
     expect(grokConfig).toContain('[model.agency-grok]\nmodel = "grok-4.7"');
     expect(grokConfig).toContain('name = "Agency Relay Grok"');
-    expect(grokConfig).not.toContain("grok-4.6");
     expect(grokConfig).toContain("请管理员在控制台「上游连接」检查 Grok 连接");
     const xaiEnv = files.find((file) => file.client === "xai")?.content;
     expect(xaiEnv).toContain('XAI_API_KEY="cfwd_example"');

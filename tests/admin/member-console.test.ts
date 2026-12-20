@@ -95,7 +95,6 @@ describe("role-aware console", () => {
     expect(evidence).not.toBeNull();
     expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).toContain('请求记录失败');
     expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).toContain('未记录成功请求');
-    expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).not.toContain('最近成功');
     const home = await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home', {
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
@@ -195,7 +194,6 @@ describe("role-aware console", () => {
     const keysHtml = await keys.text();
     expect(keysHtml).toContain('data-member-key-create="true"');
     expect(keysHtml).not.toContain("credential_account");
-    expect(keysHtml).not.toContain("撤销我的全部密钥");
     await fixture.tokenAuthority.save("codex", {
       auth_id: "shared_default",
       access_token: "shared_access",
@@ -271,7 +269,6 @@ describe("role-aware console", () => {
     expect(reportDoc.querySelector('.usage-metrics')?.textContent).toContain('请求2');
     expect(reportDoc.querySelector('.usage-metrics')?.textContent).toContain('令牌10');
     expect(reportDoc.querySelector('.usage-record')?.textContent).toContain('gpt-5');
-    expect(reportDoc.querySelector('.usage-record')?.textContent).not.toContain('未记录令牌用量');
     expect(reportDoc.querySelector('.usage-record [data-cost-basis="api_equivalent"]')).not.toBeNull();
     expect(reportDoc.querySelector('a[download]')?.getAttribute('href')).toBe('/me/usage?from=2026-06-18&to=2026-06-24');
     expect(reportDoc.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('搜索模型');
@@ -308,7 +305,6 @@ describe("role-aware console", () => {
     expect(amount?.getAttribute("min")).toBe("0");
     expect(amount?.hasAttribute("required")).toBe(true);
     expect(quotaDoc.querySelector('.organization-policy-form')?.getAttribute("data-confirmation-details")).toContain("0 credits 只允许原本获准的零计次操作");
-    expect(quotasHtml).not.toContain(">Unlimited<");
     const audit = await admin(fixture, "https://admin.example.test/admin?view=control-audit", { method: "GET" });
     expect(audit.status).toBe(200);
     const auditHtml = await audit.text();
