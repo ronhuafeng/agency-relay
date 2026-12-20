@@ -41,10 +41,77 @@ export async function cleanupRequestAudit(env: Env, cutoffIso: string): Promise<
   return d1ChangeCount(result);
 }
 
-const responseCoverage = `
-       COALESCE(SUM(ud.terminal_measurements), 0) AS terminal_measurements,
-       COALESCE(SUM(ud.confirmed_completions), 0) AS confirmed_completions,
-       COALESCE(SUM(CASE WHEN ud.response_model <> 'N/A' THEN ud.requests ELSE 0 END), 0) AS model_measurements`;
+type MeasureKind = "count" | "ticks" | "seconds";
+
+/** The measures of each ledger, in the order every aggregate returns them. */
+const RESPONSE_MEASURES = {
+  requests: "count",
+  ok_requests: "count",
+  terminal_measurements: "count",
+  confirmed_completions: "count",
+  model_measurements: "count",
+  error_requests: "count",
+  input_tokens: "count",
+  cached_input_tokens: "count",
+  output_tokens: "count",
+  reasoning_tokens: "count",
+  total_tokens: "count",
+  token_measurements: "count",
+  provider_cost_usd_ticks: "ticks",
+  cost_measurements: "count",
+  api_equivalent_usd_ticks: "ticks",
+  api_equivalent_measurements: "count"
+} as const satisfies Record<keyof UsageSummaryTotals, MeasureKind>;
+
+const MEDIA_MEASURES = {
+  started_jobs: "count",
+  completed_jobs: "count",
+  failed_jobs: "count",
+  expired_jobs: "count",
+  outputs: "count",
+  video_seconds: "seconds",
+  output_measurements: "count",
+  duration_measurements: "count",
+  provider_cost_usd_ticks: "ticks",
+  cost_measurements: "count"
+} as const satisfies Record<keyof MediaUsageSummaryTotals, MeasureKind>;
+
+/** The fields of one `/admin/usage` row of each ledger. */
+export const USAGE_ROW_FIELDS: readonly string[] = [
+  "first_day", "last_day", "user_id", "email", "plan_id", "response_model",
+  ...Object.keys(RESPONSE_MEASURES), "last_seen_at"
+];
+export const MEDIA_USAGE_ROW_FIELDS: readonly string[] = [
+  "first_day", "last_day", "user_id", "email", "plan_id", "capability",
+  ...Object.keys(MEDIA_MEASURES), "last_seen_at"
+];
+
+/** One measure summed over a scope. `model_measurements` is not stored: it counts requests whose model was observed. */
+function sum(alias: "ud" | "mu", measure: string): string {
+  const value = measure === "model_measurements"
+    ? `CASE WHEN ${alias}.response_model <> 'N/A' THEN ${alias}.requests ELSE 0 END`
+    : `${alias}.${measure}`;
+  return `COALESCE(SUM(${value}), 0)`;
+}
+
+function sums(alias: "ud" | "mu", measures: Record<string, MeasureKind>): string {
+  return Object.keys(measures).map((measure) => `${sum(alias, measure)} AS ${measure}`).join(", ");
+}
+
+const NORMALIZE: Record<MeasureKind, (value: number | null | undefined) => number> = {
+  count: nonNegativeIntegerOrZero,
+  ticks: moneyOrZero,
+  seconds: nonNegativeNumberOrZero
+};
+
+function totals<M extends Record<string, MeasureKind>>(
+  measures: M,
+  row: Partial<Record<keyof M, number | null>> | null
+): Record<keyof M, number> {
+  return Object.fromEntries(Object.entries(measures).map(
+    ([measure, kind]) => [measure, NORMALIZE[kind](row?.[measure])]
+  )) as Record<keyof M, number>;
+}
 
 export async function queryUsageSummary(
   env: Env,
@@ -54,19 +121,7 @@ export async function queryUsageSummary(
   // Totals and rows are independent aggregates over the same scope.
   const [totalsRow, rows] = await Promise.all([env.DB.prepare(
     `SELECT
-       COALESCE(SUM(ud.requests), 0) AS requests,
-       COALESCE(SUM(ud.ok_requests), 0) AS ok_requests, ${responseCoverage},
-       COALESCE(SUM(ud.error_requests), 0) AS error_requests,
-       COALESCE(SUM(ud.input_tokens), 0) AS input_tokens,
-       COALESCE(SUM(ud.cached_input_tokens), 0) AS cached_input_tokens,
-       COALESCE(SUM(ud.output_tokens), 0) AS output_tokens,
-       COALESCE(SUM(ud.reasoning_tokens), 0) AS reasoning_tokens,
-       COALESCE(SUM(ud.total_tokens), 0) AS total_tokens,
-       COALESCE(SUM(ud.token_measurements), 0) AS token_measurements,
-       COALESCE(SUM(ud.provider_cost_usd_ticks), 0) AS provider_cost_usd_ticks,
-       COALESCE(SUM(ud.cost_measurements), 0) AS cost_measurements,
-       COALESCE(SUM(ud.api_equivalent_usd_ticks), 0) AS api_equivalent_usd_ticks,
-       COALESCE(SUM(ud.api_equivalent_measurements), 0) AS api_equivalent_measurements,
+       ${sums("ud", RESPONSE_MEASURES)},
        COUNT(DISTINCT ud.user_id) AS users_with_usage,
        MAX(ud.last_seen_at) AS latest_usage_at
      FROM usage_daily AS ud
@@ -74,7 +129,7 @@ export async function queryUsageSummary(
   ).bind(...bindings).first<UsageSummaryTotalsRow>(), queryUsageSummaryRows(env, where, bindings, input.limit, input.byUpstream)]);
 
   return {
-    totals: normalizeUsageTotals(totalsRow),
+    totals: totals(RESPONSE_MEASURES, totalsRow),
     rows,
     usersWithUsage: nonNegativeIntegerOrZero(totalsRow?.users_with_usage),
     latestUsageAt: stringOrNull(totalsRow?.latest_usage_at)
@@ -88,17 +143,7 @@ export async function queryMediaUsageSummary(
   const { where, bindings } = mediaUsageSummaryWhere(input);
   const detail = detailSource("mu", input.byUpstream);
   const [totalsRow, rowsResult] = await Promise.all([env.DB.prepare(
-    `SELECT
-       COALESCE(SUM(mu.started_jobs), 0) AS started_jobs,
-       COALESCE(SUM(mu.completed_jobs), 0) AS completed_jobs,
-       COALESCE(SUM(mu.failed_jobs), 0) AS failed_jobs,
-       COALESCE(SUM(mu.expired_jobs), 0) AS expired_jobs,
-       COALESCE(SUM(mu.outputs), 0) AS outputs,
-       COALESCE(SUM(mu.video_seconds), 0) AS video_seconds,
-       COALESCE(SUM(mu.output_measurements), 0) AS output_measurements,
-       COALESCE(SUM(mu.duration_measurements), 0) AS duration_measurements,
-       COALESCE(SUM(mu.provider_cost_usd_ticks), 0) AS provider_cost_usd_ticks,
-       COALESCE(SUM(mu.cost_measurements), 0) AS cost_measurements
+    `SELECT ${sums("mu", MEDIA_MEASURES)}
      FROM media_usage_daily AS mu
      ${where}`
   ).bind(...bindings).first<MediaUsageSummaryTotals>(), env.DB.prepare(
@@ -109,16 +154,7 @@ export async function queryMediaUsageSummary(
        users.email AS email, ${detail.fields}
        mu.plan_id AS plan_id,
        mu.capability AS capability,
-       SUM(mu.started_jobs) AS started_jobs,
-       SUM(mu.completed_jobs) AS completed_jobs,
-       SUM(mu.failed_jobs) AS failed_jobs,
-       SUM(mu.expired_jobs) AS expired_jobs,
-       SUM(mu.outputs) AS outputs,
-       SUM(mu.video_seconds) AS video_seconds,
-       SUM(mu.output_measurements) AS output_measurements,
-       SUM(mu.duration_measurements) AS duration_measurements,
-       SUM(mu.provider_cost_usd_ticks) AS provider_cost_usd_ticks,
-       SUM(mu.cost_measurements) AS cost_measurements,
+       ${sums("mu", MEDIA_MEASURES)},
        MAX(mu.last_seen_at) AS last_seen_at
      FROM media_usage_daily AS mu
      LEFT JOIN users ON users.id = mu.user_id
@@ -129,7 +165,7 @@ export async function queryMediaUsageSummary(
      LIMIT ?`
   ).bind(...bindings, input.limit).all<MediaUsageSummaryRow>()]);
   return {
-    totals: normalizeMediaUsageTotals(totalsRow),
+    totals: totals(MEDIA_MEASURES, totalsRow),
     rows: rowsResult.results ?? []
   };
 }
@@ -139,8 +175,8 @@ export async function queryMediaUsageSummary(
 export async function queryUsageCoverage(env: Env, input: UsageSummaryQuery) {
   if (!input.q && !input.response_model) return undefined;
   const filter = usageSummaryWhere({...input,q:null,response_model:null});
-  return env.DB.prepare(`SELECT COALESCE(SUM(ud.requests),0) AS requests,
-    COALESCE(SUM(ud.token_measurements),0) AS tokens, ${responseCoverage}
+  return env.DB.prepare(`SELECT ${sum("ud", "requests")} AS requests, ${sum("ud", "token_measurements")} AS tokens,
+    ${sums("ud", { terminal_measurements: "count", confirmed_completions: "count", model_measurements: "count" })}
     FROM usage_daily AS ud ${filter.where}`).bind(...filter.bindings)
     .first<{requests:number;tokens:number;model_measurements:number}>();
 }
@@ -156,23 +192,11 @@ export async function queryUsageDaily(env: Env, input: UsageSummaryQuery): Promi
   const responseFilter = usageSummaryWhere(input);
   const mediaFilter = mediaUsageSummaryWhere(input);
   const [responses, media] = await Promise.all([
-    env.DB.prepare(`SELECT ud.day, ud.plan_id,
-      SUM(ud.requests) AS requests, SUM(ud.ok_requests) AS ok_requests, ${responseCoverage}, SUM(ud.error_requests) AS error_requests,
-      SUM(ud.input_tokens) AS input_tokens, SUM(ud.cached_input_tokens) AS cached_input_tokens,
-      SUM(ud.output_tokens) AS output_tokens, SUM(ud.reasoning_tokens) AS reasoning_tokens,
-      SUM(ud.total_tokens) AS total_tokens, SUM(ud.token_measurements) AS token_measurements,
-      SUM(ud.provider_cost_usd_ticks) AS provider_cost_usd_ticks, SUM(ud.cost_measurements) AS cost_measurements,
-      SUM(ud.api_equivalent_usd_ticks) AS api_equivalent_usd_ticks,
-      SUM(ud.api_equivalent_measurements) AS api_equivalent_measurements
+    env.DB.prepare(`SELECT ud.day, ud.plan_id, ${sums("ud", RESPONSE_MEASURES)}
       FROM usage_daily AS ud ${responseFilter.where}
       GROUP BY ud.day, ud.plan_id ORDER BY ud.plan_id, ud.day`)
       .bind(...responseFilter.bindings).all<UsageDailyPoint>(),
-    env.DB.prepare(`SELECT mu.day, mu.plan_id, mu.capability,
-      SUM(mu.started_jobs) AS started_jobs, SUM(mu.completed_jobs) AS completed_jobs,
-      SUM(mu.failed_jobs) AS failed_jobs, SUM(mu.expired_jobs) AS expired_jobs,
-      SUM(mu.outputs) AS outputs, SUM(mu.video_seconds) AS video_seconds,
-      SUM(mu.output_measurements) AS output_measurements, SUM(mu.duration_measurements) AS duration_measurements,
-      SUM(mu.provider_cost_usd_ticks) AS provider_cost_usd_ticks, SUM(mu.cost_measurements) AS cost_measurements
+    env.DB.prepare(`SELECT mu.day, mu.plan_id, mu.capability, ${sums("mu", MEDIA_MEASURES)}
       FROM media_usage_daily AS mu ${mediaFilter.where}
       GROUP BY mu.day, mu.plan_id, mu.capability ORDER BY mu.plan_id, mu.capability, mu.day`)
       .bind(...mediaFilter.bindings).all<MediaUsageDailyPoint>()
@@ -306,19 +330,7 @@ async function queryUsageSummaryRows(
        users.email AS email, ${detail.fields}
        ud.plan_id AS plan_id,
        ud.response_model AS response_model,
-       SUM(ud.requests) AS requests,
-       SUM(ud.ok_requests) AS ok_requests, ${responseCoverage},
-       SUM(ud.error_requests) AS error_requests,
-       SUM(ud.input_tokens) AS input_tokens,
-       SUM(ud.cached_input_tokens) AS cached_input_tokens,
-       SUM(ud.output_tokens) AS output_tokens,
-       SUM(ud.reasoning_tokens) AS reasoning_tokens,
-       SUM(ud.total_tokens) AS total_tokens,
-       SUM(ud.token_measurements) AS token_measurements,
-       SUM(ud.provider_cost_usd_ticks) AS provider_cost_usd_ticks,
-       SUM(ud.cost_measurements) AS cost_measurements,
-       SUM(ud.api_equivalent_usd_ticks) AS api_equivalent_usd_ticks,
-       SUM(ud.api_equivalent_measurements) AS api_equivalent_measurements,
+       ${sums("ud", RESPONSE_MEASURES)},
        MAX(ud.last_seen_at) AS last_seen_at
      FROM usage_daily AS ud
      LEFT JOIN users ON users.id = ud.user_id
@@ -382,27 +394,6 @@ function moneyOrZero(value: number | null | undefined): number {
   return value;
 }
 
-function normalizeUsageTotals(row: UsageSummaryTotals | null): UsageSummaryTotals {
-  return {
-    requests: nonNegativeIntegerOrZero(row?.requests),
-    ok_requests: nonNegativeIntegerOrZero(row?.ok_requests),
-    terminal_measurements: nonNegativeIntegerOrZero(row?.terminal_measurements),
-    confirmed_completions: nonNegativeIntegerOrZero(row?.confirmed_completions),
-    model_measurements: nonNegativeIntegerOrZero(row?.model_measurements),
-    error_requests: nonNegativeIntegerOrZero(row?.error_requests),
-    input_tokens: nonNegativeIntegerOrZero(row?.input_tokens),
-    cached_input_tokens: nonNegativeIntegerOrZero(row?.cached_input_tokens),
-    output_tokens: nonNegativeIntegerOrZero(row?.output_tokens),
-    reasoning_tokens: nonNegativeIntegerOrZero(row?.reasoning_tokens),
-    total_tokens: nonNegativeIntegerOrZero(row?.total_tokens),
-    token_measurements: nonNegativeIntegerOrZero(row?.token_measurements),
-    provider_cost_usd_ticks: moneyOrZero(row?.provider_cost_usd_ticks),
-    cost_measurements: nonNegativeIntegerOrZero(row?.cost_measurements),
-    api_equivalent_usd_ticks: moneyOrZero(row?.api_equivalent_usd_ticks),
-    api_equivalent_measurements: nonNegativeIntegerOrZero(row?.api_equivalent_measurements)
-  };
-}
-
 function mediaUsageSummaryWhere(input: MediaUsageSummaryQuery): { where: string; bindings: unknown[] } {
   const conditions: string[] = [];
   const bindings: unknown[] = [];
@@ -423,21 +414,6 @@ function usageSearchWhere(alias: "ud" | "mu", model: boolean): string {
     ${alias}.user_id IN (SELECT id FROM users WHERE
       instr(lower(COALESCE(email, '')), lower(?)) > 0 OR
       instr(lower(COALESCE(display_name, '')), lower(?)) > 0))`;
-}
-
-function normalizeMediaUsageTotals(row: MediaUsageSummaryTotals | null): MediaUsageSummaryTotals {
-  return {
-    started_jobs: nonNegativeIntegerOrZero(row?.started_jobs),
-    completed_jobs: nonNegativeIntegerOrZero(row?.completed_jobs),
-    failed_jobs: nonNegativeIntegerOrZero(row?.failed_jobs),
-    expired_jobs: nonNegativeIntegerOrZero(row?.expired_jobs),
-    outputs: nonNegativeIntegerOrZero(row?.outputs),
-    video_seconds: nonNegativeNumberOrZero(row?.video_seconds),
-    output_measurements: nonNegativeIntegerOrZero(row?.output_measurements),
-    duration_measurements: nonNegativeIntegerOrZero(row?.duration_measurements),
-    provider_cost_usd_ticks: moneyOrZero(row?.provider_cost_usd_ticks),
-    cost_measurements: nonNegativeIntegerOrZero(row?.cost_measurements)
-  };
 }
 
 interface UsageSummaryTotalsRow extends UsageSummaryTotals {
