@@ -293,7 +293,7 @@ it("bounds the administrator impact projection and distinguishes truncation from
       const service=await commitServiceAccount(f.f.env,operator,`Service ${i.toString().padStart(2,'0')}`,f.now);
       await commitServiceOwner(f.f.env,operator,service.id,{owner_user_id:f.owner.id,expected_revision:0},f.now);
     }
-    for(let i=0;i<11;i++)f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at) VALUES (?,?,?,'display-only-not-a-hash','active','["surface:codex:production"]',?,?,?)`).run(`display-${i}`,f.service.id,`display_${i}`,`Build ${i}`,`family-${i}`,f.now.toISOString());
+    for(let i=0;i<11;i++)f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at) VALUES (?,?,?,'display-only-not-a-hash','active','["surface:codex:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(`display-${i}`,f.service.id,`display_${i}`,`Build ${i}`,`family-${i}`,f.now.toISOString());
     const impact=await readAssignedServiceImpact(f.f.env,f.owner.id);
     expect(impact.known).toBe(true);if(!impact.known)throw new Error('Expected known impact');
     expect(impact.services).toHaveLength(20);expect(impact.moreServices).toBe(true);

@@ -332,7 +332,7 @@ test('key identity, status and dates stay intact across the navigation and inven
     row.querySelector('strong')!.textContent=i?'私人账户 Codex':'未命名密钥';
     row.querySelector('code')!.textContent='sample_number_001';
     const cells=row.querySelectorAll('td');
-    cells[3]!.textContent=i?'2027-12-13':'无到期时间';
+    cells[3]!.textContent='2027-12-13';
     cells[4]!.textContent=i?'2026-12-13':'2026-12-09';
   }));
   await page.evaluate(()=>document.fonts.ready);

@@ -2,7 +2,7 @@ import { keyLifecycle } from "../auth/key-state";
 export { keyIsExpired } from "../auth/key-state";
 
 export function keyStateLabel(
-  key: { readonly status: string; readonly expires_at: string | null },
+  key: { readonly status: string; readonly expires_at: string },
   person: { readonly status: string } | undefined,
   nowMs: number
 ): string {

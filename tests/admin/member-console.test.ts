@@ -80,8 +80,8 @@ describe("role-aware console", () => {
     const cookie = await consoleCookie(fixture, "exact-task@example.com");
     const at = fixture.deps.now().toISOString();
     const insertKey = db.sqlite.prepare(`INSERT INTO api_keys
-      (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at)
-      VALUES (?,?,?,?,'active','["surface:codex:production"]',?, ?,?)`);
+      (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
+      VALUES (?,?,?,?,'active','["surface:codex:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
     for (const id of ['selected-key','other-key']) insertKey.run(id,owner.user.id,`display-${id}`,`invalid-${id}`,id,`family:${id}`,at);
     const insertTask = db.sqlite.prepare(`INSERT INTO request_audit
       (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)

@@ -8,7 +8,7 @@ it("imports only display metadata and substitutes unusable local key material", 
     const stamp = "2026-10-04T00:00:00.000Z";
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys(snapshotColumns).map(name=>[name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", account_kind: "human", login_capable: 1, role: "user", status: "active", display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", name: "Work", family_id: "family", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
     importSnapshot(db.sqlite, snapshot);
     const key = db.sqlite.prepare("SELECT key_prefix, key_hash, user_id FROM api_keys").get();
     expect(key).toEqual({ key_prefix: "preview_0", key_hash: "invalid-preview-hash-0", user_id: "member" });
@@ -29,7 +29,7 @@ it("queries only the selected account and required defaults, preserving report c
     const auth = source.sqlite.prepare("INSERT INTO credentials (id,kind,label,environment,status,upstream_account_id,created_at,updated_at,capability_source) VALUES (?,'shared',?,'production','active','excluded-provider-id',?,?,'chatgpt')");
     for (const id of ["default-auth", "target-auth", "foreign-auth"]) auth.run(id, id, stamp, stamp);
     source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','default-auth',?,?)").run(stamp, stamp);
-    const key = source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex:production\"]',?)");
+    const key = source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex:production\"]',?,'2099-01-01T00:00:00.000Z')");
     const binding = source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex:production',?,?,?)");
     for (const id of ["target", "foreign"]) {
       key.run(`${id}-key`, id, `${id}-prefix`, stamp);
@@ -80,7 +80,7 @@ it("imports the entire organization with real roles, service ownership and compl
     source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES ('member','surface:codex:production','limited',50,?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,created_at,updated_at) VALUES ('service','surface:grok:production','unlimited',?,?)").run(stamp, stamp);
     for (const owner of ["member", "service"]) {
-      source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex:production\"]',?,?)").run(`${owner}-key`, owner, `excluded-${owner}-prefix`, `${owner}-family`, stamp);
+      source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex:production\"]',?,?,'2099-01-01T00:00:00.000Z')").run(`${owner}-key`, owner, `excluded-${owner}-prefix`, `${owner}-family`, stamp);
       source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex:production','auth',?,?)").run(`${owner}-key`, stamp, stamp);
       source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex:production','2026-10-01',7,9,?)").run(owner, stamp);
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
@@ -166,7 +166,7 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     const defaults = db.sqlite.prepare("SELECT * FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name => [name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", role: "user", status: "active", account_kind: "human", login_capable: 1, display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", expires_at: null, last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
     snapshot.tables.organization_surface_credit_defaults = [{ surface_grant: "surface:codex:production", monthly_allowance: 100, created_at: stamp, updated_at: stamp }];
     snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex:production", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp }];
     snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", plan_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];
@@ -194,8 +194,8 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
       INSERT INTO credentials(id,capability_source,label,environment,status,created_at,updated_at)
         VALUES ('previous','grok','A','production','active','t','t'),('current','grok','B','production','active','t','t'),('foreign','grok','C','production','active','t','t');
       INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('person','previous','t'),('person','current','t'),('other','foreign','t');
-      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at)
-        VALUES ('desk','person','invalid-preview','invalid','active','["surface:xai:production"]','f','t');
+      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at)
+        VALUES ('desk','person','invalid-preview','invalid','active','["surface:xai:production"]','f','t','2099-01-01T00:00:00.000Z');
       INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at)
         VALUES ('desk','surface:xai:production','previous','t','t');
       UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='person' AND credential_id='previous'`);
@@ -216,7 +216,7 @@ it("replays captured paused shared and disconnected personal bindings with inert
     source.sqlite.exec(`INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES ('owner','owner@example.test','owner@example.test','human','user','active',1,'t','t');
       INSERT INTO credentials(id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('a','shared','A','production','active','t','t','chatgpt'),('b','personal','B','production','active','t','t','chatgpt');
       INSERT INTO personal_codex_connections VALUES ('b','owner',0,'excluded-client','excluded-subject','excluded-provider',1,'excluded-reference');
-      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at) VALUES ('key','owner','local-only','invalid','active','["surface:codex:production"]','t');
+      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES ('key','owner','local-only','invalid','active','["surface:codex:production"]','t','2099-01-01T00:00:00.000Z');
       INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('key','surface:codex:production','b','t','t');
       INSERT INTO organization_surface_credential_defaults(surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','a','t','t');
       UPDATE credentials SET admission_state='paused' WHERE id='a';

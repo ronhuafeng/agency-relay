@@ -382,9 +382,8 @@ function fixture(options: {
   ).run("grok_production", STARTED_AT.toISOString(), STARTED_AT.toISOString());
   sqlite.prepare(
     `INSERT INTO api_keys
-       (id, user_id, key_prefix, key_hash, status, scopes, expires_at,
-        last_used_at, created_at, revoked_at)
-     VALUES (?, ?, ?, ?, 'active', ?, NULL, NULL, ?, NULL)`
+       (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
+     VALUES (?, ?, ?, ?, 'active', ?, '2099-01-01T00:00:00.000Z', NULL, ?, NULL)`
   ).run(
     "key_provider_attempt",
     "user_provider_attempt",

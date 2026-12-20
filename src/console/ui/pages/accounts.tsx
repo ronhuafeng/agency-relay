@@ -48,7 +48,7 @@ interface LinkedKey {
   readonly key_prefix: string;
   readonly status: string;
   readonly scopes: string;
-  readonly expires_at: string | null;
+  readonly expires_at: string;
   readonly user_status: string | null;
   readonly bound_grants: readonly string[];
 }

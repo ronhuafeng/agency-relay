@@ -156,7 +156,7 @@ describe("own API key families", () => {
     // Grandfathered keys still need a complete usable sticky binding to renew.
     sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
       SELECT id,'surface:codex:production','codex_keys',created_at,created_at FROM api_keys WHERE user_id='user_keys'`);
-    sqlite.prepare("UPDATE api_keys SET expires_at = NULL").run();
+    sqlite.prepare("UPDATE api_keys SET expires_at = '2099-01-01T00:00:00.000Z'").run();
     await expect(commitIssuedKey(env, actor, {
       user_id: "user_keys",
       name: "New family",
@@ -169,7 +169,7 @@ describe("own API key families", () => {
     const replaced = await commitReplacement(env, actor, {
       ...legacy,
       name: "Legacy",
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       revoked_at: null
     } as never, undefined, NOW);
@@ -180,7 +180,7 @@ describe("own API key families", () => {
     await expect(commitReplacement(env, actor, {
       ...legacy,
       name: "Legacy",
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       revoked_at: null
     } as never, undefined, NOW)).rejects.toMatchObject({ code: "key_family_overlap" });

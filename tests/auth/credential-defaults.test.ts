@@ -308,14 +308,14 @@ describe("credential defaults and retirement", () => {
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_move'").get())
       .toEqual({ credential_id: "codex_new" });
     expect(sqlite.prepare("SELECT key_hash, scopes, user_id, expires_at FROM api_keys WHERE id = 'key_move'").get())
-      .toEqual({ key_hash: "hash_move", scopes: '["surface:codex:production"]', user_id: "user_a", expires_at: null });
+      .toEqual({ key_hash: "hash_move", scopes: '["surface:codex:production"]', user_id: "user_a", expires_at: "2099-01-01T00:00:00.000Z" });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "retiring" });
     await expect(commitIssuedKey(env, ACTOR, {
       user_id: "user_a",
       name: "Replacement",
       action: "key.replace.create",
       scopes: ["surface:codex:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       copy_bindings_from_api_key_id: "key_keep"
     }, NOW)).rejects.toMatchObject({ code: "replacement_bindings_unavailable" });
 
@@ -471,8 +471,8 @@ function seedGrok(sqlite: DatabaseSync, id: string, status: string): void {
 function seedSurfaceBinding(sqlite: DatabaseSync, id: string, surface: "codex" | "grok" | "xai", accountId: string): void {
   const grant = `surface:${surface}:production`;
   if (surface === "xai") sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_a',?,?)").run(accountId, NOW.toISOString());
-  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at)
-    VALUES (?,'user_a',?,'synthetic-hash','active',?,?)`).run(id, `display_${id}`, JSON.stringify([grant]), NOW.toISOString());
+  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at)
+    VALUES (?,'user_a',?,'synthetic-hash','active',?,?,'2099-01-01T00:00:00.000Z')`).run(id, `display_${id}`, JSON.stringify([grant]), NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_key_surface_credentials
     (api_key_id,surface_grant,credential_id,created_at,updated_at)
     VALUES (?,?,?,?,?)`).run(id, grant, accountId, NOW.toISOString(), NOW.toISOString());
@@ -481,8 +481,8 @@ function seedSurfaceBinding(sqlite: DatabaseSync, id: string, surface: "codex" |
 function seedKey(sqlite: DatabaseSync, id: string, codexAuthId: string, keyHash: string, familyId = `family:${id}`): void {
   sqlite.prepare(
     `INSERT INTO api_keys
-       (id, user_id, key_prefix, key_hash, status, scopes, family_id, created_at)
-     VALUES (?, 'user_a', ?, ?, 'active', '["surface:codex:production"]', ?, ?)`
+       (id, user_id, key_prefix, key_hash, status, scopes, family_id, created_at, expires_at)
+     VALUES (?, 'user_a', ?, ?, 'active', '["surface:codex:production"]', ?, ?, '2099-01-01T00:00:00.000Z')`
   ).run(id, id.slice(0, 12), keyHash, familyId, NOW.toISOString());
   sqlite.prepare(
     `INSERT INTO api_key_surface_credentials

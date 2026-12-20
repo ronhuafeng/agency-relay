@@ -40,8 +40,8 @@ async function fixture() {
   for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
     (surface_grant,credential_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
   for (const id of ["move", "keep"]) {
-    db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at)
-      VALUES (?,'member',?,'invalid-display-only-hash','active','["surface:grok:production","surface:xai:production"]',?,?,?)`).run(id, `display_${id}`, id, `family-${id}`, NOW.toISOString());
+    db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
+      VALUES (?,'member',?,'invalid-display-only-hash','active','["surface:grok:production","surface:xai:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id, `display_${id}`, id, `family-${id}`, NOW.toISOString());
     for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
       (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'old',?,?)`).run(id, `surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
   }
@@ -253,8 +253,8 @@ describe("native credential task commit boundary", () => {
     const grokBindings = f.bindings(); const grokDefaults = f.defaults();
     for (const id of ["codex-old", "codex-new"]) f.db.sqlite.prepare(`INSERT INTO credentials
       (id,kind,label,environment,status,expires_at,created_at,updated_at,capability_source) VALUES (?,'shared',?,'production','active','2026-09-01T00:00:00.000Z',?,?,'chatgpt')`).run(id,id,NOW.toISOString(),NOW.toISOString());
-    f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at)
-      VALUES ('codex-key','member','display_codex','invalid-display-only-hash','active','["surface:codex:production"]',?)`).run(NOW.toISOString());
+    f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at)
+      VALUES ('codex-key','member','display_codex','invalid-display-only-hash','active','["surface:codex:production"]',?,'2099-01-01T00:00:00.000Z')`).run(NOW.toISOString());
     f.db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
       (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('codex-key','surface:codex:production','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
     f.db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults

@@ -1803,7 +1803,7 @@ async function makeFixture(
       key_hash: await hmacSha256Hex("pepper-secret", RELAY_KEY),
       status: "active",
       scopes: JSON.stringify(scopes),
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: now,
       created_at: now,
       revoked_at: null
@@ -1972,8 +1972,7 @@ class PlanDatabase {
     ));
     this.sqlite.prepare(
       `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, expires_at,
-          last_used_at, created_at, revoked_at)
+         (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
       rows.apiKey.id,

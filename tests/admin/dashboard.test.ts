@@ -108,14 +108,13 @@ class DashboardTestDatabase {
     key_prefix: string;
     status?: string;
     scopes: readonly string[];
-    expires_at?: string | null;
+    expires_at?: string;
     last_used_at?: string | null;
     created_at: string;
   }>): void {
     const statement = this.testDb.sqlite.prepare(
       `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, expires_at,
-          last_used_at, created_at, revoked_at)
+         (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
     );
     for (const row of rows) {
@@ -126,7 +125,7 @@ class DashboardTestDatabase {
         `hash_${row.id}`,
         row.status ?? "active",
         JSON.stringify(row.scopes),
-        row.expires_at ?? null,
+        row.expires_at ?? "2099-01-01T00:00:00.000Z",
         row.last_used_at ?? null,
         row.created_at
       );
@@ -299,7 +298,6 @@ describe("Dashboard", () => {
   });
 
   it.each([
-    [null, false],
     ["2026-07-28T12:00:00.001Z", false],
     ["2026-07-28T12:00:00.000Z", true],
     ["2026-07-27T12:00:00.000Z", true]

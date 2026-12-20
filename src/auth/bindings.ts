@@ -40,7 +40,7 @@ export async function insertBoundApiKey(
     key_prefix: string;
     key_hash: string;
     scopes: string[];
-    expires_at: string | null;
+    expires_at: string;
     name?: string | null;
     family_id?: string;
     selections?: readonly SurfaceCredentialSelection[];
@@ -229,7 +229,7 @@ export async function assertCopiedBindingsUsable(env: Env, sourceId: string, sco
   }
 }
 
-interface KeyCapacityRow { id: string; family_id: string; expires_at: string | null }
+interface KeyCapacityRow { id: string; family_id: string; expires_at: string }
 /** Use the authentication parser, not SQLite's narrower date parser. No secrets. */
 async function liveKeySnapshot(env: Env, userId: string, now: Date): Promise<Array<KeyCapacityRow & {live: boolean}>> {
   const rows = await env.DB.prepare("SELECT id, family_id, expires_at FROM api_keys WHERE user_id = ? AND status = 'active'")

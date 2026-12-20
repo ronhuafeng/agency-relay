@@ -51,7 +51,7 @@ export class PersonalGrantVault {
       JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=pc.owner_user_id
       JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=pc.credential_id
       WHERE k.id=? AND b.surface_grant='surface:codex:production' AND k.status='active'
-        AND (k.expires_at IS NULL OR julianday(k.expires_at)>julianday(?))
+        AND julianday(k.expires_at)>julianday(?)
         AND c.vault_id=? AND pc.credential_id=? AND pc.credential_generation=? AND pc.client_id=?`)
       .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, this.env.CODEX_CLIENT_ID).first();
   }

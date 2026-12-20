@@ -39,7 +39,7 @@ it.each([
       INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('source','surface:codex:production','account','t','t');`);
     if(operation==="create"&&!replay)for(let index=0;index<4;index++)db.sqlite.prepare(`
       INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at)
-      VALUES (?,'member',?,'invalid-hash','active','["surface:codex:production"]',?,NULL,'t')`).run(`existing-${index}`,`display-${index}`,`family:existing-${index}`);
+      VALUES (?,'member',?,'invalid-hash','active','["surface:codex:production"]',?,'2099-01-01T00:00:00.000Z','t')`).run(`existing-${index}`,`display-${index}`,`family:existing-${index}`);
     const token=await createConsoleSession({DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-race-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env,{id:"member",email:"member@example.com",sessionEpoch:0},now);
     const checkpoints=new Int32Array(new SharedArrayBuffer(2*Int32Array.BYTES_PER_ELEMENT));
     const values={file,token,checkpoints,path:operation==="create"?"/me/ui/keys":"/me/ui/keys/source/replace",body:{submission_id:`submit_${crypto.randomUUID()}`,name:"Work",surfaces:"codex"}};

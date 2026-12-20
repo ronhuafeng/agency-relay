@@ -336,8 +336,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
         (surface_grant,credential_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}:production`,NOW,NOW);
       for (const id of ['task-move','task-keep']) {
-        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at)
-          VALUES (?,'member',?,'not-a-key-hash','active','["surface:grok:production","surface:xai:production"]',?,?,?)`).run(id,`display_${id}`,id,`family-${id}`,NOW);
+        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
+          VALUES (?,'member',?,'not-a-key-hash','active','["surface:grok:production","surface:xai:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id,`display_${id}`,id,`family-${id}`,NOW);
         for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
           (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'task-old',?,?)`).run(id,`surface:${surface}:production`,NOW,NOW);
       }
