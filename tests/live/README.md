@@ -28,7 +28,7 @@ trace and a seven-day report window. Each admission uses Relay credit and the su
 request can consume model quota. Override `LIVE_MEMORY_MODEL` for another available model.
 List plugins before loading app or skill details. Obtain readable account skills from the
 installed catalog. Set `LIVE_REMOTE_ENVIRONMENT_ID` only for an existing environment you own.
-Missing resources are skipped. The MCP example negotiates the protocol without calling tools.
+Missing resources are skipped. The MCP examples report initialization, tool discovery and receiving an event separately. Each starts its own negotiation. They never invoke tools or terminate a session by DELETE. An idle stream is inconclusive.
 A rejected request remains visible as a failure even if another query works.
 
 The suite omits email, feedback, analytics submission, quota consumption, device registration,

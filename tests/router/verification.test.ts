@@ -143,6 +143,7 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   };
   const send = (operation: string, gen = generation) =>
     admin(f, url, { method: "POST", body: { ...action, action: "L2", operation, connection, generation: gen } });
+  expect((await send("openai.live_multipart")).status).toBe(403);
   expect((await send("codex.models", "old")).status).toBe(403);
   expect((await send("codex.responses")).status).toBe(403);
   expect((await send("codex.models")).status).toBe(200);
@@ -157,4 +158,40 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   });
   expect(calls).toBe(1);
   expect(JSON.stringify(row)).not.toContain("private-marker");
+  const read = async () =>
+    (await (await admin(f, url, { method: "GET" })).json()) as {
+      history: { operation: string }[];
+      items: { id: string; route: null | { revision: string } }[];
+    };
+  const page = await read();
+  expect(page.history.map((r) => r.operation)).toEqual(["L2"]);
+  expect(JSON.stringify(page)).not.toContain("private-marker");
+  for (const id of ["openai.live_multipart", "openai.realtime_multipart"]) {
+    expect(page.items.find((i) => i.id === id)?.route).toBeNull();
+  }
+  const revision = page.items.find((i) => i.id === "codex.models")!.route!.revision;
+  const verify = () =>
+    admin(f, url, {
+      method: "POST",
+      body: {
+        ...action,
+        action: "verify",
+        operation: "codex.models",
+        generation,
+        connection,
+        revision,
+        egress: "proxy",
+      },
+    });
+  expect((await verify()).status).toBe(200);
+  expect((await read()).history.map((r) => r.operation).sort()).toEqual(["L2", "codex.models"]);
+  expect(
+    f.db.sqlite
+      .prepare("SELECT COUNT(*) AS n FROM request_audit WHERE is_probe=1 AND egress IN ('direct','proxy')")
+      .get(),
+  ).toMatchObject({ n: 2 });
+  f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE user_id=?").run(DASHBOARD_ADMIN_ID);
+  expect((await read()).history).toHaveLength(0);
+  expect((await verify()).status).toBe(403);
+  expect(calls).toBe(2);
 });

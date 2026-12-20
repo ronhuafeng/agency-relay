@@ -11,7 +11,7 @@ export interface Scope {
   egress: UpstreamEgress;
   colo: string;
 }
-export interface Evidence extends Scope {
+export interface Evidence extends Omit<Scope, "actor"> {
   started: number;
   finished: number | null;
   outcome: string;

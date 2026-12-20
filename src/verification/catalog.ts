@@ -3,7 +3,7 @@ import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import type { Policy } from "../egress/settings";
 import { external, references } from "./references";
 
-export const scenarios = new Map([
+const scenarios = new Map([
   ["codex.models", "codex.models"],
   ["codex.voices", "voices"],
   ["grok.models", "models"],

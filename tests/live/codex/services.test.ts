@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { it } from "vitest";
 import { HOST, call, env, isRecord } from "../support";
-import { parseJson } from "../runtime";
+import { fetchLive, parseJson } from "../runtime";
 
 // These examples are independent of the production route map. No mutation targets
 // are selected from a member's inventory. Never print an upstream object or URL.
@@ -121,15 +121,68 @@ it("GET /backend-api/wham/remote/control/environments/{environment_id}/clients",
   await query(wham + "/remote/control/environments/" + id + "/clients?limit=5");
 });
 
-it("MCP /backend-api/ps/mcp", async () => {
-  // Protocol negotiation only. Never invoke a connected tool.
-  const response = await call(HOST.codex + base + "/ps/mcp", key(), {
-    method: "POST", redirect: "manual", headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+const mcpEndpoint = HOST.codex + base + "/ps/mcp";
+async function negotiate() {
+  const headers = new Headers({Accept: "application/json, text/event-stream", "Content-Type": "application/json"});
+  const response = await call(mcpEndpoint, key(), {
+    method: "POST", redirect: "manual", headers,
     body: JSON.stringify({jsonrpc:"2.0", id:1, method:"initialize",
       params:{protocolVersion:"2025-06-18", capabilities:{}, clientInfo:{name:"agency-relay", version:"1"}}})
   });
+  const result = rpcResult(response, 1);
+  if (typeof result.protocolVersion !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)) {
+    throw new Error("Missing MCP protocol version");
+  }
+  headers.set("MCP-Protocol-Version", result.protocolVersion);
+  const session = response.headers.get("mcp-session-id");
+  if (session) headers.set("Mcp-Session-Id", session);
+  return headers;
+}
+
+function rpcResult(response: Awaited<ReturnType<typeof call>>, id: number) {
   if (response.status !== 200) throw new Error("MCP HTTP " + response.status);
   const data = response.text.split("\n").find(line => line.startsWith("data:"))?.slice(5) ?? response.text;
   const message = parseJson(data);
-  if (!isRecord(message) || !isRecord(message.result) || !message.result.protocolVersion) throw new Error("MCP initialization failed");
+  if (!isRecord(message) || message.id !== id || !isRecord(message.result)) throw new Error("Invalid MCP result");
+  return message.result;
+}
+
+async function startSession() {
+  const headers = await negotiate();
+  const ready = await call(mcpEndpoint, key(), {
+    method:"POST", headers, redirect:"manual",
+    body:JSON.stringify({jsonrpc:"2.0", method:"notifications/initialized"})
+  });
+  if (ready.status < 200 || ready.status >= 300) throw new Error("MCP ready HTTP " + ready.status);
+  return headers;
+}
+
+it("MCP /backend-api/ps/mcp initialize", async () => { await negotiate(); });
+it("MCP /backend-api/ps/mcp tools/list", async () => {
+  const response = await call(mcpEndpoint, key(), {
+    method:"POST", headers:await startSession(), redirect:"manual",
+    body:JSON.stringify({jsonrpc:"2.0", id:2, method:"tools/list", params:{}})
+  });
+  if (!Array.isArray(rpcResult(response, 2).tools)) throw new Error("Missing MCP tool list");
+});
+it("MCP /backend-api/ps/mcp events", async () => {
+  const headers = await startSession();
+  headers.set("Authorization", "Bearer " + key());
+  headers.set("Accept", "text/event-stream");
+  const response = await fetchLive(mcpEndpoint, {headers,redirect:"manual",signal:AbortSignal.timeout(15000)});
+  const reader = response.body?.getReader();
+  try {
+    if (response.status !== 200) throw new Error("MCP events HTTP " + response.status);
+    if (!reader || !response.headers.get("content-type")?.includes("text/event-stream")) throw new Error("Invalid event stream");
+    let text = "";
+    const decoder = new TextDecoder();
+    while (text.length < 65536) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      text += decoder.decode(chunk.value, {stream:true});
+      const line = /^data: *(.+)\r?\n/m.exec(text)?.[1];
+      if (line && isRecord(parseJson(line))) return;
+    }
+    throw new Error("No MCP event");
+  } finally { await reader?.cancel().catch(() => {}); }
 });

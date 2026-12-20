@@ -91,10 +91,12 @@ export async function verification(
         generation,
         grant,
       })),
-      history: history.results.map((row) => ({
-        ...row,
-        outcome: !row.finished && row.started < now - 15000 ? "timeout" : row.outcome,
-      })),
+      history: history.results
+        .filter((row) => row.operation === "L1" || choices.some((c) => c.connection === row.connection))
+        .map((row) => ({
+          ...row,
+          outcome: !row.finished && row.started < now - 15000 ? "timeout" : row.outcome,
+        })),
       origins: admin
         ? Object.values(UPSTREAMS).map((u) => {
             const setting = policy.get(u.origin);
@@ -251,4 +253,3 @@ export async function verification(
   );
   return { done: true };
 }
-export type VerificationData = Extract<Awaited<ReturnType<typeof verification>>, { items: unknown[] }>;

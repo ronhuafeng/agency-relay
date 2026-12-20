@@ -7,6 +7,8 @@ export const references:readonly (readonly [string,string,string,string])[]=[
 ["codex.realtime_calls","实时会话","chatgpt","openai/codex POST /backend-api/codex/realtime/calls"],
 ["codex.live","独立 Live 会话","chatgpt","openai/codex POST /backend-api/codex/live"],
 ["codex.realtime_websocket","实时语音控制","openai","openai/codex websocket /v1/realtime"],
+["openai.live_multipart","公开 Live 通话创建（需要 OpenAI API 授权）","openai","multipart POST /v1/live"],
+["openai.realtime_multipart","公开实时通话创建（需要 OpenAI API 授权）","openai","multipart POST /v1/realtime/calls"],
 ["codex.live_websocket","独立 Live 会话","openai","openai/codex websocket /v1/live"],
 ["codex.live_sideband","Live 通话控制","openai","openai/codex websocket /v1/live/{call_id}"],
 ["codex.audio_speech","文字转语音","openai","openai/codex POST /v1/audio/speech"],
