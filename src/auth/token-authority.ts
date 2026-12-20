@@ -49,8 +49,6 @@ const PROJECTED_COLUMNS = ["upstream_email", "upstream_account_id", "expires_at"
 interface RecordKind<R extends LifecycleRecord> {
   source: CapabilitySource;
   storageKey: string;
-  missingCode: string;
-  inactiveCode: string;
   id(record: R): string;
   /** Validates a record supplied to `save`. */
   normalize(record: R, now: Date): R;
@@ -66,8 +64,6 @@ interface RecordKind<R extends LifecycleRecord> {
 const CHATGPT: RecordKind<ChatGptTokenRecord> = {
   source: "chatgpt",
   storageKey: "token",
-  missingCode: "missing_credential_token",
-  inactiveCode: "credential_inactive",
   id: (token) => token.auth_id,
   normalize(token, now) {
     if (!token.auth_id) {
@@ -92,30 +88,21 @@ const CHATGPT: RecordKind<ChatGptTokenRecord> = {
 
 const GROK: RecordKind<GrokTokenRecord> = {
   source: "grok",
+  // Kept because live Grok records are stored under this key, in objects named `subscription:<id>`.
   storageKey: "subscription_credential",
-  missingCode: "missing_credential_token",
-  inactiveCode: "credential_inactive",
   id: (credential) => credential.account_id,
   normalize(credential, now) {
     if (!credential.account_id) {
       throw new HttpError(400, "The credential id is required", "invalid_request_error", "missing_credential_id");
     }
     if (!credential.access_token) throw missingAccessToken();
-    if (credential.capability_source !== "chatgpt" && credential.capability_source !== "grok") {
-      throw new HttpError(400, "capability_source is invalid", "invalid_request_error", "invalid_capability_source");
-    }
     return {
       ...credential,
       status: credential.status || "active",
       last_refresh_at: credential.last_refresh_at ?? nowIso(now)
     };
   },
-  tombstone: (credential) => ({
-    account_id: credential.account_id,
-    capability_source: credential.capability_source,
-    access_token: "",
-    status: "revoked"
-  }),
+  tombstone: (credential) => ({ account_id: credential.account_id, access_token: "", status: "revoked" }),
   fresh: (credential) => ({
     access_token: credential.access_token,
     ...(credential.account_ref ? { upstream_account_id: credential.account_ref } : {})
@@ -190,7 +177,7 @@ export class TokenAuthority extends DurableObject<Env> {
     return this.asResult(async () => {
       const k = recordKind(source);
       const snapshot = await this.load(k);
-      assertUsable(k, snapshot.record);
+      assertUsable(snapshot.record);
       return k.fresh(await this.ensureFresh(k, snapshot));
     });
   }
@@ -199,7 +186,7 @@ export class TokenAuthority extends DurableObject<Env> {
     return this.asResult(async () => {
       const k = recordKind(source);
       const snapshot = await this.load(k);
-      assertUsable(k, snapshot.record);
+      assertUsable(snapshot.record);
       const refreshed = await this.refreshShared(k, snapshot);
       return { refresh_available: Boolean(refreshed.refresh_token) };
     });
@@ -346,7 +333,7 @@ export class TokenAuthority extends DurableObject<Env> {
       encrypted = await txn.get<TokenCiphertext>(k.storageKey);
       generation = generationValue(await txn.get<number>(LIFECYCLE_GENERATION_KEY));
     });
-    if (!encrypted) throw new HttpError(401, "Credential is not configured", "authentication_error", k.missingCode);
+    if (!encrypted) throw new HttpError(401, "The credential has no stored token", "authentication_error", "missing_credential_token");
     if (encrypted.kid !== "v1") {
       throw new HttpError(500, "Unsupported token encryption key version", "server_error", "unsupported_token_kid");
     }
@@ -391,10 +378,10 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 }
 
-function assertUsable(k: RecordKind<LifecycleRecord>, record: LifecycleRecord): void {
+function assertUsable(record: LifecycleRecord): void {
   if (record.status === "reauth_required") throw reauthRequired();
   if (record.status !== "active") {
-    throw new HttpError(401, "Credential is not active", "authentication_error", k.inactiveCode);
+    throw new HttpError(401, "The credential is not active", "authentication_error", "credential_inactive");
   }
   if (!record.access_token) {
     throw new HttpError(401, "Credential is missing an access token", "authentication_error", "missing_access_token");
@@ -457,5 +444,5 @@ function isSettledRefresh(error: unknown): boolean {
 }
 
 function missingAccessToken(): HttpError {
-  return new HttpError(400, "access_token is required", "invalid_request_error", "missing_access_token");
+  return new HttpError(400, "Credential is missing an access token", "invalid_request_error", "missing_access_token");
 }

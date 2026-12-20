@@ -302,7 +302,6 @@ export async function makeGrokFixture(
   fixture.tokenAuthority.currentName = "subscription:sub_grok_prod";
   await fixture.tokenAuthority.save("grok", {
     account_id: "sub_grok_prod",
-    capability_source: "grok",
     access_token: "grok-production-provider-secret",
     refresh_token: "refresh",
     expires_at: "2099-01-01T00:00:00.000Z",
@@ -507,7 +506,7 @@ export class FakeTokenAuthority {
       const slot = this.grokTokenSlot();
       slot.revoked = true;
       if (slot.credential) {
-        slot.credential = { account_id: slot.credential.account_id, capability_source: "grok", access_token: "", status: "revoked" };
+        slot.credential = { account_id: slot.credential.account_id, access_token: "", status: "revoked" };
       }
       return;
     }

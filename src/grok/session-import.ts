@@ -61,7 +61,6 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
     refresh_token,
     id_token: firstString(tokens.id_token, tokens.idToken, raw.id_token) || undefined,
     expires_at,
-    email: firstString(raw.email) || undefined,
     account_ref: firstString(raw.account_ref, raw.sub, raw.team_id) || undefined,
     oidc_client_id,
     import_source: "grok_session",

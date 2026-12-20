@@ -63,7 +63,7 @@ export async function refreshCodexToken(
   refreshReason?: "proactive_expiry"
 ): Promise<ChatGptTokenRecord> {
   if (!token.refresh_token) {
-    throw new HttpError(401, "ChatGPT credential does not have a refresh token", "authentication_error", "missing_refresh_token");
+    throw new HttpError(401, "Credential does not have a refresh token", "authentication_error", "missing_refresh_token");
   }
 
   const grant = {
@@ -87,7 +87,10 @@ export async function refreshCodexToken(
 
   const parsed = readOAuthTokenFields(raw);
   if (!parsed) {
-    throw new HttpError(502, "Codex token endpoint returned invalid JSON", "upstream_error", "invalid_token_response");
+    throw new HttpError(502, "Codex token response was invalid", "upstream_error", "invalid_token_response");
+  }
+  if (!parsed.access_token) {
+    throw new HttpError(502, "Credential is missing an access token", "upstream_error", "missing_access_token");
   }
   return codexTokenFromOAuthResponse(token.auth_id, parsed, token, now);
 }

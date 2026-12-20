@@ -39,7 +39,6 @@ const PROVIDERS = [
     transientCode: "grok_token_refresh_failed",
     record: (overrides: Record<string, unknown> = {}) => ({
       account_id: "sub_grok",
-      capability_source: "grok",
       access_token: "old_access",
       refresh_token: "old_refresh",
       oidc_client_id: "grok-client",
@@ -47,7 +46,7 @@ const PROVIDERS = [
       status: "active",
       ...overrides
     }),
-    tombstone: { account_id: "sub_grok", capability_source: "grok", access_token: "", status: "revoked" }
+    tombstone: { account_id: "sub_grok", access_token: "", status: "revoked" }
   }
 ];
 
@@ -175,7 +174,10 @@ describe("TokenAuthority", () => {
       await save(fixture, provider);
 
       const result = structuredClone(await fixture.raw.refreshNow(provider.source));
-      expect(result).toEqual({ ok: false, error: { source: "provider", status: 502, code: provider.transientCode } });
+      expect(result).toEqual({
+        ok: false,
+        error: { status: 502, type: "upstream_error", code: provider.transientCode, message: expect.any(String) }
+      });
       expect(JSON.stringify(result)).not.toContain(marker);
       expect(result).not.toBeInstanceOf(Error);
       expect(log.mock.calls.flat().join(" ")).not.toContain(marker);
@@ -452,6 +454,17 @@ describe("TokenAuthority", () => {
     expect(fixture.fetchMock).not.toHaveBeenCalled();
     expect(fixture.db.statusOf("sub_grok")).toBe("reauth_required");
   });
+
+  it("serves a stored Grok record that still holds fields no longer written", async () => {
+    const fixture = makeTokenAuthorityFixture();
+    const grok = PROVIDERS[1]!;
+    await fixture.storage.put(grok.key, await encryptJson("secret", grok.record({
+      capability_source: "grok", email: "grok@example.com", account_ref: "ref_1", expires_at: FUTURE
+    })));
+
+    await expect(fixture.authority.fresh("grok")).resolves.toEqual({ access_token: "old_access", upstream_account_id: "ref_1" });
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 interface TokenAuthorityFixture {
@@ -563,7 +576,6 @@ async function stored(fixture: TokenAuthorityFixture, provider: Provider): Promi
 function grokCredential(): GrokTokenRecord {
   return {
     account_id: "sub_grok",
-    capability_source: "grok",
     access_token: "old-grok-access",
     refresh_token: "old-grok-refresh",
     oidc_client_id: "grok-client",
