@@ -180,7 +180,7 @@ function codexTransportPlan(
   path: string,
   transport: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS",
   upstream: UpstreamDeclaration,
-  options: { realTask?: boolean } &
+  options: { realTask?: boolean; creditCharge?: CreditCharge } &
     Pick<ExecutionPlan, "personalOnly" | "aliases" | "upstreamCredential" | "requestGuard" | "ownedResource" | "createdResource"> = {}
 ): PlanOperation {
   const socket = transport === "WS";
@@ -194,8 +194,8 @@ function codexTransportPlan(
     mode: "transparent",
     upstreamClientIdentity: "none",
     usageObserver: "none",
-    creditCharge: name === "voices" ? 0 : 1,
     ...options,
+    creditCharge: options.creditCharge ?? 1,
     realTask: options.realTask ?? false,
     upstream,
   };
@@ -380,7 +380,7 @@ function codexPlans(): ExecutionPlan[] {
       { realTask: true, aliases: ["/v1/images/generations"] }),
     codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/images/edits"] }),
-    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT),
+    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT, { creditCharge: 0 }),
     codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT,
       { personalOnly: true, requestGuard: "voice_setting" }),
     codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT,

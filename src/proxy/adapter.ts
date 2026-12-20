@@ -42,7 +42,6 @@ export interface ProxyForwardOptions {
   onResponseChunk?: (chunk: Uint8Array) => void;
   /** When true, non-interfering response observation runs. */
   observeUsage?: boolean;
-  now?: () => Date;
   waitUntil?: (promise: Promise<void>) => void;
 }
 
@@ -447,10 +446,10 @@ function observeResponseBody(
     upstream_status: upstream.status,
     observation_error_code: null
   };
-  const startedAt = (options.now ?? deps.now)().getTime();
+  const startedAt = deps.now().getTime();
   const observerController = new AbortController();
   const tap = new ResponseObservationTap();
-  const task = observeUsageTap(tap.stream, observation, detect, options, deps, startedAt, observerController.signal);
+  const task = observeUsageTap(tap.stream, observation, detect, deps, startedAt, observerController.signal);
   const reader = body.getReader();
   let finalized = false;
   const finish = (kind: ProxyResponseBodyOutcome["kind"]) => {
@@ -506,7 +505,6 @@ function observeUsageTap(
   stream: ReadableStream<Uint8Array>,
   observation: TransportObservation,
   detect: boolean,
-  options: ProxyForwardOptions,
   deps: AppDependencies,
   startedAt: number,
   signal: AbortSignal
@@ -514,7 +512,7 @@ function observeUsageTap(
   return (async () => {
     let usage: CapturedResponseUsage | null = null;
     try {
-      usage = await observeResponse(stream, observation, options.now ?? deps.now, startedAt, signal, undefined, detect);
+      usage = await observeResponse(stream, observation, deps.now, startedAt, signal, undefined, detect);
       if (observation.transport !== "http_other") {
         noteObservedUsage(observation, usage);
       } else {

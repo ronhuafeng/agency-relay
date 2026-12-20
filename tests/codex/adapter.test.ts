@@ -68,7 +68,7 @@ describe("codex adapter", () => {
     });
 
     await forwardModels(new Request(
-      "https://api.trustedtunnel.app/v1/models?client_version=broken&future=a%20b",
+      "https://api.trustedtunnel.app/backend-api/codex/models?client_version=broken&future=a%20b",
       { headers: { Originator: "codex_cli_rs", "User-Agent": "third-party/9.0.0" } }
     ), env({}, fetchMock), token(), {
       upstreamClientIdentity: "codex_cli",

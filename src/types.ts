@@ -3,8 +3,6 @@ export interface AppDependencies {
   now: () => Date;
 }
 
-export type ExecutionDependencies = AppDependencies;
-
 export interface RequestContext {
   requestId: string;
   startedAt: number;

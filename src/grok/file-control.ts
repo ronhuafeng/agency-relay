@@ -4,13 +4,13 @@ import { deleteXaiFileOwner, findXaiFileOwner } from "./media-store";
 import { type ExecutionPlan } from "../plans/execution-plans";
 import { forwardTransparentProxy } from "../proxy/adapter";
 import { type AuthenticatedUser } from "../auth/types";
-import { type ExecutionDependencies, type RequestContext } from "../types";
+import { type AppDependencies, type RequestContext } from "../types";
 
 export async function executeFileUploadPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan,
@@ -37,7 +37,7 @@ export async function executeFileOwnerPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan,

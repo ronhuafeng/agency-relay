@@ -6,14 +6,14 @@ import { recordImageMediaUsage } from "./media-store";
 import { type ExecutionPlan } from "../plans/execution-plans";
 import { ProxyUpstreamError } from "../proxy/adapter";
 import { type AuthenticatedUser } from "../auth/types";
-import { type ExecutionDependencies, type RequestContext } from "../types";
+import { type AppDependencies, type RequestContext } from "../types";
 import { requireFallbackIdentityVersion } from "../plans/identity-version";
 
 export async function executeGrokPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan
@@ -54,7 +54,7 @@ async function executeTransparentGrokPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan,

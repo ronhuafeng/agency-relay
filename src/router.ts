@@ -6,7 +6,7 @@ import { receiptCutoff } from "./usage/admission-receipts";
 import { authenticateEndUser } from "./auth/authenticate";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
-import { jsonResponse, routeNotFound } from "./errors";
+import { errorResponse, jsonResponse, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
@@ -17,14 +17,10 @@ import {
   planPathMatches,
   plansForHostname
 } from "./plans/execution-plans";
-import {
-  hasReservedCredentialQuery,
-  renderPlanError,
-  planPolicyRejection
-} from "./proxy/protocol";
+import { hasReservedCredentialQuery, planPolicyRejection } from "./proxy/protocol";
 import { isAdminSurface, routeAdmin } from "./control/http";
 import { egressFetch } from "./egress/fetch";
-import type { AppDependencies, ExecutionDependencies, RequestContext } from "./types";
+import type { AppDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
 import {relayRuntimeRequest} from "./runtime/relay";
 
@@ -34,7 +30,7 @@ export async function handleRequest(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies = defaultDependencies()
+  deps: AppDependencies = defaultDependencies()
 ): Promise<Response> {
   const clientRequestId = request.headers.get("X-Client-Request-Id") || undefined;
   const requestContext: RequestContext = {
@@ -119,7 +115,7 @@ export async function handleRequest(
 
     return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
   } catch (error) {
-    return recordLocalResponsesRejection(requestContext, renderPlanError(error, requestContext.requestId));
+    return recordLocalResponsesRejection(requestContext, errorResponse(error, requestContext.requestId));
   }
 }
 
@@ -181,7 +177,7 @@ export function handleScheduled(
   ctx.waitUntil(cleanup);
 }
 
-function defaultDependencies(): ExecutionDependencies {
+function defaultDependencies(): AppDependencies {
   return {
     // Bind via wrapper: method-style deps.fetch(...) must not rely on
     // fetching through a detached global fetch reference.

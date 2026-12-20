@@ -2,7 +2,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
-import type { ExecutionDependencies } from "../../src/types";
+import type { AppDependencies } from "../../src/types";
 import { seedIdentityVersions, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
@@ -1778,7 +1778,7 @@ async function profileRequest(
 
 interface Fixture {
   env: Env;
-  deps: ExecutionDependencies;
+  deps: AppDependencies;
   ctx: FakeExecutionContext;
   db: PlanDatabase;
   fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
