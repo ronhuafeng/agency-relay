@@ -1068,7 +1068,6 @@ describe("admin pages, accounts, and audit", () => {
     const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
-        capability_source: "grok",
         label: `prod "mirror" x"><img src=x onerror=alert(1)>`
       }
     });
@@ -1090,28 +1089,11 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).toContain("prod &quot;mirror&quot;");
   });
 
-  it("rejects a non-Grok subscription account on the product board", async () => {
-    const fixture = makeFixture();
-    const previous = [...fixture.db.subscriptionAccounts.keys()];
-    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
-      method: "POST",
-      body: { capability_source: "chatgpt", label: "chatgpt-prod" }
-    });
-    expect(created.status).toBe(400);
-    const page = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
-    expect([...fixture.db.subscriptionAccounts.keys()]).toEqual(previous);
-    expect(page.status).toBe(200);
-    const board = new JSDOM(await page.text()).window.document;
-    expect(board.querySelector('[data-default-surface="chatgpt"]')).not.toBeNull();
-    expect(board.querySelector('[data-default-surface="grok"]')).not.toBeNull();
-    expect(board.querySelector('.account-list')?.textContent).not.toContain("chatgpt-prod");
-  });
-
   it("board Grok Auth lifecycle: Connect, authorizing, logout", async () => {
     const fixture = makeFixture();
     const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "grok", label: "grok-prod" }
+      body: { label: "grok-prod" }
     });
     expect(created.status).toBe(201);
     const { account } = await created.json() as { account: { id: string } };
@@ -1183,11 +1165,11 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const firstResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "grok", label: "Grok A" }
+      body: { label: "Grok A" }
     });
     const secondResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "grok", label: "Grok B" }
+      body: { label: "Grok B" }
     });
     const first = await firstResponse.json() as { account: { id: string } };
     const second = await secondResponse.json() as { account: { id: string } };

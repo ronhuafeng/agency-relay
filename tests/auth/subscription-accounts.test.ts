@@ -1,7 +1,8 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  driverFor,
+  classifyGrokRefreshFailure,
+  normalizeGrokImport,
   publicSubscriptionAccount
 } from "../../src/auth/subscription-accounts";
 import { HttpError } from "../../src/errors";
@@ -10,13 +11,9 @@ import type { ExecutionDependencies } from "../../src/types";
 import { seedIdentityVersions } from "../support/identity-version";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
-describe("Subscription credential drivers", () => {
+describe("Grok credential import and refresh classification", () => {
   it("normalizes Grok imports without requiring secrets in D1 metadata", () => {
-    expect(() => driverFor("chatgpt")).toThrow(expect.objectContaining({
-      code: "invalid_capability_source"
-    }));
-
-    const grok = driverFor("grok").normalizeImport({
+    const grok = normalizeGrokImport({
       access_token: "xai",
       refresh_token: "xai-refresh",
       oidc_issuer: "https://auth.x.ai",
@@ -31,13 +28,13 @@ describe("Subscription credential drivers", () => {
   });
 
   it("requires complete supported Grok OIDC refresh material", () => {
-    expect(() => driverFor("grok").normalizeImport({
+    expect(() => normalizeGrokImport({
       access_token: "xai",
       refresh_token: "xai-refresh"
     })).toThrow(expect.objectContaining({
       code: "incomplete_grok_oidc_refresh_material"
     }));
-    expect(() => driverFor("grok").normalizeImport({
+    expect(() => normalizeGrokImport({
       access_token: "xai",
       refresh_token: "xai-refresh",
       oidc_issuer: "https://attacker.example",
@@ -45,7 +42,7 @@ describe("Subscription credential drivers", () => {
     })).toThrow(expect.objectContaining({
       code: "unsupported_grok_oidc_issuer"
     }));
-    expect(driverFor("grok").normalizeImport({ access_token: "access-only" })).toEqual({
+    expect(normalizeGrokImport({ access_token: "access-only" })).toEqual({
       access_token: "access-only",
       refresh_token: undefined,
       oidc_issuer: undefined,
@@ -56,17 +53,17 @@ describe("Subscription credential drivers", () => {
   });
 
   it("classifies only terminal Grok OAuth failures as permanent", () => {
-    expect(driverFor("grok").classifyRefreshFailure(new Error("nope"))).toEqual({
+    expect(classifyGrokRefreshFailure(new Error("nope"))).toEqual({
       permanent: false,
       code: "grok_token_refresh_failed"
     });
-    expect(driverFor("grok").classifyRefreshFailure(
+    expect(classifyGrokRefreshFailure(
       new HttpError(401, "reauth", "authentication_error", "invalid_grant")
     )).toEqual({
       permanent: true,
       code: "invalid_grant"
     });
-    expect(driverFor("grok").classifyRefreshFailure(
+    expect(classifyGrokRefreshFailure(
       new HttpError(401, "reauth", "authentication_error", "invalid_client")
     )).toEqual({
       permanent: true,
@@ -104,7 +101,6 @@ describe("Subscription account admin APIs", () => {
     const create = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
-        capability_source: "grok",
         label: "grok-staging"
       }
     });
@@ -149,7 +145,6 @@ describe("Subscription account admin APIs", () => {
     const first = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
-        capability_source: "grok",
         label: "grok-prod"
       }
     });
@@ -157,7 +152,6 @@ describe("Subscription account admin APIs", () => {
     const second = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
-        capability_source: "grok",
         label: "grok-prod-2"
       }
     });
@@ -174,7 +168,6 @@ describe("Subscription account admin APIs", () => {
     const createdResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
-        capability_source: "grok",
         label: "grok-prod"
       }
     });

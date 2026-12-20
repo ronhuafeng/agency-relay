@@ -7,7 +7,7 @@ import { HttpError } from "../errors";
 import { nonNegativeIntegerOrNull } from "../records";
 import { refreshCodexToken } from "../codex/oauth";
 import {
-  driverFor,
+  classifyGrokRefreshFailure,
   markSubscriptionReauthRequiredIfMutable,
   projectSubscriptionRefreshIfMutable,
   readSubscriptionAccountStatus,
@@ -16,6 +16,7 @@ import {
   type FreshSubscriptionCredential,
   type SubscriptionCredential
 } from "./subscription-accounts";
+import { refreshGrokOidcToken } from "../grok/oauth";
 import type { AppDependencies } from "../types";
 import type { CodexAuthRefreshResult, CodexToken, FreshAccessToken } from "../codex/types";
 import type { TokenCiphertext } from "../crypto";
@@ -294,14 +295,13 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   private async refreshSubscriptionOnce(snapshot: SubscriptionSnapshot): Promise<SubscriptionCredential> {
-    const driver = driverFor(snapshot.credential.capability_source);
     try {
-      const refreshed = await driver.refresh(this.env, this.deps, snapshot.credential, this.deps.now());
+      const refreshed = await refreshGrokOidcToken(this.deps, snapshot.credential, this.deps.now());
       if (!await this.commitSubscriptionCandidate(snapshot.generation, refreshed)) throw lifecycleChanged();
       return refreshed;
     } catch (error) {
       if (error instanceof HttpError && error.code === "credential_lifecycle_changed") throw error;
-      const classified = driver.classifyRefreshFailure(error);
+      const classified = classifyGrokRefreshFailure(error);
       const permanent = classified.permanent || isPermanentOAuthFailure(error);
       if (permanent) {
         const marked = await this.commitSubscriptionReauth(snapshot);
