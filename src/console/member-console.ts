@@ -2,6 +2,7 @@ import { parseUsageQuery, parseUsageSearch, parseUsageTrendRange, type UsageTren
 import { ReadError } from "./ui/read-error";
 import { createElement, type ReactNode } from "react";
 import { consoleDocument } from "./console-shell";
+import { ConsoleNavigation } from "./ui/console-chrome";
 import { type PublicApiKey } from "../auth/api-keys";
 import { listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
@@ -321,12 +322,14 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     dataRevision: read?.revision,
     mutation,
     view: view ?? undefined,
+    styles: view === "usage" ? ["usage"] : [],
     email: principal.email,
-    actorId: principal.id,
-    nav: createElement(SidebarGroup, {className:"console-nav-group"}, createElement(SidebarGroupLabel, null, service ? `服务账号 · ${service.display_name}` : "我的空间"), nav),
-    switches: [{href:memberHref("quota",undefined,service?.id), label:service ? "服务额度" : "我的额度"}, ...(service ? [{href: memberHref("home"), label: "我的空间"}] : [{href:memberHref("subscriptions"),label:"我的订阅"}]), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
-    role: principal.role,
-    current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
+    nav: createElement(ConsoleNavigation, {
+      member: true, email: principal.email, role: principal.role, actorId: principal.id,
+      current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
+      switches: [{href:memberHref("quota",undefined,service?.id), label:service ? "服务额度" : "我的额度"}, ...(service ? [{href: memberHref("home"), label: "我的空间"}] : [{href:memberHref("subscriptions"),label:"我的订阅"}]), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
+      children: createElement("div", {className:"primary-nav"}, createElement(SidebarGroup, {className:"console-nav-group"}, createElement(SidebarGroupLabel, null, service ? `服务账号 · ${service.display_name}` : "我的空间"), nav))
+    }),
     appEnabled: true,
     main: createElement(MemberScope.Provider, {value:service ?? null}, createElement("div", {"data-member-view": view ?? "missing", "data-service-id":service?.id, "data-service-status":service?.status}, service ? createElement("aside", {"aria-label":"当前服务账号",className:"member-scope-bar"}, createElement(Badge, null, "服务账号"), createElement("strong", null, service.display_name), createElement("code", {className:"caption"}, service.id), createElement("span", {className:"caption"}, "独立密钥与额度"), service.status !== "active" ? createElement("p", null, "已停用，不能创建或更换密钥；仍可撤销已有密钥。只有管理员能重新启用。") : null) : null, localNav, body, createElement("p", {hidden: true, "data-request-id": requestId}))),
     confirm: true
