@@ -5,7 +5,7 @@
  * Pure seam: one credential row + optional oauth-started flash
  * → one management state + allowed actions for render and tests.
  */
-import type { CapabilitySource, CredentialStatus } from "../auth/credentials";
+import type { CapabilitySource, CredentialStatus } from "../auth/credential-policy";
 
 /** Matches auto-refresh lead in TokenAuthority (near-expiry window). */
 export const AUTH_EXPIRING_LEAD_MS = 10 * 60 * 1000;

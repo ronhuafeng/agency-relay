@@ -1,4 +1,4 @@
-import type { CapabilitySource } from "./credentials";
+import type { CapabilitySource } from "./credential-policy";
 
 /**
  * The token record a ChatGPT credential stores, in the shape it is stored in: `auth_id`

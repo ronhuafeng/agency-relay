@@ -1,4 +1,4 @@
-import type { CapabilitySource } from "./credentials";
+import type { CapabilitySource } from "./credential-policy";
 import type { TokenRecords } from "./token-authority";
 
 /**

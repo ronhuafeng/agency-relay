@@ -10,7 +10,7 @@ import {
   type AuthManagementState,
   type CredentialProjectionInput
 } from "../../src/console/auth-management";
-import type { CredentialStatus } from "../../src/auth/credentials";
+import type { CredentialStatus } from "../../src/auth/credential-policy";
 
 describe("credential management projection", () => {
   const nowMs = Date.parse("2026-07-28T12:00:00.000Z");

@@ -6,7 +6,7 @@ import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { firstString, headerMediaType, isConfirmValue, isRecord } from "../records";
 import { HttpError, adminRouteNotFound, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
-import { isCapabilitySource, type CapabilitySource } from "../auth/credentials";
+import { isCapabilitySource, type CapabilitySource } from "../auth/credential-policy";
 import { listSurfaceCreditStates, XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/credits";
 
 export type JsonObject = Record<string, unknown>;

@@ -2,7 +2,7 @@ import type { ApiKeyRow, UserRow } from "../auth/types";
 import { API_KEY_SURFACE_CREDENTIAL_COLUMNS, type ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { sharedCredentialSql } from "../auth/credential-policy";
-import type { CapabilitySource } from "../auth/credentials";
+import type { CapabilitySource } from "../auth/credential-policy";
 import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./ui/href";
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "scopes" | "expires_at" | "last_used_at" | "created_at"> & { readonly name?: string | null; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "scopes" | "expires_at">;

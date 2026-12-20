@@ -5,7 +5,7 @@ import { formatNumber, formatOperatorInstantOrDash, presentText } from "../../fo
 import { executionPlanPresentation } from "../../../plans/execution-plans";
 import { DashLink, Panel, View } from "../chrome";
 import { credentialDashboardUrl, inventoryUrl, viewHref } from "../href";
-import type { CapabilitySource } from "../../../auth/credentials";
+import type { CapabilitySource } from "../../../auth/credential-policy";
 import { Icon } from "../icon";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";

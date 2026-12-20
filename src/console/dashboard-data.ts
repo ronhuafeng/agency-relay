@@ -18,7 +18,8 @@ import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-
 import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryRouteRecentOutcomes, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
-import { listCredentials, type CapabilitySource, type CredentialRow } from "../auth/credentials";
+import { listCredentials, type CredentialRow } from "../auth/credentials";
+import { type CapabilitySource } from "../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS, originEgress } from "../plans/upstreams";
 import { listExecutionPlans, profileForSurfaceGrant } from "../plans/execution-plans";

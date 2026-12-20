@@ -1,7 +1,7 @@
 import { base64UrlEncode, generateId, nowIso, parseOAuthCallback, pkceChallengeS256 } from "../crypto";
 import { HttpError } from "../errors";
 import type { AppDependencies } from "../types";
-import type { CapabilitySource } from "./credentials";
+import type { CapabilitySource } from "./credential-policy";
 
 /** Everything that differs between two providers' authorization-code flows for a public CLI client with PKCE. */
 export interface OAuthProvider {

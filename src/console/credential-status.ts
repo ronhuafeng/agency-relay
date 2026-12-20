@@ -2,7 +2,7 @@ import { HttpError, jsonResponse } from "../errors";
 import { consoleCookieToken } from "../auth/console-session";
 import { bytesToHex, hmacSha256Hex } from "../crypto";
 import { credentialEvents } from "../control/credential-notifications";
-import type { CredentialStatus } from "../auth/credentials";
+import type { CredentialStatus } from "../auth/credential-policy";
 import { operatorHintForState, projectStoredState, humanStatusLabel, statusToneForState } from "./auth-management";
 
 export async function credentialStatusResponse(env: Env, actorId: string, now: Date): Promise<Response> {

@@ -9,7 +9,7 @@ import { refreshGrokOidcToken } from "../grok/oauth";
 import type { AppDependencies } from "../types";
 import type { ChatGptTokenRecord, FreshAccessToken, GrokTokenRecord } from "./token-records";
 import type { TokenCiphertext } from "../crypto";
-import type { CapabilitySource } from "./credentials";
+import type { CapabilitySource } from "./credential-policy";
 import { tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "../control/credential-notifications";
 

@@ -5,7 +5,7 @@ import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
 import type { ChatGptTokenRecord, FreshAccessToken } from "../../src/auth/token-records";
-import type { CapabilitySource } from "../../src/auth/credentials";
+import type { CapabilitySource } from "../../src/auth/credential-policy";
 import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";

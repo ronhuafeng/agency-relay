@@ -12,7 +12,8 @@ import {
 import { resolveCredentialSlot } from "../../src/auth/slots";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { readTokenResult } from "../../src/auth/token-result";
-import { getCredential, type CapabilitySource } from "../../src/auth/credentials";
+import { getCredential } from "../../src/auth/credentials";
+import type { CapabilitySource } from "../../src/auth/credential-policy";
 import { readDailyUsageSettings, saveDailyUsageSettings } from "../../src/codex/daily-usage";
 import { decryptJson, hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
