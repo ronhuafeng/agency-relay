@@ -4,7 +4,8 @@
 import { GROK_OAUTH } from "../auth/oauth";
 import { assertSupportedGrokOidcIssuer } from "./oauth";
 import { asRecord, firstString, looksLikeJson } from "../records";
-import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, requiredTrimmedString, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
+import { HttpError, requiredTrimmedString } from "../errors";
+import { rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../session-import";
 import type { GrokTokenMaterial } from "../auth/token-records";
 
 export interface ParsedGrokSession extends GrokTokenMaterial {
