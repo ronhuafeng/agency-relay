@@ -3,6 +3,10 @@ export type CapabilitySource = "chatgpt" | "grok";
 
 export const CAPABILITY_SOURCES: readonly CapabilitySource[] = ["chatgpt", "grok"];
 
+/** TokenAuthority refreshes a stored token this long before it expires; the
+ * console calls the same window "expiring soon". */
+export const TOKEN_REFRESH_LEAD_MS = 10 * 60 * 1000;
+
 export function isCapabilitySource(value: unknown): value is CapabilitySource {
   return value === "chatgpt" || value === "grok";
 }

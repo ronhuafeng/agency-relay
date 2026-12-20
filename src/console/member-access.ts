@@ -2,7 +2,7 @@ import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { CREDIT_SURFACE_IDS, listSurfaceCreditStates, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
-import type { OrganizationSurface } from "../auth/credential-defaults";
+import { listCredentialDefaults, type OrganizationSurface } from "../auth/credential-defaults";
 import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
 import { CODEX_OAUTH } from "../auth/oauth";
 import { assertSlotCredentialMetadata } from "../auth/slots";
@@ -37,7 +37,6 @@ export interface MemberAccessModel {
   asOf: string;
 }
 interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
-interface DefaultRow { surface_grant: string; credential_id: string }
 interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused" }
 const surfaces: MemberSurface[] = CREDIT_SURFACE_IDS;
 const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surface}`;
@@ -60,7 +59,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     read(() => listMemberKeys(env, userId, now)),
     read(() => queryClientVerification(env, undefined, userId)),
     read(() => listSurfaceCreditStates(env, now, userId)),
-    read(async () => (await env.DB.prepare("SELECT surface_grant, credential_id FROM organization_surface_credential_defaults").all<DefaultRow>()).results),
+    read(() => listCredentialDefaults(env)),
     read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
       FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id WHERE k.user_id = ?`).bind(userId).all<BindingRow>()).results)
   ]);

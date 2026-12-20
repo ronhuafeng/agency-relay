@@ -12,7 +12,8 @@ class StatusSocket extends EventTarget {
   message(type: string): void { this.dispatchEvent(new MessageEvent("message", {data: JSON.stringify({type})})); }
   disconnect(code = 1011): void { this.dispatchEvent(new CloseEvent("close", {code})); }
 }
-const status = (state = "active", key = "chatgpt:shared-id") => ({key, state, admissionState: key.startsWith("chatgpt:") ? "enabled" : null,
+// The server derives `refreshable` from the state; these fixtures state it for the states they use.
+const status = (state = "active", key = "chatgpt:shared-id") => ({key, state, refreshable: state !== "reauth_required", admissionState: key.startsWith("chatgpt:") ? "enabled" : null,
   statusLabel: state === "reauth_required" ? "需要重新连接" : "已连接",
   tone: state === "reauth_required" ? "bad" : "ok", hint: state === "reauth_required" ? "请重新登录。" : null,
   expiresAt: null as string | null, lastRefreshAt: null as string | null});
@@ -164,7 +165,7 @@ it("retains last known facts on unavailable reads and recovers on later notifica
   fetchMock.mockResolvedValueOnce(Response.json({error: {code: "unavailable"}}, {status: 503})); stop = initializeCredentialStatus(); await settle(); expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
   fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); connection().message("connected"); await settle(); expect(badge().textContent).toBe("需要重新连接");
 });
-it.each([{...model(), actorId: undefined}, {...model(), revision: 12}, model([{...status(), tone: "injected"}]), model([{...status(), state: "unknown"}]), model([status(), status()]), model(Array.from({length: 1001}, (_, index) => status("active", `chatgpt:${index}`)))])("ignores incomplete/unbounded metadata without inventing empty inventory", async value => {
+it.each([{...model(), actorId: undefined}, {...model(), revision: 12}, model([{...status(), tone: "injected"}]), model([{...status(), state: "unknown"}]), model([{...status(), refreshable: "yes" as unknown as boolean}]), model([status(), status()]), model(Array.from({length: 1001}, (_, index) => status("active", `chatgpt:${index}`)))])("ignores incomplete/unbounded metadata without inventing empty inventory", async value => {
   fetchMock.mockResolvedValueOnce(Response.json(value)); stop = initializeCredentialStatus(); await settle(); expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
 });
 it("renders safe metadata as text, not markup", async () => {

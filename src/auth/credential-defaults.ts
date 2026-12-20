@@ -305,6 +305,11 @@ interface DefaultRow {
   admission_state: "enabled" | "paused" | null;
 }
 
+/** The stored default credential of each configured surface, without usability. */
+export async function listCredentialDefaults(env: Env): Promise<Array<{surface_grant: string; credential_id: string}>> {
+  return (await readDefaultRows(env)).map(({surface_grant, credential_id}) => ({surface_grant, credential_id}));
+}
+
 async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
   const result = await env.DB.prepare(
     `SELECT d.surface_grant, d.credential_id, c.status, c.kind, c.capability_source, c.admission_state

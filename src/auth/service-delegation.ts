@@ -35,6 +35,18 @@ export async function readServiceOwner(env: Env, id: string): Promise<ServiceOwn
     FROM service_account_owners AS d LEFT JOIN users AS human ON human.id = d.owner_user_id WHERE d.service_user_id = ?`)
     .bind(id).first<ServiceOwner>() ?? {owner_user_id: null, owner_email: null, owner_status: null, revision: 0};
 }
+/** An active human of the organization domain may own a service.
+ * Binds one value: the organization domain. */
+function eligibleOwnerSql(alias: string): string {
+  return `${alias}.account_kind = 'human' AND ${alias}.status = 'active'
+    AND substr(${alias}.email, instr(${alias}.email, '@') + 1) = ?`;
+}
+/** The people an owner assignment would currently accept. */
+export async function listServiceOwnerCandidates(env: Env): Promise<Array<{id: string; email: string}>> {
+  const result = await env.DB.prepare(`SELECT id, email FROM users AS human WHERE ${eligibleOwnerSql("human")} ORDER BY email`)
+    .bind(organizationDomain(env) ?? "").all<{id: string; email: string}>();
+  return result.results ?? [];
+}
 /** Optimistic relation version prevents stale admin forms overwriting transfers,
  * including remove/reassign ABA. No service-owned data changes in this batch. */
 export async function commitServiceOwner(env: Env, actor: Actor, id: string,
@@ -49,9 +61,7 @@ export async function commitServiceOwner(env: Env, actor: Actor, id: string,
     env.DB.prepare(`INSERT INTO service_account_owners (service_user_id, owner_user_id, revision, updated_at)
       SELECT ?, ?, ? + 1, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND account_kind = 'service')
         AND COALESCE((SELECT revision FROM service_account_owners WHERE service_user_id = ?), 0) = ?
-        AND (? IS NULL OR EXISTS (SELECT 1 FROM users AS human WHERE human.id = ?
-          AND human.account_kind = 'human' AND human.status = 'active'
-          AND substr(human.email, instr(human.email, '@') + 1) = ?))
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM users AS human WHERE human.id = ? AND ${eligibleOwnerSql("human")}))
         AND ${currentAdminSql()}
       ON CONFLICT(service_user_id) DO UPDATE SET owner_user_id = excluded.owner_user_id,
         revision = excluded.revision, updated_at = excluded.updated_at`)

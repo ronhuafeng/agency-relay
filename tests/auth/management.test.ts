@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { TOKEN_REFRESH_LEAD_MS } from "../../src/auth/credential-policy";
 import {
-  AUTH_EXPIRING_LEAD_MS,
   actionButtonLabel,
   actionsForState,
   operatorHintForState,
@@ -66,7 +66,7 @@ describe("credential management projection", () => {
   });
 
   it("projects expiring_soon within lead window", () => {
-    const expires = new Date(nowMs + AUTH_EXPIRING_LEAD_MS - 60_000).toISOString();
+    const expires = new Date(nowMs + TOKEN_REFRESH_LEAD_MS - 60_000).toISOString();
     const p = projectCredential({ credential: chatgpt({ status: "active", expires_at: expires, last_refresh_at: null }), nowMs });
     expect(p.state).toBe("expiring_soon");
     expect(p.primaryActions).toContain("refresh");
@@ -93,8 +93,8 @@ describe("credential management projection", () => {
       [-1, "expired"],
       [0, "expired"],
       [1, "expiring_soon"],
-      [AUTH_EXPIRING_LEAD_MS, "expiring_soon"],
-      [AUTH_EXPIRING_LEAD_MS + 1, "active"]
+      [TOKEN_REFRESH_LEAD_MS, "expiring_soon"],
+      [TOKEN_REFRESH_LEAD_MS + 1, "active"]
     ] as const)("distinguishes an expiry %i ms from observation as %s", (offset, state) => {
       const expiry = new Date(nowMs + offset).toISOString();
       const p = project("active", expiry);

@@ -8,15 +8,7 @@ import { DashboardContent, ReadUnavailable, renderDashboardDocument } from "./ui
 import { MutationNotice } from "./ui/mutation-notice";
 import { personInputMessage } from "./ui/messages";
 import { loadDashboard, dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type DashboardViewKey, type DashboardMutationFlash, type AdminDashboardInput, type DashboardRange } from "./dashboard-data";
-/**
- * Feishu-authenticated Agency Relay product console.
- * Product authority: docs/product/experience.md
- */
 import { base64UrlEncode } from "../crypto";
-
-
-
-
 import { consoleDocument } from "./console-shell";
 import { ReadError } from "./ui/read-error";
 import { RecoveryPage } from "./ui/recovery-page";
@@ -24,10 +16,6 @@ import { consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import { RequestFiltersIsland } from "./ui/islands";
 import { ConsoleRead } from "./read-recovery";
-
-
-
-
 
 class DashboardInputError extends Error {}
 
@@ -317,8 +305,6 @@ function htmlResponse(html: string, status: number, nonce: string, allowScript =
     }
   });
 }
-
-/** Operator-facing instant (no raw ISO walls). */
 
 export function randomNonce(): string {
   const bytes = new Uint8Array(18);
