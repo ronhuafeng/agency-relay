@@ -31,7 +31,7 @@ function fixture(failure?: string) {
     });
     return { response, html: await response.text() };
   };
-  return { db, render, load, recover: () => { failure = undefined; } };
+  return { db, render, load };
 }
 
 const detail = (html: string) => new JSDOM(html).window.document.querySelector('.account-detail')?.outerHTML ?? "";
@@ -160,11 +160,13 @@ describe("account linked access", () => {
   });
 
   it("keeps missing linked-access reads unavailable and skips them outside exact details", async () => {
-    const f = fixture("FROM api_keys AS k");
+    const f = fixture();
+    const failure = f.db.failReads("api_keys");
     for (const query of ["", "&task=add-account", "&account=grok%3Amissing"]) expect((await f.render(query)).response.status).toBe(200);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const { response, html } = await f.render("&account=grok%3Atwin", { kind: "grok_refreshed", account_id: "twin" });
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(html).toContain('data-mutation-flash="grok_refreshed"');
     expect(html).toContain("控制台暂时打不开");
@@ -174,9 +176,11 @@ describe("account linked access", () => {
   });
 
   it("keeps disconnect unavailable until the retirement impact is known and recovers on a fresh read", async () => {
-    const f = fixture("FROM organization_surface_credential_defaults AS d");
+    const f = fixture();
+    const failure = f.db.failReads("organization_surface_credential_defaults");
     f.db.sqlite.prepare("UPDATE credentials SET expires_at=NULL WHERE id='collision'").run();
     const failed = await f.render("&account=codex%3Acollision");
+    expect(failure.fired).toBeGreaterThan(0);
     expect(failed.response.status).toBe(200);
     const failedDocument = new JSDOM(failed.html).window.document;
     expect(failedDocument.querySelector('[data-read-state="unavailable"]')?.textContent).toContain("暂时无法读取停用影响");
@@ -186,7 +190,7 @@ describe("account linked access", () => {
     expect(failedDocument.querySelector<HTMLButtonElement>('[data-action="refresh-codex"] button')?.disabled).toBe(false);
     expect(failedDocument.querySelector('[data-action="logout-codex"] .confirmation-fallback')).toBeNull();
 
-    f.recover();
+    failure.restore();
     const recovered = await f.render("&account=codex%3Acollision");
     const recoveredDocument = new JSDOM(recovered.html).window.document;
     expect(recovered.response.status).toBe(200);
@@ -400,8 +404,10 @@ describe("ChatGPT admission presentation", () => {
     expect(form.dataset.confirmationDetails).toContain("不会自动切换连接");
     expect(form.dataset.confirmationDetails).toContain("已接受的请求或外部任务不会因此取消");
     expect(document.querySelector<HTMLButtonElement>('[data-action="refresh-codex"] button')?.disabled).toBe(false);
-    const unavailable = fixture("FROM organization_surface_credential_defaults AS d");
+    const unavailable = fixture();
+    const failure = unavailable.db.failReads("organization_surface_credential_defaults");
     const failed = new JSDOM((await unavailable.render("&account=codex%3Acollision")).html).window.document;
+    expect(failure.fired).toBeGreaterThan(0);
     expect(failed.querySelector<HTMLButtonElement>('[data-action="codex-pause"] [role="switch"]')?.disabled).toBe(true);
     expect(failed.querySelector('[data-action="codex-pause"] [data-confirmation-fallback]')).toBeNull();
   });

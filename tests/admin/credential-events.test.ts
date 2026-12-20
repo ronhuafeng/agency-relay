@@ -24,10 +24,7 @@ class Socket {
 }
 
 function fixture() {
-  let authorityFailure = false;
-  const db = createTestD1({ onPrepare: sql => {
-    if (authorityFailure && sql.includes("FROM console_sessions AS s JOIN users AS u")) throw new Error("Synthetic authority read failure");
-  } });
+  const db = createTestD1();
   onTestFinished(() => db.close());
   const providerFetch = vi.fn(async () => { throw new Error("Invalidation must not probe a provider"); });
   vi.stubGlobal("fetch", providerFetch);
@@ -54,8 +51,7 @@ function fixture() {
     sockets.push(socket);
     return { socket, sessionHash };
   };
-  return { db, events, sockets, storage, subscribe, providerFetch, authority,
-    failAuthority: () => { authorityFailure = true; } };
+  return { db, events, sockets, storage, subscribe, providerFetch, authority };
 }
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
@@ -95,8 +91,9 @@ describe("credential invalidation handler SQL authority", () => {
     const f = fixture();
     const one = await f.subscribe("admin-one");
     const two = await f.subscribe("admin-two");
-    f.failAuthority();
+    const failure = f.db.failReads("console_sessions");
     await f.events.publish();
+    expect(failure.fired).toBeGreaterThan(0);
     for (const subscriber of [one, two]) {
       expect(subscriber.socket.messages).toEqual([]);
       expect(subscriber.socket.closes).toEqual([1011]);

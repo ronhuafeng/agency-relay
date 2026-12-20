@@ -95,8 +95,9 @@ it("returns fresh HTML for a mismatched revision and required-read failure remai
   const f = await fixture(); const initial = await model(await f.read("/admin?view=quotas"));
   const fresh = await model(await f.read(initial.path, "admin-a", "not-the-current-revision")); expect(fresh.revision).toBe(initial.revision);
   const error = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => error.mockRestore());
-  f.duringRead(() => {throw new Error("Synthetic unavailable quota read");});
+  const failure = f.db.failReads("organization_surface_credit_defaults");
   const failed = await f.read(initial.path, "admin-a", initial.revision);
+  expect(failure.fired).toBeGreaterThan(0);
   expect(failed.status).toBe(503); expect(failed.headers.get("X-Console-Revision")).toBeNull();
   expect(await failed.text()).toContain("data-dashboard-unavailable");
 });

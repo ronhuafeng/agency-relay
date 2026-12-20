@@ -33,17 +33,18 @@ function fixture(onPrepare?: (sql: string) => void) {
 }
 describe('task-oriented console layouts',()=>{
   it('resolves cross-category search to exact scoped objects and separates an unreadable category from no matches',async()=>{
-    let failPeople=false;
-    const f=fixture(sql=>{if(failPeople && /WITH page AS/i.test(sql) && /FROM users/i.test(sql))throw Error('offline');});
+    const f=fixture();
     const search=async(q:string)=>(await f.open('/admin?view=search&q='+q)).querySelector('.search-results')!;
     const people=await search('member');
     expect(people.querySelector('a[href*="person=member"]')?.getAttribute('href')).toMatch(/#person-detail$/);
     expect(people.querySelector('[aria-label="上游连接"]')?.textContent).toContain('没有匹配项');
-    failPeople=true;
+    // Only the people search joins service owners; the session and the other categories keep reading.
+    const peopleFailure=f.db.failReads('service_account_owners');
     const connections=await search('Display');
+    expect(peopleFailure.fired).toBeGreaterThan(0);
     expect(connections.querySelector('[aria-label="账号"] [role=alert]')).not.toBeNull();
     expect(connections.querySelector('a[href*="account=codex%3Alayout-account"]')?.getAttribute('href')).toMatch(/#account-detail$/);
-    failPeople=false;
+    peopleFailure.restore();
     f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,credential_id,status,created_at) VALUES ('trace-001','codex.responses','member','first','layout-account','error',?)").run(at);
     const trace=await search('trace-001');
     const exact=trace.querySelector('a[href*="record=trace-001"]')?.getAttribute('href');
@@ -421,12 +422,15 @@ it('recovers a failed document read without including identity or changing the J
   const f=makeFixture();
   seedUser(f.db, {id:'admin',email:'admin@example.com',role:'admin', login_capable: true});
   const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
-  const env={...f.env,DB:new Proxy(f.env.DB,{get(target,field){if(field==="prepare") throw new Error("private read diagnostic");return Reflect.get(target,field);}})};
-  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),env,f.ctx,{...f.deps,now:()=>new Date(at)});
+  // The first read of the document is its session.
+  const failure=f.db.failReads('console_sessions');
+  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
   const document=await read('text/html');
+  expect(failure.fired).toBeGreaterThan(0);
   expect(document.status).toBe(503);
   const html=await document.text();
-  expect(html).not.toMatch(/private read diagnostic|admin@example.com/);
+  expect(html).not.toContain(failure.message);
+  expect(html).not.toContain('admin@example.com');
   expect(html).toContain(document.headers.get('x-request-id'));
   expect(new JSDOM(html).window.document.querySelector('main a')?.getAttribute('href')).toBe('/admin?view=surfaces');
   const api=await read('application/json');

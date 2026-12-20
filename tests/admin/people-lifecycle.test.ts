@@ -81,8 +81,7 @@ it("ends self-email migration at reauthentication and renders login for the stal
 });
 
 it("retains a confirmed mailbox change when its follow-up inventory read fails", async () => {
-  let failRead = false;
-  const db = createTestD1({ onPrepare: sql => { if (failRead && sql.includes("ORDER BY created_at DESC, id ASC")) throw new Error("synthetic inventory failure"); } });
+  const db = createTestD1();
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const fixture = makeFixture({ env: { DB: db.binding } });
   try {
@@ -90,8 +89,10 @@ it("retains a confirmed mailbox change when its follow-up inventory read fails",
     const target = await resolveConsolePrincipal(fixture.env, "target@example.com", fixture.deps.now());
     db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(principal.id);
     const token = await createConsoleSession(fixture.env, principal, fixture.deps.now());
-    failRead = true;
+    // The email change reads only users; the follow-up people inventory also joins service owners.
+    const failure = db.failReads("service_account_owners");
     const response = await form(fixture, token, target.id, "email", { email: "changed@example.com" });
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     const html = await response.text();
     expect(html).toContain('data-mutation-flash="user_email"');

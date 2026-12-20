@@ -37,8 +37,11 @@ it.each(["missing", "unavailable"].flatMap(condition => ["none", "expired", "rev
   } finally {db.close();}
 });
 it.each(["quota","defaults","account","observations"])("keeps known inventory under an optional %s read failure",async failure=>{
-  let armed=false;const db=createTestD1({onPrepare:s=>{if(armed&&({quota:s.startsWith("WITH surfaces"),defaults:s.includes("FROM organization_surface_credential_defaults")&&!s.startsWith("WITH"),account:s.startsWith("SELECT status, capability_source, kind, admission_state"),observations:s.includes("FROM request_audit")}[failure]))throw Error("synthetic read unavailable");}});
-  try {seed(db);armed=true;const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);
+  const db=createTestD1();
+  try {seed(db);
+    // Each table is read by exactly that one optional read: quota, default connections, connection metadata, request evidence.
+    const unavailable=db.failReads({quota:"user_surface_credit_policies",defaults:"organization_surface_credential_defaults",account:"credentials",observations:"request_audit"}[failure]!);
+    const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(unavailable.fired).toBeGreaterThan(0);
     expect(model.keys.known).toBe(true);if(!model.keys.known)throw Error("inventory unknown");expect(model.keys.value.map(k=>k.key.id)).toEqual(["key"]);
     if(failure==="quota")expect(model.surfaces.every(s=>s.entitlement==="unknown")).toBe(true);
     if(failure==="defaults")expect(model.keys.value[0]?.replacement.allowed).toBe(true);
@@ -47,8 +50,9 @@ it.each(["quota","defaults","account","observations"])("keeps known inventory un
   }finally{db.close();}
 });
 it("marks inventory failure unknown instead of empty while preserving quota",async()=>{
-  let armed=false;const db=createTestD1({onPrepare:s=>{if(armed&&s.includes("u.status AS owner_status"))throw Error("synthetic inventory unavailable");}});
-  try{seed(db);armed=true;const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(model.keys).toEqual({known:false});expect(model.surfaces[0]?.quota.known).toBe(true);expect(model.canCreate).toBe(false);}finally{db.close();}
+  const db=createTestD1();
+  // Only the key inventory joins its owners.
+  try{seed(db);const failure=db.failReads("users");const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(failure.fired).toBeGreaterThan(0);expect(model.keys).toEqual({known:false});expect(model.surfaces[0]?.quota.known).toBe(true);expect(model.canCreate).toBe(false);}finally{db.close();}
 });
 it("projects expired raw-active keys and deduplicates account metadata across replacements",async()=>{
   const reads:string[]=[];const db=createTestD1({onBind:(s,v)=>{if(s.startsWith("SELECT status, capability_source, kind, admission_state"))reads.push(String(v[0]));}});
