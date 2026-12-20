@@ -5,6 +5,7 @@ import { generateId, nowIso } from "../crypto";
 import { HttpError, codexAuthNotFound } from "../errors";
 import { notifyCredentialChange } from "../control/credential-notifications";
 import type { CodexAuthRow } from "../codex/types";
+import { CODEX_AUTH_COLUMNS } from "../codex/credential-store";
 import type { CredentialActor } from "./credential-defaults";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
 
@@ -22,15 +23,15 @@ export async function commitCodexAdmission(
   const authority = serviceAdminAuthorityBindings(env, actor);
   const at = nowIso(now);
   const results = await env.DB.batch([
-    env.DB.prepare(`UPDATE codex_auths SET admission_state = ?
+    env.DB.prepare(`UPDATE credentials SET admission_state = ?
       WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(admissionState, authId, ...authority),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'codex_auth', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
       .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
         admissionState === "paused" ? "credential.codex_pause" : "credential.codex_resume", authId,
         actor.requestId, JSON.stringify({ admission_state: admissionState }), at),
-    env.DB.prepare(`SELECT * FROM codex_auths
+    env.DB.prepare(`SELECT ${CODEX_AUTH_COLUMNS} FROM credentials
       WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(authId, ...authority)
   ]);

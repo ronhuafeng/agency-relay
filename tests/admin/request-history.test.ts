@@ -30,9 +30,9 @@ function setup() {
 describe("retained request SQL projection", () => {
   it("shows personal Codex usage to administrators without exposing its connection ID", async () => {
     const f = setup();
-    f.db.sqlite.prepare("INSERT INTO codex_auths (id,kind,status,created_at,updated_at) VALUES ('personal-private','personal','active',?,?)").run(at, at);
+    f.db.sqlite.prepare("INSERT INTO credentials (id,kind,status,created_at,updated_at,capability_source,label) VALUES ('personal-private','personal','active',?,?,'chatgpt','ChatGPT')").run(at, at);
     f.db.sqlite.prepare(`INSERT INTO personal_codex_connections
-      (codex_auth_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation)
+      (credential_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation)
       VALUES ('personal-private','other','fixture','subject','account',0,1)`).run();
     f.seed("private-attempt", { credential_id: "personal-private", total_tokens: 42 });
     f.seed("shared-attempt");
@@ -107,7 +107,7 @@ describe("retained request SQL projection", () => {
     expect(reread.detail).toMatchObject({ keyId: "historical-key", currentKeyName: null, currentEmail: "renamed@example.com", tokens: 0, costTicks: 0 });
     f.db.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM users WHERE id = 'other'");
     expect((await readRequestHistory(f.env, f.url("&record=audit-a"))).detail).toMatchObject({ userId: "other", currentEmail: null });
-    expect(f.reads.filter(sql => sql.includes("FROM request_audit a")).every(sql => !/SELECT \*|credential_defaults|surface_credentials|credit_|codex_auths|subscription_accounts/.test(sql))).toBe(true);
+    expect(f.reads.filter(sql => sql.includes("FROM request_audit a")).every(sql => !/SELECT \*|credential_defaults|credit_|credentials/.test(sql))).toBe(true);
   });
 
   it("keeps same-label people distinct and rejects unrelated filters without guessing old authority", async () => {
@@ -277,8 +277,8 @@ it("shows service names across history, grouping and export without widening per
   f.db.sqlite.exec(`
     INSERT INTO users (id, account_kind, display_name, role, status, login_capable, created_at, updated_at)
       VALUES ('usr_service_record', 'service', 'Daily builds', 'user', 'active', 0, 't', 't');
-    INSERT INTO codex_auths (id, kind, label, status, created_at, updated_at)
-      VALUES ('test-a', 'shared', 'Primary', 'active', 't', 't'), ('test-b', 'shared', 'Reserve', 'active', 't', 't');
+    INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source)
+      VALUES ('test-a', 'shared', 'Primary', 'active', 't', 't', 'chatgpt'), ('test-b', 'shared', 'Reserve', 'active', 't', 't', 'chatgpt');
   `);
   for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
     f.seed(connection, {user_id:"usr_service_record", key_id:null, credential_id:connection, usage_observer:"responses", response_model:"model-a", total_tokens:tokens});

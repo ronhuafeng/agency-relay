@@ -17,8 +17,7 @@ describe("role-aware console", () => {
       DROP TABLE user_surface_credit_usage;
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
-      DROP TABLE codex_auths;
-      DROP TABLE subscription_accounts;`);
+      DROP TABLE credentials;`);
     const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=setup", {
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);

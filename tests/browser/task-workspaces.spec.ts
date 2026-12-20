@@ -12,8 +12,8 @@ test('a narrow connection picker keeps the selected task reachable and switches 
   await expect(page.locator('[data-action="refresh-codex"] button')).toBeVisible();
   await picker.click();
   await expect(page.getByRole('searchbox',{name:'搜索连接',exact:true})).toBeVisible();
-  await page.locator('[data-account-key="grok:fixture-codex"] a').click();
-  await expect(page.locator('[data-account-detail="grok:fixture-codex"]')).toBeVisible();
+  await page.locator('[data-account-key="grok:fixture-grok"] a').click();
+  await expect(page.locator('[data-account-detail="grok:fixture-grok"]')).toBeVisible();
   await expect(picker).toHaveAttribute('aria-expanded','false');
   await expect(page.locator('[data-account-admission]')).toHaveCount(0);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);

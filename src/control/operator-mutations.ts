@@ -418,7 +418,7 @@ export async function beginCodexCredentialOAuth(
   }, ctx.now);
   await auditOk(ctx, {
     action: "credential.codex_oauth_start",
-    target_type: "codex_auth",
+    target_type: "credential",
     target_id: authId,
     meta: { session_id: pending.id, redirect_uri: pending.redirect_uri }
   });
@@ -437,7 +437,7 @@ export async function createCodexCredentialAccount(
   const auth = await insertCodexAuth(ctx.env, input, ctx.now);
   await auditOk(ctx, {
     action: "credential.codex_create",
-    target_type: "codex_auth",
+    target_type: "credential",
     target_id: auth.id,
     meta: { label: auth.label, environment: auth.environment }
   });
@@ -507,7 +507,7 @@ export async function importCodexCredential(
   const auth = await requireCodexAuth(ctx, authId);
   await auditOk(ctx, {
     action: "credential.codex_import",
-    target_type: "codex_auth",
+    target_type: "credential",
     target_id: authId,
     meta: {
       import_source: importSource,
@@ -549,7 +549,7 @@ export async function completeCodexCredentialOAuth(
   const authRow = await requireCodexAuth(ctx, authId);
   await auditOk(ctx, {
     action: "credential.codex_oauth_complete",
-    target_type: "codex_auth",
+    target_type: "credential",
     target_id: authId,
     meta: {
       refresh_available: Boolean(token.refresh_token),
@@ -583,7 +583,7 @@ export async function refreshCodexCredential(
   const auth = await getCodexAuth(ctx.env, authId);
   await auditOk(ctx, {
     action: "credential.codex_refresh",
-    target_type: "codex_auth",
+    target_type: "credential",
     target_id: authId,
     meta: { refresh_available: refreshed.refresh_available }
   });
@@ -638,7 +638,7 @@ export async function createGrokSubscription(
   const account = await insertSubscriptionAccount(ctx.env, input, ctx.now);
   await auditOk(ctx, {
     action: "subscription.grok_create",
-    target_type: "subscription_account",
+    target_type: "credential",
     target_id: account.id,
     meta: {
       capability_source: account.capability_source,
@@ -735,7 +735,7 @@ export async function beginGrokCredentialOAuth(
   }, ctx.now);
   await auditOk(ctx, {
     action: "credential.grok_oauth_start",
-    target_type: "subscription_account",
+    target_type: "credential",
     target_id: accountId,
     meta: { session_id: pending.id, redirect_uri: pending.redirect_uri, capability_source: account.capability_source }
   });
@@ -783,19 +783,7 @@ async function requireGrokSubscriptionAccount(
   if (!account) {
     throw subscriptionNotFound();
   }
-  assertGrokCapability(account);
   return account;
-}
-
-export function assertGrokCapability(account: { capability_source: string }): void {
-  if (account.capability_source !== "grok") {
-    throw new HttpError(
-      400,
-      "Subscription credential operations support Grok; use ChatGPT import for Codex",
-      "invalid_request_error",
-      "invalid_capability_source"
-    );
-  }
 }
 
 async function storeGrokMaterial(
@@ -832,7 +820,7 @@ async function storeGrokMaterial(
   }));
   await auditOk(ctx, {
     action,
-    target_type: "subscription_account",
+    target_type: "credential",
     target_id: accountId,
     meta: {
       capability_source: capabilitySource,
@@ -856,7 +844,7 @@ export async function refreshGrokCredential(
   const diagnostics = readTokenResult(await subscriptionTokenAuthority(ctx.env, accountId).refreshSubscriptionNow());
   await auditOk(ctx, {
     action: "credential.grok_refresh",
-    target_type: "subscription_account",
+    target_type: "credential",
     target_id: accountId,
     meta: { capability_source: account.capability_source }
   });
@@ -882,7 +870,7 @@ export async function testGrokCredential(
     }, ctx.now);
     await auditOk(ctx, {
       action: "credential.grok_test",
-      target_type: "subscription_account",
+      target_type: "credential",
       target_id: accountId,
       meta: { capability_source: account.capability_source, outcome: "credential_usable" }
     });
@@ -900,7 +888,7 @@ export async function testGrokCredential(
     }, ctx.now);
     await audit(ctx, {
       action: "credential.grok_test",
-      target_type: "subscription_account",
+      target_type: "credential",
       target_id: accountId,
       meta: { capability_source: account.capability_source, failure_code: code }
     }, "error");
@@ -926,7 +914,7 @@ export async function logoutGrokCredential(
     const cleared = await subscriptionTokenAuthority(ctx.env, accountId).clearSubscriptionStorage();
     await auditOk(ctx, {
       action: "credential.grok_storage_purge",
-      target_type: "subscription_account",
+      target_type: "credential",
       target_id: accountId,
       meta: { d1: "absent", storage_cleared: cleared.cleared }
     });
@@ -937,7 +925,6 @@ export async function logoutGrokCredential(
       storage_cleared: cleared.cleared
     };
   }
-  assertGrokCapability(account);
   const outcome = await disconnectCredential(ctx.env, credentialActor(ctx), {
     kind: "grok",
     account_id: accountId

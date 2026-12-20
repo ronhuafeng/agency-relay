@@ -13,11 +13,13 @@ export interface ControlAuditRow {
   readonly result: string;
   readonly target_label: string | null;
   readonly target_href: string | null;
+  /** The provider of the shared connection this record names, while that connection exists. */
+  readonly connection?: "chatgpt" | "grok";
   readonly xai?: { accountId: string | null; currentLabel: string | null; before: boolean | null; after: boolean | null; revision: number | null };
   readonly cleanup?: "cleared" | "failed" | null;
 }
 
-interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_href"> {
+interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_href" | "connection"> {
   readonly person_id: string | null;
   readonly email: string | null;
   readonly account_kind: string | null;
@@ -25,10 +27,9 @@ interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_
   readonly key_id: string | null;
   readonly key_owner: string | null;
   readonly key_prefix: string | null;
-  readonly codex_id: string | null;
-  readonly codex_label: string | null;
-  readonly grok_id: string | null;
-  readonly grok_label: string | null;
+  readonly credential_id: string | null;
+  readonly credential_label: string | null;
+  readonly credential_source: "chatgpt" | "grok" | null;
   readonly access_id: string | null;
   readonly access_label: string | null;
   readonly before_grant: string | null;
@@ -54,21 +55,19 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
         CASE WHEN action IN ('xai_access.grant','xai_access.revoke') THEN json_type(metadata,'$.granted') END AS after_grant,
         CASE WHEN action IN ('xai_access.grant','xai_access.revoke') AND json_type(metadata,'$.revision') = 'integer'
           THEN json_extract(metadata,'$.revision') END AS access_revision,
-        CASE WHEN target_type = 'credential' THEN json_extract(metadata,'$.kind') END AS credential_kind,
         CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(metadata,'$.token_cleanup') END AS token_cleanup
       FROM recent r
     )
     SELECT a.at, a.actor_kind, a.actor_email, a.actor_role, a.action, a.target_type, a.target_id, a.result,
       u.id AS person_id, u.email, u.account_kind, u.display_name,
       k.id AS key_id, k.user_id AS key_owner, k.key_prefix,
-      c.id AS codex_id, c.label AS codex_label, g.id AS grok_id, g.label AS grok_label,
+      c.id AS credential_id, c.label AS credential_label, c.capability_source AS credential_source,
       a.access_id, x.label AS access_label, a.before_grant, a.after_grant, a.access_revision, a.token_cleanup
     FROM events a
     LEFT JOIN users u ON a.target_type = 'user' AND u.id = a.target_id
     LEFT JOIN api_keys k ON a.target_type = 'api_key' AND k.id = a.target_id
-    LEFT JOIN codex_auths c ON (a.target_type = 'codex_auth' OR a.credential_kind = 'codex') AND c.id = a.target_id AND c.kind = 'shared' AND c.environment = 'production'
-    LEFT JOIN subscription_accounts g ON (a.target_type = 'subscription_account' OR a.credential_kind = 'grok') AND g.id = a.target_id AND g.capability_source = 'grok'
-    LEFT JOIN subscription_accounts x ON x.id = a.access_id AND x.capability_source = 'grok'
+    LEFT JOIN credentials c ON a.target_type = 'credential' AND c.id = a.target_id AND c.kind = 'shared'
+    LEFT JOIN credentials x ON x.id = a.access_id AND x.capability_source = 'grok'
     ORDER BY a.at DESC, a.insertion_order DESC
   `).bind(...(person ? [person] : [])).all<JoinedAuditRow>();
   const grant = (type: string | null) => type === "true" ? true : type === "false" ? false : null;
@@ -85,9 +84,9 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
       } else if (row.key_id && row.key_owner) {
         target_label = row.key_prefix;
         target_href = inventoryUrl(canonicalUrl, { view: "access", person: row.key_owner, key: row.key_id });
-      } else if (row.codex_id || row.grok_id) {
-        target_label = row.codex_id ? row.codex_label : row.grok_label;
-        target_href = inventoryUrl(canonicalUrl, { view: "credentials", account: row.codex_id ? `codex:${row.codex_id}` : `grok:${row.grok_id}` });
+      } else if (row.credential_id) {
+        target_label = row.credential_label;
+        target_href = inventoryUrl(canonicalUrl, { view: "credentials", account: `${row.credential_source === "chatgpt" ? "codex" : "grok"}:${row.credential_id}` });
       }
       const accountId = row.access_id && isSafePublicId(row.access_id) ? row.access_id : null;
       return {
@@ -95,6 +94,7 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
           accountId, currentLabel: accountId ? row.access_label : null, before: grant(row.before_grant), after: grant(row.after_grant),
           revision: Number.isSafeInteger(row.access_revision) && row.access_revision! > 0 ? row.access_revision : null
         } } : {}),
+        ...(row.credential_source ? { connection: row.credential_source } : {}),
         ...(row.action === "credential.cleanup" || row.action === "credential.cleanup_retry"
           ? { cleanup: row.token_cleanup === "cleared" || row.token_cleanup === "failed" ? row.token_cleanup : null } : {}),
         at: row.at, actor_kind: row.actor_kind, actor_email: row.actor_email, actor_role: row.actor_role,

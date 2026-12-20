@@ -17,7 +17,7 @@ async function setup() {
   f.db.updateSubscriptionAccount(source, "active", "2099-01-01T00:00:00Z");
   f.tokenAuthority.currentName = "subscription:" + source;
   await f.tokenAuthority.saveSubscriptionCredential({access_token: "synthetic"});
-  await f.env.DB.prepare("INSERT INTO subscription_accounts (id,capability_source,environment,label,status,created_at,updated_at) VALUES ('destination','grok','production','Other connection','active','t','t')").run();
+  await f.env.DB.prepare("INSERT INTO credentials (id,capability_source,environment,label,status,created_at,updated_at) VALUES ('destination','grok','production','Other connection','active','t','t')").run();
   const access = (user: string, granted: boolean, account = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + account, {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
   });
@@ -145,13 +145,13 @@ describe("connection-specific xAI access", () => {
       kind: "grok", account_id: source, replacement_account_id: "destination", key_ids: [replace.id], default_surfaces: []
     });
     await expect(migrate()).rejects.toMatchObject({code: "xai_access_denied"});
-    const readBindings = async () => (await f.env.DB.prepare("SELECT api_key_id, subscription_account_id FROM api_key_surface_credentials WHERE surface_grant=? ORDER BY api_key_id").bind(XAI_SURFACE).all()).results;
-    expect((await readBindings()).map(row => row.subscription_account_id)).toEqual([source, source]);
-    expect(await f.env.DB.prepare("SELECT status FROM subscription_accounts WHERE id=?").bind(source).first()).toEqual({status: "active"});
+    const readBindings = async () => (await f.env.DB.prepare("SELECT api_key_id, credential_id FROM api_key_surface_credentials WHERE surface_grant=? ORDER BY api_key_id").bind(XAI_SURFACE).all()).results;
+    expect((await readBindings()).map(row => row.credential_id)).toEqual([source, source]);
+    expect(await f.env.DB.prepare("SELECT status FROM credentials WHERE id=?").bind(source).first()).toEqual({status: "active"});
     expect((await f.access(f.owner, true, "destination")).status).toBe(204);
     await expect(migrate()).resolves.toEqual({migrated_bindings: 1, migrated_defaults: 0});
     expect(await readBindings()).toEqual(expect.arrayContaining([
-      {api_key_id: key.id, subscription_account_id: source}, {api_key_id: replace.id, subscription_account_id: "destination"}
+      {api_key_id: key.id, credential_id: source}, {api_key_id: replace.id, credential_id: "destination"}
     ]));
     expect((await f.access(f.owner, false, "destination")).status).toBe(204);
     expect(await f.call(replace.token, "/v1/models", "GET")).toBe(403);
@@ -164,7 +164,7 @@ describe("connection-specific xAI access", () => {
     const created = await f.issue(f.owner);
     expect(created.status).toBe(201);
     const {key} = await created.json() as {key: {id: string}};
-    await f.env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,?,'t','t')").bind(XAI_SURFACE,source).run();
+    await f.env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'t','t')").bind(XAI_SURFACE,source).run();
     const selected = {kind: "grok", account_id: source, replacement_account_id: "destination",
       key_ids: [key.id], default_surfaces: [XAI_SURFACE]} as const;
     for (const request of [
@@ -172,9 +172,9 @@ describe("connection-specific xAI access", () => {
       {...selected, key_ids: [key.id, "no-longer-here"]},
       {...selected, default_surfaces: [XAI_SURFACE, "surface:grok:production"] as const}
     ]) await expect(migrateCredentialBindings(f.env, operator, request)).rejects.toMatchObject({code: "retirement_unchanged"});
-    expect(await f.env.DB.prepare("SELECT status FROM subscription_accounts WHERE id=?").bind(source).first()).toEqual({status: "active"});
-    expect(await f.env.DB.prepare("SELECT subscription_account_id FROM api_key_surface_credentials WHERE api_key_id=?").bind(key.id).first()).toEqual({subscription_account_id: source});
-    expect(await f.env.DB.prepare("SELECT subscription_account_id FROM organization_surface_credential_defaults WHERE surface_grant=?").bind(XAI_SURFACE).first()).toEqual({subscription_account_id: source});
+    expect(await f.env.DB.prepare("SELECT status FROM credentials WHERE id=?").bind(source).first()).toEqual({status: "active"});
+    expect(await f.env.DB.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id=?").bind(key.id).first()).toEqual({credential_id: source});
+    expect(await f.env.DB.prepare("SELECT credential_id FROM organization_surface_credential_defaults WHERE surface_grant=?").bind(XAI_SURFACE).first()).toEqual({credential_id: source});
   });
 
   it("routes a reversible single-key rebind to its chosen team and leaves existing resources on the original team", async () => {

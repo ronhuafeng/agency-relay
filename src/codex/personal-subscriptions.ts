@@ -27,22 +27,22 @@ async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) 
   return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
-  return env.DB.prepare("SELECT vault_id, credential_generation, client_id, subject, upstream_account_id FROM personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
+  return env.DB.prepare("SELECT vault_id, credential_generation, client_id, subject, upstream_account_id FROM personal_codex_connections WHERE credential_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
 }
 export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date()) {
   // All projections observe one D1 snapshot, never another owner's key or usage.
   const [connections,keys,usage]=await env.DB.batch([
-    env.DB.prepare(`SELECT c.codex_auth_id AS id, a.label, CASE
+    env.DB.prepare(`SELECT c.credential_id AS id, a.label, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
       WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' OR c.client_id IS NOT ? THEN 'reauth_required' ELSE 'active' END AS status
-      FROM personal_codex_connections c JOIN codex_auths a ON a.id=c.codex_auth_id JOIN users u ON c.owner_user_id=u.id
+      FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id JOIN users u ON c.owner_user_id=u.id
       WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`).bind(env.CODEX_CLIENT_ID,principal.id,principal.sessionEpoch),
-    env.DB.prepare(`SELECT b.codex_auth_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
-      JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.codex_auth_id=b.codex_auth_id AND k.user_id=c.owner_user_id
+    env.DB.prepare(`SELECT b.credential_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
+      JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id AND k.user_id=c.owner_user_id
       WHERE c.owner_user_id=? AND k.status='active' AND (k.expires_at IS NULL OR julianday(k.expires_at)>julianday(?)) ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
     env.DB.prepare(`SELECT r.credential_id AS connection,r.key_id AS keyId,k.name AS keyName,count(*) AS requests,
       count(r.total_tokens) AS measured,sum(r.total_tokens) AS totalTokens FROM request_audit r
-      JOIN personal_codex_connections c ON c.codex_auth_id=r.credential_id AND c.owner_user_id=r.user_id
+      JOIN personal_codex_connections c ON c.credential_id=r.credential_id AND c.owner_user_id=r.user_id
       LEFT JOIN api_keys k ON k.id=r.key_id AND k.user_id=r.user_id
       WHERE c.owner_user_id=? AND r.plan_id='codex.responses'
       GROUP BY r.credential_id,r.key_id,k.name ORDER BY r.key_id`).bind(principal.id)
@@ -116,16 +116,16 @@ export async function completePersonalSignIn(
   const currentSession=[session[0],principal.id,principal.sessionEpoch,at] as const;
   const write=target?[
     env.DB.prepare(`UPDATE personal_codex_connections SET session_epoch=?,credential_generation=credential_generation+1,vault_id=?
-      WHERE codex_auth_id=? AND owner_user_id=? AND credential_generation=? AND ${liveSession}`)
+      WHERE credential_id=? AND owner_user_id=? AND credential_generation=? AND ${liveSession}`)
       .bind(principal.sessionEpoch,vaultId,id,principal.id,pending.target_generation,...currentSession),
-    env.DB.prepare("UPDATE codex_auths SET status='active',updated_at=? WHERE id=? AND changes()=1").bind(at,id)
+    env.DB.prepare("UPDATE credentials SET status='active',updated_at=? WHERE id=? AND changes()=1").bind(at,id)
   ]:[
-    env.DB.prepare(`INSERT INTO codex_auths (id,kind,label,status,environment,created_at,updated_at)
-      SELECT ?,'personal',?,'active','production',?,? WHERE ${liveSession}
+    env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,status,environment,created_at,updated_at)
+      SELECT ?,'chatgpt','personal',?,'active','production',?,? WHERE ${liveSession}
         AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE client_id=? AND subject=? AND upstream_account_id=?)`)
       .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,env.CODEX_CLIENT_ID,identity.subject,identity.accountId),
-    env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
-      SELECT ?,?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM codex_auths WHERE id=?)`)
+    env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
+      SELECT ?,?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM credentials WHERE id=?)`)
       .bind(id,principal.id,principal.sessionEpoch,env.CODEX_CLIENT_ID,identity.subject,identity.accountId,vaultId,id)
   ];
   const action = target ? "personal_codex.reconnect" : "personal_codex.connect";
@@ -174,9 +174,9 @@ export async function disconnectPersonal(
   const result = await env.DB.batch([
     env.DB.prepare(`UPDATE personal_codex_connections
       SET vault_id=NULL, credential_generation=credential_generation+1
-      WHERE codex_auth_id=? AND owner_user_id=? AND credential_generation=? AND vault_id=? AND ${liveSession}`)
+      WHERE credential_id=? AND owner_user_id=? AND credential_generation=? AND vault_id=? AND ${liveSession}`)
       .bind(id, principal.id, target.credential_generation, target.vault_id, ...session),
-    env.DB.prepare("UPDATE codex_auths SET status='revoked',updated_at=? WHERE id=? AND changes()=1").bind(at, id),
+    env.DB.prepare("UPDATE credentials SET status='revoked',updated_at=? WHERE id=? AND changes()=1").bind(at, id),
     auditPersonalConnection(env, principal.id, "personal_codex.disconnect", id, requestId, at)
   ]).catch(()=>undefined);
   if (!result) {

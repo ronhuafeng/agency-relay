@@ -29,9 +29,9 @@ describe("API key Surface Credential bindings", () => {
     expect(sqlite.prepare("SELECT family_id FROM api_keys WHERE id = ?").get(first.id))
       .toEqual({ family_id: first.family_id });
     expect(await listApiKeySurfaceCredentials(env, first.id)).toEqual([
-      expect.objectContaining({ surface_grant: "surface:codex:production", codex_auth_id: "auth_a" }),
-      expect.objectContaining({ surface_grant: "surface:grok:production", subscription_account_id: "sub_a" }),
-      expect.objectContaining({ surface_grant: "surface:xai:production", subscription_account_id: "sub_b" })
+      expect.objectContaining({ surface_grant: "surface:codex:production", credential_id: "auth_a" }),
+      expect.objectContaining({ surface_grant: "surface:grok:production", credential_id: "sub_a" }),
+      expect.objectContaining({ surface_grant: "surface:xai:production", credential_id: "sub_b" })
     ]);
 
     const replacement = await commitIssuedKey(env, ACTOR, {
@@ -45,7 +45,7 @@ describe("API key Surface Credential bindings", () => {
     }, NOW);
     expect((await listApiKeySurfaceCredentials(env, replacement.id)).map((row) => [
       row.surface_grant,
-      row.codex_auth_id ?? row.subscription_account_id
+      row.credential_id
     ])).toEqual([
       ["surface:codex:production", "auth_a"],
       ["surface:grok:production", "sub_a"],
@@ -75,7 +75,7 @@ describe("API key Surface Credential bindings", () => {
 
     expect((await listApiKeySurfaceCredentials(env, key.id)).map((row) => [
       row.surface_grant,
-      row.subscription_account_id
+      row.credential_id
     ])).toEqual([
       ["surface:grok:production", "sub_a"],
       ["surface:xai:production", "sub_b"]
@@ -137,18 +137,18 @@ function fixture() {
   testDb.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 10").run();
   for (const [id, label] of [["auth_a", "ChatGPT A"], ["auth_b", "ChatGPT B"]]) {
     testDb.sqlite.prepare(
-      `INSERT INTO codex_auths
-         (id, kind, label, environment, status, created_at, updated_at)
-       VALUES (?, 'shared', ?, 'production', 'active', ?, ?)`
+      `INSERT INTO credentials
+         (id, kind, label, environment, status, created_at, updated_at, capability_source)
+       VALUES (?, 'shared', ?, 'production', 'active', ?, ?, 'chatgpt')`
     ).run(id, label, timestamp, timestamp);
   }
   for (const [id, label] of [["sub_a", "Grok A"], ["sub_b", "Grok B"]]) {
     testDb.sqlite.prepare(
-      `INSERT INTO subscription_accounts
+      `INSERT INTO credentials
          (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
        VALUES (?, 'grok', 'production', ?, 'active', 1, ?, ?)`
     ).run(id, label, timestamp, timestamp);
   }
-  testDb.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_binding','sub_a','t'), ('user_binding','sub_b','t')");
+  testDb.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_binding','sub_a','t'), ('user_binding','sub_b','t')");
   return { env: { DB: testDb.binding, API_KEY_HASH_PEPPER: "binding-test-pepper" } as Env, sqlite: testDb.sqlite };
 }

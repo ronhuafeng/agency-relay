@@ -510,10 +510,10 @@ async function readIssuanceDefaults(env: Env): Promise<AdminDashboardCredentials
     const result = await env.DB.prepare(
       `SELECT ${ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS}
        FROM organization_surface_credential_defaults`
-    ).all<{ surface_grant: string; codex_auth_id: string | null; subscription_account_id: string | null }>();
+    ).all<{ surface_grant: string; credential_id: string }>();
     return (result.results ?? []).map((row) => ({
       surface_grant: row.surface_grant,
-      account_id: row.codex_auth_id ?? row.subscription_account_id
+      account_id: row.credential_id
     }));
   } catch {
     return null;

@@ -15,8 +15,8 @@ function fixture() {
   const db = createTestD1(); fixtures.push(db);
   const at = '2026-06-24T12:00:00.000Z';
   db.sqlite.prepare(`INSERT INTO users (id,email,account_kind,role,status,created_at,updated_at) VALUES ('person','current@example.test','human','user','active',?,?)`).run(at,at);
-  db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('shared-id','shared','ChatGPT same label','production','active',?,?)`).run(at,at);
-  db.sqlite.prepare(`INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('shared-id','grok','Grok same label','production','active',?,?)`).run(at,at);
+  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('shared-id','shared','ChatGPT same label','production','active',?,?,'chatgpt')`).run(at,at);
+  db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('grok-id','grok','Grok same label','production','active',?,?)`).run(at,at);
   const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta,created_at) VALUES (?,?,'access','historical@example.test','admin',?,?,?,?,'safe-test','{}',?)`);
   return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result,at); }, env: { DB: db.binding } as Env };
 }
@@ -47,15 +47,16 @@ describe('bounded human control audit', () => {
   });
   it('resolves current objects without rewriting actor history or confusing provider IDs', async () => {
     const f = fixture();
-    f.add('1','user','person'); f.add('2','codex_auth','shared-id'); f.add('3','subscription_account','shared-id'); f.add('4','user','missing','future.unknown','unconfirmed');
+    f.add('1','user','person'); f.add('2','credential','shared-id'); f.add('3','credential','grok-id'); f.add('4','user','missing','future.unknown','unconfirmed');
     const model = await readControlAudit(f.env,'/admin?view=control-audit&range=7d');
     expect(model.truncated).toBe(false);
     const person = model.rows.find(row => row.target_type === 'user' && row.target_id === 'person')!;
     expect(person.target_label).toBe('current@example.test');
     expect(person.actor_email).toBe('historical@example.test');
     expect(person.target_href).toBe('/admin?view=access&person=person');
-    expect(model.rows.find(row => row.target_type === 'codex_auth')?.target_href).toContain('account=codex%3Ashared-id');
-    expect(model.rows.find(row => row.target_type === 'subscription_account')?.target_href).toContain('account=grok%3Ashared-id');
+    expect(model.rows.find(row => row.target_id === 'shared-id')?.target_href).toContain('account=codex%3Ashared-id');
+    expect(model.rows.find(row => row.target_id === 'grok-id')?.target_href).toContain('account=grok%3Agrok-id');
+    expect(model.rows.map(row => [row.target_id, row.connection])).toEqual(expect.arrayContaining([['shared-id','chatgpt'],['grok-id','grok'],['person',undefined]]));
     expect(model.rows.find(row => row.target_id === 'missing')?.target_href).toBeNull();
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
     expect(doc.querySelectorAll('.control-record')).toHaveLength(4);
@@ -69,13 +70,13 @@ describe('bounded human control audit', () => {
     const f = fixture();
     const actor = {kind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
     const at = new Date('2026-06-25T12:00:00.000Z');
-    const insert = f.db.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES (?,'grok','同名连接','production','active',?,?)");
+    const insert = f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES (?,'grok','同名连接','production','active',?,?)");
     for (const id of ['conn-A','conn-B']) {
       insert.run(id,at.toISOString(),at.toISOString());
       await setXaiAccess(f.env, actor, {user_id:'person',account_id:id,granted:true,expected_granted:false,expected_revision:0}, at);
     }
     await setXaiAccess(f.env, actor, {user_id:'person',account_id:'conn-A',granted:false,expected_granted:true,expected_revision:1}, at);
-    f.db.sqlite.exec("UPDATE subscription_accounts SET label='已更名' WHERE id='conn-B'");
+    f.db.sqlite.exec("UPDATE credentials SET label='已更名' WHERE id='conn-B'");
     f.add('legacy','user','person','xai_access.grant');
     f.add('missing','user','deleted-person','xai_access.grant');
     f.db.sqlite.prepare("UPDATE operator_mutation_audit SET meta=? WHERE id='legacy'").run(JSON.stringify({never_render:"private-canary"}));

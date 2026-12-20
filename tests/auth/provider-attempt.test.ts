@@ -231,7 +231,7 @@ describe("Provider Attempt gate", () => {
     });
     expect(sqlite.prepare(`
       SELECT last_success_at, last_failure_at
-      FROM subscription_accounts WHERE id = 'grok_production'
+      FROM credentials WHERE id = 'grok_production'
     `).get()).toEqual({
       last_success_at: COMPLETED_AT.toISOString(),
       last_failure_at: null
@@ -276,7 +276,7 @@ describe("Provider Attempt gate", () => {
         .toEqual({ count: 0 });
       expect(sqlite.prepare(`
         SELECT last_success_at, last_failure_at
-        FROM subscription_accounts WHERE id = 'grok_production'
+        FROM credentials WHERE id = 'grok_production'
       `).get()).toEqual({
         last_success_at: null,
         last_failure_at: COMPLETED_AT.toISOString()
@@ -380,7 +380,7 @@ function fixture(options: {
     STARTED_AT.toISOString()
   );
   sqlite.prepare(
-    `INSERT INTO subscription_accounts
+    `INSERT INTO credentials
      (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
      VALUES (?, 'grok', 'production', 'Grok', 'active', 1, ?, ?)`
   ).run("grok_production", STARTED_AT.toISOString(), STARTED_AT.toISOString());
@@ -400,9 +400,8 @@ function fixture(options: {
   if (!options.omitBinding) {
     sqlite.prepare(
     `INSERT INTO api_key_surface_credentials
-       (api_key_id, surface_grant, codex_auth_id, subscription_account_id,
-        created_at, updated_at)
-     VALUES (?, 'surface:grok:production', NULL, ?, ?, ?)`
+       (api_key_id, surface_grant, credential_id, created_at, updated_at)
+     VALUES (?, 'surface:grok:production', ?, ?, ?)`
     ).run(
       "key_provider_attempt",
       "grok_production",

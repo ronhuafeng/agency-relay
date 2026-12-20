@@ -12,17 +12,17 @@ function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[])
   db.sqlite.exec(`INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
       VALUES ('owner','owner@example.com','owner@example.com',1,'human','user','active','t','t');
     UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO codex_auths (id,kind,label,environment,status,expires_at,created_at,updated_at)
-      VALUES ('codex-account','shared','Synthetic','production','active','2020-01-01T00:00:00Z','t','t');
-    INSERT INTO subscription_accounts (id,capability_source,environment,label,status,expires_at,refresh_available,created_at,updated_at)
+    INSERT INTO credentials (id,kind,label,environment,status,expires_at,created_at,updated_at,capability_source)
+      VALUES ('codex-account','shared','Synthetic','production','active','2020-01-01T00:00:00Z','t','t','chatgpt');
+    INSERT INTO credentials (id,capability_source,environment,label,status,expires_at,refresh_available,created_at,updated_at)
       VALUES ('grok-account','grok','production','Synthetic','active','2020-01-01T00:00:00Z',1,'t','t');
-    INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('owner','grok-account','t');`);
+    INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-account','t');`);
   db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
     VALUES ('source','owner','display-source','invalid-hash','active',?,'Work','family:source','2026-12-01T00:00:00Z','t')`)
     .run(JSON.stringify(surfaces.map(surface=>`surface:${surface}:production`)));
   for(const surface of surfaces)db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-    (api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at) VALUES ('source',?,?,?,'t','t')`)
-    .run(`surface:${surface}:production`,surface==="codex"?"codex-account":null,surface==="codex"?null:"grok-account");
+    (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('source',?,?,'t','t')`)
+    .run(`surface:${surface}:production`,surface==="codex"?"codex-account":"grok-account");
 }
 function assertNoIssuance(db: ReturnType<typeof createTestD1>) {
   expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:1});
@@ -46,7 +46,7 @@ it.each([
 ] as const)("keeps $surface $status replacement projection and service aligned, regardless of token expiry",async ({surface,status,allowed})=>{
   const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{
-    seed(db,[surface]);db.sqlite.prepare(`UPDATE ${surface==="codex"?"codex_auths":"subscription_accounts"} SET status=?`).run(status);
+    seed(db,[surface]);db.sqlite.prepare("UPDATE credentials SET status=? WHERE capability_source=?").run(status,surface==="codex"?"chatgpt":"grok");
     const model=await readMemberAccess(env,"owner",now);
     expect(model.keys.known&&model.keys.value[0]?.replacement.allowed).toBe(allowed);
     const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
@@ -65,15 +65,14 @@ it.each(["all","one"] as const)("rejects a source missing %s of its requested bi
 });
 
 it.each([
-  ["Codex reauthorization", "UPDATE codex_auths SET status='reauth_required'"],
-  ["Codex incompatible kind", "UPDATE codex_auths SET kind='personal'"],
-  ["Codex incompatible environment", "UPDATE codex_auths SET environment='staging'"],
-  ["Grok pending credential", "UPDATE subscription_accounts SET status='pending_credential'"],
-  ["Grok incompatible source", "UPDATE subscription_accounts SET capability_source='other'"],
-  ["Grok incompatible environment", "UPDATE subscription_accounts SET environment='staging'"],
+  ["Codex reauthorization", "UPDATE credentials SET status='reauth_required' WHERE capability_source='chatgpt'"],
+  ["Codex incompatible kind", "UPDATE credentials SET kind='personal' WHERE capability_source='chatgpt'"],
+  ["Codex incompatible environment", "UPDATE credentials SET environment='staging' WHERE capability_source='chatgpt'"],
+  ["Grok pending credential", "UPDATE credentials SET status='pending_credential' WHERE capability_source='grok'"],
+  ["Grok incompatible environment", "UPDATE credentials SET environment='staging' WHERE capability_source='grok'"],
   ["all bindings removed", "DELETE FROM api_key_surface_credentials"],
   ["one binding removed", "DELETE FROM api_key_surface_credentials WHERE surface_grant='surface:grok:production'"],
-  ["binding reassigned to an unusable account", `INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('unusable','shared','Synthetic','production','reauth_required','t','t'); UPDATE api_key_surface_credentials SET codex_auth_id='unusable' WHERE surface_grant='surface:codex:production'`]
+  ["binding reassigned to an unusable account", `INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('unusable','shared','Synthetic','production','reauth_required','t','t','chatgpt'); UPDATE api_key_surface_credentials SET credential_id='unusable' WHERE surface_grant='surface:codex:production'`]
 ])("rejects %s after precheck through a second SQLite connection",async (_name,change)=>{
   mkdirSync("tmp",{recursive:true});const directory=mkdtempSync(join(process.cwd(),"tmp/replacement-binding-"));
   const file=join(directory,"test.sqlite");let drift=false;let other:ReturnType<typeof createTestD1>|undefined;

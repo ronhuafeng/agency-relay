@@ -104,7 +104,7 @@ describe("own API key families", () => {
     expect(replacedBody.api_key).not.toBe(createdBody.api_key);
     const binding = await admin(fixture, `https://api.trustedtunnel.app/admin/keys/${replacedBody.key.id}/credential-bindings`, { method: "GET" });
     expect(await binding.json()).toMatchObject({
-      bindings: [expect.objectContaining({ surface_grant: "surface:codex:production", codex_auth_id: "shared_default" })]
+      bindings: [expect.objectContaining({ surface_grant: "surface:codex:production", credential_id: "shared_default" })]
     });
     const again = await call("owner@example.com", `/me/keys/${createdBody.key.id}/replace`, "POST", {});
     expect(again.status).toBe(409);
@@ -154,7 +154,7 @@ describe("own API key families", () => {
       ).run(`legacy_${index}`, `pfx_${index}`, `legacy:${index}`, "2020-01-01T00:00:00.000Z", NOW.toISOString());
     }
     // Grandfathered keys still need a complete usable sticky binding to renew.
-    sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at)
+    sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
       SELECT id,'surface:codex:production','codex_keys',created_at,created_at FROM api_keys WHERE user_id='user_keys'`);
     sqlite.prepare("UPDATE api_keys SET expires_at = NULL").run();
     await expect(commitIssuedKey(env, actor, {
@@ -205,7 +205,7 @@ function database(): { env: Env; sqlite: DatabaseSync } {
 
 function seedAccount(sqlite: DatabaseSync): void {
   sqlite.prepare(
-    `INSERT INTO codex_auths (id, kind, label, environment, status, created_at, updated_at)
-     VALUES ('codex_keys', 'shared', 'Codex', 'production', 'active', ?, ?)`
+    `INSERT INTO credentials (id, kind, label, environment, status, created_at, updated_at, capability_source)
+     VALUES ('codex_keys', 'shared', 'Codex', 'production', 'active', ?, ?, 'chatgpt')`
   ).run(NOW.toISOString(), NOW.toISOString());
 }

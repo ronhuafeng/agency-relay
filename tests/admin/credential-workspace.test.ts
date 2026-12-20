@@ -16,7 +16,7 @@ async function fixture() {
   const cleanup: string[] = [];
   const purged: string[] = [];
   const db = createTestD1({onPrepare: sql => {
-    if (failedRead && sql.includes("FROM codex_auths") && sql.includes("ORDER BY created_at ASC")) throw new Error("Synthetic connection catalog unavailable");
+    if (failedRead && sql.includes("FROM credentials") && sql.includes("ORDER BY created_at ASC")) throw new Error("Synthetic connection catalog unavailable");
   }});
   onTestFinished(() => db.close());
   const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
@@ -33,17 +33,17 @@ async function fixture() {
     (id,email,canonical_email,account_kind,login_capable,role,status,created_at,updated_at)
     VALUES (?,?,?,'human',1,?,'active',?,?)`).run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", NOW.toISOString(), NOW.toISOString());
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100");
-  for (const id of ["old", "new"]) db.sqlite.prepare(`INSERT INTO subscription_accounts
+  for (const id of ["old", "new"]) db.sqlite.prepare(`INSERT INTO credentials
     (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
     VALUES (?,'grok',?,'production','active',1,?,?)`).run(id, `Synthetic ${id}`, NOW.toISOString(), NOW.toISOString());
-  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
+  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
   for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-    (surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
+    (surface_grant,credential_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
   for (const id of ["move", "keep"]) {
     db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at)
       VALUES (?,'member',?,'invalid-display-only-hash','active','["surface:grok:production","surface:xai:production"]',?,?,?)`).run(id, `display_${id}`, id, `family-${id}`, NOW.toISOString());
     for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-      (api_key_id,surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,?,'old',?,?)`).run(id, `surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
+      (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'old',?,?)`).run(id, `surface:${surface}:production`, NOW.toISOString(), NOW.toISOString());
   }
   const session = await createConsoleSession(runtime.env, {id: "admin", email: "admin@example.com", sessionEpoch: 0}, NOW);
   const request = (path: string, fields?: [string, string][], accept = "text/html") => handleRequest(new Request(`${ORIGIN}${path}`, {
@@ -51,28 +51,28 @@ async function fixture() {
     headers: {Cookie: `__Host-agency-console=${session}`, Accept: accept, ...(fields ? {Origin: ORIGIN} : {})},
     body: fields ? new URLSearchParams(fields) : undefined
   }), runtime.env, runtime.ctx, {...runtime.deps, now: () => NOW, fetch: async () => { throw new Error("Unexpected provider call"); }});
-  const bindings = () => db.sqlite.prepare("SELECT api_key_id,surface_grant,subscription_account_id FROM api_key_surface_credentials ORDER BY api_key_id,surface_grant").all();
-  const defaults = () => db.sqlite.prepare("SELECT surface_grant,subscription_account_id FROM organization_surface_credential_defaults ORDER BY surface_grant").all();
-  const status = () => db.sqlite.prepare("SELECT status FROM subscription_accounts WHERE id='old'").get();
+  const bindings = () => db.sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials ORDER BY api_key_id,surface_grant").all();
+  const defaults = () => db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults ORDER BY surface_grant").all();
+  const status = () => db.sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get();
   const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY id").all();
   return {db, env: runtime.env, request, bindings, defaults, status, audits, cleanup, purged,
     failRead(value: boolean) { failedRead = value; }, failCleanup(value: boolean) { failedCleanup = value; }};
 }
 
 describe("native credential task commit boundary", () => {
-  it.each(["text/html","application/json"])("rejects a non-Grok subscription before logout with %s", async accept => {
+  it.each(["text/html","application/json"])("rejects a ChatGPT connection addressed as a Grok one before logout with %s", async accept => {
     const f = await fixture();
-    f.db.sqlite.exec("UPDATE subscription_accounts SET capability_source='chatgpt' WHERE id='old'");
-    const response = await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]],accept);
+    f.db.sqlite.exec("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('chatgpt-id','chatgpt','Synthetic ChatGPT','active','t','t')");
+    const response = await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]],accept);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({error:{code:"invalid_capability_source"}});
-    expect(f.status()).toEqual({status:"active"});
+    expect(f.db.sqlite.prepare("SELECT id,status FROM credentials ORDER BY id").all()).toEqual([{id:"chatgpt-id",status:"active"},{id:"new",status:"active"},{id:"old",status:"active"}]);
     expect(f.cleanup).toEqual([]); expect(f.purged).toEqual([]); expect(f.audits()).toEqual([]);
   });
 
   it("preserves JSON orphan cleanup while the HTML task refuses an absent account", async () => {
     const f = await fixture();
-    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET subscription_account_id='new'; UPDATE organization_surface_credential_defaults SET subscription_account_id='new'; DELETE FROM subscription_accounts WHERE id='old'");
+    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new'; UPDATE organization_surface_credential_defaults SET credential_id='new'; DELETE FROM credentials WHERE id='old'");
     expect((await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]])).status).toBe(404);
     expect(f.cleanup).toEqual([]); expect(f.purged).toEqual([]); expect(f.audits()).toEqual([]);
     const response = await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]],"application/json");
@@ -105,7 +105,7 @@ describe("native credential task commit boundary", () => {
 
   it.each([false,true])("retains the JSON logout outcome with partial cleanup=%s", async failed => {
     const f = await fixture();
-    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET subscription_account_id='new'; UPDATE organization_surface_credential_defaults SET subscription_account_id='new'");
+    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new'; UPDATE organization_surface_credential_defaults SET credential_id='new'");
     f.failCleanup(failed);
     const response = await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]],"application/json");
     expect(response.status).toBe(200);
@@ -131,13 +131,13 @@ describe("native credential task commit boundary", () => {
     expect(document.querySelector('[data-mutation-flash="credential_default"]')?.textContent).toContain("Grok 默认连接已更新");
     expect(document.body.textContent).toContain("现有密钥保持原绑定");
     expect(f.bindings()).toEqual(before);
-    expect(f.defaults()).toEqual([{surface_grant: "surface:grok:production", subscription_account_id: "new"}, {surface_grant: "surface:xai:production", subscription_account_id: "old"}]);
+    expect(f.defaults()).toEqual([{surface_grant: "surface:grok:production", credential_id: "new"}, {surface_grant: "surface:xai:production", credential_id: "old"}]);
     // Create through the real issuance boundary. The returned one-time token is never inspected or recorded.
     const issued = await issueMemberKey(f.env, actor, "member", {name: "Synthetic new mapping", surfaces: ["grok"]}, NOW, "fresh");
-    expect(f.db.sqlite.prepare("SELECT subscription_account_id FROM api_key_surface_credentials WHERE api_key_id=?").get(issued.id)).toEqual({subscription_account_id: "new"});
+    expect(f.db.sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id=?").get(issued.id)).toEqual({credential_id: "new"});
     expect(f.bindings().filter(row => row.api_key_id !== "fresh")).toEqual(before);
     const replacement = await replaceMemberKey(f.env, actor, "member", "keep", undefined, NOW, "replacement");
-    expect(f.db.sqlite.prepare("SELECT subscription_account_id FROM api_key_surface_credentials WHERE api_key_id=? ORDER BY surface_grant").all(replacement.replacement.id)).toEqual([{subscription_account_id:"old"},{subscription_account_id:"old"}]);
+    expect(f.db.sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id=? ORDER BY surface_grant").all(replacement.replacement.id)).toEqual([{credential_id:"old"},{credential_id:"old"}]);
     expect(replacement.old_key_remains_active).toBe(true);
     expect(f.bindings().filter(row => ["move","keep"].includes(String(row.api_key_id)))).toEqual(before);
   });
@@ -146,7 +146,7 @@ describe("native credential task commit boundary", () => {
     const f = await fixture();
     const bindings = f.bindings();
     const defaults = f.defaults();
-    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND account_id='new'");
+    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='new'");
     const response = await f.request("/admin/ui/subscriptions/old/migrate", [
       ["replacement_account_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
       ["default_surfaces[]", "grok"], ["default_surfaces[]", "xai"], ["confirm", "1"]
@@ -166,7 +166,7 @@ describe("native credential task commit boundary", () => {
     const active = await open();
     const replace = active.querySelector<HTMLFormElement>('form[data-action="create-setup-package"]');
     expect(replace?.getAttribute('action')).toBe('/admin/ui/keys/move/replace');
-    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND account_id='old'");
+    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='old'");
     const blocked = await open();
     expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
     expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=access&person=member#xai-access');
@@ -188,8 +188,8 @@ describe("native credential task commit boundary", () => {
     expect(document.querySelector('[data-mutation-flash="credential_migrated"]')?.textContent).toContain("2 项密钥绑定、1 项默认连接已迁移");
     expect(f.status()).toEqual({status: "retiring"}); expect(f.cleanup).toEqual([]);
     expect(f.bindings().filter(row => row.api_key_id === "keep")).toEqual(before.filter(row => row.api_key_id === "keep"));
-    expect(f.bindings().filter(row => row.api_key_id === "move").every(row => row.subscription_account_id === "new")).toBe(true);
-    expect(f.defaults()).toEqual([{surface_grant: "surface:grok:production", subscription_account_id: "new"}, {surface_grant: "surface:xai:production", subscription_account_id: "old"}]);
+    expect(f.bindings().filter(row => row.api_key_id === "move").every(row => row.credential_id === "new")).toBe(true);
+    expect(f.defaults()).toEqual([{surface_grant: "surface:grok:production", credential_id: "new"}, {surface_grant: "surface:xai:production", credential_id: "old"}]);
     expect((await f.request("/admin/ui/subscriptions/old/logout", [["confirm", "1"]])).status).toBe(409);
     expect(f.status()).toEqual({status: "retiring"}); expect(f.cleanup).toEqual([]);
     expect((await f.request("/admin/ui/subscriptions/old/migrate", [["replacement_account_id", "new"], ["key_ids[]", "keep"], ["default_surfaces[]", "xai"], ["confirm", "1"]])).status).toBe(200);
@@ -239,7 +239,7 @@ describe("native credential task commit boundary", () => {
     const read = document.querySelector<HTMLAnchorElement>('[data-mutation-flash="credential_default"] a')!;
     expect(read.getAttribute("href")).toMatch(/^\/admin\?view=credentials/);
     expect(document.querySelector('form[method="post"]')).toBeNull();
-    expect(f.defaults().find(row => row.surface_grant === "surface:grok:production")?.subscription_account_id).toBe("new");
+    expect(f.defaults().find(row => row.surface_grant === "surface:grok:production")?.credential_id).toBe("new");
     const committed = f.audits();
     expect(committed.filter(row => row.action === "credential_default.set")).toHaveLength(1);
     f.failRead(false);
@@ -251,35 +251,35 @@ describe("native credential task commit boundary", () => {
     const f = await fixture();
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
     const grokBindings = f.bindings(); const grokDefaults = f.defaults();
-    for (const id of ["codex-old", "codex-new"]) f.db.sqlite.prepare(`INSERT INTO codex_auths
-      (id,kind,label,environment,status,expires_at,created_at,updated_at) VALUES (?,'shared',?,'production','active','2026-09-01T00:00:00.000Z',?,?)`).run(id,id,NOW.toISOString(),NOW.toISOString());
+    for (const id of ["codex-old", "codex-new"]) f.db.sqlite.prepare(`INSERT INTO credentials
+      (id,kind,label,environment,status,expires_at,created_at,updated_at,capability_source) VALUES (?,'shared',?,'production','active','2026-09-01T00:00:00.000Z',?,?,'chatgpt')`).run(id,id,NOW.toISOString(),NOW.toISOString());
     f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at)
       VALUES ('codex-key','member','display_codex','invalid-display-only-hash','active','["surface:codex:production"]',?)`).run(NOW.toISOString());
     f.db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-      (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES ('codex-key','surface:codex:production','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
+      (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('codex-key','surface:codex:production','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
     f.db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-      (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
+      (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
     const fields: [string,string][] = [["replacement_account_id","codex-new"],["key_ids[]","codex-key"],["default_surfaces[]","codex"]];
     expect((await f.request("/admin/ui/codex-auths/codex-old/migrate",fields)).status).toBe(400);
     expect(f.audits()).toHaveLength(0);
     const migrated = await f.request("/admin/ui/codex-auths/codex-old/migrate",[...fields,["confirm","1"]]);
     expect(migrated.status).toBe(200);
     expect(new JSDOM(await migrated.text()).window.document.querySelector('[data-mutation-flash="credential_migrated"]')?.textContent).toContain("1 项密钥绑定、1 项默认连接已迁移");
-    expect(f.db.sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials WHERE api_key_id='codex-key'").get()).toEqual({codex_auth_id:"codex-new"});
-    expect(f.db.sqlite.prepare("SELECT codex_auth_id FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex:production'").get()).toEqual({codex_auth_id:"codex-new"});
-    expect(f.db.sqlite.prepare("SELECT status FROM codex_auths WHERE id='codex-old'").get()).toEqual({status:"retiring"});
+    expect(f.db.sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id='codex-key'").get()).toEqual({credential_id:"codex-new"});
+    expect(f.db.sqlite.prepare("SELECT credential_id FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex:production'").get()).toEqual({credential_id:"codex-new"});
+    expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"retiring"});
     expect(f.cleanup).toEqual([]);
     f.failCleanup(true);
     const disconnected = await f.request("/admin/ui/codex-auths/codex-old/logout",[["confirm","1"]]);
     expect(disconnected.status).toBe(200);
     expect(new JSDOM(await disconnected.text()).window.document.querySelector('[data-mutation-flash="credential_disconnected"][data-token-cleanup="failed"]')).not.toBeNull();
-    expect(f.db.sqlite.prepare("SELECT status FROM codex_auths WHERE id='codex-old'").get()).toEqual({status:"revoked"});
+    expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"revoked"});
     expect(f.cleanup).toEqual(["codex-old"]);
     f.failCleanup(false);
     const cleaned = await f.request("/admin/ui/codex-auths/codex-old/cleanup",[["confirm","1"]]);
     expect(cleaned.status).toBe(200);
     expect(new JSDOM(await cleaned.text()).window.document.querySelector('[data-mutation-flash="credential_cleanup"][data-token-cleanup="cleared"]')).not.toBeNull();
-    expect(f.db.sqlite.prepare("SELECT status FROM codex_auths WHERE id='codex-old'").get()).toEqual({status:"revoked"});
+    expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"revoked"});
     expect(f.bindings().filter(row=>row.api_key_id!=="codex-key")).toEqual(grokBindings);
     expect(f.defaults().filter(row=>row.surface_grant!=="surface:codex:production")).toEqual(grokDefaults);
   });

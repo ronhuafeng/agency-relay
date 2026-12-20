@@ -8,10 +8,10 @@ const actor: KeyActor = { kind: "admin_secret", userId: null, email: null, subje
 function seed(db: ReturnType<typeof createTestD1>) {
   db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at,account_kind) VALUES ('owner','active','t','t','human');
     UPDATE organization_surface_credit_defaults SET monthly_allowance = 100;
-    INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('account','shared','Synthetic','production','active','t','t');
+    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','production','active','t','t','chatgpt');
     INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
       VALUES ('source','owner','synthetic','synthetic-hash','active','["surface:codex:production"]','Before','family:source','2026-12-01T00:00:00.000Z','2026-09-01T00:00:00.000Z');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at)
+    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
       VALUES ('source','surface:codex:production','account','t','t');`);
 }
 
@@ -67,7 +67,7 @@ it.each(["2026-10-02T02:00:00+03:00", "2026-10-02T02:00:00+0300", "October 1, 20
   const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);expect(resolveKeyExpiry(expiry,new Date("2026-09-01T00:00:00Z"))).toBe(expiry);db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='source'").run(expiry);db.sqlite.exec(`
     INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('current','owner','display','another-hash','active','["surface:codex:production"]','family:source','2026-12-01T00:00:00Z','t');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES ('current','surface:codex:production','account','t','t');`);
+    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('current','surface:codex:production','account','t','t');`);
     const result=await replaceMemberKey(env,actor,"owner","source",null,now);
     expect(result.old_key_remains_active).toBe(false);expect(result.previous.lifecycle.state).toBe("expired");
     expect(result.previous.expires_at).toBe(expiry);

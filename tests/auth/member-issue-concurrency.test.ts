@@ -33,10 +33,10 @@ it.each([
   try{
     db.sqlite.exec(`INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('member','member@example.com','member@example.com',1,'human','user','active','t','t');
       UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-      INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('account','shared','Synthetic','production','active','t','t');
-      INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','account','t','t');`);
+      INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','production','active','t','t','chatgpt');
+      INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','account','t','t');`);
     if(operation==="replace")db.sqlite.exec(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('source','member','display','invalid-hash','active','["surface:codex:production"]','family:source','2026-12-01T00:00:00.000Z','t');
-      INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES ('source','surface:codex:production','account','t','t');`);
+      INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('source','surface:codex:production','account','t','t');`);
     if(operation==="create"&&!replay)for(let index=0;index<4;index++)db.sqlite.prepare(`
       INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at)
       VALUES (?,'member',?,'invalid-hash','active','["surface:codex:production"]',?,NULL,'t')`).run(`existing-${index}`,`display-${index}`,`family:existing-${index}`);

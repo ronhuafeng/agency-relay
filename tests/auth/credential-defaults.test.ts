@@ -28,19 +28,23 @@ const ACTOR: CredentialActor = {
 const ACCESS_ACTOR: CredentialActor = { ...ACTOR, kind: "access", role: "admin", userId: "admin_user", email: "admin@example.com" };
 
 describe("credential defaults and retirement", () => {
-  it("keeps retirement defaults scoped to the credential kind when account IDs collide", async () => {
+  it("previews each connection's own defaults and never addresses one as the other provider", async () => {
     const { env, sqlite } = fixture();
-    seedCodex(sqlite, "collision", "active", "2026-09-01T00:00:00.000Z");
-    seedGrok(sqlite, "collision", "active");
-    await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex:production", credential_account_id: "collision" }, NOW);
-    await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:grok:production", credential_account_id: "collision" }, NOW);
-    await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:xai:production", credential_account_id: "collision" }, NOW);
-    const codex = await previewCredentialRetirement(env, "codex", "collision");
-    const grok = await previewCredentialRetirement(env, "grok", "collision");
+    seedCodex(sqlite, "codex_x", "active", "2026-09-01T00:00:00.000Z");
+    seedGrok(sqlite, "grok_x", "active");
+    await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex:production", credential_account_id: "codex_x" }, NOW);
+    await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:grok:production", credential_account_id: "grok_x" }, NOW);
+    await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:xai:production", credential_account_id: "grok_x" }, NOW);
+    const codex = await previewCredentialRetirement(env, "codex", "codex_x");
+    const grok = await previewCredentialRetirement(env, "grok", "grok_x");
     expect(codex.default_surfaces).toEqual(["surface:codex:production"]);
     expect(codex.shared_provider_authority).toBeUndefined();
     expect(grok.default_surfaces).toEqual(["surface:grok:production", "surface:xai:production"]);
     expect(grok.shared_provider_authority).toMatch(/does not isolate/);
+    await expect(previewCredentialRetirement(env, "grok", "codex_x")).rejects.toMatchObject({ status: 404, code: "credential_account_not_found" });
+    await expect(previewCredentialRetirement(env, "codex", "grok_x")).rejects.toMatchObject({ status: 404, code: "credential_account_not_found" });
+    await expect(commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex:production", credential_account_id: "grok_x" }, NOW)).rejects.toThrow();
+    expect(sqlite.prepare("SELECT credential_id FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex:production'").get()).toEqual({ credential_id: "codex_x" });
   });
 
   it.each([
@@ -51,14 +55,13 @@ describe("credential defaults and retirement", () => {
     let sql!: DatabaseSync;
     let injected = false;
     const kind = surface === "codex" ? "codex" : "grok";
-    const table = kind === "codex" ? "codex_auths" : "subscription_accounts";
     const { env, sqlite } = fixture({ onBatch: () => {
       if (injected) return;
       injected = true;
       // The binding commits while the account is selectable. Retirement can then
       // retain that existing binding; the pending disconnect must still reject it.
       seedSurfaceBinding(sql, "key_concurrent", surface, "old");
-      sql.prepare(`UPDATE ${table} SET status=? WHERE id='old'`).run(status);
+      sql.prepare(`UPDATE credentials SET status=? WHERE id='old'`).run(status);
     } });
     sql = sqlite;
     seedAdmin(sqlite);
@@ -68,9 +71,9 @@ describe("credential defaults and retirement", () => {
     await expect(disconnectCredential(env, ACCESS_ACTOR, { kind, account_id: "old" }, async () => { cleared = true; }, NOW))
       .rejects.toMatchObject({ status: 409, code: "credential_disconnect_blocked" });
     expect(cleared).toBe(false);
-    expect(sqlite.prepare(`SELECT status FROM ${table} WHERE id='old'`).get()).toEqual({ status });
-    expect(sqlite.prepare("SELECT api_key_id,surface_grant,codex_auth_id,subscription_account_id FROM api_key_surface_credentials").all())
-      .toEqual([{ api_key_id: "key_concurrent", surface_grant: `surface:${surface}:production`, codex_auth_id: kind === "codex" ? "old" : null, subscription_account_id: kind === "grok" ? "old" : null }]);
+    expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status });
+    expect(sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all())
+      .toEqual([{ api_key_id: "key_concurrent", surface_grant: `surface:${surface}:production`, credential_id: "old" }]);
     expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([]);
   });
 
@@ -87,7 +90,7 @@ describe("credential defaults and retirement", () => {
     if (demoted) await expect(outcome).rejects.toMatchObject({ status: 403, code: "admin_required" });
     else await expect(outcome).resolves.toMatchObject({ d1_status: "revoked", completion: "complete", token_cleanup: "cleared" });
     expect(cleared).toBe(!demoted);
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id='old'").get()).toEqual({ status: "revoked" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get()).toEqual({ status: "revoked" });
     expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual(demoted ? [] : [{ action: "credential.cleanup" }]);
   });
 
@@ -101,7 +104,7 @@ describe("credential defaults and retirement", () => {
     await expect(disconnectCredential(env, ACCESS_ACTOR, { kind: "codex", account_id: "old" }, async () => { cleared = true; }, NOW))
       .rejects.toThrow("synthetic disconnect audit failure");
     expect(cleared).toBe(false);
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id='old'").get()).toEqual({ status: "active" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get()).toEqual({ status: "active" });
     expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([]);
   });
 
@@ -111,18 +114,17 @@ describe("credential defaults and retirement", () => {
     const { env, sqlite } = fixture();
     seedAdmin(sqlite);
     const kind = surface === "codex" ? "codex" : "grok";
-    const table = kind === "codex" ? "codex_auths" : "subscription_accounts";
     if (kind === "codex") seedCodex(sqlite, "old", "active", "2026-09-01T00:00:00.000Z");
     else seedGrok(sqlite, "old", "active");
     if (bound) seedSurfaceBinding(sqlite, "bound", surface, "old");
-    sqlite.prepare(`UPDATE ${table} SET status='retiring' WHERE id='old'`).run();
-    const before = sqlite.prepare("SELECT api_key_id,surface_grant,codex_auth_id,subscription_account_id FROM api_key_surface_credentials").all();
+    sqlite.prepare(`UPDATE credentials SET status='retiring' WHERE id='old'`).run();
+    const before = sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all();
     let cleared = false;
     await expect(retryCredentialCleanup(env, ACCESS_ACTOR, { kind, account_id: "old" }, async () => { cleared = true; }, NOW))
       .rejects.toMatchObject({ status: 409, code: "credential_cleanup_not_ready" });
     expect(cleared).toBe(false);
-    expect(sqlite.prepare(`SELECT status FROM ${table} WHERE id='old'`).get()).toEqual({ status: "retiring" });
-    expect(sqlite.prepare("SELECT api_key_id,surface_grant,codex_auth_id,subscription_account_id FROM api_key_surface_credentials").all()).toEqual(before);
+    expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "retiring" });
+    expect(sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all()).toEqual(before);
     expect(sqlite.prepare("SELECT action,result FROM operator_mutation_audit").all()).toEqual([]);
   });
 
@@ -130,12 +132,11 @@ describe("credential defaults and retirement", () => {
     const { env, sqlite } = fixture();
     seedAdmin(sqlite);
     const kind = surface === "codex" ? "codex" : "grok";
-    const table = kind === "codex" ? "codex_auths" : "subscription_accounts";
     if (kind === "codex") seedCodex(sqlite, "old", "active", "2026-09-01T00:00:00.000Z");
     else seedGrok(sqlite, "old", "active");
     seedSurfaceBinding(sqlite, "bound", surface, "old");
-    sqlite.prepare(`UPDATE ${table} SET status='revoked' WHERE id='old'`).run();
-    const bindings = sqlite.prepare("SELECT api_key_id,surface_grant,codex_auth_id,subscription_account_id FROM api_key_surface_credentials").all();
+    sqlite.prepare(`UPDATE credentials SET status='revoked' WHERE id='old'`).run();
+    const bindings = sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all();
     await expect(retryCredentialCleanup(env, ACCESS_ACTOR, { kind, account_id: "old" }, async () => {
       throw new Error("Synthetic token cleanup unavailable");
     }, NOW)).resolves.toEqual({ completion: "partial", d1_status: "revoked", token_cleanup: "failed" });
@@ -143,8 +144,8 @@ describe("credential defaults and retirement", () => {
     await expect(retryCredentialCleanup(env, ACCESS_ACTOR, { kind, account_id: "old" }, async () => { cleared = true; }, NOW))
       .resolves.toEqual({ completion: "complete", d1_status: "revoked", token_cleanup: "cleared" });
     expect(cleared).toBe(true);
-    expect(sqlite.prepare(`SELECT status FROM ${table} WHERE id='old'`).get()).toEqual({ status: "revoked" });
-    expect(sqlite.prepare("SELECT api_key_id,surface_grant,codex_auth_id,subscription_account_id FROM api_key_surface_credentials").all()).toEqual(bindings);
+    expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "revoked" });
+    expect(sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all()).toEqual(bindings);
     expect(sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY rowid").all()).toEqual([
       { action: "credential.cleanup_retry", result: "error", meta: JSON.stringify({ kind, token_cleanup: "failed" }) },
       { action: "credential.cleanup_retry", result: "ok", meta: JSON.stringify({ kind, token_cleanup: "cleared" }) }
@@ -184,9 +185,9 @@ describe("credential defaults and retirement", () => {
 
   it.each([
     ["administrator demotion", "UPDATE users SET role = 'user' WHERE id = 'admin_user'", 403],
-    ["replacement retirement", "UPDATE codex_auths SET status = 'revoked' WHERE id = 'codex_new'", 409],
-    ["replacement environment change", "UPDATE codex_auths SET environment = 'staging' WHERE id = 'codex_new'", 409],
-    ["source disconnection", "UPDATE codex_auths SET status = 'revoked' WHERE id = 'codex_old'", 409]
+    ["replacement retirement", "UPDATE credentials SET status = 'revoked' WHERE id = 'codex_new'", 409],
+    ["replacement environment change", "UPDATE credentials SET environment = 'staging' WHERE id = 'codex_new'", 409],
+    ["source disconnection", "UPDATE credentials SET status = 'revoked' WHERE id = 'codex_old'", 409]
   ])("leaves bindings, defaults and audit unchanged after concurrent %s", async (_name, change, status) => {
     let sql!: DatabaseSync;
     const { env, sqlite } = fixture({ onBatch: () => sql.exec(change) });
@@ -195,13 +196,13 @@ describe("credential defaults and retirement", () => {
     seedCodex(sqlite, "codex_old", "active", "2026-09-01T00:00:00.000Z");
     seedCodex(sqlite, "codex_new", "active", "2026-09-01T00:00:00.000Z");
     seedKey(sqlite, "key_old", "codex_old", "hash_old");
-    sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant, codex_auth_id, created_at, updated_at) VALUES ('surface:codex:production', 'codex_old', ?, ?)").run(NOW.toISOString(), NOW.toISOString());
+    sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant, credential_id, created_at, updated_at) VALUES ('surface:codex:production', 'codex_old', ?, ?)").run(NOW.toISOString(), NOW.toISOString());
     await expect(migrateCredentialBindings(env, ACCESS_ACTOR, {
       kind: "codex", account_id: "codex_old", replacement_account_id: "codex_new",
       key_ids: ["key_old"], default_surfaces: ["surface:codex:production"]
     }, NOW)).rejects.toMatchObject({ status });
-    expect(sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials WHERE api_key_id = 'key_old'").get()).toEqual({ codex_auth_id: "codex_old" });
-    expect(sqlite.prepare("SELECT codex_auth_id FROM organization_surface_credential_defaults").get()).toEqual({ codex_auth_id: "codex_old" });
+    expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_old'").get()).toEqual({ credential_id: "codex_old" });
+    expect(sqlite.prepare("SELECT credential_id FROM organization_surface_credential_defaults").get()).toEqual({ credential_id: "codex_old" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
   });
 
@@ -213,7 +214,7 @@ describe("credential defaults and retirement", () => {
     seedCodex(sqlite, "codex_a", "active", "2026-09-01T00:00:00.000Z");
     let cleared = false;
     await expect(disconnectCredential(env, ACCESS_ACTOR, { kind: "codex", account_id: "codex_a" }, async () => { cleared = true; }, NOW)).rejects.toMatchObject({ status: 403 });
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id = 'codex_a'").get()).toEqual({ status: "active" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_a'").get()).toEqual({ status: "active" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
     expect(cleared).toBe(false);
   });
@@ -243,8 +244,8 @@ describe("credential defaults and retirement", () => {
     expect([...grokPreview.default_surfaces].sort()).toEqual(["surface:grok:production", "surface:xai:production"]);
     expect(grokPreview.shared_provider_authority).toContain("does not isolate");
     await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex:production", credential_account_id: "codex_b" }, NOW);
-    expect(sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials WHERE api_key_id = 'key_old'").get())
-      .toEqual({ codex_auth_id: "codex_a" });
+    expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_old'").get())
+      .toEqual({ credential_id: "codex_a" });
     expect(sqlite.prepare("SELECT key_hash, scopes, user_id FROM api_keys WHERE id = 'key_old'").get())
       .toEqual({ key_hash: "hash_old", scopes: '["surface:codex:production"]', user_id: "user_a" });
     const selected = await selectIssuanceDefaults(env, ["surface:codex:production", "surface:xai:production"], async () => undefined, NOW);
@@ -288,7 +289,7 @@ describe("credential defaults and retirement", () => {
 
     await expect(disconnectCredential(env, ACTOR, { kind: "codex", account_id: "codex_old" }, async () => undefined, NOW))
       .rejects.toMatchObject({ code: "credential_disconnect_blocked" });
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id = 'codex_old'").get()).toEqual({ status: "active" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "active" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit WHERE action = 'credential.disconnect' AND result = 'ok'").get())
       .toEqual({ count: 0 });
 
@@ -302,13 +303,13 @@ describe("credential defaults and retirement", () => {
     expect(migrated).toEqual({ migrated_bindings: 2, migrated_defaults: 1 });
     const bindingAudit = sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE action = 'credential.migrate_bindings'").get() as { meta: string };
     expect(JSON.parse(bindingAudit.meta)).toMatchObject({ changed: 2, replacement_account_id: "codex_new" });
-    expect(sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials WHERE api_key_id = 'key_keep'").get())
-      .toEqual({ codex_auth_id: "codex_old" });
-    expect(sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials WHERE api_key_id = 'key_move'").get())
-      .toEqual({ codex_auth_id: "codex_new" });
+    expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_keep'").get())
+      .toEqual({ credential_id: "codex_old" });
+    expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_move'").get())
+      .toEqual({ credential_id: "codex_new" });
     expect(sqlite.prepare("SELECT key_hash, scopes, user_id, expires_at FROM api_keys WHERE id = 'key_move'").get())
       .toEqual({ key_hash: "hash_move", scopes: '["surface:codex:production"]', user_id: "user_a", expires_at: null });
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id = 'codex_old'").get()).toEqual({ status: "retiring" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "retiring" });
     await expect(commitIssuedKey(env, ACTOR, {
       user_id: "user_a",
       name: "Replacement",
@@ -324,14 +325,14 @@ describe("credential defaults and retirement", () => {
       throw new Error("cleanup failed");
     }, NOW);
     expect(partial).toMatchObject({ completion: "partial", d1_status: "revoked", token_cleanup: "failed", recovery: "retry_cleanup" });
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
     const auditsBeforeRetry = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get() as { count: number };
     const retried = await retryCredentialCleanup(env, ACTOR, { kind: "codex", account_id: "codex_old" }, async () => undefined, NOW);
     expect(retried).toMatchObject({ completion: "complete", d1_status: "revoked", token_cleanup: "cleared" });
     const auditsAfterRetry = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get();
     expect(auditsAfterRetry).toEqual({ count: auditsBeforeRetry.count + 1 });
-    expect(sqlite.prepare("SELECT codex_auth_id FROM api_key_surface_credentials WHERE api_key_id = 'key_keep'").get())
-      .toEqual({ codex_auth_id: "codex_old" });
+    expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_keep'").get())
+      .toEqual({ credential_id: "codex_old" });
     expect(sqlite.prepare("SELECT key_hash FROM api_keys WHERE id = 'key_move'").get()).toEqual({ key_hash: "hash_move" });
     await expect(migrateCredentialBindings(env, ACTOR, {
       kind: "codex",
@@ -341,7 +342,7 @@ describe("credential defaults and retirement", () => {
       default_surfaces: ["surface:codex:production"]
     }, NOW)).rejects.toMatchObject({ code: "retirement_unchanged" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual(auditsAfterRetry);
-    expect(sqlite.prepare("SELECT status FROM codex_auths WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
   });
 });
 
@@ -373,8 +374,7 @@ describe("credential default routes", () => {
     expect(retried.headers.get("Content-Type")).toContain("application/json");
     expect(await retried.json()).toEqual({ completion: "complete", d1_status: "revoked", token_cleanup: "cleared" });
     expect(cleanupAttempts).toBe(2);
-    const table = kind === "codex" ? "codex_auths" : "subscription_accounts";
-    expect(sqlite.prepare(`SELECT status FROM ${table} WHERE id='old'`).get()).toEqual({ status: "revoked" });
+    expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "revoked" });
     expect(sqlite.prepare("SELECT action,result FROM operator_mutation_audit ORDER BY rowid").all()).toEqual([
       { action: "credential.disconnect", result: "ok" }, { action: "credential.cleanup", result: "error" },
       { action: "credential.cleanup_retry", result: "ok" }
@@ -455,14 +455,14 @@ function seedAdmin(sqlite: DatabaseSync): void {
 
 function seedCodex(sqlite: DatabaseSync, id: string, status: string, expiresAt: string): void {
   sqlite.prepare(
-    `INSERT INTO codex_auths (id, kind, label, environment, status, expires_at, created_at, updated_at)
-     VALUES (?, 'shared', ?, 'production', ?, ?, ?, ?)`
+    `INSERT INTO credentials (id, kind, label, environment, status, expires_at, created_at, updated_at, capability_source)
+     VALUES (?, 'shared', ?, 'production', ?, ?, ?, ?, 'chatgpt')`
   ).run(id, id, status, expiresAt, NOW.toISOString(), NOW.toISOString());
 }
 
 function seedGrok(sqlite: DatabaseSync, id: string, status: string): void {
   sqlite.prepare(
-    `INSERT INTO subscription_accounts
+    `INSERT INTO credentials
        (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
      VALUES (?, 'grok', 'production', ?, ?, 1, ?, ?)`
   ).run(id, id, status, NOW.toISOString(), NOW.toISOString());
@@ -470,13 +470,12 @@ function seedGrok(sqlite: DatabaseSync, id: string, status: string): void {
 
 function seedSurfaceBinding(sqlite: DatabaseSync, id: string, surface: "codex" | "grok" | "xai", accountId: string): void {
   const grant = `surface:${surface}:production`;
-  if (surface === "xai") sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_a',?,?)").run(accountId, NOW.toISOString());
+  if (surface === "xai") sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_a',?,?)").run(accountId, NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at)
     VALUES (?,'user_a',?,'synthetic-hash','active',?,?)`).run(id, `display_${id}`, JSON.stringify([grant]), NOW.toISOString());
   sqlite.prepare(`INSERT INTO api_key_surface_credentials
-    (api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at)
-    VALUES (?,?,?,?,?,?)`).run(id, grant, surface === "codex" ? accountId : null,
-      surface === "codex" ? null : accountId, NOW.toISOString(), NOW.toISOString());
+    (api_key_id,surface_grant,credential_id,created_at,updated_at)
+    VALUES (?,?,?,?,?)`).run(id, grant, accountId, NOW.toISOString(), NOW.toISOString());
 }
 
 function seedKey(sqlite: DatabaseSync, id: string, codexAuthId: string, keyHash: string, familyId = `family:${id}`): void {
@@ -487,7 +486,7 @@ function seedKey(sqlite: DatabaseSync, id: string, codexAuthId: string, keyHash:
   ).run(id, id.slice(0, 12), keyHash, familyId, NOW.toISOString());
   sqlite.prepare(
     `INSERT INTO api_key_surface_credentials
-       (api_key_id, surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at)
-     VALUES (?, 'surface:codex:production', ?, NULL, ?, ?)`
+       (api_key_id, surface_grant, credential_id, created_at, updated_at)
+     VALUES (?, 'surface:codex:production', ?, ?, ?)`
   ).run(id, codexAuthId, NOW.toISOString(), NOW.toISOString());
 }

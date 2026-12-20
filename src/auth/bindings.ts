@@ -6,7 +6,6 @@ import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { generateId, nowIso } from "../crypto";
 import { HttpError, adminRequired, userInactive } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
-import { isChatgptProductionSlot, type CredentialSlotId } from "../plans/execution-plans";
 import { keyIsLive } from "./key-state";
 import { replacementCredentialMetadataSql } from "./credential-defaults";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
@@ -18,13 +17,12 @@ import { serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./servi
 export interface ApiKeySurfaceCredentialRow {
   api_key_id: string;
   surface_grant: string;
-  codex_auth_id: string | null;
-  subscription_account_id: string | null;
+  credential_id: string;
   created_at: string;
   updated_at: string;
 }
 
-export const API_KEY_SURFACE_CREDENTIAL_COLUMNS = "api_key_id, surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at";
+export const API_KEY_SURFACE_CREDENTIAL_COLUMNS = "api_key_id, surface_grant, credential_id, created_at, updated_at";
 
 export type SurfaceCredentialSelection =
   | { surface_grant: "surface:codex:production"; credential_account_id: string }
@@ -32,19 +30,6 @@ export type SurfaceCredentialSelection =
       surface_grant: "surface:grok:production" | "surface:xai:production";
       credential_account_id: string;
     };
-
-function credentialColumnIds(selection: {
-  surface_grant: SurfaceCredentialSelection["surface_grant"];
-  credential_account_id: string;
-}): {
-  codexAuthId: string | null;
-  subscriptionAccountId: string | null;
-} {
-  if (selection.surface_grant === "surface:codex:production") {
-    return { codexAuthId: selection.credential_account_id, subscriptionAccountId: null };
-  }
-  return { codexAuthId: null, subscriptionAccountId: selection.credential_account_id };
-}
 
 export async function insertBoundApiKey(
   env: Env,
@@ -104,7 +89,7 @@ export async function insertBoundApiKey(
   // A shared selection is never upgraded to personal authority, even if the
   // row for the observed ID changes between preflight and the write.
   const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?", "?")
-    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM codex_auths WHERE id=? AND ${CODEX_SHARED_PRODUCTION_SQL})` : "1";
+    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${CODEX_SHARED_PRODUCTION_SQL})` : "1";
   const copyGuard = copySource ? copiedBindingsUsableSql() : "1";
   const authority = keyActorAuthority(input.actor, row.user_id);
   const insert = env.DB.prepare(
@@ -172,26 +157,22 @@ export async function insertBoundApiKey(
   if (input.copy_bindings_from_api_key_id) {
     statements.push(env.DB.prepare(
       `INSERT INTO api_key_surface_credentials
-         (api_key_id, surface_grant, codex_auth_id, subscription_account_id,
-          created_at, updated_at)
-       SELECT ?, surface_grant, codex_auth_id, subscription_account_id, ?, ?
+         (api_key_id, surface_grant, credential_id, created_at, updated_at)
+       SELECT ?, surface_grant, credential_id, ?, ?
        FROM api_key_surface_credentials
        WHERE api_key_id = ? AND surface_grant IN (SELECT value FROM json_each(?))
          AND changes() = 1`
     ).bind(row.id, timestamp, timestamp, input.copy_bindings_from_api_key_id, row.scopes));
   } else {
     for (const selection of input.selections ?? []) {
-      const { codexAuthId, subscriptionAccountId } = credentialColumnIds(selection);
       statements.push(env.DB.prepare(
         `INSERT INTO api_key_surface_credentials
-           (api_key_id, surface_grant, codex_auth_id, subscription_account_id,
-            created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`
+           (api_key_id, surface_grant, credential_id, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ? WHERE changes() = 1`
       ).bind(
         row.id,
         selection.surface_grant,
-        codexAuthId,
-        subscriptionAccountId,
+        selection.credential_account_id,
         timestamp,
         timestamp
       ));
@@ -222,11 +203,11 @@ function copiedBindingsUsableSql(): string {
       SELECT 1 FROM api_key_surface_credentials AS binding
       WHERE binding.api_key_id = ? AND binding.surface_grant = required_surface.value
         AND ((required_surface.value = 'surface:codex:production' AND EXISTS (
-          SELECT 1 FROM codex_auths AS account WHERE account.id = binding.codex_auth_id
+          SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
             AND ${replacementCredentialMetadataSql("codex", "account")}
-        )) OR (required_surface.value = 'surface:codex:production' AND ${personalCodexUsableSql("binding.codex_auth_id", "?", "?")})
+        )) OR (required_surface.value = 'surface:codex:production' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
         OR (required_surface.value IN ('surface:grok:production','surface:xai:production') AND EXISTS (
-          SELECT 1 FROM subscription_accounts AS account WHERE account.id = binding.subscription_account_id
+          SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
             AND ${replacementCredentialMetadataSql("grok", "account")}
         )))
     )
@@ -318,7 +299,7 @@ export async function listApiKeySurfaceCredentials(
   // This is an organization operator inventory. Personal connections are read
   // through the owner namespace, not this inventory or the operator's key view.
   const sql = `SELECT ${API_KEY_SURFACE_CREDENTIAL_COLUMNS} FROM api_key_surface_credentials b
-    WHERE NOT EXISTS (SELECT 1 FROM codex_auths a WHERE a.id=b.codex_auth_id AND a.kind='personal')`;
+    WHERE NOT EXISTS (SELECT 1 FROM credentials a WHERE a.id=b.credential_id AND a.kind='personal')`;
   const statement = apiKeyId ? env.DB.prepare(`${sql} AND b.api_key_id=? ORDER BY surface_grant`).bind(apiKeyId)
     : env.DB.prepare(`${sql} ORDER BY api_key_id, surface_grant`);
   const result = await statement.all<ApiKeySurfaceCredentialRow>();
@@ -337,34 +318,30 @@ export async function replaceApiKeySurfaceCredential(
 ): Promise<ApiKeySurfaceCredentialRow> {
   await assertCredentialAccountCompatible(env, input.surface_grant, input.credential_account_id);
   const timestamp = nowIso(now);
-  const { codexAuthId, subscriptionAccountId } = credentialColumnIds(input);
   const account = input.surface_grant === "surface:codex:production"
-    ? `EXISTS (SELECT 1 FROM codex_auths WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL})`
-    : `EXISTS (SELECT 1 FROM subscription_accounts WHERE id = ? AND ${GROK_PRODUCTION_SQL} AND ${ADMINISTRATIVE_TERMINAL_SQL})`;
+    ? `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL})`
+    : `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${GROK_PRODUCTION_SQL} AND ${ADMINISTRATIVE_TERMINAL_SQL})`;
   const authority = serviceAdminAuthorityBindings(env, actor);
   const results = await env.DB.batch([env.DB.prepare(
     `INSERT INTO api_key_surface_credentials
-       (api_key_id, surface_grant, codex_auth_id, subscription_account_id,
-        created_at, updated_at)
-     SELECT ?, ?, ?, ?, ?, ?
+       (api_key_id, surface_grant, credential_id, created_at, updated_at)
+     SELECT ?, ?, ?, ?, ?
      WHERE EXISTS (
        SELECT 1 FROM api_keys AS k WHERE k.id = ? AND k.status = 'active'
          AND NOT EXISTS (
-           SELECT 1 FROM api_key_surface_credentials incumbent JOIN codex_auths ca ON ca.id = incumbent.codex_auth_id
+           SELECT 1 FROM api_key_surface_credentials incumbent JOIN credentials ca ON ca.id = incumbent.credential_id
            WHERE incumbent.api_key_id = k.id AND incumbent.surface_grant = ? AND ca.kind = 'personal'
          )
          AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(k.scopes) THEN k.scopes ELSE '[]' END)
            WHERE value = ?)
      ) AND ${account} AND ${serviceAdminAuthoritySql}
      ON CONFLICT(api_key_id, surface_grant) DO UPDATE SET
-       codex_auth_id = excluded.codex_auth_id,
-       subscription_account_id = excluded.subscription_account_id,
+       credential_id = excluded.credential_id,
        updated_at = excluded.updated_at`
   ).bind(
     input.api_key_id,
     input.surface_grant,
-    codexAuthId,
-    subscriptionAccountId,
+    input.credential_account_id,
     timestamp,
     timestamp,
     input.api_key_id,
@@ -392,21 +369,6 @@ export async function replaceApiKeySurfaceCredential(
   return row;
 }
 
-export function credentialAccountId(row: ApiKeySurfaceCredentialRow, slot: CredentialSlotId): string {
-  const accountId = isChatgptProductionSlot(slot)
-    ? row.codex_auth_id
-    : row.subscription_account_id;
-  if (!accountId) {
-    throw new HttpError(
-      500,
-      "Credential binding is incompatible with the Execution Plan",
-      "server_error",
-      "invalid_credential_binding"
-    );
-  }
-  return accountId;
-}
-
 export async function assertCredentialAccountCompatible(
   env: Env,
   surfaceGrant: SurfaceCredentialSelection["surface_grant"],
@@ -414,7 +376,7 @@ export async function assertCredentialAccountCompatible(
 ): Promise<void> {
   if (surfaceGrant === "surface:codex:production") {
     const row = await env.DB.prepare(
-      `SELECT id FROM codex_auths
+      `SELECT id FROM credentials
        WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
          AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL}
        LIMIT 1`
@@ -425,7 +387,7 @@ export async function assertCredentialAccountCompatible(
     return;
   }
   const row = await env.DB.prepare(
-    `SELECT id FROM subscription_accounts
+    `SELECT id FROM credentials
      WHERE id = ? AND ${GROK_PRODUCTION_SQL}
        AND ${ADMINISTRATIVE_TERMINAL_SQL}
      LIMIT 1`

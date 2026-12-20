@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { expect, onTestFinished } from "vitest";
-import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
+import { CODEX_AUTH_COLUMNS, SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
@@ -230,7 +230,7 @@ export async function createKey(fixture: Fixture, userId: string, scopes: string
   const bodyScopes = issuable ? scopes : ["surface:codex:production"];
   fixture.db.ensureCredentialAccountsForScopes(bodyScopes);
   if (bodyScopes.includes("surface:xai:production")) {
-    await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
+    await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
   }
   const credential_bindings = bodyScopes.map((scope) => ({
     surface_grant: scope,
@@ -510,7 +510,11 @@ export class RouterTestDatabase {
     dashboardReadFailure?: "usage" | "auth"
   ) {
     this.testDb = createTestD1({
-      onPrepare: (sql) => this.preparedSql.push(sql),
+      onPrepare: (sql) => {
+        this.preparedSql.push(sql);
+        // The ChatGPT account read fails while every write and the Grok read still work.
+        if (dashboardReadFailure === "auth" && sql.includes(`SELECT ${CODEX_AUTH_COLUMNS} FROM credentials`)) throw new Error("auth dashboard read failed");
+      },
       onBind: (_sql, values) => this.preparedBindings.push([...values]),
       beforeRun: async (sql) => {
         if (sql.replace(/\s+/g, " ").trim().startsWith("UPDATE api_keys SET last_used_at")) {
@@ -533,9 +537,6 @@ export class RouterTestDatabase {
       // An unavailable ledger takes its writers with it; the audit insert itself still commits.
       this.sqlite.exec("DROP TRIGGER response_usage; DROP TRIGGER video_start_usage; DROP TRIGGER video_terminal_usage; DROP TABLE usage_daily; DROP TABLE media_usage_daily");
     }
-    if (dashboardReadFailure === "auth") {
-      this.sqlite.exec("DROP TABLE codex_auths");
-    }
   }
 
   close(): void {
@@ -555,7 +556,7 @@ export class RouterTestDatabase {
   }
 
   get codexAuths(): Map<string, Record<string, unknown>> {
-    return this.tableMap("codex_auths", (row) => String(row.id));
+    return this.tableMap("credentials", (row) => String(row.id));
   }
 
   get audit(): Array<Record<string, unknown>> {
@@ -576,7 +577,7 @@ export class RouterTestDatabase {
   }
 
   get subscriptionAccounts(): Map<string, Record<string, unknown>> {
-    return this.tableMap("subscription_accounts", (row) => String(row.id));
+    return this.tableMap("credentials", (row) => String(row.id));
   }
 
   get operatorMutationAudit(): Array<Record<string, unknown>> {
@@ -611,7 +612,7 @@ export class RouterTestDatabase {
     if (scopes.some((scope) => scope === "surface:grok:production" || scope === "surface:xai:production")
       && !this.subscriptionAccounts.has("sub_grok_test")) {
       this.sqlite.prepare(
-        `INSERT INTO subscription_accounts
+        `INSERT INTO credentials
            (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
          VALUES ('sub_grok_test', 'grok', 'production', 'Grok test', 'pending_credential', 0, ?, ?)`
       ).run("2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
@@ -620,10 +621,9 @@ export class RouterTestDatabase {
 
   seedCodexAuth(row: Record<string, unknown>): void {
     this.sqlite.prepare(
-      `INSERT INTO codex_auths
-         (id, kind, upstream_email, upstream_account_id, status, expires_at,
-          last_refresh_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO credentials
+         (id, kind, upstream_email, upstream_account_id, status, expires_at, last_refresh_at, created_at, updated_at, capability_source, label)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'chatgpt', 'ChatGPT')
        ON CONFLICT(id) DO UPDATE SET
          upstream_email = excluded.upstream_email,
          upstream_account_id = excluded.upstream_account_id,
@@ -651,7 +651,7 @@ export class RouterTestDatabase {
     updated_at: string;
   }): void {
     this.sqlite.prepare(
-      `UPDATE codex_auths
+      `UPDATE credentials
        SET status = ?, expires_at = ?, last_refresh_at = ?, updated_at = ?
        WHERE id = ?`
     ).run(
@@ -665,7 +665,7 @@ export class RouterTestDatabase {
 
   updateSubscriptionAccount(id: string, status: string, expiresAt: string): void {
     this.sqlite.prepare(
-      `UPDATE subscription_accounts
+      `UPDATE credentials
        SET status = ?, expires_at = ?, updated_at = ?
        WHERE id = ?`
     ).run(status, expiresAt, "2026-06-24T00:00:00.000Z", id);

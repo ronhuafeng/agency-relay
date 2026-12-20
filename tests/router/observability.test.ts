@@ -20,10 +20,8 @@ vi.mock("../../src/auth/bindings", () => ({
   getApiKeySurfaceCredential: vi.fn(async () => ({
     api_key_id: "key_observation",
     surface_grant: "surface:codex:production",
-    codex_auth_id: "shared_default",
-    subscription_account_id: null
-  })),
-  credentialAccountId: vi.fn(() => "shared_default")
+    credential_id: "shared_default"
+  }))
 }));
 
 vi.mock("../../src/auth/authenticate", () => ({

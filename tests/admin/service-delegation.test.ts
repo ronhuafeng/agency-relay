@@ -25,8 +25,8 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id=? AND surface_grant='surface:codex:production'").run(service.id);
   db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex:production','limited',12,'t','t')").run(service.id);
   db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('private-upstream-id','shared','Private upstream label','production','active','t','t');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','private-upstream-id','t','t');`);
+    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('private-upstream-id','shared','Private upstream label','production','active','t','t','chatgpt');
+    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','private-upstream-id','t','t');`);
   await f.tokenAuthority.saveToken({auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const call=(path:string,options:{person?:string;method?:string;body?:Record<string,unknown>;html?:boolean;origin?:string|null}={})=>{
     const method=options.method??"GET";const headers=new Headers({Cookie:`__Host-agency-console=${tokens[options.person??owner.id]}`,Accept:options.html?"text/html":"application/json"});
@@ -87,8 +87,7 @@ it("keeps delegated local configuration independent of key and quota reads while
       DROP TABLE user_surface_credit_usage;
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
-      DROP TABLE codex_auths;
-      DROP TABLE subscription_accounts;`);
+      DROP TABLE credentials;`);
     const response=await f.call(f.prefix+'?view=setup',{html:true});
     expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;

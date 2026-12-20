@@ -4,17 +4,22 @@ import { adminDashboardResponse } from "../../src/console/dashboard";
 import { type DashboardMutationFlash } from "../../src/console/dashboard-data";
 import { unavailableCodexAccountSnapshot, type CodexAccountSnapshot } from "../../src/codex/account";
 import { createTestD1 } from "../support/sqlite-d1";
+import { CODEX_AUTH_COLUMNS } from "../../src/codex/credential-store";
+
+// The two provider inventories read one table; these name each read.
+const CODEX_READ = `SELECT ${CODEX_AUTH_COLUMNS} FROM credentials`;
+const GROK_LIST = "FROM credentials WHERE capability_source = 'grok' ORDER BY";
 
 function fixture(failure?: string) {
   const db = createTestD1({ onPrepare: sql => { if (failure && sql.includes(failure)) throw new Error("Synthetic required read failure"); } });
   onTestFinished(() => db.close());
   const at = "2026-09-12T09:00:00.000Z";
   for (const id of ["collision", "chatgpt-only", "name / & 中文"]) {
-    db.sqlite.prepare("INSERT INTO codex_auths(id,kind,label,environment,status,expires_at,created_at,updated_at) VALUES(?,'shared',?,'production','active',?,?,?)")
+    db.sqlite.prepare("INSERT INTO credentials(id,kind,label,environment,status,expires_at,created_at,updated_at,capability_source) VALUES(?,'shared',?,'production','active',?,?,?,'chatgpt')")
       .run(id, id === "name / & 中文" ? "Long <script> label & 中文" : "Same label", at, at, at);
   }
-  for (const id of ["collision", "grok-only"]) {
-    db.sqlite.prepare("INSERT INTO subscription_accounts(id,capability_source,environment,label,status,created_at,updated_at) VALUES(?,'grok','production','Same label','reauth_required',?,?)").run(id, at, at);
+  for (const id of ["twin", "grok-only"]) {
+    db.sqlite.prepare("INSERT INTO credentials(id,capability_source,environment,label,status,created_at,updated_at) VALUES(?,'grok','production','Same label','reauth_required',?,?)").run(id, at, at);
   }
   const load = vi.fn(async () => unavailableCodexAccountSnapshot());
   const render = async (query = "", mutationFlash?: DashboardMutationFlash, path = "/admin", view = "credentials") => {
@@ -39,11 +44,11 @@ function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { perso
   f.db.sqlite.prepare("INSERT OR IGNORE INTO users(id,status,created_at,updated_at,account_kind) VALUES(?,?,?,?,'human')").run(person, input.personStatus ?? "active", at, at);
   f.db.sqlite.prepare("INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)")
     .run(id, person, `prefix_${id}`, `private_hash_${id}`, input.status ?? "active", input.rawScopes ?? JSON.stringify(grants), input.expires ?? null, at);
+  const account = input.account ?? (input.provider === "codex" ? "collision" : "twin");
   for (const grant of input.bound ?? grants) {
-    const codex = (input.provider ?? "grok") === "codex";
-    if (grant === "surface:xai:production") f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,account_id,updated_at) VALUES(?,?,?)").run(person, input.account ?? "collision", at);
-    f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at) VALUES(?,?,?,?,?,?)")
-      .run(id, grant, codex ? input.account ?? "collision" : null, codex ? null : input.account ?? "collision", at, at);
+    if (grant === "surface:xai:production") f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES(?,?,?)").run(person, account, at);
+    f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES(?,?,?,?,?)")
+      .run(id, grant, account, at, at);
   }
 }
 
@@ -77,9 +82,9 @@ describe("account linked access", () => {
     expect(remaining?.querySelector("time")?.dateTime).toBe("2026-09-17T20:00:00.000Z");
 
     const policy = { enabled: true, defaultPercent: 0, weekdays: {}, dates: { "2026-09-12": 10, "2026-09-13": 20 } };
-    f.db.sqlite.prepare("UPDATE codex_auths SET daily_usage_policy=? WHERE id='collision'").run(JSON.stringify(policy));
+    f.db.sqlite.prepare("UPDATE credentials SET daily_usage_policy=? WHERE id='collision'").run(JSON.stringify(policy));
     f.db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations
-      (account_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
+      (credential_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
       VALUES ('collision','2026-09-12',?,604800,7000,7000,'2026-09-12T09:00:00Z')`).run(weeklyWindow.resetsAt);
     weeklyWindow.usedPercent = 75;
     f.load.mockResolvedValueOnce(snapshot);
@@ -99,9 +104,9 @@ describe("account linked access", () => {
     seedLinkedKey(f, "grok-both", { person: "People / <team> & 中文" });
     seedLinkedKey(f, "codex-only", { provider: "codex", grants: ["surface:codex:production"] });
     seedLinkedKey(f, "grok-other", { account: "grok-only" });
-    f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES (?, 'grok-only', 't')").run("People / <team> & 中文");
-    f.db.sqlite.prepare("UPDATE api_key_surface_credentials SET subscription_account_id='grok-only' WHERE api_key_id='grok-both' AND surface_grant='surface:xai:production'").run();
-    const { html } = await f.render("&account=grok%3Acollision&q=not-matching");
+    f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'grok-only', 't')").run("People / <team> & 中文");
+    f.db.sqlite.prepare("UPDATE api_key_surface_credentials SET credential_id='grok-only' WHERE api_key_id='grok-both' AND surface_grant='surface:xai:production'").run();
+    const { html } = await f.render("&account=grok%3Atwin&q=not-matching");
     const list = linkedSection(html);
     expect(new JSDOM(list).window.document.querySelector('h2')?.textContent).toBe('1 个关联密钥');
     expect(list.match(/data-linked-key=/g)).toHaveLength(1);
@@ -130,7 +135,7 @@ describe("account linked access", () => {
   ] as const)("keeps access state explicit: %j", async (input, label) => {
     const f = fixture();
     seedLinkedKey(f, "state-key", input as Parameters<typeof seedLinkedKey>[2]);
-    const { html } = await f.render("&account=grok%3Acollision");
+    const { html } = await f.render("&account=grok%3Atwin");
     expect(linkedSection(html)).toContain(label);
     expect(linkedSection(html)).not.toContain("Verified");
   });
@@ -138,11 +143,11 @@ describe("account linked access", () => {
   it("counts every linked key and pages without duplicating multi-client bindings", async () => {
     const f = fixture();
     for (let i = 0; i < 65; i++) seedLinkedKey(f, `key-${String(i).padStart(3, "0")}`);
-    const first = await f.render("&account=grok%3Acollision&q=ChatGPT");
+    const first = await f.render("&account=grok%3Atwin&q=ChatGPT");
     expect(new JSDOM(linkedSection(first.html)).window.document.querySelector('h2')?.textContent).toBe('65 个关联密钥');
     expect(linkedSection(first.html).match(/data-linked-key=/g)).toHaveLength(40);
     expect(linkedSection(first.html)).toContain('q=ChatGPT&amp;page=2#account-keys');
-    const second = await f.render("&account=grok%3Acollision&q=ChatGPT&page=2");
+    const second = await f.render("&account=grok%3Atwin&q=ChatGPT&page=2");
     expect(linkedSection(second.html).match(/data-linked-key=/g)).toHaveLength(25);
     expect(linkedSection(second.html)).toContain('data-linked-key="key-064"');
     expect(second.html).toContain('name="return_page" value="2"');
@@ -150,7 +155,7 @@ describe("account linked access", () => {
     const switchLink = second.html.match(/class="account-link"[^>]*href="([^"]*account=codex%3Acollision[^"]*)"/)?.[1];
     expect(switchLink).toBeDefined();
     expect(switchLink).not.toContain("page=");
-    const beyond = await f.render("&account=grok%3Acollision&page=3");
+    const beyond = await f.render("&account=grok%3Atwin&page=3");
     expect(beyond.html).toContain('data-empty="page"');
     expect(beyond.html).not.toContain('data-empty="none"');
     expect(new JSDOM(linkedSection(beyond.html)).window.document.querySelector("h2")?.textContent).toBe("65 个关联密钥");
@@ -162,7 +167,7 @@ describe("account linked access", () => {
     for (const query of ["", "&task=add-account", "&account=grok%3Amissing"]) expect((await f.render(query)).response.status).toBe(200);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
-    const { response, html } = await f.render("&account=grok%3Acollision", { kind: "grok_refreshed", account_id: "collision" });
+    const { response, html } = await f.render("&account=grok%3Atwin", { kind: "grok_refreshed", account_id: "twin" });
     expect(response.status).toBe(503);
     expect(html).toContain('data-mutation-flash="grok_refreshed"');
     expect(html).toContain("控制台暂时打不开");
@@ -173,7 +178,7 @@ describe("account linked access", () => {
 
   it("keeps disconnect unavailable until the retirement impact is known and recovers on a fresh read", async () => {
     const f = fixture("FROM organization_surface_credential_defaults AS d");
-    f.db.sqlite.prepare("UPDATE codex_auths SET expires_at=NULL WHERE id='collision'").run();
+    f.db.sqlite.prepare("UPDATE credentials SET expires_at=NULL WHERE id='collision'").run();
     const failed = await f.render("&account=codex%3Acollision");
     expect(failed.response.status).toBe(200);
     const failedDocument = new JSDOM(failed.html).window.document;
@@ -195,7 +200,7 @@ describe("account linked access", () => {
 
   it.each([false,true])("keeps unrevoked bindings blocking disconnect without disabling connection recovery (expired and disabled=%s)", async expired => {
     const f = fixture();
-    f.db.sqlite.prepare("UPDATE codex_auths SET expires_at=NULL WHERE id='collision'").run();
+    f.db.sqlite.prepare("UPDATE credentials SET expires_at=NULL WHERE id='collision'").run();
     seedLinkedKey(f, "live-codex", { provider: "codex", grants: ["surface:codex:production"], ...(expired ? {expires:"2026-01-01T00:00:00.000Z",personStatus:"disabled"} : {}) });
     const { html } = await f.render("&account=codex%3Acollision");
     const document = new JSDOM(html).window.document;
@@ -264,7 +269,7 @@ describe("exact account tasks", () => {
     expect(response.status).toBe(200);
     expect(html.match(/<li data-account-key=/g)).toHaveLength(5);
     expect(html).toContain("account=codex%3Acollision");
-    expect(html).toContain("account=grok%3Acollision");
+    expect(html).toContain("account=grok%3Atwin");
     expect(html).toContain("task=add-account");
     expect(new JSDOM(html).window.document.querySelector('#accounts-list form[method="post"]')).toBeNull();
     expect(new JSDOM(html).window.document.querySelectorAll('.account-defaults form')).toHaveLength(3);
@@ -272,18 +277,19 @@ describe("exact account tasks", () => {
     expect(f.load).not.toHaveBeenCalled();
   });
 
-  it.each(["codex", "grok"])("keeps same-ID, same-label %s controls isolated", async provider => {
+  it.each(["codex", "grok"])("keeps same-label %s controls isolated", async provider => {
     const f = fixture();
-    const { response, html } = await f.render(`&account=${provider}%3Acollision`);
+    const id = provider === "codex" ? "collision" : "twin";
+    const { response, html } = await f.render(`&account=${provider}%3A${id}`);
     expect(response.status).toBe(200);
     const pane = detail(html);
     expect(pane).toContain(`data-${provider}-admin="true"`);
     expect(pane).not.toContain(`data-${provider === "codex" ? "grok" : "codex"}-admin="true"`);
     const actions = [...pane.matchAll(/<form[^>]*\saction="([^"]+)"/g)].map(match => match[1]);
-    const prefix = `/admin/ui/${provider === "codex" ? "codex-auths" : "subscriptions"}/collision/`;
+    const prefix = `/admin/ui/${provider === "codex" ? "codex-auths" : "subscriptions"}/${id}/`;
     expect(actions.length).toBeGreaterThan(0);
     expect(actions.every(action => action.startsWith(prefix))).toBe(true);
-    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;account=${provider}%3Acollision"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;account=${provider}%3A${id}"`);
     expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials#accounts-list");
     if (provider === "codex") {
       expect(f.load.mock.calls).toEqual([["collision"]]);
@@ -323,20 +329,21 @@ describe("exact account tasks", () => {
 
   it.each(["codex", "grok"])("keeps %s sign-in material and cancel bound to its selected account", async provider => {
     const f = fixture();
-    const flash = { kind: `${provider}_oauth_started`, [provider === "codex" ? "auth_id" : "account_id"]: "collision", session_id: "synthetic-pending", authorize_url: "https://example.test/login", redirect_uri: "http://localhost/callback" } as DashboardMutationFlash;
+    const id = provider === "codex" ? "collision" : "twin";
+    const flash = { kind: `${provider}_oauth_started`, [provider === "codex" ? "auth_id" : "account_id"]: id, session_id: "synthetic-pending", authorize_url: "https://example.test/login", redirect_uri: "http://localhost/callback" } as DashboardMutationFlash;
     const { html } = await f.render("", flash);
     const pane = detail(html);
     expect(pane).toContain('data-mgmt-state="authorizing"');
     expect(pane).toContain('name="session_id" value="synthetic-pending"');
-    expect(pane).toMatch(new RegExp(`<a[^>]*href="/admin\\?view=credentials&amp;account=${provider}%3Acollision"[^>]*data-action="oauth-cancel"`));
+    expect(pane).toMatch(new RegExp(`<a[^>]*href="/admin\\?view=credentials&amp;account=${provider}%3A${id}"[^>]*data-action="oauth-cancel"`));
     expect(pane).not.toContain('data-dashboard-draft=');
     expect(pane).not.toContain('name="return_range"');
-    const returned = await f.render(`&account=${provider}%3Acollision`);
+    const returned = await f.render(`&account=${provider}%3A${id}`);
     expect(returned.html).not.toContain('data-oauth-pending="true"');
     expect(returned.html).not.toContain('synthetic-pending');
   });
 
-  it.each(["FROM codex_auths", "FROM subscription_accounts"])("keeps required metadata failures unavailable: %s", async failure => {
+  it.each([["ChatGPT", CODEX_READ], ["Grok", GROK_LIST]])("keeps required %s metadata failures unavailable", async (_provider, failure) => {
     const f = fixture(failure);
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => spy.mockRestore());
@@ -347,7 +354,7 @@ describe("exact account tasks", () => {
     expect(html).not.toContain('method="post"');
   });
 
-  it.each(["&account=", "&account=unknown%3Acollision", "&account=codex%3A", "&account=codex%3A%20", "&account=codex%3Acollision&account=grok%3Acollision", "&account=codex%3Acollision&task=add-account", "&account=codex%3Ax%00", "&task=give-access", "&q=one&q=two", "&q=%00", `&q=${"a".repeat(257)}`, "&page=1", "&account=grok%3Acollision&page=0", "&account=grok%3Acollision&page=2&page=3", "&account=grok%3Acollision&page=9007199254740991", "&key_q=test", "&key_page=1"])("rejects an ambiguous or invalid account query: %s", async query => {
+  it.each(["&account=", "&account=unknown%3Acollision", "&account=codex%3A", "&account=codex%3A%20", "&account=codex%3Acollision&account=grok%3Atwin", "&account=codex%3Acollision&task=add-account", "&account=codex%3Ax%00", "&task=give-access", "&q=one&q=two", "&q=%00", `&q=${"a".repeat(257)}`, "&page=1", "&account=grok%3Atwin&page=0", "&account=grok%3Atwin&page=2&page=3", "&account=grok%3Atwin&page=9007199254740991", "&key_q=test", "&key_page=1"])("rejects an ambiguous or invalid account query: %s", async query => {
     const f = fixture();
     const { response, html } = await f.render(query);
     expect(response.status).toBe(400);
@@ -362,9 +369,9 @@ describe("ChatGPT admission presentation", () => {
   // or a selectable replacement. Equivalent control layout changes remain valid.
   it.each([["active", "已连接"], ["reauth_required", "需要重新连接"], ["revoked", "已断开"]])("retains %s health while paused and excludes new assignment", async (status, health) => {
     const f = fixture();
-    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','collision','2026-09-12','2026-09-12')").run();
+    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','collision','2026-09-12','2026-09-12')").run();
     seedLinkedKey(f, "pause-bound", {provider: "codex", grants: ["surface:codex:production"]});
-    f.db.sqlite.prepare("UPDATE codex_auths SET admission_state='paused',status=?,expires_at=NULL WHERE id='collision'").run(status);
+    f.db.sqlite.prepare("UPDATE credentials SET admission_state='paused',status=?,expires_at=NULL WHERE id='collision'").run(status);
     const {html} = await f.render("&account=codex%3Acollision");
     const document = new JSDOM(html).window.document;
     const task = document.querySelector('[data-account-detail="codex:collision"]')!;
@@ -378,7 +385,7 @@ describe("ChatGPT admission presentation", () => {
     const defaults = new JSDOM((await f.render()).html).window.document;
     const option = defaults.querySelector<HTMLOptionElement>('#default-codex-account option[value="collision"]')!;
     expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.textContent).toContain("已暂停");
-    expect(document.querySelector('[data-account-key="grok:collision"]')?.textContent).not.toContain("已暂停");
+    expect(document.querySelector('[data-account-key="grok:twin"]')?.textContent).not.toContain("已暂停");
     expect(f.load).not.toHaveBeenCalled();
   });
 
@@ -415,7 +422,7 @@ describe("ChatGPT admission presentation", () => {
 it("retains a paused key binding as the disabled selected choice instead of substituting another account", async () => {
   const f = fixture();
   seedLinkedKey(f, "pause-binding", {person:"pause-person",provider:"codex",grants:["surface:codex:production"]});
-  f.db.sqlite.exec("UPDATE codex_auths SET admission_state='paused' WHERE id='collision'");
+  f.db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='collision'");
   const {html} = await f.render("&person=pause-person&key=pause-binding", undefined, "/admin", "access");
   const document = new JSDOM(html).window.document;
   const option = document.querySelector<HTMLOptionElement>('[data-action="credential-binding-set"] option[value="collision"]')!;

@@ -15,7 +15,7 @@ import type { AppDependencies } from "../types";
 
 /**
  * Product + D1 capability sources.
- * ChatGPT uses codex_auths; subscription credentials are Grok-only.
+ * ChatGPT connections are owned by the Codex credential store; this module is Grok-only.
  * Issuable subscription credentials: Grok only.
  */
 export type CapabilitySource = "chatgpt" | "grok";
@@ -114,15 +114,24 @@ export function publicSubscriptionAccount(row: SubscriptionAccountRow) {
   };
 }
 
+/** The columns of `credentials` that describe a Grok subscription account. */
+const SUBSCRIPTION_ACCOUNT_COLUMNS = "id, capability_source, environment, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at";
+
+// This module owns the Grok rows of `credentials`; ChatGPT rows belong to the Codex credential store.
+const GROK = "capability_source = 'grok'";
+
 export async function listSubscriptionAccounts(env: Env): Promise<SubscriptionAccountRow[]> {
   const result = await env.DB.prepare(
-    `SELECT * FROM subscription_accounts ORDER BY capability_source ASC, environment ASC, created_at ASC`
+    `SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE ${GROK} ORDER BY environment ASC, created_at ASC`
   ).all<SubscriptionAccountRow>();
   return result.results ?? [];
 }
 
+/** Reads a Grok connection. An id that names a ChatGPT connection is a wrong address, not an absent account. */
 export async function getSubscriptionAccount(env: Env, id: string): Promise<SubscriptionAccountRow | null> {
-  return env.DB.prepare(`SELECT * FROM subscription_accounts WHERE id = ?`).bind(id).first<SubscriptionAccountRow>();
+  const row = await env.DB.prepare(`SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE id = ?`).bind(id).first<SubscriptionAccountRow>();
+  if (row) assertCapabilitySource(row.capability_source);
+  return row;
 }
 
 export async function createSubscriptionAccount(
@@ -141,12 +150,9 @@ export async function createSubscriptionAccount(
   const id = generateId("sub");
   const ts = nowIso(now);
   await env.DB.prepare(
-    `INSERT INTO subscription_accounts (
-      id, capability_source, environment, label, status,
-      provider_account_ref, expires_at, refresh_available,
-      last_refresh_at, reauth_required_at, last_success_at, last_failure_at,
-      last_test_at, last_test_status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 'pending_credential', ?, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?)`
+    `INSERT INTO credentials
+       (id, capability_source, environment, label, status, provider_account_ref, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'pending_credential', ?, ?, ?)`
   ).bind(
     id,
     input.capability_source,
@@ -164,7 +170,7 @@ export async function createSubscriptionAccount(
 }
 
 export async function readSubscriptionAccountStatus(env: Env, id: string): Promise<string | null> {
-  const row = await env.DB.prepare("SELECT status FROM subscription_accounts WHERE id = ?")
+  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${GROK}`)
     .bind(id)
     .first<{ status: string }>();
   return row?.status ?? null;
@@ -185,7 +191,7 @@ export async function projectSubscriptionRefreshIfMutable(
   now = new Date()
 ): Promise<boolean> {
   const result = await env.DB.prepare(
-    `UPDATE subscription_accounts SET
+    `UPDATE credentials SET
        status = CASE WHEN status = 'retiring' THEN status ELSE ? END,
        provider_account_ref = ?,
        expires_at = ?,
@@ -193,7 +199,7 @@ export async function projectSubscriptionRefreshIfMutable(
        last_refresh_at = ?,
        reauth_required_at = ?,
        updated_at = ?
-     WHERE id = ? AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+     WHERE id = ? AND ${GROK} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(
     patch.status,
     patch.provider_account_ref,
@@ -210,9 +216,9 @@ export async function projectSubscriptionRefreshIfMutable(
 export async function markSubscriptionReauthRequiredIfMutable(env: Env, id: string, now = new Date()): Promise<boolean> {
   const at = nowIso(now);
   const result = await env.DB.prepare(
-    `UPDATE subscription_accounts
+    `UPDATE credentials
      SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, reauth_required_at = ?, updated_at = ?
-     WHERE id = ? AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+     WHERE id = ? AND ${GROK} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(at, at, id).run();
   return d1ChangeCount(result) > 0;
 }
@@ -239,7 +245,7 @@ export async function updateSubscriptionAccountMetadata(
     throw subscriptionNotFound();
   }
   await env.DB.prepare(
-    `UPDATE subscription_accounts SET
+    `UPDATE credentials SET
       status = CASE WHEN status = 'retiring' AND ?1 NOT IN ('revoked','disabled') THEN status ELSE ?1 END,
       provider_account_ref = ?,
       expires_at = ?,
@@ -251,7 +257,7 @@ export async function updateSubscriptionAccountMetadata(
       last_test_at = ?,
       last_test_status = ?,
       updated_at = ?
-     WHERE id = ?`
+     WHERE id = ? AND ${GROK}`
   ).bind(
     patch.status ?? current.status,
     patch.provider_account_ref !== undefined ? patch.provider_account_ref : current.provider_account_ref,
@@ -278,7 +284,7 @@ export async function stampSubscriptionProviderAttempt(
   const timestamp = nowIso(now);
   const column = result === "success" ? "last_success_at" : "last_failure_at";
   await env.DB.prepare(
-    `UPDATE subscription_accounts
+    `UPDATE credentials
      SET ${column} = CASE
            WHEN ${column} IS NULL OR ${column} < ? THEN ?
            ELSE ${column}
@@ -287,11 +293,11 @@ export async function stampSubscriptionProviderAttempt(
            WHEN updated_at < ? THEN ?
            ELSE updated_at
          END
-     WHERE id = ?`
+     WHERE id = ? AND ${GROK}`
   ).bind(timestamp, timestamp, timestamp, timestamp, id).run();
 }
 
-/** Subscription DO drivers — Grok only (ChatGPT uses codex_auths). */
+/** Subscription DO drivers — Grok only. */
 export function driverFor(source: CapabilitySource): SubscriptionCredentialDriver {
   if (source === "grok") {
     return grokDriver;

@@ -56,7 +56,7 @@ describe("ChatGPT account admission", () => {
     expect(f.tokenReads).toEqual([]);
     expect(audits(f.db.sqlite)).toEqual(["paused", "paused", "enabled", "enabled"].map(state => ({
       action: state === "paused" ? "credential.codex_pause" : "credential.codex_resume",
-      target_type: "codex_auth", target_id: "account_a", actor_user_id: "admin", actor_role: "admin",
+      target_type: "credential", target_id: "account_a", actor_user_id: "admin", actor_role: "admin",
       result: "ok", meta: JSON.stringify({ admission_state: state })
     })));
   });
@@ -117,9 +117,9 @@ describe("ChatGPT account admission", () => {
       expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: state });
     }
     expect(audits(f.db.sqlite)).toEqual([
-      { action: "credential.codex_pause", target_type: "codex_auth", target_id: "account_a", actor_user_id: null,
+      { action: "credential.codex_pause", target_type: "credential", target_id: "account_a", actor_user_id: null,
         actor_role: null, result: "ok", meta: JSON.stringify({ admission_state: "paused" }) },
-      { action: "credential.codex_resume", target_type: "codex_auth", target_id: "account_a", actor_user_id: "admin",
+      { action: "credential.codex_resume", target_type: "credential", target_id: "account_a", actor_user_id: "admin",
         actor_role: "admin", result: "ok", meta: JSON.stringify({ admission_state: "enabled" }) }
     ]);
     expect(f.tokenReads).toEqual([]);
@@ -160,7 +160,7 @@ describe("ChatGPT account admission", () => {
         const body = await response.json() as { error?: { code?: string } };
         expect({ host, status: response.status, error: body.error?.code }).toEqual({ host, status: 200, error: undefined });
       }
-      expect([...new Set(f.tokenReads)].sort()).toEqual(["account_b", "subscription:account_a"]);
+      expect([...new Set(f.tokenReads)].sort()).toEqual(["account_b", "subscription:grok_a"]);
       expect(forwarded).toHaveLength(3);
       await commitCodexAdmission(f.env, ACTOR, "account_a", "enabled", NOW);
       expect((await request("key_a", "api.trustedtunnel.app")).status).toBe(200);
@@ -172,7 +172,7 @@ describe("ChatGPT account admission", () => {
   it("keeps the unmoved Codex key on its retiring connection through refresh while the moved key uses its replacement", async () => {
     vi.useFakeTimers(); vi.setSystemTime(NOW);
     const f = fixture();
-    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET codex_auth_id='account_a' WHERE api_key_id='key_b'");
+    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='account_a' WHERE api_key_id='key_b'");
     const old = tokenAuthority(f.env).authority;
     readTokenResult(await old.saveToken({auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
     const used: string[] = [];
@@ -207,7 +207,7 @@ describe("ChatGPT account admission", () => {
     const f = fixture();
     await commitCodexAdmission(f.env, OPERATOR, "account_a", "paused", NOW);
     for (const [status, code] of [["revoked", "credential_inactive"], ["reauth_required", "reauth_required"]]) {
-      f.db.sqlite.prepare("UPDATE codex_auths SET status=? WHERE id='account_a'").run(status!);
+      f.db.sqlite.prepare("UPDATE credentials SET status=? WHERE id='account_a'").run(status!);
       await commitCodexAdmission(f.env, OPERATOR, "account_a", "enabled", NOW);
       await expect(resolveCredentialSlot(f.env, "chatgpt_production", { apiKeyId: "key_a", surfaceGrant: CODEX }))
         .rejects.toMatchObject({ code });
@@ -319,7 +319,7 @@ describe("ChatGPT account admission", () => {
       { surface: "codex", available: false }, { surface: "grok", available: true }, { surface: "xai", available: true }
     ]);
     await expect(selectIssuanceDefaults(f.env, [CODEX], probe, NOW)).rejects.toMatchObject({ code: "credential_default_unavailable" });
-    expect([...new Set(probed)]).toEqual(["grok:account_a"]);
+    expect([...new Set(probed)]).toEqual(["grok:grok_a"]);
     await expect(replaceMemberKey(f.env, OPERATOR, "owner", "key_a", null, NOW))
       .rejects.toMatchObject({ code: "replacement_bindings_unavailable" });
     expect(preserved(f.db.sqlite)).toEqual(before);
@@ -331,7 +331,7 @@ describe("ChatGPT account admission", () => {
   it.each(["issue", "replace", "rebind", "default", "migration"] as const)("rejects a concurrent pause at %s commit atomically", async operation => {
     let inject = false;
     const f = fixture({ onBatch: () => {
-      if (inject) { inject = false; f.db.sqlite.exec("UPDATE codex_auths SET admission_state='paused' WHERE id='account_a'"); }
+      if (inject) { inject = false; f.db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='account_a'"); }
     } });
     const before = preserved(f.db.sqlite);
     inject = true;
@@ -388,13 +388,13 @@ describe("ChatGPT daily subscription usage", () => {
     resetAt = "2026-10-09T00:00:00Z";
     providerUsed = 75;
     db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations
-      (account_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
+      (credential_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
       VALUES ('account_a','2026-10-06',?,604800,7000,7000,?)`).run(Date.parse(resetAt) / 1000, NOW.toISOString());
     await save({ ...fits, revision: "2" });
     expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 3 });
 
     // A delayed 75% sample must respect the 80% already recorded by admission.
-    db.sqlite.exec("UPDATE codex_daily_usage_observations SET high_bps = 8000 WHERE account_id = 'account_a'");
+    db.sqlite.exec("UPDATE codex_daily_usage_observations SET high_bps = 8000 WHERE credential_id = 'account_a'");
     await expect(save({ ...fits, revision: "3", wed: "13", thu: "12" }))
       .rejects.toMatchObject({ plannedPercent: 25, remainingPercent: 20 });
 
@@ -409,7 +409,7 @@ describe("ChatGPT daily subscription usage", () => {
     const reset = "2026-10-09T00:00:00Z";
     const { env, db } = fixture({ onBatch: () => {
       db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations
-        (account_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
+        (credential_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
         VALUES ('account_a','2026-10-06',?,604800,7000,8000,?)`).run(Date.parse(reset) / 1000, NOW.toISOString());
     } });
     env.EGRESS_PROXY = { fetch: async () => sample(75, reset) } as unknown as Fetcher;
@@ -439,7 +439,7 @@ describe("ChatGPT daily subscription usage", () => {
       db.sqlite.prepare("UPDATE api_keys SET key_prefix=?,key_hash=? WHERE id=?")
         .run(keyPrefix(token), await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token), id);
     }
-    db.sqlite.exec("UPDATE api_key_surface_credentials SET codex_auth_id='account_a' WHERE api_key_id='key_b'");
+    db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='account_a' WHERE api_key_id='key_b'");
     let read: () => Promise<Response> = async () => sample(30, "2026-10-07T20:00:00Z");
     const forward: string[] = [];
     const waits: Promise<unknown>[] = [];
@@ -499,7 +499,7 @@ describe("ChatGPT daily subscription usage", () => {
     expect(await request()).toMatchObject({ status: 429 });
     expect(await settings()).toMatchObject({ usedPercent: 17 });
 
-    db.sqlite.exec("UPDATE api_key_surface_credentials SET codex_auth_id='account_b' WHERE api_key_id='key_b'");
+    db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='account_b' WHERE api_key_id='key_b'");
     expect(await request("/v1/responses", "key_b")).toMatchObject({ status: 200 });
     expect(count()).toBe(2);
 
@@ -595,29 +595,29 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
     VALUES ('admin','admin@example.test','admin@example.test',1,'human','admin','active','t','t'),
       ('owner','owner@example.test','owner@example.test',1,'human','user','active','t','t');
     UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO codex_auths (id,kind,label,environment,status,expires_at,created_at,updated_at)
-      VALUES ('account_a','shared','ChatGPT A','production','active','2099-01-01T00:00:00.000Z','t','t'),
-        ('account_b','shared','ChatGPT B','production','active','2099-01-01T00:00:00.000Z','t','t');
-    INSERT INTO subscription_accounts (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
-      VALUES ('account_a','grok','production','Grok with colliding ID','active',1,'t','t');
+    INSERT INTO credentials (id,kind,label,environment,status,expires_at,created_at,updated_at,capability_source)
+      VALUES ('account_a','shared','ChatGPT A','production','active','2099-01-01T00:00:00.000Z','t','t','chatgpt'),
+        ('account_b','shared','ChatGPT B','production','active','2099-01-01T00:00:00.000Z','t','t','chatgpt');
+    INSERT INTO credentials (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
+      VALUES ('grok_a','grok','production','Grok A','active',1,'t','t');
     INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
       VALUES ('owner','${CODEX}','limited',40,'t','t');
     INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
       VALUES ('owner','${CODEX}','2026-09-01',7,7,'2026-09-05T00:00:00.000Z');
     INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
       VALUES ('owner','2026-09-05','codex.responses','synthetic-model',7,7,100,'2026-09-05T00:00:00.000Z');`);
-  if (!options.migrations) db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('owner','account_a','t')");
+  if (!options.migrations) db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok_a','t')");
   for (const [id, grants] of [["key_a", [CODEX]], ["key_b", [CODEX]], ["key_grok", [GROK, XAI]]] as const) {
     db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,status,scopes,family_id,expires_at,last_used_at,created_at)
       VALUES (?,'owner',?,?,'Work','active',?,?,'2099-01-01T00:00:00.000Z',?,'t')`)
       .run(id, `display_${id}`, `synthetic_hash_${id}`, JSON.stringify(grants), `family:${id}`, NOW.toISOString());
     for (const grant of grants) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-      (api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at) VALUES (?,?,?,?,'t','t')`)
-      .run(id, grant, grant === CODEX ? id === "key_a" ? "account_a" : "account_b" : null, grant === CODEX ? null : "account_a");
+      (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,?,'t','t')`)
+      .run(id, grant, grant === CODEX ? id === "key_a" ? "account_a" : "account_b" : "grok_a");
   }
   for (const grant of [CODEX, GROK, XAI]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-    (surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at) VALUES (?,?,?,'t','t')`)
-    .run(grant, grant === CODEX ? "account_a" : null, grant === CODEX ? null : "account_a");
+    (surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'t','t')`)
+    .run(grant, grant === CODEX ? "account_a" : "grok_a");
   const tokenReads: string[] = [];
   const env = {
     DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-pepper", TOKEN_ENCRYPTION_KEY_V1: "synthetic-encryption",
@@ -638,7 +638,8 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
 
 function preserved(sqlite: DatabaseSync) {
   return Object.fromEntries([
-    "api_keys", "api_key_surface_credentials", "organization_surface_credential_defaults", "subscription_accounts",
+    "api_keys", "api_key_surface_credentials", "organization_surface_credential_defaults",
+    "credentials WHERE capability_source = 'grok'",
     "organization_surface_credit_defaults", "user_surface_credit_policies",
     "user_surface_credit_usage", "usage_daily", "media_usage_daily"
   ].map(table => [table, sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));

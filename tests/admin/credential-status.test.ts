@@ -16,7 +16,7 @@ async function fixture() {
   let metadataFailure = false;
   let atMetadataRead: (() => void) | undefined;
   const db = createTestD1({ onPrepare: sql => {
-    if (!sql.includes("SELECT 'codex:' || id AS key")) return;
+    if (!sql.includes("FROM credentials ORDER BY key")) return;
     atMetadataRead?.();
     if (metadataFailure) {
       const error = new Error("fixture-private-message", { cause: new Error("fixture-private-cause") });
@@ -51,10 +51,10 @@ async function fixture() {
       env, { waitUntil: () => {} }, { now: () => now, fetch: providerFetch });
   };
   const seed = (id: string, status: string, expires: string | null = null, provider: "codex" | "grok" = "codex", lastRefresh: string | null = null) => {
-    if (provider === "codex") db.sqlite.prepare(`INSERT INTO codex_auths
-      (id,kind,label,environment,status,expires_at,last_refresh_at,created_at,updated_at)
-      VALUES (?,'shared','Private account label','production',?,?,?,?,?)`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
-    else db.sqlite.prepare(`INSERT INTO subscription_accounts
+    if (provider === "codex") db.sqlite.prepare(`INSERT INTO credentials
+      (id,kind,label,environment,status,expires_at,last_refresh_at,created_at,updated_at,capability_source)
+      VALUES (?,'shared','Private account label','production',?,?,?,?,?,'chatgpt')`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
+    else db.sqlite.prepare(`INSERT INTO credentials
       (id,capability_source,environment,label,status,expires_at,last_refresh_at,created_at,updated_at)
       VALUES (?,'grok','production','Private account label',?,?,?,?,?)`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
   };
@@ -68,7 +68,7 @@ describe("administrator credential status metadata", () => {
   it("projects only stored state and the current actor without provider or secret reads", async () => {
     const f = await fixture();
     f.seed("collision", "active", "2026-10-07T12:00:00.000Z", "codex", "2026-10-06T11:30:00.000Z");
-    f.seed("collision", "reauth_required", null, "grok", "2026-10-06T11:25:00.000Z");
+    f.seed("team", "reauth_required", null, "grok", "2026-10-06T11:25:00.000Z");
     f.seed("pending", "pending_credential");
     f.seed("expired", "active", now.toISOString());
     f.seed("soon", "active", "2026-10-06T12:05:00.000Z");
@@ -87,12 +87,12 @@ describe("administrator credential status metadata", () => {
       { admissionState: "enabled", key: "codex:pending", state: "absent", statusLabel: "未连接", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
       { admissionState: "enabled", key: "codex:revoked", state: "revoked", statusLabel: "已断开", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
       { admissionState: "enabled", key: "codex:soon", state: "expiring_soon", statusLabel: "即将过期", tone: "warn", hint: null, expiresAt: "2026-10-06T12:05:00.000Z", lastRefreshAt: null },
-      { admissionState: null, key: "grok:collision", state: "reauth_required", statusLabel: "需要重新连接", tone: "bad", hint: "请重新登录。登录完成前，客户端不能使用这个连接。", expiresAt: null, lastRefreshAt: "2026-10-06T11:25:00.000Z" }
+      { admissionState: null, key: "grok:team", state: "reauth_required", statusLabel: "需要重新连接", tone: "bad", hint: "请重新登录。登录完成前，客户端不能使用这个连接。", expiresAt: null, lastRefreshAt: "2026-10-06T11:25:00.000Z" }
     ]);
     expect(typeof body.revision).toBe("string");
     const again = await (await f.read()).json() as StatusPayload;
     expect(again.revision === body.revision).toBe(true);
-    f.db.sqlite.prepare("UPDATE codex_auths SET status='reauth_required' WHERE id='collision'").run();
+    f.db.sqlite.prepare("UPDATE credentials SET status='reauth_required' WHERE id='collision'").run();
     const changed = await (await f.read()).json() as StatusPayload;
     expect(changed.revision === body.revision).toBe(false);
     expect(f.providerFetch.mock.calls.length).toBe(0);
@@ -103,15 +103,14 @@ describe("administrator credential status metadata", () => {
     const f = await fixture();
     f.seed("dates", "active", "2026-10-07T12:00:00.000Z", provider, "2026-10-06T10:00:00.000Z");
     const initial = await (await f.read()).json() as StatusPayload;
-    const table = provider === "codex" ? "codex_auths" : "subscription_accounts";
     const expiresAt = "2026-10-08T12:00:00.000Z";
-    f.db.sqlite.prepare(`UPDATE ${table} SET expires_at=? WHERE id='dates'`).run(expiresAt);
+    f.db.sqlite.prepare(`UPDATE credentials SET expires_at=? WHERE id='dates'`).run(expiresAt);
     const expiryChanged = await (await f.read()).json() as StatusPayload;
     expect(expiryChanged.accounts[0]?.state).toBe("active");
     expect(expiryChanged.accounts[0]?.expiresAt).toBe(expiresAt);
     expect(expiryChanged.revision === initial.revision).toBe(false);
     const lastRefreshAt = "2026-10-06T11:55:00.000Z";
-    f.db.sqlite.prepare(`UPDATE ${table} SET last_refresh_at=? WHERE id='dates'`).run(lastRefreshAt);
+    f.db.sqlite.prepare(`UPDATE credentials SET last_refresh_at=? WHERE id='dates'`).run(lastRefreshAt);
     const refreshChanged = await (await f.read()).json() as StatusPayload;
     expect(refreshChanged.accounts[0]?.state).toBe("active");
     expect(refreshChanged.accounts[0]?.expiresAt).toBe(expiresAt);
@@ -169,7 +168,7 @@ describe("administrator credential status metadata", () => {
       }
       return (sql: string) => {
         const statement = target.prepare(sql);
-        if (!sql.includes("SELECT 'codex:' || id AS key")) return statement;
+        if (!sql.includes("FROM credentials ORDER BY key")) return statement;
         return new Proxy(statement, { get(bound, method) {
           if (method === "all") return async () => ({ ...await bound.all(), success: false });
           const value = Reflect.get(bound, method);
@@ -238,12 +237,12 @@ describe("administrator credential status metadata", () => {
 
 it("publishes administrative pause independently of health and includes it in the metadata revision", async () => {
   const f = await fixture();
-  f.seed("same-id", "reauth_required"); f.seed("same-id", "active", null, "grok");
+  f.seed("same-id", "reauth_required"); f.seed("grok-id", "active", null, "grok");
   const enabled = await (await f.read()).json() as StatusPayload;
-  f.db.sqlite.exec("UPDATE codex_auths SET admission_state='paused' WHERE id='same-id'");
+  f.db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='same-id'");
   const paused = await (await f.read()).json() as StatusPayload;
   expect(paused.accounts.find(row => row.key === "codex:same-id")).toMatchObject({state:"reauth_required",admissionState:"paused"});
-  expect(paused.accounts.find(row => row.key === "grok:same-id")).toMatchObject({state:"active",admissionState:null});
+  expect(paused.accounts.find(row => row.key === "grok:grok-id")).toMatchObject({state:"active",admissionState:null});
   expect(paused.revision).not.toBe(enabled.revision);
   expect(f.providerFetch).not.toHaveBeenCalled();
 });

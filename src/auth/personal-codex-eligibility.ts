@@ -6,7 +6,7 @@ import { HttpError } from "../errors";
 export function personalCodexUsableSql(accountId: string, ownerId: string, clientId: string, generation?: string): string {
   return `EXISTS (
     SELECT 1 FROM usable_personal_codex_connections pc
-    WHERE pc.codex_auth_id = ${accountId} AND pc.owner_user_id = ${ownerId} AND pc.client_id = ${clientId}
+    WHERE pc.credential_id = ${accountId} AND pc.owner_user_id = ${ownerId} AND pc.client_id = ${clientId}
       ${generation ? `AND pc.credential_generation = ${generation}` : ""}
   )`;
 }

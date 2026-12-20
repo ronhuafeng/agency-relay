@@ -77,7 +77,7 @@ export async function dashboardKeyPage(env: Env, input: { person?: string; searc
 export async function dashboardPersonKey(env: Env, person: string, keyId: string): Promise<DashboardKey | null> {
   return env.DB.prepare(
     `SELECT id, user_id, name, key_prefix, status, scopes, expires_at, last_used_at, created_at,
-       EXISTS (SELECT 1 FROM api_key_surface_credentials b JOIN codex_auths a ON a.id=b.codex_auth_id
+       EXISTS (SELECT 1 FROM api_key_surface_credentials b JOIN credentials a ON a.id=b.credential_id
          WHERE b.api_key_id=api_keys.id AND a.kind='personal') AS personal_codex_bound
      FROM api_keys WHERE id = ? AND user_id = ?`
   ).bind(keyId, person).first<DashboardKey>();
@@ -103,17 +103,16 @@ export async function dashboardKeyBindings(env: Env, keyIds: readonly string[]):
   const result = await env.DB.prepare(
     `SELECT ${API_KEY_SURFACE_CREDENTIAL_COLUMNS}
      FROM api_key_surface_credentials b WHERE b.api_key_id IN (${slots(keyIds)})
-       AND NOT EXISTS (SELECT 1 FROM codex_auths a WHERE a.id=b.codex_auth_id AND a.kind='personal')
+       AND NOT EXISTS (SELECT 1 FROM credentials a WHERE a.id=b.credential_id AND a.kind='personal')
      ORDER BY api_key_id, surface_grant`
   ).bind(...keyIds).all<ApiKeySurfaceCredentialRow>();
   return result.results;
 }
 
 export async function dashboardAccountKeys(env: Env, provider: "codex" | "grok", accountId: string, page: number): Promise<{ page: DashboardPage<DashboardAccountKey>; total: number }> {
-  const column = provider === "codex" ? "codex_auth_id" : "subscription_account_id";
-  const organization = provider === "codex"
-    ? "AND EXISTS (SELECT 1 FROM codex_auths a WHERE a.id=b.codex_auth_id AND a.kind='shared' AND a.environment='production')" : "";
-  const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b WHERE b.${column} = ? ${organization})`;
+  const organization = provider === "codex" ? "AND a.kind='shared' AND a.environment='production'" : "";
+  const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b JOIN credentials a ON a.id=b.credential_id
+    WHERE b.credential_id = ? AND a.capability_source = '${provider === "codex" ? "chatgpt" : "grok"}' ${organization})`;
   const [count, result] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS total FROM api_keys AS k WHERE ${linked}`).bind(accountId).first<{ total: number }>(),
     env.DB.prepare(
@@ -127,6 +126,6 @@ export async function dashboardAccountKeys(env: Env, provider: "codex" | "grok",
   const bindings = visible.rows.length ? await dashboardKeyBindings(env, visible.rows.map(key => key.id)) : [];
   return {
     total: count.total,
-    page: { ...visible, rows: visible.rows.map(key => ({ ...key, bound_grants: bindings.filter(binding => binding.api_key_id === key.id && binding[column] === accountId).map(binding => binding.surface_grant) })) }
+    page: { ...visible, rows: visible.rows.map(key => ({ ...key, bound_grants: bindings.filter(binding => binding.api_key_id === key.id && binding.credential_id === accountId).map(binding => binding.surface_grant) })) }
   };
 }
