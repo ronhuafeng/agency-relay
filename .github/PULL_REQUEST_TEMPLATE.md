@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- What changed, and which current Agency Relay/Local Adapter boundary owns it? -->
+<!-- What changed, and which current Agency Relay boundary owns it? -->
 
 ## Historical behavior
 

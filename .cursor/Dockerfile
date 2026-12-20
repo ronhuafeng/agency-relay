@@ -1,14 +1,13 @@
 # Development image for agency-relay: a Cloudflare Worker + D1/Durable Objects
 # backend plus a React/Tailwind organization console with Playwright browser tests.
 #
-# Node 26 is a hard requirement: the Vitest suite uses node:sqlite and the Playwright
-# console fixture needs Node 26 (see docs/develop/gates.md). All CI workflows pin
-# node-version 26.
+# Versions are read from the repository, never repeated here: Node from
+# .node-version, pnpm from package.json "packageManager" and Playwright from the
+# exact @playwright/test pin in package.json. environment.json sets the build
+# context to the repository root so those two files can be copied.
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
-ARG NODE_VERSION=26.10.0
-ARG PLAYWRIGHT_VERSION=1.63.0
 
 # System packages: build tooling (esbuild/native deps), git/curl, egress Python
 # tests, and OpenSSL for the HTTPS browser fixture. Playwright's own OS libraries
@@ -26,25 +25,29 @@ RUN apt-get update \
         openssl \
     && rm -rf /var/lib/apt/lists/*
 
-# Node 26 under /usr/local/node26. Cursor injects its own Node (v22) via /exec-daemon
-# ahead of /usr/local/bin on PATH, so a /etc/profile.d prepend makes Node 26 win in
-# the login shells that run install/start/terminals and agent commands. ENV PATH
-# covers non-login contexts.
-RUN mkdir -p /usr/local/node26 \
+COPY .node-version package.json /opt/agency-relay-pins/
+
+# The repository's Node under /usr/local/node. Cursor injects its own Node via
+# /exec-daemon ahead of /usr/local/bin on PATH, so a /etc/profile.d prepend makes
+# this Node win in the login shells that run install/start/terminals and agent
+# commands. ENV PATH covers non-login contexts.
+RUN NODE_VERSION="$(tr -d '[:space:]' < /opt/agency-relay-pins/.node-version)" \
+    && mkdir -p /usr/local/node \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
-       | tar -xJ -C /usr/local/node26 --strip-components=1
-ENV PATH=/usr/local/node26/bin:$PATH
+       | tar -xJ -C /usr/local/node --strip-components=1
+ENV PATH=/usr/local/node/bin:$PATH
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/ms-playwright
-RUN printf 'export PATH=/usr/local/node26/bin:$PATH\nexport PLAYWRIGHT_BROWSERS_PATH=/usr/local/ms-playwright\n' \
+RUN printf 'export PATH=/usr/local/node/bin:$PATH\nexport PLAYWRIGHT_BROWSERS_PATH=/usr/local/ms-playwright\n' \
       > /etc/profile.d/zz-agency-relay.sh \
     && chmod 0755 /etc/profile.d/zz-agency-relay.sh
 
-# pnpm pinned to package.json "packageManager" (pnpm@10.28.2), installed globally so
-# every user resolves it without a per-user corepack cache.
-RUN npm install -g pnpm@10.28.2
+# pnpm, installed globally so every user resolves it without a per-user corepack
+# cache.
+RUN npm install -g "$(node -p "require('/opt/agency-relay-pins/package.json').packageManager.split('+')[0]")"
 
-# Playwright browsers (chromium + webkit) and their OS dependencies, pinned to the
-# @playwright/test version in package.json, into a shared world-readable path.
-RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium webkit
+# Playwright browsers (chromium + webkit) and their OS dependencies, into a
+# shared world-readable path.
+RUN npx -y "playwright@$(node -p "require('/opt/agency-relay-pins/package.json').devDependencies['@playwright/test']")" \
+      install --with-deps chromium webkit
 
 USER ubuntu

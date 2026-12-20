@@ -23,7 +23,7 @@ body:
     attributes:
       label: Current Contract or Boundary
       description: >-
-        Which current Agency Relay, Local Adapter, security, authority, transport, or
+        Which current Agency Relay, security, authority, transport, or
         Provider-boundary invariant is violated? If none is known, say so.
     validations:
       required: true
