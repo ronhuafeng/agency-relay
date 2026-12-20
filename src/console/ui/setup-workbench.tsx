@@ -44,7 +44,7 @@ export interface SetupWorkbenchControl {
   readonly existing?:boolean;
   readonly selected?: SetupWorkbenchKey;
   readonly initialMode?: "held";
-  readonly recovery?: { readonly keys: string; readonly quota: string };
+  readonly recovery?: { readonly keys: string; readonly credits: string };
 }
 
 export function readSetupWorkbench(value: unknown): SetupWorkbenchControl | null {
@@ -75,8 +75,8 @@ export function readSetupWorkbench(value: unknown): SetupWorkbenchControl | null
   let recovery: SetupWorkbenchControl["recovery"];
   if ("recovery" in value && value.recovery !== undefined) {
     const links = value.recovery;
-    if (!links || typeof links !== "object" || !("keys" in links) || typeof links.keys !== "string" || !("quota" in links) || typeof links.quota !== "string") return null;
-    recovery = {keys:links.keys,quota:links.quota};
+    if (!links || typeof links !== "object" || !("keys" in links) || typeof links.keys !== "string" || !("credits" in links) || typeof links.credits !== "string") return null;
+    recovery = {keys:links.keys,credits:links.credits};
   }
   return {id:value.id,existing:"existing" in value && value.existing===true,initialClient:("initialClient" in value ? value.initialClient : undefined) as SetupWorkbenchControl["initialClient"],localFiles:local.files,selected,initialMode:"initialMode" in value ? value.initialMode as "held" | undefined : undefined,recovery};
 }

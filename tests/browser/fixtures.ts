@@ -86,22 +86,22 @@ export const layoutColorScheme = (width: number) => width < 1000 ? 'dark' as con
 /** Console pages the layout checks measure, by the identity that opens them. */
 export const LAYOUT_ROUTES = {
   admin: {
-    surfaces: '/admin?view=surfaces',
+    routes: '/admin?view=routes',
     credentials: '/admin?view=credentials',
-    'credential-detail': '/admin?view=credentials&account=grok%3Afixture-grok',
-    quotas: '/admin?view=quotas',
+    'credential-detail': '/admin?view=credentials&credential=grok%3Afixture-grok',
+    credits: '/admin?view=credits',
     'control-audit': '/admin?view=control-audit',
     setup: '/admin?view=setup',
     'setup-key': '/admin?view=setup&person=member&key=member-key',
-    people: '/admin?view=access&person=member',
-    activity: '/admin?view=audit',
+    people: '/admin?view=people&person=member',
+    requests: '/admin?view=requests',
     usage: '/admin?view=usage'
   },
   member: {
     home: '/admin?area=me&view=home',
     keys: '/admin?area=me&view=keys',
     'key-detail': '/admin?area=me&view=keys&key=member-key',
-    quota: '/admin?area=me&view=quota',
+    credits: '/admin?area=me&view=credits',
     usage: '/admin?area=me&view=usage',
     setup: '/admin?area=me&view=setup',
     'setup-key': '/admin?area=me&view=setup&key=member-key'

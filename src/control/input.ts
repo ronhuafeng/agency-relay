@@ -6,7 +6,7 @@ import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { firstString, headerMediaType, isConfirmValue, isRecord } from "../records";
 import { HttpError, adminRouteNotFound, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
-import { type CodexAuthRow } from "../codex/types";
+import { isCapabilitySource, type CapabilitySource } from "../auth/credentials";
 import { listSurfaceCreditStates, XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/credits";
 
 export type JsonObject = Record<string, unknown>;
@@ -107,23 +107,12 @@ export async function readFormObject(request: Request): Promise<JsonObject> {
   return body;
 }
 
-export function publicCodexAuth(row: CodexAuthRow | null) {
-  if (!row) {
-    return null;
+export function capabilitySourceField(body: JsonObject): CapabilitySource {
+  const value = requiredTrimmedString(body, "capability_source");
+  if (!isCapabilitySource(value)) {
+    throw new HttpError(400, "capability_source must be chatgpt or grok", "invalid_request_error", "invalid_capability_source");
   }
-  return {
-    id: row.id,
-    kind: row.kind,
-    label: row.label,
-    upstream_email: row.upstream_email,
-    upstream_account_id: row.upstream_account_id,
-    status: row.status,
-    admission_state: row.admission_state,
-    expires_at: row.expires_at,
-    last_refresh_at: row.last_refresh_at,
-    created_at: row.created_at,
-    updated_at: row.updated_at
-  };
+  return value;
 }
 
 export function stringField(body: JsonObject, field: string): string | undefined {
@@ -203,7 +192,7 @@ export function credentialBindingsField(body: JsonObject): SurfaceCredentialSele
     }
     return {
       surface_grant: surfaceGrant,
-      credential_account_id: requiredTrimmedString(object, "credential_account_id")
+      credential_id: requiredTrimmedString(object, "credential_id")
     } as SurfaceCredentialSelection;
   });
 }

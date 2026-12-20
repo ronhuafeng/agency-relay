@@ -23,12 +23,12 @@ async function expectTypography(element: Locator, role: TypographyRole): Promise
 for (const width of REVIEW_WIDTHS) test.describe(`semantic typography ${width}px`, () => {
   test.use({viewport: {width, height: 900}});
   test("uses canonical fonts in the body and shared form primitives", async ({page}) => {
-    await page.goto("/admin?view=audit");
+    await page.goto("/admin?view=requests");
     await expectTypography(page.locator("body"), "body");
     await expectTypography(page.getByRole("button", {name: "筛选请求", exact: true}), "label");
     await expectTypography(page.locator("#request-from"), width === 390 ? "input-phone" : "body");
     // Request-filter captions are an explicit compact composition. Use a standard FieldLabel.
-    await page.goto("/admin?view=access&task=add-person");
+    await page.goto("/admin?view=people&task=add-person");
     await expectTypography(page.locator('[data-slot="field-label"]').first(), "label");
   });
   test("uses the full canonical title role after authority expires", async ({page,worker}) => {
@@ -54,9 +54,9 @@ for (const width of REVIEW_WIDTHS) test.describe(`semantic typography ${width}px
 test.describe("shared title typography", () => {
   test.use({viewport: {width: 1440, height: 900}});
   test("uses canonical titles in page and section compositions", async ({page}) => {
-    await page.goto("/admin?view=access&person=member&task=give-access");
+    await page.goto("/admin?view=people&person=member&task=give-access");
     await expectTypography(page.getByRole("heading", {name:"创建密钥",exact:true}), "page-title");
-    await page.goto("/admin?view=surfaces");
+    await page.goto("/admin?view=routes");
     await expectTypography(page.locator("main h2").first(), "section-title");
   });
 });

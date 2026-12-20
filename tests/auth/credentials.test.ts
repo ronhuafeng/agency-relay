@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  normalizeGrokImport,
-  publicSubscriptionAccount
-} from "../../src/auth/subscription-accounts";
+import { publicCredential } from "../../src/auth/credentials";
+import { normalizeGrokImport } from "../../src/grok/session-import";
 import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
@@ -39,47 +37,58 @@ describe("Grok credential import and refresh classification", () => {
     })).toThrow(expect.objectContaining({
       code: "unsupported_grok_oidc_issuer"
     }));
-    expect(normalizeGrokImport({ access_token: "access-only" })).toEqual({
+    expect(normalizeGrokImport({ access_token: "access-only", upstream_account_id: "team-1" })).toEqual({
       access_token: "access-only",
       refresh_token: undefined,
       oidc_client_id: undefined,
       expires_at: undefined,
-      account_ref: undefined
+      account_ref: "team-1"
     });
   });
 
-  it("publicSubscriptionAccount never includes token material", () => {
-    const publicRow = publicSubscriptionAccount({
-      id: "sub_1",
-      capability_source: "grok",
-      label: "grok-stg",
+  it.each(["chatgpt", "grok"] as const)("publicCredential returns a %s credential without token material or private policy", source => {
+    const publicRow = publicCredential({
+      id: "credential_1",
+      capability_source: source,
+      kind: "shared",
+      label: "stg",
       status: "active",
+      admission_state: "paused",
+      upstream_email: null,
       upstream_account_id: null,
+      daily_usage_policy: "{}",
+      daily_usage_revision: 2,
       expires_at: "2026-07-25T00:00:00.000Z",
       last_refresh_at: null,
       created_at: "2026-07-24T00:00:00.000Z",
       updated_at: "2026-07-24T00:00:00.000Z"
     });
     expect(JSON.stringify(publicRow)).not.toMatch(/access_token|refresh_token|bearer/i);
-    expect(publicRow).not.toHaveProperty("project_ref");
+    expect(Object.keys(publicRow).sort()).toEqual([
+      ...(source === "chatgpt" ? ["admission_state"] : []),
+      "capability_source", "created_at", "expires_at", "id", "kind", "label", "last_refresh_at", "status", "updated_at",
+      "upstream_account_id", "upstream_email"
+    ]);
   });
 });
 
-describe("Subscription account admin APIs", () => {
-  it("creates, imports, and lists accounts without echoing secrets", async () => {
+describe("Credential admin APIs", () => {
+  it("creates, imports, and lists credentials without echoing secrets", async () => {
     const fixture = makeFixture();
-    const create = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const create = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
       body: {
+        capability_source: "grok",
         label: "grok-staging"
       }
     });
     expect(create.status).toBe(201);
-    const created = await create.json() as { account: { id: string } };
-    expect(created.account.id).toMatch(/^sub_/);
+    const created = await create.json() as { credential: { id: string; capability_source: string; status: string } };
+    expect(created.credential).toMatchObject({ capability_source: "grok", status: "pending_credential" });
+    expect(created.credential.id).toMatch(/^credential_/);
     expect(JSON.stringify(created)).not.toMatch(/access_token|secret/i);
 
-    const imported = await admin(fixture, `https://api.trustedtunnel.app/admin/subscriptions/${created.account.id}/import`, {
+    const imported = await admin(fixture, `https://api.trustedtunnel.app/admin/credentials/${created.credential.id}/import`, {
       method: "POST",
       body: {
         access_token: "super-secret-token",
@@ -89,55 +98,56 @@ describe("Subscription account admin APIs", () => {
       }
     });
     expect(imported.status).toBe(201);
-    const importBody = await imported.json() as { diagnostics: { secrets_echoed: boolean }; account: unknown };
+    const importBody = await imported.json() as { diagnostics: { secrets_echoed: boolean }; credential: unknown };
     expect(importBody.diagnostics.secrets_echoed).toBe(false);
     expect(JSON.stringify(importBody)).not.toContain("super-secret");
 
-    const listed = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", { method: "GET" });
+    const listed = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", { method: "GET" });
     expect(listed.status).toBe(200);
-    const listBody = await listed.json() as { accounts: Array<{ id: string }> };
-    expect(listBody.accounts.some((a) => a.id === created.account.id)).toBe(true);
+    const listBody = await listed.json() as { credentials: Array<{ id: string }> };
+    expect(listBody.credentials.some((credential) => credential.id === created.credential.id)).toBe(true);
     expect(fixture.db.operatorMutationAudit.map((row) => row.action)).toEqual([
-      "subscription.grok_create",
+      "credential.grok_create",
       "credential.grok_import"
     ]);
   });
 
-  it("allows multiple accounts for the same source", async () => {
+  it("allows multiple credentials for the same source and lists ChatGPT before Grok", async () => {
     const fixture = makeFixture();
-    const first = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const create = (capability_source: string, label: string) => admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
-      body: {
-        label: "grok-prod"
-      }
+      body: { capability_source, label }
     });
-    expect(first.status).toBe(201);
-    const second = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
-      method: "POST",
-      body: {
-        label: "grok-prod-2"
-      }
-    });
-    expect(second.status).toBe(201);
-    const listed = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", { method: "GET" });
-    const body = await listed.json() as { accounts: Array<{ capability_source: string }> };
-    expect(body.accounts.filter((account) =>
-      account.capability_source === "grok"
-    )).toHaveLength(2);
+    expect((await create("grok", "grok-prod")).status).toBe(201);
+    expect((await create("grok", "grok-prod-2")).status).toBe(201);
+    expect((await create("chatgpt", "team")).status).toBe(201);
+    const invalid = await create("codex", "old provider name");
+    expect(invalid.status).toBe(400);
+    await expect(invalid.json()).resolves.toMatchObject({ error: { code: "invalid_capability_source" } });
+    const listed = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", { method: "GET" });
+    const body = await listed.json() as { credentials: Array<{ capability_source: string; label: string }> };
+    const listedPairs = body.credentials.map((credential) => [credential.capability_source, credential.label]);
+    expect(listedPairs[0]).toEqual(["chatgpt", "team"]);
+    expect(listedPairs.slice(1)).toEqual(expect.arrayContaining([["grok", "grok-prod"], ["grok", "grok-prod-2"]]));
+    expect(listedPairs).toHaveLength(3);
+    expect(fixture.db.operatorMutationAudit.map((row) => row.action)).toEqual([
+      "credential.grok_create", "credential.grok_create", "credential.chatgpt_create"
+    ]);
   });
 
   it("imports Grok OIDC refresh metadata without echoing it", async () => {
     const fixture = makeFixture();
-    const createdResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const createdResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
       body: {
+        capability_source: "grok",
         label: "grok-prod"
       }
     });
-    const created = await createdResponse.json() as { account: { id: string } };
+    const created = await createdResponse.json() as { credential: { id: string } };
     const imported = await admin(
       fixture,
-      `https://api.trustedtunnel.app/admin/subscriptions/${created.account.id}/import`,
+      `https://api.trustedtunnel.app/admin/credentials/${created.credential.id}/import`,
       {
         method: "POST",
         body: {
@@ -152,28 +162,25 @@ describe("Subscription account admin APIs", () => {
     expect(imported.status).toBe(201);
     const body = await imported.json();
     expect(JSON.stringify(body)).not.toMatch(/grok-access-secret|grok-refresh-secret|grok-public-client/);
-    const stored = fixture.tokenAuthority.subscriptionByName.get(`subscription:${created.account.id}`)?.credential;
+    const stored = fixture.tokenAuthority.grokTokensByName.get(`subscription:${created.credential.id}`)?.credential;
     expect(stored).toMatchObject({
       oidc_client_id: "grok-public-client"
     });
     expect(stored).not.toHaveProperty("oidc_issuer");
   });
 
-  it("exposes subscription admin APIs on the CLI admin hostname", async () => {
+  it("exposes the credential admin API on the CLI admin hostname", async () => {
     const fixture = makeFixture();
-    const response = await handleRequest(new Request("https://api.trustedtunnel.app/admin/subscriptions", {
+    const response = await handleRequest(new Request("https://api.trustedtunnel.app/admin/credentials", {
       headers: { Authorization: "Bearer admin-secret" }
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      kind: "subscription_accounts",
-      accounts: []
-    });
+    await expect(response.json()).resolves.toEqual({ credentials: [] });
   });
 });
 
 describe("Grok credential authority path", () => {
-  it("fails locally without a Subscription Account and does not read a Worker secret", async () => {
+  it("fails locally without a Grok credential and does not read a Worker secret", async () => {
     const fetchMock = vi.fn(async () => new Response("should-not-run"));
     const fixture = makeFixture();
     fixture.deps.fetch = fetchMock;

@@ -91,24 +91,24 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
     ]
   };
 }
-const groupOptions = [["upstream", "按上游连接"], ["user", "按使用者"], ["model", "按模型"]] as const;
+const groupOptions = [["credential", "按上游连接"], ["user", "按使用者"], ["model", "按模型"]] as const;
 type GroupBy = (typeof groupOptions)[number][0];
 
 function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy): UsageGroup[] {
   const names = new Map<string, Set<string>>();
   for (const {row} of lines) {
-    if (!row.upstream_id || !row.upstream_label) continue;
-    const ids = names.get(row.upstream_label) ?? new Set<string>();
-    ids.add(row.upstream_id);
-    names.set(row.upstream_label, ids);
+    if (!row.credential_id || !row.credential_label) continue;
+    const ids = names.get(row.credential_label) ?? new Set<string>();
+    ids.add(row.credential_id);
+    names.set(row.credential_label, ids);
   }
 
   const groups = new Map<string, UsageGroup & {
     requests: number; errors: number; tokens: number; measured: number; starts: number; mediaFailures: number; media: boolean;
   }>();
   for (const {row, record} of lines) {
-    const id = row.upstream_id;
-    const name = row.upstream_label;
+    const id = row.credential_id;
+    const name = row.credential_label;
     const upstream = !id ? "上游未记录或不可见" : !name ? `上游连接 …${id.slice(-8)}`
       : (names.get(name)?.size ?? 0) > 1 ? `${name} · …${id.slice(-8)}` : name;
     const [key, label] = by === "user" ? [row.user_id, record.owner]
@@ -129,7 +129,7 @@ function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy):
       group.starts += row.started_jobs;
       group.mediaFailures += row.failed_jobs;
     }
-    group.records.push({...record, upstream: id ? upstream : undefined, note: by === "upstream" ? null : upstream,
+    group.records.push({...record, upstream: id ? upstream : undefined, note: by === "credential" ? null : upstream,
       details: [{label: "上游连接", value: upstream}, {label: "使用者 ID", value: row.user_id}, ...record.details]});
   }
   return [...groups.values()].sort((a,b) => b.requests - a.requests || b.starts - a.starts).map(group => {
@@ -147,7 +147,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
   const limitNote = model.limitNote ?? "请求和媒体记录分别显示最多 250 条，导出文件中各保留最多 1,000 条。";
   const range = model.trends?.range;
   const navigation = model.trends?.navigationUrl;
-  const group = groupOptions.find(([key]) => key === url.searchParams.get("group"))?.[0] ?? "upstream";
+  const group = groupOptions.find(([key]) => key === url.searchParams.get("group"))?.[0] ?? "credential";
   const lines = [
     ...[...model.rows].sort((a,b) => b.requests - a.requests).map((row,i) => ({row, record: responseRecord(row,i)})),
     ...model.mediaRows.map((row,i) => ({row, record: mediaRecord(row,i)}))
@@ -184,7 +184,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
       {lines.length > 0 && <noscript>{period(true)}</noscript>}
       <header className="section-task">
         {model.rows.length+model.mediaRows.length>0 && <h2>用量明细</h2>}
-        {organization && range && !filters && <a data-dashboard-link="" href={inventoryUrl("/admin?view=audit",{
+        {organization && range && !filters && <a data-dashboard-link="" href={inventoryUrl("/admin?view=requests",{
           audit_from:range.from, audit_to:range.to
         },"request-history")}>查看同期组织请求</a>}
       </header>

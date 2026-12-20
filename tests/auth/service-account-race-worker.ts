@@ -6,7 +6,7 @@ import { raceDatabase } from "../support/race";
 const { db, report } = raceDatabase({
   onHold: (held) => (held.sqlite.prepare("SELECT id FROM users WHERE account_kind = 'service'").get() as { id: string }).id
 });
-const actor = { kind: "admin_secret" as const, email: null, subject: null, userId: null, role: null, requestId: "service-race" };
+const actor = { actorKind: "admin_secret" as const, email: null, subject: null, userId: null, role: null, requestId: "service-race" };
 const env = { DB: db.binding, API_KEY_HASH_PEPPER: "synthetic", CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
 try {
   const result = await commitServiceAccount(env, actor, "Build agent");

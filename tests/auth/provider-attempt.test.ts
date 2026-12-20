@@ -140,7 +140,7 @@ describe("Provider Attempt gate", () => {
     });
     expect(attempt.credential).toEqual({
       accessToken: "grok-access-token",
-      physicalAccountId: "grok_connection"
+      credentialId: "grok_connection"
     });
     expect(sqlite.prepare(`
       SELECT consumed_credits, admitted_attempts

@@ -8,7 +8,7 @@ import { readConsoleSessionPrincipal } from "./console-session";
 import type { ConsolePrincipal } from "./principal";
 
 export interface AdminIdentity {
-  kind: "admin_secret" | "console";
+  actorKind: "admin_secret" | "console";
   email: string | null;
   subject: string | null;
   userId?: string | null;
@@ -26,7 +26,7 @@ const API_KEY_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 export async function requireOperator(request: Request, env: Env): Promise<AdminIdentity> {
   const candidate = bearerToken(request) ?? "";
   if (env.ADMIN_SECRET && candidate && timingSafeEqualString(candidate, env.ADMIN_SECRET)) {
-    return { kind: "admin_secret", email: null, subject: null, userId: null, role: null };
+    return { actorKind: "admin_secret", email: null, subject: null, userId: null, role: null };
   }
   throw adminAuthRequired();
 }

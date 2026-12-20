@@ -36,16 +36,16 @@ it.each(["missing", "unavailable"].flatMap(condition => ["none", "expired", "rev
     expect(model.canCreate).toBe(false);
   } finally {db.close();}
 });
-it.each(["quota","defaults","account","observations"])("keeps known inventory under an optional %s read failure",async failure=>{
+it.each(["credits","defaults","credential","observations"])("keeps known inventory under an optional %s read failure",async failure=>{
   const db=createTestD1();
   try {seed(db);
-    // Each table is read by exactly that one optional read: quota, default connections, connection metadata, request evidence.
-    const unavailable=db.failReads({quota:"user_surface_credit_policies",defaults:"organization_surface_credential_defaults",account:"credentials",observations:"request_audit"}[failure]!);
+    // Each table is read by exactly that one optional read: credits, default credentials, credential metadata, request evidence.
+    const unavailable=db.failReads({credits:"user_surface_credit_policies",defaults:"organization_surface_credential_defaults",credential:"credentials",observations:"request_audit"}[failure]!);
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(unavailable.fired).toBeGreaterThan(0);
     expect(model.keys.known).toBe(true);if(!model.keys.known)throw Error("inventory unknown");expect(model.keys.value.map(k=>k.key.id)).toEqual(["key"]);
-    if(failure==="quota")expect(model.surfaces.every(s=>s.entitlement==="unknown")).toBe(true);
+    if(failure==="credits")expect(model.surfaces.every(s=>s.entitlement==="unknown")).toBe(true);
     if(failure==="defaults")expect(model.keys.value[0]?.replacement.allowed).toBe(true);
-    if(failure==="account")expect(model.keys.value[0]?.bindings[0]?.state).toBe("unknown");
+    if(failure==="credential")expect(model.keys.value[0]?.bindings[0]?.state).toBe("unknown");
     if(failure==="observations")expect(model.keys.value[0]?.tasks.known).toBe(false);
   }finally{db.close();}
 });

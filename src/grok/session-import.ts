@@ -1,13 +1,13 @@
 /**
- * Parse Grok / xAI CLI-style session artifacts into storeable subscription material.
+ * Parse Grok / xAI CLI-style session artifacts into storeable Grok token material.
  */
 import { GROK_OAUTH } from "../auth/oauth";
 import { assertSupportedGrokOidcIssuer } from "./oauth";
 import { asRecord, firstString, looksLikeJson } from "../records";
-import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
-import type { SubscriptionCredentialMaterial } from "../auth/subscription-accounts";
+import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, requiredTrimmedString, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
+import type { GrokTokenMaterial } from "../auth/token-records";
 
-export interface ParsedGrokSession extends SubscriptionCredentialMaterial {
+export interface ParsedGrokSession extends GrokTokenMaterial {
   oidc_client_id: string;
   import_source: "grok_session" | "access_token_only";
   warnings: string[];
@@ -69,3 +69,35 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
 }
 
 
+
+/** Validates operator-supplied Grok token fields. Refresh material is all or nothing. */
+export function normalizeGrokImport(input: Record<string, unknown>): GrokTokenMaterial {
+  const access_token = requiredTrimmedString(input, "access_token");
+  const refresh_token = optionalString(input, "refresh_token");
+  const oidc_issuer = optionalString(input, "oidc_issuer");
+  const oidc_client_id = optionalString(input, "oidc_client_id");
+  const hasAnyRefreshMaterial = Boolean(refresh_token || oidc_issuer || oidc_client_id);
+  const hasCompleteRefreshMaterial = Boolean(refresh_token && oidc_issuer && oidc_client_id);
+  if (hasAnyRefreshMaterial && !hasCompleteRefreshMaterial) {
+    throw new HttpError(
+      400,
+      "Grok OIDC refresh requires refresh_token, oidc_issuer, and oidc_client_id",
+      "invalid_request_error",
+      "incomplete_grok_oidc_refresh_material"
+    );
+  }
+  if (oidc_issuer) {
+    assertSupportedGrokOidcIssuer(oidc_issuer);
+  }
+  return {
+    access_token,
+    refresh_token,
+    oidc_client_id,
+    expires_at: optionalString(input, "expires_at"),
+    account_ref: optionalString(input, "upstream_account_id")
+  };
+}
+
+function optionalString(input: Record<string, unknown>, field: string): string | undefined {
+  return firstString(input[field]) || undefined;
+}

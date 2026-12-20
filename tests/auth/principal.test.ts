@@ -11,7 +11,7 @@ import {
   consoleCookie,
   createKey,
   createUser,
-  importSharedAuth,
+  importSharedCredential,
   makeFixture,
   type Fixture
 } from "../router/fixture";
@@ -177,8 +177,8 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
   }
   const memberPaths = [
     `${DASHBOARD}/admin/usage?scope=all&limit=10&user_id=member_admin`,
-    `${DASHBOARD}/admin/codex-auths`,
-    `${DASHBOARD}/admin/codex-auths/shared_default`,
+    `${DASHBOARD}/admin/credentials`,
+    `${DASHBOARD}/admin/credentials/shared_default`,
     `${DASHBOARD}/admin/request-state`,
     `${DASHBOARD}/admin/readiness`
   ];
@@ -316,7 +316,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
 
   const owner = await createUser(fixture, "rename-owner@example.com");
   const kept = await createKey(fixture, owner.user.id, ["surface:codex"]);
-  await importSharedAuth(fixture);
+  await importSharedCredential(fixture);
   const allowance = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {
     method: "PUT",
     body: { monthly_allowance: 7 }

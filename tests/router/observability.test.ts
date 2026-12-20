@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../../src/router";
-import { createKey, createUser, importSharedAuth, makeFixture, type Fixture } from "../router/fixture";
+import { createKey, createUser, importSharedCredential, makeFixture, type Fixture } from "../router/fixture";
 
 describe("router transport observability", () => {
   it("emits one metadata-only observed outcome without duplicating accounting", async () => {
@@ -112,7 +112,7 @@ describe("router transport observability", () => {
         user_id: userId,
         key_id: keyId,
         route: "/backend-api/codex/responses",
-        codex_auth_id: "shared_default",
+        credential_id: "shared_default",
         upstream_status: 200,
         terminal_event: "response.completed",
         upstream_error: null,
@@ -129,7 +129,7 @@ describe("router transport observability", () => {
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
       expect(Object.keys(outcome).sort()).toEqual([
         "event", "schema_version", "transport_trace_id", "request_id", "route", "user_id", "key_id",
-        "codex_auth_id", "status", "upstream_status", "error_code", "session_id", "thread_id", "latency_ms",
+        "credential_id", "status", "upstream_status", "error_code", "session_id", "thread_id", "latency_ms",
         "usage_captured", "upstream_headers_ms", "first_sse_chunk_ms", "first_sse_event_ms",
         "stream_duration_ms", "stream_bytes", "stream_chunks", "terminal_event", "client_aborted", "transport",
         "observation_status", "observation_error_code", "observation_stage", "content_encoding",
@@ -422,7 +422,7 @@ async function codexFixture(upstream: typeof fetch): Promise<{ fixture: Fixture;
   const fixture = makeFixture();
   const user = await createUser(fixture, "observer@example.com");
   const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-  await importSharedAuth(fixture);
+  await importSharedCredential(fixture);
   fixture.deps.fetch = upstream;
   return { fixture, apiKey: key.api_key, userId: user.user.id, keyId: key.key.id };
 }

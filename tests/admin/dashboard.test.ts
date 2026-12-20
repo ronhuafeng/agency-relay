@@ -196,9 +196,9 @@ const softFailAccount: CodexAccountSnapshot = {
 
 describe("Dashboard", () => {
   it.each([
-    "view=quotas", "view=credentials&task=add-account", "view=access&task=add-person",
-    "view=access&person=Alex&task=give-access", "view=access&person=Alex&key=key-Alex",
-    "view=access&person=Sam", "view=setup&person=Alex&key=key-Alex"
+    "view=credits", "view=credentials&task=add-credential", "view=people&task=add-person",
+    "view=people&person=Alex&task=give-access", "view=people&person=Alex&key=key-Alex",
+    "view=people&person=Sam", "view=setup&person=Alex&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
     seedUser(db, { id:"Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
@@ -206,7 +206,7 @@ describe("Dashboard", () => {
     seedKey(db, {id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex"], created_at:"2026-07-01T00:00:00.000Z"});
     const response = await adminDashboardResponse({
       env, url:new URL(`https://admin.example.test/admin?${query}`),
-      identity:{kind:"console", email:"op@example.com", subject:"sub"},
+      identity:{actorKind:"console", email:"op@example.com", subject:"sub"},
       now:new Date("2026-07-28T12:00:00.000Z"), requestId:"draft-history-policy",
       loadCodexAccount:async () => softFailAccount
     });
@@ -222,11 +222,11 @@ describe("Dashboard", () => {
 
   it.each([["codex", "Codex"], ["grok", "Grok"], ["xai", "xAI API"]])("reports a %s binding update as that operation, not provider refresh", async (surface, label) => {
     const { env } = dashboardFixture();
-    const render = async (kind: "credential_binding" | "grok_refreshed") => (await adminDashboardResponse({
-      env, url: new URL("https://admin.example.test/admin?view=access"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+    const render = async (kind: "credential_binding" | "credential_refreshed") => (await adminDashboardResponse({
+      env, url: new URL("https://admin.example.test/admin?view=people"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "binding-outcome",
-      mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", surface_grant: `surface:${surface}` } : { kind, account_id: "grok-one" },
+      mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", surface_grant: `surface:${surface}` } : { kind, capability_source: "grok", credential_id: "grok-one" },
       loadCodexAccount: async () => softFailAccount
     })).text();
     const binding = await render("credential_binding");
@@ -235,7 +235,7 @@ describe("Dashboard", () => {
     expect(notice?.querySelector("h2")?.textContent).toBe(`${label} 上游绑定已更新`);
     expect(notice?.querySelector("code")?.textContent).toBe("key-one");
     expect(binding).not.toContain("Grok 已刷新");
-    const refreshed = await render("grok_refreshed");
+    const refreshed = await render("credential_refreshed");
     expect(refreshed).toContain("Grok 已刷新");
   });
 
@@ -247,10 +247,10 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
     seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
-    for (const view of ["access", "setup"]) {
+    for (const view of ["people", "setup"]) {
       const response = await adminDashboardResponse({
-        env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "access" ? "&person=Alex" : ""}`),
-        identity: { kind: "console", email: "op@example.com", subject: "sub" },
+        env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "people" ? "&person=Alex" : ""}`),
+        identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
         now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-expiry",
         loadCodexAccount: async () => softFailAccount
       });
@@ -261,7 +261,7 @@ describe("Dashboard", () => {
       if (expired) {
         expect(keyRow).toContain("已过期");
         expect(keyRow).not.toMatch(/data-action="(?:replace-key|create-setup-package)"/);
-        if (view === "access") {
+        if (view === "people") {
           expect(new JSDOM(html).window.document.querySelector('[data-user-id="Alex"] [data-access-state="expired"] .sr-only')?.textContent).toBe("：密钥已过期");
           expect(html).toContain('data-access-client="codex" data-access-state="expired"');
           expect(keyRow).toContain('aria-label="管理密钥 preview_alex"');
@@ -269,7 +269,7 @@ describe("Dashboard", () => {
       } else {
         expect(keyRow).toContain("有效");
         expect(keyRow).not.toContain("<form");
-        if (view === "access") expect(html).toContain('data-access-client="codex" data-access-state="granted"');
+        if (view === "people") expect(html).toContain('data-access-client="codex" data-access-state="granted"');
       }
     }
   });
@@ -287,11 +287,11 @@ describe("Dashboard", () => {
     db.seedAudits({ user_id: "Morgan", key_id: "morgan-valid", plan: "codex.responses", status: "ok", upstream: 200, at: "2026-07-28T10:00:00.000Z" });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-paused",
       loadCodexAccount: async () => softFailAccount
     })).text();
-    const people = await render("access");
+    const people = await render("people");
     const peopleDocument = new JSDOM(people).window.document;
     expect(peopleDocument.querySelector('[data-user-id="Alex"] [data-access-state="granted"] .sr-only')?.textContent).toBe("：密钥有效");
     const paused = peopleDocument.querySelector('[data-user-id="Morgan"]');
@@ -323,17 +323,17 @@ describe("Dashboard", () => {
     seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
     seedKey(db, { id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
     const render = async (url: string) => (await adminDashboardResponse({
-      env, url: new URL(url), identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      env, url: new URL(url), identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
       loadCodexAccount: async () => softFailAccount
     })).text();
     const setup = await render(`https://admin.example.test/admin?view=setup&person=${encodeURIComponent(person)}&key=expired-target`);
-    expect(setup).toContain(`href="/admin?view=access&amp;person=${encodeURIComponent(person)}&amp;task=give-access#give-access"`);
-    const selected = await render(`https://admin.example.test/admin?view=access&range=30d&person=${encodeURIComponent(person)}&task=give-access`);
+    expect(setup).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access#give-access"`);
+    const selected = await render(`https://admin.example.test/admin?view=people&range=30d&person=${encodeURIComponent(person)}&task=give-access`);
     expect(selected).toContain(`<input type="hidden" name="user_id" value="${person.replaceAll("&", "&amp;")}"/>`);
-    expect(selected).toContain(`data-dashboard-url="/admin?view=access&amp;person=${encodeURIComponent(person)}&amp;task=give-access"`);
-    expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=access&person=${encodeURIComponent(person)}#keys`);
-    const missing = await render("https://admin.example.test/admin?view=access&person=missing&task=give-access");
+    expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access"`);
+    expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}#keys`);
+    const missing = await render("https://admin.example.test/admin?view=people&person=missing&task=give-access");
     expect(missing).toContain('未显示账号');
     expect(missing).not.toContain('name="user_id"');
     expect(missing).not.toContain('data-action="credit-set"');
@@ -346,8 +346,8 @@ describe("Dashboard", () => {
       seedKey(db, { id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z" });
     }
     const render = async (query = "") => (await adminDashboardResponse({
-      env, url: new URL(`https://admin.example.test/admin?view=access${query}`),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      env, url: new URL(`https://admin.example.test/admin?view=people${query}`),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "person-selection",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -372,7 +372,7 @@ describe("Dashboard", () => {
     expect(detail).not.toContain('Morgan');
     const task = await render("&person=Alex&task=give-access");
     expect(task).toContain('<title>创建密钥 · Agency Relay 控制台</title>');
-    expect(task).toContain('data-dashboard-url="/admin?view=access&amp;person=Alex&amp;task=give-access"');
+    expect(task).toContain('data-dashboard-url="/admin?view=people&amp;person=Alex&amp;task=give-access"');
     expect(task).toContain('name="user_id" value="Alex"');
     expect(task).toContain('data-dashboard-draft="access" data-draft-scope="Alex"');
     expect(new JSDOM(task).window.document.querySelector("a[aria-label=\"收起创建密钥\"]")?.getAttribute("href")).toContain("person=Alex");
@@ -384,13 +384,13 @@ describe("Dashboard", () => {
     expect(adding).toContain('action="/admin/ui/users"');
     expect(adding).toContain('>取消</a>');
     expect(adding).not.toContain('name="user_id"');
-    expect(adding).toContain('data-dashboard-url="/admin?view=access&amp;task=add-person"');
+    expect(adding).toContain('data-dashboard-url="/admin?view=people&amp;task=add-person"');
   });
 
-  it.each(["view=access&task=unknown", "view=overview&task=add-person", "view=access&task=add-person&task=add-person", "view=access&task=give-access", "view=access&task=give-access&person=", "view=setup&task=give-access&person=Alex"])("rejects an invalid task query %s", async (query) => {
+  it.each(["view=people&task=unknown", "view=overview&task=add-person", "view=people&task=add-person&task=add-person", "view=people&task=give-access", "view=people&task=give-access&person=", "view=setup&task=give-access&person=Alex"])("rejects an invalid task query %s", async (query) => {
     const response = await adminDashboardResponse({
       env: emptyEnv(), url: new URL(`https://admin.example.test/admin?${query}`),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "invalid-task", loadCodexAccount: async () => softFailAccount
     });
     expect(response.status).toBe(400);
@@ -402,11 +402,11 @@ describe("Dashboard", () => {
     ["overview", "credentials"],
     ["overview", "request_audit"],
     ["credentials", "credentials"],
-    ["access", "users"],
-    ["access", "api_keys"],
+    ["people", "users"],
+    ["people", "api_keys"],
     ["setup", "api_keys"],
-    ["audit", "request_audit"],
-    ["surfaces", "request_audit"],
+    ["requests", "request_audit"],
+    ["routes", "request_audit"],
     ["usage", "usage_daily"]
   ])("shows unavailable %s data when %s cannot be read", async (view, table) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -417,7 +417,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
       url: new URL(`https://admin.example.test/admin?view=${view}`),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-failed",
       loadCodexAccount: async () => softFailAccount
     });
@@ -441,8 +441,8 @@ describe("Dashboard", () => {
     const failure = db.failReads("users");
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: db.binding}}).env,
-      url: new URL("https://admin.example.test/admin?view=access"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      url: new URL("https://admin.example.test/admin?view=people"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-09-12T09:00:00Z"), requestId: "input-read-failure",
       loadCodexAccount: async () => softFailAccount,
       mutationFlash: { kind: "user_create_error", email: "", message: "请填写有效的组织邮箱。" }
@@ -464,7 +464,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
       url: new URL("https://admin.example.test/admin?view=setup"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-after-create",
       loadCodexAccount: async () => softFailAccount,
       mutationFlash: { kind: "key_created", token: "cfwd_test_only", key_id: "key-test", key_prefix: "cfwd_test", user_id: "Alex", scopes: ["surface:codex"] }
@@ -500,7 +500,7 @@ describe("Dashboard", () => {
     );
     const render = async (key: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=setup&person=Alex&key=${key}`),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "req_setup_key",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -528,7 +528,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=overview&range=7d"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_pulse",
       loadCodexAccount: async () => softFailAccount
@@ -544,14 +544,14 @@ describe("Dashboard", () => {
     const document = new JSDOM(html).window.document;
     const navigation = document.querySelector('[role="navigation"].nav-rail');
     expect(navigation?.querySelector('a[href="/admin?area=me&view=home"]')?.textContent).toBe("我的空间");
-    expect(navigation?.querySelector('a[href*="view=quotas"]')?.textContent).toBe("额度政策");
+    expect(navigation?.querySelector('a[href*="view=credits"]')?.textContent).toBe("额度政策");
     expect(navigation?.querySelector('a[href*="view=control-audit"]')?.textContent).toBe("管理记录");
     expect(document.querySelector('.site-header [data-dashboard-refresh]')).toBeNull();
     expect(document.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?view=overview&range=7d');
     expect(document.querySelector('[data-panel="attention"]')).toBeNull();
     const connect = [...document.querySelectorAll('main a')].filter(link=>link.textContent === '添加上游连接');
     expect(connect).toHaveLength(1);
-    expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-account");
+    expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
     expect(document.querySelector("main")?.textContent).not.toContain("下一步");
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
     expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
@@ -574,7 +574,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-29T12:00:00.000Z"),
       requestId: "req_latest_real_task",
       loadCodexAccount: async () => softFailAccount
@@ -589,13 +589,13 @@ describe("Dashboard", () => {
     expect(failureUrl.searchParams.get('audit_result')).toBe('error');
     expect(failureUrl.searchParams.get('audit_from')).toBe('2026-07-23');
     expect(failureUrl.searchParams.get('audit_to')).toBe('2026-07-29');
-    const history = await adminDashboardResponse({env,url:failureUrl,identity:{kind:"console",email:"op@example.com",subject:"sub"},
+    const history = await adminDashboardResponse({env,url:failureUrl,identity:{actorKind:"console",email:"op@example.com",subject:"sub"},
       now:new Date("2026-07-29T12:00:00.000Z"),requestId:"bounded-history",loadCodexAccount:async()=>softFailAccount});
     const doc = new JSDOM(await history.text()).window.document;
     expect([...doc.querySelectorAll('[data-request-record]')].map(row => row.getAttribute('data-request-record'))).toEqual(['audit_8','audit_6','audit_5']);
   });
 
-  it("keeps Home account recovery distinct from observed request failures", async () => {
+  it("keeps Home credential recovery distinct from observed request failures", async () => {
     const { env, db } = dashboardFixture();
     seedCredential(db, { id: "disconnected", label: "Dashboard ChatGPT", status: "revoked", at: SEEDED });
     db.seedAudits(
@@ -605,19 +605,19 @@ describe("Dashboard", () => {
     );
     const render = async () => (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_home_probes",
       loadCodexAccount: async () => softFailAccount
     })).text();
     const first = new JSDOM(await render()).window.document;
     const failurePlans = (document: Document) => [...document.querySelectorAll('[data-attention="client-failure"] a')].map(link => new URL(link.getAttribute("href")!, "https://console.invalid").searchParams.get("audit_plan"));
-    expect(first.querySelector('[data-home-account="chatgpt"]')?.textContent).toContain("已断开");
+    expect(first.querySelector('[data-home-credential="chatgpt"]')?.textContent).toContain("已断开");
     expect(failurePlans(first)).toEqual(["codex.models"]);
     db.seedAudits(
       { plan: "grok.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 }
     );
     const second = new JSDOM(await render()).window.document;
-    expect(second.querySelector('[data-home-account="chatgpt"]')?.textContent).toContain("已断开");
+    expect(second.querySelector('[data-home-credential="chatgpt"]')?.textContent).toContain("已断开");
     expect(failurePlans(second)).toEqual(["codex.models", "grok.responses"]);
   });
 
@@ -627,59 +627,59 @@ describe("Dashboard", () => {
     ["active", "2026-07-29T12:00:00.000Z", "访问已过期", true],
     ["active", "2026-07-29T09:00:00.000Z", "访问已过期", true],
     ["reauth_required", null, "需要重新连接", true]
-  ] as const)("uses the Accounts recovery state on Home for %s / %s", async (status, expiresAt, label, needsAttention) => {
+  ] as const)("uses the Credentials recovery state on Home for %s / %s", async (status, expiresAt, label, needsAttention) => {
     const { env, db } = dashboardFixture();
     seedCredential(db, { id: "home-account", label: "Dashboard ChatGPT", status, expires_at: expiresAt, at: SEEDED });
     seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", status, expires_at: expiresAt, at: SEEDED });
     const html = await (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_home_account",
       loadCodexAccount: async () => softFailAccount
     })).text();
-    const account = html.match(/data-home-account="chatgpt"[\s\S]*?<\/article>/)?.[0];
-    expect(account).toContain(label);
-    expect(html.match(/data-home-account="grok"[\s\S]*?<\/article>/)?.[0]).toContain(label);
+    const credential = html.match(/data-home-credential="chatgpt"[\s\S]*?<\/article>/)?.[0];
+    expect(credential).toContain(label);
+    expect(html.match(/data-home-credential="grok"[\s\S]*?<\/article>/)?.[0]).toContain(label);
     const attention = new JSDOM(html).window.document.querySelector('[data-panel="attention"]')?.outerHTML;
-    expect(Boolean(attention?.includes('data-attention="account"'))).toBe(needsAttention);
+    expect(Boolean(attention?.includes('data-attention="credential"'))).toBe(needsAttention);
     if (needsAttention) {
       expect(attention).toContain(label);
-      expect(attention).toContain('href="/admin?view=credentials&amp;account=codex%3Ahome-account"');
-      expect(attention).toContain('account=grok%3Ahome-grok"');
+      expect(attention).toContain('href="/admin?view=credentials&amp;credential=chatgpt%3Ahome-account"');
+      expect(attention).toContain('credential=grok%3Ahome-grok"');
     }
   });
 
-  it("keeps first-account onboarding when no existing account needs recovery", async () => {
+  it("keeps first-credential onboarding when no existing credential needs recovery", async () => {
     const { env } = dashboardFixture();
     const html = await (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_first_account",
       loadCodexAccount: async () => softFailAccount
     })).text();
     const document = new JSDOM(html).window.document;
     const connect = [...document.querySelectorAll('main a')].filter(link=>link.textContent === '添加上游连接');
     expect(connect).toHaveLength(1);
-    expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-account");
+    expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
     expect(document.querySelector('[data-panel="attention"]')).toBeNull();
   });
 
-  it("keeps expired account recovery scoped and distinct from connection or client success", async () => {
+  it("keeps expired credential recovery scoped and distinct from connection or client success", async () => {
     const { env, db } = dashboardFixture();
     seedCredential(db, { id: "expired-account", label: "Dashboard ChatGPT", expires_at: "2026-07-29T09:00:00.000Z", at: SEEDED });
     seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", expires_at: "2026-07-29T09:00:00.000Z", at: SEEDED });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_expired_accounts",
       loadCodexAccount: async () => softFailAccount
     })).text();
     for (const [attribute, path, selection] of [
-      ['data-codex-admin="true"', "/admin/ui/codex-auths/expired-account", "codex:expired-account"],
-      ['data-grok-admin="true"', "/admin/ui/subscriptions/home-grok", "grok:home-grok"]
+      ['data-capability-source="chatgpt"', "/admin/ui/credentials/expired-account", "chatgpt:expired-account"],
+      ['data-capability-source="grok"', "/admin/ui/credentials/home-grok", "grok:home-grok"]
     ]) {
-      const accounts = await render(`credentials&account=${encodeURIComponent(selection)}`);
-      const cardElement = new JSDOM(accounts).window.document.querySelector(`[${attribute}]`);
+      const credentials = await render(`credentials&credential=${encodeURIComponent(selection)}`);
+      const cardElement = new JSDOM(credentials).window.document.querySelector(`[${attribute}]`);
       const card = cardElement?.outerHTML;
       expect(card).toBeDefined();
       expect(card).toContain('data-mgmt-state="expired"');
@@ -804,7 +804,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=usage&range=7d"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_usage",
       loadCodexAccount: async () => softFailAccount
@@ -826,16 +826,16 @@ describe("Dashboard", () => {
     expect(record("retired.plan")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
     expect(record("retired.plan")?.getAttribute("data-subscription-authority")).toBe("unattributed");
     expect(html).not.toContain("123,456"); expect(html).not.toContain("987,654");
-    expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000&breakdown=upstream");
+    expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000&breakdown=credential");
   });
 
   it("renders product pages and advanced diagnostics", async () => {
     const env = emptyEnv();
     for (const [view, markers] of [
-      ["surfaces", ['data-view-role="routes"', 'data-routes-grouped="upstream"']],
-      ["credentials", ['data-view-role="accounts"', 'class="account-list"', "添加上游连接"]],
+      ["routes", ['data-view-role="routes"', 'data-routes-grouped="upstream"']],
+      ["credentials", ['data-view-role="credentials"', 'class="account-list"', "添加上游连接"]],
       [
-        "access",
+        "people",
         [
           'data-view-role="people"',
           'aria-label="账号和客户端访问"',
@@ -845,7 +845,7 @@ describe("Dashboard", () => {
       ],
       ["setup", ['data-view-role="setup"', "连接客户端", "搜索账号或密钥"]],
       [
-        "audit",
+        "requests",
         [
           'aria-label="筛选请求记录"',
           'aria-label="保留的请求记录"',
@@ -856,7 +856,7 @@ describe("Dashboard", () => {
       const response = await adminDashboardResponse({
         env,
         url: new URL(`https://admin.example.test/admin?view=${view}`),
-        identity: { kind: "admin_secret", email: "op@example.com", subject: null },
+        identity: { actorKind: "admin_secret", email: "op@example.com", subject: null },
         now: new Date("2026-07-28T12:00:00.000Z"),
         requestId: `req_v3_${view}`,
         loadCodexAccount: async () => softFailAccount
@@ -875,8 +875,8 @@ describe("Dashboard", () => {
 
   it("keeps each exact route, recent-result meaning and native diagnostic details accessible", async () => {
     const response = await adminDashboardResponse({
-      env: emptyEnv(), url: new URL("https://admin.example.test/admin?view=surfaces"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      env: emptyEnv(), url: new URL("https://admin.example.test/admin?view=routes"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-08-02T12:00:00.000Z"), requestId: "req_route_catalog",
       loadCodexAccount: async () => softFailAccount
     });
@@ -953,8 +953,8 @@ describe("Dashboard", () => {
     seedUser(db, { id: "Alex", at: SEEDED });
     const response = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=access&person=Alex&task=give-access"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=give-access"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-08-02T00:00:00.000Z"),
       requestId: "req_access_capabilities",
       loadCodexAccount: async () => softFailAccount
@@ -991,8 +991,8 @@ describe("Dashboard", () => {
     seedUser(db, { id: "Alex", at: SEEDED });
     const response = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=access&person=Alex&task=give-access"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=give-access"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-08-02T00:00:00.000Z"),
       requestId: "req_surface_capability_view",
       loadCodexAccount: async () => softFailAccount
@@ -1016,7 +1016,7 @@ describe("Dashboard", () => {
     expect(html).toContain('data-capability-state="team_access"');
     expect(html).toContain('<span class="capability-state" aria-label="尚未接入">—</span>');
     expect(html).toContain('aria-label="服务权限模型"');
-    expect(html).toContain('href="?view=surfaces"');
+    expect(html).toContain('href="?view=routes"');
     expect(html).toContain("查看路由");
     expect(html).toContain("可以操作组织共享的 xAI API 资源。只授予值得信任的成员。");
     // Access choices must not download the unrelated local setup templates.
@@ -1060,8 +1060,8 @@ describe("Dashboard", () => {
 
     const response = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=access&person=usr_a"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      url: new URL("https://admin.example.test/admin?view=people&person=usr_a"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_keys_table",
       loadCodexAccount: async () => softFailAccount
@@ -1094,7 +1094,7 @@ describe("Dashboard", () => {
     const setupResponse = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=setup"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_setup_filter",
       loadCodexAccount: async () => softFailAccount
@@ -1122,8 +1122,8 @@ describe("Dashboard", () => {
 
     const response = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=audit"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      url: new URL("https://admin.example.test/admin?view=requests"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_traffic_no_log",
       loadCodexAccount: async () => softFailAccount
@@ -1145,7 +1145,7 @@ describe("Dashboard", () => {
     const bad = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=health"),
-      identity: { kind: "admin_secret", email: "op@example.com", subject: null },
+      identity: { actorKind: "admin_secret", email: "op@example.com", subject: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_health",
       loadCodexAccount: async () => softFailAccount
@@ -1155,7 +1155,7 @@ describe("Dashboard", () => {
     const overview = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=overview&range=7d"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_shell_a",
       loadCodexAccount: async () => softFailAccount
@@ -1163,7 +1163,7 @@ describe("Dashboard", () => {
     const usage = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=usage&range=7d"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_shell_b",
       loadCodexAccount: async () => softFailAccount
@@ -1220,7 +1220,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=usage&range=7d&model=gpt-5.1-codex"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_model_filter",
       loadCodexAccount: async () => softFailAccount
@@ -1286,7 +1286,7 @@ describe("Dashboard", () => {
       const response = await adminDashboardResponse({
         env,
         url: new URL(`https://admin.example.test/admin?view=${view}&range=30d`),
-        identity: { kind: "console", email: "op@example.com", subject: "sub" },
+        identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
         now: new Date("2026-07-28T12:00:00.000Z"),
         requestId: `req_all_${view}`,
         loadCodexAccount: async () => softFailAccount
@@ -1298,14 +1298,14 @@ describe("Dashboard", () => {
     }
   });
 
-  it("soft-fails account detail on Accounts", async () => {
+  it("soft-fails ChatGPT detail on Credentials", async () => {
     const { env, db } = dashboardFixture();
     seedCredential(db, { id: "auth_dashboard", label: "Dashboard ChatGPT", at: SEEDED });
     const load = vi.fn(async () => softFailAccount);
     const response = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=credentials&account=codex%3Aauth_dashboard"),
-      identity: { kind: "console", email: "op@example.com", subject: "sub" },
+      url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Aauth_dashboard"),
+      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_soft",
       loadCodexAccount: load

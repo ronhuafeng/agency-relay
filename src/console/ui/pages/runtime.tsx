@@ -31,14 +31,25 @@ function currentConsent(client: MemberConsent, tool: MemberInstallation) {
     && client.authority_revision === tool.authority_revision && client.access_revision === tool.access_revision;
 }
 
-function consentWarning(client: MemberConsent, tool?: MemberInstallation) {
-  if (!tool) return "已无组织权限，后续调用被拒绝";
-  if (tool.state === "retired") return "服务已退役，此授权无法调用服务";
-  if (tool.state === "disabled") return "服务已停用，此授权当前无法调用服务";
-  if (!readyForLogin(tool)) return "服务暂不可调用，请联系管理员";
-  if (!currentConsent(client, tool)) return "服务权限已变更，需要重新授权";
-  if (tool.personal_feishu === "required") return "请先连接飞书账号";
-  if (tool.personal_feishu === "app_required") return "等待管理员配置飞书应用";
+const CONSENT_WARNINGS = {
+  "access-revoked": "已无组织权限，后续调用被拒绝",
+  retired: "服务已退役，此授权无法调用服务",
+  disabled: "服务已停用，此授权当前无法调用服务",
+  unavailable: "服务暂不可调用，请联系管理员",
+  reauthorize: "服务权限已变更，需要重新授权",
+  "feishu-required": "请先连接飞书账号",
+  "feishu-app-required": "等待管理员配置飞书应用"
+} as const;
+
+/** Why a recorded client consent cannot call the service now; rendered as `data-consent-warning`. */
+function consentWarning(client: MemberConsent, tool?: MemberInstallation): keyof typeof CONSENT_WARNINGS | null {
+  if (!tool) return "access-revoked";
+  if (tool.state === "retired") return "retired";
+  if (tool.state === "disabled") return "disabled";
+  if (!readyForLogin(tool)) return "unavailable";
+  if (!currentConsent(client, tool)) return "reauthorize";
+  if (tool.personal_feishu === "required") return "feishu-required";
+  if (tool.personal_feishu === "app_required") return "feishu-app-required";
   return null;
 }
 
@@ -74,7 +85,7 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
                   <strong>{client.client_name}</strong>
                   {others.length > 0 && <code className="runtime-client-id">{identifier}</code>}
                   {!installation && <span className="record-subline">{client.resource}</span>}
-                  {warning && <span className="record-subline">{warning}</span>}
+                  {warning && <span className="record-subline" data-consent-warning={warning}>{CONSENT_WARNINGS[warning]}</span>}
                   {others.length>0 && <span className="record-subline">授权于 {utc(client.created_at)}</span>}
                   <time className="record-subline" dateTime={client.expires_at}>{client.expires_at.slice(0, 10)} 到期（UTC）</time>
                 </span>
@@ -412,7 +423,7 @@ export function RuntimeAdminPage({model}:{readonly model:RuntimeAdminModel}) {
       <dl className="runtime-installation-facts"><div className="runtime-resource"><dt>{selected.state==="unconfigured"?"建议地址":"服务地址"}</dt><dd><code>{selected.resource}</code></dd></div><div><dt>上游凭据</dt><dd>{selected.credential_ready?"已保存":"不可用或未确认"}</dd></div><div><dt>上游探测</dt><dd>未探测</dd></div><div><dt>凭据请求头</dt><dd><code>{selected.credential_header}</code></dd></div></dl>
       <p className="caption runtime-installation-diagnostics">{selected.profile} · 配置版本 {selected.revision} · 权限版本 {selected.authority_revision}</p>
       </div>
-      {selected.phase!=="ready"?<section className="runtime-recovery" aria-label="服务恢复"><p role="alert">{selected.phase==="writing"?"凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。":"权限变更已记录，但旧凭据清理待完成。当前无法调用服务。"}</p><RuntimeAction installation={selected} action="recover" label={selected.phase==="writing"?"放弃未确认凭据并停用":"重试清理"} message={selected.phase==="writing"?"放弃这次凭据写入？服务将停用，旧客户端授权失效。":"继续当前版本的凭据清理？"} details={selected.phase==="writing"?"全部凭据会被清除；不会重复写入候选凭据。":"不重新写入凭据，不恢复旧授权。"}/></section>:selected.state==="unconfigured"?<section className="runtime-recovery" aria-label="建立服务配置"><p>建立配置后，再绑定上游凭据并授予成员资格。</p><RuntimeAction installation={selected} action="configure" label="建立配置" message="建立此已审查服务的配置？" details="初始状态为停用，尚无上游凭据和成员资格。">{selected.editable_path?<RuntimePathField installation={selected}/>:null}</RuntimeAction></section>:selected.state==="retired"?<p role="status">服务已退役。此服务的路径仍保留，无法再次启用。</p>:!selected.credential_ready?<p className="runtime-recovery" role="status">先绑定上游凭据，再启用服务。{model.section!=="settings"?<> <TaskLink href={runtimeAdminHref(selected.id)}>打开服务配置</TaskLink></>:null}</p>:null}
+      {selected.phase!=="ready"?<section className="runtime-recovery" aria-label="服务恢复"><p role="alert">{selected.phase==="writing"?"凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。":"权限变更已记录，但旧凭据清理待完成。当前无法调用服务。"}</p><RuntimeAction installation={selected} action="recover" label={selected.phase==="writing"?"放弃未确认凭据并停用":"重试清理"} message={selected.phase==="writing"?"放弃这次凭据写入？服务将停用，旧客户端授权失效。":"继续当前版本的凭据清理？"} details={selected.phase==="writing"?"全部凭据会被清除；不会重复写入候选凭据。":"不重新写入凭据，不恢复旧授权。"}/></section>:selected.state==="unconfigured"?<section className="runtime-recovery" aria-label="建立服务配置"><p>建立配置后，再绑定上游凭据并授予成员资格。</p><RuntimeAction installation={selected} action="configure" label="建立配置" message="建立此已审查服务的配置？" details="初始状态为停用，尚无上游凭据和成员资格。"><RuntimePathField installation={selected}/></RuntimeAction></section>:selected.state==="retired"?<p role="status">服务已退役。此服务的路径仍保留，无法再次启用。</p>:!selected.credential_ready?<p className="runtime-recovery" role="status">先绑定上游凭据，再启用服务。{model.section!=="settings"?<> <TaskLink href={runtimeAdminHref(selected.id)}>打开服务配置</TaskLink></>:null}</p>:null}
       {sections.length>1?<nav data-slot="tabs-list" data-variant="line" aria-label="服务管理">
         {sections.map(section=><TaskLink key={section.id} data-slot="tabs-trigger"
           aria-current={model.section===section.id?"page":undefined}
@@ -457,9 +468,9 @@ export function RuntimeAdminPage({model}:{readonly model:RuntimeAdminModel}) {
           <section className="runtime-credential-panel" aria-label="服务名称">
             <RuntimeAction className="runtime-name-form" installation={selected} action="rename" label="保存名称" message="更改显示名称？" details="服务地址和上游权限不变。"><Field control={{label:"服务名称",name:"label",value:selected.label,maxLength:64,required:true}}/></RuntimeAction>
           </section>
-          {selected.editable_path?<section className="runtime-credential-panel" aria-label="服务路径">
+          <section className="runtime-credential-panel" aria-label="服务路径">
             <RuntimeAction installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details="获准成员需要在客户端更新地址并重新授权。旧路径继续保留。"><RuntimePathField installation={selected}/><p className="caption">更改路径后，旧地址关闭，已有客户端授权失效。</p></RuntimeAction>
-          </section>:null}<section className="runtime-credential-panel" aria-label="上游凭据"><header className="runtime-section-head"><h3>上游凭据</h3><span className="caption">凭据只写</span></header>
+          </section><section className="runtime-credential-panel" aria-label="上游凭据"><header className="runtime-section-head"><h3>上游凭据</h3><span className="caption">凭据只写</span></header>
           {feishu?<>
             <p className="caption">保存应用凭据会重新绑定服务，已有客户端需要重新授权。成员和应用令牌自动续期时，原客户端授权继续有效。</p>
             <RuntimeAction installation={selected} action="supply" label="保存飞书应用" variant="default" message="保存飞书应用凭据？已有客户端授权将失效。" details="成员保留工具服务使用资格，客户端需要重新授权。">

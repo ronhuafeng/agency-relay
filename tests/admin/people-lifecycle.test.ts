@@ -20,7 +20,7 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
   seedUser(fixture.db, { id: "target", email: "target@example.com", login_capable: true });
   const token = await consoleCookie(fixture, "admin@example.com");
-  const person_return = "/admin?view=access&person=target&range=30d&q=target&page=2";
+  const person_return = "/admin?view=people&person=target&range=30d&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
     const response = await form(fixture, token, "target", action, { ...input, person_return });
     expect(response.status).toBe(200);
@@ -38,9 +38,9 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] input[name="email"]')?.getAttribute("value")).toBe("new@other.test");
   expect(invalidDoc.querySelector('[data-mutation-input-error]')?.textContent).toContain("邮箱域名");
   expect(fixture.db.users.get("target")?.email).toBe("next+work@example.com");
-  const outside = await form(fixture, token, "target", "role", { role: "user", person_return: "https://evil.test/admin?view=access&person=target" });
+  const outside = await form(fixture, token, "target", "role", { role: "user", person_return: "https://evil.test/admin?view=people&person=target" });
   const outsideDoc = new JSDOM(await outside.text()).window.document;
-  expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=access&person=target");
+  expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=people&person=target");
 });
 
 it("finishes self-demotion without loading a forbidden management page", async () => {

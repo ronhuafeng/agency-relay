@@ -30,8 +30,8 @@ function RemainingAllowance({ allowance, remainingPercent }: { readonly allowanc
   </p>;
 }
 
-export function AccountDailyUsage({ accountId, settings, allowance, query, page }: {
-  readonly accountId: string;
+export function CredentialDailyUsage({ credentialId, settings, allowance, query, page }: {
+  readonly credentialId: string;
   readonly settings: DailyUsageSettings | null;
   readonly allowance: CodexLongAllowance | null;
   readonly query: string;
@@ -43,7 +43,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page 
     <p className="caption" data-read-state="unavailable">暂时无法读取每日用量设置。请重新打开当前连接。</p>
   </section>;
 
-  const endpoint = `/admin/ui/codex-auths/${encodeURIComponent(accountId)}/daily-usage#daily-usage`;
+  const endpoint = `/admin/ui/credentials/${encodeURIComponent(credentialId)}/daily-usage#daily-usage`;
   const fields = <><ReturnFields query={query} page={page}/><input type="hidden" name="revision" value={settings.revision}/></>;
   const limit = settings.limit;
   const reached = limit !== null && (limit.percent === 0 ||
@@ -65,12 +65,12 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page 
     <p className="caption">通过此连接发出的请求共用这份计划和用量。</p>
     <p className="caption">比例按上游长周期总额度计算。每日 00:00 UTC 重置。0% 暂停新消耗请求。用量从当天首次读取开始观测，已发出的请求可能使实际用量超出上限。无法确认用量时，暂缓新消耗请求。</p>
     <p className="caption">保存时会用上游剩余额度校验计划。计划合计包括今天尚未使用的部分，以及上游重置前各天的上限。</p>
-    <form className="board-form" action={endpoint} method="post" data-action="codex-daily-usage-schedule">
+    <form className="board-form" action={endpoint} method="post" data-action="chatgpt-daily-usage-schedule">
       {fields}<input type="hidden" name="action" value="schedule"/>
       <fieldset className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Label htmlFor="codex-daily-usage-mode">用量控制</Label>
-          <NativeSelect id="codex-daily-usage-mode" name="enabled" defaultValue={settings.enabled ? "1" : "0"}>
+          <Label htmlFor="chatgpt-daily-usage-mode">用量控制</Label>
+          <NativeSelect id="chatgpt-daily-usage-mode" name="enabled" defaultValue={settings.enabled ? "1" : "0"}>
             <NativeSelectOption value="0">停用</NativeSelectOption>
             <NativeSelectOption value="1">启用</NativeSelectOption>
           </NativeSelect>
@@ -90,7 +90,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page 
     <section className="grid min-w-0 gap-3" aria-labelledby="daily-usage-dates-title">
       <h3 id="daily-usage-dates-title">指定日期</h3>
       <p className="caption">指定日期优先于每周规则。同一日期再次保存时，以新比例为准。</p>
-      <form className="board-form" action={endpoint} method="post" data-action="codex-daily-usage-set-date">
+      <form className="board-form" action={endpoint} method="post" data-action="chatgpt-daily-usage-set-date">
         {fields}<input type="hidden" name="action" value="set-date"/>
         <fieldset className="grid min-w-0 gap-3">
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -102,7 +102,7 @@ export function AccountDailyUsage({ accountId, settings, allowance, query, page 
       </form>
       {settings.dates.length > 0 ? <ul className="grid gap-2">
         {settings.dates.map(([date, percent]) => <li key={date}>
-          <form className="flex flex-wrap items-center gap-3" action={endpoint} method="post" data-action="codex-daily-usage-remove-date">
+          <form className="flex flex-wrap items-center gap-3" action={endpoint} method="post" data-action="chatgpt-daily-usage-remove-date">
             {fields}<input type="hidden" name="action" value="remove-date"/><input type="hidden" name="date" value={date}/>
             <span><time dateTime={date}>{date}</time> · {percent}%</span>
             <Button type="submit" variant="ghost" aria-label={`移除 ${date} 的上限`}>移除</Button>

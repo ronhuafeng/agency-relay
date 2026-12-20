@@ -5,7 +5,7 @@ import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
 import { forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import type { AppDependencies } from "../types";
-import type { FreshAccessToken } from "./types";
+import type { FreshAccessToken } from "../auth/token-records";
 
 type Resource = { kind: "file" | "call"; id: string };
 const validId = /^[a-zA-Z0-9_-]{1,200}$/;
@@ -106,7 +106,7 @@ export async function forwardCodexWebSocket(
     accessToken: token.access_token,
     upstreamClientIdentity: "none" as const,
     fallbackIdentityVersion: null,
-    extraHeaders: token.account_id ? [["ChatGPT-Account-Id", token.account_id] as const] : []
+    extraHeaders: token.upstream_account_id ? [["ChatGPT-Account-Id", token.upstream_account_id] as const] : []
   };
   try {
     const result = await forwardTransparentWebSocket(request, deps, target, credentials);

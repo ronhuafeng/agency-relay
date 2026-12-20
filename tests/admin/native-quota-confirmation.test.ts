@@ -31,7 +31,7 @@ it("retains a native quota commit acknowledgement through a following read failu
   expect(Boolean(document.querySelector('[data-dashboard-unavailable]'))).toBe(true);
   expect(document.querySelector('[data-mutation-flash="credit_default"]')?.textContent).toContain("每月 129 credits");
   const recovery = document.querySelector<HTMLAnchorElement>('[data-quota-confirmed-read]');
-  expect(recovery?.getAttribute("href")).toBe("/admin?view=quotas");
+  expect(recovery?.getAttribute("href")).toBe("/admin?view=credits");
   expect(post.headers.get("location")).toBeNull();
   const fresh = await open(recovery!.getAttribute("href")!);
   expect(fresh.status).toBe(200);

@@ -47,7 +47,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.use({ viewport: { width, height: 900 } });
   test('script arrival preserves shell and task geometry', async ({ page, context, worker }) => {
     worker.seedAdminLayouts();
-    for (const [view, identity] of [['view=access&person=other', 'admin'], ['view=setup', 'admin'], ['view=audit', 'admin'], ['view=surfaces', 'admin'], ['view=surfaces#route-upstream-openai', 'admin'], ['area=me&view=setup', 'member']] as const) {
+    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=setup', 'admin'], ['view=requests', 'admin'], ['view=routes', 'admin'], ['view=routes#route-upstream-openai', 'admin'], ['area=me&view=setup', 'member']] as const) {
       // Each first-paint case needs a new document. A fragment-only transition
       // within the previous page does not request another enhancement runtime.
       await page.goto('about:blank');
@@ -103,14 +103,14 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.describe('without JavaScript', () => {
     test.use({ script: false });
     test('native task disclosure and GET navigation remain usable', async ({ page, worker }) => {
-      await page.goto('/admin?view=access&person=other');
+      await page.goto('/admin?view=people&person=other');
       valid(await geometry(page, false));
       const editor = page.getByRole('button', { name: '更改登录邮箱', exact: true });
       await editor.focus(); await page.keyboard.press('Enter');
       await expect(page.getByRole('textbox', { name: '新的组织邮箱' })).toBeVisible();
       await editor.press('Enter');
       await expect(page.getByRole('textbox', { name: '新的组织邮箱' })).toBeHidden();
-      await page.goto('/admin?view=audit');
+      await page.goto('/admin?view=requests');
       const exact = page.getByRole('button', { name: '精确定位', exact: true });
       await exact.focus(); await exact.press('Enter');
       await expect(page.locator('main input[name=audit_request]')).toBeVisible();
@@ -130,7 +130,7 @@ test('critical stylesheet finishes before the enhancement runtime starts downloa
   // does not expose real resource entries. This probe owns an unmocked page.
   const page = await context.newPage();
   try {
-    await page.goto('/admin?view=surfaces');
+    await page.goto('/admin?view=routes');
     const ordering = await page.evaluate(() => {
       const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
       const css = resources.find(entry => /\/admin\/console-[a-f0-9]+\.css$/.test(entry.name));

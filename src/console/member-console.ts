@@ -58,7 +58,7 @@ export async function memberConsoleResponse(input: {
     return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
   }
   const view = requested;
-  if (view === "subscriptions" && input.service) return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
+  if (view === "credentials" && input.service) return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
   const receipts = input.url.searchParams.get("receipts");
   const before = input.url.searchParams.get("before");
   if (receipts !== null || before !== null) {
@@ -112,7 +112,7 @@ export async function memberConsoleResponse(input: {
     : memberHref(view,undefined,input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, search, runtimeSection ?? "configuration");
-    if(setupKey !== null || view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertReadAuthority();
+    if(setupKey !== null || view==="integrations" || view==="credentials" || !input.service && (view==="home" || view==="keys")) await assertReadAuthority();
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
@@ -168,16 +168,16 @@ export function personalSubscriptionAuthorizationPage(
   flow: { pending: React.ComponentProps<typeof PersonalSubscriptionAuthorization>["pending"] } | { error: HttpError }
 ) {
   if ("pending" in flow) {
-    return html(200, requestId, createElement(PersonalSubscriptionAuthorization, { pending: flow.pending }), principal, "subscriptions");
+    return html(200, requestId, createElement(PersonalSubscriptionAuthorization, { pending: flow.pending }), principal, "credentials");
   }
   const body = createElement(ReadError, {
     title: "请检查 ChatGPT 授权",
     message: flow.error.code === "personal_change_unconfirmed"
       ? "这次授权结果尚未确认。请返回我的订阅检查连接状态，再决定是否重新授权。"
       : "无法完成授权。请返回我的订阅，重新打开 ChatGPT 授权并提交完整回调地址。",
-    retryUrl: memberHref("subscriptions"), retryLabel: "返回我的订阅", requestId
+    retryUrl: memberHref("credentials"), retryLabel: "返回我的订阅", requestId
   });
-  return html(flow.error.status, requestId, body, principal, "subscriptions");
+  return html(flow.error.status, requestId, body, principal, "credentials");
 }
 
 export function memberSecretPage(input: {
@@ -213,11 +213,11 @@ async function renderView(input: {
     const model=await readRuntimeMember(input.env,input.request);
     return {body:createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:input.url.searchParams.get("installation"),selectedConsent:input.url.searchParams.get("consent"),section:runtimeSection}),data:model};
   }
-  if (view === "subscriptions") {
+  if (view === "credentials") {
     const model = await readPersonalSubscriptions(input.env, input.principal, input.now);
     return {body: createElement(PersonalSubscriptionsPage, {model}), data: model};
   }
-  if (view === "quota") {
+  if (view === "credits") {
     let states: ReadFact<Awaited<ReturnType<typeof listSurfaceCreditStates>>>;
     try { states = { known: true, value: await listSurfaceCreditStates(input.env, input.now, input.service?.id ?? input.principal.id) }; }
     catch { states = { known: false }; }
@@ -286,19 +286,19 @@ async function renderView(input: {
 /** A null view is a page that does not exist: no navigation entry or title may claim it as current. */
 function html(status: number, requestId: string, body: ReactNode, principal: ConsolePrincipal, view: MemberView | null, service?: ServiceContext, navigationUrl?: string, read?: {url: string; revision: string},mutation?:string): Response {
   const destinations = ["home","usage","keys"] as const;
-  const section = view === null ? null : view==="quota" || view==="usage" ? "usage" :
+  const section = view === null ? null : view==="credits" || view==="usage" ? "usage" :
     view==="home" ? "home" : "keys";
   const nav = createElement(SidebarMenu, null, ...destinations.map(item =>
     createElement(SidebarMenuItem, {key:item},
       createElement(SidebarMenuButton, {isActive:item===section},
         createElement("a", {href:memberHref(item, undefined, service?.id), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
-          createElement(Icon, {name:item==="keys"?"access":MEMBER_VIEWS[item].icon}),
+          createElement(Icon, {name:item==="keys"?"people":MEMBER_VIEWS[item].icon}),
           createElement("span", null, {home:service?"服务概况":"首页",keys:service?"服务设置":"设置",usage:"使用分析"}[item])
         )
       )
     )
   ));
-  const peers:MemberView[] = section==="keys" ? service ? ["keys","setup"] : ["keys","setup","subscriptions","integrations"] : [];
+  const peers:MemberView[] = section==="keys" ? service ? ["keys","setup"] : ["keys","setup","credentials","integrations"] : [];
   const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":"设置"},
     ...peers.map(item=>createElement("a",{key:item,href:memberHref(item,undefined,service?.id),"aria-current":item===view?"page":undefined},
       tabLabel(item)))) : null;
@@ -316,7 +316,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     nav: createElement(ConsoleNavigation, {
       member: true, email: principal.email, role: principal.role, actorId: principal.id,
       current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
-      switches: [{href:memberHref("quota",undefined,service?.id), label:service ? "服务额度" : "我的额度"}, ...(service ? [{href: memberHref("home"), label: "我的空间"}] : [{href:memberHref("subscriptions"),label:"我的订阅"}]), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
+      switches: [{href:memberHref("credits",undefined,service?.id), label:service ? "服务额度" : "我的额度"}, ...(service ? [{href: memberHref("home"), label: "我的空间"}] : [{href:memberHref("credentials"),label:"我的订阅"}]), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
       children: createElement("div", {className:"primary-nav"}, createElement(SidebarGroup, {className:"console-nav-group"}, createElement(SidebarGroupLabel, null, service ? `服务账号 · ${service.display_name}` : "我的空间"), nav))
     }),
     appEnabled: true,

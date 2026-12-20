@@ -1,4 +1,4 @@
-import { commitCodexAdmission } from "../auth/account-admission";
+import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitServiceOwner } from "../auth/service-delegation";
 /**
  * Canonical operator mutations for ADMIN_SECRET CLI and Access Dashboard.
@@ -40,18 +40,12 @@ import {
   type SurfaceCredentialSelection
 } from "../auth/bindings";
 import { getApiKeyById, getUser } from "../auth/access-store";
-import { createCodexAuth as insertCodexAuth, getCodexAuth } from "../codex/credential-store";
+import { createCredential as insertCredential, getCredential, requireCredential, type CapabilitySource, type CredentialRow } from "../auth/credentials";
 import { operatorActor, operatorAuditStatement, type OperatorAuditEntry } from "./mutation-audit";
-import { HttpError, codexAuthNotFound, keyNotActive, keyNotFound, subscriptionNotFound, userNotFound } from "../errors";
-import { parseGrokSessionArtifact } from "../grok/session-import";
-import {
-  createSubscriptionAccount as insertSubscriptionAccount,
-  normalizeGrokImport,
-  getSubscriptionAccount,
-  type SubscriptionAccountRow
-} from "../auth/subscription-accounts";
+import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
+import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";
 import type { AppDependencies } from "../types";
-import type { CodexAuthRow, CodexToken } from "../codex/types";
+import type { ChatGptTokenRecord, GrokTokenMaterial } from "../auth/token-records";
 import type { UserRow } from "../auth/types";
 import {
   assertIssuanceEntitlement,
@@ -175,7 +169,7 @@ export async function issueReplacementApiKey(
     || grants.some((grant) => !existingBindings.some((binding) => binding.surface_grant === grant))) {
     throw new HttpError(
       409,
-      "Existing key does not have a complete Credential Account binding set",
+      "Existing key does not have a complete credential binding set",
       "invalid_request_error",
       "incomplete_credential_bindings"
     );
@@ -222,7 +216,7 @@ function assertCompleteCredentialSelections(
     || grants.some((grant) => !unique.has(grant as SurfaceCredentialSelection["surface_grant"]))) {
     throw new HttpError(
       400,
-      "Provide exactly one Credential Account binding for every Surface Grant",
+      "Provide exactly one credential binding for every Surface Grant",
       "invalid_request_error",
       "invalid_credential_bindings"
     );
@@ -340,23 +334,40 @@ export async function setOrganizationCreditDefaults(ctx: OperatorMutationContext
   return commitOrganizationCreditDefaults(ctx.env, operatorActor(ctx), input.map(({surface,...values}) => ({...values,surface_grant:surfaceGrantForCreditId(surface)})), ctx.now);
 }
 
-export async function beginCodexCredentialOAuth(
+export async function createCredential(
   ctx: OperatorMutationContext,
-  authId: string,
+  source: CapabilitySource,
+  input: { label: string }
+): Promise<CredentialRow> {
+  const credential = await insertCredential(ctx.env, source, input, ctx.now);
+  await audit(ctx, {
+    action: `credential.${source}_create`,
+    targetType: "credential",
+    targetId: credential.id,
+    meta: { label: credential.label }
+  });
+  return credential;
+}
+
+export async function beginCredentialOAuth(
+  ctx: OperatorMutationContext,
+  source: CapabilitySource,
+  credentialId: string,
   redirectUri?: string | null
-): Promise<{ session_id: string; authorize_url: string; redirect_uri: string; expires_at: string }> {
-  await requireCodexAuth(ctx, authId);
-  const pending = await beginOAuth(ctx.env, CODEX_OAUTH, {
-    credential_account_id: authId,
+): Promise<{ credential_id: string; session_id: string; authorize_url: string; redirect_uri: string; expires_at: string }> {
+  await requireCredential(ctx.env, source, credentialId);
+  const pending = await beginOAuth(ctx.env, source === "chatgpt" ? CODEX_OAUTH : GROK_OAUTH, {
+    credential_id: credentialId,
     redirect_uri: redirectUri
   }, ctx.now);
   await audit(ctx, {
-    action: "credential.codex_oauth_start",
+    action: `credential.${source}_oauth_start`,
     targetType: "credential",
-    targetId: authId,
+    targetId: credentialId,
     meta: { session_id: pending.id, redirect_uri: pending.redirect_uri }
   });
   return {
+    credential_id: credentialId,
     session_id: pending.id,
     authorize_url: pending.authorize_url,
     redirect_uri: pending.redirect_uri,
@@ -364,219 +375,43 @@ export async function beginCodexCredentialOAuth(
   };
 }
 
-export async function createCodexCredentialAccount(
-  ctx: OperatorMutationContext,
-  input: { label: string }
-): Promise<CodexAuthRow> {
-  const auth = await insertCodexAuth(ctx.env, input, ctx.now);
-  await audit(ctx, {
-    action: "credential.codex_create",
-    targetType: "credential",
-    targetId: auth.id,
-    meta: { label: auth.label }
-  });
-  return auth;
+export interface OAuthCompletionInput {
+  session_id?: string | null;
+  state?: string | null;
+  code?: string | null;
+  callback_url?: string | null;
 }
 
-export interface CodexCredentialImportInput {
-  session?: string | null;
-  content?: string | null;
-  access_token?: string | null;
-  refresh_token?: string | null;
-  id_token?: string | null;
-  expires_at?: string | null;
-  account_id?: string | null;
-  email?: string | null;
-}
-
-export async function importCodexCredential(
+/** Exchanges the authorization code and stores the credential's first token. */
+export async function completeCredentialOAuth(
   ctx: OperatorMutationContext,
-  input: CodexCredentialImportInput,
-  authId: string
-): Promise<{
-  auth: CodexAuthRow;
-  diagnostics: {
-    auth_id: string;
-    expires_at_defaulted: boolean;
-    refresh_available: boolean;
-    import_source: string;
-    warnings: string[];
-  };
-}> {
-  await requireCodexAuth(ctx, authId);
-  const sessionBlob = input.session?.trim() || input.content?.trim() || "";
-  const expiresAtDefaulted = !sessionBlob && !input.expires_at;
-  let token: CodexToken;
-  let importSource = "manual_fields";
-  let warnings: string[] = [];
-
-  if (sessionBlob) {
-    const parsed = parseCodexSessionArtifact(sessionBlob, ctx.now);
-    token = codexTokenFromParsedSession(authId, parsed, ctx.now);
-    importSource = parsed.import_source;
-    warnings = parsed.warnings;
-    if (input.email?.trim()) {
-      token.email = input.email.trim();
-    }
-    if (input.account_id?.trim()) {
-      token.account_id = input.account_id.trim();
-    }
-  } else {
-    const accessToken = requireNonEmpty(input.access_token, "access_token");
-    token = {
-      auth_id: authId,
-      access_token: accessToken,
-      refresh_token: optionalNonEmpty(input.refresh_token),
-      id_token: optionalNonEmpty(input.id_token),
-      expires_at: optionalNonEmpty(input.expires_at)
-        ?? new Date(ctx.now.getTime() + DEFAULT_IMPORTED_TOKEN_TTL_MS).toISOString(),
-      account_id: optionalNonEmpty(input.account_id),
-      email: optionalNonEmpty(input.email),
-      status: "active",
-      last_refresh_at: nowIso(ctx.now)
-    };
+  source: CapabilitySource,
+  credentialId: string,
+  input: OAuthCompletionInput
+): Promise<{ credential: CredentialRow; refresh_available: boolean }> {
+  await requireCredential(ctx.env, source, credentialId);
+  if (source === "grok") {
+    const material = await completeGrokOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now);
+    await storeGrokMaterial(ctx, credentialId, material, "credential.grok_oauth_complete", "oauth", []);
+    return { credential: await requireCredential(ctx.env, source, credentialId), refresh_available: Boolean(material.refresh_token) };
   }
-
-  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).save(token));
-  const auth = await requireCodexAuth(ctx, authId);
+  const token = await completeCodexOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now);
+  readTokenResult(await tokenAuthority(ctx.env, "chatgpt", credentialId).save(token));
+  const credential = await requireCredential(ctx.env, source, credentialId);
   await audit(ctx, {
-    action: "credential.codex_import",
+    action: "credential.chatgpt_oauth_complete",
     targetType: "credential",
-    targetId: authId,
-    meta: {
-      import_source: importSource,
-      refresh_available: Boolean(token.refresh_token),
-      warning_count: warnings.length
-    }
-  });
-  return {
-    auth,
-    diagnostics: {
-      auth_id: authId,
-      expires_at_defaulted: expiresAtDefaulted,
-      refresh_available: Boolean(token.refresh_token),
-      import_source: importSource,
-      warnings
-    }
-  };
-}
-
-export async function completeCodexCredentialOAuth(
-  ctx: OperatorMutationContext,
-  input: {
-    session_id?: string | null;
-    state?: string | null;
-    code?: string | null;
-    callback_url?: string | null;
-  },
-  authId: string
-): Promise<{
-  auth_id: string;
-  expires_at: string | null;
-  refresh_available: boolean;
-  email: string | null;
-  auth: CodexAuthRow;
-}> {
-  await requireCodexAuth(ctx, authId);
-  const token = await completeCodexOAuth(ctx.env, ctx.deps, input, authId, ctx.now);
-  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).save(token));
-  const authRow = await requireCodexAuth(ctx, authId);
-  await audit(ctx, {
-    action: "credential.codex_oauth_complete",
-    targetType: "credential",
-    targetId: authId,
+    targetId: credentialId,
     meta: {
       refresh_available: Boolean(token.refresh_token),
-      expires_at: authRow.expires_at,
-      upstream_email_set: Boolean(authRow.upstream_email)
+      expires_at: credential.expires_at,
+      upstream_email_set: Boolean(credential.upstream_email)
     }
   });
-  return {
-    auth_id: authId,
-    expires_at: authRow.expires_at,
-    refresh_available: Boolean(token.refresh_token),
-    email: authRow.upstream_email,
-    auth: authRow
-  };
+  return { credential, refresh_available: Boolean(token.refresh_token) };
 }
 
-export async function refreshCodexCredential(
-  ctx: OperatorMutationContext,
-  authId: string
-): Promise<{
-  auth_id: string;
-  refreshed: true;
-  refresh_available: boolean;
-  auth: CodexAuthRow | null;
-  previous_expires_at: string | null;
-  expires_at_changed: boolean;
-}> {
-  const before = await requireCodexAuth(ctx, authId);
-  const previousExpiresAt = before?.expires_at ?? null;
-  const refreshed = readTokenResult(await tokenAuthority(ctx.env, "codex", authId).refreshNow());
-  const auth = await getCodexAuth(ctx.env, authId);
-  await audit(ctx, {
-    action: "credential.codex_refresh",
-    targetType: "credential",
-    targetId: authId,
-    meta: { refresh_available: refreshed.refresh_available }
-  });
-  return {
-    auth_id: authId,
-    refreshed: true,
-    refresh_available: refreshed.refresh_available,
-    auth,
-    previous_expires_at: previousExpiresAt,
-    expires_at_changed: previousExpiresAt !== (auth?.expires_at ?? null)
-  };
-}
-
-export async function setCodexAdmission(ctx: OperatorMutationContext, authId: string, state: CodexAuthRow["admission_state"]): Promise<CodexAuthRow> {
-  return commitCodexAdmission(ctx.env, operatorActor(ctx), authId, state, ctx.now);
-}
-
-/** Disconnect one ChatGPT Credential Account. Live bindings block this path. */
-export async function logoutCodexCredential(
-  ctx: OperatorMutationContext,
-  authId: string
-): Promise<{
-  auth_id: string;
-  revoked: true;
-  completion: "complete" | "partial";
-  token_cleanup: "cleared" | "failed";
-  recovery?: "retry_cleanup";
-}> {
-  const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
-    kind: "codex",
-    account_id: authId
-  }, () => revokeStoredTokens(ctx.env, "codex", authId), ctx.now);
-  return {
-    auth_id: authId,
-    revoked: true,
-    completion: outcome.completion,
-    token_cleanup: outcome.token_cleanup,
-    ...(outcome.recovery ? { recovery: outcome.recovery } : {})
-  };
-}
-
-export async function createGrokSubscription(
-  ctx: OperatorMutationContext,
-  input: { label: string }
-): Promise<SubscriptionAccountRow> {
-  const account = await insertSubscriptionAccount(ctx.env, input, ctx.now);
-  await audit(ctx, {
-    action: "subscription.grok_create",
-    targetType: "credential",
-    targetId: account.id,
-    meta: {
-      capability_source: account.capability_source,
-      status: account.status
-    }
-  });
-  return account;
-}
-
-export interface GrokCredentialImportInput {
+export interface CredentialImportInput {
   session?: string | null;
   content?: string | null;
   access_token?: string | null;
@@ -585,24 +420,100 @@ export interface GrokCredentialImportInput {
   oidc_issuer?: string | null;
   oidc_client_id?: string | null;
   expires_at?: string | null;
-  account_ref?: string | null;
+  upstream_account_id?: string | null;
   email?: string | null;
 }
 
-export async function importGrokCredential(
-  ctx: OperatorMutationContext,
-  accountId: string,
-  input: GrokCredentialImportInput
-): Promise<{
-  account: SubscriptionAccountRow;
+export interface CredentialImportResult {
+  credential: CredentialRow;
   diagnostics: {
+    expires_at_defaulted: boolean;
     refresh_available: boolean;
     secrets_echoed: false;
     import_source: string;
     warnings: string[];
   };
-}> {
-  const account = await requireGrokSubscriptionAccount(ctx, accountId);
+}
+
+/** Stores operator-supplied token material for a credential: a recovery interface. */
+export async function importCredential(
+  ctx: OperatorMutationContext,
+  source: CapabilitySource,
+  credentialId: string,
+  input: CredentialImportInput
+): Promise<CredentialImportResult> {
+  return source === "chatgpt" ? importChatGptCredential(ctx, credentialId, input) : importGrokCredential(ctx, credentialId, input);
+}
+
+async function importChatGptCredential(
+  ctx: OperatorMutationContext,
+  credentialId: string,
+  input: CredentialImportInput
+): Promise<CredentialImportResult> {
+  await requireCredential(ctx.env, "chatgpt", credentialId);
+  const sessionBlob = input.session?.trim() || input.content?.trim() || "";
+  const expiresAtDefaulted = !sessionBlob && !input.expires_at;
+  let token: ChatGptTokenRecord;
+  let importSource = "manual_fields";
+  let warnings: string[] = [];
+
+  if (sessionBlob) {
+    const parsed = parseCodexSessionArtifact(sessionBlob, ctx.now);
+    token = codexTokenFromParsedSession(credentialId, parsed, ctx.now);
+    importSource = parsed.import_source;
+    warnings = parsed.warnings;
+    if (input.email?.trim()) {
+      token.email = input.email.trim();
+    }
+    if (input.upstream_account_id?.trim()) {
+      token.account_id = input.upstream_account_id.trim();
+    }
+  } else {
+    const accessToken = requireNonEmpty(input.access_token, "access_token");
+    token = {
+      auth_id: credentialId,
+      access_token: accessToken,
+      refresh_token: optionalNonEmpty(input.refresh_token),
+      id_token: optionalNonEmpty(input.id_token),
+      expires_at: optionalNonEmpty(input.expires_at)
+        ?? new Date(ctx.now.getTime() + DEFAULT_IMPORTED_TOKEN_TTL_MS).toISOString(),
+      account_id: optionalNonEmpty(input.upstream_account_id),
+      email: optionalNonEmpty(input.email),
+      status: "active",
+      last_refresh_at: nowIso(ctx.now)
+    };
+  }
+
+  readTokenResult(await tokenAuthority(ctx.env, "chatgpt", credentialId).save(token));
+  const credential = await requireCredential(ctx.env, "chatgpt", credentialId);
+  await audit(ctx, {
+    action: "credential.chatgpt_import",
+    targetType: "credential",
+    targetId: credentialId,
+    meta: {
+      import_source: importSource,
+      refresh_available: Boolean(token.refresh_token),
+      warning_count: warnings.length
+    }
+  });
+  return {
+    credential,
+    diagnostics: {
+      expires_at_defaulted: expiresAtDefaulted,
+      refresh_available: Boolean(token.refresh_token),
+      secrets_echoed: false,
+      import_source: importSource,
+      warnings
+    }
+  };
+}
+
+async function importGrokCredential(
+  ctx: OperatorMutationContext,
+  credentialId: string,
+  input: CredentialImportInput
+): Promise<CredentialImportResult> {
+  await requireCredential(ctx.env, "grok", credentialId);
   const sessionBlob = input.session?.trim() || input.content?.trim() || "";
   let material;
   let importSource = "manual_fields";
@@ -620,21 +531,15 @@ export async function importGrokCredential(
       oidc_issuer: input.oidc_issuer,
       oidc_client_id: input.oidc_client_id,
       expires_at: input.expires_at,
-      account_ref: input.account_ref,
+      upstream_account_id: input.upstream_account_id,
       email: input.email
     });
   }
-  await storeGrokMaterial(
-    ctx,
-    accountId,
-    material,
-    "credential.grok_import",
-    importSource,
-    warnings
-  );
+  await storeGrokMaterial(ctx, credentialId, material, "credential.grok_import", importSource, warnings);
   return {
-    account: (await getSubscriptionAccount(ctx.env, accountId)) ?? account,
+    credential: await requireCredential(ctx.env, "grok", credentialId),
     diagnostics: {
+      expires_at_defaulted: false,
       refresh_available: Boolean(material.refresh_token),
       secrets_echoed: false,
       import_source: importSource,
@@ -643,93 +548,16 @@ export async function importGrokCredential(
   };
 }
 
-export async function beginGrokCredentialOAuth(
-  ctx: OperatorMutationContext,
-  accountId: string,
-  redirectUri?: string | null
-): Promise<{
-  account_id: string;
-  session_id: string;
-  authorize_url: string;
-  redirect_uri: string;
-  expires_at: string;
-}> {
-  const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  const pending = await beginOAuth(ctx.env, GROK_OAUTH, {
-    credential_account_id: accountId,
-    redirect_uri: redirectUri
-  }, ctx.now);
-  await audit(ctx, {
-    action: "credential.grok_oauth_start",
-    targetType: "credential",
-    targetId: accountId,
-    meta: { session_id: pending.id, redirect_uri: pending.redirect_uri, capability_source: account.capability_source }
-  });
-  return {
-    account_id: accountId,
-    session_id: pending.id,
-    authorize_url: pending.authorize_url,
-    redirect_uri: pending.redirect_uri,
-    expires_at: pending.expires_at
-  };
-}
-
-export async function completeGrokCredentialOAuth(
-  ctx: OperatorMutationContext,
-  accountId: string,
-  input: {
-    session_id?: string | null;
-    state?: string | null;
-    code?: string | null;
-    callback_url?: string | null;
-  }
-): Promise<{
-  account_id: string;
-  status: string;
-  refresh_available: boolean;
-  account: SubscriptionAccountRow;
-}> {
-  const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  const material = await completeGrokOAuth(ctx.env, ctx.deps, input, accountId, ctx.now);
-  await storeGrokMaterial(ctx, accountId, material, "credential.grok_oauth_complete", "oauth", []);
-  const updated = (await getSubscriptionAccount(ctx.env, accountId)) ?? account;
-  return {
-    account_id: accountId,
-    status: updated.status,
-    refresh_available: Boolean(material.refresh_token),
-    account: updated
-  };
-}
-
-async function requireGrokSubscriptionAccount(
-  ctx: OperatorMutationContext,
-  accountId: string
-) {
-  const account = await getSubscriptionAccount(ctx.env, accountId);
-  if (!account) {
-    throw subscriptionNotFound();
-  }
-  return account;
-}
-
 async function storeGrokMaterial(
   ctx: OperatorMutationContext,
-  accountId: string,
-  material: {
-    access_token: string;
-    refresh_token?: string;
-    id_token?: string;
-    oidc_client_id?: string;
-    expires_at?: string;
-    account_ref?: string;
-    email?: string;
-  },
+  credentialId: string,
+  material: GrokTokenMaterial,
   action: string,
   importSource: string,
   warnings: string[]
 ): Promise<void> {
-  readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).save({
-    account_id: accountId,
+  readTokenResult(await tokenAuthority(ctx.env, "grok", credentialId).save({
+    account_id: credentialId,
     capability_source: "grok",
     access_token: material.access_token,
     ...(material.refresh_token ? { refresh_token: material.refresh_token } : {}),
@@ -744,9 +572,8 @@ async function storeGrokMaterial(
   await audit(ctx, {
     action,
     targetType: "credential",
-    targetId: accountId,
+    targetId: credentialId,
     meta: {
-      capability_source: "grok",
       refresh_available: Boolean(material.refresh_token),
       import_source: importSource,
       warning_count: warnings.length
@@ -754,52 +581,57 @@ async function storeGrokMaterial(
   });
 }
 
-export async function refreshGrokCredential(
+export async function refreshCredential(
   ctx: OperatorMutationContext,
-  accountId: string
+  source: CapabilitySource,
+  credentialId: string
 ): Promise<{
-  account_id: string;
-  status: string;
-  account: SubscriptionAccountRow;
-  diagnostics: { account_id: string; refresh_available: boolean };
+  credential: CredentialRow;
+  diagnostics: { refreshed: true; refresh_available: boolean; previous_expires_at: string | null; expires_at_changed: boolean };
 }> {
-  const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  const refreshed = readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).refreshNow());
+  const before = await requireCredential(ctx.env, source, credentialId);
+  const refreshed = readTokenResult(await tokenAuthority(ctx.env, source, credentialId).refreshNow());
+  const credential = (await getCredential(ctx.env, source, credentialId)) ?? before;
   await audit(ctx, {
-    action: "credential.grok_refresh",
+    action: `credential.${source}_refresh`,
     targetType: "credential",
-    targetId: accountId,
-    meta: { capability_source: account.capability_source }
+    targetId: credentialId,
+    meta: { refresh_available: refreshed.refresh_available }
   });
-  const updated = (await getSubscriptionAccount(ctx.env, accountId)) ?? account;
   return {
-    account_id: accountId,
-    status: updated.status,
-    account: updated,
-    diagnostics: { account_id: accountId, refresh_available: refreshed.refresh_available }
+    credential,
+    diagnostics: {
+      refreshed: true,
+      refresh_available: refreshed.refresh_available,
+      previous_expires_at: before.expires_at,
+      expires_at_changed: before.expires_at !== credential.expires_at
+    }
   };
 }
 
-/** Sever subscription credential (Logout). Live bindings block this path. */
-export async function logoutGrokCredential(
+export async function setCredentialAdmission(ctx: OperatorMutationContext, credentialId: string, state: CredentialRow["admission_state"]): Promise<CredentialRow> {
+  return commitCredentialAdmission(ctx.env, operatorActor(ctx), credentialId, state, ctx.now);
+}
+
+/** Disconnect one shared credential. Live bindings block this path. */
+export async function disconnectSharedCredential(
   ctx: OperatorMutationContext,
-  accountId: string
+  source: CapabilitySource,
+  credentialId: string
 ): Promise<{
-  account_id: string;
+  credential_id: string;
   revoked: true;
-  d1: "revoked";
   completion: "complete" | "partial";
   token_cleanup: "cleared" | "failed";
   recovery?: "retry_cleanup";
 }> {
   const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
-    kind: "grok",
-    account_id: accountId
-  }, () => revokeStoredTokens(ctx.env, "grok", accountId), ctx.now);
+    capability_source: source,
+    credential_id: credentialId
+  }, () => revokeStoredTokens(ctx.env, source, credentialId), ctx.now);
   return {
-    account_id: accountId,
+    credential_id: credentialId,
     revoked: true,
-    d1: "revoked",
     completion: outcome.completion,
     token_cleanup: outcome.token_cleanup,
     ...(outcome.recovery ? { recovery: outcome.recovery } : {})
@@ -817,12 +649,4 @@ function requireNonEmpty(value: string | null | undefined, field: string): strin
 function optionalNonEmpty(value: string | null | undefined): string | undefined {
   const normalized = value?.trim();
   return normalized || undefined;
-}
-
-async function requireCodexAuth(ctx: OperatorMutationContext, authId: string): Promise<CodexAuthRow> {
-  const auth = await getCodexAuth(ctx.env, authId);
-  if (!auth) {
-    throw codexAuthNotFound();
-  }
-  return auth;
 }

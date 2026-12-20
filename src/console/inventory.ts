@@ -1,11 +1,13 @@
 import type { ApiKeyRow, UserRow } from "../auth/types";
 import { API_KEY_SURFACE_CREDENTIAL_COLUMNS, type ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
+import { sharedCredentialSql } from "../auth/credential-policy";
+import type { CapabilitySource } from "../auth/credentials";
 import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./ui/href";
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "scopes" | "expires_at" | "last_used_at" | "created_at"> & { readonly name?: string | null; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "scopes" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
-export type DashboardAccountKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
+export type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
 
 const slots = (ids: readonly string[]) => ids.length ? ids.map(() => "?").join(",") : "NULL";
 const USER_ROW_COLUMNS = "id, email, canonical_email, role, status, login_capable, account_kind, display_name, created_at, updated_at";
@@ -109,23 +111,22 @@ export async function dashboardKeyBindings(env: Env, keyIds: readonly string[]):
   return result.results;
 }
 
-export async function dashboardAccountKeys(env: Env, provider: "codex" | "grok", accountId: string, page: number): Promise<{ page: DashboardPage<DashboardAccountKey>; total: number }> {
-  const organization = provider === "codex" ? "AND a.kind='shared'" : "";
+export async function dashboardCredentialKeys(env: Env, source: CapabilitySource, credentialId: string, page: number): Promise<{ page: DashboardPage<DashboardCredentialKey>; total: number }> {
   const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b JOIN credentials a ON a.id=b.credential_id
-    WHERE b.credential_id = ? AND a.capability_source = '${provider === "codex" ? "chatgpt" : "grok"}' ${organization})`;
+    WHERE b.credential_id = ? AND ${sharedCredentialSql(source, "a")})`;
   const [count, result] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS total FROM api_keys AS k WHERE ${linked}`).bind(accountId).first<{ total: number }>(),
+    env.DB.prepare(`SELECT COUNT(*) AS total FROM api_keys AS k WHERE ${linked}`).bind(credentialId).first<{ total: number }>(),
     env.DB.prepare(
       `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, k.scopes, k.expires_at, k.last_used_at, k.created_at, u.status AS user_status, u.email AS user_email
        FROM api_keys AS k LEFT JOIN users AS u ON u.id = k.user_id WHERE ${linked}
        ORDER BY k.user_id ASC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
-    ).bind(accountId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<DashboardKey & { user_status: string | null; user_email: string | null }>()
+    ).bind(credentialId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<DashboardKey & { user_status: string | null; user_email: string | null }>()
   ]);
-  if (!count) throw new Error("Account access count unavailable");
+  if (!count) throw new Error("Credential key count unavailable");
   const visible = pageResult(result.results, page);
   const bindings = visible.rows.length ? await dashboardKeyBindings(env, visible.rows.map(key => key.id)) : [];
   return {
     total: count.total,
-    page: { ...visible, rows: visible.rows.map(key => ({ ...key, bound_grants: bindings.filter(binding => binding.api_key_id === key.id && binding.credential_id === accountId).map(binding => binding.surface_grant) })) }
+    page: { ...visible, rows: visible.rows.map(key => ({ ...key, bound_grants: bindings.filter(binding => binding.api_key_id === key.id && binding.credential_id === credentialId).map(binding => binding.surface_grant) })) }
   };
 }

@@ -87,8 +87,8 @@ describe("shared authenticated console installation", () => {
     expect((await call("/admin?area=me&area=me&view=keys")).status).toBe(404);
     await f.env.DB.prepare("UPDATE users SET role = 'user' WHERE id = 'viewer'").run();
     expect(new JSDOM(await (await call("/")).text()).window.document.querySelector('[data-member-view="home"]')).not.toBeNull();
-    expect((await call("/admin?view=access&person=other")).status).toBe(404);
-    expect((await call("/admin/codex-auths")).status).toBe(403);
+    expect((await call("/admin?view=people&person=other")).status).toBe(404);
+    expect((await call("/admin/credentials")).status).toBe(403);
   });
 
   it("encodes an exact personal key target without accepting caller URL structure", () => {

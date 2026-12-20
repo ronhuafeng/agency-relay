@@ -113,13 +113,13 @@ test.describe("organization Home partial read recovery", () => {
     worker.seedUsageTrends();
     worker.setBoundCredentialStatus("reauth_required");
     await page.goto("/admin?view=overview&range=7d");
-    await expect(page.locator('[data-attention="account"]')).toBeVisible();
+    await expect(page.locator('[data-attention="credential"]')).toBeVisible();
     const problem=await page.locator('[data-panel="attention"]').boundingBox();
     const traffic=await page.locator('[data-panel="daily-requests"]').boundingBox();
     expect(problem!.y+problem!.height).toBeLessThanOrEqual(traffic!.y);
     await expect(page.locator('[data-attention-queue] [data-attention="client-failure"]')).toHaveCount(0);
     const resources = await page.locator("[data-home-summary] strong").allTextContents();
-    const attention = await page.locator('[data-attention="account"] a').getAttribute("href");
+    const attention = await page.locator('[data-attention="credential"] a').getAttribute("href");
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
     worker.failRead("usage");
     await page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true}).click();
@@ -128,8 +128,8 @@ test.describe("organization Home partial read recovery", () => {
     await expect(unknown).toContainText("统计未知");
     await expect(unknown).toHaveAttribute("role", "alert");
     expect(await page.locator("[data-home-summary] strong").allTextContents()).toEqual(resources);
-    const newAttention = await page.locator('[data-attention="account"] a').getAttribute("href");
-    expect(new URL(newAttention!, worker.origin).searchParams.get("account")).toBe(new URL(attention!, worker.origin).searchParams.get("account"));
+    const newAttention = await page.locator('[data-attention="credential"] a').getAttribute("href");
+    expect(new URL(newAttention!, worker.origin).searchParams.get("credential")).toBe(new URL(attention!, worker.origin).searchParams.get("credential"));
     expect(await page.locator("[data-trend-empty],[data-trend-plan]").count()).toBe(0);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");

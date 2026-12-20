@@ -5,14 +5,14 @@ import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { tokenAuthority } from "../../src/auth/token-authority-stub";
-import type { CredentialKind } from "../../src/auth/credential-defaults";
+import type { CapabilitySource } from "../../src/auth/credentials";
 import { makeFixture } from "../router/fixture";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-06-24T12:00:00.000Z");
 const ORIGIN = "https://admin.example.test";
-const actor = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "synthetic-issuance"};
+const actor = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "synthetic-issuance"};
 
 async function fixture() {
   let failedCleanup = false;
@@ -58,48 +58,35 @@ async function fixture() {
 }
 
 describe("native credential task commit boundary", () => {
-  it.each(["form","api"])("leaves a ChatGPT connection addressed as a Grok one untouched by logout through the %s route", async entrance => {
-    const f = await fixture();
-    seedCredential(f.db, {id: "chatgpt-id", label: "Synthetic ChatGPT", at: "t"});
-    const response = entrance === "form"
-      ? await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]])
-      : await f.api("DELETE","/admin/subscriptions/chatgpt-id");
-    expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({error:{code: entrance === "form" ? "credential_account_not_found" : "subscription_not_found"}});
-    expect(f.db.sqlite.prepare("SELECT id,status FROM credentials ORDER BY id").all()).toEqual([{id:"chatgpt-id",status:"active"},{id:"new",status:"active"},{id:"old",status:"active"}]);
-    expect(f.cleanup).toEqual([]);
-    expect(f.audits()).toEqual([]);
-  });
-
   it("migrates and disconnects through the admin API", async () => {
     const f = await fixture();
-    const blocked = await f.api("DELETE","/admin/subscriptions/old");
+    const blocked = await f.api("DELETE","/admin/credentials/old");
     expect(blocked.status).toBe(409);
     expect(f.status()).toEqual({status:"active"});
     expect(f.cleanup).toEqual([]);
-    const migrated = await f.api("POST","/admin/subscriptions/old/migrate",{
-      replacement_account_id:"new",key_ids:["move","keep"],default_surfaces:["grok","xai"]
+    const migrated = await f.api("POST","/admin/credentials/old/migrate",{
+      replacement_credential_id:"new",key_ids:["move","keep"],default_surfaces:["grok","xai"]
     });
     expect(migrated.status).toBe(200);
     expect((await migrated.json()) as Record<string,unknown>).toMatchObject({migrated_bindings:4,migrated_defaults:2});
     expect(f.status()).toEqual({status:"retiring"});
     expect(f.cleanup).toEqual([]);
-    const disconnected = await f.api("DELETE","/admin/subscriptions/old");
+    const disconnected = await f.api("DELETE","/admin/credentials/old");
     expect(disconnected.status).toBe(200);
-    expect(await disconnected.json()).toEqual({account_id:"old",revoked:true,d1:"revoked",completion:"complete",token_cleanup:"cleared"});
+    expect(await disconnected.json()).toEqual({credential_id:"old",revoked:true,completion:"complete",token_cleanup:"cleared"});
     expect(f.status()).toEqual({status:"revoked"});
     expect(f.cleanup).toEqual(["subscription:old"]);
-    expect(f.audits().find(row => row.action === "credential.disconnect")).toMatchObject({result:"ok",meta:JSON.stringify({kind:"grok",live_bindings:0,force:false})});
-    expect((await f.api("POST","/admin/subscriptions/old/disconnect")).status).toBe(404);
+    expect(f.audits().find(row => row.action === "credential.disconnect")).toMatchObject({result:"ok",meta:JSON.stringify({capability_source:"grok",live_bindings:0,force:false})});
+    expect((await f.api("POST","/admin/credentials/old/disconnect")).status).toBe(404);
   });
 
   it.each([false,true])("reports the admin API disconnect outcome with partial cleanup=%s", async failed => {
     const f = await fixture();
     f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new'; UPDATE organization_surface_credential_defaults SET credential_id='new'");
     f.failCleanup(failed);
-    const response = await f.api("DELETE","/admin/subscriptions/old");
+    const response = await f.api("DELETE","/admin/credentials/old");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({account_id:"old",revoked:true,d1:"revoked",completion:failed?"partial":"complete",token_cleanup:failed?"failed":"cleared",...(failed?{recovery:"retry_cleanup"}:{})});
+    expect(await response.json()).toEqual({credential_id:"old",revoked:true,completion:failed?"partial":"complete",token_cleanup:failed?"failed":"cleared",...(failed?{recovery:"retry_cleanup"}:{})});
     expect(f.status()).toEqual({status:"revoked"});
     expect(f.cleanup).toEqual(["subscription:old"]);
   });
@@ -109,13 +96,13 @@ describe("native credential task commit boundary", () => {
     const before = f.bindings();
     const beforeDefaults = f.defaults();
     for (const confirmation of [[], [["confirm", "0"]]] as [string, string][][]) {
-      const response = await f.request("/admin/ui/credential-defaults/grok", [["credential_account_id", "new"], ...confirmation]);
+      const response = await f.request("/admin/ui/credential-defaults/grok", [["credential_id", "new"], ...confirmation]);
       expect(response.status).toBe(400);
       expect(f.defaults()).toEqual(beforeDefaults);
       expect(f.bindings()).toEqual(before);
       expect(f.audits()).toHaveLength(0);
     }
-    const result = await f.request("/admin/ui/credential-defaults/grok", [["credential_account_id", "new"], ["confirm", "1"]]);
+    const result = await f.request("/admin/ui/credential-defaults/grok", [["credential_id", "new"], ["confirm", "1"]]);
     expect(result.status).toBe(200);
     const document = new JSDOM(await result.text()).window.document;
     expect(document.querySelector('[data-mutation-flash="credential_default"]')?.textContent).toContain("Grok 默认连接已更新");
@@ -137,8 +124,8 @@ describe("native credential task commit boundary", () => {
     const bindings = f.bindings();
     const defaults = f.defaults();
     f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='new'");
-    const response = await f.request("/admin/ui/subscriptions/old/migrate", [
-      ["replacement_account_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
+    const response = await f.request("/admin/ui/credentials/old/migrate", [
+      ["replacement_credential_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
       ["default_surfaces[]", "grok"], ["default_surfaces[]", "xai"], ["confirm", "1"]
     ]);
     expect(response.status).toBe(403);
@@ -159,7 +146,7 @@ describe("native credential task commit boundary", () => {
     f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='old'");
     const blocked = await open();
     expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
-    expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=access&person=member#xai-access');
+    expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=people&person=member#xai-access');
     expect(blocked.querySelector('form[data-local-config-sync]')).not.toBeNull();
     const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['key_return','/admin?view=setup&person=member&key=move']]);
     expect(stale.status).toBe(403);
@@ -169,29 +156,30 @@ describe("native credential task commit boundary", () => {
   it("migrates explicit selections, then reports partial disconnect and explicit cleanup without restoring metadata", async () => {
     const f = await fixture();
     const before = f.bindings();
-    const migrate = [["replacement_account_id", "new"], ["key_ids[]", "move"], ["default_surfaces[]", "grok"]] as [string, string][];
-    expect((await f.request("/admin/ui/subscriptions/old/migrate", migrate)).status).toBe(400);
+    const migrate = [["replacement_credential_id", "new"], ["key_ids[]", "move"], ["default_surfaces[]", "grok"]] as [string, string][];
+    expect((await f.request("/admin/ui/credentials/old/migrate", migrate)).status).toBe(400);
     expect(f.bindings()).toEqual(before); expect(f.status()).toEqual({status: "active"}); expect(f.audits()).toHaveLength(0);
-    const migrated = await f.request("/admin/ui/subscriptions/old/migrate", [...migrate, ["confirm", "1"]]);
+    const migrated = await f.request("/admin/ui/credentials/old/migrate", [...migrate, ["confirm", "1"]]);
     expect(migrated.status).toBe(200);
     const document = new JSDOM(await migrated.text()).window.document;
-    expect(document.querySelector('[data-mutation-flash="credential_migrated"]')?.textContent).toContain("2 项密钥绑定、1 项默认连接已迁移");
+    const migratedFlash = document.querySelector<HTMLElement>('[data-mutation-flash="credential_migrated"]');
+    expect(migratedFlash?.dataset).toMatchObject({capabilitySource: "grok", migratedBindings: "2", migratedDefaults: "1"});
     expect(f.status()).toEqual({status: "retiring"}); expect(f.cleanup).toEqual([]);
     expect(f.bindings().filter(row => row.api_key_id === "keep")).toEqual(before.filter(row => row.api_key_id === "keep"));
     expect(f.bindings().filter(row => row.api_key_id === "move").every(row => row.credential_id === "new")).toBe(true);
     expect(f.defaults()).toEqual([{surface_grant: "surface:grok", credential_id: "new"}, {surface_grant: "surface:xai", credential_id: "old"}]);
-    expect((await f.request("/admin/ui/subscriptions/old/logout", [["confirm", "1"]])).status).toBe(409);
+    expect((await f.request("/admin/ui/credentials/old/logout", [["confirm", "1"]])).status).toBe(409);
     expect(f.status()).toEqual({status: "retiring"}); expect(f.cleanup).toEqual([]);
-    expect((await f.request("/admin/ui/subscriptions/old/migrate", [["replacement_account_id", "new"], ["key_ids[]", "keep"], ["default_surfaces[]", "xai"], ["confirm", "1"]])).status).toBe(200);
+    expect((await f.request("/admin/ui/credentials/old/migrate", [["replacement_credential_id", "new"], ["key_ids[]", "keep"], ["default_surfaces[]", "xai"], ["confirm", "1"]])).status).toBe(200);
     const moved = f.bindings(); const defaults = f.defaults();
     f.failCleanup(true);
-    expect((await f.request("/admin/ui/subscriptions/old/logout", [])).status).toBe(400);
+    expect((await f.request("/admin/ui/credentials/old/logout", [])).status).toBe(400);
     expect(f.status()).toEqual({status: "retiring"}); expect(f.cleanup).toEqual([]);
-    const disconnected = await f.request("/admin/ui/subscriptions/old/logout", [["confirm", "1"]]);
+    const disconnected = await f.request("/admin/ui/credentials/old/logout", [["confirm", "1"]]);
     expect(disconnected.status).toBe(200);
     const partial = new JSDOM(await disconnected.text()).window.document;
     expect(partial.querySelector('[data-mutation-flash="credential_disconnected"][data-token-cleanup="failed"]')).not.toBeNull();
-    expect(partial.querySelector('[data-action="credential-cleanup"]')?.getAttribute("action")).toBe("/admin/ui/subscriptions/old/cleanup");
+    expect(partial.querySelector('[data-action="credential-cleanup"]')?.getAttribute("action")).toBe("/admin/ui/credentials/old/cleanup");
     expect(f.status()).toEqual({status: "revoked"}); expect(f.cleanup).toEqual(["subscription:old"]);
     const beforeCleanup = f.audits();
     expect(beforeCleanup).toEqual(expect.arrayContaining([
@@ -199,10 +187,10 @@ describe("native credential task commit boundary", () => {
       expect.objectContaining({ action:"credential.disconnect",result:"ok" }),
       expect.objectContaining({ action:"credential.cleanup",result:"error" })
     ]));
-    expect((await f.request("/admin/ui/subscriptions/old/cleanup", [])).status).toBe(400);
+    expect((await f.request("/admin/ui/credentials/old/cleanup", [])).status).toBe(400);
     expect(f.audits()).toEqual(beforeCleanup); expect(f.cleanup).toHaveLength(1);
     f.failCleanup(false);
-    const completed = await f.request("/admin/ui/subscriptions/old/cleanup", [["confirm", "1"]]);
+    const completed = await f.request("/admin/ui/credentials/old/cleanup", [["confirm", "1"]]);
     expect(completed.status).toBe(200);
     expect(new JSDOM(await completed.text()).window.document.querySelector('[data-mutation-flash="credential_cleanup"][data-token-cleanup="cleared"]')).not.toBeNull();
     expect(f.status()).toEqual({status: "revoked"}); expect(f.bindings()).toEqual(moved); expect(f.defaults()).toEqual(defaults);
@@ -222,7 +210,7 @@ describe("native credential task commit boundary", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
     // The default commits through an INSERT … SELECT, so only the following connection catalog reads fail.
     const failure = f.db.failReads("credentials");
-    const result = await f.request("/admin/ui/credential-defaults/grok", [["credential_account_id", "new"], ["confirm", "1"]]);
+    const result = await f.request("/admin/ui/credential-defaults/grok", [["credential_id", "new"], ["confirm", "1"]]);
     expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const document = new JSDOM(await result.text()).window.document;
@@ -239,31 +227,31 @@ describe("native credential task commit boundary", () => {
     expect(f.audits()).toEqual(committed);
   });
 
-  it("runs the Codex UI migration, disconnect and cleanup boundary without changing Grok selections", async () => {
+  it("runs the ChatGPT UI migration, disconnect and cleanup boundary without changing Grok selections", async () => {
     const f = await fixture();
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
     const grokBindings = f.bindings(); const grokDefaults = f.defaults();
     for (const id of ["codex-old", "codex-new"]) seedCredential(f.db, {id, expires_at: "2026-09-01T00:00:00.000Z", at: NOW.toISOString()});
     seedKey(f.db, {id: "codex-key", user_id: "member", key_prefix: "display_codex", key_hash: "invalid-display-only-hash", at: NOW.toISOString(), bindings: {"surface:codex": "codex-old"}});
     setDefaultCredential(f.db, "surface:codex", "codex-old", NOW.toISOString());
-    const fields: [string,string][] = [["replacement_account_id","codex-new"],["key_ids[]","codex-key"],["default_surfaces[]","codex"]];
-    expect((await f.request("/admin/ui/codex-auths/codex-old/migrate",fields)).status).toBe(400);
+    const fields: [string,string][] = [["replacement_credential_id","codex-new"],["key_ids[]","codex-key"],["default_surfaces[]","codex"]];
+    expect((await f.request("/admin/ui/credentials/codex-old/migrate",fields)).status).toBe(400);
     expect(f.audits()).toHaveLength(0);
-    const migrated = await f.request("/admin/ui/codex-auths/codex-old/migrate",[...fields,["confirm","1"]]);
+    const migrated = await f.request("/admin/ui/credentials/codex-old/migrate",[...fields,["confirm","1"]]);
     expect(migrated.status).toBe(200);
-    expect(new JSDOM(await migrated.text()).window.document.querySelector('[data-mutation-flash="credential_migrated"]')?.textContent).toContain("1 项密钥绑定、1 项默认连接已迁移");
+    expect(new JSDOM(await migrated.text()).window.document.querySelector<HTMLElement>('[data-mutation-flash="credential_migrated"]')?.dataset).toMatchObject({capabilitySource: "chatgpt", migratedBindings: "1", migratedDefaults: "1"});
     expect(f.db.sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id='codex-key'").get()).toEqual({credential_id:"codex-new"});
     expect(f.db.sqlite.prepare("SELECT credential_id FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex'").get()).toEqual({credential_id:"codex-new"});
     expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"retiring"});
     expect(f.cleanup).toEqual([]);
     f.failCleanup(true);
-    const disconnected = await f.request("/admin/ui/codex-auths/codex-old/logout",[["confirm","1"]]);
+    const disconnected = await f.request("/admin/ui/credentials/codex-old/logout",[["confirm","1"]]);
     expect(disconnected.status).toBe(200);
     expect(new JSDOM(await disconnected.text()).window.document.querySelector('[data-mutation-flash="credential_disconnected"][data-token-cleanup="failed"]')).not.toBeNull();
     expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"revoked"});
     expect(f.cleanup).toEqual(["codex-old"]);
     f.failCleanup(false);
-    const cleaned = await f.request("/admin/ui/codex-auths/codex-old/cleanup",[["confirm","1"]]);
+    const cleaned = await f.request("/admin/ui/credentials/codex-old/cleanup",[["confirm","1"]]);
     expect(cleaned.status).toBe(200);
     expect(new JSDOM(await cleaned.text()).window.document.querySelector('[data-mutation-flash="credential_cleanup"][data-token-cleanup="cleared"]')).not.toBeNull();
     expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"revoked"});
@@ -296,19 +284,17 @@ async function storageFixture() {
     method, headers: {Authorization: "Bearer admin-secret"}
   }), runtime.env, runtime.ctx, deps);
   /** A connected row with a stored record, as a live connection of this kind has. */
-  const connect = async (kind: CredentialKind, id: string) => {
-    seedCredential(db, {id, capability_source: kind === "codex" ? "chatgpt" : "grok", label: "Synthetic", at: NOW.toISOString()});
-    const authority = tokenAuthority(runtime.env, kind, id);
+  const connect = async (source: CapabilitySource, id: string) => {
+    seedCredential(db, {id, capability_source: source, label: "Synthetic", at: NOW.toISOString()});
     const material = {access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_at: "2099-01-01T00:00:00.000Z", status: "active" as const};
-    const saved = kind === "codex"
-      ? await authority.save({auth_id: id, ...material})
-      : await authority.save({account_id: id, capability_source: "grok", ...material});
+    const saved = source === "chatgpt"
+      ? await tokenAuthority(runtime.env, "chatgpt", id).save({auth_id: id, ...material})
+      : await tokenAuthority(runtime.env, "grok", id).save({account_id: id, capability_source: "grok", ...material});
     expect(saved).toEqual({ok: true, value: null});
   };
   const stored = (name: string) => storages.get(name)?.snapshot() ?? {};
   const audits = () => db.sqlite.prepare("SELECT action,target_id,result,meta FROM operator_mutation_audit ORDER BY id").all();
-  const row = (id: string) => db.sqlite.prepare("SELECT id,capability_source,status FROM credentials WHERE id=?").get(id);
-  return {db, api, connect, stored, audits, row};
+  return {db, api, connect, stored, audits};
 }
 
 class MemoryStorage {
@@ -325,37 +311,24 @@ class MemoryStorage {
   }
 }
 
-const DISCONNECT_ROUTES = [
-  {kind: "codex" as const, other: "grok" as const, path: "/admin/codex-auths", objectName: (id: string) => id},
-  {kind: "grok" as const, other: "codex" as const, path: "/admin/subscriptions", objectName: (id: string) => `subscription:${id}`}
+// One route serves both providers; each keeps its token record in its own Durable Object.
+const STORED_TOKENS = [
+  {source: "chatgpt" as const, objectName: (id: string) => id},
+  {source: "grok" as const, objectName: (id: string) => `subscription:${id}`}
 ];
 
-describe("disconnect of an id with no connection of that provider", () => {
-  it.each(DISCONNECT_ROUTES)("refuses DELETE $path for a deleted row and keeps its stored tokens", async ({kind, path, objectName}) => {
+describe("disconnect of an id with no credential", () => {
+  it.each(STORED_TOKENS)("refuses DELETE for a deleted $source row and keeps its stored tokens", async ({source, objectName}) => {
     const f = await storageFixture();
-    await f.connect(kind, "orphan");
+    await f.connect(source, "orphan");
     f.db.sqlite.exec("DELETE FROM credentials WHERE id='orphan'");
     const before = f.stored(objectName("orphan"));
 
-    const response = await f.api("DELETE", `${path}/orphan`);
+    const response = await f.api("DELETE", "/admin/credentials/orphan");
 
     expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({error: {code: "credential_not_found"}});
     expect(f.stored(objectName("orphan"))).toEqual(before);
-    expect(f.audits()).toEqual([]);
-  });
-
-  it.each(DISCONNECT_ROUTES)("leaves a connected connection of the other provider unchanged when DELETE $path names its id", async ({other, path}) => {
-    const f = await storageFixture();
-    await f.connect(other, "live");
-    const otherObject = DISCONNECT_ROUTES.find(route => route.kind === other)!.objectName("live");
-    const before = f.stored(otherObject);
-    const rowBefore = f.row("live");
-
-    const response = await f.api("DELETE", `${path}/live`);
-
-    expect(response.status).toBe(404);
-    expect(f.stored(otherObject)).toEqual(before);
-    expect(f.row("live")).toEqual(rowBefore);
     expect(f.audits()).toEqual([]);
   });
 });

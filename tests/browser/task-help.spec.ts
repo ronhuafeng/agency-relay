@@ -38,7 +38,7 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');
     expect(await recovery.locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual([
-      '/admin?area=me&view=keys','/admin?area=me&view=quota',
+      '/admin?area=me&view=keys','/admin?area=me&view=credits',
       `/admin?area=me&view=keys&client=${script ? files.at(-1)!.client : "codex"}#member-key-form`
     ]);
     await recovery.getByRole('link', {name: '查看密钥', exact: true}).click();
@@ -66,7 +66,7 @@ for (const script of [true, false]) test.describe(`assigned-service contextual h
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');
     await expect(recovery.getByRole('link', {name: '查看密钥', exact: true})).toHaveAttribute('href', prefix + 'keys');
-    await expect(recovery.getByRole('link', {name: '查看额度', exact: true})).toHaveAttribute('href', prefix + 'quota');
+    await expect(recovery.getByRole('link', {name: '查看额度', exact: true})).toHaveAttribute('href', prefix + 'credits');
     await recovery.getByRole('link', {name: '查看密钥', exact: true}).click();
     await page.waitForURL(prefix + 'keys', {waitUntil: 'load'});
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id', service);
@@ -143,7 +143,7 @@ test.describe('member service configuration context',()=>{
 for (const script of [true, false]) test.describe(`confirmation consequence help with script=${script}`, () => {
   test.use({script, viewport: {width: 1280, height: 900}});
   test('shows the consequence once: in the dialog when enhanced, beside the acknowledgement when native', async ({page}) => {
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     const status = page.locator('form[data-action="user-status"]');
     const consequence = await status.getAttribute('data-confirmation');
     const details = await status.getAttribute('data-confirmation-details');

@@ -3,7 +3,7 @@ import { test, expect, openMemberCreate, openKeyEditor, expectNoPageOverflow, RE
 // These are controlled foreground-handler checks with real browser layout and
 // route/SQL behavior. They do not claim OS resume or a persisted BFCache entry.
 test('an email draft stays visible for its exact person and regains focus after a successful authority read',async({page,worker})=>{
-  await page.goto('/admin?view=access&person=other');
+  await page.goto('/admin?view=people&person=other');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const form=page.locator('form[action="/admin/ui/users/other/email"]');
   const trigger=page.getByRole('button',{name:'更改登录邮箱',exact:true});
@@ -34,7 +34,7 @@ test('an email draft stays visible for its exact person and regains focus after 
 for(const width of REVIEW_WIDTHS) test.describe(`stopped management wait ${width}px`,()=>{
 test.use({viewport:{width,height:900}});
 test('a stopped management wait remains unknown when the next foreground read requires login',async({page,worker},testInfo)=>{
-  const target='/admin?view=access&person=other';
+  const target='/admin?view=people&person=other';
   await page.goto(target); await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const write=worker.hold({method:'POST',path:'/admin/ui/users/other/status'});
   await page.getByRole('switch',{name:/启用账号/}).click();

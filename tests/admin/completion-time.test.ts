@@ -52,7 +52,7 @@ describe("request completion-time interval", () => {
     f.seed("failed", { id: "failed", status: "error", latency_ms: 50, output_tokens: 10 });
     f.seed("outside", { id: "outside", created_at: "2026-06-23T23:00:00.000Z", latency_ms: 50, output_tokens: 10 });
     f.seed("unmeasured", { id: "unmeasured", output_tokens: null, reasoning_tokens: null, latency_ms: 50 });
-    const response = await f.open("/admin?view=audit&audit_plan=codex.responses&audit_user=other@example.com&audit_from=2026-06-24&audit_to=2026-06-24");
+    const response = await f.open("/admin?view=requests&audit_plan=codex.responses&audit_user=other@example.com&audit_from=2026-06-24&audit_to=2026-06-24");
     expect(response.status).toBe(200);
     const document = chart(await response.text());
     const section = document.querySelector("[data-completion-chart]");
@@ -101,7 +101,7 @@ describe("request completion-time interval", () => {
       ["failed", { status: "error" }]
     ];
     for (const [id, changes] of rows) f.seed(id, changes);
-    const response = await f.open("/admin?view=audit&audit_plan=codex.responses&audit_from=2026-06-24&audit_to=2026-06-24");
+    const response = await f.open("/admin?view=requests&audit_plan=codex.responses&audit_from=2026-06-24&audit_to=2026-06-24");
     const document = chart(await response.text());
     expect(bucket(document, 0).getAttribute("data-completion-count")).toBe("3");
     expect(bucket(document, 1).getAttribute("data-completion-count")).toBe("3");
@@ -115,7 +115,7 @@ describe("request completion-time interval", () => {
     const f = setup();
     for (let index = 0; index < 5; index += 1) f.seed(`recent-${index}`, { latency_ms: 2000 + index * 1000, created_at: "2026-06-23T01:00:00.000Z" });
     for (let index = 0; index < 5; index += 1) f.seed(`old-${index}`, { latency_ms: 100, created_at: "2026-06-22T23:00:00.000Z" });
-    const capped = chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_from=2026-06-01&audit_to=2026-06-24")).text());
+    const capped = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_from=2026-06-01&audit_to=2026-06-24")).text());
     const section = capped.querySelector("[data-completion-chart]");
     expect(section?.getAttribute("data-completion-capped")).toBe("true");
     expect(section?.getAttribute("data-completion-window-start")).toBe("2026-06-23T00:00:00.000Z");
@@ -126,15 +126,15 @@ describe("request completion-time interval", () => {
     expect(cappedBucket.getAttribute("data-p50")).toBe("4000");
     expect(cappedBucket.getAttribute("data-p75")).toBe("5000");
     expect(cappedBucket.getAttribute("data-p90")).toBe("6000");
-    const fromOnly = chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_from=2026-06-22")).text());
+    const fromOnly = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_from=2026-06-22")).text());
     expect(fromOnly.querySelector("[data-completion-window]")?.getAttribute("data-completion-window")).toBe("from");
     expect(fromOnly.querySelector("[data-completion-capped]")?.getAttribute("data-completion-capped")).toBe("false");
     expect(bucket(fromOnly, 0).getAttribute("data-completion-count")).toBe("10");
-    const toOnly = chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_to=2026-06-22")).text());
+    const toOnly = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_to=2026-06-22")).text());
     expect(toOnly.querySelector("[data-completion-window-end]")?.getAttribute("data-completion-window-end")).toBe("2026-06-23T00:00:00.000Z");
     expect(bucket(toOnly, 0).getAttribute("data-completion-count")).toBe("5");
     f.seed("within-day", { created_at: "2026-06-24T11:00:00.000Z", latency_ms: 2500 });
-    const recent = chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses")).text());
+    const recent = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses")).text());
     expect(recent.querySelector("[data-completion-window]")?.getAttribute("data-completion-window")).toBe("recent");
     expect(recent.querySelector("[data-completion-window-start]")?.getAttribute("data-completion-window-start")).toBe("2026-06-23T12:00:00.000Z");
     expect(recent.querySelector("[data-completion-window-end]")?.getAttribute("data-completion-window-end")).toBe("2026-06-24T12:00:00.000Z");
@@ -144,20 +144,20 @@ describe("request completion-time interval", () => {
   it("does not query for another page, a non-Responses plan, or a filter the interval cannot honor", async () => {
     const f = setup();
     f.seed("one");
-    const pages = ["/admin?view=overview", "/admin?view=usage", "/admin?view=surfaces", "/admin?view=audit", "/admin?view=audit&audit_plan=codex.models", "/admin?view=audit&audit_plan=codex.responses&audit_result=error", "/admin?view=audit&audit_plan=codex.responses&audit_result=unknown", "/admin?view=audit&audit_plan=codex.responses&audit_request=request-shared"];
+    const pages = ["/admin?view=overview", "/admin?view=usage", "/admin?view=routes", "/admin?view=requests", "/admin?view=requests&audit_plan=codex.models", "/admin?view=requests&audit_plan=codex.responses&audit_result=error", "/admin?view=requests&audit_plan=codex.responses&audit_result=unknown", "/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared"];
     const states: Array<string | null> = [];
     for (const path of pages) {
       const response = await f.open(path);
       expect(response.status).toBe(200);
       const document = chart(await response.text());
       states.push(document.querySelector("[data-completion-state]")?.getAttribute("data-completion-state") ?? null);
-      if (!path.includes("view=audit")) expect(document.querySelector("[data-request-record], [data-completion-chart]")).toBeNull();
+      if (!path.includes("view=requests")) expect(document.querySelector("[data-request-record], [data-completion-chart]")).toBeNull();
     }
     expect(states).toEqual([null, null, null, "needs-plan", "needs-plan", null, "not-applicable", "not-applicable"]);
-    expect(chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
-    expect(chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
+    expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
+    expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
     expect(f.reads.some(sql => sql.includes("completion_bucket"))).toBe(false);
-    const queried = await f.open("/admin?view=audit&audit_plan=grok.responses&audit_from=2026-06-24&audit_to=2026-06-24");
+    const queried = await f.open("/admin?view=requests&audit_plan=grok.responses&audit_from=2026-06-24&audit_to=2026-06-24");
     expect(chart(await queried.text()).querySelector("[data-completion-state]")?.getAttribute("data-completion-state")).toBe("ready");
     expect(f.reads.some(sql => sql.includes("completion_bucket") && sql.includes("created_at >=") && sql.includes("created_at <"))).toBe(true);
   });
@@ -169,7 +169,7 @@ describe("request completion-time interval", () => {
     f.seed("visible", { request_id: "request-visible" });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
-    const response = await f.open("/admin?view=audit&audit_plan=codex.responses");
+    const response = await f.open("/admin?view=requests&audit_plan=codex.responses");
     expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(200);
     const document = chart(await response.text());

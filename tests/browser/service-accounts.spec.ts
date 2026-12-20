@@ -4,7 +4,7 @@ import { ORIGIN } from './worker';
 test('service name conflicts stay with the submitted field and preserve the original service', async ({page, worker}) => {
   const existing = await worker.seedDelegatedService();
   worker.setServiceStatus(existing, 'disabled');
-  await page.goto('/admin?view=access&task=add-service');
+  await page.goto('/admin?view=people&task=add-service');
   const create = page.locator('#add-service');
   const name = create.getByRole('textbox', {name:'服务名称'});
   const conflict = '[role="alert"][data-error-code="service_name_conflict"]';
@@ -31,7 +31,7 @@ test('service name conflicts stay with the submitted field and preserve the orig
 });
 
 test('admin creates and renames the exact service, then disables and enables it without login controls', async ({ page, worker }) => {
-  await page.goto('/admin?view=access');
+  await page.goto('/admin?view=people');
   await page.locator('#people-create-root').getByRole('button', { name: '创建服务账号', exact: true }).click();
   await expect(page.locator('#add-service')).toBeVisible();
   await page.getByRole('textbox', { name: '服务名称', exact: true }).fill('Nightly builds');
@@ -73,7 +73,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   await page.getByRole('alertdialog').getByRole('button', { name: '启用账号', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_status"]')).toContainText('已启用');
   expect(worker.status(id!)).toBe('active');
-  await page.goto(`/admin?view=access&kind=service&q=Nightly&person=${encodeURIComponent(id!)}`);
+  await page.goto(`/admin?view=people&kind=service&q=Nightly&person=${encodeURIComponent(id!)}`);
   await expect(page.getByRole('heading', { name: 'Nightly builds renamed', exact: true })).toBeVisible();
   expect(worker.serviceCount()).toBe(1);
   const creditRow = page.locator('[data-credit-surface="codex"]');
@@ -100,7 +100,7 @@ test('admin creates and renames the exact service, then disables and enables it 
 test.describe('native service creation', () => {
   test.use({ script: false });
   test('rejects invalid label and retains input before native successful creation', async ({ page, worker }) => {
-    await page.goto('/admin?view=access&task=add-service');
+    await page.goto('/admin?view=people&task=add-service');
     const field = page.getByRole('textbox', { name: '服务名称' });
     await field.fill('Invalid\u202ename');
     await page.locator('#add-service').getByRole('button', { name: '创建服务账号',exact:true }).click();

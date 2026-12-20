@@ -163,7 +163,7 @@ it("hides transport after access removal but still lets its owner revoke the rec
     const after=await read();expect(after.installations.map(i=>i.id)).toEqual(["lark-doc"]);expect(after.activity.some(a=>a.installation==="google-stitch")).toBe(false);
     expect(after.consents.some(c=>c.id===recorded.id)).toBe(true);
     const list=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations`,{headers:{Cookie:f.cookies.get("member")!,Accept:"text/html"}});
-    expect((await list.text()).includes("已无组织权限，后续调用被拒绝")).toBe(true);
+    expect((await list.text()).includes('data-consent-warning="access-revoked"')).toBe(true);
     const result=await f.runtime.dispatchFetch(`${ISSUER}/me/ui/runtime-clients/${recorded.id}/revoke`,{method:"POST",headers:{Cookie:f.cookies.get("member")!,Origin:ISSUER,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({confirm:"1",installation:"google-stitch"}).toString()});
     expect(result.status).toBe(200);await result.body?.cancel();
     expect((await read()).consents.some(c=>c.id===recorded.id)).toBe(false);

@@ -10,7 +10,7 @@ interface RequestAuditSubject {
   plan_id: string;
   user_id: string;
   key_id?: string | null;
-  /** The credential account the attempt used; null when it stopped before one was selected. */
+  /** The credential the attempt used; null when it stopped before one was selected. */
   credential_id?: string | null;
   upstream_status?: number | null;
   error_code?: string | null;

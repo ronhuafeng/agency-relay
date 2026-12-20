@@ -387,7 +387,7 @@ export async function consumeSurfaceCredits(
     attempt_id?: string;
     lookup_hash?: string | null;
     key_id?: string;
-    account_id?: string;
+    credential_id?: string;
     personal_credential_generation?: number;
   },
   now = new Date()
@@ -401,7 +401,7 @@ export async function consumeSurfaceCredits(
   const codex = input.surface_grant === "surface:codex";
   const generation = input.personal_credential_generation ?? null;
   const client = generation === null ? null : CODEX_OAUTH.clientId;
-  const bound = [input.key_id ?? null, input.account_id ?? null, ...(codex ? [generation, client] : [])];
+  const bound = [input.key_id ?? null, input.credential_id ?? null, ...(codex ? [generation, client] : [])];
   const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
@@ -421,7 +421,7 @@ export async function consumeSurfaceCredits(
   // Keep account-only non-dispatch Credit operations (e.g. service accounting)
   // compatible. Supplying any Codex binding identity opts into a full check.
   // A shared pause still applies at slot selection, not retroactively.
-  const protectedSurface = xai || (codex && (input.key_id != null || input.account_id != null || generation !== null));
+  const protectedSurface = xai || (codex && (input.key_id != null || input.credential_id != null || generation !== null));
   const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant,
     protectedSurface ? {
       sql: accessSql("?3", "?4", "?5", "?6"), bindings: bound,
@@ -482,7 +482,7 @@ export async function consumeExecutionPlanCredits(
   userId: string,
   plan: ExecutionPlan,
   now: Date,
-  identity: { attemptId: string; keyId: string; accountId: string; lookupHash?: string | null; personalCredentialGeneration?: number }
+  identity: { attemptId: string; keyId: string; credentialId: string; lookupHash?: string | null; personalCredentialGeneration?: number }
 ): Promise<void> {
   await consumeSurfaceCredits(env, {
     user_id: userId,
@@ -493,7 +493,7 @@ export async function consumeExecutionPlanCredits(
     key_id: identity.keyId,
     lookup_hash: identity.lookupHash,
     personal_credential_generation: identity.personalCredentialGeneration,
-    account_id: identity.accountId
+    credential_id: identity.credentialId
   }, now);
 }
 
@@ -541,21 +541,21 @@ async function commitCreditMutation(
   return changed;
 }
 function assertCreditActor(env: Env, actor: OperatorActor): void {
-  if (actor.kind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, {account_kind:"human",login_capable:1,canonical_email:actor.email}))) throw creditAdminRequired();
+  if (actor.actorKind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, {account_kind:"human",login_capable:1,canonical_email:actor.email}))) throw creditAdminRequired();
 }
 function prepareCreditStatement(env: Env, actor: OperatorActor, step: {statement:(authority:string)=>string;bindings:unknown[]}): D1PreparedStatement {
   const snapshot = `?${step.bindings.length + 1}`;
-  const authority = actor.kind === "admin_secret" ? "1 = 1" : `EXISTS (
+  const authority = actor.actorKind === "admin_secret" ? "1 = 1" : `EXISTS (
     SELECT 1 FROM users AS actor WHERE actor.id = json_extract(${snapshot}, '$.id')
       AND actor.account_kind = 'human' AND actor.role = 'admin' AND actor.status = 'active'
       AND actor.login_capable = 1 AND actor.canonical_email = json_extract(${snapshot}, '$.email')
       AND actor.console_session_epoch = json_extract(${snapshot}, '$.epoch')
       AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = json_extract(${snapshot}, '$.domain')
   )`;
-  return env.DB.prepare(step.statement(authority)).bind(...step.bindings, ...(actor.kind === "admin_secret" ? [] : [JSON.stringify({id:actor.userId,email:actor.email,epoch:actor.sessionEpoch ?? 0,domain:organizationDomain(env)})]));
+  return env.DB.prepare(step.statement(authority)).bind(...step.bindings, ...(actor.actorKind === "admin_secret" ? [] : [JSON.stringify({id:actor.userId,email:actor.email,epoch:actor.sessionEpoch ?? 0,domain:organizationDomain(env)})]));
 }
 async function assertCurrentCreditAdmin(env: Env, actor: OperatorActor): Promise<void> {
-  if (actor.kind === "admin_secret") return;
+  if (actor.actorKind === "admin_secret") return;
   const current = await env.DB.prepare("SELECT account_kind, canonical_email, login_capable, role, status, console_session_epoch FROM users WHERE id = ?").bind(actor.userId).first<{account_kind:string;canonical_email:string;login_capable:number;role:string;status:string;console_session_epoch:number}>();
   if (!current || current.role !== "admin" || current.status !== "active" || !isOrganizationLoginUser(env,current) || current.canonical_email !== actor.email || current.console_session_epoch !== (actor.sessionEpoch ?? 0)) throw creditAdminRequired();
 }

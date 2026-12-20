@@ -6,7 +6,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-06T00:00:00.000Z");
 const GRANTS = ["surface:codex", "surface:grok", "surface:xai"];
-const change = { api_key_id: "key-bound", surface_grant: "surface:xai", credential_account_id: "grok-new" } as const;
+const change = { api_key_id: "key-bound", surface_grant: "surface:xai", credential_id: "grok-new" } as const;
 
 function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   let injected = false;
@@ -26,7 +26,7 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
     bindings: Object.fromEntries(GRANTS.map(surface => [surface, surface === GRANTS[0] ? "codex-current" : "grok-current"])) });
   const ctx: OperatorMutationContext = {
     env: { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.test" } as Env,
-    actor: { kind: "console", userId: "admin", email: "admin@example.test", subject: "synthetic-admin", role: "admin", sessionEpoch: 0 },
+    actor: { actorKind: "console", userId: "admin", email: "admin@example.test", subject: "synthetic-admin", role: "admin", sessionEpoch: 0 },
     deps: { fetch: async () => { throw new Error("Binding writes must not call a provider"); }, now: () => NOW },
     now: NOW,
     requestId: "binding-write"
@@ -51,7 +51,7 @@ describe("credential binding SQL commit", () => {
     expect(f.audits()).toEqual([{
       action: "key.credential_binding.set", target_type: "api_key_surface_credential", target_id: `key-bound:${GRANTS[2]}`,
       actor_user_id: "admin", actor_role: "admin", result: "ok",
-      meta: JSON.stringify({ api_key_id: "key-bound", surface_grant: GRANTS[2], credential_account_id: "grok-new" })
+      meta: JSON.stringify({ api_key_id: "key-bound", surface_grant: GRANTS[2], credential_id: "grok-new" })
     }]);
   });
 
@@ -92,7 +92,7 @@ describe("credential binding SQL commit", () => {
 
   it("preserves explicit operator management of a paused owner's raw active key", async () => {
     const f = fixture();
-    f.ctx.actor = { kind: "admin_secret", email: null, subject: null };
+    f.ctx.actor = { actorKind: "admin_secret", email: null, subject: null };
     f.db.sqlite.exec("UPDATE users SET status='disabled' WHERE id='owner'");
     f.db.sqlite.exec("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-bound'");
     await expect(setApiKeyCredentialBinding(f.ctx, change)).resolves.toMatchObject({ credential_id: "grok-new" });

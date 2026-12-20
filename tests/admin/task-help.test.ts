@@ -31,11 +31,11 @@ describe("contextual task help", () => {
   });
   it.each([null, {id: "service / exact", display_name: "Build", status: "active"}])("keeps help recovery links in the current ownership context (%j)", service => {
     const prefix = service ? '/me/service-accounts/service%20%2F%20exact?view=' : '/admin?area=me&view=';
-    const href = (view: "keys" | "setup" | "quota") => prefix + view;
+    const href = (view: "keys" | "setup" | "credits") => prefix + view;
     const html = renderToStaticMarkup(createElement(ConfigurationHelp, {recoveryHref:href}));
     const doc = new JSDOM(html).window.document;
     const popup = doc.querySelector('[popover]')!;
-    expect([...popup.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual([prefix+'keys', prefix+'quota']);
+    expect([...popup.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual([prefix+'keys', prefix+'credits']);
     expect(doc.querySelectorAll('[data-task-help]')).toHaveLength(1);
     expect(doc.querySelectorAll('[popover]')).toHaveLength(1);
     expect(popup.getAttribute('aria-label')).toBe('安装与排错');

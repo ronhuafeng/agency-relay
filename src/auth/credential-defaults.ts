@@ -1,22 +1,22 @@
 import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { nowIso } from "../crypto";
-import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, credentialKindSql, credentialUsable, usableCredentialSql } from "./credential-policy";
+import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsable, surfaceSource, usableCredentialSql } from "./credential-policy";
+import type { CapabilitySource } from "./credentials";
 import { d1ChangeCount } from "../records";
 import { operatorAuditStatement, type OperatorActor, type OperatorAuditGate } from "../control/mutation-audit";
 import { readTokenResult } from "./token-result";
 import { tokenAuthority } from "./token-authority-stub";
-import { HttpError, adminAuthRequired } from "../errors";
+import { HttpError, adminAuthRequired, credentialNotFound } from "../errors";
 import type { SurfaceCredentialSelection } from "./bindings";
 import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
 
 export const PROVIDER_RESOURCE_BOUNDARY =
-  "Changing the upstream account does not move provider-owned files, responses, jobs, or histories.";
+  "Changing the credential does not move provider-owned files, responses, jobs, or histories.";
 
 export const XAI_SHARED_TEAM_BOUNDARY =
   "The xAI surface delegates the bound provider team's capabilities. It does not isolate those provider resources.";
 
-export type CredentialKind = "codex" | "grok";
 export type OrganizationSurface = SurfaceCredentialSelection["surface_grant"];
 
 export interface ServiceAvailability {
@@ -25,8 +25,8 @@ export interface ServiceAvailability {
 }
 
 export interface RetirementPreview {
-  account_id: string;
-  kind: CredentialKind;
+  credential_id: string;
+  capability_source: CapabilitySource;
   status: string;
   live_keys: Array<{ id: string; key_prefix: string; family_id: string; surface_grant: string }>;
   default_surfaces: OrganizationSurface[];
@@ -59,10 +59,10 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
   const selected = await readDefaultRows(env);
   return Promise.all(SURFACES.map(async (surface) => {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
-    const accountId = row ? accountIdOf(row) : null;
+    const credentialId = row ? credentialIdOf(row) : null;
     return {
       surface_grant: surface,
-      credential_account_id: accountId,
+      credential_id: credentialId,
       available: row ? await rowUsable(env, row, probe, now) : false,
       ...(surface === "surface:xai" ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {}),
       provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
@@ -73,7 +73,7 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
 export async function commitCredentialDefault(
   env: Env,
   actor: OperatorActor,
-  input: { surface_grant: OrganizationSurface; credential_account_id: string },
+  input: { surface_grant: OrganizationSurface; credential_id: string },
   now = new Date()
 ): Promise<void> {
   const at = nowIso(now);
@@ -82,20 +82,20 @@ export async function commitCredentialDefault(
          (surface_grant, credential_id, created_at, updated_at)
        SELECT ?, id, ?, ?
        FROM credentials
-       WHERE id = ? AND ${usableCredentialSql(input.surface_grant === "surface:codex" ? "codex" : "grok")} AND ${authority}
+       WHERE id = ? AND ${usableCredentialSql(surfaceSource(input.surface_grant))} AND ${authority}
        ON CONFLICT(surface_grant) DO UPDATE SET
          credential_id = excluded.credential_id,
          updated_at = excluded.updated_at`,
-    bindings: [input.surface_grant, at, at, input.credential_account_id],
+    bindings: [input.surface_grant, at, at, input.credential_id],
     action: "credential_default.set",
     targetId: input.surface_grant,
     meta: {
       surface_grant: input.surface_grant,
-      credential_account_id: input.credential_account_id
+      credential_id: input.credential_id
     }
   }, at);
   if (!changed) {
-    throw new HttpError(409, "The credential default is not a usable account.", "invalid_request_error", "credential_default_unavailable");
+    throw new HttpError(409, "The credential default is not a usable credential.", "invalid_request_error", "credential_default_unavailable");
   }
 }
 
@@ -111,39 +111,39 @@ export async function selectIssuanceDefaults(
   for (const surface of surfaces) {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
     if (userId && surface === XAI_SURFACE && row && !await hasXaiAccess(env, userId, row.credential_id)) throw xaiAccessDenied();
-    const accountId = row && await rowUsable(env, row, probe, now) ? accountIdOf(row) : null;
-    if (!accountId) {
+    const credentialId = row && await rowUsable(env, row, probe, now) ? credentialIdOf(row) : null;
+    if (!credentialId) {
       throw new HttpError(503, "A service needed for a new key is unavailable.", "server_error", "credential_default_unavailable");
     }
-    selections.push({ surface_grant: surface, credential_account_id: accountId });
+    selections.push({ surface_grant: surface, credential_id: credentialId });
   }
   return selections;
 }
 
-export async function previewCredentialRetirement(env: Env, kind: CredentialKind, accountId: string): Promise<RetirementPreview> {
-  const account = await requireAccount(env, kind, accountId);
+export async function previewCredentialRetirement(env: Env, source: CapabilitySource, credentialId: string): Promise<RetirementPreview> {
+  const credential = await requireSharedCredential(env, source, credentialId);
   const [liveKeys, defaultRows, replacements, cleanup] = await Promise.all([
-    liveBindings(env, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId),
-    account.status === "revoked" ? env.DB.prepare(`
+    liveBindings(env, credentialId), readDefaultRows(env), compatibleReplacements(env, source, credentialId),
+    credential.status === "revoked" ? env.DB.prepare(`
       SELECT CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(meta,'$.token_cleanup') END AS outcome
       FROM operator_mutation_audit
       WHERE target_type = 'credential' AND target_id = ? AND action IN ('credential.disconnect','credential.force_disconnect','credential.cleanup','credential.cleanup_retry')
-        AND CASE WHEN json_valid(meta) THEN json_extract(meta,'$.kind') END = ?
+        AND CASE WHEN json_valid(meta) THEN json_extract(meta,'$.capability_source') END = ?
       ORDER BY at DESC, rowid DESC LIMIT 1
-    `).bind(accountId, kind).first<{outcome: string | null}>() : null
+    `).bind(credentialId, source).first<{outcome: string | null}>() : null
   ]);
   const defaults = defaultRows
-    .filter((row) => accountIdOf(row) === accountId)
+    .filter((row) => credentialIdOf(row) === credentialId)
     .map((row) => row.surface_grant);
-  const xai = kind === "grok" && (defaults.includes("surface:xai") || liveKeys.some((key) => key.surface_grant === "surface:xai"));
+  const xai = source === "grok" && (defaults.includes("surface:xai") || liveKeys.some((key) => key.surface_grant === "surface:xai"));
   return {
-    account_id: accountId,
-    kind,
-    status: account.status,
+    credential_id: credentialId,
+    capability_source: source,
+    status: credential.status,
     live_keys: liveKeys,
     default_surfaces: defaults,
     compatible_replacements: replacements,
-    ...(account.status === "revoked" ? { token_cleanup: cleanup?.outcome === "cleared" || cleanup?.outcome === "failed" ? cleanup.outcome : "unknown" as const } : {}),
+    ...(credential.status === "revoked" ? { token_cleanup: cleanup?.outcome === "cleared" || cleanup?.outcome === "failed" ? cleanup.outcome : "unknown" as const } : {}),
     provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY,
     ...(xai ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {})
   };
@@ -153,9 +153,9 @@ export async function migrateCredentialBindings(
   env: Env,
   actor: OperatorActor,
   input: {
-    kind: CredentialKind;
-    account_id: string;
-    replacement_account_id: string;
+    capability_source: CapabilitySource;
+    credential_id: string;
+    replacement_credential_id: string;
     key_ids: readonly string[];
     default_surfaces: readonly OrganizationSurface[];
   },
@@ -164,10 +164,10 @@ export async function migrateCredentialBindings(
   if (input.key_ids.length === 0 && input.default_surfaces.length === 0) {
     throw new HttpError(400, "Name the bindings or defaults to move.", "invalid_request_error", "retirement_target_required");
   }
-  await requireAccount(env, input.kind, input.account_id);
-  await assertReplacement(env, input.kind, input.replacement_account_id);
+  await requireSharedCredential(env, input.capability_source, input.credential_id);
+  await assertReplacement(env, input.capability_source, input.replacement_credential_id);
   const at = nowIso(now);
-  if (input.account_id === input.replacement_account_id) {
+  if (input.credential_id === input.replacement_credential_id) {
     throw new HttpError(409, "Select a different replacement connection.", "invalid_request_error", "retirement_unchanged");
   }
 
@@ -175,8 +175,8 @@ export async function migrateCredentialBindings(
   // not retire a connection or partially migrate other rows if one key/default
   // has since moved. Each subsequent write follows a successful audit insert.
   const selected = `SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${usableCredentialSql(input.kind)})
-    AND EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${credentialKindSql(input.kind)} AND ${CREDENTIAL_CONNECTED_SQL})
+    EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${usableCredentialSql(input.capability_source)})
+    AND EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${sharedCredentialSql(input.capability_source)} AND ${CREDENTIAL_CONNECTED_SQL})
     AND ${serviceAdminAuthoritySql}
     AND NOT EXISTS (
       SELECT 1 FROM json_each(?) k WHERE NOT EXISTS (
@@ -189,9 +189,9 @@ export async function migrateCredentialBindings(
         WHERE credential_id = ? AND surface_grant = d.value
       )
     )`;
-  const selectedValues = [input.replacement_account_id, input.account_id, ...serviceAdminAuthorityBindings(env, actor),
-    JSON.stringify(input.key_ids), input.account_id, JSON.stringify(input.default_surfaces), input.account_id];
-  const meta = {kind: input.kind, replacement_account_id: input.replacement_account_id};
+  const selectedValues = [input.replacement_credential_id, input.credential_id, ...serviceAdminAuthorityBindings(env, actor),
+    JSON.stringify(input.key_ids), input.credential_id, JSON.stringify(input.default_surfaces), input.credential_id];
+  const meta = {capability_source: input.capability_source, replacement_credential_id: input.replacement_credential_id};
   const statements: D1PreparedStatement[] = [];
   const queueMove = (
     targetTable: "api_key_surface_credentials" | "organization_surface_credential_defaults",
@@ -206,14 +206,14 @@ export async function migrateCredentialBindings(
       UPDATE ${targetTable} SET credential_id = ?, updated_at = ?
       WHERE credential_id = ? AND ${idColumn} IN (SELECT value FROM json_each(?))
         AND ${first ? "EXISTS (SELECT 1 FROM selection)" : "changes() = 1"}`)
-      .bind(...(first ? selectedValues : []), input.replacement_account_id, at, input.account_id, JSON.stringify(ids)));
-    statements.push(auditStatement(env, actor, {action, targetId: input.account_id, meta}, at, {whenChanged: "any", recordChanged: true}));
+      .bind(...(first ? selectedValues : []), input.replacement_credential_id, at, input.credential_id, JSON.stringify(ids)));
+    statements.push(auditStatement(env, actor, {action, targetId: input.credential_id, meta}, at, {whenChanged: "any", recordChanged: true}));
     return index;
   };
   const bindingsIndex = queueMove("api_key_surface_credentials", "api_key_id", input.key_ids, "credential.migrate_bindings");
   const defaultsIndex = queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
-  statements.push(env.DB.prepare(`${statusSql(input.kind, "retiring")} AND changes() = 1`).bind(at, input.account_id));
-  statements.push(auditStatement(env, actor, {action: "credential.retire", targetId: input.account_id, meta}, at, {whenChanged: "any"}));
+  statements.push(env.DB.prepare(`${statusSql(input.capability_source, "retiring")} AND changes() = 1`).bind(at, input.credential_id));
+  statements.push(auditStatement(env, actor, {action: "credential.retire", targetId: input.credential_id, meta}, at, {whenChanged: "any"}));
   const results = await env.DB.batch(statements).catch(error => { throw mapXaiBindingError(error); });
   const migratedBindings = bindingsIndex === null ? 0 : d1ChangeCount(results[bindingsIndex]);
   const migratedDefaults = defaultsIndex === null ? 0 : d1ChangeCount(results[defaultsIndex]);
@@ -225,44 +225,44 @@ export async function migrateCredentialBindings(
 }
 
 function disconnectBlocked(): HttpError {
-  return new HttpError(409, "Disconnect is blocked while live keys still use this account.", "invalid_request_error", "credential_disconnect_blocked");
+  return new HttpError(409, "Disconnect is blocked while live keys still use this credential.", "invalid_request_error", "credential_disconnect_blocked");
 }
 
 export async function disconnectCredential(
   env: Env,
   actor: OperatorActor,
-  input: { kind: CredentialKind; account_id: string; force?: boolean },
+  input: { capability_source: CapabilitySource; credential_id: string; force?: boolean },
   cleanup: () => Promise<void>,
   now = new Date()
 ): Promise<{ completion: "complete" | "partial"; d1_status: "revoked"; token_cleanup: "cleared" | "failed"; recovery?: "retry_cleanup"; live_bindings: number }> {
-  if (input.force && actor.kind !== "admin_secret") {
+  if (input.force && actor.actorKind !== "admin_secret") {
     throw adminAuthRequired();
   }
-  await requireAccount(env, input.kind, input.account_id);
-  const live = await liveBindings(env, input.account_id);
+  await requireSharedCredential(env, input.capability_source, input.credential_id);
+  const live = await liveBindings(env, input.credential_id);
   if (!input.force && live.length > 0) {
     throw disconnectBlocked();
   }
   const at = nowIso(now);
   const bindingGuard = input.force ? "" : `AND NOT EXISTS (SELECT 1 ${LIVE_BINDING_ROWS_SQL})`;
   const changedStatus = await audited(env, actor, {
-    statement: (authority) => `${statusSql(input.kind, "revoked")} ${bindingGuard} AND ${authority}`,
-    bindings: [at, input.account_id, ...(input.force ? [] : [input.account_id])],
+    statement: (authority) => `${statusSql(input.capability_source, "revoked")} ${bindingGuard} AND ${authority}`,
+    bindings: [at, input.credential_id, ...(input.force ? [] : [input.credential_id])],
     action: input.force ? "credential.force_disconnect" : "credential.disconnect",
-    targetId: input.account_id,
+    targetId: input.credential_id,
     meta: {
-      kind: input.kind,
+      capability_source: input.capability_source,
       live_bindings: live.length,
       force: input.force === true
     }
   }, at);
   if (!changedStatus) {
-    const account = await requireAccount(env, input.kind, input.account_id);
-    if (account.status !== "revoked") {
-      if (!input.force && (await liveBindings(env, input.account_id)).length > 0) {
+    const credential = await requireSharedCredential(env, input.capability_source, input.credential_id);
+    if (credential.status !== "revoked") {
+      if (!input.force && (await liveBindings(env, input.credential_id)).length > 0) {
         throw disconnectBlocked();
       }
-      throw new HttpError(409, "The account was not disconnected.", "invalid_request_error", "credential_disconnect_rejected");
+      throw new HttpError(409, "The credential was not disconnected.", "invalid_request_error", "credential_disconnect_rejected");
     }
   }
   await assertServiceAdmin(env, actor);
@@ -274,37 +274,35 @@ export async function disconnectCredential(
 export async function retryCredentialCleanup(
   env: Env,
   actor: OperatorActor,
-  input: { kind: CredentialKind; account_id: string },
+  input: { capability_source: CapabilitySource; credential_id: string },
   cleanup: () => Promise<void>,
   now = new Date()
 ): Promise<{ completion: "complete" | "partial"; d1_status: string; token_cleanup: "cleared" | "failed" }> {
-  const account = await requireAccount(env, input.kind, input.account_id);
-  if (account.status !== "revoked") {
-    throw new HttpError(409, "Cleanup can only continue an account that is already disconnected.", "invalid_request_error", "credential_cleanup_not_ready");
+  const credential = await requireSharedCredential(env, input.capability_source, input.credential_id);
+  if (credential.status !== "revoked") {
+    throw new HttpError(409, "Cleanup can only continue a credential that is already disconnected.", "invalid_request_error", "credential_cleanup_not_ready");
   }
   const at = nowIso(now);
   // TokenAuthority is a separate store: authorize immediately before starting
   // cleanup and record its actual outcome, without claiming a cross-store batch.
   await assertServiceAdmin(env, actor);
   const outcome = await recordCredentialCleanup(env, actor, input, cleanup, at, "credential.cleanup_retry");
-  const after = outcome.completion === "complete" ? await requireAccount(env, input.kind, input.account_id) : account;
+  const after = outcome.completion === "complete" ? await requireSharedCredential(env, input.capability_source, input.credential_id) : credential;
   return { ...outcome, d1_status: after.status };
 }
 
 export function defaultCredentialProbe(env: Env): UsabilityProbe {
-  return async (_env, kind, accountId) => {
-    readTokenResult(await tokenAuthority(env, kind, accountId).fresh());
+  return async (_env, source, credentialId) => {
+    readTokenResult(await tokenAuthority(env, source, credentialId).fresh());
   };
 }
 
-type UsabilityProbe = (env: Env, kind: CredentialKind, accountId: string) => Promise<void>;
-
-export const ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS = "surface_grant, credential_id";
+type UsabilityProbe = (env: Env, source: CapabilitySource, credentialId: string) => Promise<void>;
 
 interface DefaultRow {
   surface_grant: OrganizationSurface;
   credential_id: string;
-  /** NULL when the connection is no longer a shared one. */
+  /** NULL when the credential is no longer a shared one. */
   status: string | null;
   admission_state: "enabled" | "paused" | null;
 }
@@ -319,19 +317,18 @@ async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
 }
 
 async function rowUsable(env: Env, row: DefaultRow, probe: UsabilityProbe, _now: Date): Promise<boolean> {
-  const kind: CredentialKind = row.surface_grant === "surface:codex" ? "codex" : "grok";
-  const accountId = accountIdOf(row);
-  if (!accountId || !credentialUsable(row.status) || row.admission_state === "paused") return false;
+  const credentialId = credentialIdOf(row);
+  if (!credentialId || !credentialUsable(row.status) || row.admission_state === "paused") return false;
   try {
-    await probe(env, kind, accountId);
+    await probe(env, surfaceSource(row.surface_grant), credentialId);
     return true;
   } catch {
     return false;
   }
 }
 
-/** The default's connection, unless it is no longer one an organization can select. */
-function accountIdOf(row: DefaultRow): string | null {
+/** The default's credential, unless it is no longer one an organization can select. */
+function credentialIdOf(row: DefaultRow): string | null {
   return row.status === null ? null : row.credential_id;
 }
 
@@ -339,32 +336,33 @@ function surfaceId(surface: OrganizationSurface): ServiceAvailability["surface"]
   return surface === "surface:codex" ? "codex" : surface === "surface:grok" ? "grok" : "xai";
 }
 
-function statusSql(kind: CredentialKind, status: "retiring" | "revoked"): string {
+/** The provider that serves a surface. */
+function statusSql(source: CapabilitySource, status: "retiring" | "revoked"): string {
   return `UPDATE credentials
     SET status = '${status}', updated_at = ?
-    WHERE id = ? AND ${credentialKindSql(kind)} AND ${status === "retiring" ? ADMINISTRATIVE_TERMINAL_SQL : CREDENTIAL_CONNECTED_SQL}`;
+    WHERE id = ? AND ${sharedCredentialSql(source)} AND ${status === "retiring" ? ADMINISTRATIVE_TERMINAL_SQL : CREDENTIAL_CONNECTED_SQL}`;
 }
 
-async function requireAccount(env: Env, kind: CredentialKind, accountId: string): Promise<{ id: string; status: string }> {
-  const row = await env.DB.prepare(`SELECT id, status FROM credentials WHERE id = ? AND ${credentialKindSql(kind)}`).bind(accountId).first<{ id: string; status: string }>();
-  if (!row) throw new HttpError(404, "Credential account not found", "invalid_request_error", "credential_account_not_found");
+async function requireSharedCredential(env: Env, source: CapabilitySource, credentialId: string): Promise<{ id: string; status: string }> {
+  const row = await env.DB.prepare(`SELECT id, status FROM credentials WHERE id = ? AND ${sharedCredentialSql(source)}`).bind(credentialId).first<{ id: string; status: string }>();
+  if (!row) throw credentialNotFound();
   return row;
 }
 
-async function assertReplacement(env: Env, kind: CredentialKind, accountId: string): Promise<void> {
-  await requireAccount(env, kind, accountId);
-  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${usableCredentialSql(kind)}`)
-    .bind(accountId).first();
+async function assertReplacement(env: Env, source: CapabilitySource, credentialId: string): Promise<void> {
+  await requireSharedCredential(env, source, credentialId);
+  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${usableCredentialSql(source)}`)
+    .bind(credentialId).first();
   if (!row) {
-    throw new HttpError(409, "The replacement account is not usable.", "invalid_request_error", "credential_replacement_unusable");
+    throw new HttpError(409, "The replacement credential is not usable.", "invalid_request_error", "credential_replacement_unusable");
   }
 }
 
-async function compatibleReplacements(env: Env, kind: CredentialKind, accountId: string): Promise<Array<{ id: string; label: string }>> {
+async function compatibleReplacements(env: Env, source: CapabilitySource, credentialId: string): Promise<Array<{ id: string; label: string }>> {
   const sql = `SELECT id, label FROM credentials
-       WHERE id <> ? AND ${usableCredentialSql(kind)}
+       WHERE id <> ? AND ${usableCredentialSql(source)}
        ORDER BY id`;
-  const result = await env.DB.prepare(sql).bind(accountId).all<{ id: string; label: string }>();
+  const result = await env.DB.prepare(sql).bind(credentialId).all<{ id: string; label: string }>();
   return result.results ?? [];
 }
 
@@ -372,12 +370,12 @@ const LIVE_BINDING_ROWS_SQL = `FROM api_key_surface_credentials AS b
      JOIN api_keys AS ak ON ak.id = b.api_key_id
      WHERE ak.status = 'active' AND b.credential_id = ?`;
 
-async function liveBindings(env: Env, accountId: string): Promise<RetirementPreview["live_keys"]> {
+async function liveBindings(env: Env, credentialId: string): Promise<RetirementPreview["live_keys"]> {
   const result = await env.DB.prepare(
     `SELECT ak.id, ak.key_prefix, ak.family_id, b.surface_grant
      ${LIVE_BINDING_ROWS_SQL}
      ORDER BY ak.id, b.surface_grant`
-  ).bind(accountId).all<RetirementPreview["live_keys"][number]>();
+  ).bind(credentialId).all<RetirementPreview["live_keys"][number]>();
   return result.results ?? [];
 }
 
@@ -409,7 +407,7 @@ function auditStatement(
 }
 
 async function recordCredentialCleanup(
-  env: Env, actor: OperatorActor, input: { kind: CredentialKind; account_id: string },
+  env: Env, actor: OperatorActor, input: { capability_source: CapabilitySource; credential_id: string },
   cleanup: () => Promise<void>, at: string, action: "credential.cleanup" | "credential.cleanup_retry"
 ) {
   let cleared = true;
@@ -419,7 +417,7 @@ async function recordCredentialCleanup(
     cleared = false;
   }
   const token_cleanup = cleared ? "cleared" as const : "failed" as const;
-  await auditStatement(env, actor, { action, targetId: input.account_id,
-    result: cleared ? "ok" : "error", meta: { kind: input.kind, token_cleanup } }, at).run();
+  await auditStatement(env, actor, { action, targetId: input.credential_id,
+    result: cleared ? "ok" : "error", meta: { capability_source: input.capability_source, token_cleanup } }, at).run();
   return { completion: cleared ? "complete" as const : "partial" as const, token_cleanup };
 }

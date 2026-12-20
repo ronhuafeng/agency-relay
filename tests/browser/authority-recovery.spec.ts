@@ -11,8 +11,8 @@ async function ready(page: import('@playwright/test').Page) {
 }
 
 test('an in-flight exact-person task read cannot escape the pending document privacy mask',async({page,worker})=>{
-  await page.goto('/admin?view=access'); await ready(page);
-  const navigation=worker.hold({method:'GET',path:'/admin',view:'access'});
+  await page.goto('/admin?view=people'); await ready(page);
+  const navigation=worker.hold({method:'GET',path:'/admin',view:'people'});
   await page.locator('[data-user-id=other]').getByRole('link', {name:'other@example.test', exact:true}).click(); await navigation.entered;
   const authority=worker.hold({method:'GET',path:'/me'}); await foreground(page); await authority.entered;
   navigation.release();
@@ -30,7 +30,7 @@ test('an in-flight exact-person task read cannot escape the pending document pri
 });
 
 test('a confirmed admin write stays masked while identity is pending and is never replayed',async({page,worker})=>{
-  await page.goto('/admin?view=access&person=other'); await ready(page);
+  await page.goto('/admin?view=people&person=other'); await ready(page);
   const write=worker.hold({method:'POST',path:'/admin/ui/users/other/status'});
   await page.getByRole('switch',{name:/启用账号/}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click(); await write.entered;
@@ -82,7 +82,7 @@ test.describe('stable member actor',()=>{
 // same-actor return must not cost the reader their place. Wrong: the page comes back at the top.
 test('a confirmed foreground return keeps the reader at the same scroll position',async({page,worker})=>{
   await page.setViewportSize({width:1024,height:400});
-  await page.goto('/admin?view=access'); await ready(page);
+  await page.goto('/admin?view=people'); await ready(page);
   await page.evaluate(()=>window.scrollTo(0,240));
   const before=await page.evaluate(()=>scrollY);
   expect(before).toBeGreaterThan(0);

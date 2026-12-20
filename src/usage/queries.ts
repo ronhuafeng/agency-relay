@@ -1,4 +1,4 @@
-import { detailSource } from "./upstream";
+import { detailSource } from "./credential-detail";
 import { d1ChangeCount, nextUtcDayStart, nonNegativeIntegerOrZero, stringOrNull, utcDayStart } from "../records";
 import type { UsageSummaryTotals, UsageSummaryRow, MediaUsageSummaryTotals, MediaUsageSummaryRow, MediaUsageSummaryResult, UsageSummaryResult, MediaUsageDailyPoint, UsageDailyResult } from "./types";
 import type { UsageDailyPoint } from "./types";
@@ -14,7 +14,7 @@ interface UsageRangeQuery {
 }
 
 interface UsageSummaryQuery extends UsageRangeQuery {
-  byUpstream?: boolean;
+  byCredential?: boolean;
   user_id?: string | null;
   plan_id?: string | null;
   response_model?: string | null;
@@ -22,7 +22,7 @@ interface UsageSummaryQuery extends UsageRangeQuery {
 }
 
 interface MediaUsageSummaryQuery extends UsageRangeQuery {
-  byUpstream?: boolean;
+  byCredential?: boolean;
   user_id?: string | null;
   plan_id?: string | null;
   limit: number;
@@ -126,7 +126,7 @@ export async function queryUsageSummary(
        MAX(ud.last_seen_at) AS latest_usage_at
      FROM usage_daily AS ud
      ${where}`
-  ).bind(...bindings).first<UsageSummaryTotalsRow>(), queryUsageSummaryRows(env, where, bindings, input.limit, input.byUpstream)]);
+  ).bind(...bindings).first<UsageSummaryTotalsRow>(), queryUsageSummaryRows(env, where, bindings, input.limit, input.byCredential)]);
 
   return {
     totals: totals(RESPONSE_MEASURES, totalsRow),
@@ -141,7 +141,7 @@ export async function queryMediaUsageSummary(
   input: MediaUsageSummaryQuery
 ): Promise<MediaUsageSummaryResult> {
   const { where, bindings } = mediaUsageSummaryWhere(input);
-  const detail = detailSource("mu", input.byUpstream);
+  const detail = detailSource("mu", input.byCredential);
   const [totalsRow, rowsResult] = await Promise.all([env.DB.prepare(
     `SELECT ${sums("mu", MEDIA_MEASURES)}
      FROM media_usage_daily AS mu
@@ -319,9 +319,9 @@ async function queryUsageSummaryRows(
   where: string,
   bindings: unknown[],
   limit: number,
-  byUpstream?: boolean
+  byCredential?: boolean
 ): Promise<UsageSummaryRow[]> {
-  const detail = detailSource("ud", byUpstream);
+  const detail = detailSource("ud", byCredential);
   const rowsResult = await env.DB.prepare(
     `SELECT
        MIN(ud.day) AS first_day,

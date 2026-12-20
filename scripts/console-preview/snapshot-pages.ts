@@ -23,10 +23,10 @@ const native = process.argv.includes("--native");
 interface Target { readonly name: string; readonly role: "admin" | "member" | "gallery"; readonly url: string; readonly scenes: readonly Scenario[] }
 const targets: readonly Target[] = [
   ...DASHBOARD_VIEW_DEFINITIONS.map(view => ({ name: `admin-${view.key}`, role: "admin" as const, url: `/admin?view=${view.key}`, scenes })),
-  { name: "admin-person", role: "admin", url: "/admin?view=access&person=member", scenes: ["populated", "long"] },
-  { name: "admin-service-account", role: "admin", url: "/admin?view=access&person=service-build", scenes: ["populated"] },
-  { name: "admin-connection", role: "admin", url: "/admin?view=credentials&account=codex%3Apreview-codex", scenes: ["populated"] },
-  ...(["home", "keys", "usage", "quota", "setup"] as const).map(view => ({ name: `member-${view}`, role: "member" as const, url: memberHref(view), scenes })),
+  { name: "admin-person", role: "admin", url: "/admin?view=people&person=member", scenes: ["populated", "long"] },
+  { name: "admin-service-account", role: "admin", url: "/admin?view=people&person=service-build", scenes: ["populated"] },
+  { name: "admin-connection", role: "admin", url: "/admin?view=credentials&credential=chatgpt%3Apreview-codex", scenes: ["populated"] },
+  ...(["home", "keys", "usage", "credits", "setup"] as const).map(view => ({ name: `member-${view}`, role: "member" as const, url: memberHref(view), scenes })),
   { name: "member-key", role: "member", url: memberHref("keys", "member-key"), scenes: ["populated"] },
   { name: "primitives", role: "gallery", url: "/__preview/primitives", scenes: ["populated"] }
 ];

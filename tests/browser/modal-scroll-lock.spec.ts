@@ -15,7 +15,7 @@ test("modal menu and confirmation lock document scroll without a policy violatio
     const seen: string[] = []; (window as unknown as {policyViolations: string[]}).policyViolations = seen;
     document.addEventListener("securitypolicyviolation", event => { seen.push(event.effectiveDirective); });
   });
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex&range=30d&q=Synthetic");
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic");
   expect(await documentLocked(page)).toBe(false);
 
   await page.getByRole("button", {name: "账号菜单", exact: true}).click();
@@ -25,7 +25,7 @@ test("modal menu and confirmation lock document scroll without a policy violatio
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect.poll(() => documentLocked(page)).toBe(false);
 
-  await page.locator('[data-account-detail="codex:fixture-codex"] [data-account-admission] form').getByRole("switch").click();
+  await page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-admission-control] form').getByRole("switch").click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() => documentLocked(page)).toBe(true);

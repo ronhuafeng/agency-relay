@@ -127,7 +127,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     document.querySelector(".identity-person")?.replaceChildren();
   };
   const visible = (element: HTMLElement | null | undefined): element is HTMLElement => Boolean(element?.getClientRects().length);
-  const heading = (): HTMLElement => Array.from(main().querySelectorAll<HTMLElement>("[data-person-detail] h2,[data-account-detail] h2,[data-setup-detail] h2,#runtime-detail h2")).find(visible) ?? required(main().querySelector<HTMLElement>("h1"), "heading missing");
+  const heading = (): HTMLElement => Array.from(main().querySelectorAll<HTMLElement>("[data-person-detail] h2,[data-credential-detail] h2,[data-setup-detail] h2,#runtime-detail h2")).find(visible) ?? required(main().querySelector<HTMLElement>("h1"), "heading missing");
   const focus = (destination: HTMLElement): void => { if (!destination.matches("input,select,textarea,button,a[href]")) destination.tabIndex = -1; destination.focus({ preventScroll: true }); };
   const save = (source: HTMLAnchorElement | null = null): void => {
     drafts.capture(shell());
@@ -144,7 +144,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     selectCredentialSection(url);
     updateInset(); const target = url.hash ? document.getElementById(url.hash.slice(1)) : null; const section = visible(target) ? target : null;
     const link = context?.focusLink ? Array.from(main().querySelectorAll<HTMLAnchorElement>("a[data-dashboard-link]")).find((link) => link.href === context.focusLink && visible(link)) : undefined;
-    const destination = link ?? section ?? main().querySelector<HTMLElement>("[data-person-detail] [autofocus],[data-account-detail] [autofocus]") ?? heading();
+    const destination = link ?? section ?? main().querySelector<HTMLElement>("[data-person-detail] [autofocus],[data-credential-detail] [autofocus]") ?? heading();
     if (section instanceof HTMLDetailsElement) section.open = true; focus(destination);
     const scrollTarget = section?.matches(".credential-pane") ? section.closest(".credential-card") : section;
     if (context) scrollTo({ top: context.scroll, behavior: "instant" }); else if (scrollTarget) scrollTarget.scrollIntoView(); else scrollTo({ top: 0, behavior: "instant" });

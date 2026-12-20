@@ -70,7 +70,7 @@ test.describe('delegated service management', () => {
     await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
     await expect(page.locator('[data-setup-key]')).toHaveCount(0);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
-    await page.goto(prefix + '?view=quota');
+    await page.goto(prefix + '?view=credits');
     const codexQuota = page.locator('[data-member-quota] [data-surface=codex]');
     await expect(codexQuota.locator('[data-credit-remaining] strong')).toHaveText('12');
     await expect(codexQuota).toContainText('0 / 12');
@@ -106,7 +106,7 @@ test.describe('delegated service management', () => {
       await oldConfirmation.locator(`[data-key-detail="${keyId}"]`).getByRole('button', {name:'撤销密钥', exact:true}).click();
       await expect(oldConfirmation.getByRole('alertdialog')).toContainText(id);
       await authenticate(admin, worker, 'admin'); const manager = await admin.newPage();
-      await manager.goto(`/admin?view=access&person=${id}`);
+      await manager.goto(`/admin?view=people&person=${id}`);
       const form = manager.locator(`form[action="/admin/ui/services/${id}/owner"]`);
       await form.getByRole('combobox', {name: '新的管理人'}).selectOption('user:other');
       await form.getByRole('button', {name: '更新管理人', exact: true}).click();
@@ -221,11 +221,11 @@ test.describe('service owner review regressions', () => {
   test.use({identity:'admin'});
   test('a disabled owner cannot disappear through omitted Chromium FormData', async ({page,worker}) => {
     const id=await worker.seedDelegatedService();
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     await page.locator('[data-action="user-status"]').getByRole('switch',{name:/启用账号/}).click();
     await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
-    await page.goto(`/admin?view=access&person=${id}`);
+    await page.goto(`/admin?view=people&person=${id}`);
     const form=page.locator(`form[action="/admin/ui/services/${id}/owner"]`);
     const result=await form.evaluate(async node=>{
       const form=node as HTMLFormElement; const fields=new FormData(form);
@@ -256,7 +256,7 @@ test.describe('service owner review regressions', () => {
     const id=await worker.seedDelegatedService();const prefix=`/me/service-accounts/${id}`;
     await page.goto(prefix+'?view=keys');await createKey(page);await leaveSecret(page);
     const keyId=String(worker.keyMetadata(id)[0]!.id);
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     const impact=page.locator('[data-assigned-service-impact]');
     await expect(impact).toContainText('Nightly build');await expect(impact).toContainText('Automation key');
     await expectNoPageOverflow(page);
@@ -284,10 +284,10 @@ test.describe('native owner removal',()=>{
   test.use({identity:'admin',script:false});
   test('native disabled-owner form requires an explicit choice before removing assignment',async({page,worker})=>{
     const id=await worker.seedDelegatedService();
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     const status=page.locator('[data-action="user-status"]');await openNativeConfirmation(status);await status.getByRole('checkbox').check();await status.getByRole('switch',{name:/启用账号/}).click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
-    await page.goto(`/admin?view=access&person=${id}`);
+    await page.goto(`/admin?view=people&person=${id}`);
     const form=page.locator(`form[action="/admin/ui/services/${id}/owner"]`);
     expect(await form.evaluate(node=>(node as HTMLFormElement).checkValidity())).toBe(false);
     await openNativeConfirmation(form);

@@ -13,7 +13,7 @@ export function createImagePlanObserver(
   userId: string,
   plan: ExecutionPlan,
   now: () => Date,
-  upstreamId: string
+  credentialId: string
 ): NpeResponseObserver {
   const metadata = createImageMetadataStreamObserver();
   let observation: ImageMetadataObservation | undefined;
@@ -36,7 +36,7 @@ export function createImagePlanObserver(
         plan,
         now,
         outcome,
-        observation ?? metadata.finish(), bindingFailed, upstreamId
+        observation ?? metadata.finish(), bindingFailed, credentialId
       );
     }
   };
@@ -605,13 +605,13 @@ async function bindImageOutputs(
 async function finalizeImageObservation(
   env: Env, userId: string, plan: ExecutionPlan, now: () => Date,
   outcome: ProxyResponseBodyOutcome, observation: ImageMetadataObservation,
-  bindingFailed: boolean, upstreamId: string
+  bindingFailed: boolean, credentialId: string
 ): Promise<void> {
   const ok = outcome.kind === "completed" && isSuccess(outcome.upstreamStatus);
   try {
     await recordImageMediaUsage(env, {
       user_id: userId,
-      upstream_id: upstreamId,
+      credential_id: credentialId,
       plan_id: plan.id,
       capability: imageCapability(plan),
       status: ok && !bindingFailed ? "ok" : "error",

@@ -19,7 +19,7 @@ export interface VideoJobRow {
 interface MediaStart {
   user_id: string;
   plan_id: string;
-  upstream_id: string;
+  credential_id: string;
 }
 
 export async function createVideoJob(
@@ -35,7 +35,7 @@ export async function createVideoJob(
     `INSERT INTO video_jobs
      (request_id_hash, user_id, plan_id, capability, status, video_seconds, outputs,
       provider_cost_usd_ticks, created_at,
-      updated_at, terminal_at, usage_finalized_at, start_upstream_id)
+      updated_at, terminal_at, usage_finalized_at, start_credential_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.request_id_hash,
@@ -50,7 +50,7 @@ export async function createVideoJob(
     timestamp,
     null,
     null,
-    input.upstream_id
+    input.credential_id
   ).run();
 }
 
@@ -196,7 +196,7 @@ async function recordMediaStart(
   const image = "status" in input ? input : null;
   await env.DB.prepare(
     `INSERT INTO media_usage_daily
-       (user_id, day, plan_id, capability, upstream_id, started_jobs, completed_jobs, failed_jobs,
+       (user_id, day, plan_id, capability, credential_id, started_jobs, completed_jobs, failed_jobs,
         outputs, output_measurements, provider_cost_usd_ticks, cost_measurements, last_seen_at)
      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE SET
@@ -209,7 +209,7 @@ async function recordMediaStart(
        cost_measurements = cost_measurements + excluded.cost_measurements,
        last_seen_at = max(last_seen_at, excluded.last_seen_at)`
   ).bind(
-    input.user_id, utcDay(now), input.plan_id, input.capability, input.upstream_id,
+    input.user_id, utcDay(now), input.plan_id, input.capability, input.credential_id,
     image?.status === "ok" ? 1 : 0, image?.status === "error" ? 1 : 0,
     image?.outputs ?? 0, image?.outputs != null ? 1 : 0,
     image?.provider_cost_usd_ticks ?? 0, image?.provider_cost_usd_ticks != null ? 1 : 0,

@@ -8,41 +8,41 @@ import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { getApiKeySurfaceCredential } from "./bindings";
 import { credentialServes } from "./credential-policy";
 import { CODEX_OAUTH } from "./oauth";
-import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
-import { getSubscriptionAccount } from "./subscription-accounts";
+import { getCredential } from "./credentials";
 import { tokenAuthority } from "./token-authority-stub";
 import { readTokenResult } from "./token-result";
 import {
   type CredentialSlotId
 } from "../plans/execution-plans";
 
-export interface SlotAccountMetadata {
+export interface SlotCredentialMetadata {
   status: string;
   admission_state?: "enabled" | "paused";
   capability_source?: string;
 }
 
 /** The same pre-token metadata boundary is used by admission and member reads. */
-export function assertSlotAccountMetadata(slot: CredentialSlotId, account: SlotAccountMetadata | null): asserts account is SlotAccountMetadata {
+export function assertSlotCredentialMetadata(slot: CredentialSlotId, credential: SlotCredentialMetadata | null): asserts credential is SlotCredentialMetadata {
   const source = slot;
-  if (!account) throw new HttpError(503, source === "chatgpt" ? "Bound ChatGPT Credential Account does not exist" : "Bound Subscription Account does not exist", "server_error", "missing_credential_account");
-  if (source !== "chatgpt" && account.capability_source !== source) {
-    throw new HttpError(500, "Bound Subscription Account is incompatible", "server_error", "invalid_credential_binding");
+  if (!credential) throw new HttpError(503, "The bound credential does not exist", "server_error", "missing_credential");
+  if (source !== "chatgpt" && credential.capability_source !== source) {
+    throw new HttpError(500, "The bound credential is incompatible", "server_error", "invalid_credential_binding");
   }
-  if (source === "chatgpt" && account.admission_state === "paused") throw new HttpError(503, "This ChatGPT account is paused by an administrator. Ask an administrator to resume it.", "server_error", "credential_paused");
-  if (account.status === "reauth_required") throw new HttpError(401, source === "chatgpt" ? "ChatGPT credential requires reauthorization" : "Subscription requires reauthorization", "authentication_error", "reauth_required");
-  if (!credentialServes(account.status)) {
-    throw new HttpError(401, source === "chatgpt" ? "ChatGPT Credential Account is not active" : "Subscription account is not active", "authentication_error", source === "chatgpt" ? "credential_inactive" : "subscription_inactive");
+  if (source === "chatgpt" && credential.admission_state === "paused") throw new HttpError(503, "This ChatGPT credential is paused by an administrator. Ask an administrator to resume it.", "server_error", "credential_paused");
+  if (credential.status === "reauth_required") throw new HttpError(401, "The credential requires reauthorization", "authentication_error", "reauth_required");
+  if (!credentialServes(credential.status)) {
+    throw new HttpError(401, "The credential is not active", "authentication_error", "credential_inactive");
   }
 }
 
 export interface ResolvedSlotCredential {
   accessToken: string;
   personalCredentialGeneration?: number;
-  accountId?: string;
-  /** Bound physical ChatGPT or Grok Credential Account id. */
-  physicalAccountId: string;
+  /** The provider's account id the token belongs to. */
+  upstreamAccountId?: string;
+  /** The bound credential's id. */
+  credentialId: string;
   dailyUsagePolicy?: string;
 }
 
@@ -56,61 +56,61 @@ export async function resolveCredentialSlot(
   if (!binding) {
     throw new HttpError(
       503,
-      "API key has no Credential Account binding for this Surface",
+      "API key has no credential binding for this Surface",
       "server_error",
       "missing_credential_binding"
     );
   }
-  const physicalAccountId = binding.credential_id;
+  const credentialId = binding.credential_id;
 
   if (input.surfaceGrant === XAI_SURFACE) {
     const grant = await env.DB.prepare(`SELECT 1 FROM xai_connection_access g JOIN api_keys k ON k.user_id = g.user_id
-      WHERE k.id = ? AND g.granted = 1 AND g.credential_id = ?`).bind(input.apiKeyId, physicalAccountId).first();
+      WHERE k.id = ? AND g.granted = 1 AND g.credential_id = ?`).bind(input.apiKeyId, credentialId).first();
     if (!grant) throw xaiAccessDenied();
   }
 
   if (source === "chatgpt") {
-    const account = await getCodexAuth(env, physicalAccountId);
-    if(!account) {
+    const credential = await getCredential(env, "chatgpt", credentialId);
+    if(!credential) {
       const owned = await env.DB.prepare(`SELECT c.vault_id, p.credential_generation FROM usable_personal_codex_connections p
         JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=p.owner_user_id
         JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=p.credential_id
         WHERE p.credential_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
-        .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,CODEX_OAUTH.clientId).first<{vault_id:string;credential_generation:number}>();
+        .bind(credentialId,input.apiKeyId,input.surfaceGrant,CODEX_OAUTH.clientId).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
-      const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(physicalAccountId,owned.vault_id,input.apiKeyId,owned.credential_generation));
-      return { accessToken: fresh.access_token, accountId: fresh.account_id, physicalAccountId, personalCredentialGeneration: owned.credential_generation };
+      const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(credentialId,owned.vault_id,input.apiKeyId,owned.credential_generation));
+      return { accessToken: fresh.access_token, upstreamAccountId: fresh.upstream_account_id, credentialId, personalCredentialGeneration: owned.credential_generation };
     }
     if (input.personalOnly) {
       throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
     }
-    assertSlotAccountMetadata(slot, account);
-    const fresh = readTokenResult(await tokenAuthority(env, "codex", physicalAccountId).fresh());
+    assertSlotCredentialMetadata(slot, credential);
+    const fresh = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
     return {
       accessToken: fresh.access_token,
-      ...(fresh.account_id ? { accountId: fresh.account_id } : {}),
-      physicalAccountId,
-      ...(account.daily_usage_policy ? { dailyUsagePolicy: account.daily_usage_policy } : {})
+      ...(fresh.upstream_account_id ? { upstreamAccountId: fresh.upstream_account_id } : {}),
+      credentialId,
+      ...(credential.daily_usage_policy ? { dailyUsagePolicy: credential.daily_usage_policy } : {})
     };
   }
 
-  const account = await getSubscriptionAccount(env, physicalAccountId);
-  assertSlotAccountMetadata(slot, account);
+  const credential = await getCredential(env, "grok", credentialId);
+  assertSlotCredentialMetadata(slot, credential);
 
   try {
-    const fresh = readTokenResult(await tokenAuthority(env, "grok", account.id).fresh());
+    const fresh = readTokenResult(await tokenAuthority(env, "grok", credential.id).fresh());
     return {
       accessToken: fresh.access_token,
-      physicalAccountId,
-      ...(fresh.account_id ? { accountId: fresh.account_id } : {})
+      credentialId,
+      ...(fresh.upstream_account_id ? { upstreamAccountId: fresh.upstream_account_id } : {})
     };
   } catch (error) {
-    if (error instanceof HttpError && error.code === "missing_subscription_credential") {
+    if (error instanceof HttpError && error.code === "missing_credential_token") {
       throw new HttpError(
         503,
         "Credential Slot has no encrypted token; import via admin",
         "server_error",
-        "missing_subscription_credential"
+        "missing_credential_token"
       );
     }
     throw error;

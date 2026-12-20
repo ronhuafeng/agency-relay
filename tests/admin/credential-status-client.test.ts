@@ -12,16 +12,16 @@ class StatusSocket extends EventTarget {
   message(type: string): void { this.dispatchEvent(new MessageEvent("message", {data: JSON.stringify({type})})); }
   disconnect(code = 1011): void { this.dispatchEvent(new CloseEvent("close", {code})); }
 }
-const status = (state = "active", key = "codex:shared-id") => ({key, state, admissionState: key.startsWith("codex:") ? "enabled" : null,
+const status = (state = "active", key = "chatgpt:shared-id") => ({key, state, admissionState: key.startsWith("chatgpt:") ? "enabled" : null,
   statusLabel: state === "reauth_required" ? "需要重新连接" : "已连接",
   tone: state === "reauth_required" ? "bad" : "ok", hint: state === "reauth_required" ? "请重新登录。" : null,
   expiresAt: null as string | null, lastRefreshAt: null as string | null});
-const model = (accounts = [status(), status("active", "grok:shared-id")], actorId = "actor-A") => ({actorId, accounts, revision: "metadata-1"});
+const model = (credentials = [status(), status("active", "grok:shared-id")], actorId = "actor-A") => ({actorId, credentials, revision: "metadata-1"});
 const row = (key: string, id: string) => `<article id="${id}" data-credential-key="${key}"><span data-credential-status class="account-state tone-ok">已连接</span></article>`;
-const detail = `<section id="detail" data-credential-key="codex:shared-id" data-mgmt-state="active">
+const detail = `<section id="detail" data-credential-key="chatgpt:shared-id" data-mgmt-state="active">
   <span data-credential-status class="credential-status-meta tone-ok">已连接</span>
-  <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;account=codex%3Ashared-id&amp;q=Synthetic&amp;range=30d">查看当前连接</a>
-  <form data-credential-refresh method="post" action="/admin/ui/codex-auths/shared-id/refresh"><input type="hidden" name="confirm" value="1"><button type="submit">刷新连接</button></form>
+  <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id&amp;q=Synthetic&amp;range=30d">查看当前连接</a>
+  <form data-credential-refresh method="post" action="/admin/ui/credentials/shared-id/refresh"><input type="hidden" name="confirm" value="1"><button type="submit">刷新连接</button></form>
   <form data-dashboard-draft="unrelated"><input name="label" value="unfinished"><button type="submit" disabled>Locked action</button></form>
 </section>`;
 let stop = (): void => {};
@@ -35,8 +35,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-  history.replaceState(null, "", "/admin?view=credentials&account=codex%3Ashared-id");
-  document.body.innerHTML = new DOMParser().parseFromString(dashboardHtml("credentials", row("codex:shared-id", "index") + row("grok:shared-id", "other") + row("codex:shared-id", "home") + detail), "text/html").body.innerHTML;
+  history.replaceState(null, "", "/admin?view=credentials&credential=chatgpt%3Ashared-id");
+  document.body.innerHTML = new DOMParser().parseFromString(dashboardHtml("credentials", row("chatgpt:shared-id", "index") + row("grok:shared-id", "other") + row("chatgpt:shared-id", "home") + detail), "text/html").body.innerHTML;
   document.documentElement.removeAttribute("data-console-authority-pending"); document.body.inert = false;
   StatusSocket.connections = []; vi.stubGlobal("WebSocket", StatusSocket);
   fetchMock = vi.fn().mockImplementation(() => Promise.resolve(Response.json(model()))); vi.stubGlobal("fetch", fetchMock);
@@ -57,7 +57,7 @@ it("reads after connection and invalidation, updating exact provider-qualified p
   expect(badge().classList.contains("tone-bad")).toBe(true); expect(badge().classList.contains("tone-ok")).toBe(false);
   expect(button().disabled).toBe(true); expect(element("#detail [data-credential-hint]", HTMLElement).textContent).toBe("请重新登录。");
   const link = element("[data-credential-read-current]", HTMLAnchorElement);
-  expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("account=codex%3Ashared-id&q=Synthetic&range=30d");
+  expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("credential=chatgpt%3Ashared-id&q=Synthetic&range=30d");
   expect(fetchMock).toHaveBeenCalledWith("/admin/credential-status", expect.objectContaining({credentials: "same-origin", cache: "no-store", redirect: "error", headers: {Accept: "application/json"}}));
   expect(fetchMock.mock.calls.every(call => call[1].method === undefined)).toBe(true);
 });
@@ -164,7 +164,7 @@ it("retains last known facts on unavailable reads and recovers on later notifica
   fetchMock.mockResolvedValueOnce(Response.json({error: {code: "unavailable"}}, {status: 503})); stop = initializeCredentialStatus(); await settle(); expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
   fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); connection().message("connected"); await settle(); expect(badge().textContent).toBe("需要重新连接");
 });
-it.each([{...model(), actorId: undefined}, {...model(), revision: 12}, model([{...status(), tone: "injected"}]), model([{...status(), state: "unknown"}]), model([status(), status()]), model(Array.from({length: 1001}, (_, index) => status("active", `codex:${index}`)))])("ignores incomplete/unbounded metadata without inventing empty inventory", async value => {
+it.each([{...model(), actorId: undefined}, {...model(), revision: 12}, model([{...status(), tone: "injected"}]), model([{...status(), state: "unknown"}]), model([status(), status()]), model(Array.from({length: 1001}, (_, index) => status("active", `chatgpt:${index}`)))])("ignores incomplete/unbounded metadata without inventing empty inventory", async value => {
   fetchMock.mockResolvedValueOnce(Response.json(value)); stop = initializeCredentialStatus(); await settle(); expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
 });
 it("renders safe metadata as text, not markup", async () => {
@@ -174,7 +174,7 @@ it.each(["user", "missing"])("does not connect or read account metadata for %s a
   const identity = element("[data-console-role]", HTMLElement); if (role === "missing") identity.removeAttribute("data-console-actor-id"); else identity.dataset.consoleRole = role; stop = initializeCredentialStatus(); await settle(); expect(fetchMock).not.toHaveBeenCalled(); expect(StatusSocket.connections).toHaveLength(0);
 });
 
-it.each(["access", "personal Usage"])("does not subscribe or read organization credentials from %s without mounted projections", async view => {
+it.each(["people", "personal Usage"])("does not subscribe or read organization credentials from %s without mounted projections", async view => {
   element("main", HTMLElement).innerHTML = `<h1>${view}</h1><input value="unfinished">`;
   stop = initializeCredentialStatus(); await settle(); await vi.advanceTimersByTimeAsync(120000);
   expect(fetchMock).not.toHaveBeenCalled(); expect(StatusSocket.connections).toHaveLength(0);
@@ -240,7 +240,7 @@ it("updates stored expiry and refresh dates with the state, retaining email, row
 
 
 it("marks a changed admission action stale without retargeting confirmation or disturbing credential health", async () => {
-  element("#detail", HTMLElement).insertAdjacentHTML("beforeend", `<form method="post" action="/admin/ui/codex-auths/shared-id/pause" data-credential-admission-form data-admission-state="enabled"><button type="submit" role="switch" aria-checked="true">允许新请求</button><span data-credential-admission hidden>已暂停</span><p data-credential-admission-changed hidden>请求准入已变化</p><a data-credential-admission-read hidden href="/admin?view=credentials&amp;account=codex%3Ashared-id">查看当前状态</a></form>`);
+  element("#detail", HTMLElement).insertAdjacentHTML("beforeend", `<form method="post" action="/admin/ui/credentials/shared-id/pause" data-credential-admission-form data-admission-state="enabled"><button type="submit" role="switch" aria-checked="true">允许新请求</button><span data-credential-admission hidden>已暂停</span><p data-credential-admission-changed hidden>请求准入已变化</p><a data-credential-admission-read hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id">查看当前状态</a></form>`);
   stop = initializeCredentialStatus(); await settle();
   const form = element("[data-credential-admission-form]", HTMLFormElement);
   const control = form.querySelector<HTMLButtonElement>("button")!;
@@ -249,7 +249,7 @@ it("marks a changed admission action stale without retargeting confirmation or d
   expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
   expect(form.querySelector<HTMLElement>("[data-credential-admission]")!.hidden).toBe(false);
   expect(control.disabled).toBe(true); expect(control.getAttribute("aria-checked")).toBe("false");
-  expect(form.getAttribute("action")).toBe("/admin/ui/codex-auths/shared-id/pause");
+  expect(form.getAttribute("action")).toBe("/admin/ui/credentials/shared-id/pause");
   expect(form.querySelector<HTMLElement>("[data-credential-admission-read]")!.hidden).toBe(false);
   const event = new Event("submit", {bubbles:true,cancelable:true}); form.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);
   control.disabled = false; await settle(); expect(control.disabled).toBe(true);

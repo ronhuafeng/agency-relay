@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { handleRequest } from "../../src/router";
-import { createKey, createUser, importSharedAuth, makeFixture } from "../router/fixture";
+import { createKey, createUser, importSharedCredential, makeFixture } from "../router/fixture";
 
 async function mediaFixture() {
   const f = makeFixture();
@@ -10,7 +10,7 @@ async function mediaFixture() {
   const owner = await issue(user.user.id);
   const second = await issue(user.user.id);
   const foreign = await issue(other.user.id);
-  await importSharedAuth(f);
+  await importSharedCredential(f);
   async function send(path: string, method: "POST" | "GET" | "PUT" | "WS" | "PATCH" | "DELETE", key = owner) {
     const response = await handleRequest(new Request("https://api.trustedtunnel.app" + path, {
       method: method === "WS" ? "GET" : method,

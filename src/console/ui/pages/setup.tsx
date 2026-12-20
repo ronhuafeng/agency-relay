@@ -40,7 +40,7 @@ export interface SetupPageModel {
 }
 
 function freshAccessHref(userId: string, base: string): string {
-  return inventoryUrl(base, {view:"access",range:null,person:userId,task:"give-access",key:null,q:null,page:null}, "give-access");
+  return inventoryUrl(base, {view:"people",range:null,person:userId,task:"give-access",key:null,q:null,page:null}, "give-access");
 }
 function verificationText(client: string, verifications: readonly KeyClientVerificationRow[] | null, userId: string, keyId: string) {
   if (!verifications) return {result:"not-verified" as const,text:"请求记录暂时无法读取"};
@@ -62,7 +62,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const files = configurationTargets(parseApiKeyScopes(key.scopes));
   const expired = keyIsExpired(key,model.nowMs);
   const justCreated = (model.mutationFlash?.kind==="key_created" || model.mutationFlash?.kind==="key_replacement_created") && model.mutationFlash.key_id===key.id;
-  const subject = "/admin?view=access&person=" + encodeURIComponent(person.id);
+  const subject = "/admin?view=people&person=" + encodeURIComponent(person.id);
   const reason = person.status !== "active" ? "account-disabled" : key.status !== "active" ? "revoked"
     : model.replacement?.reason ?? (!model.replacement ? "unknown" : null);
   const blockers = {
@@ -94,13 +94,13 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
     replacementBlocker: !justCreated && reason && blocked ? {reason, message:blocked[0], action:blocked[1], href:blocked[2]} : undefined,
     state:key.status!=="active"?"revoked":expired?"expired":person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs),files,hideTemplates:justCreated,
     verifications:files.map(file=>({client:file.client,...verificationText(Object.values(PRODUCT_ACCESS).find(access=>access.id===file.client)!.label,model.verifications,person.id,key.id)})),
-    closeHref,heldHref:inventoryUrl(model.canonicalUrl,{task:"sync-configuration"},"setup-detail"),selectedHref:inventoryUrl(model.canonicalUrl,{task:null},"setup-detail"),manageHref:inventoryUrl(model.canonicalUrl,{view:"access",q:null,page:null,task:null}),
+    closeHref,heldHref:inventoryUrl(model.canonicalUrl,{task:"sync-configuration"},"setup-detail"),selectedHref:inventoryUrl(model.canonicalUrl,{task:null},"setup-detail"),manageHref:inventoryUrl(model.canonicalUrl,{view:"people",q:null,page:null,task:null}),
     newKeyHref:!justCreated && person.status === "active" && key.status === "active" && expired && model.canCreate ? freshAccessHref(person.id,model.canonicalUrl) : undefined,
     replacement:canReplace ? {action:"/admin/ui/keys/"+encodeURIComponent(key.id)+"/replace",returnHref:model.canonicalUrl,confirmation:(person.account_kind==="service"?`服务账号 ${presentText(personLabel(person))}（${person.id}） · `:"")+"为 "+key.key_prefix+" 更换密钥并下载配置包？这会创建一个新密钥。",confirmationDetails:"原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
   }}}/>;
 }
 export function SyncTask({recoveryHref,client,available}: ConfigurationHelpProps & {available?:string[];client?:"codex"|"grok"|"xai"}) {
-  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,existing:!!available,localFiles:localFiles().filter(file=>!available||available.includes(file.client)),recovery:recoveryHref?{keys:recoveryHref("keys"),quota:recoveryHref("quota")}:undefined}}/>;
+  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,existing:!!available,localFiles:localFiles().filter(file=>!available||available.includes(file.client)),recovery:recoveryHref?{keys:recoveryHref("keys"),credits:recoveryHref("credits")}:undefined}}/>;
 }
 export function SetupPage({model}: {readonly model: SetupPageModel}) {
   const query = new URL(model.canonicalUrl,"https://dashboard.invalid").searchParams;
@@ -118,7 +118,7 @@ export function SetupPage({model}: {readonly model: SetupPageModel}) {
     <details className="setup-context-picker" id="setup-list" open={query.has("q") || model.keyPage.page>1}>
       <summary><span>{selectedPerson?.account_kind==="service" ? "服务账号" : "账号与密钥"}</span><strong>{model.selectedKey ? presentText(personLabel(selectedPerson,model.selectedPersonId ?? ""))+" · "+(model.selectedKey.name ?? model.selectedKey.key_prefix) : "选择要配置的密钥"}</strong><Icon name="arrow"/></summary>
       {selectedPerson?.account_kind==="service" && <p className="caption">服务账号标识 <code>{selectedPerson.id}</code></p>}
-      <div className="setup-choice-card"><SetupKeyChoices control={pickerControl} showHeading={false}/>{model.keys.length===0 && !query.get("q") && model.keyPage.page===1 && !model.selectedKeyId ? <DashLink className="action-link" href={inventoryUrl(model.canonicalUrl,{view:"access",person:null,key:null,task:null,q:null,page:null})}>创建新密钥 <Icon name="arrow"/></DashLink> : null}</div>
+      <div className="setup-choice-card"><SetupKeyChoices control={pickerControl} showHeading={false}/>{model.keys.length===0 && !query.get("q") && model.keyPage.page===1 && !model.selectedKeyId ? <DashLink className="action-link" href={inventoryUrl(model.canonicalUrl,{view:"people",person:null,key:null,task:null,q:null,page:null})}>创建新密钥 <Icon name="arrow"/></DashLink> : null}</div>
     </details>
     <div className="setup-detail" data-setup-detail={model.selectedKeyId ?? ""}>{model.selectedKeyId ? <SetupDetail model={model} held={syncing} closeHref={parentUrl+"#setup-list"}/> : <SyncTask/>}</div>
   </section>;

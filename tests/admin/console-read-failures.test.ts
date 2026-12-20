@@ -7,7 +7,7 @@ import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 
 const at = new Date("2026-10-06T12:00:00.000Z");
-const path = "/admin?view=audit&audit_from=2026-10-01&audit_to=2026-10-06";
+const path = "/admin?view=requests&audit_from=2026-10-01&audit_to=2026-10-06";
 const transient = () => new Error("D1_ERROR: Network connection lost, diagnostic-private");
 type Stage = "session" | "report" | "recheck";
 
@@ -46,7 +46,7 @@ it.each(["session", "report", "recheck"] as const)("recovers the document after 
   });
   expect(response.status).toBe(200);
   expect(new JSDOM(raw).window.document.querySelector("#request-history")).not.toBeNull();
-  expect(logs).toEqual([expect.objectContaining({event: "console_read_retry", view: "audit", error_category: "transient_storage"})]);
+  expect(logs).toEqual([expect.objectContaining({event: "console_read_retry", view: "requests", error_category: "transient_storage"})]);
 });
 
 it("shares one retry budget across report and final session reads and discards unverified content", async () => {
@@ -92,6 +92,6 @@ it("preserves the authorized task and exact filters without retrying a permanent
   expect(recovery?.querySelector("a")?.getAttribute("href")).toBe(path);
   const reference = response.headers.get("x-request-id");
   expect(recovery?.textContent).toContain(reference);
-  expect(logs).toEqual([expect.objectContaining({event: "admin_dashboard_read_failed", stage: "view", view: "audit",
+  expect(logs).toEqual([expect.objectContaining({event: "admin_dashboard_read_failed", stage: "view", view: "requests",
     error_category: "schema_unavailable", request_id: reference, retried: false})]);
 });

@@ -7,7 +7,7 @@ import {
 import { egressFetch, egressProxyReadiness } from "../../src/egress/fetch";
 import { forwardTransparentProxy } from "../../src/proxy/adapter";
 import type { AppDependencies, RequestContext } from "../../src/types";
-import type { FreshAccessToken } from "../../src/codex/types";
+import type { FreshAccessToken } from "../../src/auth/token-records";
 
 // Independent oracle: the reserved host the VPC binding is addressed with and the proxy's
 // control header names, written as literals rather than read from the shared protocol file.
@@ -53,7 +53,7 @@ function routed(vpcEnv: Env, direct: AppDependencies["fetch"]): AppDependencies 
 }
 
 function token(): FreshAccessToken {
-  return { access_token: "codex_access", account_id: "acct_1" };
+  return { access_token: "codex_access", upstream_account_id: "acct_1" };
 }
 
 function requestContext(): RequestContext {

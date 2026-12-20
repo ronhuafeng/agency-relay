@@ -3,7 +3,7 @@ import { ORIGIN } from './worker';
 
 // Feature-owned extension for #354; SQL races and last-admin policy stay in Vitest.
 test('email-only creation rejects foreign/colliding identities and preserves a generated member result', async ({ page, worker }) => {
-  await page.goto('/admin?view=access&task=add-person');
+  await page.goto('/admin?view=people&task=add-person');
   const form = page.locator('[data-dashboard-draft="person"]');
   const before = worker.totalKeys();
   const email = page.getByRole('textbox', { name: '组织邮箱', exact: true });
@@ -29,7 +29,7 @@ test('email-only creation rejects foreign/colliding identities and preserves a g
 test.describe('native role/email results', () => {
   test.use({ script: false });
   test('both native writes render their exact outcome and preserve the selected person', async ({ page, worker }) => {
-    await page.goto('/admin?view=access&person=other&q=other&range=30d');
+    await page.goto('/admin?view=people&person=other&q=other&range=30d');
     await page.getByRole('button',{name:'更改角色',exact:true}).click();
     const role = page.locator('form[action="/admin/ui/users/other/role"]');
     await openNativeConfirmation(role);
@@ -53,7 +53,7 @@ test.describe('native role/email results', () => {
 });
 
 test('self-demotion keeps the confirmed result and hands off to the personal entry', async ({ page, worker }) => {
-  await page.goto('/admin?view=access&person=admin');
+  await page.goto('/admin?view=people&person=admin');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   await page.getByRole('button',{name:'更改角色',exact:true}).click();
   await page.getByRole('button', { name: '设为普通成员' }).click();
@@ -70,7 +70,7 @@ test('self-demotion keeps the confirmed result and hands off to the personal ent
 test.describe('390px self-email confirmation', () => {
   test.use({ viewport: { width: 390, height: 900 } });
   test('the dialog names the submitted mailbox, then ends at reauthentication and rejects the old cookie', async ({ page, context, worker }) => {
-    await page.goto('/admin?view=access&person=admin');
+    await page.goto('/admin?view=people&person=admin');
     await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     const oldCookies = await context.cookies();
     await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
@@ -102,7 +102,7 @@ test.describe('390px self-email confirmation', () => {
 });
 
 test('a disabled account keeps its existing key manageable without offering issuance', async ({page, worker}) => {
-  const person = '/admin?view=access&person=member';
+  const person = '/admin?view=people&person=member';
   await page.goto(person);
   const detail = page.locator('[data-person-detail=member]');
   await detail.getByRole('switch', {name:/启用账号/}).click();

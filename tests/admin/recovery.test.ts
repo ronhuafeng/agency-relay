@@ -180,7 +180,7 @@ it('rejects a missing actor ID rather than falling back to a matching mailbox', 
 });
 
 it.each(['navigation','mutation'] as const)('keeps the document privacy boundary across an in-flight %s replacement', async operation => {
-  document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('access','<a data-dashboard-link data-task-link href="/admin?view=credentials">Open task</a><form method="post" action="/admin/ui/keys"><input name="name" value="private draft"><button type="submit">Create</button></form>'),'text/html').body.innerHTML;
+  document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('people','<a data-dashboard-link data-task-link href="/admin?view=credentials">Open task</a><form method="post" action="/admin/ui/keys"><input name="name" value="private draft"><button type="submit">Create</button></form>'),'text/html').body.innerHTML;
   browserLayout();
   let finishPage!:(response:Response)=>void; let finishMe!:(response:Response)=>void;
   const pageResult=new Promise<Response>(resolve=>{finishPage=resolve;}); const meResult=new Promise<Response>(resolve=>{finishMe=resolve;});
@@ -201,7 +201,7 @@ it.each(['navigation','mutation'] as const)('keeps the document privacy boundary
 });
 
 it('discards old drafts before accepting HTML projected for a different actor', async () => {
-  document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('access','<a data-dashboard-link data-task-link href="/admin?view=credentials">Open task</a><form data-dashboard-draft="person" action="/admin/ui/users"><input name="email" value="unchanged@example.test"></form>'),'text/html').body.innerHTML;
+  document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('people','<a data-dashboard-link data-task-link href="/admin?view=credentials">Open task</a><form data-dashboard-draft="person" action="/admin/ui/users"><input name="email" value="unchanged@example.test"></form>'),'text/html').body.innerHTML;
   browserLayout(); const drafts=createDrafts(); const navigation=createTaskController(()=>{},drafts);
   const recovery=initializeRecovery(()=>navigation.dispose()); stop=()=>{recovery();navigation.dispose();};
   const field=document.querySelector('input')!; field.value='private-draft@example.test'; field.dispatchEvent(new Event('input',{bubbles:true}));
@@ -216,12 +216,12 @@ it('discards old drafts before accepting HTML projected for a different actor', 
 
 it.each([['member','confirmed'],['admin','confirmed'],['member','unknown']] as const)('keeps a %s %s write outcome distinct while discarding another actor response', async (area,outcome) => {
   const form='<form method="post" action="'+(area==='member'?'/me/ui/keys':'/admin/ui/keys')+'"><input name="name" value="private draft"><button type="submit">Create</button></form>';
-  document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('access',form),'text/html').body.innerHTML;
+  document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('people',form),'text/html').body.innerHTML;
   document.body.className=area==='member'?'console-simple':''; browserLayout();
   const navigation=createTaskController(()=>{},createDrafts()); const mutations=area==='member'?initializeMemberMutations():initializeMutations(navigation);
   const dispose=()=>{mutations();navigation.dispose();}; const recovery=initializeRecovery(dispose); stop=()=>{recovery();dispose();};
-  const incoming=dashboardHtml('access',outcome==='confirmed'?'<section data-one-time-key>INVALID-DISPLAY-ONLY</section>':'<p>Unrelated response</p>').replace('data-console-actor-id="actor-A"','data-console-actor-id="actor-B"')
-    .replace('<body>','<body class="console-simple">').replace('data-dashboard-view="access"','data-dashboard-view="access" data-dashboard-mutation="key_created"');
+  const incoming=dashboardHtml('people',outcome==='confirmed'?'<section data-one-time-key>INVALID-DISPLAY-ONLY</section>':'<p>Unrelated response</p>').replace('data-console-actor-id="actor-A"','data-console-actor-id="actor-B"')
+    .replace('<body>','<body class="console-simple">').replace('data-dashboard-view="people"','data-dashboard-view="people" data-dashboard-mutation="key_created"');
   const fetch=vi.fn().mockResolvedValue(new Response(incoming,{headers:{'Content-Type':'text/html'}})); vi.stubGlobal('fetch',fetch);
   submit(document.querySelector('form')!);
   await vi.waitFor(()=>expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
@@ -256,7 +256,7 @@ it.each(['https://foreign.invalid/admin?area=me&view=keys', '/me/ui/keys', '/me/
 it.each([
   ['/me/ui/keys','/admin?area=me&view=keys&key=created','member'],
   ['/me/service-accounts/svc_one/ui/keys/old/replace','/me/service-accounts/svc_one?view=keys&key=created','member'],
-  ['/admin/ui/users/other/status','/admin?view=access&person=other','admin']
+  ['/admin/ui/users/other/status','/admin?view=people&person=other','admin']
 ])('recovers a native POST result through its scoped GET projection at %s', (posted,target,area) => {
   history.replaceState(null,'',posted);
   const main=document.querySelector<HTMLElement>('main')!;

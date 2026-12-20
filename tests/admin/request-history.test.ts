@@ -24,7 +24,7 @@ function setup() {
     const session = cookie ?? await createConsoleSession(fixture.env, { id: identity, email: `${identity}@example.com`, sessionEpoch: 0 }, new Date(at));
     return handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-agency-console=${session}`, Accept: accept } }), fixture.env, fixture.ctx, { ...fixture.deps, now: () => new Date(at) });
   };
-  return { ...fixture, db, reads, seed, open, url: (query = "") => new URL(`https://admin.example.test/admin?view=audit${query}`) };
+  return { ...fixture, db, reads, seed, open, url: (query = "") => new URL(`https://admin.example.test/admin?view=requests${query}`) };
 }
 
 describe("retained request SQL projection", () => {
@@ -68,7 +68,7 @@ describe("retained request SQL projection", () => {
     const f = setup();
     const receipt = f.db.sqlite.prepare("INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at) VALUES (?,?,?,'surface:codex','2026-06-01',?,3,?)");
     const facts = async(id: string) => {
-      const response = await f.open('/admin?view=audit&record=' + id);
+      const response = await f.open('/admin?view=requests&record=' + id);
       expect(response.status).toBe(200);
       return new JSDOM(await response.text()).window.document.querySelector('[aria-label="本次请求的证据"]')!;
     };
@@ -118,7 +118,7 @@ describe("retained request SQL projection", () => {
     expect((await readRequestHistory(f.env, f.url("&audit_result=unknown"))).rows[0]?.status).toBe("unknown");
     expect((await readRequestHistory(f.env, f.url("&audit_from=2026-06-24&audit_result=unknown"))).rows).toEqual([]);
     expect((await readRequestHistory(f.env, f.url("&audit_to=2026-06-22"))).rows).toEqual([]);
-    const result = await f.open("/admin?view=audit&record=audit-other");
+    const result = await f.open("/admin?view=requests&record=audit-other");
     expect(await result.text()).toContain("WebSocket 会话完成");
   });
 
@@ -143,7 +143,7 @@ describe("request history protected router and HTML", () => {
     const f = setup();
     f.seed("matching-error", {status:"error"});
     f.seed("other-result");
-    const path = "/admin?view=audit&audit_from=2026-06-25&audit_to=2026-06-24&audit_plan=codex.responses&audit_user=other&audit_result=error&audit_request=request-duplicate";
+    const path = "/admin?view=requests&audit_from=2026-06-25&audit_to=2026-06-24&audit_plan=codex.responses&audit_user=other&audit_result=error&audit_request=request-duplicate";
     const response = await f.open(path);
     expect(response.status).toBe(400);
     const document = new JSDOM(await response.text()).window.document;
@@ -176,9 +176,9 @@ describe("request history protected router and HTML", () => {
     f.seed("different-result", {status:"ok"});
     // Native forms include empty controls in DOM order. A leftover range is not
     // part of request history, so both addresses use one canonical task URL.
-    const native = "/admin?view=audit&audit_from=&audit_to=&audit_plan=codex.responses&audit_result=error&audit_user=other&audit_request=request-duplicate";
-    const canonical = "/admin?view=audit&range=7d&audit_plan=codex.responses&audit_user=other&audit_result=error&audit_request=request-duplicate";
-    const filters = {view:"audit", audit_plan:"codex.responses", audit_user:"other", audit_result:"error", audit_request:"request-duplicate"};
+    const native = "/admin?view=requests&audit_from=&audit_to=&audit_plan=codex.responses&audit_result=error&audit_user=other&audit_request=request-duplicate";
+    const canonical = "/admin?view=requests&range=7d&audit_plan=codex.responses&audit_user=other&audit_result=error&audit_request=request-duplicate";
+    const filters = {view:"requests", audit_plan:"codex.responses", audit_user:"other", audit_result:"error", audit_request:"request-duplicate"};
     const taskLinks: string[] = [];
     for (const path of [native, canonical]) {
       const response = await f.open(path);
@@ -208,14 +208,14 @@ describe("request history protected router and HTML", () => {
 
   it("shows independent results and unknown evidence in SSR, preserving detail return context", async () => {
     const f = setup(); f.seed("audit-safe", { latency_ms: null, status: "error", error_code: "response_observation_parse_failed" });
-    const response = await f.open("/admin?view=audit&audit_result=error&audit_request=request-duplicate&record=audit-safe");
+    const response = await f.open("/admin?view=requests&audit_result=error&audit_request=request-duplicate&record=audit-safe");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const html = await response.text(); const doc = new JSDOM(html).window.document;
     expect(doc.querySelector('[data-request-detail="audit-safe"]')).not.toBeNull();
     expect(doc.querySelector('[data-request-record="audit-safe"]')).not.toBeNull();
     expect(doc.querySelector('form[data-dashboard-search]')?.getAttribute("action")).toBe("/admin#request-history");
-    expect(doc.querySelector('form[data-dashboard-search] input[name="view"]')?.getAttribute("value")).toBe("audit");
+    expect(doc.querySelector('form[data-dashboard-search] input[name="view"]')?.getAttribute("value")).toBe("requests");
     expect(doc.querySelector('form[data-dashboard-search] input[name="audit_request"]')?.getAttribute("value")).toBe("request-duplicate");
     expect(doc.querySelector('select[name="audit_result"]')?.getAttribute("name")).toBe("audit_result");
     expect(doc.querySelector('a[aria-label="收起请求详情"]')?.getAttribute("href")).toContain("audit_result=error");
@@ -229,12 +229,12 @@ describe("request history protected router and HTML", () => {
 
   it("distinguishes missing records, empty results, invalid input and failed reads", async () => {
     const f = setup();
-    expect(await (await f.open("/admin?view=audit&record=absent")).text()).toContain("未找到保留记录");
-    expect(await (await f.open("/admin?view=audit&audit_request=absent")).text()).toContain("没有符合筛选的保留记录");
-    expect((await f.open("/admin?view=audit&audit_from=bad")).status).toBe(400);
+    expect(await (await f.open("/admin?view=requests&record=absent")).text()).toContain("未找到保留记录");
+    expect(await (await f.open("/admin?view=requests&audit_request=absent")).text()).toContain("没有符合筛选的保留记录");
+    expect((await f.open("/admin?view=requests&audit_from=bad")).status).toBe(400);
     f.db.sqlite.exec("DROP TABLE request_audit");
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
-    const failed = await f.open("/admin?view=audit&record=absent");
+    const failed = await f.open("/admin?view=requests&record=absent");
     expect(failed.status).toBe(503);
     expect(new JSDOM(await failed.text()).window.document.querySelector("[data-dashboard-unavailable]")?.textContent).toContain("当前数据读取失败");
   });
@@ -242,7 +242,7 @@ describe("request history protected router and HTML", () => {
   it.each(["2026-02-30T12:00:00.000Z", "2026-06-24T24:00:00.000Z"])("rejects a normalized cursor instant as invalid input: %s", async timestamp => {
     const f = setup(); f.seed("audit-retained");
     const cursor = btoa(JSON.stringify([timestamp, "audit-retained"])).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-    const path = `/admin?view=audit&audit_cursor=${cursor}&audit_direction=older`;
+    const path = `/admin?view=requests&audit_cursor=${cursor}&audit_direction=older`;
     expect(() => parseRequestHistoryQuery(new URL(path, "https://admin.example.test"))).toThrow("invalid request history cursor");
     const response = await f.open(path);
     expect(response.status).toBe(400);
@@ -258,15 +258,15 @@ describe("request history protected router and HTML", () => {
   it("rechecks D1 role/status for HTML and JSON Accept deep links and rejects members", async () => {
     const f = setup(); f.seed("audit-private");
     for (const accept of ["text/html", "application/json"]) {
-      const denied = await f.open("/admin?view=audit&record=audit-private", "member", undefined, accept);
+      const denied = await f.open("/admin?view=requests&record=audit-private", "member", undefined, accept);
       expect(denied.status).toBe(404);
       expect(await denied.text()).not.toMatch(/saved-account|audit-private|other@example.com|historical-key/);
     }
     const cookie = await createConsoleSession(f.env, { id: "admin", email: "admin@example.com", sessionEpoch: 0 }, new Date(at));
     f.db.sqlite.exec("UPDATE users SET role='user' WHERE id='admin'");
-    expect((await f.open("/admin?view=audit&record=audit-private", "admin", cookie)).status).toBe(404);
+    expect((await f.open("/admin?view=requests&record=audit-private", "admin", cookie)).status).toBe(404);
     f.db.sqlite.exec("UPDATE users SET role='admin', status='disabled' WHERE id='admin'");
-    expect((await f.open("/admin?view=audit&record=audit-private", "admin", cookie, "application/json")).status).toBe(403);
+    expect((await f.open("/admin?view=requests&record=audit-private", "admin", cookie, "application/json")).status).toBe(403);
   });
 });
 
@@ -284,7 +284,7 @@ it("shows service names across history, grouping and export without widening per
     expect(response.status).toBe(200);
     return new JSDOM(await response.text()).window.document;
   };
-  const history = await page("/admin?view=audit");
+  const history = await page("/admin?view=requests");
   expect(history.querySelector(".request-table tbody")?.textContent).toContain("Daily builds");
   const doc = await page(report);
   expect([...doc.querySelectorAll(".usage-group summary strong")].map(node=>node.textContent)).toEqual(["Codex · Primary","Codex · Reserve"]);
@@ -294,8 +294,8 @@ it("shows service names across history, grouping and export without widening per
   expect(controls).toEqual([expect.stringContaining("Primary"),expect.stringContaining("Reserve")]);
   const exportHref=doc.querySelector<HTMLAnchorElement>("a[download]")!.getAttribute("href")!;
   const exported=await (await f.open(exportHref,"admin",undefined,"application/json")).json();
-  expect(exported).toMatchObject({granularity:"user_plan_model_upstream", totals:{requests:2,total_tokens:70},
-    rows:[{display_name:"Daily builds",upstream_label:"Primary",total_tokens:50},{display_name:"Daily builds",upstream_label:"Reserve",total_tokens:20}]});
+  expect(exported).toMatchObject({granularity:"user_plan_model_credential", totals:{requests:2,total_tokens:70},
+    rows:[{display_name:"Daily builds",credential_label:"Primary",total_tokens:50},{display_name:"Daily builds",credential_label:"Reserve",total_tokens:20}]});
   for (const [group,label] of [["user","Daily builds"],["model","Codex · model-a"]]) {
     const grouped = await page(report+"&group="+group);
     expect(grouped.querySelectorAll(".usage-group")).toHaveLength(1);
@@ -305,6 +305,6 @@ it("shows service names across history, grouping and export without widening per
     expect(grouped.querySelector("a[download]")?.getAttribute("href")).toBe(exportHref);
   }
   for (const suffix of ["&group=other", "&group=model&group=user"]) expect((await f.open(report+suffix)).status).toBe(400);
-  expect((await f.open("/me/usage?breakdown=upstream", "member", undefined, "application/json")).status).toBe(400);
+  expect((await f.open("/me/usage?breakdown=credential", "member", undefined, "application/json")).status).toBe(400);
   expect((await f.open(exportHref, "member", undefined, "application/json")).status).toBe(403);
 });

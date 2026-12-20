@@ -5,11 +5,11 @@ import { initializeBackgroundRefresh } from "../../src/console/client/background
 import { browserLayout, dashboardHtml, element } from "../support/browser-dom";
 
 let dispose: (() => void) | undefined;
-const readUrl = "/admin?view=access";
+const readUrl = "/admin?view=people";
 const revision = "retained-model";
 function page(nextRevision = revision, actor = "actor-A"): string {
-  return dashboardHtml("access", '<form><input name="label" value="Original"></form>')
-    .replace('data-dashboard-view="access"', `data-dashboard-view="access" data-console-read-url="${readUrl}" data-console-revision="${nextRevision}"`)
+  return dashboardHtml("people", '<form><input name="label" value="Original"></form>')
+    .replace('data-dashboard-view="people"', `data-dashboard-view="people" data-console-read-url="${readUrl}" data-console-revision="${nextRevision}"`)
     .replace('actor-A', actor);
 }
 function unchanged(actor = "actor-A", value = revision): Response {

@@ -1,9 +1,9 @@
-import type { AdminDashboardAccessModel } from "../dashboard-data";
+import type { AdminDashboardPeopleModel } from "../dashboard-data";
 import { parseApiKeyScopes } from "../../auth/authenticate";
 import { keyIsExpired, keyStateLabel } from "../key-label";
 import { productAccessLabels } from "../client-setup";
 import { formatOperatorInstantOrDash, personLabel } from "../format";
-import { accountChoices, clientFromGrant, type Client } from "./access-options";
+import { credentialChoices, clientFromGrant, type Client } from "./access-options";
 import { Button } from "./components/button";
 import { ConfirmationFallback, KeyExpiryField, confirmationAttributes, type Confirmation } from "./fields";
 import { SelectView } from "./forms";
@@ -11,14 +11,14 @@ import { inventoryUrl } from "./href";
 import { TaskLink } from "./chrome";
 import { Badge } from "./components/badge";
 import { TaskClose } from "./task-workspace";
-function KeyAccount({model, keyId, grant, client, editable}: {readonly model: AdminDashboardAccessModel; readonly keyId: string; readonly grant: string; readonly client: Client; readonly editable: boolean}) {
+function KeyAccount({model, keyId, grant, client, editable}: {readonly model: AdminDashboardPeopleModel; readonly keyId: string; readonly grant: string; readonly client: Client; readonly editable: boolean}) {
   const binding = model.credentialBindings.find((binding) => binding.api_key_id === keyId && binding.surface_grant === grant);
-  const accountId = binding?.credential_id ?? ""; const accounts = accountChoices(model, client);
+  const credentialId = binding?.credential_id ?? ""; const credentials = credentialChoices(model, client);
   const label = productAccessLabels([grant])[0] ?? "客户端";
   if (client === "codex" && model.selectedKey?.personal_codex_bound === 1) return <div className="key-account-fact"><strong>{label}</strong><span>成员自行管理连接</span></div>;
-  if (accounts === null) return <div className="key-account-fact" data-credential-read-state="unknown"><strong>{label}</strong><p role="alert">连接列表暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p></div>;
-  if (!editable) return <div className="key-account-fact"><strong>{label}</strong><span>{accounts.find((account) => account.id === accountId)?.label ?? (accountId ? "连接不可用" : "未选择连接")}</span></div>;
-  const selected = accounts.some((account) => account.id === accountId) ? accountId : "";
+  if (credentials === null) return <div className="key-account-fact" data-credential-read-state="unknown"><strong>{label}</strong><p role="alert">连接列表暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p></div>;
+  if (!editable) return <div className="key-account-fact"><strong>{label}</strong><span>{credentials.find((credential) => credential.id === credentialId)?.label ?? (credentialId ? "连接不可用" : "未选择连接")}</span></div>;
+  const selected = credentials.some((credential) => credential.id === credentialId) ? credentialId : "";
   const prefix = model.selectedKey?.key_prefix ?? keyId;
   const warning: Confirmation = {
     primary: `更改 ${prefix} 的 ${label} 上游连接？之后的请求立即改用所选连接。${client === "xai" ? "将使用所选连接的团队共享资源。" : ""}`,
@@ -26,12 +26,12 @@ function KeyAccount({model, keyId, grant, client, editable}: {readonly model: Ad
   };
   return <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}${model.selectedPersonId ? `?person=${encodeURIComponent(model.selectedPersonId)}` : ""}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
     <input type="hidden" name="key_return" value={model.canonicalUrl} />
-    <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_account_id", label: `${label} 上游连接`, required: true, value: selected, options: accounts.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...accounts.map((account) => ({value: account.id, label: `${account.label} · ${account.status}`, disabled: account.disabled}))]}} />
+    <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: credentials.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...credentials.map((credential) => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled}))]}} />
     <ConfirmationFallback message={warning.primary} details={warning.details} />
-    <Button type="submit" variant="outline" disabled={!accounts.some(account => !account.disabled)}>使用这个连接</Button>
+    <Button type="submit" variant="outline" disabled={!credentials.some(credential => !credential.disabled)}>使用这个连接</Button>
   </form>;
 }
-export function KeyDetail({model}: {readonly model: AdminDashboardAccessModel}) {
+export function KeyDetail({model}: {readonly model: AdminDashboardPeopleModel}) {
   const key = model.selectedKey; const person = model.selectedUser;
   if (!key || !person) return <section className="workspace-section" data-key-missing=""><h2>没有这个密钥</h2><p className="caption">这个账号没有这个密钥。</p><TaskLink className="action-link" href={inventoryUrl(model.canonicalUrl, {key: null}, "keys")}>查看这个账号的密钥</TaskLink></section>;
   const expired = keyIsExpired(key, model.nowMs); const grants = parseApiKeyScopes(key.scopes); const warning: Confirmation = {primary: `撤销 ${key.key_prefix}？此密钥立即且永久失效。`, details: "已经开始的请求或外部任务不保证立即停止。"};

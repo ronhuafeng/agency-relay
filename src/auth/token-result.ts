@@ -11,18 +11,15 @@ export interface TokenAuthorityError {
 export type TokenResult<T> = { ok: true; value: T } | { ok: false; error: TokenAuthorityError };
 
 const EXPECTED: Record<string, TokenFailureSource> = {
-  "400:missing_auth_id": "input",
-  "400:missing_account_id": "input",
+  "400:missing_credential_id": "input",
   "400:missing_access_token": "input",
   "400:invalid_capability_source": "input",
   "401:missing_access_token": "stored",
-  "401:missing_codex_auth": "stored",
-  "401:missing_subscription_credential": "stored",
+  "401:missing_credential_token": "stored",
   "401:missing_refresh_token": "stored",
   "401:missing_grok_oidc_metadata": "stored",
   "401:reauth_required": "stored",
-  "401:codex_auth_inactive": "stored",
-  "401:subscription_inactive": "stored",
+  "401:credential_inactive": "stored",
   "401:invalid_grant": "provider",
   "401:invalid_client": "provider",
   "409:credential_lifecycle_changed": "lifecycle",
@@ -34,17 +31,14 @@ const EXPECTED: Record<string, TokenFailureSource> = {
 };
 
 const PUBLIC_MESSAGE: Record<string, string> = {
-  missing_auth_id: "auth_id is required",
-  missing_account_id: "account_id is required",
+  missing_credential_id: "The credential id is required",
   missing_access_token: "Credential is missing an access token",
   invalid_capability_source: "capability_source is invalid",
-  missing_codex_auth: "Codex auth is not configured",
-  missing_subscription_credential: "Subscription credential is not configured",
+  missing_credential_token: "The credential has no stored token",
   missing_refresh_token: "Credential does not have a refresh token",
   missing_grok_oidc_metadata: "Grok OIDC refresh material is incomplete",
   reauth_required: "Credential requires reauthorization",
-  codex_auth_inactive: "Codex auth is not active",
-  subscription_inactive: "Subscription account is not active",
+  credential_inactive: "The credential is not active",
   invalid_grant: "Credential requires reauthorization",
   invalid_client: "Credential requires reauthorization",
   credential_lifecycle_changed: "Credential changed during refresh",

@@ -3,7 +3,7 @@ import { generateId } from "../crypto";
 
 /** Who performs an operator mutation: the identity its authority guard checks and its audit row records. */
 export interface OperatorActor {
-  kind: "access" | "admin_secret";
+  actorKind: "access" | "admin_secret";
   email: string | null;
   subject: string | null;
   userId: string | null;
@@ -14,7 +14,7 @@ export interface OperatorActor {
 
 export function operatorActor(input: { actor: AdminIdentity; requestId: string | null }): OperatorActor {
   return {
-    kind: input.actor.kind === "console" ? "access" : "admin_secret",
+    actorKind: input.actor.actorKind === "console" ? "access" : "admin_secret",
     email: input.actor.email,
     subject: input.actor.subject,
     userId: input.actor.userId ?? null,
@@ -59,7 +59,7 @@ export function operatorAuditStatement(
   if (typeof whenChanged === "number" && (!Number.isSafeInteger(whenChanged) || whenChanged < 1)) {
     throw new TypeError("An audit gate needs a positive row count");
   }
-  const role = gate.currentRole && actor.kind === "access" ? "(SELECT role FROM users WHERE id = ?)" : "?";
+  const role = gate.currentRole && actor.actorKind === "access" ? "(SELECT role FROM users WHERE id = ?)" : "?";
   const meta = gate.recordChanged ? "json_set(?, '$.changed', changes())" : "?";
   const values = `?, ?, ?, ?, ?, ?, ${role}, ?, ?, ?, ?, ?, ${meta}`;
   const details = entry.meta == null && !gate.recordChanged ? null : JSON.stringify(sanitizeMutationMeta(entry.meta ?? {}));
@@ -69,11 +69,11 @@ export function operatorAuditStatement(
   ).bind(
     generateId("oma"),
     at,
-    actor.kind,
+    actor.actorKind,
     actor.email,
     actor.subject,
     actor.userId,
-    gate.currentRole && actor.kind === "access" ? actor.userId : actor.role,
+    gate.currentRole && actor.actorKind === "access" ? actor.userId : actor.role,
     entry.action,
     entry.targetType,
     entry.targetId,

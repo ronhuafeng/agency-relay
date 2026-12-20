@@ -1,5 +1,5 @@
 /* Narrow layouts keep the actor and action on the same record. */
-.shell main[data-dashboard-view=audit] [data-dashboard-panel] { display:grid; gap:var(--space-content); min-width:0; container:request-workspace / inline-size; }
+.shell main[data-dashboard-view=requests] [data-dashboard-panel] { display:grid; gap:var(--space-content); min-width:0; container:request-workspace / inline-size; }
 .completion-chart,.request-collection,.request-filters { border-radius:var(--rounded-container); }
 .request-collection>[data-slot=table-container] { border-radius:inherit; }
 .completion-chart[data-completion-state=needs-plan] { display:flex; flex-wrap:wrap; align-items:center; padding-block:var(--space-related); background:transparent; border-color:transparent; }

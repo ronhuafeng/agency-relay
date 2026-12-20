@@ -5,7 +5,7 @@ import { raceDatabase } from "../support/race";
 
 const { db, data, report } = raceDatabase<{ mode: "role" | "status" | "jit"; targetId?: string; email?: string; subject?: string }>();
 const actor: OperatorActor = {
-  kind: "admin_secret",
+  actorKind: "admin_secret",
   email: null,
   subject: null,
   userId: null,

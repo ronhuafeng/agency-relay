@@ -1,17 +1,19 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { expect, onTestFinished, vi, type Mock } from "vitest";
-import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
-import type { CodexToken, FreshAccessToken } from "../../src/codex/types";
-import type { CredentialKind } from "../../src/auth/credential-defaults";
+import type { ChatGptTokenRecord, FreshAccessToken } from "../../src/auth/token-records";
+import type { CapabilitySource } from "../../src/auth/credentials";
 import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
+
+/** The shared ChatGPT credential every router fixture starts with. */
+export const SHARED_CREDENTIAL_ID = "shared_default";
 
 export interface Fixture {
   env: Env;
@@ -213,13 +215,13 @@ export async function createKey(fixture: Fixture, userId: string, scopes: string
   const surfaceGrant = /^surface:[a-z0-9_-]+$/;
   const issuable = scopes.length > 0 && scopes.every((s) => surfaceGrant.test(s));
   const bodyScopes = issuable ? scopes : ["surface:codex"];
-  fixture.db.ensureCredentialAccountsForScopes(bodyScopes);
+  fixture.db.ensureCredentialsForScopes(bodyScopes);
   if (bodyScopes.includes("surface:xai")) {
     await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
   }
   const credential_bindings = bodyScopes.map((scope) => ({
     surface_grant: scope,
-    credential_account_id: scope === "surface:codex" ? SHARED_CODEX_AUTH_ID : "sub_grok_test"
+    credential_id: scope === "surface:codex" ? SHARED_CREDENTIAL_ID : "sub_grok_test"
   }));
   const response = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${userId}/keys`, {
     method: "POST",
@@ -234,14 +236,14 @@ export async function createKey(fixture: Fixture, userId: string, scopes: string
 }
 
 
-export async function importSharedAuth(fixture: Fixture): Promise<void> {
-  fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-  const response = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
+export async function importSharedCredential(fixture: Fixture): Promise<void> {
+  fixture.db.ensureCredentialsForScopes(["surface:codex"]);
+  const response = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/import", {
     method: "POST",
     body: {
       access_token: "shared_access",
       expires_at: "2026-06-24T12:00:00.000Z",
-      account_id: "acct_shared"
+      upstream_account_id: "acct_shared"
     }
   });
   expect(response.status).toBe(201);
@@ -392,31 +394,31 @@ export class FakeExecutionContext {
 }
 
 export class FakeTokenAuthority {
-  savedToken?: CodexToken;
+  savedToken?: ChatGptTokenRecord;
   revoked = false;
   refreshCalls = 0;
   grokSlotResolutions = 0;
   readonly names: string[] = [];
-  readonly subscriptionByName = new Map<string, {
+  readonly grokTokensByName = new Map<string, {
     credential?: Record<string, unknown>;
     revoked: boolean;
   }>();
-  currentName = SHARED_CODEX_AUTH_ID;
+  currentName = SHARED_CREDENTIAL_ID;
 
   constructor(private readonly db: RouterTestDatabase) {}
 
-  async save(kind: CredentialKind, record: CodexToken | Record<string, unknown>): Promise<{ ok: true; value: null }> {
+  async save(kind: CapabilitySource, record: ChatGptTokenRecord | Record<string, unknown>): Promise<{ ok: true; value: null }> {
     if (kind === "grok") {
-      const slot = this.subscriptionSlot();
+      const slot = this.grokTokenSlot();
       slot.credential = { ...record };
       slot.revoked = false;
       return { ok: true, value: null };
     }
-    const token = record as CodexToken;
+    const token = record as ChatGptTokenRecord;
     this.savedToken = token;
     this.revoked = false;
-    const existing = this.db.codexAuths.get(token.auth_id);
-    this.db.seedCodexAuth({
+    const existing = this.db.chatgptCredentials.get(token.auth_id);
+    this.db.seedChatGptCredential({
       id: token.auth_id,
       kind: "shared",
       upstream_email: token.email ?? null,
@@ -430,44 +432,44 @@ export class FakeTokenAuthority {
     return { ok: true, value: null };
   }
 
-  async fresh(kind: CredentialKind): Promise<{ ok: true; value: FreshAccessToken }> {
+  async fresh(kind: CapabilitySource): Promise<{ ok: true; value: FreshAccessToken }> {
     if (kind === "grok") {
       this.grokSlotResolutions += 1;
-      const slot = this.subscriptionSlot();
+      const slot = this.grokTokenSlot();
       if (!slot.credential) {
-        throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
+        throw new HttpError(401, "Grok credential has no token", "authentication_error", "missing_credential_token");
       }
       if (slot.revoked) {
-        throw new HttpError(401, "Subscription account is not active", "authentication_error", "subscription_inactive");
+        throw new HttpError(401, "Grok credential is not active", "authentication_error", "credential_inactive");
       }
       return {
         ok: true,
         value: {
           access_token: String(slot.credential.access_token),
-          ...(slot.credential.account_ref ? { account_id: String(slot.credential.account_ref) } : {})
+          ...(slot.credential.account_ref ? { upstream_account_id: String(slot.credential.account_ref) } : {})
         }
       };
     }
     if (this.revoked || !this.savedToken || this.savedToken.status === "revoked") {
-      throw new HttpError(401, "Codex auth is not active", "authentication_error", "codex_auth_inactive");
+      throw new HttpError(401, "ChatGPT credential is not active", "authentication_error", "credential_inactive");
     }
     if (this.savedToken.status === "reauth_required") {
-      throw new HttpError(401, "Codex auth requires reauthorization", "authentication_error", "reauth_required");
+      throw new HttpError(401, "ChatGPT credential requires reauthorization", "authentication_error", "reauth_required");
     }
     return {
       ok: true as const,
       value: {
         access_token: this.savedToken.access_token,
-        account_id: this.savedToken.account_id
+        upstream_account_id: this.savedToken.account_id
       }
     };
   }
 
-  async refreshNow(kind: CredentialKind): Promise<{ ok: true; value: { refresh_available: boolean } }> {
+  async refreshNow(kind: CapabilitySource): Promise<{ ok: true; value: { refresh_available: boolean } }> {
     if (kind === "grok") {
-      const slot = this.subscriptionSlot();
+      const slot = this.grokTokenSlot();
       if (!slot.credential) {
-        throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
+        throw new HttpError(401, "Grok credential has no token", "authentication_error", "missing_credential_token");
       }
       slot.credential = {
         ...slot.credential,
@@ -477,10 +479,10 @@ export class FakeTokenAuthority {
       return { ok: true, value: { refresh_available: Boolean(slot.credential.refresh_token) } };
     }
     if (this.revoked || !this.savedToken || this.savedToken.status === "revoked") {
-      throw new HttpError(401, "Codex auth is not active", "authentication_error", "codex_auth_inactive");
+      throw new HttpError(401, "ChatGPT credential is not active", "authentication_error", "credential_inactive");
     }
     if (!this.savedToken.refresh_token) {
-      throw new HttpError(401, "Shared Codex auth does not have a refresh token", "authentication_error", "missing_refresh_token");
+      throw new HttpError(401, "ChatGPT credential has no refresh token", "authentication_error", "missing_refresh_token");
     }
     this.refreshCalls += 1;
     this.savedToken = {
@@ -491,7 +493,7 @@ export class FakeTokenAuthority {
       last_refresh_at: "2026-06-24T00:00:00.000Z",
       status: "active"
     };
-    this.db.updateCodexAuth({
+    this.db.updateChatGptCredential({
       status: "active",
       expires_at: this.savedToken.expires_at,
       last_refresh_at: this.savedToken.last_refresh_at,
@@ -500,9 +502,9 @@ export class FakeTokenAuthority {
     return { ok: true as const, value: { refresh_available: true } };
   }
 
-  async revoke(kind: CredentialKind): Promise<void> {
+  async revoke(kind: CapabilitySource): Promise<void> {
     if (kind === "grok") {
-      const slot = this.subscriptionSlot();
+      const slot = this.grokTokenSlot();
       slot.revoked = true;
       if (slot.credential) {
         slot.credential = { account_id: slot.credential.account_id, capability_source: "grok", access_token: "", status: "revoked" };
@@ -515,11 +517,11 @@ export class FakeTokenAuthority {
     }
   }
 
-  private subscriptionSlot() {
-    let slot = this.subscriptionByName.get(this.currentName);
+  private grokTokenSlot() {
+    let slot = this.grokTokensByName.get(this.currentName);
     if (!slot) {
       slot = { revoked: false };
-      this.subscriptionByName.set(this.currentName, slot);
+      this.grokTokensByName.set(this.currentName, slot);
     }
     return slot;
   }
@@ -603,7 +605,7 @@ export class RouterTestDatabase {
     return this.tableMap("api_keys", (row) => String(row.id));
   }
 
-  get codexAuths(): Map<string, Record<string, unknown>> {
+  get chatgptCredentials(): Map<string, Record<string, unknown>> {
     return this.tableMap("credentials", (row) => String(row.id));
   }
 
@@ -646,7 +648,7 @@ export class RouterTestDatabase {
     );
   }
 
-  get subscriptionAccounts(): Map<string, Record<string, unknown>> {
+  get grokCredentials(): Map<string, Record<string, unknown>> {
     return this.tableMap("credentials", (row) => String(row.id));
   }
 
@@ -665,10 +667,10 @@ export class RouterTestDatabase {
       .run(JSON.stringify(scopes), id);
   }
 
-  ensureCredentialAccountsForScopes(scopes: readonly string[]): void {
-    if (scopes.includes("surface:codex") && !this.codexAuths.has(SHARED_CODEX_AUTH_ID)) {
-      this.seedCodexAuth({
-        id: SHARED_CODEX_AUTH_ID,
+  ensureCredentialsForScopes(scopes: readonly string[]): void {
+    if (scopes.includes("surface:codex") && !this.chatgptCredentials.has(SHARED_CREDENTIAL_ID)) {
+      this.seedChatGptCredential({
+        id: SHARED_CREDENTIAL_ID,
         kind: "shared",
         upstream_email: null,
         upstream_account_id: null,
@@ -680,7 +682,7 @@ export class RouterTestDatabase {
       });
     }
     if (scopes.some((scope) => scope === "surface:grok" || scope === "surface:xai")
-      && !this.subscriptionAccounts.has("sub_grok_test")) {
+      && !this.grokCredentials.has("sub_grok_test")) {
       seedCredential(this, {
         id: "sub_grok_test",
         capability_source: "grok",
@@ -691,7 +693,7 @@ export class RouterTestDatabase {
     }
   }
 
-  seedCodexAuth(row: Record<string, unknown>): void {
+  seedChatGptCredential(row: Record<string, unknown>): void {
     this.sqlite.prepare(
       `INSERT INTO credentials
          (id, kind, upstream_email, upstream_account_id, status, expires_at, last_refresh_at, created_at, updated_at, capability_source, label)
@@ -716,7 +718,7 @@ export class RouterTestDatabase {
     ));
   }
 
-  updateCodexAuth(input: {
+  updateChatGptCredential(input: {
     status: string;
     expires_at: string | null | undefined;
     last_refresh_at: string | null | undefined;
@@ -731,11 +733,11 @@ export class RouterTestDatabase {
       input.expires_at ?? null,
       input.last_refresh_at ?? null,
       input.updated_at,
-      SHARED_CODEX_AUTH_ID
+      SHARED_CREDENTIAL_ID
     );
   }
 
-  updateSubscriptionAccount(id: string, status: string, expiresAt: string): void {
+  updateCredentialStatus(id: string, status: string, expiresAt: string): void {
     this.sqlite.prepare(
       `UPDATE credentials
        SET status = ?, expires_at = ?, updated_at = ?

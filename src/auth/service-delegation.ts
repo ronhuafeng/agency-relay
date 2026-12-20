@@ -15,7 +15,7 @@ function ownerUnchanged(): HttpError {
   return new HttpError(409, "Owner assignment was not changed. Review current administrator, service, owner and revision.", "invalid_request_error", "service_owner_changed");
 }
 export async function delegatedService(env: Env, principal: ConsolePrincipal, id: string): Promise<ServiceContext> {
-  const guard = keyActorAuthority({kind: "access", userId: principal.id, email: principal.email, sessionEpoch: principal.sessionEpoch, role: principal.role, subject: null, requestId: null, delegatedServiceId: id}, id);
+  const guard = keyActorAuthority({actorKind: "access", userId: principal.id, email: principal.email, sessionEpoch: principal.sessionEpoch, role: principal.role, subject: null, requestId: null, delegatedServiceId: id}, id);
   const service = await env.DB.prepare(`SELECT id, display_name, status FROM users WHERE id = ? AND account_kind = 'service' AND ${guard.sql}`)
     .bind(id, ...guard.values).first<ServiceContext>();
   if (!service) throw serviceNotFound();

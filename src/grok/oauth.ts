@@ -1,7 +1,7 @@
 import { addSecondsIso, nowIso } from "../crypto";
 import { HttpError } from "../errors";
 import { GROK_OAUTH, completeOAuth, postOAuthToken, readOAuthTokenFields, type OAuthCallbackInput } from "../auth/oauth";
-import type { SubscriptionCredential, SubscriptionCredentialMaterial } from "../auth/subscription-accounts";
+import type { GrokTokenRecord, GrokTokenMaterial } from "../auth/token-records";
 import type { AppDependencies } from "../types";
 
 /** The only authority whose refresh tokens a Grok connection may hold. */
@@ -24,7 +24,7 @@ export async function completeGrokOAuth(
   input: OAuthCallbackInput,
   credentialAccountId: string,
   now = new Date()
-): Promise<SubscriptionCredentialMaterial> {
+): Promise<GrokTokenMaterial> {
   const token = await completeOAuth(env, deps, GROK_OAUTH, input, credentialAccountId, now);
   return {
     access_token: token.access_token,
@@ -37,9 +37,9 @@ export async function completeGrokOAuth(
 
 export async function refreshGrokOidcToken(
   deps: AppDependencies,
-  credential: SubscriptionCredential,
+  credential: GrokTokenRecord,
   now = new Date()
-): Promise<SubscriptionCredential> {
+): Promise<GrokTokenRecord> {
   if (!credential.refresh_token || !credential.oidc_client_id) {
     throw new HttpError(
       401,

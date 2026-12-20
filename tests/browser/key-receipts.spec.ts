@@ -77,7 +77,7 @@ test("copies the public record number from a member receipt into the administrat
   }, {timeout: 10_000});
   await test.step("Open the administrator's exact search and paste the same number", async () => {
     await authenticate(context, worker, "admin");
-    await page.goto("/admin?view=audit");
+    await page.goto("/admin?view=requests");
     // The native summary and its deferred replacement have the same name.
     // Exercise the interactive button after it has taken over the disclosure.
     const exact = page.getByRole("button", {name: "精确定位", exact: true});

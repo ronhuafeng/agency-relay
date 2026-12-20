@@ -1,6 +1,7 @@
 import { isSafePublicId } from "./return-target";
 import { personLabel } from "./format";
 import { inventoryUrl } from "./ui/href";
+import type { CapabilitySource } from "../auth/credentials";
 
 export interface ControlAuditRow {
   readonly at: string;
@@ -13,13 +14,13 @@ export interface ControlAuditRow {
   readonly result: string;
   readonly target_label: string | null;
   readonly target_href: string | null;
-  /** The provider of the shared connection this record names, while that connection exists. */
-  readonly connection?: "chatgpt" | "grok";
-  readonly xai?: { accountId: string | null; currentLabel: string | null; before: boolean | null; after: boolean | null; revision: number | null };
+  /** The capability source of the shared credential this record names, while that credential exists. */
+  readonly capability_source?: CapabilitySource;
+  readonly xai?: { credentialId: string | null; currentLabel: string | null; before: boolean | null; after: boolean | null; revision: number | null };
   readonly cleanup?: "cleared" | "failed" | null;
 }
 
-interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_href" | "connection"> {
+interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_href" | "capability_source"> {
   readonly person_id: string | null;
   readonly email: string | null;
   readonly account_kind: string | null;
@@ -29,7 +30,7 @@ interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_
   readonly key_prefix: string | null;
   readonly credential_id: string | null;
   readonly credential_label: string | null;
-  readonly credential_source: "chatgpt" | "grok" | null;
+  readonly credential_source: CapabilitySource | null;
   readonly access_id: string | null;
   readonly access_label: string | null;
   readonly before_grant: string | null;
@@ -49,8 +50,8 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
       ORDER BY at DESC, rowid DESC LIMIT 101
     ), events AS (
       SELECT r.*,
-        CASE WHEN action IN ('xai_access.grant','xai_access.revoke') AND json_type(metadata,'$.account_id') = 'text'
-          THEN json_extract(metadata,'$.account_id') END AS access_id,
+        CASE WHEN action IN ('xai_access.grant','xai_access.revoke') AND json_type(metadata,'$.credential_id') = 'text'
+          THEN json_extract(metadata,'$.credential_id') END AS access_id,
         CASE WHEN action IN ('xai_access.grant','xai_access.revoke') THEN json_type(metadata,'$.previous_granted') END AS before_grant,
         CASE WHEN action IN ('xai_access.grant','xai_access.revoke') THEN json_type(metadata,'$.granted') END AS after_grant,
         CASE WHEN action IN ('xai_access.grant','xai_access.revoke') AND json_type(metadata,'$.revision') = 'integer'
@@ -80,21 +81,21 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
         target_label = "个人 ChatGPT 连接";
       } else if (row.person_id) {
         target_label = personLabel({ id: row.person_id, email: row.email, account_kind: row.account_kind ?? undefined, display_name: row.display_name });
-        target_href = inventoryUrl(canonicalUrl, { view: "access", person: row.person_id });
+        target_href = inventoryUrl(canonicalUrl, { view: "people", person: row.person_id });
       } else if (row.key_id && row.key_owner) {
         target_label = row.key_prefix;
-        target_href = inventoryUrl(canonicalUrl, { view: "access", person: row.key_owner, key: row.key_id });
+        target_href = inventoryUrl(canonicalUrl, { view: "people", person: row.key_owner, key: row.key_id });
       } else if (row.credential_id) {
         target_label = row.credential_label;
-        target_href = inventoryUrl(canonicalUrl, { view: "credentials", account: `${row.credential_source === "chatgpt" ? "codex" : "grok"}:${row.credential_id}` });
+        target_href = inventoryUrl(canonicalUrl, { view: "credentials", credential: `${row.credential_source}:${row.credential_id}` });
       }
-      const accountId = row.access_id && isSafePublicId(row.access_id) ? row.access_id : null;
+      const credentialId = row.access_id && isSafePublicId(row.access_id) ? row.access_id : null;
       return {
         ...(row.action === "xai_access.grant" || row.action === "xai_access.revoke" ? { xai: {
-          accountId, currentLabel: accountId ? row.access_label : null, before: grant(row.before_grant), after: grant(row.after_grant),
+          credentialId, currentLabel: credentialId ? row.access_label : null, before: grant(row.before_grant), after: grant(row.after_grant),
           revision: Number.isSafeInteger(row.access_revision) && row.access_revision! > 0 ? row.access_revision : null
         } } : {}),
-        ...(row.credential_source ? { connection: row.credential_source } : {}),
+        ...(row.credential_source ? { capability_source: row.credential_source } : {}),
         ...(row.action === "credential.cleanup" || row.action === "credential.cleanup_retry"
           ? { cleanup: row.token_cleanup === "cleared" || row.token_cleanup === "failed" ? row.token_cleanup : null } : {}),
         at: row.at, actor_kind: row.actor_kind, actor_email: row.actor_email, actor_role: row.actor_role,

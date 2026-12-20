@@ -282,7 +282,7 @@ describe("member and operator allowance routes", () => {
     });
     const xaiBody = await xai.json() as { shared_provider_authority?: string };
     expect(xaiBody.shared_provider_authority).toContain("provider team");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     const key = await createKey(fixture, owner.user.id, ["surface:codex"]);
     const scopesBefore = fixture.db.apiKeys.get(key.key.id)?.scopes;
     await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {
@@ -300,7 +300,7 @@ describe("member and operator allowance routes", () => {
 });
 
 const ACTOR: OperatorActor = {
-  kind: "admin_secret",
+  actorKind: "admin_secret",
   email: null,
   subject: null,
   userId: null,

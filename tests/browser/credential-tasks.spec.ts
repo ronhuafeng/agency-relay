@@ -15,7 +15,7 @@ test("paused connection keeps comparable dates and maintenance actions aligned, 
   worker.setBoundCredentialTimes("2026-07-24T12:00:00Z", "2026-06-24T12:00:00Z");
   worker.setBoundCredentialAdmission("paused");
   await page.setViewportSize({width:857, height:820});
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex");
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
   const management = page.getByRole("region", {name:"连接管理", exact:true});
   await expect(management.getByText("已暂停", {exact:true})).toBeVisible();
   const refresh = management.getByRole("button", {name:"刷新连接", exact:true});
@@ -89,7 +89,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
   test('explicit migration keeps unselected work, then separates disconnect from cleanup', async ({page, worker}) => {
     worker.seedCredentialTasks();
     const before = worker.credentialBindings();
-    await page.goto('/admin?view=credentials&account=grok%3Atask-old');
+    await page.goto('/admin?view=credentials&credential=grok%3Atask-old');
     const migration = page.locator('[data-action="credential-migrate"]');
     if (script) await page.getByRole('button', {name:'迁移绑定与默认连接',exact:true}).click();
     await migration.getByRole('combobox', {name: '替代连接', exact: true}).selectOption('task-new');
@@ -109,7 +109,9 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
       expect(worker.credentialBindings()).toEqual(before);
     }
     await submit(page, migration, migration.getByRole('button', {name: '迁移所选项目', exact: true}), script, '迁移所选项目');
-    await expect(page.locator('[data-mutation-flash="credential_migrated"]')).toContainText('2 项密钥绑定、1 项默认连接已迁移');
+    const migrated = page.locator('[data-mutation-flash="credential_migrated"]');
+    await expect(migrated).toHaveAttribute('data-migrated-bindings', '2');
+    await expect(migrated).toHaveAttribute('data-migrated-defaults', '1');
     expect(worker.credentialStatus('task-old')).toBe('retiring');
     expect(worker.credentialCleanupCalls).toEqual([]);
     expect(worker.credentialBindings().filter(row => row.api_key_id === 'task-keep')).toEqual(before.filter(row => row.api_key_id === 'task-keep'));
@@ -138,10 +140,10 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await expect(page.locator('[data-mutation-flash="credential_cleanup"]')).toHaveAttribute('data-token-cleanup','cleared');
     expect(worker.credentialStatus('task-old')).toBe('revoked');
     expect(worker.credentialBindings()).toEqual(moved);
-    await page.goto('/admin?view=credentials&account=grok%3Atask-old');
+    await page.goto('/admin?view=credentials&credential=grok%3Atask-old');
     await expect(page.locator('[data-retirement]')).toContainText('旧凭据已清理');
     await expect(page.locator('[data-action="credential-cleanup"]')).toHaveCount(0);
-    expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/subscriptions/task-old/logout')).toHaveLength(1);
+    expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/credentials/task-old/logout')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
     await expectNoPageOverflow(page);
   });

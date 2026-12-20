@@ -9,8 +9,8 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const CODEX = "surface:codex";
 const NOW = new Date("2026-10-25T00:00:00Z");
-const member = (id: string): KeyActor => ({ kind: "access", userId: id, email: id + "@example.test", role: id === "admin" ? "admin" : "user", sessionEpoch: 0, requestId: null, subject: null });
-const operator: KeyActor = {kind:"admin_secret", userId:null, email:null, subject:null, role:null, requestId:null};
+const member = (id: string): KeyActor => ({ actorKind: "access", userId: id, email: id + "@example.test", role: id === "admin" ? "admin" : "user", sessionEpoch: 0, requestId: null, subject: null });
+const operator: KeyActor = {actorKind:"admin_secret", userId:null, email:null, subject:null, role:null, requestId:null};
 
 function fixture(onBatch?: () => void) {
   const db = createTestD1({ onBatch });
@@ -27,8 +27,8 @@ function fixture(onBatch?: () => void) {
   const issue = (actor:KeyActor,owner:string,id:string, surfaces = ["codex"]) =>
     issueMemberKey(env, actor, owner, { name:"laptop", surfaces, personal_codex_id:id }, NOW);
   const replace = (actor:KeyActor,owner:string,keyId:string) => replaceMemberKey(env, actor, owner, keyId, null, NOW);
-  const admit = (user:string, key:string, account:string, generation:number | undefined, credit_charge:number) =>
-    consumeSurfaceCredits(env, {user_id:user, key_id:key, account_id:account, surface_grant:CODEX,
+  const admit = (user:string, key:string, credential:string, generation:number | undefined, credit_charge:number) =>
+    consumeSurfaceCredits(env, {user_id:user, key_id:key, credential_id:credential, surface_grant:CODEX,
       personal_credential_generation:generation, plan_id:"codex.responses", credit_charge}, NOW);
   return {env, sql, issue, replace, admit};
 }
@@ -64,14 +64,14 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     }
     const read=()=>listApiKeySurfaceCredentials(f.env,own.id);
     expect(await read()).toEqual([]);
-    const selection={api_key_id:own.id,surface_grant:CODEX,credential_account_id:"shared"} as const;
+    const selection={api_key_id:own.id,surface_grant:CODEX,credential_id:"shared"} as const;
     await expect(replaceApiKeySurfaceCredential(f.env,selection,operator,NOW)).rejects.toMatchObject({code:"credential_binding_changed"});
-    await expect(commitCredentialDefault(f.env,operator,{surface_grant:CODEX,credential_account_id:"plan_a"},NOW)).rejects.toMatchObject({code:"credential_default_unavailable"});
-    await expect(previewCredentialRetirement(f.env,"codex","plan_a")).rejects.toMatchObject({status:404});
+    await expect(commitCredentialDefault(f.env,operator,{surface_grant:CODEX,credential_id:"plan_a"},NOW)).rejects.toMatchObject({code:"credential_default_unavailable"});
+    await expect(previewCredentialRetirement(f.env,"chatgpt","plan_a")).rejects.toMatchObject({status:404});
     const cleanup=vi.fn(async()=>{});
-    await expect(disconnectCredential(f.env,operator,{kind:"codex",account_id:"plan_a",force:true},cleanup,NOW)).rejects.toMatchObject({status:404});
-    await expect(retryCredentialCleanup(f.env,operator,{kind:"codex",account_id:"plan_a"},cleanup,NOW)).rejects.toMatchObject({status:404});
-    await expect(migrateCredentialBindings(f.env,operator,{kind:"codex",account_id:"plan_a",replacement_account_id:"shared",key_ids:[own.id],default_surfaces:[]},NOW)).rejects.toMatchObject({status:404});
+    await expect(disconnectCredential(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a",force:true},cleanup,NOW)).rejects.toMatchObject({status:404});
+    await expect(retryCredentialCleanup(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a"},cleanup,NOW)).rejects.toMatchObject({status:404});
+    await expect(migrateCredentialBindings(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a",replacement_credential_id:"shared",key_ids:[own.id],default_surfaces:[]},NOW)).rejects.toMatchObject({status:404});
     expect(cleanup).not.toHaveBeenCalled();
     expect(f.sql.prepare("SELECT id, user_id FROM api_keys").all()).toEqual([{id:own.id,user_id:"a"}]);
     expect(f.sql.prepare("SELECT api_key_id,credential_id FROM api_key_surface_credentials").all()).toEqual([{api_key_id:own.id,credential_id:"plan_a"}]);

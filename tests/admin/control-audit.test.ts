@@ -25,7 +25,7 @@ function fixture() {
 describe('bounded human control audit', () => {
   it('names committed service lifecycle and owner changes while retaining the exact target', async () => {
     const f = fixture();
-    const actor = {kind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'safe-service-audit'};
+    const actor = {actorKind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'safe-service-audit'};
     const now = new Date('2026-06-24T12:01:00.000Z');
     const service = await commitServiceAccount(f.env, actor, 'Nightly service', now);
     await commitServiceName(f.env, actor, service.id, 'Renamed service', now);
@@ -41,7 +41,7 @@ describe('bounded human control audit', () => {
     for (const [index, row] of model.rows.entries()) {
       expect(row.result).toBe('ok');
       expect(row.target_id).toBe(service.id);
-      expect(row.target_href).toBe(`/admin?view=access&person=${encodeURIComponent(row.target_id)}`);
+      expect(row.target_href).toBe(`/admin?view=people&person=${encodeURIComponent(row.target_id)}`);
       expect(row.target_label).toBe('Renamed service');
       expect(doc.querySelectorAll('.control-record-object>strong')[index]?.textContent).toBe(expected.get(row.action));
     }
@@ -54,10 +54,10 @@ describe('bounded human control audit', () => {
     const person = model.rows.find(row => row.target_type === 'user' && row.target_id === 'person')!;
     expect(person.target_label).toBe('current@example.test');
     expect(person.actor_email).toBe('historical@example.test');
-    expect(person.target_href).toBe('/admin?view=access&person=person');
-    expect(model.rows.find(row => row.target_id === 'shared-id')?.target_href).toContain('account=codex%3Ashared-id');
-    expect(model.rows.find(row => row.target_id === 'grok-id')?.target_href).toContain('account=grok%3Agrok-id');
-    expect(model.rows.map(row => [row.target_id, row.connection])).toEqual(expect.arrayContaining([['shared-id','chatgpt'],['grok-id','grok'],['person',undefined]]));
+    expect(person.target_href).toBe('/admin?view=people&person=person');
+    expect(model.rows.find(row => row.target_id === 'shared-id')?.target_href).toContain('credential=chatgpt%3Ashared-id');
+    expect(model.rows.find(row => row.target_id === 'grok-id')?.target_href).toContain('credential=grok%3Agrok-id');
+    expect(model.rows.map(row => [row.target_id, row.capability_source])).toEqual(expect.arrayContaining([['shared-id','chatgpt'],['grok-id','grok'],['person',undefined]]));
     expect(model.rows.find(row => row.target_id === 'missing')?.target_href).toBeNull();
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
     expect(doc.querySelectorAll('.control-record')).toHaveLength(4);
@@ -69,13 +69,13 @@ describe('bounded human control audit', () => {
   });
   it('distinguishes same-name xAI connections and preserves immutable grant decisions after a rename', async () => {
     const f = fixture();
-    const actor = {kind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
+    const actor = {actorKind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
     const at = new Date('2026-06-25T12:00:00.000Z');
     for (const id of ['conn-A','conn-B']) {
       seedCredential(f.db, {id, capability_source: 'grok', label: '同名连接', at: at.toISOString()});
-      await setXaiAccess(f.env, actor, {user_id:'person',account_id:id,granted:true,expected_granted:false,expected_revision:0}, at);
+      await setXaiAccess(f.env, actor, {user_id:'person',credential_id:id,granted:true,expected_granted:false,expected_revision:0}, at);
     }
-    await setXaiAccess(f.env, actor, {user_id:'person',account_id:'conn-A',granted:false,expected_granted:true,expected_revision:1}, at);
+    await setXaiAccess(f.env, actor, {user_id:'person',credential_id:'conn-A',granted:false,expected_granted:true,expected_revision:1}, at);
     f.db.sqlite.exec("UPDATE credentials SET label='已更名' WHERE id='conn-B'");
     f.add('legacy','user','person','xai_access.grant');
     f.add('missing','user','deleted-person','xai_access.grant');
@@ -90,13 +90,13 @@ describe('bounded human control audit', () => {
     expect(rows).toHaveLength(4);
     const changes = rows.map(row => row.xai);
     expect(changes).toEqual([
-      {accountId:'conn-A',currentLabel:'同名连接',before:true,after:false,revision:2},
-      {accountId:'conn-B',currentLabel:'已更名',before:false,after:true,revision:1},
-      {accountId:'conn-A',currentLabel:'同名连接',before:false,after:true,revision:1},
-      {accountId:null,currentLabel:null,before:null,after:null,revision:null}
+      {credentialId:'conn-A',currentLabel:'同名连接',before:true,after:false,revision:2},
+      {credentialId:'conn-B',currentLabel:'已更名',before:false,after:true,revision:1},
+      {credentialId:'conn-A',currentLabel:'同名连接',before:false,after:true,revision:1},
+      {credentialId:null,currentLabel:null,before:null,after:null,revision:null}
     ]);
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, {rows,truncated,person:"person"}))).window.document;
-    expect(doc.querySelector('a[href="/admin?view=access&person=person"]')?.textContent).toBe('返回账号');
+    expect(doc.querySelector('a[href="/admin?view=people&person=person"]')?.textContent).toBe('返回账号');
     expect(doc.querySelector('a[href="/admin?view=control-audit"]')?.textContent).toBe('查看组织记录');
     const records = [...doc.querySelectorAll('.control-record')];
     expect(records[0]?.textContent).toContain('conn-A');

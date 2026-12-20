@@ -79,7 +79,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     return handleRequest(new Request(origin+path,{method:body?"POST":"GET",headers:{Origin:origin,Cookie:"__Host-agency-console="+cookie,
       Accept:"application/json","Content-Type":"application/json"},body:body?JSON.stringify(body):null}),f.env,f.ctx,f.deps);
   }
-  const interfacePath="/me/subscriptions";
+  const interfacePath="/me/credentials";
   const owners=["ada","bo","admin"];
   const cookies:Record<string,string>={};
   for(const u of owners){seedUser(f.db, {id:u,email:u+"@example.com",role:u==="admin"?"admin":"user", login_capable: true});cookies[u]=await consoleCookie(f,u+"@example.com");}

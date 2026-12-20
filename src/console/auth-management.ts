@@ -1,10 +1,11 @@
 /**
- * Accounts Auth management projection.
+ * Credential management projection.
  * Product: docs/product/experience.md
  *
- * Pure seam: raw auth/subscription rows + optional oauth-started flash
+ * Pure seam: one credential row + optional oauth-started flash
  * → one management state + allowed actions for render and tests.
  */
+import type { CapabilitySource, CredentialStatus } from "../auth/credentials";
 
 /** Matches auto-refresh lead in TokenAuthority (near-expiry window). */
 export const AUTH_EXPIRING_LEAD_MS = 10 * 60 * 1000;
@@ -14,7 +15,6 @@ export type AuthManagementState =
   | "active"
   | "expiring_soon"
   | "expired"
-  | "degraded"
   | "retiring"
   | "reauth_required"
   | "revoked"
@@ -55,23 +55,14 @@ export interface AuthManagementProjection {
   reauthReplacesActive: boolean;
 }
 
-export interface CodexAuthProjectionInput {
-  auth: {
-    status: string;
+export interface CredentialProjectionInput {
+  credential: {
+    capability_source: CapabilitySource;
+    status: CredentialStatus;
     admission_state: "enabled" | "paused";
     expires_at: string | null;
     last_refresh_at: string | null;
     upstream_email: string | null;
-  } | null;
-  oauthPending?: OAuthPendingInput | null;
-  nowMs: number;
-}
-
-export interface GrokAccountProjectionInput {
-  account: {
-    status: string;
-    expires_at: string | null;
-    last_refresh_at: string | null;
     label: string;
   };
   oauthPending?: OAuthPendingInput | null;
@@ -79,32 +70,24 @@ export interface GrokAccountProjectionInput {
 }
 
 /**
- * Project one ChatGPT credential account into management state + actions (doc §3–4).
+ * Project one credential into management state + actions (doc §3–4).
+ * Request admission applies to ChatGPT credentials only.
  */
-export function projectCodexIdentity(input: CodexAuthProjectionInput): AuthManagementProjection {
-  const admissionState = input.auth?.admission_state ?? null;
+export function projectCredential(input: CredentialProjectionInput): AuthManagementProjection {
+  const { credential } = input;
+  const chatgpt = credential.capability_source === "chatgpt";
+  const observe = {
+    email: chatgpt ? credential.upstream_email : null,
+    expiresAt: credential.expires_at,
+    lastRefreshAt: credential.last_refresh_at,
+    label: chatgpt ? null : credential.label
+  };
+  const bound = credential.status === "active" || credential.status === "reauth_required" || credential.status === "retiring";
   if (input.oauthPending?.session_id && input.oauthPending.authorize_url) {
-    return { ...authorizingProjection(input.oauthPending, observeFromCodex(input.auth), boundForReauth(input.auth)), admissionState };
+    return { ...authorizingProjection(input.oauthPending, observe, bound), admissionState: chatgpt ? credential.admission_state : null };
   }
-  const base = observeFromCodex(input.auth);
-  const state = projectStoredState(input.auth?.status ?? null, input.auth?.expires_at ?? null, input.nowMs);
-  return { ...withActions(state, base, boundForReauth(input.auth)), admissionState };
-}
-
-/**
- * Project one Grok subscription account into management state + actions.
- */
-export function projectGrokIdentity(input: GrokAccountProjectionInput): AuthManagementProjection {
-  if (input.oauthPending?.session_id && input.oauthPending.authorize_url) {
-    return authorizingProjection(
-      input.oauthPending,
-      observeFromGrok(input.account),
-      boundForReauthGrok(input.account.status)
-    );
-  }
-  const base = observeFromGrok(input.account);
-  const state = projectStoredState(input.account.status, input.account.expires_at, input.nowMs);
-  return withActions(state, base, boundForReauthGrok(input.account.status));
+  const state = projectStoredState(credential.status, credential.expires_at, input.nowMs);
+  return { ...withActions(state, observe, bound), admissionState: chatgpt ? credential.admission_state : null };
 }
 
 /** Actions allowed for a steady (non-authorizing) management state — doc §4. */
@@ -120,7 +103,6 @@ export function actionsForState(state: AuthManagementState): {
     case "expiring_soon":
     case "expired":
     case "retiring":
-    case "degraded":
       return { primaryActions: ["refresh"], secondaryActions: ["reauth", "logout"] };
     case "reauth_required":
       return { primaryActions: ["reauth"], secondaryActions: ["logout"] };
@@ -137,84 +119,31 @@ export function actionsForState(state: AuthManagementState): {
 }
 
 export function projectStoredState(
-  status: string | null,
+  status: CredentialStatus,
   expiresAt: string | null,
   nowMs: number
 ): AuthManagementState {
-  if (!status || status === "pending_credential") {
-    return "absent";
-  }
-  if (status === "revoked" || status === "disabled") {
-    return "revoked";
-  }
-  if (status === "retiring") return "retiring";
-  if (status === "reauth_required") {
-    return "reauth_required";
-  }
-  if (status === "degraded") {
-    return "degraded";
-  }
-  if (status === "active") {
-    const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
-    if (Number.isFinite(expiry)) {
-      if (expiry <= nowMs) return "expired";
-      if (expiry - nowMs <= AUTH_EXPIRING_LEAD_MS) return "expiring_soon";
+  switch (status) {
+    case "pending_credential":
+      return "absent";
+    case "revoked":
+    case "retiring":
+    case "reauth_required":
+      return status;
+    case "active": {
+      const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
+      if (Number.isFinite(expiry)) {
+        if (expiry <= nowMs) return "expired";
+        if (expiry - nowMs <= AUTH_EXPIRING_LEAD_MS) return "expiring_soon";
+      }
+      return "active";
     }
-    return "active";
   }
-  // Any other stored status is still bound but not usable: maintainable.
-  return "degraded";
-}
-
-function observeFromCodex(auth: CodexAuthProjectionInput["auth"]): Pick<
-  AuthManagementProjection,
-  "email" | "expiresAt" | "lastRefreshAt" | "label" | "statusLabel"
-> {
-  if (!auth) {
-    return {
-      email: null,
-      expiresAt: null,
-      lastRefreshAt: null,
-      label: null,
-      statusLabel: "未连接"
-    };
-  }
-  return {
-    email: auth.upstream_email,
-    expiresAt: auth.expires_at,
-    lastRefreshAt: auth.last_refresh_at,
-    label: null,
-    statusLabel: auth.status
-  };
-}
-
-function observeFromGrok(account: GrokAccountProjectionInput["account"]): Pick<
-  AuthManagementProjection,
-  "email" | "expiresAt" | "lastRefreshAt" | "label" | "statusLabel"
-> {
-  return {
-    email: null,
-    expiresAt: account.expires_at,
-    lastRefreshAt: account.last_refresh_at,
-    label: account.label,
-    statusLabel: account.status
-  };
-}
-
-function boundForReauth(auth: CodexAuthProjectionInput["auth"]): boolean {
-  if (!auth) {
-    return false;
-  }
-  return boundForReauthGrok(auth.status);
-}
-
-function boundForReauthGrok(status: string): boolean {
-  return status === "active" || status === "degraded" || status === "reauth_required" || status === "retiring";
 }
 
 function authorizingProjection(
   pending: OAuthPendingInput,
-  observe: Pick<AuthManagementProjection, "email" | "expiresAt" | "lastRefreshAt" | "label" | "statusLabel">,
+  observe: Pick<AuthManagementProjection, "email" | "expiresAt" | "lastRefreshAt" | "label">,
   reauthReplacesActive: boolean
 ): AuthManagementProjection {
   const actions = actionsForState("authorizing");
@@ -237,7 +166,7 @@ function authorizingProjection(
 
 function withActions(
   state: AuthManagementState,
-  observe: Pick<AuthManagementProjection, "email" | "expiresAt" | "lastRefreshAt" | "label" | "statusLabel">,
+  observe: Pick<AuthManagementProjection, "email" | "expiresAt" | "lastRefreshAt" | "label">,
   reauthReplacesActive: boolean
 ): AuthManagementProjection {
   const actions = actionsForState(state);
@@ -246,7 +175,7 @@ function withActions(
     admissionState: null,
     primaryActions: actions.primaryActions,
     secondaryActions: actions.secondaryActions,
-    statusLabel: humanStatusLabel(state, observe.statusLabel),
+    statusLabel: humanStatusLabel(state),
     email: observe.email,
     expiresAt: observe.expiresAt,
     lastRefreshAt: observe.lastRefreshAt,
@@ -269,8 +198,6 @@ export function humanStatusLabel(state: AuthManagementState, raw: string = state
       return "访问已过期";
     case "retiring":
       return "正在退役";
-    case "degraded":
-      return "需要处理";
     case "reauth_required":
       return "需要重新连接";
     case "revoked":
@@ -322,8 +249,6 @@ export function operatorHintForState(state: AuthManagementState): string | null 
       return null;
     case "retiring":
       return "请核对剩余绑定和默认连接，再断开旧连接。";
-    case "degraded":
-      return "先刷新连接。刷新失败时，再重新连接。";
     case "reauth_required":
       return "请重新登录。登录完成前，客户端不能使用这个连接。";
     default:
@@ -342,7 +267,6 @@ export function statusToneForState(state: AuthManagementState): StatusTone {
     case "retiring":
       return "warn";
     case "reauth_required":
-    case "degraded":
     case "expired":
       return "bad";
     case "absent":

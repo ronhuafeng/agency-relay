@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readCodexAccountSnapshot } from "../../src/codex/account";
 import { egressFetch } from "../../src/egress/fetch";
-import type { FreshAccessToken } from "../../src/codex/types";
+import type { FreshAccessToken } from "../../src/auth/token-records";
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import {
   CODEX_PROFILE_RESPONSE,
@@ -237,5 +237,5 @@ function env(_overrides: Partial<Env> = {}, proxyFetch?: typeof fetch): Env {
 }
 
 function token(): FreshAccessToken {
-  return { access_token: "shared-access", account_id: "acct-shared" };
+  return { access_token: "shared-access", upstream_account_id: "acct-shared" };
 }

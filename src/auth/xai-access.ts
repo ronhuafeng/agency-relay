@@ -14,21 +14,21 @@ export function mapXaiBindingError(error: unknown): unknown {
   return error instanceof Error && error.message.includes("xai_access_denied") ? xaiAccessDenied() : error;
 }
 
-export async function hasXaiAccess(env: Env, userId: string, accountId: string): Promise<boolean> {
-  return !!await env.DB.prepare("SELECT 1 FROM xai_connection_access WHERE user_id = ? AND credential_id = ? AND granted = 1").bind(userId, accountId).first();
+export async function hasXaiAccess(env: Env, userId: string, credentialId: string): Promise<boolean> {
+  return !!await env.DB.prepare("SELECT 1 FROM xai_connection_access WHERE user_id = ? AND credential_id = ? AND granted = 1").bind(userId, credentialId).first();
 }
 
-export async function listXaiAccess(env: Env, userId: string): Promise<Array<{account_id: string; label: string; granted: boolean; revision: number}>> {
+export async function listXaiAccess(env: Env, userId: string): Promise<Array<{credential_id: string; label: string; granted: boolean; revision: number}>> {
   if (!await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first()) throw userNotFound();
-  const result = await env.DB.prepare(`SELECT a.id AS account_id, a.label, COALESCE(g.granted, 0) AS granted, COALESCE(g.revision, 0) AS revision
+  const result = await env.DB.prepare(`SELECT a.id AS credential_id, a.label, COALESCE(g.granted, 0) AS granted, COALESCE(g.revision, 0) AS revision
     FROM credentials a LEFT JOIN xai_connection_access g ON g.credential_id = a.id AND g.user_id = ?
     WHERE (${usableCredentialSql("grok", "a")})
-      OR g.granted = 1 ORDER BY a.label, a.id`).bind(userId).all<{account_id: string; label: string; granted: number; revision: number}>();
+      OR g.granted = 1 ORDER BY a.label, a.id`).bind(userId).all<{credential_id: string; label: string; granted: number; revision: number}>();
   return result.results.map(row => ({...row, granted: row.granted === 1}));
 }
 
 export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
-  user_id: string; account_id: string; granted: boolean; expected_granted: boolean; expected_revision: number;
+  user_id: string; credential_id: string; granted: boolean; expected_granted: boolean; expected_revision: number;
 }, now = new Date()): Promise<void> {
   const conflict = () => new HttpError(409, "The grant or connection changed. Read current access before saving.", "invalid_request_error", "xai_access_changed");
   if (input.granted === input.expected_granted || !Number.isSafeInteger(input.expected_revision) || input.expected_revision < 0) throw conflict();
@@ -45,12 +45,12 @@ export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
       AND ${serviceAdminAuthoritySql}
     ON CONFLICT(user_id, credential_id) DO UPDATE SET
       updated_at = excluded.updated_at, granted = excluded.granted, revision = excluded.revision`)
-    .bind(input.user_id, input.account_id, at, Number(input.granted), input.expected_revision, Number(input.expected_granted), ...authority);
+    .bind(input.user_id, input.credential_id, at, Number(input.granted), input.expected_revision, Number(input.expected_granted), ...authority);
   const result = await env.DB.batch([change, operatorAuditStatement(env, actor, {
     action: input.granted ? "xai_access.grant" : "xai_access.revoke",
     targetType: "user",
     targetId: input.user_id,
-    meta: {account_id: input.account_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}
+    meta: {credential_id: input.credential_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}
   }, at, {whenChanged: 1})]);
   if (d1ChangeCount(result[1]) !== 1) {
     await assertServiceAdmin(env, actor);

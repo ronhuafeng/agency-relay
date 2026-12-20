@@ -1,13 +1,13 @@
 import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
-import { CODEX_SHARED_SQL } from "../auth/credential-policy";
+import { sharedCredentialSql } from "../auth/credential-policy";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
 import { readTokenResult } from "../auth/token-result";
 import { tokenAuthority } from "../auth/token-authority-stub";
-import { codexAuthNotFound, HttpError } from "../errors";
+import { credentialNotFound, HttpError } from "../errors";
 import { d1ChangeCount } from "../records";
-import { getCodexAuth } from "./credential-store";
+import { getCredential, type CredentialRow } from "../auth/credentials";
 import { readCodexLongAllowance, readCodexUsage, type CodexLongAllowance } from "./account";
-import type { CodexAuthRow, FreshAccessToken } from "./types";
+import type { FreshAccessToken } from "../auth/token-records";
 
 const DAY_MS = 86_400_000;
 export const DAILY_USAGE_WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -77,7 +77,7 @@ function dailyUsagePlan(policy: DailyUsagePolicy, observation: Observation | nul
   };
 }
 
-function observationQuery(env: Env, accountId: string, day: string, allowance: CodexLongAllowance | null) {
+function observationQuery(env: Env, credentialId: string, day: string, allowance: CodexLongAllowance | null) {
   // Include the fresh sample in this read without creating a daily baseline on a console GET.
   // Only the first window of the UTC day has a baseline; later windows start at zero.
   return env.DB.prepare(`WITH daily AS (
@@ -97,26 +97,26 @@ function observationQuery(env: Env, accountId: string, day: string, allowance: C
   SELECT SUM(high_bps) - (SELECT low_bps FROM windows ORDER BY reset_at LIMIT 1) AS used_bps,
     (SELECT high_bps FROM current_window) AS window_high,
     MAX(observed_at) AS observed_at, MIN(window_seconds) AS min_window, MAX(window_seconds) AS max_window
-  FROM windows`).bind(accountId, day, allowance?.resetsAt ?? null, allowance?.seconds ?? null, allowance?.usedBps ?? null);
+  FROM windows`).bind(credentialId, day, allowance?.resetsAt ?? null, allowance?.seconds ?? null, allowance?.usedBps ?? null);
 }
 
 export async function readDailyUsageSettings(
   env: Env,
-  account: CodexAuthRow,
+  credential: CredentialRow,
   now: Date,
   allowance: CodexLongAllowance | null = null
 ) {
   const day = dailyUsageDate(now);
-  const policy = parsePolicy(account.daily_usage_policy);
+  const policy = parsePolicy(credential.daily_usage_policy);
   const { dates, ...schedule } = policy;
   const observation = policy.enabled
-    ? await observationQuery(env, account.id, day, allowance).first<Observation>()
+    ? await observationQuery(env, credential.id, day, allowance).first<Observation>()
     : null;
   const used = observedBps(observation);
   return {
     ...schedule,
     plan: allowance ? dailyUsagePlan(policy, observation, now, allowance) : null,
-    revision: account.daily_usage_revision ?? 0,
+    revision: credential.daily_usage_revision ?? 0,
     dates: Object.entries(dates).filter(([date]) => date >= day).sort(([a], [b]) => a.localeCompare(b)),
     day,
     limit: effectiveLimit(policy, now),
@@ -154,17 +154,17 @@ export async function saveDailyUsageSettings(
   env: Env,
   upstreamFetch: typeof fetch,
   actor: OperatorActor,
-  accountId: string,
+  credentialId: string,
   fields: Record<string, unknown>,
   clock: () => Date,
   signal?: AbortSignal
 ): Promise<void> {
   await assertServiceAdmin(env, actor);
-  const account = await getCodexAuth(env, accountId);
-  if (!account) throw codexAuthNotFound();
-  const currentRevision = account.daily_usage_revision ?? 0;
+  const credential = await getCredential(env, "chatgpt", credentialId);
+  if (!credential) throw credentialNotFound();
+  const currentRevision = credential.daily_usage_revision ?? 0;
   if (fields.revision !== String(currentRevision)) throw settingsChanged();
-  const policy = parsePolicy(account.daily_usage_policy);
+  const policy = parsePolicy(credential.daily_usage_policy);
   const today = dailyUsageDate(clock());
   policy.dates = Object.fromEntries(Object.entries(policy.dates).filter(([date]) => date >= today));
   const action = fields.action;
@@ -193,18 +193,18 @@ export async function saveDailyUsageSettings(
 
   let validated: CodexLongAllowance | null = null;
   if (policy.enabled) {
-    let credential: FreshAccessToken;
+    let token: FreshAccessToken;
     try {
-      credential = readTokenResult(await tokenAuthority(env, "codex", accountId).fresh());
+      token = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
     } catch {
       throw allowanceUnavailable();
     }
-    const upstream = await readCodexUsage(upstreamFetch, credential, signal);
+    const upstream = await readCodexUsage(upstreamFetch, token, signal);
     const decisionAt = clock();
     if (today !== dailyUsageDate(decisionAt)) throw settingsChanged();
     const allowance = upstream.status === "available" ? readCodexLongAllowance(upstream.data, decisionAt) : null;
     if (!allowance) throw allowanceUnavailable();
-    const observation = await observationQuery(env, accountId, today, allowance).first<Observation>();
+    const observation = await observationQuery(env, credentialId, today, allowance).first<Observation>();
     validated = { ...allowance, usedBps: observation?.window_high ?? allowance.usedBps };
     const plan = dailyUsagePlan(policy, observation, decisionAt, allowance);
     if (!plan || allowance.resetsAt * 1000 <= clock().getTime()) throw allowanceUnavailable();
@@ -219,13 +219,13 @@ export async function saveDailyUsageSettings(
       WHERE id = ? AND daily_usage_revision = ? AND upstream_account_id IS ?
         AND NOT EXISTS (SELECT 1 FROM codex_daily_usage_observations
           WHERE credential_id = credentials.id AND reset_at = ? AND window_seconds = ? AND high_bps > ?)
-        AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
-      .bind(JSON.stringify(policy), accountId, currentRevision, account.upstream_account_id,
+        AND ${sharedCredentialSql("chatgpt")} AND ${serviceAdminAuthoritySql}`)
+      .bind(JSON.stringify(policy), credentialId, currentRevision, credential.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
     operatorAuditStatement(env, actor, {
-      action: "credential.codex_daily_usage",
+      action: "credential.chatgpt_daily_usage",
       targetType: "credential",
-      targetId: accountId,
+      targetId: credentialId,
       meta: { action, revision: currentRevision + 1, enabled: policy.enabled }
     }, at, { whenChanged: 1 })
   ]);
@@ -267,9 +267,9 @@ function dailyLimitReached(at: Date): HttpError {
 export async function enforceCodexDailyUsage(
   env: Env,
   upstreamFetch: typeof fetch,
-  accountId: string,
+  credentialId: string,
   rawPolicy: string,
-  credential: FreshAccessToken,
+  token: FreshAccessToken,
   startedAt: Date,
   now: () => Date,
   signal?: AbortSignal
@@ -277,7 +277,7 @@ export async function enforceCodexDailyUsage(
   const initialLimit = effectiveLimit(parsePolicy(rawPolicy), startedAt);
   if (!initialLimit) return;
   if (initialLimit.percent === 0) throw dailyLimitReached(startedAt);
-  const upstream = await readCodexUsage(upstreamFetch, credential, signal);
+  const upstream = await readCodexUsage(upstreamFetch, token, signal);
   const observedAt = now();
   const day = dailyUsageDate(startedAt);
   const window = upstream.status === "available" ? readCodexLongAllowance(upstream.data, observedAt) : null;
@@ -287,7 +287,7 @@ export async function enforceCodexDailyUsage(
   // The decision sees the merged meter and the current policy in one SQL batch.
   const results = await env.DB.batch([
     env.DB.prepare(`DELETE FROM codex_daily_usage_observations WHERE credential_id = ? AND day < ? AND reset_at <= ?`)
-      .bind(accountId, day, observedAt.getTime() / 1000),
+      .bind(credentialId, day, observedAt.getTime() / 1000),
     env.DB.prepare(`INSERT INTO codex_daily_usage_observations
       (credential_id, day, reset_at, window_seconds, low_bps, high_bps, observed_at)
       SELECT ?1, ?2, ?3, ?4, sampled, sampled, ?6 FROM (
@@ -297,12 +297,12 @@ export async function enforceCodexDailyUsage(
       ON CONFLICT (credential_id, day, reset_at, window_seconds) DO UPDATE SET
         low_bps = MIN(low_bps, excluded.low_bps), high_bps = MAX(high_bps, excluded.high_bps),
         observed_at = MAX(observed_at, excluded.observed_at)`)
-      .bind(accountId, day, window.resetsAt, window.seconds, window.usedBps, observedAt.toISOString()),
-    observationQuery(env, accountId, day, window),
-    env.DB.prepare(`SELECT daily_usage_policy FROM credentials WHERE id = ? AND ${CODEX_SHARED_SQL}
-      AND status IN ('active','retiring') AND admission_state = 'enabled'`).bind(accountId)
+      .bind(credentialId, day, window.resetsAt, window.seconds, window.usedBps, observedAt.toISOString()),
+    observationQuery(env, credentialId, day, window),
+    env.DB.prepare(`SELECT daily_usage_policy FROM credentials WHERE id = ? AND ${sharedCredentialSql("chatgpt")}
+      AND status IN ('active','retiring') AND admission_state = 'enabled'`).bind(credentialId)
   ]);
-  const current = results[3]?.results?.[0] as Pick<CodexAuthRow, "daily_usage_policy"> | undefined;
+  const current = results[3]?.results?.[0] as Pick<CredentialRow, "daily_usage_policy"> | undefined;
   if (!current || day !== dailyUsageDate(now())) throw usageUnavailable();
   const limit = effectiveLimit(parsePolicy(current.daily_usage_policy), observedAt);
   if (!limit) return;

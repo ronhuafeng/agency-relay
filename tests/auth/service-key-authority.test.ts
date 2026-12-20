@@ -7,8 +7,8 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
 const at = now.toISOString();
-const operator: KeyActor = { kind: "admin_secret", userId: null, email: null, role: null, subject: null, requestId: "service-key-setup" };
-const manager: KeyActor = { kind: "access", userId: "manager", email: "manager@example.com", role: "admin", subject: null, sessionEpoch: 0, requestId: "service-key-change" };
+const operator: KeyActor = { actorKind: "admin_secret", userId: null, email: null, role: null, subject: null, requestId: "service-key-setup" };
+const manager: KeyActor = { actorKind: "access", userId: "manager", email: "manager@example.com", role: "admin", subject: null, sessionEpoch: 0, requestId: "service-key-change" };
 const changes = {
   none: "role = 'admin'",
   demotion: "role = 'user'",
@@ -32,7 +32,7 @@ for (const action of ["issue", "rename", "revoke"] as const) {
       const existing = (await getApiKeyById(env, "existing"))!;
       armed = true;
       const outcome = await (action === "issue"
-        ? commitIssuedKey(env, manager, { user_id: service.id, name: "New key", scopes: ["surface:codex"], expires_at: "2026-12-01T00:00:00.000Z", selections: [{ surface_grant: "surface:codex", credential_account_id: "synthetic-account" }], action: "key.create" }, now)
+        ? commitIssuedKey(env, manager, { user_id: service.id, name: "New key", scopes: ["surface:codex"], expires_at: "2026-12-01T00:00:00.000Z", selections: [{ surface_grant: "surface:codex", credential_id: "synthetic-account" }], action: "key.create" }, now)
         : action === "rename" ? renameMemberKey(env, manager, service.id, existing.id, "After", now)
           : revokeKey(env, manager, existing, now)).then(() => "changed", error => error.code as string);
       expect(outcome).toBe(drift === "none" ? "changed" : "console_identity_changed");

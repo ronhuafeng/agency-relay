@@ -2,10 +2,10 @@ import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
-import { ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, type OrganizationSurface } from "../auth/credential-defaults";
-import { credentialUsable, credentialUsableAs } from "../auth/credential-policy";
+import type { OrganizationSurface } from "../auth/credential-defaults";
+import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
 import { CODEX_OAUTH } from "../auth/oauth";
-import { assertSlotAccountMetadata, type SlotAccountMetadata } from "../auth/slots";
+import { assertSlotCredentialMetadata, type SlotCredentialMetadata } from "../auth/slots";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
 
@@ -38,7 +38,7 @@ export interface MemberAccessModel {
 }
 interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
 interface DefaultRow { surface_grant: string; credential_id: string }
-interface AccountMetadata extends SlotAccountMetadata { kind?: string }
+interface CredentialMetadata extends SlotCredentialMetadata { kind?: string }
 const surfaces: MemberSurface[] = ["codex", "grok", "xai"];
 const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surface}`;
 const surfaceOf = (scope: string): MemberSurface | null => surfaces.find(surface => scope === grant(surface)) ?? null;
@@ -61,51 +61,51 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     read(() => listMemberKeys(env, userId, now)),
     read(() => queryClientVerification(env, undefined, userId)),
     read(() => listSurfaceCreditStates(env, now, userId)),
-    read(async () => (await env.DB.prepare(`SELECT ${ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS} FROM organization_surface_credential_defaults`).all<DefaultRow>()).results),
+    read(async () => (await env.DB.prepare("SELECT surface_grant, credential_id FROM organization_surface_credential_defaults").all<DefaultRow>()).results),
     read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
       FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id WHERE k.user_id = ?`).bind(userId).all<BindingRow>()).results)
   ]);
-  // Cache account metadata by physical identity across old bindings and defaults.
-  // A failed Codex read cannot erase a known Grok key or its revoke/rename controls.
-  const accounts = new Map<string, Promise<ReadFact<AccountMetadata | null>>>();
+  // Cache credential metadata by credential across old bindings and defaults.
+  // A failed ChatGPT read cannot erase a known Grok key or its revoke/rename controls.
+  const credentials = new Map<string, Promise<ReadFact<CredentialMetadata | null>>>();
   const permissions = new Map<string, Promise<ReadFact<boolean>>>();
-  function permission(accountId: string): Promise<ReadFact<boolean>> {
-    let pending = permissions.get(accountId);
+  function permission(credentialId: string): Promise<ReadFact<boolean>> {
+    let pending = permissions.get(credentialId);
     if (!pending) {
-      pending = read(() => hasXaiAccess(env, userId, accountId));
-      permissions.set(accountId, pending);
+      pending = read(() => hasXaiAccess(env, userId, credentialId));
+      permissions.set(credentialId, pending);
     }
     return pending;
   }
-  const account = (surface: MemberSurface, id: string) => {
-    const kind = surface === "codex" ? "codex" : "grok";
-    const key = `${kind}:${id}`;
-    let pending = accounts.get(key);
+  const credential = (surface: MemberSurface, id: string) => {
+    const source = surfaceSource(grant(surface));
+    const key = `${source}:${id}`;
+    let pending = credentials.get(key);
     if (!pending) {
       pending = read(async () => {
         const meta = await env.DB.prepare("SELECT status, capability_source, kind, admission_state FROM credentials WHERE id = ? AND capability_source = ?")
-          .bind(id, kind === "codex" ? "chatgpt" : "grok").first<AccountMetadata>();
+          .bind(id, source).first<CredentialMetadata>();
         if (meta?.kind !== "personal") return meta;
         const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE credential_id=? AND owner_user_id=? AND client_id=?")
           .bind(id,userId,CODEX_OAUTH.clientId).first();
         return usable ? meta : {...meta,status:"reauth_required"};
       });
-      accounts.set(key, pending);
+      credentials.set(key, pending);
     }
     return pending;
   };
-  const metadataAllows = (surface: MemberSurface, value: AccountMetadata | null): boolean => {
-    try { assertSlotAccountMetadata(surface === "codex" ? "chatgpt" : "grok", value); return true; } catch { return false; }
+  const metadataAllows = (surface: MemberSurface, value: CredentialMetadata | null): boolean => {
+    try { assertSlotCredentialMetadata(surfaceSource(grant(surface)), value); return true; } catch { return false; }
   };
   const serviceFacts: MemberSurfaceFact[] = await Promise.all(surfaces.map(async id => {
     const state = quotas.known ? quotas.value.find(value => value.surface_grant === grant(id)) : undefined;
     const row = defaults.known ? defaults.value.find(value => value.surface_grant === grant(id)) : undefined;
     let condition: DefaultCondition = defaults.known ? "missing" : "unknown";
-    const accountId = row?.credential_id ?? null;
-    if (accountId) {
-      const [metadata, access] = await Promise.all([account(id, accountId), id === "xai" ? permission(accountId) : null]);
-      condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown" : metadata.value && credentialUsable(metadata.value.status)
-        && (id === "codex" ? metadata.value.kind === "shared" && metadata.value.admission_state !== "paused" : metadata.value.capability_source === "grok") ? "configured" : "unavailable";
+    const credentialId = row?.credential_id ?? null;
+    if (credentialId) {
+      const [metadata, access] = await Promise.all([credential(id, credentialId), id === "xai" ? permission(credentialId) : null]);
+      condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown"
+        : credentialUsableAs(surfaceSource(grant(id)), metadata.value) ? "configured" : "unavailable";
     }
     return { id, quota: state ? { known: true, value: state } : unknown, entitlement: entitlement(state), default: condition,
       existing: unknown, reason: "unknown" };
@@ -120,11 +120,11 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const conditions = await Promise.all(keySurfaces.filter((surface): surface is MemberSurface => surface !== null).map(async surface => {
       if (!bindings.known) return { surface, state: "unknown" as const, selectable: null, replaceable: null, xaiAllowed: null };
       const row = bindings.value.find(binding => binding.api_key_id === key.id && binding.surface_grant === grant(surface));
-      const accountId = row?.credential_id ?? null;
-      if (!accountId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
-      const [metadata, access] = await Promise.all([account(surface, accountId), surface === "xai" ? permission(accountId) : null]);
+      const credentialId = row?.credential_id ?? null;
+      if (!credentialId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
+      const [metadata, access] = await Promise.all([credential(surface, credentialId), surface === "xai" ? permission(credentialId) : null]);
       const replaceable = metadata.known ? metadata.value?.kind==="personal"
-        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surface === "codex" ? "codex" : "grok", metadata.value) : null;
+        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surfaceSource(grant(surface)), metadata.value) : null;
       const checks = {surface, replaceable, xaiAllowed: access?.known ? access.value : null};
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };

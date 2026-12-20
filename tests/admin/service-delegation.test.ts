@@ -12,7 +12,7 @@ import { seedCredential, seedKey, setAllowance, setDefaultCredential } from "../
 import { createTestD1 } from "../support/sqlite-d1";
 
 const origin="https://admin.example.test";
-const operator={kind:"admin_secret" as const,userId:null,email:null,role:null,subject:null,requestId:"setup"};
+const operator={actorKind:"admin_secret" as const,userId:null,email:null,role:null,subject:null,requestId:"setup"};
 async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const db=createTestD1(options);const f=makeFixture({env:{DB:db.binding}});const now=f.deps.now();
   const owner=await resolveConsolePrincipal(f.env,"owner@example.com",now);
@@ -26,7 +26,7 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id=? AND surface_grant='surface:codex'").run(service.id);
   setAllowance(db,12,{user_id:service.id,surface_grant:"surface:codex",at:"t"});
   setAllowance(db,100);seedCredential(db,{id:"private-upstream-id",label:"Private upstream label",at:"t"});setDefaultCredential(db,"surface:codex","private-upstream-id","t");
-  await f.tokenAuthority.save("codex", {auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
+  await f.tokenAuthority.save("chatgpt", {auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const call=(path:string,options:{person?:string;method?:string;body?:Record<string,unknown>;html?:boolean;origin?:string|null}={})=>{
     const method=options.method??"GET";const headers=new Headers({Cookie:`__Host-agency-console=${tokens[options.person??owner.id]}`,Accept:options.html?"text/html":"application/json"});
     if(method!=="GET"&&options.origin!==null)headers.set("Origin",options.origin??origin);
@@ -51,7 +51,7 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
     const personalKeys=await f.call("/me/keys");const own=await personalKeys.json() as {keys:{id:string}[]};expect(own.keys).toHaveLength(1);expect(own.keys[0]!.id===serviceKey.key.id).toBe(false);
     const serviceKeys=await f.call(f.prefix+"/keys");expect(await serviceKeys.json()).toMatchObject({keys:[{id:serviceKey.key.id}]});
     const quota=await f.call(f.prefix+"/credits?user_id="+f.owner.id);const credits=await quota.json() as {credits:{monthly_allowance:number}[]};expect(credits.credits[0]!.monthly_allowance).toBe(12);
-    for(const view of ["home","keys","quota","usage","setup"]){
+    for(const view of ["home","keys","credits","usage","setup"]){
       const response=await f.call(f.prefix+`?view=${view}${["keys","setup"].includes(view)?`&key=${serviceKey.key.id}`:""}`,{html:true});expect(response.status).toBe(200);expect(response.headers.get("Cache-Control")).toContain("no-store");
       const text=await response.text();const doc=new JSDOM(text).window.document;
       expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(f.service.id);
@@ -67,7 +67,7 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
         const setup=doc.querySelector('[data-member-view="setup"]')!;
         expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
         expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
-        expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=keys',f.prefix+'?view=quota']);
+        expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=keys',f.prefix+'?view=credits']);
         expect(setup.querySelector('.member-setup-evidence,[data-setup-key]')).toBeNull();
         expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=setup&key='+serviceKey.key.id);
       }
@@ -110,7 +110,7 @@ it("non-enumerates missing, foreign and human targets and never lets owners muta
     for(const path of [`/admin/ui/services/${f.service.id}/owner`,`/admin/ui/services/${f.service.id}/name`,`/admin/ui/users/${f.service.id}/status`,`/admin/ui/users/${f.service.id}/credits/codex`]){
       expect((await f.call(path,{method:"POST",html:true,body:{confirm:"1",owner_user_id:f.owner.id,expected_revision:"1",display_name:"Wrong",status:"active",monthly_allowance:"999"}})).status).toBe(403);
     }
-    for(const field of ["credential_bindings","credential_account_id","user_id","service_id","owner_user_id"]){expect((await f.call(f.prefix+"/keys",{method:"POST",body:{name:"Bad",surfaces:["codex"],[field]:f.other.id}})).status).toBe(400);}
+    for(const field of ["credential_bindings","credential_id","user_id","service_id","owner_user_id"]){expect((await f.call(f.prefix+"/keys",{method:"POST",body:{name:"Bad",surfaces:["codex"],[field]:f.other.id}})).status).toBe(400);}
     const personal=await f.call("/me/keys",{method:"POST",body:{name:"Personal",surfaces:["codex"]}});const own=await personal.json() as {key:{id:string}};
     expect((await f.call(f.prefix+`/keys/${own.key.id}`,{method:"DELETE"})).status).toBe(404);
     const key=await f.create();expect((await f.call(`/me/keys/${key.key.id}`,{method:"DELETE"})).status).toBe(404);
@@ -152,11 +152,11 @@ it("requires exact browser origin and allows disabled-service inspection and del
 
 it("admin transfer explicitly warns about unchanged bearers, shows safe affected keys and supports separate revocation",async()=>{
   const f=await fixture();try{
-    await f.create();const page=await f.call(`/admin?view=access&person=${f.service.id}`,{person:f.admin.id,html:true});expect(page.status).toBe(200);
+    await f.create();const page=await f.call(`/admin?view=people&person=${f.service.id}`,{person:f.admin.id,html:true});expect(page.status).toBe(200);
     const doc=new JSDOM(await page.text()).window.document;const form=doc.querySelector(`form[action$="/${f.service.id}/owner"]`)!;
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
     expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
-    const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",person_return:`/admin?view=access&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
+    const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",person_return:`/admin?view=people&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
     const result=await transfer.text();expect(result.includes("密钥没有更改")).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
     const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;
@@ -221,7 +221,7 @@ it("rejects an omitted owner field instead of removing a disabled human's assign
 it("human offboarding shows assigned service key impact and warns that copied service bearers survive", async () => {
   const f = await fixture(); try {
     const key = await f.create();
-    const response = await f.call(`/admin?view=access&person=${f.owner.id}`, {person:f.admin.id,html:true});
+    const response = await f.call(`/admin?view=people&person=${f.owner.id}`, {person:f.admin.id,html:true});
     expect(response.status).toBe(200); const doc = new JSDOM(await response.text()).window.document;
     const form = doc.querySelector(`form[action='/admin/ui/users/${f.owner.id}/status']`)!;
     expect(form.getAttribute('data-confirmation-details')).toContain('已复制的服务密钥仍可能被使用');
@@ -276,7 +276,7 @@ for(const failure of ['services','keys'] as const) it(`human detail preserves ${
   const f=await fixture({onPrepare(sql){if(fail&&(failure==='services'?sql.includes('WHERE assignment.owner_user_id'):sql.startsWith('SELECT id, name, key_prefix, status, expires_at FROM api_keys')))throw new Error('synthetic impact read unavailable');}});
   try {
     await f.create();fail=true;
-    const response=await f.call(`/admin?view=access&person=${f.owner.id}`,{person:f.admin.id,html:true});expect(response.status).toBe(200);
+    const response=await f.call(`/admin?view=people&person=${f.owner.id}`,{person:f.admin.id,html:true});expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;
     const impact=doc.querySelector('[data-assigned-service-impact]')!;
     expect(impact.querySelector('[data-service-impact-state="unknown"]')).not.toBeNull();
@@ -348,7 +348,7 @@ it("looks up each charged Codex attempt for an exact service key and keeps missi
     expect(pending?.hasAttribute('data-tone')).toBe(false);
     expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="false"] input[readonly]')?.value).toBe(facts[1]!.attempt_id);
     expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="true"] input[readonly]')?.value).toBe(facts[0]!.attempt_id);
-    const adminRead = await f.call("/admin?view=audit&audit_request=" + facts[0]!.attempt_id, {person: f.admin.id, html: true});
+    const adminRead = await f.call("/admin?view=requests&audit_request=" + facts[0]!.attempt_id, {person: f.admin.id, html: true});
     expect(new JSDOM(await adminRead.text()).window.document.querySelector("[data-request-record]")).not.toBeNull();
     expect((await f.call(path, {person: f.other.id, html: true})).status).toBe(404);
     expect((await f.call("/admin?area=me&view=keys&key=" + key.key.id + "&receipts=recent", {html: true})).status).toBe(404);

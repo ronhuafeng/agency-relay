@@ -4,23 +4,23 @@ test('a narrow connection picker keeps the selected task reachable and switches 
   worker.seedAdminLayouts();
   await page.setViewportSize({width:390,height:900});
   await page.goto('/admin?view=credentials');
-  await page.locator('[data-account-key="codex:fixture-codex"] a').click();
+  await page.locator('[data-credential-key="chatgpt:fixture-codex"] a').click();
   const picker = page.locator('[data-credential-catalog-toggle]');
   await expect(picker).toHaveAttribute('aria-expanded','false');
   await expect(page.getByRole('searchbox',{name:'搜索连接',exact:true})).toBeHidden();
-  await expect(page.locator('[data-account-detail="codex:fixture-codex"]')).toBeVisible();
-  await expect(page.locator('[data-action="refresh-codex"] button')).toBeVisible();
+  await expect(page.locator('[data-credential-detail="chatgpt:fixture-codex"]')).toBeVisible();
+  await expect(page.locator('[data-action="refresh-chatgpt"] button')).toBeVisible();
   await picker.click();
   await expect(page.getByRole('searchbox',{name:'搜索连接',exact:true})).toBeVisible();
-  await page.locator('[data-account-key="grok:fixture-grok"] a').click();
-  await expect(page.locator('[data-account-detail="grok:fixture-grok"]')).toBeVisible();
+  await page.locator('[data-credential-key="grok:fixture-grok"] a').click();
+  await expect(page.locator('[data-credential-detail="grok:fixture-grok"]')).toBeVisible();
   await expect(picker).toHaveAttribute('aria-expanded','false');
-  await expect(page.locator('[data-account-admission]')).toHaveCount(0);
+  await expect(page.locator('[data-credential-admission-control]')).toHaveCount(0);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
 test('an unknown creation outcome recovers the current collection without reopening the old task on reload', async ({page,worker}) => {
-  await page.goto('/admin?view=access&task=add-person&q=recovered&range=30d');
+  await page.goto('/admin?view=people&task=add-person&q=recovered&range=30d');
   const form=page.locator('[data-dashboard-draft="person"]');
   await form.getByRole('textbox',{name:'组织邮箱',exact:true}).fill('recovered.person@example.test');
   const action=(await form.getAttribute('action'))!;
@@ -33,7 +33,7 @@ test('an unknown creation outcome recovers the current collection without reopen
   await expect(page.locator('[data-dashboard-notice]')).toContainText('操作结果尚未确认');
   await expect(form.getByRole('button',{name:'添加成员',exact:true})).toBeDisabled();
   write.release();
-  const read=worker.hold({method:'GET',path:'/admin',view:'access'});
+  const read=worker.hold({method:'GET',path:'/admin',view:'people'});
   await page.getByRole('link',{name:'查看当前状态',exact:true}).click();
   await read.entered;
   await expect(form.getByRole('button',{name:'添加成员',exact:true})).toBeDisabled();
@@ -49,7 +49,7 @@ test('an unknown creation outcome recovers the current collection without reopen
 });
 
 test('closing exact key tasks retains safe expiry drafts separately for management and configuration', async ({page,worker}) => {
-  await page.goto('/admin?view=access&person=member&key=member-key');
+  await page.goto('/admin?view=people&person=member&key=member-key');
   const replacement=page.locator('[data-action="replace-key"] input[name="expires_at_utc"]');
   await replacement.fill('2026-11-11T12:30');
   await page.getByRole('link',{name:'收起密钥详情',exact:true}).click();
@@ -148,22 +148,22 @@ for(const script of [true,false]) test.describe(`pending OAuth task with script=
   test.use({script});
   test('keeps its exact callback task until explicit departure and requires a fresh start afterward',async({page,worker})=>{
     worker.setBoundCredentialStatus('reauth_required');
-    await page.goto('/admin?view=credentials&account=codex%3Afixture-codex&q=Synthetic');
-    if(!script) {await openNativeConfirmation(page.locator('[data-action="oauth-codex-start"]')); await page.locator('[data-action="oauth-codex-start"] [data-confirmation-fallback] input').check();}
+    await page.goto('/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic');
+    if(!script) {await openNativeConfirmation(page.locator('[data-action="oauth-chatgpt-start"]')); await page.locator('[data-action="oauth-chatgpt-start"] [data-confirmation-fallback] input').check();}
     await page.getByRole('button',{name:'重新连接',exact:true}).click();
     if(script) await page.getByRole('alertdialog').getByRole('button',{name:'重新连接',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-authorizing]')!==null);
     // Pending sessions are usable authority. Only scalar assertions; no DOM captures.
-    expect(await page.locator('#accounts-list input[name="q"]').evaluate(input=>input.matches(':disabled'))).toBe(true);
-    expect(await page.locator('#accounts-list a').count()).toBe(0);
+    expect(await page.locator('#credentials-list input[name="q"]').evaluate(input=>input.matches(':disabled'))).toBe(true);
+    expect(await page.locator('#credentials-list a').count()).toBe(0);
     expect(await page.locator('#issuance-defaults button[type="submit"]:enabled').count()).toBe(0);
     expect(await page.locator('[data-authorizing] input[name="callback_url"]').evaluate(input=>input.matches(':disabled'))).toBe(false);
-    expect(await page.locator('[data-action="oauth-codex-complete"]').getAttribute('method')).toBe('post');
+    expect(await page.locator('[data-action="oauth-chatgpt-complete"]').getAttribute('method')).toBe('post');
     await page.getByRole('link',{name:'放弃授权并收起连接详情',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-authorizing]')===null);
-    expect(await page.locator('#accounts-list input[name="q"]').inputValue()).toBe('Synthetic');
-    await page.locator('[data-account-key="codex:fixture-codex"] a').click();
-    await page.waitForFunction(()=>document.querySelector('[data-account-detail="codex:fixture-codex"]')!==null);
+    expect(await page.locator('#credentials-list input[name="q"]').inputValue()).toBe('Synthetic');
+    await page.locator('[data-credential-key="chatgpt:fixture-codex"] a').click();
+    await page.waitForFunction(()=>document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]')!==null);
     expect(await page.locator('input[name="callback_url"]').count()).toBe(0);
     expect(await page.getByRole('button',{name:'重新连接',exact:true}).count()).toBe(1);
     expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(1);

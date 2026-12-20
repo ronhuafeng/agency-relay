@@ -10,7 +10,7 @@ import { egressFetch } from "../../src/egress/fetch";
 import { MAX_RESPONSE_OBSERVATION_LAG_BYTES } from "../../src/proxy/observation";
 import type { AppDependencies, RequestContext } from "../../src/types";
 import type { CapturedResponseUsage } from "../../src/usage/types";
-import type { FreshAccessToken } from "../../src/codex/types";
+import type { FreshAccessToken } from "../../src/auth/token-records";
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
@@ -306,14 +306,14 @@ describe("codex adapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("drops a caller account when shared auth has no account id", async () => {
+  it("drops a caller account header when the shared credential has no upstream account id", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       expect(headers.get("Chatgpt-Account-Id")).toBeNull();
       expect(headers.get(egressProtocol.manifestHeader)).toBe(JSON.stringify(["authorization"]));
       return new Response("ok");
     });
-    const freshToken = { ...token(), account_id: undefined };
+    const freshToken = { ...token(), upstream_account_id: undefined };
 
     await forwardModels(
       new Request("https://example.test/v1/models", {
@@ -1276,7 +1276,7 @@ function requestContext(): RequestContext {
 function token(): FreshAccessToken {
   return {
     access_token: "codex_access",
-    account_id: "acct_1"
+    upstream_account_id: "acct_1"
   };
 }
 

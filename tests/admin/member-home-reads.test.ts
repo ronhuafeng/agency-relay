@@ -8,7 +8,7 @@ import { seedCreditUsage, seedKey, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const origin = "https://admin.example.test";
-const operator = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "setup"};
+const operator = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "setup"};
 
 async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const db = createTestD1(options);
