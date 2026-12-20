@@ -1,6 +1,7 @@
 import {expect,it} from "vitest";
-import {oauthFixture,ISSUER,RESOURCE,OTHER_RESOURCE,authorizedTokens,pendingConsent,tokenRequest,resourceRequest} from "./oauth-fixture";
+import {oauthFixture,ISSUER,RESOURCE,OTHER_RESOURCE,authorizedTokens,pendingConsent,tokenRequest,resourceRequest,type OAuthFixture} from "./oauth-fixture";
 import {createHash} from "node:crypto";
+import {request as httpRequest,type ClientRequest} from "node:http";
 import {mkdtemp,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
@@ -401,5 +402,89 @@ it("requires explicit member consent before the library issues a resource-bound 
     const use=await f.runtime.dispatchFetch(RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${tokens.access_token}`,"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})});
     expect(use.status).toBe(200);
     expect((await use.json() as {result:{tools:{name:string}[]}}).result.tools.map(t=>t.name)).toEqual(["synthetic_probe"]);
+  } finally {await f.dispose();}
+},20000);
+
+/** A registration whose JSON encoding is exactly `size` bytes; unrecognized metadata is ignored. */
+function registrationOfSize(size:number):string {
+  const base={client_name:"Synthetic client",redirect_uris:["http://127.0.0.1:9/callback"],token_endpoint_auth_method:"none",padding:""};
+  return JSON.stringify({...base,padding:"x".repeat(size-JSON.stringify(base).length)});
+}
+
+/** Sends a registration over a raw socket so the body can arrive late or not at all. */
+function streamedRegistration(f:OAuthFixture,send:(request:ClientRequest)=>Promise<void>):Promise<{status:number;body:unknown;uploadEnded:boolean}> {
+  return new Promise((resolve,reject)=>{
+    void (f.runtime.ready as Promise<URL>).then(entry=>{
+      const request=httpRequest(new URL("/runtime/register",entry),{method:"POST",
+        headers:{"Content-Type":"application/json","MF-Original-URL":`${f.issuer}/runtime/register`}},response=>{
+        const uploadEnded=request.writableEnded;
+        const chunks:Buffer[]=[];
+        response.on("data",chunk=>chunks.push(chunk));
+        response.on("end",()=>{
+          request.destroy();
+          resolve({status:response.statusCode??0,body:JSON.parse(Buffer.concat(chunks).toString()),uploadEnded});
+        });
+        response.on("error",reject);
+      });
+      request.on("error",reject);
+      send(request).catch(reject);
+    },reject);
+  });
+}
+
+it("bounds an OAuth request body by size and by arrival time, and admits a body within both",async()=>{
+  const f=await oauthFixture();try {
+    const register=(body:string)=>f.runtime.dispatchFetch(`${ISSUER}/runtime/register`,{method:"POST",headers:{"Content-Type":"application/json"},body}) as Promise<Response>;
+    const atLimit=registrationOfSize(8192);
+    expect(new TextEncoder().encode(atLimit).byteLength).toBe(8192);
+    const admitted=await register(atLimit);
+    expect(admitted.status).toBe(201);
+    expect(typeof (await admitted.json() as {client_id?:unknown}).client_id).toBe("string");
+    const oversize=await register(registrationOfSize(8193));
+    expect(oversize.status).toBe(400);
+    expect(await oversize.json()).toEqual({error:"invalid_request"});
+
+    const late=await streamedRegistration(f,async request=>{
+      request.write(atLimit.slice(0,1));
+      await new Promise(resolve=>setTimeout(resolve,200));
+      request.end(atLimit.slice(1));
+    });
+    expect(late.status).toBe(201);
+    const stalled=await streamedRegistration(f,async request=>{request.write(atLimit.slice(0,1));});
+    expect({status:stalled.status,body:stalled.body,uploadEnded:stalled.uploadEnded})
+      .toEqual({status:400,body:{error:"invalid_request"},uploadEnded:false});
+  } finally {await f.dispose();}
+},20000);
+
+it("accepts an IPv6 loopback callback on any port and rejects a plain-HTTP callback off loopback",async()=>{
+  const f=await oauthFixture();try {
+    const register=(redirect:string)=>f.runtime.dispatchFetch(`${ISSUER}/runtime/register`,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({client_name:"Synthetic client",redirect_uris:[redirect],token_endpoint_auth_method:"none"})}) as Promise<Response>;
+    for(const redirect of ["http://example.test/cb","http://192.0.2.1:9/cb","http://[::2]:9/cb"]) {
+      const rejected=await register(redirect);
+      expect(rejected.status,redirect).toBe(400);
+      expect(await rejected.json()).toEqual({error:"invalid_client_metadata"});
+    }
+    const registered=await register("http://[::1]:9/cb");
+    expect(registered.status).toBe(201);
+    const client=await registered.json() as {client_id:string;redirect_uris:string[]};
+    expect(client.redirect_uris).toEqual(["http://[::1]:9/cb"]);
+
+    const pending=await pendingConsent(f,RESOURCE,client.client_id,"member","http://[::1]:43111/cb");
+    for(const redirect of ["http://127.0.0.1:43111/cb","http://[::1]:43111/other","https://[::1]:43111/cb"]) {
+      const query=new URLSearchParams(pending.query);query.set("redirect_uri",redirect);
+      const rejected=await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"});
+      expect(rejected.status,redirect).toBe(400);
+      await rejected.body?.cancel();
+    }
+    const decision=await pending.decide("allow",ISSUER,await pending.review());
+    expect(decision.status).toBe(303);
+    const callback=new URL(decision.headers.get("Location")!);
+    expect(`${callback.origin}${callback.pathname}`).toBe("http://[::1]:43111/cb");
+    const exchanged=await tokenRequest(f,{grant_type:"authorization_code",client_id:client.client_id,code:callback.searchParams.get("code")!,
+      redirect_uri:"http://[::1]:43111/cb",resource:RESOURCE,code_verifier:pending.verifier});
+    expect(exchanged.status).toBe(200);
+    const tokens=await exchanged.json() as {access_token:string};
+    expect((await resourceRequest(f,tokens.access_token)).status).toBe(200);
   } finally {await f.dispose();}
 },20000);
