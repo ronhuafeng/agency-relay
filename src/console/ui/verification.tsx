@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UPSTREAMS, type UpstreamId } from "../../plans/upstreams";
 import { Button } from "./components/button";
 import { Input } from "./components/input";
@@ -186,19 +186,23 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
         .toLowerCase()
         .includes(filter.trim().toLowerCase()),
     );
-  if (!enhanced) return <noscript>在线验证需要启用 JavaScript。</noscript>;
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // The native disclosure may already be open when the island hydrates.
+    if (enhanced && panel.current?.open && !busy && !data) void load();
+  }, [enhanced]);
   return (
-    <details
+    <details ref={panel}
       className="surface-capability-view"
       onToggle={(event) => {
-        if (event.currentTarget.open && !data && !busy) void load();
+        if (enhanced && event.currentTarget.open && !data && !busy) void load();
       }}
     >
       <summary>
         <strong>{u ? "出口测试与接口验证" : "逐项验证 API"}</strong>
         <small>{u ? "测试与切换 HTTP" : "只读 · 按连接查看"}</small>
       </summary>
-      <div className="surface-capability-body verification-body">
+      {!enhanced ? <p className="caption">在线验证需要启用 JavaScript。</p> : <div className="surface-capability-body verification-body">
         <Button variant="outline" disabled={!!busy} onClick={() => void load()}>
           刷新记录
         </Button>
@@ -394,7 +398,7 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
             )}
           </>
         )}
-      </div>
+      </div>}
     </details>
   );
 }
