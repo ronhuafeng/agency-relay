@@ -18,6 +18,7 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 | Browser calls, document reads, form actions and handoffs | [Console API map](develop/console-api.md) |
 | Frontend debug/review workflow, local scenarios and private metadata snapshots | [Console preview](develop/console-preview.md) |
 | Screenshot review, visual acceptance or recheck | [Visual review](../.agents/skills/product-design-loop/references/visual-review.md) and [console conditions](develop/console-preview.md#visual-acceptance-sop) |
+| Project plugins, their update pull requests and vendored skills | [Project plugins](../.agents/plugins/README.md) |
 | Auditing running UI tasks or independently verifying an issue list | [UI audit](../.agents/skills/ui-audit/SKILL.md) and [Codex role setup](../.agents/skills/ui-audit/references/codex.md) |
 | Native tests, local pre-commit checks, Actions gates, concurrency and evidence | [Verification ladder](develop/gates.md) |
 | Responses and egress compatibility | [Responses development](develop/responses.md) |
