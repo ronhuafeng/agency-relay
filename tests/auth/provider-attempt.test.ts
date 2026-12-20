@@ -412,8 +412,8 @@ function fixture(options: {
   }
   sqlite.prepare(
     `INSERT INTO user_surface_credit_policies
-       (user_id, surface_grant, monthly_allowance, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?)`
+       (user_id, surface_grant, mode, monthly_allowance, created_at, updated_at)
+     VALUES (?, ?, 'limited', ?, ?, ?)`
   ).run(
     "user_provider_attempt",
     "surface:grok:production",

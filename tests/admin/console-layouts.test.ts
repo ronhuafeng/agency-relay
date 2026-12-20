@@ -195,9 +195,9 @@ describe('task-oriented console layouts',()=>{
   });
   it('keeps zero, unlimited and disabled allowance facts without fabricated progress',async()=>{
     const f=fixture();
-    f.db.sqlite.prepare(`INSERT INTO user_surface_credit_policies (user_id,surface_grant,monthly_allowance,created_at,updated_at)
-      VALUES ('member','surface:codex:production',0,?,?)`).run(at,at);
-    for(const [surface,mode] of [['grok','unlimited'],['xai','disabled']]) f.db.sqlite.prepare(`INSERT INTO user_surface_credit_modes
+    f.db.sqlite.prepare(`INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
+      VALUES ('member','surface:codex:production','limited',0,?,?)`).run(at,at);
+    for(const [surface,mode] of [['grok','unlimited'],['xai','disabled']]) f.db.sqlite.prepare(`INSERT INTO user_surface_credit_policies
       (user_id,surface_grant,mode,created_at,updated_at) VALUES ('member',?,?,?,?)`).run(`surface:${surface}:production`,mode,at,at);
     f.db.sqlite.prepare(`INSERT INTO user_surface_credit_usage
       (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
@@ -302,9 +302,9 @@ describe('task-oriented console layouts',()=>{
   });
   it('counts active inheritors independently for each service and preserves unknown impact',async()=>{
     const f=fixture();
-    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('member','surface:codex:production',0,?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO user_surface_credit_modes VALUES ('admin','surface:codex:production','disabled',?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO user_surface_credit_modes VALUES ('member','surface:grok:production','unlimited',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('member','surface:codex:production','limited',0,?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('admin','surface:codex:production','disabled',NULL,?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('member','surface:grok:production','unlimited',NULL,?,?)").run(at,at);
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
     const doc=await f.open('/admin?view=quotas');
     const fact=(service:string)=>doc.querySelector(`[data-quota-default="${service}"] .organization-policy-impact strong`)?.textContent;

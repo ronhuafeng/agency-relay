@@ -600,8 +600,8 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
         ('account_b','shared','ChatGPT B','production','active','2099-01-01T00:00:00.000Z','t','t');
     INSERT INTO subscription_accounts (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
       VALUES ('account_a','grok','production','Grok with colliding ID','active',1,'t','t');
-    INSERT INTO user_surface_credit_policies (user_id,surface_grant,monthly_allowance,created_at,updated_at)
-      VALUES ('owner','${CODEX}',40,'t','t');
+    INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
+      VALUES ('owner','${CODEX}','limited',40,'t','t');
     INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
       VALUES ('owner','${CODEX}','2026-09-01',7,7,'2026-09-05T00:00:00.000Z');
     INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
@@ -639,7 +639,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
 function preserved(sqlite: DatabaseSync) {
   return Object.fromEntries([
     "api_keys", "api_key_surface_credentials", "organization_surface_credential_defaults", "subscription_accounts",
-    "organization_surface_credit_defaults", "user_surface_credit_policies", "user_surface_credit_modes",
+    "organization_surface_credit_defaults", "user_surface_credit_policies",
     "user_surface_credit_usage", "usage_daily", "media_usage_daily"
   ].map(table => [table, sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
 }

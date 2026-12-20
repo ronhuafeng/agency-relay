@@ -32,7 +32,7 @@ it("creates explicit Disabled rather than finite zero despite positive defaults 
     expect(second.id).not.toBe(service.id);
     expect(service).toMatchObject({ account_kind: "service", login_capable: 0, role: "user", email: null });
     expect((await listSurfaceCreditStates(env, now, service.id)).map(row => [row.mode, row.monthly_allowance, row.source])).toEqual(Array(3).fill(["disabled", null, "personal"]));
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual([]);
+    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies WHERE mode <> 'disabled'").all()).toEqual([]);
     await expect(consumeSurfaceCredits(env, { user_id: service.id, surface_grant: grant, credit_charge: 0, plan_id: "test" }, now)).rejects.toMatchObject({ code: "surface_disabled" });
     await expect(commitIssuedKey(env, actor, { user_id: service.id, name: "Blocked", scopes: [grant], expires_at: "2026-12-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT action, target_id FROM operator_mutation_audit ORDER BY target_id").all()).toHaveLength(2);
@@ -47,7 +47,7 @@ it("reserves disabled names across creation and rename without changing rejected
     await commitUserStatus(env, actor, owner.id, "disabled", now);
     const snapshot = () => ({
       accounts: db.sqlite.prepare("SELECT * FROM users ORDER BY id").all(),
-      policies: db.sqlite.prepare("SELECT * FROM user_surface_credit_modes ORDER BY user_id, surface_grant").all(),
+      policies: db.sqlite.prepare("SELECT * FROM user_surface_credit_policies ORDER BY user_id, surface_grant").all(),
       audit: db.sqlite.prepare("SELECT * FROM operator_mutation_audit ORDER BY rowid").all()
     });
     const before = snapshot();
@@ -65,9 +65,9 @@ it("reserves disabled names across creation and rename without changing rejected
 for (const failure of ["policy", "audit"]) it(`rolls back identity, all policies and audit on ${failure} failure`, async () => {
   const db = createTestD1();
   try {
-    db.sqlite.exec(failure === "policy" ? "CREATE TRIGGER inject_failure BEFORE INSERT ON user_surface_credit_modes WHEN NEW.surface_grant = 'surface:grok:production' BEGIN SELECT RAISE(ABORT, 'injected'); END;" : "CREATE TRIGGER inject_failure BEFORE INSERT ON operator_mutation_audit BEGIN SELECT RAISE(ABORT, 'injected'); END;");
+    db.sqlite.exec(failure === "policy" ? "CREATE TRIGGER inject_failure BEFORE INSERT ON user_surface_credit_policies WHEN NEW.surface_grant = 'surface:grok:production' BEGIN SELECT RAISE(ABORT, 'injected'); END;" : "CREATE TRIGGER inject_failure BEFORE INSERT ON operator_mutation_audit BEGIN SELECT RAISE(ABORT, 'injected'); END;");
     await expect(commitServiceAccount(environment(db.binding), actor, "Never created", now)).rejects.toThrow("injected");
-    for (const table of ["users", "user_surface_credit_modes", "operator_mutation_audit"]) expect(db.sqlite.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    for (const table of ["users", "user_surface_credit_policies", "operator_mutation_audit"]) expect(db.sqlite.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
   } finally { db.close(); }
 });
 
@@ -81,7 +81,7 @@ it("rejects a stale actor atomically with no dependent policies or success audit
     db.sqlite.prepare("UPDATE users SET console_session_epoch = console_session_epoch + 1 WHERE id = ?").run(user.id);
     await expect(commitServiceAccount(env, stale, "Never created", now)).rejects.toMatchObject({ code: "admin_required" });
     expect(db.sqlite.prepare("SELECT * FROM users WHERE account_kind = 'service'").all()).toEqual([]);
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_modes").all()).toEqual([]);
+    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual([]);
     expect(db.sqlite.prepare("SELECT * FROM operator_mutation_audit WHERE request_id = 'denied-create'").all()).toEqual([]);
   } finally { db.close(); }
 });
@@ -127,7 +127,7 @@ it("concurrent issuance sees either no identity or a fully Disabled service, nev
     expect(db.sqlite.prepare("SELECT target_id FROM operator_mutation_audit WHERE action = 'service.create'").all()).toEqual([{target_id:id}]);
     await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "After", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT * FROM api_keys").all()).toEqual([]);
-    expect(db.sqlite.prepare("SELECT mode FROM user_surface_credit_modes WHERE user_id = ?").all(id)).toEqual(Array(3).fill({ mode: "disabled" }));
+    expect(db.sqlite.prepare("SELECT mode FROM user_surface_credit_policies WHERE user_id = ?").all(id)).toEqual(Array(3).fill({ mode: "disabled" }));
   } finally { await worker.terminate(); db.close(); rmSync(directory, { recursive: true, force: true }); }
 }, 15_000);
 
@@ -195,26 +195,24 @@ for (const drift of ["demotion", "epoch", "mailbox", "disabled"] as const) it(`c
     db.sqlite.exec("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('actor','admin@example.com','admin@example.com',1,'human','admin','active','t','t')");
     const service = await commitServiceAccount(env, actor, "Robot", now);
     const consoleActor: LifecycleActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "denied-policy" };
-    const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_modes").all();
+    const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
     inject = true;
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
     await expect(commitPersonalCreditPolicy(env, consoleActor, { user_id: service.id, surface_grant: grant, mode: "limited", monthly_allowance: 10, previous_monthly_allowance: null }, now)).rejects.toMatchObject({ code: "admin_required" });
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_modes").all()).toEqual(before);
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual([]);
+    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual(before);
     expect(db.sqlite.prepare("SELECT * FROM operator_mutation_audit WHERE request_id = 'denied-policy'").all()).toEqual([]);
   } finally { db.close(); }
 });
 
-it("canonical credit replacement rolls back both tables when audit fails", async () => {
+it("credit replacement leaves the policy unchanged when audit fails", async () => {
   const db = createTestD1(); const env = environment(db.binding);
   try {
     const service = await commitServiceAccount(env, actor, "Robot", now);
-    const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_modes").all();
+    const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
     db.sqlite.exec("CREATE TRIGGER fail_credit_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action = 'credit_policy.set' BEGIN SELECT RAISE(ABORT, 'injected-credit'); END;");
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
     await expect(commitPersonalCreditPolicy(env, actor, { user_id: service.id, surface_grant: grant, mode: "limited", monthly_allowance: 10, previous_monthly_allowance: null }, now)).rejects.toThrow("injected-credit");
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_modes").all()).toEqual(before);
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual([]);
+    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual(before);
   } finally { db.close(); }
 });
 
@@ -239,7 +237,7 @@ it("does not report a rejected policy as success if the actor regains admin befo
     drift = true;
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
     await expect(commitPersonalCreditPolicy(env, consoleActor, { user_id: service.id, surface_grant: grant, mode: "limited", monthly_allowance: 10, previous_monthly_allowance: null }, now)).rejects.toMatchObject({ code: "credit_policy_rejected" });
-    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual([]);
+    expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies WHERE mode <> 'disabled'").all()).toEqual([]);
     expect(db.sqlite.prepare("SELECT * FROM operator_mutation_audit WHERE request_id = 'restored-admin'").all()).toEqual([]);
   } finally { db.close(); }
 });

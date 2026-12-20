@@ -21,8 +21,8 @@ async function setup(db: ReturnType<typeof createTestD1>) {
   for (const id of ["owner","next","admin"]) db.sqlite.prepare(`INSERT INTO users (id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at)
     VALUES (?,?,?,'human',?,'active',1,?,?)`).run(id,`${id}@example.com`,`${id}@example.com`,id === "admin" ? "admin" : "user",at,at);
   const service = await commitServiceAccount(env,operator,"Nightly build",now);
-  db.sqlite.prepare("DELETE FROM user_surface_credit_modes WHERE user_id = ? AND surface_grant = ?").run(service.id,grant);
-  db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,20,?,?)").run(service.id,grant,at,at);
+  db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?").run(service.id,grant);
+  db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,'limited',20,?,?)").run(service.id,grant,at,at);
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
   db.sqlite.prepare("INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('account','shared','Synthetic','production','active',?,?)").run(at,at);
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
@@ -57,7 +57,7 @@ it("only assigns active human owners under current admin authority, with no nest
 it("transfers and removes delegation without altering service identity, policies, history, bindings or copied bearer authority",async()=>{
   const db=createTestD1();try{
     const f=await setup(db);
-    const tables=["users","api_keys","api_key_surface_credentials","user_surface_credit_policies","user_surface_credit_modes","user_surface_credit_usage","request_audit"];
+    const tables=["users","api_keys","api_key_surface_credentials","user_surface_credit_policies","user_surface_credit_usage","request_audit"];
     const before=tables.map(table=>db.sqlite.prepare(`SELECT * FROM ${table}`).all());
     await commitServiceOwner(f.env,actor("admin","admin"),f.service.id,{owner_user_id:"next",expected_revision:1},now);
     expect(JSON.stringify(tables.map(table=>db.sqlite.prepare(`SELECT * FROM ${table}`).all())) === JSON.stringify(before)).toBe(true);

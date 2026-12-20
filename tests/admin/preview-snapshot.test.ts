@@ -34,7 +34,7 @@ it("queries only the selected account and required defaults, preserving report c
     for (const id of ["target", "foreign"]) {
       key.run(`${id}-key`, id, `${id}-prefix`, stamp);
       binding.run(`${id}-key`, `${id}-auth`, stamp, stamp);
-      source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,monthly_allowance,created_at,updated_at) VALUES (?,'surface:codex:production',100,?,?)").run(id, stamp, stamp);
+      source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES (?,'surface:codex:production','limited',100,?,?)").run(id, stamp, stamp);
       source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex:production','2026-10-01',7,9,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?)").run(id, stamp);
@@ -77,8 +77,8 @@ it("imports the entire organization with real roles, service ownership and compl
     source.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,environment,label,status,provider_account_ref,created_at,updated_at) VALUES ('subscription','grok','production','Synthetic Grok','active','excluded-provider-reference',?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','auth',?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,subscription_account_id,created_at,updated_at) VALUES ('surface:grok:production','subscription',?,?)").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,monthly_allowance,created_at,updated_at) VALUES ('member','surface:codex:production',50,?,?)").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO user_surface_credit_modes (user_id,surface_grant,mode,created_at,updated_at) VALUES ('service','surface:grok:production','unlimited',?,?)").run(stamp, stamp);
+    source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES ('member','surface:codex:production','limited',50,?,?)").run(stamp, stamp);
+    source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,created_at,updated_at) VALUES ('service','surface:grok:production','unlimited',?,?)").run(stamp, stamp);
     for (const owner of ["member", "service"]) {
       source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex:production\"]',?,?)").run(`${owner}-key`, owner, `excluded-${owner}-prefix`, `${owner}-family`, stamp);
       source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES (?,'surface:codex:production','auth',?,?)").run(`${owner}-key`, stamp, stamp);
@@ -108,7 +108,7 @@ it("imports the entire organization with real roles, service ownership and compl
     ]);
     expect(local.sqlite.prepare("SELECT user_id,output_measurements,duration_measurements,cost_measurements FROM media_usage_daily").get()).toEqual({ user_id: "service", output_measurements: 2, duration_measurements: 0, cost_measurements: 0 });
     expect(local.sqlite.prepare("SELECT monthly_allowance FROM user_surface_credit_policies WHERE user_id='member'").get()?.monthly_allowance).toBe(50);
-    expect(local.sqlite.prepare("SELECT mode FROM user_surface_credit_modes WHERE user_id='service'").get()?.mode).toBe("unlimited");
+    expect(local.sqlite.prepare("SELECT mode FROM user_surface_credit_policies WHERE user_id='service'").get()?.mode).toBe("unlimited");
     expect(local.sqlite.prepare("SELECT count(*) AS n FROM request_audit").get()?.n).toBe(2);
     expect(local.sqlite.prepare("SELECT count(*) AS n FROM console_sessions").get()?.n).toBe(0);
     expect(local.sqlite.prepare("PRAGMA foreign_key_check").all()).toEqual([]);

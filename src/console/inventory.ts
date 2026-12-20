@@ -26,11 +26,8 @@ export interface DashboardPerson extends UserRow {
 }
 
 export async function dashboardCreditImpact(env: Env) {
-  const result = await env.DB.prepare(`WITH overrides AS (
-    SELECT user_id, surface_grant FROM user_surface_credit_modes
-    UNION SELECT user_id, surface_grant FROM user_surface_credit_policies
-  ), active_overrides AS (
-    SELECT surface_grant, COUNT(*) AS count FROM overrides
+  const result = await env.DB.prepare(`WITH active_overrides AS (
+    SELECT surface_grant, COUNT(*) AS count FROM user_surface_credit_policies AS overrides
     JOIN users ON users.id = overrides.user_id WHERE users.status = 'active' GROUP BY surface_grant
   ), active AS (SELECT COUNT(*) AS count FROM users WHERE status = 'active')
   SELECT d.surface_grant, active.count - COALESCE(o.count, 0) AS inherited, COALESCE(o.count, 0) AS overridden

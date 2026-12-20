@@ -372,8 +372,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       const actor = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "fixture-setup"};
       const service = await commitServiceAccount(env, actor, name, clock);
       await commitServiceOwner(env, actor, service.id, {owner_user_id: "member", expected_revision: 0}, clock);
-      db.sqlite.prepare("DELETE FROM user_surface_credit_modes WHERE user_id = ? AND surface_grant = 'surface:codex:production'").run(service.id);
-      db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?, 'surface:codex:production', 12, ?, ?)").run(service.id, NOW, NOW);
+      db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex:production'").run(service.id);
+      db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?, 'surface:codex:production','limited', 12, ?, ?)").run(service.id, NOW, NOW);
       return service.id;
     },
     setServiceStatus(id: string, status: "active" | "disabled") { db.sqlite.prepare("UPDATE users SET status = ? WHERE id = ? AND account_kind = 'service'").run(status, id); },

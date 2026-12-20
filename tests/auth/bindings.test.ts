@@ -87,7 +87,7 @@ describe("API key Surface Credential bindings", () => {
     sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 0").run();
     const at = NOW.toISOString();
     sqlite.prepare(
-      `INSERT INTO user_surface_credit_modes (user_id, surface_grant, mode, created_at, updated_at)
+      `INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, created_at, updated_at)
        VALUES ('user_binding', 'surface:codex:production', 'unlimited', ?, ?)`
     ).run(at, at);
     const key = await commitIssuedKey(env, ACTOR, {
@@ -102,7 +102,7 @@ describe("API key Surface Credential bindings", () => {
     expect(key.family_id).toEqual(expect.stringMatching(/\S/));
     expect(sqlite.prepare("SELECT family_id FROM api_keys WHERE id = ?").get(key.id))
       .toEqual({ family_id: key.family_id });
-    sqlite.prepare("DELETE FROM user_surface_credit_modes").run();
+    sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE mode <> 'limited'").run();
     await expect(commitIssuedKey(env, ACTOR, {
       user_id: "user_binding",
       name: "Unavailable",
