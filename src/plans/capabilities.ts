@@ -1,6 +1,5 @@
 import { PRODUCT_ACCESS, type ProductAccessId } from "../console/client-setup";
 import {
-  publicExecutionPlanPath,
   type ExecutionPlan
 } from "./execution-plans";
 
@@ -597,7 +596,7 @@ function publicRoute(plan: ExecutionPlan): SurfaceCapabilityRoute {
     sourcePlanId: plan.id,
     hostname: plan.hostname,
     method: plan.method,
-    path: publicExecutionPlanPath(plan),
+    path: plan.path,
     transport: plan.upgrade === "websocket" ? "websocket" : "http",
     personalOnly: plan.personalOnly === true
   };

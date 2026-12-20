@@ -22,7 +22,7 @@ import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import type { CodexAuthRow } from "../codex/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS, originEgress } from "../plans/upstreams";
-import { listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath } from "../plans/execution-plans";
+import { listExecutionPlans, profileForSurfaceGrant } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../plans/capabilities";
 import type { RouteRow } from "./ui/pages/routes";
 import { projectCodexIdentity, projectGrokIdentity, type AuthManagementProjection } from "./auth-management";
@@ -345,7 +345,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         hostname: plan.hostname,
         method: plan.method,
         transport: plan.upgrade === "websocket" ? "websocket" : "http",
-        path: publicExecutionPlanPath(plan),
+        path: plan.path,
         aliases: [...(plan.aliases ?? [])],
         personalOnly: plan.personalOnly === true,
         ...(planEvidence ? { evidence: planEvidence } : {}),

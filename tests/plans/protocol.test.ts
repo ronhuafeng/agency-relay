@@ -16,8 +16,7 @@ describe("Execution Plan protocol", () => {
       "file_upload",
       "transparent",
       "video_poll",
-      "video_start",
-      "websocket_transparent"
+      "video_start"
     ].sort());
     for (const plan of listExecutionPlans()) {
       expect(["openai/codex", "xai/grok", "xai/api"]).toContain(plan.protocol);

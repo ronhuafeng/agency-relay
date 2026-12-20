@@ -6,8 +6,7 @@ import {
   listExecutionPlans,
   listHostnames,
   matchExecutionPlan,
-  plansForHostname,
-  publicExecutionPlanPath
+  plansForHostname
 } from "../../src/plans/execution-plans";
 
 describe("Execution Plans", () => {
@@ -25,15 +24,13 @@ describe("Execution Plans", () => {
         protocol: "xai/api",
         upstream: { id: "xai" }
       });
-      expect(plan.mode).toBe(plan.upgrade === "websocket"
-        ? "websocket_transparent"
-        : "transparent");
+      expect(plan.mode).toBe("transparent");
     }
   });
 
   it("exposes only the endpoint-specific subscription-OAuth-proven xAI REST allowlist", () => {
     const plans = plansForHostname("xai.trustedtunnel.app") ?? [];
-    expect(plans.map((plan) => [plan.id, plan.method, plan.auditPath])).toEqual([
+    expect(plans.map((plan) => [plan.id, plan.method, plan.path])).toEqual([
       ["xai.models", "GET", "/v1/models"],
       ["xai.model", "GET", "/v1/models/{model_id}"],
       ["xai.language_models", "GET", "/v1/language-models"],
@@ -86,7 +83,7 @@ describe("Execution Plans", () => {
   it("matches every declared xAI endpoint and rejects undeclared or nested-resource paths", () => {
     const plans = plansForHostname("xai.trustedtunnel.app") ?? [];
     for (const plan of plans) {
-      const pathname = (plan.auditPath ?? "")
+      const pathname = plan.path
         .replace("{model_id}", "grok-fixture")
         .replace("{voice_id}", "voice-fixture")
         .replace("{request_id}", "request-fixture")
@@ -181,13 +178,10 @@ describe("Execution Plans", () => {
     ]);
   });
 
-  it("declares missing SSE Content-Type completion only on transparent Grok and xAI Responses", () => {
+  it("observes Responses, and so completes a missing SSE Content-Type, only on Grok and xAI Responses", () => {
     expect(listExecutionPlans()
-      .filter((plan) => plan.responseHeaderPolicy !== undefined)
-      .map((plan) => [plan.id, plan.responseHeaderPolicy])).toEqual([
-      ["grok.responses", "complete_missing_sse_content_type"],
-      ["xai.responses", "complete_missing_sse_content_type"]
-    ]);
+      .filter((plan) => plan.protocol !== "openai/codex" && plan.usageObserver === "responses")
+      .map((plan) => plan.id)).toEqual(["grok.responses", "xai.responses"]);
   });
 
   it("projects Dashboard labels and provisional billing from exact plan semantics", () => {
@@ -261,16 +255,6 @@ describe("Execution Plans", () => {
     const planGrants = new Set(listExecutionPlans().map((p) => p.surfaceGrant as string));
     for (const grant of ISSUABLE_SURFACE_GRANTS) {
       expect(planGrants.has(grant)).toBe(true);
-    }
-  });
-
-  it("gives every Grok and xAI executable plan a canonical audit path", () => {
-    const executablePlans = listExecutionPlans().filter((plan) =>
-      plan.protocol !== "openai/codex"
-    );
-
-    for (const plan of executablePlans) {
-      expect(plan.auditPath, plan.id).toBe(publicExecutionPlanPath(plan));
     }
   });
 
@@ -351,7 +335,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok",
       mode: "transparent",
       upstream: { id: "xai" },
-      auditPath: "/v1/images/generations"
+      path: "/v1/images/generations"
     });
   });
 
@@ -372,7 +356,7 @@ describe("Execution Plans", () => {
       method: "GET",
       mode: "transparent",
       upstream: { id: "xai" },
-      auditPath: pathname
+      path: pathname
     });
   });
 
@@ -423,7 +407,7 @@ describe("Execution Plans", () => {
       method: "POST",
       mode: "transparent",
       upstream: { id: "xai" },
-      auditPath: "/v1/tokenize-text"
+      path: "/v1/tokenize-text"
     });
   });
 
@@ -444,7 +428,7 @@ describe("Execution Plans", () => {
       method: "POST",
       mode: "transparent",
       upstream: { id: "xai" },
-      auditPath: pathname
+      path: pathname
     });
   });
 
@@ -476,7 +460,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok",
       mode: "transparent",
       upstream: { id: "xai" },
-      auditPath: "/v1/images/edits"
+      path: "/v1/images/edits"
     });
   });
 
@@ -495,7 +479,7 @@ describe("Execution Plans", () => {
       mode: "video_start",
       mediaCapability: "video_generation",
       upstream: { id: "xai" },
-      auditPath: "/v1/videos/generations"
+      path: "/v1/videos/generations"
     });
   });
 
@@ -517,7 +501,7 @@ describe("Execution Plans", () => {
       mode: "video_start",
       mediaCapability,
       upstream: { id: "xai" },
-      auditPath: pathname
+      path: pathname
     });
   });
 
@@ -531,7 +515,7 @@ describe("Execution Plans", () => {
       method: "GET",
       mode: "video_poll",
       upstream: { id: "xai" },
-      auditPath: "/v1/videos/{request_id}"
+      path: "/v1/videos/{request_id}"
     });
     expect(matchExecutionPlan(new Request(
       "https://grok.trustedtunnel.app/v1/videos/not%2Fa%2Fsingle%2Fsegment"
@@ -553,21 +537,21 @@ describe("Execution Plans", () => {
     ), plans)).toMatchObject({
       id: "grok.files_upload",
       mode: "file_upload",
-      auditPath: "/v1/files"
+      path: "/v1/files"
     });
     expect(matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app/v1/files/${fileId}`
     ), plans)).toMatchObject({
       id: "grok.files_metadata",
       mode: "file_owner",
-      auditPath: "/v1/files/{file_id}"
+      path: "/v1/files/{file_id}"
     });
     expect(matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app/v1/files/${fileId}/content`
     ), plans)).toMatchObject({
       id: "grok.files_content",
       mode: "file_owner",
-      auditPath: "/v1/files/{file_id}/content"
+      path: "/v1/files/{file_id}/content"
     });
     expect(matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app/v1/files/${fileId}`,
@@ -575,7 +559,7 @@ describe("Execution Plans", () => {
     ), plans)).toMatchObject({
       id: "grok.files_delete",
       mode: "file_owner",
-      auditPath: "/v1/files/{file_id}"
+      path: "/v1/files/{file_id}"
     });
     expect(matchExecutionPlan(new Request(
       "https://grok.trustedtunnel.app/v1/files"
@@ -589,7 +573,7 @@ describe("Execution Plans", () => {
     const plans = plansForHostname("api.trustedtunnel.app") ?? [];
     expect(new Set(plans.map(plan => plan.id)).size).toBe(plans.length);
     for (const plan of plans) {
-      const path = publicExecutionPlanPath(plan).replace(/\{[a-z_]+\}/g, "fixture_id");
+      const path = plan.path.replace(/\{[a-z_]+\}/g, "fixture_id");
       const target = "https://api.trustedtunnel.app" + path;
       const headers = plan.upgrade ? { Upgrade: "websocket" } : undefined;
       expect(matchExecutionPlan(new Request(target, { method: plan.method, headers }), plans)?.id).toBe(plan.id);
@@ -604,7 +588,7 @@ describe("Execution Plans", () => {
       .toMatchObject({ id: "codex.models" });
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/transcribe", {
       method: "POST"
-    }), plans)).toMatchObject({ id: "codex.audio_transcriptions", auditPath: "/backend-api/transcribe" });
+    }), plans)).toMatchObject({ id: "codex.audio_transcriptions", path: "/backend-api/transcribe" });
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/codex/realtime/calls?intent=quicksilver", {
       method: "POST"
     }), plans)).toMatchObject({ id: "codex.realtime_calls" });
@@ -613,7 +597,7 @@ describe("Execution Plans", () => {
     }), plans)).toMatchObject({ id: "codex.live" });
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
       headers: { Upgrade: "websocket" }
-    }), plans)).toMatchObject({ id: "codex.responses_websocket", mode: "websocket_transparent" });
+    }), plans)).toMatchObject({ id: "codex.responses_websocket", upgrade: "websocket" });
     for (const url of [
       "https://api.trustedtunnel.app/v1/models",
       "https://api.trustedtunnel.app/v1/audio/speech",
@@ -639,7 +623,7 @@ describe("Execution Plans", () => {
       (candidate) => candidate.id === "codex.responses_websocket"
     );
     expect(plan).toMatchObject({
-      mode: "websocket_transparent",
+      upgrade: "websocket",
       creditCharge: 1
     });
   });

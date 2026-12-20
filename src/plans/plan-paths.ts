@@ -7,7 +7,6 @@ import { UPSTREAMS } from "./upstreams";
 import {
   listExecutionPlans,
   pathSegmentPattern,
-  publicExecutionPlanPath,
   type ExecutionPlan
 } from "./execution-plans";
 
@@ -38,16 +37,21 @@ function fillTemplate(template: string, values: ReadonlyMap<string, string>): st
 }
 
 /**
- * The upstream URL for a request already matched to `plan`: its declared origin,
- * its declared upstream path with canonical segment values, and the request query.
+ * The upstream URL for a request already matched to `plan`: its declared origin, its upstream
+ * path, and the request query. A plan whose upstream path is its own path forwards the matched
+ * request path; any other upstream path takes its segment values from the request path.
  */
 export function upstreamUrl(plan: ExecutionPlan, request: URL): URL {
-  const canonical = publicExecutionPlanPath(plan);
-  const values = templateValues(canonical, request.pathname);
-  if (!values) throw new Error(`Request path does not match Execution Plan ${plan.id}`);
-  const target = new URL(fillTemplate(plan.upstream.path, values), UPSTREAMS[plan.upstream.id].origin);
+  const target = new URL(upstreamPath(plan, request.pathname), UPSTREAMS[plan.upstream.id].origin);
   target.search = request.search;
   return target;
+}
+
+function upstreamPath(plan: ExecutionPlan, pathname: string): string {
+  if (plan.upstream.path === plan.path) return pathname;
+  const values = templateValues(plan.path, pathname);
+  if (!values) throw new Error(`Request path does not match Execution Plan ${plan.id}`);
+  return fillTemplate(plan.upstream.path, values);
 }
 
 interface AliasRule {
@@ -59,7 +63,7 @@ interface AliasRule {
 function aliasRules(plans: readonly ExecutionPlan[]): ReadonlyMap<string, readonly AliasRule[]> {
   const byHost = new Map<string, AliasRule[]>();
   for (const plan of plans) {
-    const canonical = publicExecutionPlanPath(plan);
+    const canonical = plan.path;
     for (const alias of plan.aliases ?? []) {
       const rules = byHost.get(plan.hostname) ?? [];
       const existing = rules.find(rule => rule.alias === alias);

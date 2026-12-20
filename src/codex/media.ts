@@ -103,14 +103,13 @@ export async function forwardCodexWebSocket(
   attempt: AdmittedProviderAttempt, plan: ExecutionPlan, token: FreshAccessToken
 ) {
   const credentials = {
-    baseUrl: target.origin,
     accessToken: token.access_token,
     upstreamClientIdentity: "none" as const,
     fallbackIdentityVersion: null,
     extraHeaders: token.account_id ? [["ChatGPT-Account-Id", token.account_id] as const] : []
   };
   try {
-    const result = await forwardTransparentWebSocket(new Request(target, request), deps, credentials);
+    const result = await forwardTransparentWebSocket(request, deps, target, credentials);
     const accepted = result.status === 101;
     if (plan.personalOnly && !accepted) result.headers.set("Cache-Control", "no-store");
     ctx.waitUntil(attempt.complete({

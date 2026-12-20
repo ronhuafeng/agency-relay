@@ -1,5 +1,5 @@
 import { HttpError } from "../errors";
-import { forwardableRequestHeaders, forwardableResponseHeaders } from "../proxy/adapter";
+import { forwardableRequestHeaders, observedResponseHeaders, withSearch } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { TRANSPORT_TRACE_HEADER } from "../egress/fetch";
 import { UPSTREAMS } from "../plans/upstreams";
@@ -318,14 +318,10 @@ function transparentUpstream(
   body: ReadableStream<Uint8Array> | null = upstream.body,
   transport: TransportObservation["transport"] | null = null
 ): Response {
-  const headers = forwardableResponseHeaders(upstream.headers);
-  if (upstream.status === 200 && transport === "http_sse" && !headers.has("content-type")) {
-    headers.set("content-type", "text/event-stream");
-  }
   return new Response(body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers,
+    headers: observedResponseHeaders(upstream, transport),
     encodeBody: "manual"
   });
 }
@@ -423,13 +419,6 @@ async function rejectCodexRedirect(response: Response): Promise<Response> {
 
 function elapsedMs(deps: AppDependencies, requestContext: RequestContext): number {
   return Math.max(0, deps.now().getTime() - requestContext.startedAt);
-}
-
-/** The plan's upstream URL with the query the identity projection settled on. */
-function withSearch(target: URL, search: string): string {
-  const url = new URL(target);
-  url.search = search;
-  return url.href;
 }
 
 /** Marks the request with this forwarder's trace; egress keeps it off the upstream wire. */

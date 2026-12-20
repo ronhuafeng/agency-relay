@@ -1,8 +1,7 @@
 import { asRecord } from "../records";
 import type { ExecutionPlan } from "../plans/execution-plans";
-import { UPSTREAMS } from "../plans/upstreams";
+import { upstreamUrl } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
-import { assertProviderBaseUrl } from "../proxy/origin";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
 import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderAttemptOutcome, type ProviderResult } from "../auth/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
@@ -13,13 +12,14 @@ export const MAX_PROVIDER_CONTROL_RESPONSE_BYTES = 64 * 1024;
 export async function forwardProviderControl(
   request: Request,
   deps: ExecutionDependencies,
+  target: URL,
   credentials: ProxyUpstreamCredentials,
   attempt: AdmittedProviderAttempt,
   body?: BodyInit | null
 ): Promise<{ upstream: Response; bytes: Uint8Array }> {
   let upstream: Response;
   try {
-    upstream = await forwardTransparentProxy(request, deps, credentials, body);
+    upstream = await forwardTransparentProxy(request, deps, target, credentials, body);
   } catch (error) {
     failAttemptedProxy(attempt, error);
     throw error;
@@ -189,12 +189,14 @@ export async function forwardNpeWithAudit(
   deps: ExecutionDependencies,
   requestContext: RequestContext,
   plan: ExecutionPlan,
+  target: URL,
   credentials: ProxyUpstreamCredentials,
   body: BodyInit | null | undefined,
   attempt: AdmittedProviderAttempt,
   responseObserver?: NpeResponseObserver
 ): Promise<Response> {
   const observeResponseUsage = plan.usageObserver === "responses";
+  const socket = plan.upgrade === "websocket";
   const upstreamStartedAt = deps.now().getTime();
   let upstreamHeadersAt: number | null = null;
   let timingLogged = false;
@@ -242,8 +244,6 @@ export async function forwardNpeWithAudit(
     const auditOnHeaders = plan.protocol === "xai/api" && plan.usageObserver === "none";
     const forwardOptions: ProxyForwardOptions = auditOnHeaders ? {} : {
       observeUsage: observeResponseUsage,
-      completeMissingSseContentType:
-        plan.responseHeaderPolicy === "complete_missing_sse_content_type",
       onResponseChunk: responseObserver?.onChunk,
       now: deps.now,
       waitUntil: (p) => ctx.waitUntil(p),
@@ -272,7 +272,7 @@ export async function forwardNpeWithAudit(
         }
         const cancelled = outcome.kind === "cancelled";
         const readFailed = outcome.kind === "error";
-        const accepted = plan.mode === "websocket_transparent"
+        const accepted = socket
           ? outcome.upstreamStatus === 101
           : isSuccess(outcome.upstreamStatus);
         const status: "ok" | "error" = closeRejected || cancelled || readFailed || !accepted
@@ -293,12 +293,12 @@ export async function forwardNpeWithAudit(
         });
       }
     };
-    const response = plan.mode === "websocket_transparent"
-      ? await forwardTransparentWebSocket(request, deps, credentials, forwardOptions)
-      : await forwardTransparentProxy(request, deps, credentials, body, forwardOptions);
+    const response = socket
+      ? await forwardTransparentWebSocket(request, deps, target, credentials, forwardOptions)
+      : await forwardTransparentProxy(request, deps, target, credentials, body, forwardOptions);
     upstreamHeadersAt = deps.now().getTime();
     if (auditOnHeaders) {
-      const accepted = plan.mode === "websocket_transparent"
+      const accepted = socket
         ? response.status === 101
         : isSuccess(response.status);
       scheduleAccountingOutcome({
@@ -329,7 +329,9 @@ export async function forwardNpeWithAudit(
   }
 }
 
+/** Admit the attempt, then name where it goes and the credential it carries. */
 export async function beginGrokProviderAttempt(
+  request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
   deps: ExecutionDependencies,
@@ -337,12 +339,13 @@ export async function beginGrokProviderAttempt(
   auth: AuthenticatedUser,
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
-): Promise<{ attempt: AdmittedProviderAttempt; credentials: ProxyUpstreamCredentials }> {
+): Promise<{ attempt: AdmittedProviderAttempt; target: URL; credentials: ProxyUpstreamCredentials }> {
   const attempt = await admitProviderAttempt({
     env, ctx, now: deps.now, fetch: deps.fetch, requestContext, auth, plan
   });
   return {
     attempt,
+    target: upstreamUrl(plan, new URL(request.url)),
     credentials: npeTransparentCredentials(plan, attempt.credential.accessToken, fallbackIdentityVersion)
   };
 }
@@ -353,7 +356,6 @@ function npeTransparentCredentials(
   fallbackIdentityVersion: string | null
 ): ProxyUpstreamCredentials {
   const credentials: ProxyUpstreamCredentials = {
-    baseUrl: providerBaseUrl(plan),
     accessToken,
     upstreamClientIdentity: plan.upstreamClientIdentity,
     fallbackIdentityVersion
@@ -373,11 +375,6 @@ function npeTransparentCredentials(
     credentials.extraHeaders = [["Accept-Encoding", "identity"]];
   }
   return credentials;
-}
-
-/** Grok and xAI plans forward their canonical path unchanged; the catalog enforces that. */
-function providerBaseUrl(plan: ExecutionPlan): string {
-  return assertProviderBaseUrl(UPSTREAMS[plan.upstream.id].origin);
 }
 
 export function providerResultForBodyOutcome(outcome: ProxyResponseBodyOutcome): ProviderResult {

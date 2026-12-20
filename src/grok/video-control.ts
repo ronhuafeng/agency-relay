@@ -22,11 +22,11 @@ export async function executeVideoStartPlan(
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
 ): Promise<Response> {
-  const { attempt, credentials } = await beginGrokProviderAttempt(
-    env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+  const { attempt, target, credentials } = await beginGrokProviderAttempt(
+    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const { upstream, bytes } = await forwardProviderControl(
-    request, deps, credentials, attempt, request.body
+    request, deps, target, credentials, attempt, request.body
   );
 
   const rejected = rejectedControlResponse(attempt, upstream, bytes);
@@ -97,11 +97,11 @@ export async function executeVideoPollPlan(
   }
 
   // Resolve on every poll so silent refresh and reauthorization state remain live.
-  const { attempt, credentials } = await beginGrokProviderAttempt(
-    env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+  const { attempt, target, credentials } = await beginGrokProviderAttempt(
+    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const { upstream, bytes } = await forwardProviderControl(
-    request, deps, credentials, attempt
+    request, deps, target, credentials, attempt
   );
 
   const rejected = rejectedControlResponse(attempt, upstream, bytes);

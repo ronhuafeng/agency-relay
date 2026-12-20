@@ -217,8 +217,8 @@ describe("forwarders beneath the egress policy", () => {
         method: "POST", body: "{}", headers: { Authorization: "Bearer caller-key", "X-Request-Tag": "t" }
       }),
       routed(env({ EGRESS_PROXY: binding }), directFetch),
+      new URL("/v1/responses", CHATGPT),
       {
-        baseUrl: CHATGPT,
         accessToken: "provider-secret",
         upstreamClientIdentity: "none",
         fallbackIdentityVersion: null

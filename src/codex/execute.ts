@@ -5,7 +5,7 @@ import { bindCreatedMedia, forwardCodexWebSocket, requestedResource, requireMedi
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { forwardCodexBackend, forwardResponses, type CodexProviderTerminalOutcome } from "./adapter";
 import { HttpError } from "../errors";
-import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
+import { type ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
@@ -88,7 +88,7 @@ export async function executeCodexPlan(
       };
     // A WebSocket is a different transport: a handshake, then a frame relay.
     if (plan.upgrade) return await forwardCodexWebSocket(request, target, deps, ctx, attempt, plan, token);
-    const route = publicExecutionPlanPath(plan);
+    const route = plan.path;
     const options = {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
