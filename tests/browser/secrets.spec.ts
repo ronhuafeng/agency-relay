@@ -27,7 +27,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => { if (rendererDirectory) rmSync(rendererDirectory, { recursive: true, force: true }); });
 
-type ClipboardMode = 'missing' | 'rejected' | 'throws' | 'unconfirmed' | 'resolved' | 'pending';
+type ClipboardMode = 'missing' | 'rejected' | 'resolved' | 'pending';
 
 async function clipboardMode(page: Page, mode: ClipboardMode) {
   await page.addInitScript((mode) => {
@@ -37,9 +37,7 @@ async function clipboardMode(page: Page, mode: ClipboardMode) {
       writeText(value: string) {
         ++state.calls;
         state.matched = value === document.querySelector('[data-created-token]')?.textContent;
-        if (mode === 'throws') throw new DOMException('Clipboard blocked', 'NotAllowedError');
         if (mode === 'rejected') return Promise.reject(new DOMException('Clipboard blocked', 'NotAllowedError'));
-        if (mode === 'unconfirmed') return undefined;
         if (mode === 'pending') return new Promise<void>((resolve, reject) => { state.resolve = resolve; state.reject = () => reject(new DOMException('Clipboard blocked', 'NotAllowedError')); });
         return Promise.resolve();
       }
@@ -83,30 +81,30 @@ async function noPersistence(page: Page) {
 for (const identity of ['member', 'admin'] as const) {
   test.describe(`${identity} shared one-time copy`, () => {
     test.use({ identity });
-    for (const mode of ['missing', 'rejected', 'throws', 'unconfirmed'] as const) {
-      test(`${mode}: honest failure, full keyboard selection and cancellation`, async ({ page, worker }) => {
-        await clipboardMode(page, mode); const result = await resultPage(page, identity);
-        const copy = result.getByRole('button', { name: '复制密钥', exact: true });
-        await copy.focus(); const scroll = await page.evaluate(() => scrollY);
-        await page.keyboard.press('Enter');
-        await expect(result.getByRole('status')).toContainText('未能复制到剪贴板');
-        await expect(result.getByRole('button', { name: '已复制', exact: true })).toHaveCount(0);
-        await expect(copy).toBeFocused();
-        expect(Math.abs(await page.evaluate(() => scrollY) - scroll)).toBeLessThanOrEqual(1);
-        await page.keyboard.press('Tab');
-        await expect(result.getByRole('button', { name: '选择密钥', exact: true })).toBeFocused();
-        await page.keyboard.press('Enter');
-        expect(await selectionIsComplete(page)).toBe(true);
-        await expect(result.getByRole('status')).toContainText('已选择密钥，请手动复制');
-        expect(Math.abs(await page.evaluate(() => scrollY) - scroll)).toBeLessThanOrEqual(1);
-        await page.keyboard.press('Escape');
-        await expect(result.getByRole('button', { name: '选择密钥', exact: true })).toBeFocused();
-        expect(await page.evaluate(() => getSelection()?.toString().length)).toBe(0);
-        expect(await result.locator('textarea,input').count()).toBe(0);
-        await noPersistence(page);
-        expect(worker.requests.filter(request => request.method !== 'GET')).toHaveLength(0);
-      });
-    }
+    // tests/admin/secrets.test.ts owns every clipboard failure permutation; one
+    // rejected write proves the browser's focus, scroll and selection outcome.
+    test('rejected copy: honest failure, full keyboard selection and cancellation', async ({ page, worker }) => {
+      await clipboardMode(page, 'rejected'); const result = await resultPage(page, identity);
+      const copy = result.getByRole('button', { name: '复制密钥', exact: true });
+      await copy.focus(); const scroll = await page.evaluate(() => scrollY);
+      await page.keyboard.press('Enter');
+      await expect(result.getByRole('status')).toContainText('未能复制到剪贴板');
+      await expect(result.getByRole('button', { name: '已复制', exact: true })).toHaveCount(0);
+      await expect(copy).toBeFocused();
+      expect(Math.abs(await page.evaluate(() => scrollY) - scroll)).toBeLessThanOrEqual(1);
+      await page.keyboard.press('Tab');
+      await expect(result.getByRole('button', { name: '选择密钥', exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+      expect(await selectionIsComplete(page)).toBe(true);
+      await expect(result.getByRole('status')).toContainText('已选择密钥，请手动复制');
+      expect(Math.abs(await page.evaluate(() => scrollY) - scroll)).toBeLessThanOrEqual(1);
+      await page.keyboard.press('Escape');
+      await expect(result.getByRole('button', { name: '选择密钥', exact: true })).toBeFocused();
+      expect(await page.evaluate(() => getSelection()?.toString().length)).toBe(0);
+      expect(await result.locator('textarea,input').count()).toBe(0);
+      await noPersistence(page);
+      expect(worker.requests.filter(request => request.method !== 'GET')).toHaveLength(0);
+    });
 
     test('resolved-call contract checks the exact displayed value, focus and scroll', async ({ page, worker }, testInfo) => {
       testInfo.annotations.push({ type: 'clipboard-evidence', description: 'Synthetic resolved API call verifies arguments and UI only; not an OS clipboard claim.' });
