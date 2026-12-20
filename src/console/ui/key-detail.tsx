@@ -27,7 +27,7 @@ function KeyAccount({model, keyId, grant, client, editable}: {readonly model: Ad
   };
   return <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}${model.selectedPersonId ? `?person=${encodeURIComponent(model.selectedPersonId)}` : ""}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
     <input type="hidden" name="key_return" value={model.canonicalUrl} />
-    <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: credentials.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...credentials.map((credential) => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled}))]}} />
+    <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: credentials.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...credentials.map((credential) => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled, state: credential.state}))]}} />
     <ConfirmationFallback message={warning.primary} details={warning.details} />
     <Button type="submit" variant="outline" disabled={!credentials.some(credential => !credential.disabled)}>使用这个连接</Button>
   </form>;
