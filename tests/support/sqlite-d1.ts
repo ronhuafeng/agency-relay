@@ -4,7 +4,22 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlit
 export interface TestD1 {
   binding: D1Database;
   sqlite: DatabaseSync;
+  /**
+   * From now on every read (a SELECT or WITH statement) that names `table` after FROM or JOIN
+   * rejects when it executes, as an unavailable D1 read does. Writes keep working. A test asserts
+   * `fired` so an injection that no longer matches the code under test fails instead of passing.
+   */
+  failReads(table: string): ReadFailure;
   close(): void;
+}
+
+export interface ReadFailure {
+  readonly table: string;
+  /** The error message every failed read carries. */
+  readonly message: string;
+  /** How many reads have failed so far. */
+  readonly fired: number;
+  restore(): void;
 }
 
 export function createTestD1(options: {
@@ -26,11 +41,37 @@ export function createTestD1(options: {
       sqlite.exec(readFileSync(new URL(`../../migrations/${migration}`, import.meta.url), "utf8"));
     }
   }
+  const failures = new Set<ReadFailureState>();
   return {
-    binding: new SqliteD1(sqlite, options) as unknown as D1Database,
+    binding: new SqliteD1(sqlite, options, failures) as unknown as D1Database,
     sqlite,
+    failReads(table) {
+      const state: ReadFailureState = {
+        table,
+        message: `Synthetic ${table} read failure`,
+        fired: 0,
+        reads: new RegExp(`^\\s*(?:SELECT|WITH)\\b[\\s\\S]*\\b(?:FROM|JOIN)\\s+${table}\\b`, "i"),
+        restore: () => { failures.delete(state); }
+      };
+      failures.add(state);
+      return state;
+    },
     close: () => sqlite.close()
   };
+}
+
+interface ReadFailureState extends ReadFailure {
+  fired: number;
+  readonly reads: RegExp;
+}
+
+function failRead(failures: ReadonlySet<ReadFailureState>, sql: string): void {
+  for (const failure of failures) {
+    if (failure.reads.test(sql)) {
+      failure.fired += 1;
+      throw new Error(failure.message);
+    }
+  }
 }
 
 function migrationNames(): string[] {
@@ -47,12 +88,13 @@ class SqliteD1 {
       onBind?: (sql: string, values: readonly unknown[]) => void;
       beforeRun?: (sql: string) => void | Promise<void>;
       onBatch?: () => void;
-    }
+    },
+    private readonly failures: ReadonlySet<ReadFailureState>
   ) {}
 
   prepare(sql: string): SqliteD1Statement {
     this.hooks.onPrepare?.(sql);
-    return new SqliteD1Statement(this.sqlite.prepare(sql), sql, this.hooks);
+    return new SqliteD1Statement(this.sqlite.prepare(sql), sql, this.hooks, this.failures);
   }
 
   async batch(statements: SqliteD1Statement[]): Promise<unknown[]> {
@@ -84,7 +126,8 @@ class SqliteD1Statement {
     private readonly hooks: {
       onBind?: (sql: string, values: readonly unknown[]) => void;
       beforeRun?: (sql: string) => void | Promise<void>;
-    }
+    },
+    private readonly failures: ReadonlySet<ReadFailureState>
   ) {}
 
   bind(...values: unknown[]): this {
@@ -94,6 +137,7 @@ class SqliteD1Statement {
   }
 
   async first<T>(columnName?: string): Promise<T | null> {
+    failRead(this.failures, this.sql);
     const row = this.statement.get(...this.values) as Record<string, unknown> | undefined;
     if (row === undefined) {
       return null;
@@ -102,6 +146,7 @@ class SqliteD1Statement {
   }
 
   async all<T>(): Promise<{ success: true; results: T[]; meta: Record<string, never> }> {
+    failRead(this.failures, this.sql);
     return {
       success: true,
       results: this.statement.all(...this.values) as T[],
@@ -132,6 +177,7 @@ class SqliteD1Statement {
     meta: { changes: number; last_row_id: number };
   }> {
     await this.hooks.beforeRun?.(this.sql);
+    failRead(this.failures, this.sql);
     if (this.statement.columns().length > 0) {
       return {
         success: true,

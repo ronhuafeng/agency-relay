@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { expect, onTestFinished, vi, type Mock } from "vitest";
-import { CODEX_AUTH_COLUMNS, SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
+import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
@@ -11,7 +11,7 @@ import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
-import { createTestD1, type TestD1 } from "../support/sqlite-d1";
+import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
 
 export interface Fixture {
   env: Env;
@@ -38,7 +38,6 @@ export interface FixtureOptions {
   env?: Partial<Env>;
   requestAuditSchema?: "full" | "missing";
   usageSchema?: "full" | "missing";
-  dashboardReadFailure?: "usage" | "auth";
   /** Runs before every write statement, after the fixture's own hooks. */
   beforeRun?: (sql: string) => void | Promise<void>;
 }
@@ -76,7 +75,6 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
   const db = new RouterTestDatabase(
     options.requestAuditSchema ?? "full",
     options.usageSchema ?? "full",
-    options.dashboardReadFailure,
     options.beforeRun
   );
   onTestFinished(() => db.close());
@@ -586,15 +584,10 @@ export class RouterTestDatabase {
   constructor(
     requestAuditSchema: "full" | "missing" = "full",
     usageSchema: "full" | "missing" = "full",
-    dashboardReadFailure?: "usage" | "auth",
     beforeRun?: (sql: string) => void | Promise<void>
   ) {
     this.testDb = createTestD1({
-      onPrepare: (sql) => {
-        this.preparedSql.push(sql);
-        // The ChatGPT account read fails while every write and the Grok read still work.
-        if (dashboardReadFailure === "auth" && sql.includes(`SELECT ${CODEX_AUTH_COLUMNS} FROM credentials`)) throw new Error("auth dashboard read failed");
-      },
+      onPrepare: (sql) => this.preparedSql.push(sql),
       onBind: (_sql, values) => this.preparedBindings.push([...values]),
       beforeRun: async (sql) => {
         if (sql.replace(/\s+/g, " ").trim().startsWith("UPDATE api_keys SET last_used_at")) {
@@ -614,7 +607,7 @@ export class RouterTestDatabase {
     if (requestAuditSchema === "missing") {
       this.sqlite.exec("DROP TABLE request_audit");
     }
-    if (usageSchema === "missing" || dashboardReadFailure === "usage") {
+    if (usageSchema === "missing") {
       // An unavailable ledger takes its writers with it; the audit insert itself still commits.
       this.sqlite.exec("DROP TRIGGER response_usage; DROP TRIGGER video_start_usage; DROP TRIGGER video_terminal_usage; DROP TABLE usage_daily; DROP TABLE media_usage_daily");
     }
@@ -622,6 +615,11 @@ export class RouterTestDatabase {
 
   close(): void {
     this.testDb.close();
+  }
+
+  /** See TestD1.failReads. */
+  failReads(table: string): ReadFailure {
+    return this.testDb.failReads(table);
   }
 
   forgetIdentityVersions(): void {
