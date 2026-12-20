@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../../src/console/usage-query";
 import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
-import { readUsageReport } from "../../src/console/ui/models";
 import { UsagePage } from "../../src/console/ui/pages/usage";
 import { UsageTrends } from "../../src/console/ui/usage-trends";
 import { handleRequest } from "../../src/router";
@@ -19,11 +18,6 @@ function textFor(node: Element, label: string): string | undefined {
 }
 
 describe("exact bounded usage dates", () => {
-  it("hydrates exact-range personal exports without admitting foreign destinations", () => {
-    const value = {records: [], emptyLabel: "empty", exportUrl: "/me/usage?from=2026-06-18&to=2026-06-24", truncated: false, filterPlaceholder: "model", limitNote: "100"};
-    expect(readUsageReport(value)?.exportUrl).toBe(value.exportUrl);
-    expect(readUsageReport({...value, exportUrl: "//foreign.test/me/usage"})).toBeNull();
-  });
   it.each([
     "day=2026-02-29", "day=2026-04-31", "day=2026-13-01", "day=2026-2-01", "day=", "day=2026-06-24&scope=all",
     "day=2026-06-24&from=2026-06-01&to=2026-06-30", "scope=all&from=2026-06-01&to=2026-06-30",

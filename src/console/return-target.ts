@@ -73,7 +73,7 @@ export function consoleReturnTarget(value: string): string | null {
   if (view === "search" && (!query.get("q")?.trim() || query.has("range"))) return null;
   if (!fields || [...query.keys()].some(field => !['view', 'range', ...fields].includes(field))) return null;
   if (query.has('group') && !['upstream', 'user', 'model'].includes(query.get('group')!)) return null;
-  if (query.has('kind') && !['all', 'everyone', 'human', 'admin', 'service'].includes(query.get('kind')!)) return null;
+  if (query.has('kind') && !['everyone', 'human', 'admin', 'service'].includes(query.get('kind')!)) return null;
   if(query.has('installation')&&!/^[a-z][a-z0-9-]{0,63}$/.test(query.get('installation')!))return null;
   if(view==='runtime'&&(query.has('q')||query.has('page')||query.has('section'))&&!query.has('installation'))return null;
   if(query.has('section')&&!isRuntimeSection(query.get('section')!))return null;
@@ -108,10 +108,6 @@ export function consoleReturnTarget(value: string): string | null {
         if (!Array.isArray(decoded) || decoded.length !== 2 || typeof decoded[0] !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(decoded[0]) || !Number.isFinite(Date.parse(decoded[0])) || typeof decoded[1] !== 'string' || !isSafePublicId(decoded[1])) return null;
       } catch { return null; }
     } else if (query.has('audit_direction')) return null;
-  }
-  if (query.get('kind') === 'all') {
-    query.set('kind', 'human');
-    return url.pathname + url.search + url.hash;
   }
   return value;
 }

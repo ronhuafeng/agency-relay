@@ -97,7 +97,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   const inventoryQuery = new URLSearchParams();
   for (const key of ["kind", "q", "page", "page_size", "key_q", "key_page", ...(view === "usage" ? ["plan", "model", "group"] : []), ...REQUEST_HISTORY_FIELDS]) {
     const value = input.url.searchParams.get(key)?.trim();
-    if (value && (key !== "audit_request_type" || input.url.searchParams.get("audit_request")?.trim())) inventoryQuery.set(key, key === "kind" && value === "all" ? "human" : value);
+    if (value && (key !== "audit_request_type" || input.url.searchParams.get("audit_request")?.trim())) inventoryQuery.set(key, value);
   }
   const runtimeQuery = new URLSearchParams();
   if (view === "runtime") for (const key of ["installation", "section"]) {
@@ -168,7 +168,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
     || url.searchParams.getAll("task").length > 1
     || url.searchParams.getAll("key").length > 1
     || url.searchParams.getAll("account").length > 1
-    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["all", "everyone", "human", "admin", "service"].includes(url.searchParams.get("kind")!)))
+    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["everyone", "human", "admin", "service"].includes(url.searchParams.get("kind")!)))
     || (url.searchParams.has("page_size") && (url.searchParams.getAll("page_size").length !== 1 || url.searchParams.get("view") !== "access" || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === url.searchParams.get("page_size"))))
     || (url.searchParams.has("account") && (url.searchParams.get("view") !== "credentials" || !/^(codex|grok):\S[\s\S]*$/.test(url.searchParams.get("account")!) || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("account")!) || url.searchParams.has("task")))
     || (url.searchParams.has("key") && (!["access", "setup"].includes(url.searchParams.get("view") ?? "") || !url.searchParams.get("person")?.trim() || !url.searchParams.get("key")?.trim() || url.searchParams.has("task") && !(url.searchParams.get("view") === "setup" && url.searchParams.get("task") === "sync-configuration")))

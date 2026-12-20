@@ -6,7 +6,7 @@ it("imports only display metadata and substitutes unusable local key material", 
   const db = createTestD1();
   try {
     const stamp = "2026-10-04T00:00:00.000Z";
-    const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys(snapshotColumns).map(name=>[name, []])) };
+    const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name=>[name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", account_kind: "human", login_capable: 1, role: "user", status: "active", display_name: null, created_at: stamp, updated_at: stamp }];
     snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
     importSnapshot(db.sqlite, snapshot);

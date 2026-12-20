@@ -7,7 +7,7 @@ import { MemberKeyForm, CreditPolicyForm, AddAccountView } from "../../src/conso
 import { Button } from "../../src/console/ui/components/button";
 import { DashLink, VisibleRowFilter } from "../../src/console/ui/chrome";
 import { initializeVisibleRowFilters } from "../../src/console/client/filters";
-import { readMemberKeyForm, readCapabilityComparison, readUsageReport, type UsageReportControl } from "../../src/console/ui/models";
+import { readMemberKeyForm, type UsageReportControl } from "../../src/console/ui/models";
 import { UsageReport } from "../../src/console/ui/usage-report";
 import { element } from "../support/browser-dom";
 vi.stubGlobal("ResizeObserver", class { observe(): void {} unobserve(): void {} disconnect(): void {} });
@@ -66,7 +66,7 @@ describe("typed console controls", () => {
     expect(amount.disabled).toBe(false); expect(new FormData(form).get("monthly_allowance")).toBe("25");
   });
   it("rejects malformed island input at its boundary", () => {
-    expect(readMemberKeyForm({...model, canCreate: "true"})).toBe(null); expect(readCapabilityComparison({view: {surfaces: [{}], groups: []}, routesHref: "?view=surfaces"})).toBe(null);
+    expect(readMemberKeyForm({...model, canCreate: "true"})).toBe(null);
   });
   it("shows results directly and links one coherent secondary detail", () => {
     document.body.innerHTML = renderToString(createElement(UsageReport, {control: usage}));
@@ -84,13 +84,6 @@ describe("typed console controls", () => {
     document.body.innerHTML = renderToString(createElement(UsageReport, {control: {...usage, records: []}}));
     expect(element(".empty", HTMLElement).textContent).toBe(usage.emptyLabel);
     expect(document.querySelector("a[download],input,details")).toBe(null);
-  });
-  it("rejects malformed usage values and an export URL outside its read boundary", () => {
-    expect(readUsageReport({...usage, exportUrl: "https://other.test/admin/usage?"})).toBe(null);
-    expect(readUsageReport({...usage, records: [{...usage.records[0], metrics: [{label: "请求", value: 12}]}]})).toBe(null);
-    expect(readUsageReport(usage)).toEqual(usage);
-    expect(readUsageReport({...usage, exportUrl: "/me/usage"})?.exportUrl).toBe("/me/usage");
-    expect(readUsageReport({...usage, exportUrl: "/me/usage?user_id=someone"})).toBe(null);
   });
   it("renders a disabled local filter before its runtime can handle input", () => {
     const table = createElement("table", null, createElement("tbody", null,

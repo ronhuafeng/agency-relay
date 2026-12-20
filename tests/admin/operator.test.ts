@@ -1237,7 +1237,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(dashboard.status).toBe(200);
     await expect(dashboard.text()).resolves.toContain("operator@example.com");
 
-    for (const path of ["app.webmanifest", "app-worker.js", "app-icon-192.png", "app-icon-512.png", "console.js"]) {
+    for (const path of ["app.webmanifest", "app-worker.js", "app-icon-192.png", "app-icon-512.png"]) {
       const resource = await handleRequest(new Request(`https://admin.example.test/admin/${path}`, { headers }), fixture.env, fixture.ctx, fixture.deps);
       expect(resource.status).toBe(200);
       const denied = await handleRequest(new Request(`https://admin.example.test/admin/${path}`, {

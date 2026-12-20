@@ -66,16 +66,14 @@ export function readSnapshot(): PreviewSnapshot | null {
   return existsSync(snapshotPath) ? JSON.parse(readFileSync(snapshotPath, "utf8")) as PreviewSnapshot : null;
 }
 export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) {
-  const reportTables = Object.keys(reportSnapshotColumns);
-  if (reportTables.some(table => snapshot.tables[table] !== undefined) && reportTables.some(table => !Array.isArray(snapshot.tables[table]))) throw new Error("Incomplete preview reports");
+  const tables = Object.entries({ ...snapshotColumns, ...reportSnapshotColumns });
+  if (tables.some(([table]) => !Array.isArray(snapshot.tables[table]))) throw new Error("Incomplete preview snapshot");
   sqlite.exec("BEGIN");
   try {
-    for (const [table, columns] of Object.entries({ ...snapshotColumns, ...reportSnapshotColumns })) {
+    for (const [table, columns] of tables) {
       const rows = snapshot.tables[table];
-      if (rows === undefined && Object.hasOwn(reportSnapshotColumns, table)) continue;
       if (table==="personal_codex_connections") {
-        if (!rows && snapshot.tables.credentials.some(auth=>auth.kind==="personal")) throw new Error("Refresh the preview snapshot to include personal connections");
-        for (const [index,row] of (rows??[]).entries()) {
+        for (const [index,row] of rows.entries()) {
           // Local-only inert references let SQLite enforce ownership on every binding.
           const local="preview-only-"+index;
           sqlite.prepare(`INSERT INTO personal_codex_connections
@@ -85,14 +83,6 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
         }
         continue;
       }
-      if (table === "xai_connection_access" && rows === undefined) {
-        if (snapshot.tables.api_key_surface_credentials?.some(binding => binding.surface_grant === "surface:xai")
-          || snapshot.tables.organization_surface_credential_defaults?.some(binding => binding.surface_grant === "surface:xai")) {
-          throw new Error("Refresh the preview snapshot to include xAI connection permissions");
-        }
-        continue;
-      }
-      if (!Array.isArray(rows)) throw new Error("Incomplete preview snapshot");
       if (table === "organization_surface_credit_defaults") sqlite.exec(`DELETE FROM ${table}`);
       const extra = table === "api_keys" ? ["key_prefix", "key_hash"] : [];
       const names = [...columns, ...extra];
@@ -108,16 +98,16 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
           // Import historical bindings before restoring the captured pause/disconnect.
           if(personal && name==="status") return "active";
           if(name==="admission_state") return "enabled";
-          return row[name] ?? (name==="terminal_measurements" || name==="confirmed_completions" ? 0 : null);
+          return row[name] ?? null;
         };
         statement.run(...columns.map(value), ...(extra.length ? [`preview_${index}`, `invalid-preview-hash-${index}`] : []));
         if (provisional && provisional.changes) sqlite.prepare(`DELETE FROM xai_connection_access WHERE user_id = (SELECT user_id FROM api_keys WHERE id = ?) AND credential_id = ?`).run(row.api_key_id!, row.credential_id!);
       });
     }
     for (const auth of snapshot.tables.credentials.filter(row=>row.kind==="personal" || row.admission_state==="paused")) {
-      sqlite.prepare("UPDATE credentials SET status=?,admission_state=? WHERE id=?").run(auth.status!,auth.admission_state??"enabled",auth.id!);
+      sqlite.prepare("UPDATE credentials SET status=?,admission_state=? WHERE id=?").run(auth.status!,auth.admission_state!,auth.id!);
     }
-    for (const row of snapshot.tables.personal_codex_connections??[]) {
+    for (const row of snapshot.tables.personal_codex_connections) {
       if(row.display_state==="disconnected") sqlite.prepare("UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id=?").run(row.credential_id!);
       else if(row.display_state==="reauth_required") sqlite.prepare("UPDATE personal_codex_connections SET client_id='preview-inactive' WHERE credential_id=?").run(row.credential_id!);
       else if(row.display_state!=="active") throw new Error("Unknown personal connection state");

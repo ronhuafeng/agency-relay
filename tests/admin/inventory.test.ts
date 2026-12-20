@@ -112,10 +112,7 @@ describe("complete dashboard inventories", () => {
     expect(listed).toHaveLength(total);
     expect(new Set(listed).size).toBe(total);
     expect(listed).toEqual(expect.arrayContaining(["person-000","person-005","person-025","build-service"]));
-    const all = await f.render("view=access&kind=all");
-    const members = await f.render("view=access");
-    expect(ids(all.html, "data-user-id")).toEqual(ids(members.html, "data-user-id"));
-    expect(new JSDOM(all.html).window.document.querySelector('.people-kinds [aria-current="page"]')?.textContent).toBe("成员");
+    expect((await f.render("view=access&kind=all")).status).toBe(400);
     expect((await f.render("view=access&kind=unknown")).status).toBe(400);
     expect((await f.render("view=overview&kind=human")).status).toBe(400);
   });

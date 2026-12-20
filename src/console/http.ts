@@ -18,7 +18,7 @@ import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revo
 import { memberConsoleResponse, memberReceiptQueryError, memberSecretPage, memberUsageResponse, memberMutationPage, personalSubscriptionAuthorizationPage } from "./member-console";
 import { serviceAvailabilityResponse } from "../control/credential-control";
 import { consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
-import { consoleClientResponse, dashboardAppResponse, isDashboardAppPath } from "./app";
+import { dashboardAppResponse, isDashboardAppPath } from "./app";
 import { getApiKeyById } from "../auth/access-store";
 import { assertConsoleBrowserWrite } from "./browser-write";
 import { bytesToHex } from "../crypto";
@@ -137,9 +137,8 @@ export async function authorizeConsole(
     const scopedUrl = new URL(url); scopedUrl.pathname = `/me${suffix}`;
     const now = new Date(requestContext.startedAt);
     let response: Response;
-    if ((suffix === "" || suffix === "/setup") && request.method === "GET") {
-      if (suffix === "/setup") scopedUrl.searchParams.set("view", "setup");
-      response = wantsHtml(request) || suffix === "/setup" ? await memberConsoleResponse({request,env,url:scopedUrl,principal,service,now,requestId:requestContext.requestId,unchangedRevision:request.headers.get("X-Console-Revision")})
+    if (suffix === "" && request.method === "GET") {
+      response = wantsHtml(request) ? await memberConsoleResponse({request,env,url:scopedUrl,principal,service,now,requestId:requestContext.requestId,unchangedRevision:request.headers.get("X-Console-Revision")})
         : jsonResponse({service}, {headers:{"Cache-Control":"no-store"}});
     } else if (suffix === "/credits" && request.method === "GET") response = meCreditResponse(await listSurfaceCreditStates(env,now,service.id));
     else if (suffix === "/usage" && request.method === "GET") response = await memberUsageResponse({env,url:scopedUrl,principal,service,now});
@@ -185,7 +184,6 @@ export async function authorizeConsole(
     }, new Date(requestContext.startedAt));
     return request.method === "GET" ? finishRead(response) : response;
   }
-  if (url.pathname === "/admin/console.js" && request.method === "GET") return consoleClientResponse();
   // Exact non-personal installation resources share the active-session boundary.
   if (request.method === "GET" && isDashboardAppPath(url.pathname)) return dashboardAppResponse(url.pathname)!;
   if (request.method === "GET" && isAdminDashboardPage(url, env) && url.searchParams.has("area")) {
