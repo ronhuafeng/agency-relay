@@ -18,8 +18,9 @@ import { adminHref } from "../href";
 function Result({ value }: { readonly value: RequestHistoryRecord["status"] }) {
   return <Badge data-tone={value === "error" ? "bad" : value === "ok" ? "ok" : undefined}>{value === "ok" ? "成功" : value === "error" ? "失败" : "未识别"}</Badge>;
 }
-function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-  return <div><dt>{label}</dt><dd>{children}</dd></div>;
+/** `fact` and `state` are optional stable hooks (`data-fact`, `data-fact-state`); label and value are copy. */
+function Fact({ label, fact, state, children }: { readonly label: string; readonly fact?: string; readonly state?: string; readonly children: ReactNode }) {
+  return <div data-fact={fact} data-fact-state={state}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 function HistoryScope({ model, id = "request-history-scope" }: { readonly model: RequestHistoryModel; readonly id?: string }) {
   return <RequestScope retentionDays={model.retentionDays} id={id}/>;
@@ -32,19 +33,19 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
       <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
       <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
     </dl>
-    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined}>
+    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined} data-error-code={row.errorCode ?? undefined}>
       <p>{row.status==="ok" ? "Relay 已记录请求成功。" : row.reason}</p><p className="caption">客户端任务是否完成，需结合客户端结果核对。</p>
       {row.check.href.startsWith("/") ? <Button asChild><a href={row.check.href}>{row.check.label}<ChevronRight className="ui-icon" aria-hidden="true" /></a></Button> :
         row.status==="error" && row.credentialKey ? <Button asChild><a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
     </section>
     <section aria-label="本次请求的证据" className="request-evidence"><h3>本次请求的证据</h3><dl className="decision-facts">
-      <Fact label="准入计次">{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
-      <Fact label="上游 HTTP 状态">{row.upstreamStatus ?? "未记录"}</Fact>
-      <Fact label="Relay 终态">{row.status === "ok" ? "记录成功" : row.status === "error" ? "记录失败" : "未识别"}</Fact>
-      <Fact label="客户端结果">需在客户端核对</Fact>
+      <Fact label="准入计次" fact="admission" state={model.detailAdmission === "unavailable" ? "unavailable" : model.detailAdmission ? `charged:${model.detailAdmission.credit_charge}` : "none"}>{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
+      <Fact label="上游 HTTP 状态" fact="upstream-status" state={row.upstreamStatus === null ? "unrecorded" : String(row.upstreamStatus)}>{row.upstreamStatus ?? "未记录"}</Fact>
+      <Fact label="Relay 终态" fact="relay-result" state={row.status === "ok" || row.status === "error" ? row.status : "unrecognized"}>{row.status === "ok" ? "记录成功" : row.status === "error" ? "记录失败" : "未识别"}</Fact>
+      <Fact label="客户端结果" fact="client-result" state="client-check">需在客户端核对</Fact>
     </dl></section>
     <dl className="usage-facts">
-      <Fact label="记录耗时">{row.latencyMs === null ? "未记录" : `${formatNumber(row.latencyMs)} ms`}</Fact>
+      <Fact label="记录耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{row.latencyMs === null ? "未记录" : `${formatNumber(row.latencyMs)} ms`}</Fact>
       <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
     </dl>
     <div className="usage-details request-detail-tools">
@@ -61,7 +62,7 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
         <Fact label="请求关联标识">{row.requestId ?? "未记录可安全展示的标识"}（不能当作唯一记录 ID）</Fact>
         <Fact label="Execution Plan">{row.plan ?? "未记录可安全展示的标识"}</Fact>
         <Fact label="规范路径（记录）">{row.path ?? "未记录可安全展示的规范路径"}</Fact>
-        <Fact label="请求方法（记录）">未记录</Fact>
+        <Fact label="请求方法（记录）" fact="method" state="unrecorded">未记录</Fact>
         <Fact label="当前目录方法">{row.catalogMethod ?? "当前目录无此项"}（当前标签，非历史快照）</Fact>
         <Fact label="服务名称">{row.service}（当前目录标签）</Fact>
         <Fact label="账号标识（记录）">{row.userId ?? "未记录"}</Fact>
@@ -138,7 +139,7 @@ export function RequestHistory({ model, completion, retryHref }: { readonly mode
         <TableCell role="cell"><a className="action-link request-record-link" data-dashboard-link="" data-task-link="" href={row.href} aria-label={`查看请求 ${row.id}`}><span>查看</span><ChevronRight className="ui-icon" aria-hidden="true" /></a></TableCell>
       </TableRow>)}
     </TableBody></Table>
-    {!model.rows.length ? <p role="status" data-request-empty="">{q.from || q.to || q.plan || q.user || q.result || q.request || q.recordId ? "没有符合筛选的保留记录。仅凭这次查询无法判断重新调用是否会重复执行。可以清除筛选查看其他记录。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
+    {!model.rows.length ? <p role="status" data-request-empty={q.from || q.to || q.plan || q.user || q.result || q.request || q.recordId ? "filter" : "none"}>{q.from || q.to || q.plan || q.user || q.result || q.request || q.recordId ? "没有符合筛选的保留记录。仅凭这次查询无法判断重新调用是否会重复执行。可以清除筛选查看其他记录。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
     {model.previousUrl || model.nextUrl || q.cursor ? <nav aria-label="请求记录分页" className="request-pagination">
       {model.previousUrl ? <a className="action-link" data-dashboard-link="" href={`${model.previousUrl}#request-history`}>较新记录</a> : null}
       {model.nextUrl ? <a className="action-link" data-dashboard-link="" href={`${model.nextUrl}#request-history`}>较旧记录</a> : null}

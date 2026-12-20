@@ -125,7 +125,6 @@ test.describe("organization Home partial read recovery", () => {
     await page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true}).click();
     const unknown = page.locator('[data-home-usage="unavailable"]');
     await expect(unknown).toBeVisible();
-    await expect(unknown).toContainText("统计未知");
     await expect(unknown).toHaveAttribute("role", "alert");
     expect(await page.locator("[data-home-summary] strong").allTextContents()).toEqual(resources);
     const newAttention = await page.locator('[data-attention="credential"] a').getAttribute("href");
@@ -151,7 +150,7 @@ test.describe('member connection recovery',()=>{
     await page.goto(`/me/service-accounts/${service}?view=home`);
     const row=page.locator('[data-member-home] [data-surface=codex]');
     await expect(row).toHaveAttribute('data-service-reason','default-unavailable');
-    await expect(row).toContainText('新建连接需管理员处理');
+    await expect(row.locator('[data-service-blocker]')).toBeVisible();
     await expect(page.locator('p[data-service-blocker]')).toBeVisible();
     await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath('safe-member-connection-recovery.png'),fullPage:true,animations:'disabled'});

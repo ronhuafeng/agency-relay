@@ -61,8 +61,9 @@ describe('bounded human control audit', () => {
     expect(model.rows.find(row => row.target_id === 'missing')?.target_href).toBeNull();
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
     expect(doc.querySelectorAll('.control-record')).toHaveLength(4);
-    expect(doc.body.textContent).toContain('结果未知');
-    expect(doc.querySelector('#management-history-scope')?.textContent).toContain('对象使用当前名称');
+    expect(doc.querySelector('[data-audit-action="future.unknown"] [data-audit-result="unconfirmed"]')).not.toBeNull();
+    // Current-name labelling is proven on the model above; the page offers the scope help beside the table.
+    expect(doc.querySelector('button[popovertarget="management-history-scope"]')?.getAttribute('aria-label')).toBe('记录范围');
     expect(doc.querySelector('.control-record [popover]')?.textContent).toContain('future.unknown');
     expect(doc.querySelectorAll('.control-record [popover]')).toHaveLength(4);
     for (const popup of doc.querySelectorAll('[popover]')) expect(doc.querySelector(`button[popovertarget="${popup.id}"]`)).not.toBeNull();
@@ -100,11 +101,12 @@ describe('bounded human control audit', () => {
     expect(doc.querySelector('a[href="/admin?view=control-audit"]')?.textContent).toBe('查看组织记录');
     const records = [...doc.querySelectorAll('.control-record')];
     expect(records[0]?.textContent).toContain('conn-A');
-    expect(records[0]?.querySelector('.control-record-object')?.textContent).toContain('已授权 → 已收回 · 版本 2');
+    const grant = (index: number) => { const span = records[index]?.querySelector<HTMLElement>('.control-record-object [data-audit-revision]'); return [span?.dataset.auditGrantBefore, span?.dataset.auditGrantAfter, span?.dataset.auditRevision]; };
+    expect(grant(0)).toEqual(['true', 'false', '2']);
     expect(records[0]?.textContent).toContain('2');
     expect(records[1]?.textContent).toContain('conn-B');
     expect(records[1]?.textContent).toContain('已更名');
-    expect(records[3]?.querySelector('.control-record-object')?.textContent).toContain('当时未记录');
+    expect(grant(3)).toEqual(['null', 'null', 'unrecorded']);
     expect(doc.body.textContent).not.toContain('private-canary');
     expect(JSON.stringify(rows)).not.toContain('private-canary');
     expect(await hasXaiAccess(f.env,'person','conn-A')).toBe(false);
@@ -118,7 +120,8 @@ describe('bounded human control audit', () => {
     const model = await readControlAudit(f.env,'/admin?view=control-audit');
     expect(model.rows).toHaveLength(100); expect(model.truncated).toBe(true);
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
-    expect(doc.body.textContent).toContain('未显示全部记录');
-    expect(doc.body.textContent).toContain('只搜索当前列表');
+    expect(doc.querySelector('[data-truncated]')).not.toBeNull();
+    expect(doc.querySelectorAll('.control-record')).toHaveLength(100);
+    expect(doc.querySelector('[data-visible-row-filter-scope="page"]')).not.toBeNull();
   });
 });

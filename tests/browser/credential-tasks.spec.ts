@@ -22,8 +22,9 @@ test("paused connection keeps comparable dates and maintenance actions aligned, 
   const reconnect = management.getByRole("button", {name:"重新连接", exact:true});
   const impact = management.getByRole("region", {name:"停用影响"});
   await expect(impact.getByRole("button", {name:"断开", exact:true})).toBeDisabled();
-  await expect(impact).toContainText("未撤销密钥");
-  await expect(impact).toContainText("默认连接");
+  const block = impact.locator("[data-retirement-block]");
+  await expect(block).toHaveAttribute("data-live-keys", /^[1-9]\d*$/);
+  await expect(block).toHaveAttribute("data-default-connections", /^[1-9]\d*$/);
   await expect(management.locator("[data-confirmation-fallback]:visible")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const assertAligned = async (left: Locator, right: Locator) => {
@@ -76,7 +77,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     expect(worker.requests.filter(request => request.method === 'POST')).toHaveLength(0);
     expect(worker.credentialDefaults().every(row => row.credential_id === 'task-old')).toBe(true);
     await submit(page, form, save, script, '保存');
-    await expect(page.locator('[data-mutation-flash="credential_default"]')).toContainText('Grok 默认连接已更新');
+    await expect(page.locator('[data-mutation-flash="credential_default"]')).toHaveAttribute('data-surface-grant', 'surface:grok');
     await expect(page.getByRole("combobox", {name:"xAI API 新密钥默认连接"})).toBeVisible();
     expect(worker.credentialBindings()).toEqual(before);
     expect(worker.credentialDefaults()).toEqual([
@@ -101,10 +102,10 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
       const selection = dialog.getByRole('list');
       await expect(selection.getByRole('listitem')).toHaveCount(2);
       await expect(selection).toContainText('task-move');
-      await expect(selection).toContainText('默认连接');
+      await expect(selection).toContainText((await migration.locator('input[name="default_surfaces"][value="grok"]').getAttribute('data-migration-choice'))!);
       await expect(selection).not.toContainText('task-keep');
       await expect(dialog).toContainText('task-new');
-      await expect(dialog).toContainText('文件');
+      await expect(dialog).toContainText((await migration.getAttribute('data-confirmation-details'))!);
       await dialog.getByRole('button',{name:'取消',exact:true}).click();
       expect(worker.credentialBindings()).toEqual(before);
     }
@@ -141,7 +142,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     expect(worker.credentialStatus('task-old')).toBe('revoked');
     expect(worker.credentialBindings()).toEqual(moved);
     await page.goto('/admin?view=credentials&credential=grok%3Atask-old');
-    await expect(page.locator('[data-retirement]')).toContainText('旧凭据已清理');
+    await expect(page.locator('[data-retirement="true"] [data-token-cleanup="cleared"]')).toBeVisible();
     await expect(page.locator('[data-action="credential-cleanup"]')).toHaveCount(0);
     expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/credentials/task-old/logout')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);

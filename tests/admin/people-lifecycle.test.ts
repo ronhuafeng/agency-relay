@@ -36,7 +36,7 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   expect(invalid.status).toBe(400);
   const invalidDoc = new JSDOM(await invalid.text()).window.document;
   expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] input[name="email"]')?.getAttribute("value")).toBe("new@other.test");
-  expect(invalidDoc.querySelector('[data-mutation-input-error]')?.textContent).toContain("邮箱域名");
+  expect(invalidDoc.querySelector('[data-mutation-input-error] [data-error-code]')?.getAttribute("data-error-code")).toBe("invalid_email_domain");
   expect(fixture.db.users.get("target")?.email).toBe("next+work@example.com");
   const outside = await form(fixture, token, "target", "role", { role: "user", person_return: "https://evil.test/admin?view=people&person=target" });
   const outsideDoc = new JSDOM(await outside.text()).window.document;
@@ -51,12 +51,14 @@ it("finishes self-demotion without loading a forbidden management page", async (
   const response = await form(fixture, token, "admin", "role", { role: "user" });
   expect(response.status).toBe(200);
   const doc = new JSDOM(await response.text()).window.document;
-  expect(doc.querySelector('[data-console-terminal-result]')?.textContent).toContain("你现在是普通成员");
+  expect(doc.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-terminal-result")).toBe("confirmed");
+  expect(doc.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-next")).toBe("/admin?area=me&view=keys");
+  expect(fixture.db.users.get("admin")?.role).toBe("user");
   expect(doc.querySelector('a[href="/admin?area=me&view=keys"]')).not.toBeNull();
   expect(doc.querySelector('[data-dashboard-nav]')).toBeNull();
   const rejected = await form(fixture, token, "other", "role", { role: "user" });
   expect(rejected.status).toBe(403);
-  expect(await rejected.text()).toContain("这次管理操作没有执行");
+  expect(new JSDOM(await rejected.text()).window.document.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-terminal-result")).toBe("rejected");
   expect(fixture.db.users.get("other")?.role).toBe("admin");
 });
 
@@ -68,15 +70,16 @@ it("ends self-email migration at reauthentication and renders login for the stal
   expect(response.status).toBe(200);
   expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
   const html = await response.text();
-  expect(html).toContain("旧控制台会话已失效");
-  expect(html).toContain("密钥和历史不变");
+  const outcome = new JSDOM(html).window.document.querySelector('[data-console-terminal-result]');
+  expect(outcome?.getAttribute("data-console-terminal-result")).toBe("confirmed");
+  expect(outcome?.getAttribute("data-console-next")).toBe("/login");
   expect(html).not.toContain("data-dashboard-nav");
   const login = await handleRequest(new Request(`${host}/login`, { headers: { Cookie: `__Host-agency-console=${token}` } }), fixture.env, fixture.ctx, fixture.deps);
   expect(login.status).toBe(200);
   expect(login.headers.has("Location")).toBe(false);
   const rejected = await form(fixture, token, "admin", "email", { email: "again@example.com" });
   expect(rejected.status).toBe(403);
-  expect(await rejected.text()).toContain("这次管理操作没有执行");
+  expect(new JSDOM(await rejected.text()).window.document.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-terminal-result")).toBe("rejected");
   expect(fixture.db.users.get("admin")?.email).toBe("new@example.com");
 });
 
@@ -122,7 +125,7 @@ it("gives native human creation a known rejection when authority changes before 
     expect(response.status).toBe(403);
     expect(response.headers.get("Content-Type")).toContain("text/html");
     const doc = new JSDOM(await response.text()).window.document;
-    expect(doc.querySelector('[data-console-terminal-result]')?.textContent).toContain("这次添加成员没有执行");
+    expect(doc.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-terminal-result")).toBe("rejected");
     expect(doc.querySelector('a[href="/login"]')).not.toBeNull();
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE email = 'new@example.com'").get()).toEqual({ count: 0 });
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'user.create'").get()).toEqual({ count: 0 });

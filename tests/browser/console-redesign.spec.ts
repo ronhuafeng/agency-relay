@@ -12,7 +12,7 @@ test('service admission is confirmed and enabling requires a reviewed policy', a
   expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);
   await admission.click();
   await page.getByRole('alertdialog').getByRole('button',{name:'停用 Codex',exact:true}).click();
-  await expect(page.locator('[data-mutation-flash=credit_policy]')).toHaveText('Codex 额度已更新');
+  await expect(page.locator('[data-mutation-flash=credit_policy]')).toHaveAttribute('data-credit-surface', 'codex');
   await expect(admission).not.toBeChecked();
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.status).toBe('active');
   await admission.click();
@@ -29,7 +29,7 @@ test('service admission is confirmed and enabling requires a reviewed policy', a
   await row.getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
   await editor.getByRole('button',{name:'使用组织默认',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'使用组织默认',exact:true}).click();
-  await expect(row).toContainText('组织默认');
+  await expect(row.locator('[data-credit-source]')).toHaveAttribute('data-credit-source', 'organization');
   expect(worker.servicePolicy('member')).toHaveLength(0);
   expect(worker.requests.filter(request=>request.method==='POST').every(request=>request.path==='/admin/ui/users/member/credits/codex')).toBe(true);
 });
@@ -43,7 +43,7 @@ test('a changed read waits for an open policy editor even without a changed fiel
   const revision=await page.locator('main').getAttribute('data-console-revision');
   worker.expireKey('member-key'); worker.advanceClock(120000);
   await page.clock.fastForward(120000);
-  await expect(page.locator('[data-console-status]')).toHaveText('有新数据');
+  await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
   await expect(editor).toBeVisible();
   expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);

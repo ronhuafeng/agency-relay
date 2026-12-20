@@ -55,7 +55,12 @@ describe("client setup projection", () => {
     expect(rootConfig).toContain('experimental_realtime_ws_base_url = "wss://api.trustedtunnel.app/v1"');
     // Accounts are administrator-owned; member setup must not imply permission
     // to reconnect provider credentials (experience.md: Administrator Accounts).
-    expect(files.find((file) => file.client === "codex")?.content).toContain("请管理员在控制台「上游连接」检查 ChatGPT 连接");
+    // Assert only the design.md vocabulary terms (the admin-owned 上游连接 and its ChatGPT 连接) and the
+    // absence of the member-side 重新连接 action; the surrounding sentence is free copy.
+    const codexConfig = files.find((file) => file.client === "codex")?.content;
+    expect(codexConfig).toContain("「上游连接」");
+    expect(codexConfig).toContain("ChatGPT 连接");
+    expect(codexConfig).not.toContain("重新连接");
     const grokConfig = files.find((file) => file.client === "grok")?.content;
     expect(grokConfig).toContain(
       'base_url = "https://grok.trustedtunnel.app/v1"'
@@ -66,10 +71,15 @@ describe("client setup projection", () => {
     expect(grokConfig).toContain('default = "agency-grok"');
     expect(grokConfig).toContain('[model.agency-grok]\nmodel = "grok-4.7"');
     expect(grokConfig).toContain('name = "Agency Relay Grok"');
-    expect(grokConfig).toContain("请管理员在控制台「上游连接」检查 Grok 连接");
+    expect(grokConfig).toContain("「上游连接」");
+    expect(grokConfig).toContain("Grok 连接");
+    expect(grokConfig).not.toContain("重新连接");
     const xaiEnv = files.find((file) => file.client === "xai")?.content;
     expect(xaiEnv).toContain('XAI_API_KEY="cfwd_example"');
-    expect(xaiEnv).toContain("xAI 使用这个 Grok 连接，不是单独的 xAI 凭据。");
+    // xAI API runs on the Grok connection; the file names that connection, not a separate credential.
+    expect(xaiEnv).toContain("「上游连接」");
+    expect(xaiEnv).toContain("Grok 连接");
+    expect(xaiEnv).not.toContain("重新连接");
     expect(xaiEnv).toContain('XAI_BASE_URL="https://xai.trustedtunnel.app/v1"');
     expect(files.find((file) => file.client === "xai")?.installTarget).toContain(
       "项目环境。在客户端中填写接口地址。"

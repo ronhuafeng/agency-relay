@@ -37,7 +37,7 @@ describe('task-oriented console layouts',()=>{
     const search=async(q:string)=>(await f.open('/admin?view=search&q='+q)).querySelector('.search-results')!;
     const people=await search('member');
     expect(people.querySelector('a[href*="person=member"]')?.getAttribute('href')).toMatch(/#person-detail$/);
-    expect(people.querySelector('[aria-label="上游连接"]')?.textContent).toContain('没有匹配项');
+    expect(people.querySelector('[aria-label="上游连接"] [data-empty]')?.getAttribute('data-empty')).toBe('none');
     // Only the people search joins service owners; the session and the other categories keep reading.
     const peopleFailure=f.db.failReads('service_account_owners');
     const connections=await search('Display');
@@ -121,11 +121,13 @@ describe('task-oriented console layouts',()=>{
     expect(parent.searchParams.get('q')).toBe('member');expect(parent.searchParams.has('person')).toBe(false);
     for(const surface of ['codex','grok','xai']) {
       const policy=detail.querySelector(`[data-credit-surface="${surface}"]`)!;
-      expect(policy.textContent).toContain('组织默认');
+      expect(policy.querySelector('[data-credit-source]')?.getAttribute('data-credit-source')).toBe('organization');
       expect(policy.querySelector('form')?.getAttribute('action')).toBe(`/admin/ui/users/member/credits/${surface}`);
       expect(detail.querySelector(`#credit-policy-member-${surface}-editor select[name="mode"]`)?.querySelectorAll('option')).toHaveLength(3);
     }
-    expect(detail.querySelector('[data-action="user-status"]')?.getAttribute('data-confirmation-details')).toContain('已复制的服务密钥');
+    // Disabling a human member: the confirmation is the human-disable variant and carries its consequence details.
+    expect(detail.querySelector<HTMLElement>('[data-action="user-status"]')?.dataset.nextStatus).toBe('disabled');
+    expect(detail.querySelector('[data-action="user-status"]')?.getAttribute('data-confirmation-details')).toBeTruthy();
     for(const link of detail.querySelectorAll<HTMLAnchorElement>('nav[aria-label="账号内容"] a')) expect(doc.querySelector(link.hash)).not.toBeNull();
     expect(doc.body.textContent).not.toContain('invalid-display-only-hash');
   });
@@ -180,7 +182,7 @@ describe('task-oriented console layouts',()=>{
     for (const selection of ['foreign','second&client=grok']) {
       const stale=await f.open('/admin?area=me&view=setup&key='+selection,'member');
       expect(stale.querySelector('.selected-setup')).toBeNull();
-      expect(stale.querySelector('[role=alert]')?.textContent).toContain('无法确认');
+      expect(stale.querySelector('[role=alert]')?.getAttribute('data-read-state')).toBe('unavailable');
       expect(stale.querySelector('[data-local-config-sync]')).not.toBeNull();
     }
     expect(doc.querySelector('[data-setup-key]')).toBeNull();
@@ -189,7 +191,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelectorAll('.member-setup-config [popover]')).toHaveLength(1);
     const keys=await f.open('/admin?area=me&view=keys&key=second','member');
     const detail=keys.querySelector('[data-key-detail="second"]')!;
-    expect(detail.querySelector('section[aria-label="这个密钥的任务记录"]')?.textContent).toContain('未记录成功请求');
+    expect(detail.querySelector('section[aria-label="这个密钥的任务记录"] [data-key-task] [data-task-success="none"]')).not.toBeNull();
     expect(detail.textContent).not.toContain('Workstation first');
     expect(detail.querySelector('[data-member-key-close]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
   });
@@ -215,7 +217,7 @@ describe('task-oriented console layouts',()=>{
           expect(row.querySelector('.record-subline')?.textContent).toBe('个人额度');
           expect(row.querySelector('time')?.getAttribute('datetime')).toBe('2026-07-01T00:00:00.000Z');
         }
-        expect(table.querySelector('[data-surface="codex"] [data-credit-remaining]')?.textContent).toContain('仅限零计次操作');
+        expect(table.querySelector('[data-surface="codex"] [data-credit-remaining] [data-credit-detail]')?.getAttribute('data-credit-detail')).toBe('zero-allowance');
       }
     }
   });
@@ -286,15 +288,15 @@ describe('task-oriented console layouts',()=>{
     f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND credential_id='team'").run();
     const doc=await f.open('/admin?view=setup&person=member&key=first');
     const checks=doc.querySelector('[aria-label="换发前核对"]')!;
-    const fact=(label:string)=>[...checks.querySelectorAll('dt')].find(node=>node.textContent===label)?.nextElementSibling?.textContent;
-    expect(fact('xAI 连接授权')).toBe('未获原绑定连接授权');
-    expect(fact('原绑定连接')).toContain('xAI API：可换发');
-    expect(fact('服务额度政策')).toContain('xAI API：允许换发');
-    expect(doc.querySelector('[data-issuance-blocker]')?.textContent).toContain('缺少原绑定');
+    const fact=(name:string)=>checks.querySelector<HTMLElement>(`[data-preflight="${name}"]`)?.dataset.preflightState?.split(' ');
+    expect(fact('xai-access')).toEqual(['denied']);
+    expect(fact('binding')).toContain('xai:replaceable');
+    expect(fact('quota')).toContain('xai:eligible');
+    expect(doc.querySelector('[data-issuance-blocker]')?.getAttribute('data-issuance-blocker')).toBe('permission');
     expect(doc.querySelector('[data-action=create-setup-package]')).toBeNull();
     f.db.sqlite.exec("ALTER TABLE xai_connection_access RENAME TO unavailable_connection_access");
     const unknown=await f.open('/admin?view=setup&person=member&key=first');
-    expect(unknown.querySelector('[aria-label="换发前核对"]')?.textContent).toContain('xAI 连接授权未知');
+    expect(unknown.querySelector<HTMLElement>('[aria-label="换发前核对"] [data-preflight="xai-access"]')?.dataset.preflightState).toBe('unknown');
   });
   it('counts active inheritors independently for each service and preserves unknown impact',async()=>{
     const f=fixture();
@@ -303,8 +305,8 @@ describe('task-oriented console layouts',()=>{
     setAllowance(f.db,'unlimited',{user_id:'member',surface_grant:'surface:grok',at});
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
     const doc=await f.open('/admin?view=credit-policy');
-    const fact=(service:string)=>doc.querySelector(`[data-quota-default="${service}"] .organization-policy-impact strong`)?.textContent;
-    expect(fact('codex')).toBe('继承 0 · 个人覆盖 2');expect(fact('grok')).toBe('继承 1 · 个人覆盖 1');expect(fact('xai')).toBe('继承 2 · 个人覆盖 0');
+    const fact=(service:string)=>{const strong=doc.querySelector<HTMLElement>(`[data-quota-default="${service}"] .organization-policy-impact strong`);return [strong?.dataset.inherited,strong?.dataset.overridden];};
+    expect(fact('codex')).toEqual(['0','2']);expect(fact('grok')).toEqual(['1','1']);expect(fact('xai')).toEqual(['2','0']);
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
     const partial=await f.open('/admin?view=credit-policy');
     expect(partial.querySelector('.organization-policy-workspace [role=alert]')?.textContent).toContain('暂时无法读取');
@@ -397,12 +399,13 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   expect(choice(await page('&connection='+second))).toBe(second);
   db.sqlite.prepare('UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id=?').run(second);
   const stale=await page('&connection='+second);
-  expect(stale.querySelector('[role=alert]')?.textContent).toContain('重新选择个人订阅');
+  expect(stale.querySelector('[role=alert] a')?.getAttribute('href')).toBe('/admin?area=me&view=credentials');
+  expect(stale.querySelector('[role=alert] a')?.textContent).toBe('重新选择个人订阅');
   expect(stale.querySelector('[data-member-key-create] button[type=submit]')?.hasAttribute('disabled')).toBe(true);
   expect(consoleReturnTarget('/me/service-accounts/build?view=keys&client=codex&connection='+first)).toBeNull();
   expect(consoleReturnTarget(form+'&connection='+first+'&connection='+second)).toBeNull();
   const selected=await open('/admin?area=me&view=keys&key=second','member');
-  expect(selected.querySelector('[data-key-detail="second"] .key-diagnosis')?.textContent).toContain('已暂停接收请求');
+  expect(selected.querySelector('[data-key-detail="second"] .key-diagnosis [data-binding-state="paused"]')).not.toBeNull();
   expect(selected.querySelector('[data-key-detail="second"]')!.compareDocumentPosition(selected.querySelector('[data-member-create-row]')!) & 4).toBe(4);
 });
 

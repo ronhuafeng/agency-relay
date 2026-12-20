@@ -22,7 +22,7 @@ test('quiet reads retain unchanged content and apply changed SQL data without mo
     await page.clock.fastForward(300000);
     await failed.entered;
   } finally { failed.release(503); }
-  await expect(page.locator('[data-console-status]')).toHaveText('更新暂不可用');
+  await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'error');
   const before = reads();
   const unchangedRead = page.waitForResponse(response => response.request().headers()["x-console-revision"] !== undefined);
   worker.advanceClock(300000);
@@ -66,7 +66,7 @@ test('changed ledger data waits while a chart control is focused', async ({page,
   worker.recordObservedRequest();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
-  await expect(page.locator('[data-console-status]')).toHaveText('有新数据');
+  await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
   await expect(metric).toBeFocused();
   expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);
   await page.locator('main#content').focus();
@@ -92,7 +92,7 @@ test('changed ledger data waits while keyboard focus is on a compared day bar', 
   worker.recordObservedRequest();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
-  await expect(page.locator('[data-console-status]')).toHaveText('有新数据');
+  await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
   await expect(bar).toBeFocused();
   expect(await originalBar!.evaluate(node => node.isConnected)).toBe(true);
   expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);
@@ -120,7 +120,7 @@ test.describe('member draft during background reads', () => {
     worker.expireKey('member-key');
     worker.advanceClock(120000);
     await page.clock.fastForward(120000);
-    await expect(page.locator('[data-console-status]')).toHaveText('有新数据');
+    await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
     await expect(name).toHaveValue('Unfinished name');
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
     expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);

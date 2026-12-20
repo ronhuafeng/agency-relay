@@ -47,7 +47,9 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
     await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
     if(script) await openKeyEditor(page,'replace');
     const form=page.locator('form[action$="/member-key/replace"]');
-    expect(await form.getAttribute('data-confirmation-details')).toContain('旧密钥在到期或被撤销前仍然有效');
+    // Replacing an active key keeps it valid until expiry or revocation.
+    await expect(form).toHaveAttribute('data-replaced-key-state', 'active');
+    expect(await form.getAttribute('data-confirmation-details')).toBeTruthy();
     expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
   });
 });

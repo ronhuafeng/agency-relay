@@ -19,7 +19,7 @@ test.describe('native edit disclosures', () => {
     await openNativeConfirmation(editor.locator('form[data-action=credit-set]')); 
     await editor.locator('form[data-action=credit-set]').getByRole('checkbox').check();
     await editor.getByRole('button',{name:'保存',exact:true}).click();
-    await expect(page.locator('[data-mutation-flash=credit_policy]')).toHaveText('Codex 额度已更新');
+    await expect(page.locator('[data-mutation-flash=credit_policy]')).toHaveAttribute('data-credit-surface', 'codex');
     expect(worker.servicePolicy('member')).toEqual(expect.arrayContaining([expect.objectContaining({monthly_allowance:28})]));
   });
   // The document policy admits no data: images. Wrong: a checked acknowledgement whose tick is

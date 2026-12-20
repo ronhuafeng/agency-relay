@@ -47,7 +47,8 @@ function CoverageNotice({model}: {model: UsageTrendsModel}) {
   const current=gaps(requests,known,token_measurements);
   const before=baseline && gaps(baseline.requests,baseline.model_measurements,baseline.tokens);
   if (!current && !before && baseline!==null) return null;
-  return <aside className="measurement-gap" aria-label="计量完整性">
+  return <aside className="measurement-gap" aria-label="计量完整性" data-unrecorded-models={requests-known} data-unrecorded-tokens={requests-token_measurements}
+    data-baseline-requests={baseline?.requests} data-baseline-unrecorded-models={baseline ? baseline.requests-baseline.model_measurements : undefined}>
     {current && <div><strong>计量不完整</strong>　{current}。合计仅含已记录值。</div>}
     {before && baseline && <div>筛选前共 {number(baseline.requests)} 次请求，{before}。按模型搜索可能遗漏请求。</div>}
     {baseline===null && <div>无法核对筛选前的计量覆盖范围。</div>}
@@ -147,7 +148,7 @@ export function UsageTrends({model, emptyAction, className = "", visibleSummary 
       </div>
       {visibleSummary && distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/> }
     </> : <div className="usage-empty-panel">
-      <Empty role="status" data-trend-empty=""><EmptyHeader>{emptyAction ? <EmptyMedia variant="icon"><Icon name="credentials"/></EmptyMedia> : null}<EmptyTitle>{emptyAction ? "添加上游连接，开始使用" : filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{emptyAction ? "添加上游连接后，为成员配置密钥。用量会显示在这里。" : filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader>{emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}</Empty>
+      <Empty role="status" data-trend-empty={emptyAction ? "setup" : filtered ? "filter" : "none"}><EmptyHeader>{emptyAction ? <EmptyMedia variant="icon"><Icon name="credentials"/></EmptyMedia> : null}<EmptyTitle>{emptyAction ? "添加上游连接，开始使用" : filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{emptyAction ? "添加上游连接后，为成员配置密钥。用量会显示在这里。" : filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader>{emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}</Empty>
     </div>}
 
   </section>;

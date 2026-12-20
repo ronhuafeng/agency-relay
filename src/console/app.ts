@@ -49,7 +49,7 @@ const OFFLINE_HTML = `<!doctype html><html lang="zh-CN"><head>
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex,nofollow">
 <title>无法连接 · Agency Relay</title>
 <style>${consoleStyles}</style>
-</head><body class="offline-page"><main><span class="brand-mark">A</span><h1>无法连接 Agency Relay</h1>
+</head><body class="offline-page"><main data-offline-page="transport"><span class="brand-mark">A</span><h1>无法连接 Agency Relay</h1>
 <p>Agency Relay 没有连上服务器。请检查网络，然后再试一次。</p>
 <p>这个画面不能显示当前账号和访问状态。没有排队任何操作。</p>
 <p class="actions"><a class="retry" href="">重试这个页面</a><a href="/">打开首页</a></p>

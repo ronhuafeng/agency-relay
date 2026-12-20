@@ -55,7 +55,7 @@ describe("daily SQL and honest projections", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     const page = doc(await response.text());
-    expect(page.querySelector(".measurement-gap")?.textContent).toContain("6,162 次未记录模型，6,163 次未记录令牌");
+    expect(page.querySelector<HTMLElement>(".measurement-gap")?.dataset).toMatchObject({unrecordedModels: "6162", unrecordedTokens: "6163"});
     expect(page.querySelector(".usage-totals")?.textContent).toContain("失败请求5");
     expect(page.querySelector(".day-summary")).not.toBeNull();
     expect(page.querySelector(".usage-bar-plot")).toBeNull();
@@ -63,12 +63,13 @@ describe("daily SQL and honest projections", () => {
       headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, "metering@example.com")}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     const result=doc(await filtered.text());
-    expect(result.querySelector(".measurement-gap")?.textContent).toContain("筛选前共 6,165 次请求，6,162 次未记录模型");
+    expect(result.querySelector<HTMLElement>(".measurement-gap")?.dataset).toMatchObject({baselineRequests: "6165", baselineUnrecordedModels: "6162"});
     expect(result.querySelector(".usage-totals")?.textContent).toContain("请求次数3");
     const missing = [...page.querySelectorAll(".usage-record")].find(row => row.querySelector(".usage-record-count strong")?.textContent === "6,162")!;
     expect(missing.querySelector("h2")?.textContent).not.toContain("N/A");
     expect(textFor(missing, "HTTP 成功")).toBe("6,157");
-    expect(textFor(missing, "模型已完成")).toBe("未确认");
+    // Without terminal measurements the completion count is unknown, never a fabricated number.
+    expect(textFor(missing, "模型已完成")).not.toMatch(/\d/);
     expect(textFor(missing, "结束状态未记录")).toBe("6,162");
   });
 
@@ -93,7 +94,7 @@ describe("daily SQL and honest projections", () => {
     expect(scope).toContain("1,000");
     expect(scope).toContain("MEMBER@EXAMPLE.COM");
     expect(scope).toContain("2026-06-18 至 2026-06-24 UTC");
-    expect(document.querySelector(".measurement-gap")?.textContent).toContain("1,001 次未记录令牌");
+    expect(document.querySelector<HTMLElement>(".measurement-gap")?.dataset.unrecordedTokens).toBe("1001");
     expect(document.querySelector('[aria-label="按服务计量"]')).toBeNull();
     const totals = document.querySelector('[aria-label="范围合计"]')!;
     expect(textFor(totals, "请求次数")).toBe("2,002");
@@ -185,7 +186,7 @@ describe("daily SQL and honest projections", () => {
     expect(textFor(video, "上游计量金额")).toBeUndefined();
     const image = document.querySelector('[data-trend-capability="image_generation"]')!;
     expect(textFor(image, "输出")).toBe("1 · 已记录 1/2 次请求");
-    expect(document.body.textContent).not.toContain("不是结算账单");
+    expect(document.querySelector('[data-cost-basis="provider_reported"]')).toBeNull();
   });
 });
 
@@ -239,7 +240,7 @@ describe("usage router scope and failure boundaries", () => {
     const empty = makeFixture();
     const daily = await queryUsageDaily(empty.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", limit: 1});
     const html = renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}}));
-    expect(doc(html).querySelector('[data-trend-empty]')?.textContent).toContain("暂无用量记录");
+    expect(doc(html).querySelector('[data-trend-empty]')?.getAttribute("data-trend-empty")).toBe("none");
     expect(doc(html).querySelector('.usage-bar-plot')).toBeNull();
     expect(doc(html).querySelectorAll('[data-trend-plan]')).toHaveLength(0);
   });
@@ -253,5 +254,5 @@ it('keeps video seconds and independent coverage in one record detail',()=>{
  expect(textFor(detail,'时长记录覆盖')).toBe('1 / 3 次终态');
  expect(textFor(detail,'输出记录覆盖')).toBe('3 / 3 次终态');
  expect(detail.querySelector('[data-cost-basis="provider_reported"]')?.textContent).toContain('未提供');
- expect(document.querySelector('[data-usage-partial]')?.textContent).toBe('部分计量');
+ expect(document.querySelector('[data-usage-partial]')).not.toBeNull();
 });

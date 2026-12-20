@@ -98,7 +98,7 @@ function CredentialAdmission({ model }: { readonly model: CredentialsPageModel }
   const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
   const controlId = `credential-admission-${encodeURIComponent(credential.id)}`;
   return <section className="workspace-section" aria-label="ChatGPT 接收请求" data-credential-admission-control="">
-    <form method="post" action={`/admin/ui/credentials/${encodeURIComponent(credential.id)}/${paused ? "resume" : "pause"}`} data-action={`chatgpt-${paused ? "resume" : "pause"}`} data-credential-admission-form="" data-admission-state={credential.projection.admissionState} {...(impact ? {"data-impact-keys": count ?? 0, "data-impact-bindings": impact.live_keys.length} : {})} {...confirmationAttributes(confirmation)}>
+    <form method="post" action={`/admin/ui/credentials/${encodeURIComponent(credential.id)}/${paused ? "resume" : "pause"}`} data-action={`chatgpt-${paused ? "resume" : "pause"}`} data-credential-admission-form="" data-admission-state={credential.projection.admissionState} {...(impact ? {"data-impact-keys": count ?? 0, "data-impact-bindings": impact.live_keys.length, "data-impact-defaults": impact.default_surfaces.length} : {})} {...confirmationAttributes(confirmation)}>
       <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>
       <input type="hidden" name="confirm" value="1"/>
       <div className="status-switch-control"><Label htmlFor={controlId}>允许新请求</Label><Badge data-credential-admission="" className="tone-warn" hidden={!paused}>已暂停</Badge><InfoPopover id="credential-admission-help" label="暂停接收请求的影响" iconOnly><p data-admission-impact="">{impactText}</p><p>{effect}</p></InfoPopover><Switch id={controlId} type="submit" checked={!paused} disabled={blocked !== null} aria-label={`ChatGPT · ${credential.label}：允许新请求`} data-confirm-label={paused ? "恢复接收请求" : "暂停接收请求"}/></div>
@@ -109,9 +109,12 @@ function CredentialAdmission({ model }: { readonly model: CredentialsPageModel }
   </section>;
 }
 
+/** Why disconnect is unavailable; `reason` is the stable `data-disconnect-block` hook, `message` its visible title. */
+type DisconnectBlock = {readonly reason: "impact-unread" | "live-keys" | "default-connections"; readonly message: string};
+
 function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPageModel; readonly disconnect: React.ReactNode }) {
   if (!model.retirement) return (
-    <section className="connection-exit" aria-label="断开连接">
+    <section data-retirement="unavailable" className="connection-exit" aria-label="断开连接">
       <div className="connection-impact">
         <p data-read-state="unavailable">暂时无法读取停用影响。 <TaskLink href={model.canonicalUrl}>重新读取</TaskLink></p>
         {disconnect}
@@ -143,7 +146,7 @@ function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPa
             <h3>{retirement.status === "revoked" ? "断开结果" : migrating ? "断开前需处理" : "断开连接"}</h3>
             <InfoPopover id="account-retirement-help" label="停用影响" iconOnly><p>成员停用或密钥到期不会自动解除绑定，这里包括所有尚未撤销的密钥。</p><p>更改组织默认连接不会迁移现有密钥。服务商持有的文件、响应、任务和历史不会随连接停用或密钥换绑而迁移。</p>{retirement.shared_provider_authority ? <p>迁移 xAI 密钥前，请在「成员与服务」为每个密钥的账号授予替代连接的权限。现有团队资源保留在原连接。</p> : null}</InfoPopover>
           </div>
-          {migrating && <p data-retirement-block="true">
+          {migrating && <p data-retirement-block="true" data-live-keys={keys.length} data-default-connections={retirement.default_surfaces.length}>
             {keys.length > 0 && <span>{formatNumber(keys.length)} 个未撤销密钥</span>}
             {retirement.default_surfaces.length > 0 && <span>{retirement.default_surfaces.length} 项默认连接</span>}
           </p>}
@@ -179,7 +182,7 @@ function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPa
             </form>
           </section>
         ) : <p>暂无可替换连接，请先添加兼容的上游连接。</p> : null}
-        {retirement.status === "revoked" && retirement.token_cleanup === "cleared" ? <p role="status">连接已断开，旧凭据已清理。</p> : null}
+        {retirement.status === "revoked" && retirement.token_cleanup === "cleared" ? <p role="status" data-token-cleanup="cleared">连接已断开，旧凭据已清理。</p> : null}
         {retirement.status === "revoked" && retirement.token_cleanup !== "cleared" ? <form className="credential-cleanup-task" method="post" action={`${path}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>{fields}<input type="hidden" name="confirm" value="1"/><p>{retirement.token_cleanup === "failed" ? "连接已断开，旧凭据清理待处理。重试仅清理旧凭据。" : "连接已断开。当时未记录清理结果，可重新确认旧凭据清理。"}</p><ConfirmationFallback message={cleanupWarning.primary} details={cleanupWarning.details}/><Button type="submit" variant="outline">重试清理</Button></form> : null}
         <a className="action-link" href={adminHref("control-audit")} data-dashboard-link="">组织管理记录<Icon name="arrow"/></a>
       </div>
@@ -195,7 +198,7 @@ function SteadyAction(props: {
   readonly reauthConfirm: string | null;
   readonly query: string;
   readonly page: string;
-  readonly disconnectBlock: string | null;
+  readonly disconnectBlock: DisconnectBlock | null;
 }) {
   const label = actionButtonLabel(props.action);
   const variant = props.secondary ? "outline" : "default";
@@ -225,7 +228,7 @@ function SteadyAction(props: {
           {fields}
           {!props.disconnectBlock ? <ConfirmationFallback message={props.logoutConfirm} /> : null}
           <input type="hidden" name="confirm" value="1" />
-          <Button type="submit" variant={variant} disabled={props.disconnectBlock !== null} title={props.disconnectBlock ?? undefined}>{label}</Button>
+          <Button type="submit" variant={variant} disabled={props.disconnectBlock !== null} title={props.disconnectBlock?.message} data-disconnect-block={props.disconnectBlock?.reason}>{label}</Button>
         </form>
       );
     case "continue_authorize":
@@ -276,7 +279,7 @@ function IdentityCard(props: {
   readonly closeHref: string;
   readonly admission: React.ReactNode;
   readonly model: CredentialsPageModel;
-  readonly disconnectBlock: string | null;
+  readonly disconnectBlock: DisconnectBlock | null;
 }) {
   const projection = { ...props.credential.projection, label: props.credential.capability_source === "chatgpt" ? "ChatGPT" : "Grok" };
   const providerLabel = projection.label;
@@ -360,7 +363,7 @@ function LinkedKeys(props: { readonly model: CredentialsPageModel }) {
   const linked = props.model.linkedKeys;
   if (!linked) return null;
   return (
-    <section className="workspace-section account-linked-keys">
+    <section className="workspace-section account-linked-keys" data-linked-keys={linked.total}>
       <h2>{formatNumber(linked.total)} 个关联密钥</h2>
       <InventoryPages base={props.model.canonicalUrl} page={linked.page.page} hasNext={linked.page.hasNext} field="page" label="关联密钥" anchor="credential-keys" />
       {linked.page.rows.length === 0 ? <p className="empty" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p> : (
@@ -401,7 +404,7 @@ function DefaultAccounts({model}: {readonly model: CredentialsPageModel}) {
           <input type="hidden" name="confirm" value="1"/>
           <NativeSelect id={`${formId}-credential`} name="credential_id" defaultValue={current?.id ?? ""} required disabled={!options.some(credential=>credential.defaultEligible)}>
             <NativeSelectOption value="" disabled>{row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接"}</NativeSelectOption>
-            {options.map(credential => <NativeSelectOption key={credential.key} value={credential.id} disabled={!credential.defaultEligible}>{presentText(credential.label)} · {credential.projection.statusLabel}{credential.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(credential,options)}</NativeSelectOption>)}
+            {options.map(credential => <NativeSelectOption key={credential.key} value={credential.id} disabled={!credential.defaultEligible} data-admission-state={credential.projection.admissionState ?? undefined}>{presentText(credential.label)} · {credential.projection.statusLabel}{credential.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(credential,options)}</NativeSelectOption>)}
           </NativeSelect>
           <ConfirmationFallback message={warning.primary} details={warning.details}/>
           {!options.some(credential=>credential.defaultEligible) ? <span className="record-subline">请先添加一个兼容的上游连接</span> : null}
@@ -438,9 +441,9 @@ export function CredentialsPage({ model }: { readonly model: CredentialsPageMode
       <ObjectWorkspace className="credential-object-workspace" task={<div className="credential-workspace-body">{detail ? (
         <div className="account-detail" id="credential-detail" tabIndex={-1} data-credential-detail={model.selectedCredentialKey ?? ""}>
           {adding ? <Card className="account-create-task"><header className="task-card-head"><h2>添加上游连接</h2><TaskClose href={`${parentUrl}#credentials-list`} label="收起添加上游连接"/></header><AddAccountIsland control={{ query, page }} /></Card> : selected ? (
-            <IdentityCard credential={selected} sections={sections} query={query} page={page} cancelUrl={credentialDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#credentials-list`} admission={<CredentialAdmission model={model}/>} model={model} disconnectBlock={model.retirement === null ? "请先重新读取停用影响" : model.retirement.live_keys.length > 0 ? "请先处理未撤销密钥绑定" : model.retirement.default_surfaces.length > 0 ? "请先处理默认连接" : null}/>
+            <IdentityCard credential={selected} sections={sections} query={query} page={page} cancelUrl={credentialDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#credentials-list`} admission={<CredentialAdmission model={model}/>} model={model} disconnectBlock={model.retirement === null ? {reason: "impact-unread", message: "请先重新读取停用影响"} : model.retirement.live_keys.length > 0 ? {reason: "live-keys", message: "请先处理未撤销密钥绑定"} : model.retirement.default_surfaces.length > 0 ? {reason: "default-connections", message: "请先处理默认连接"} : null}/>
           ) : (
-            <Card className="workspace-section"><div className="task-card-head"><h2>没有这个连接</h2><TaskClose href={`${parentUrl}#credentials-list`} label="收起连接详情"/></div><p className="caption">这个连接已经不存在。</p></Card>
+            <Card className="workspace-section" data-credential-missing=""><div className="task-card-head"><h2>没有这个连接</h2><TaskClose href={`${parentUrl}#credentials-list`} label="收起连接详情"/></div><p className="caption">这个连接已经不存在。</p></Card>
           )}
         </div>
       ) : <DefaultAccounts model={model}/>}</div>} collection={<aside id="credentials-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">

@@ -1,3 +1,4 @@
+import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { consoleClientPath, consoleVersionedClientResponse, consoleStylesheetPath, consoleStylesheetResponse, dashboardAppResponse, dashboardAppWorkerSource } from "../../src/console/app";
 import { consoleStyles } from "../../src/console/generated/console-styles";
@@ -79,9 +80,11 @@ describe("dashboard application resources", () => {
     expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const html = await response.text();
-    expect(html).toContain("无法连接 Agency Relay");
-    expect(html).toContain("没有排队任何操作");
-    expect(html).toContain('href=""');
+    const page = new JSDOM(html).window.document;
+    expect(page.querySelector("main")?.getAttribute("data-offline-page")).toBe("transport");
+    // The offline page only offers navigation: a same-page retry and home, never a queued form.
+    expect([...page.querySelectorAll("main a")].map(link => link.getAttribute("href"))).toEqual(["", "/"]);
+    expect(page.querySelector("form")).toBeNull();
     expect(html).not.toContain("fixture-private");
   });
 

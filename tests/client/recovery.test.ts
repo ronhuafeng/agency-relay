@@ -99,12 +99,10 @@ it.each([['unchanged',200,'active'],['transferred',404,'active'],['expired',403,
     if (scenario === 'expired') {
       expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('login');
       expect(action.pathname).toBe('/login'); expect(action.searchParams.get('return')).toBe(target);
-      expect(document.body.textContent).toContain('登录已失效');
     } else {
       expect(action.pathname+action.search+action.hash).toBe(target);
-      expect(document.body.textContent).toContain(scenario === 'unavailable' ? '无法确认' : '当前服务账号或管理权限已经改变');
+      expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe(scenario === 'unavailable' ? 'unavailable' : 'authority');
     }
-    if (scenario === 'unavailable') expect(document.body.textContent).not.toContain('已经改变');
   }
 });
 
@@ -124,7 +122,7 @@ it('ignores a late service authorization result after departure', async () => {
 it.each([[503,{error:{code:'unavailable'}}],[200,{user:{id:'actor-A',email:'viewer@example.test'}}]] as const)('treats an unavailable or incomplete human authority read as unknown (%s)', async (status,body) => {
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json(body,{status}))); stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
-  expect(document.body.textContent).toContain('无法确认'); expect(document.body.textContent).not.toContain('已经改变');
+  expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('unavailable');
   expect(document.querySelector('.shell,.identity')).toBeNull();
 });
 
@@ -177,7 +175,7 @@ it('rejects a missing actor ID rather than falling back to a matching mailbox', 
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json({user:{email:'viewer@example.test',role:'user',status:'active'}})));
   stop=initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(()=>expect(document.querySelector('.shell')).toBeNull());
-  expect(document.body.textContent).toContain('无法确认');
+  expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('unavailable');
 });
 
 it.each(['navigation','mutation'] as const)('keeps the document privacy boundary across an in-flight %s replacement', async operation => {
@@ -227,8 +225,10 @@ it.each([['member','confirmed'],['admin','confirmed'],['member','unknown']] as c
   submit(document.querySelector('form')!);
   await vi.waitFor(()=>expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.querySelector('.shell,input,[data-one-time-key]')).toBeNull();
-  expect(document.body.textContent).toContain(outcome==='confirmed'?'刚才的操作已完成':'结果尚未确认');
-  expect(document.body.textContent).not.toContain(outcome==='confirmed'?'结果尚未确认':'刚才的操作已完成');
+  expect([...document.querySelectorAll('[data-console-outcome]')].map(node=>node.getAttribute('data-console-outcome'))).toEqual([outcome]);
+  // The unconfirmed-result wording is a security message and stays pinned; a confirmed result must never claim it.
+  if(outcome==='unknown') expect(document.body.textContent).toContain('结果尚未确认');
+  else expect(document.body.textContent).not.toContain('结果尚未确认');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -288,7 +288,6 @@ it.each(['member', 'dashboard'])('retains an already unknown %s submission when 
   stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.body.textContent).toContain('结果尚未确认');
-  expect(document.body.textContent).not.toContain('登录已失效');
   expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('unavailable');
   expect(document.querySelector('[data-console-outcome]')?.getAttribute('data-console-outcome')).toBe('unknown');
 });
@@ -298,6 +297,6 @@ it.each(['confirmed', 'rejected'] as const)('retains the documented %s result af
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({error:{code:'admin_auth_required'}}, {status:403})));
   stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
-  expect(document.body.textContent).toContain(outcome === 'confirmed' ? '刚才的操作已完成' : '刚才的操作未执行');
   expect(document.querySelector('[data-console-outcome]')?.getAttribute('data-console-outcome')).toBe(outcome);
+  expect(document.body.textContent).not.toContain('结果尚未确认');
 });

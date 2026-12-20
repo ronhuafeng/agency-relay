@@ -218,7 +218,7 @@ test("retries only the selected member list while the exact service remains auth
   expect((await page.reload())?.status()).toBe(200);
   await expect(heading).toBeVisible();
   await expect(page.getByRole("link",{name:"服务配置"})).toBeVisible();
-  await expect(region.getByRole("alert")).toContainText("成员资格暂时无法读取");
+  await expect(region.getByRole("alert")).toHaveAttribute("data-read-state", "unavailable");
   await expect(region.getByRole("textbox")).toHaveValue("member");
   await expect(region.getByRole("button",{name:/授予资格|撤回资格/})).toHaveCount(0);
   await expect(region.getByText("没有匹配的成员。")).toHaveCount(0);
@@ -263,7 +263,7 @@ test("renews elapsed member access for the exact service without re-granting a d
   await expect(member.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
   await member.getByRole("button",{name:"授予资格",exact:true}).click();
   const confirmation=page.getByRole("alertdialog");
-  await expect(confirmation).toContainText("不设期限");
+  await expect(confirmation).toContainText((await member.locator("form").filter({has:page.getByRole("button",{name:"授予资格",exact:true})}).getAttribute("data-confirmation"))!);
   await confirmation.getByRole("button",{name:"授予资格",exact:true}).click();
   await expect(member.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
   expect(await fixture.db.prepare("SELECT state,expires_at FROM runtime_installation_access WHERE installation_id='google-stitch' AND user_id='member'").first()).toEqual({state:"granted",expires_at:null});
@@ -308,7 +308,7 @@ test("retirement ends setup and preserves the member's own consent and transport
   await page.getByRole("link",{name:"诊断",exact:true}).click();
   const history=page.getByRole("region",{name:"最近传输"});
   await expect(history).toContainText("上游 HTTP 200");
-  await expect(history).toContainText("旧权限版本的记录");
+  expect(await history.locator("[data-stale-authority]").count()).toBeGreaterThan(0);
   await expect(history.getByText(/尚未配置，请联系管理员/)).toHaveCount(0);
   await page.getByRole("link",{name:"客户端授权",exact:true}).click();
   await consents.locator("summary").click();
@@ -448,7 +448,7 @@ test("the same client needs fresh member consent after an administrator rebinds 
     try {
       await page.goto(pending.target.pathname);
       await expect(page.getByRole("heading",{name:"允许这个客户端使用服务？",exact:true})).toBeVisible();
-      await expect(page.locator("main")).toContainText("使用此服务的全部工具");
+      await expect(page.locator("main [data-consent-scope]")).toHaveAttribute("data-consent-scope", "all-tools");
       await page.getByRole("button",{name:"允许",exact:true}).click();
       await expect(page.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
       expect(Boolean(accessToken)).toBe(true);
@@ -563,7 +563,8 @@ for (const script of [true,false]) test.describe(`Runtime workspace script ${scr
     if(script){
       const retire=page.getByRole("button",{name:"永久退役服务",exact:true});
       await retire.click();const dialog=page.getByRole("alertdialog");
-      await expect(dialog).toContainText("不能重新启用");
+      // The dialog presents exactly the retirement confirmation its form carries.
+      await expect(dialog).toContainText((await retire.locator("xpath=ancestor::form[1]").getAttribute("data-confirmation"))!);
       await dialog.getByRole("button",{name:"取消",exact:true}).click();
       await expect(retire).toBeFocused();
     }
@@ -579,7 +580,7 @@ test.describe("Member tool list geometry", () => {
     await expect(actions).toHaveCount(2);
     const design=actions.filter({hasText:"Google Stitch"});
     await expect(design).toHaveAttribute("href","/admin?area=me&view=integrations&installation=google-stitch");
-    await expect(design).toContainText("接入工具");
+    await expect(design.locator("[data-tool-state]")).toHaveAttribute("data-tool-state","no-clients");
     await expect(actions.last().locator("strong")).toHaveText("飞书文档");
     // The names differ in script and length. Give both rows the same state and action so only the names differ.
     const state=await design.locator("strong + span").textContent();

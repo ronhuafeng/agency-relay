@@ -30,17 +30,19 @@ describe("shadcn Radix action confirmation", () => {
     const form = page(); form.setAttribute("data-confirm-service-owner", "");
     form.insertAdjacentHTML("afterbegin", '<select name="owner_selection"><option value="">移除分配，保持管理员管理</option><option value="next" selected>next@example.test（next）</option></select>');
     await mount(); await act(() => {submit(form);});
-    expect(element("[role=alertdialog]", HTMLElement).textContent).toContain("新的管理人：next@example.test（next）");
+    // The option labels are this fixture's input; the dialog must name exactly the selected one.
+    expect(element("[role=alertdialog]", HTMLElement).textContent).toContain("next@example.test（next）");
     await act(() => {element(".confirmation-cancel", HTMLButtonElement).click();});
     element("select", HTMLSelectElement).value = "";
     await act(() => {submit(form);});
-    expect(element("[role=alertdialog]", HTMLElement).textContent).toContain("新的管理人：移除分配，保持管理员管理");
+    expect(element("[role=alertdialog]", HTMLElement).textContent).toContain(element("select option[value='']", HTMLOptionElement).textContent!);
+    expect(element("[role=alertdialog]", HTMLElement).textContent).not.toContain("next@example.test");
   });
   it.each(["credential_id", "replacement_credential_id"])("names the exact selected credential for %s", async name => {
     const form = page(); form.setAttribute("data-confirm-credential", "");
     form.insertAdjacentHTML("afterbegin", `<select name="${name}"><option value="first">Codex · First</option><option value="second" selected>Codex · Second (second)</option></select>`);
     await mount(); await act(() => {submit(form);});
-    expect(element("[role=alertdialog]", HTMLElement).textContent).toContain("选择的连接：Codex · Second (second)");
+    expect(element("[role=alertdialog]", HTMLElement).textContent).toContain("Codex · Second (second)");
     expect(element("[role=alertdialog]", HTMLElement).textContent).not.toContain("First");
   });
   it("does not submit a removed form", async () => {

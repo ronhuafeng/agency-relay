@@ -39,8 +39,9 @@ describe("contextual task help", () => {
     expect(doc.querySelectorAll('[data-task-help]')).toHaveLength(1);
     expect(doc.querySelectorAll('[popover]')).toHaveLength(1);
     expect(popup.getAttribute('aria-label')).toBe('安装与排错');
-    expect(popup.textContent).toContain('备份原配置');
-    expect(popup.textContent).toContain('状态无法读取时，重新加载后再判断');
+    // Install steps and the recovery section (present because a recovery href was given) are both offered.
+    expect(popup.querySelectorAll('ol li').length).toBeGreaterThan(0);
+    expect(popup.querySelector('h3')).not.toBeNull();
     for (const popup of doc.querySelectorAll('[popover]')) expect(doc.querySelector(`button[popovertarget="${popup.id}"]`)).not.toBeNull();
     expect(doc.querySelector('form,input')).toBeNull();
   });

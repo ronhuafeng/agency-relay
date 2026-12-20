@@ -38,12 +38,12 @@ export function CapabilityComparison({ model }: { readonly model: { view: Surfac
                     {view.surfaces.map((surface) => {
                       const cell = row.cells[surface.id];
                       return (
-                        <TableCell key={surface.id} data-surface-cell={surface.id} data-capability-state={cell.state}>
+                        <TableCell key={surface.id} data-surface-cell={surface.id} data-capability-state={cell.state} data-capability-evidence={cell.evidence}>
                           <span className="capability-mobile-surface">{surface.label}</span>
                           {cell.state === "not_available"
                             ? <span className="capability-state" aria-label={cell.label}>—</span>
                             : <span className="capability-state">{cell.label}</span>}
-                          {cell.routes.some(route => route.personalOnly) && <span className="capability-detail">仅限个人连接</span>}
+                          {cell.routes.some(route => route.personalOnly) && <span className="capability-detail" data-route-personal-only="">仅限个人连接</span>}
                           {cell.detail === undefined ? null : <span className="capability-detail">{cell.detail}</span>}
                           {cell.routes.length > 0 && <details className="capability-paths">
                             <summary aria-label={`${surface.label} · ${row.label}接口`}>接口 · {cell.routes.length}</summary>

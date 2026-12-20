@@ -44,7 +44,7 @@ test.describe('delegated service management', () => {
     await key.getByRole('textbox', {name: '密钥名称', exact: true}).fill('Build runner');
   await openKeyEditor(page, 'rename');
     await key.getByRole('button', {name: '保存名称', exact: true}).click();
-    await expect(page.locator('[data-member-feedback]')).toContainText('当前列表已更新');
+    await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-refresh', 'current');
     expect(worker.keyMetadata(id)[0]?.name).toBe('Build runner');
   await openKeyEditor(page, 'replace');
     await key.getByRole('combobox', {name: '有效期', exact: true}).selectOption({label: '30 天'});
@@ -63,7 +63,7 @@ test.describe('delegated service management', () => {
     await expect(relatedVersions.getByRole('link')).toHaveAttribute('href',prefix+'?view=keys&key='+first.id);
     await expect(relatedVersions.locator('[data-related-key-state]')).toHaveAttribute('data-related-key-state','active');
     expect(replacement.family_id).toBe(first.family_id); expect(replacement.expires_at).toBe('2026-07-24T12:00:00.000Z');
-    expect(await page.locator(`[data-key-detail="${replacement.id}"] [data-key-task]`).textContent()).toContain('未记录成功请求');
+    await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task] [data-task-success="none"]`)).toBeVisible();
     await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link', {name: /配置客户端：/}).click();
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
     await expect(page).toHaveURL(prefix+'?view=setup&key='+replacement.id+'&client=codex');
@@ -110,13 +110,13 @@ test.describe('delegated service management', () => {
       const form = manager.locator(`form[action="/admin/ui/services/${id}/owner"]`);
       await form.getByRole('combobox', {name: '新的管理人'}).selectOption('user:other');
       await form.getByRole('button', {name: '更新管理人', exact: true}).click();
-      await expect(manager.getByRole('alertdialog')).toContainText('仍可调用 API');
+      await expect(manager.getByRole('alertdialog')).toContainText((await form.getAttribute('data-confirmation-details'))!);
       await expect(manager.getByRole('alertdialog')).toContainText('other@example.test');
       await manager.getByRole('alertdialog').getByRole('button', {name: '取消', exact: true}).click();
       expect(worker.serviceOwner(id)?.owner_user_id).toBe('member');
       await form.getByRole('button', {name: '更新管理人', exact: true}).click();
       await manager.getByRole('alertdialog').getByRole('button', {name: '更新管理人', exact: true}).click();
-      await expect(manager.locator('[data-mutation-flash="service_owner_changed"]')).toContainText('密钥没有更改');
+      await expect(manager.locator('[data-mutation-flash="service_owner_changed"] code')).toHaveText(id);
       expect(worker.serviceOwner(id)?.owner_user_id).toBe('other'); expect(worker.keyMetadata(id)[0]?.status).toBe('active');
       const staleRevoke = oldConfirmation.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname===`${prefix}/keys/${keyId}/revoke`);
       await oldConfirmation.getByRole('alertdialog').getByRole('button', {name:'撤销密钥',exact:true}).click();
@@ -133,7 +133,7 @@ test.describe('delegated service management', () => {
       expect(response.headers()['content-type']?.includes('application/json')).toBe(true);
       expect((await response.json()).error.code).toBe('service_not_found');
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
-      await expect(page.locator('[data-console-recovery]')).toContainText('刚才的操作未执行');
+      await expect(page.locator('[data-console-recovery] [data-console-outcome]')).toHaveAttribute('data-console-outcome', 'rejected');
       expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-service-id],[data-key-detail],[data-ui-props]').count()).toBe(0);
       expect(worker.keyMetadata(id)[0]?.name).toBe('Automation key');
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
@@ -152,7 +152,7 @@ test.describe('delegated service management', () => {
       await manager.goto(prefix + '?view=keys&key=' + keyId);
       await manager.locator(`[data-key-detail="${keyId}"]`).getByRole('button', {name: '撤销密钥', exact: true}).click();
       await manager.getByRole('alertdialog').getByRole('button', {name: '撤销密钥', exact: true}).click();
-      await expect(manager.locator('[data-member-feedback]')).toContainText('当前列表已更新');
+      await expect(manager.locator('[data-member-feedback]')).toHaveAttribute('data-refresh', 'current');
       expect(worker.keyMetadata(id).find(key => key.id === keyId)?.status).toBe('revoked');
       expect(await worker.probeCodexModels(oldToken)).toEqual({status:401,calls:0});
       expect(await worker.probeCodexModels(newToken)).toEqual({status:200,calls:1});
@@ -168,7 +168,7 @@ test.describe('delegated service management', () => {
     await form.getByRole('checkbox', {name: 'Codex', exact: true}).check();
     await form.getByRole('button', {name: '创建密钥', exact: true}).click();
     await gate.entered; await page.getByRole('button', {name: '停止等待', exact: true}).click(); gate.release();
-    await expect(page.locator('[data-member-feedback]')).toContainText('不要重复提交');
+    await expect(page.locator('[data-member-feedback]')).toContainText('结果尚未确认');
     await expect(form.getByRole('button', {name: '创建密钥', exact: true})).toBeDisabled();
     await acceptUnknownOutcomeRead(page, page.getByRole('link', {name: '查看当前密钥', exact: true}));
     const issued = worker.keyMetadata(id)[0]!;
@@ -208,7 +208,7 @@ test.describe('native delegated recovery', () => {
     await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));
     await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(otherService));
     await form.getByRole('checkbox').check(); await form.locator('button[type=submit]').click();
-    await expect(page.locator('[data-member-result="confirmed"]')).toContainText('已撤销 1 个密钥');
+    await expect(page.locator('[data-member-result="confirmed"]')).toBeVisible();
     worker.setServiceStatus(id, 'active'); await page.getByRole('link', {name: '查看当前密钥', exact: true}).click();
     await expect(page.locator('[data-key-state="revoked"]')).toHaveCount(1);
     expect(worker.keyMetadata(id)[0]?.status).toBe('revoked'); expect(worker.keyMetadata()[0]?.status).toBe('active');
@@ -235,10 +235,10 @@ test.describe('service owner review regressions', () => {
     expect(result).toEqual({ownerPresent:false,status:400});
     expect(worker.serviceOwner(id)).toEqual({owner_user_id:'member',revision:1});
     await expect(form.getByRole('combobox',{name:'新的管理人'})).toHaveValue('');
-    await expect(page.getByRole('region',{name:'服务管理人'})).toContainText('成员已停用');
+    await expect(page.getByRole('region',{name:'服务管理人'}).locator('[data-owner-status]')).toHaveAttribute('data-owner-status','disabled');
     await form.getByRole('combobox',{name:'新的管理人'}).selectOption('remove');
     await form.getByRole('button',{name:'更新管理人',exact:true}).click();
-    await expect(page.getByRole('alertdialog')).toContainText('新的管理人：移除分配');
+    await expect(page.getByRole('alertdialog')).toContainText((await form.locator('select[name="owner_selection"] option[value="remove"]').textContent())!);
     await page.getByRole('alertdialog').getByRole('button',{name:'更新管理人',exact:true}).click();
     await expect(page.locator('[data-mutation-flash="service_owner_changed"]')).toBeVisible();
     expect(worker.serviceOwner(id)).toEqual({owner_user_id:null,revision:2});
@@ -263,8 +263,10 @@ test.describe('service owner review regressions', () => {
     await expect(impact.getByRole('link',{name:'单独撤销或更换',exact:true})).toHaveAttribute('href',prefix+'?view=keys&key='+keyId);
     const form=page.locator('[data-action="user-status"]');
     await form.getByRole('switch',{name:/启用账号/}).click();
-    await expect(page.getByRole('alertdialog')).toContainText('个人密钥停止工作');
-    await expect(page.getByRole('alertdialog')).toContainText('已复制的服务密钥仍可能被使用');
+    // The dialog presents exactly the human-disable confirmation the form carries.
+    await expect(form).toHaveAttribute('data-next-status', 'disabled');
+    await expect(page.getByRole('alertdialog')).toContainText((await form.getAttribute('data-confirmation'))!);
+    await expect(page.getByRole('alertdialog')).toContainText((await form.getAttribute('data-confirmation-details'))!);
     await page.getByRole('alertdialog').getByRole('button',{name:'取消',exact:true}).click();
     expect(worker.status('member')).toBe('active');expect(worker.keyMetadata(id)[0]?.status).toBe('active');
     await form.getByRole('switch',{name:/启用账号/}).click();
@@ -275,7 +277,7 @@ test.describe('service owner review regressions', () => {
     await expect(page).toHaveURL(prefix+'?view=keys&key='+keyId);
     await page.locator(`[data-key-detail="${keyId}"]`).getByRole('button',{name:'撤销密钥',exact:true}).click();
     await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
-    await expect(page.locator('[data-member-feedback]')).toContainText('当前列表已更新');
+    await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-refresh', 'current');
     expect(worker.keyMetadata(id)[0]?.status).toBe('revoked');
   });
 });

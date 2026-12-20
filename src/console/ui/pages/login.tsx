@@ -64,15 +64,17 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
   </div>;
 }
 
-export function LoginRecovery({ heading, message, action, buttonLabel }: {
+export function LoginRecovery({ heading, message, errorCode, action, buttonLabel }: {
   readonly heading: string;
   readonly message: string;
+  /** Stable `data-error-code` for the login failure; the message is free copy. */
+  readonly errorCode: string;
   readonly action: string;
   readonly buttonLabel: string;
 }) {
   return <section className="gate">
     <h1>{heading}</h1>
-    <p className="lede" role="alert">{message}</p>
+    <p className="lede" role="alert" data-error-code={errorCode}>{message}</p>
     <form className="member-form" method="post" action={action}>
       <Button type="submit">{buttonLabel}</Button>
     </form>

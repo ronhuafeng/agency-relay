@@ -14,7 +14,7 @@ export function SelectView({ control, onValueChange }: { readonly control: Selec
   return <div className="radix-field">
     <Label htmlFor={control.id}>{control.label}</Label>
     <NativeSelect id={control.id} name={control.name} defaultValue={control.value} required={control.required} onChange={(event) => "value" in event.target && typeof event.target.value === "string" && onValueChange?.(event.target.value)}>
-      {control.options.map((option) => <NativeSelectOption key={option.value} value={option.value} disabled={option.disabled}>{option.label}</NativeSelectOption>)}
+      {control.options.map((option) => <NativeSelectOption key={option.value} value={option.value} disabled={option.disabled} data-option-state={option.state}>{option.label}</NativeSelectOption>)}
     </NativeSelect>
   </div>;
 }
@@ -140,8 +140,8 @@ export function AccessChoiceView({ choice }: { readonly choice: AccessChoiceCont
   return <div className="access-choice" data-access-choice={choice.id} data-access-level={choice.accessLevel}>
     {enhanced ? <><Label htmlFor={`access-${choice.id}`}>{choice.label}</Label><Switch id={`access-${choice.id}`} checked={!choice.disabled && checked} disabled={choice.disabled} onCheckedChange={setChecked} aria-label={`新密钥包含 ${choice.label}`}/><input ref={input} type="checkbox" name="clients" value={choice.id} checked={!choice.disabled && checked} disabled={choice.disabled} hidden readOnly/></> : <FormCheckbox option={{name: "clients", value: choice.id, label: choice.label, checked: false, disabled: Boolean(choice.disabled)}} />}
     <span className="access-choice-body">
-      {choice.badge === null ? null : <span className="access-choice-badge">{choice.badge}</span>}
-      <span className="access-choice-promise">{choice.description}</span>
+      {choice.badge === null ? null : <span className="access-choice-badge" data-access-badge={choice.accessLevel}>{choice.badge}</span>}
+      <span className="access-choice-promise" data-access-note={choice.description ? "" : undefined}>{choice.description}</span>
     </span>
   </div>;
 }

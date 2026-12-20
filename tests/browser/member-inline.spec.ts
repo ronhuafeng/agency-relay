@@ -50,7 +50,7 @@ test('an open key row defers new lifecycle data and closing it permits a collect
   await page.locator('main#content').focus();
   worker.advanceClock(120000);
   await page.clock.fastForward(120000);
-  await expect(page.locator('[data-console-status]')).toHaveText('有新数据');
+  await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
   await expect(page.locator('[data-member-key-row="member-key"]')).toBeVisible();
   expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);
   await page.locator('[data-member-key-close="member-key"]').click();
@@ -129,7 +129,7 @@ test('a known withdrawn service owner rejection removes the old service scope wi
   await form.getByRole('button',{name:'创建密钥',exact:true}).click();
   await expect(page.locator('[data-console-recovery]')).toBeVisible();
   expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-service-id],[data-key-id],[data-ui-props]').count()).toBe(0);
-  await expect(page.locator('[data-console-recovery]')).toContainText('刚才的操作未执行');
+  await expect(page.locator('[data-console-recovery] [data-console-outcome]')).toHaveAttribute('data-console-outcome', 'rejected');
   expect(worker.countKeys(service)).toBe(0);
   expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(1);
 });

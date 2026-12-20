@@ -38,7 +38,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   if (flash?.kind === "user_lifecycle_error") return <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (!flash || flash.kind === "user_create_error" || flash.kind === "credential_oauth_started") return null;
   if (flash.kind === "key_created" || flash.kind === "key_replacement_created") return <SetupPackage result={flash} />;
-  if (flash.kind === "credential_binding") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}><div className="panel-head"><h2>{`${productAccessLabels([flash.surface_grant])[0] ?? "客户端"} 上游绑定已更新`}</h2></div><p className="panel-caption">仅密钥 <code>{flash.key_id}</code> 的这个服务改用新的上游连接。其他密钥、服务权限和额度不变；服务商资源与历史没有迁移。</p></section>;
+  if (flash.kind === "credential_binding") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-surface-grant={flash.surface_grant}><div className="panel-head"><h2>{`${productAccessLabels([flash.surface_grant])[0] ?? "客户端"} 上游绑定已更新`}</h2></div><p className="panel-caption">仅密钥 <code>{flash.key_id}</code> 的这个服务改用新的上游连接。其他密钥、服务权限和额度不变；服务商资源与历史没有迁移。</p></section>;
   if (flash.kind === "user_created") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}><div className="panel-head"><h2>{`已添加 ${personLabel({ id: flash.user_id, email: flash.email })}。`}</h2></div><p className="panel-caption">已建立普通成员身份，尚未生成密钥。成员可使用这个组织邮箱登录，再按当前额度与服务条件管理自己的密钥。</p></section>;
   if (flash.kind === "credit_default") return (
     <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
@@ -67,7 +67,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={adminHref("people", {person: flash.user_id}, "xai-access")}>查看当前权限</a>
     </p>;
-    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy">{productLabel(flash.surface) ?? flash.surface} 额度已更新</p>;
+    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{productLabel(flash.surface) ?? flash.surface} 额度已更新</p>;
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
     case "credential_imported": title = `${sourceLabel(flash.capability_source)} 已连接`; break;
     case "credential_refreshed": title = `${sourceLabel(flash.capability_source)} 已刷新`; break;
@@ -78,7 +78,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   const credentialKey = flash.kind === "credential_default" ? `${surfaceSource(flash.surface_grant)}:${flash.credential_id}`
     : "capability_source" in flash && "credential_id" in flash ? `${flash.capability_source}:${flash.credential_id}` : null;
   const readUrl = credentialTask ? adminHref("credentials", {credential: credentialKey}, flash.kind === "credential_daily_usage" ? "daily-usage" : "") : null;
-  return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-capability-source={"capability_source" in flash ? flash.capability_source : undefined}
+  return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-capability-source={"capability_source" in flash ? flash.capability_source : undefined} data-surface-grant={"surface_grant" in flash ? flash.surface_grant : undefined} data-service-action={flash.kind === "service_changed" ? flash.action : undefined} data-role={flash.kind === "user_role" ? flash.role : undefined} data-user-status={flash.kind === "user_status" ? flash.status : undefined}
     data-brief-success={["credential_refreshed","service_changed"].includes(flash.kind) && !detail ? "true" : undefined} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}
     data-admission-state={flash.kind === "credential_admission" ? flash.admission_state : undefined}
     data-migrated-bindings={flash.kind === "credential_migrated" ? flash.bindings : undefined} data-migrated-defaults={flash.kind === "credential_migrated" ? flash.defaults : undefined}>

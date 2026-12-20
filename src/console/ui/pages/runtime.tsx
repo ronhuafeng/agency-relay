@@ -66,7 +66,7 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
       {installation && clients.length > 0 && readyForLogin(installation) && installation.personal_feishu !== "app_required" &&
         <a href={runtimeMemberHref(installation.id)}>接入新客户端<Icon name="arrow"/></a>}
     </header>
-    {selectedConsent && !clients.some(item=>item.id===selectedConsent) && <p role="alert">未找到这项授权。请核对下方当前记录。</p>}
+    {selectedConsent && !clients.some(item=>item.id===selectedConsent) && <p role="alert" data-consent-missing={selectedConsent}>未找到这项授权。请核对下方当前记录。</p>}
     {!clients.length ? <p>尚无客户端授权。{installation && readyForLogin(installation)
       ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> : <>
       {!installation && <p className="caption">你已失去这些工具的使用权限，仍可撤销原有授权。</p>}
@@ -121,16 +121,19 @@ const memberSections = [
 
 function serviceEntry(tool: MemberInstallation, clients: readonly MemberConsent[]) {
   const config = runtimeMemberHref(tool.id);
-  if (tool.state === "retired") return {status: "已退役", action: "查看详情", href: config};
+  // `state` (and `stale`) are the stable `data-tool-state` / `data-stale-grants` hooks; status and action are copy.
+  if (tool.state === "retired") return {state: "retired", stale: 0, status: "已退役", action: "查看详情", href: config};
   if (!readyForLogin(tool)) return {
+    state: tool.state === "disabled" ? "disabled" : "unavailable", stale: 0,
     status: tool.state === "disabled" ? "服务已停用" : "暂不可用，请联系管理员",
     action: "查看原因", href: config
   };
-  if (tool.personal_feishu === "app_required") return {status: "等待管理员配置飞书应用", action: "查看原因", href: config};
-  if (tool.personal_feishu === "required") return {status: clients.length ? "尚未连接飞书账号。已有客户端授权仍需此步骤" : "先连接飞书账号，再授权客户端", action: "连接飞书", href: config};
-  if (!clients.length) return {status: tool.personal_feishu === "connected" ? "飞书账号已连接" : "尚无客户端授权", action: "接入工具", href: config};
+  if (tool.personal_feishu === "app_required") return {state: "feishu-app-required", stale: 0, status: "等待管理员配置飞书应用", action: "查看原因", href: config};
+  if (tool.personal_feishu === "required") return {state: "feishu-required", stale: 0, status: clients.length ? "尚未连接飞书账号。已有客户端授权仍需此步骤" : "先连接飞书账号，再授权客户端", action: "连接飞书", href: config};
+  if (!clients.length) return {state: tool.personal_feishu === "connected" ? "feishu-connected" : "no-clients", stale: 0, status: tool.personal_feishu === "connected" ? "飞书账号已连接" : "尚无客户端授权", action: "接入工具", href: config};
   const stale = clients.filter(client => !currentConsent(client, tool)).length;
   return {
+    state: stale ? "stale-grants" : tool.personal_feishu === "connected" ? "feishu-connected" : "granted", stale,
     status: stale ? `${stale} 项授权需更新` : tool.personal_feishu === "connected" ? "飞书账号已连接" : "",
     action: "管理授权", href: runtimeMemberHref(tool.id, "clients")
   };
@@ -162,7 +165,7 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
               <span className="runtime-service-icon" data-kind={tool.personal_feishu ? "document" : "design"}><Glyph aria-hidden="true"/></span>
               <span className="runtime-service-copy">
                 <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
-                <span className="tool-state">{entry.status || description}</span>
+                <span className="tool-state" data-tool-state={entry.state} data-stale-grants={entry.stale || undefined}>{entry.status || description}</span>
                 {connected && <span className="caption">{names.slice(0,2).join("、")}{names.length>2?" 等":""} · {clients.length} 项客户端授权，尚未验证可用性</span>}
               </span>
               <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
@@ -278,7 +281,7 @@ function RuntimeMemberDiagnostics({model, installation}: {readonly model: Runtim
     <p><code>{installation.resource}</code></p>
     {fact ? <>
       <p><time dateTime={fact.finished_at}>{utc(fact.finished_at)}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
-      <p className="caption">时长 {formatNumber(fact.duration_ms)} ms · 请求已观测 {formatNumber(fact.request_bytes_observed)} bytes · 响应已观测 {formatNumber(fact.response_bytes_observed)} bytes{fact.authority_revision !== installation.authority_revision ? " · 旧权限版本的记录" : ""}</p>
+      <p className="caption" data-stale-authority={fact.authority_revision !== installation.authority_revision ? "" : undefined}>时长 {formatNumber(fact.duration_ms)} ms · 请求已观测 {formatNumber(fact.request_bytes_observed)} bytes · 响应已观测 {formatNumber(fact.response_bytes_observed)} bytes{fact.authority_revision !== installation.authority_revision ? " · 旧权限版本的记录" : ""}</p>
       {retired && fact.feishu_permissions?.length ? <p>该次传输记录了飞书权限问题。</p> : null}
       {!retired && !fact.feishu_permissions?.length && fact.error ? <p role="status">{fact.error === "lark_user_authorization_required" ? "请连接飞书账号并检查该工具所需的权限。" : fact.error === "upstream_credential_unavailable" ? "上游凭据不可用，请联系管理员，不需要反复登录。" : "传输没有正常结束。先查看当前授权与服务状态，不会自动重试工具操作。"}</p> : null}
       {readyForLogin(installation) && installation.personal_feishu && (!fact.feishu_permissions?.length && fact.error === "lark_user_authorization_required") ?

@@ -18,7 +18,7 @@ test('email-only creation rejects foreign/colliding identities and preserves a g
   await email.fill('new.person@example.test');
   await form.getByRole('button', { name: '添加成员', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_created"]')).toContainText('new.person@example.test');
-  await expect(page.locator('[data-mutation-flash="user_created"]')).toContainText('尚未生成密钥');
+  await expect(page.locator('[data-mutation-flash="user_created"]')).toHaveAttribute('role', 'status');
   const created = worker.person('new.person@example.test');
   expect(created?.role).toBe('user');
   expect(typeof created?.id === 'string' && created.id.startsWith('usr_')).toBe(true);
@@ -35,7 +35,7 @@ test.describe('native role/email results', () => {
     await openNativeConfirmation(role);
     await role.getByRole('checkbox').check();
     await role.getByRole('button', { name: '设为管理员' }).click();
-    await expect(page.locator('[data-mutation-flash="user_role"]')).toContainText('当前角色为管理员');
+    await expect(page.locator('[data-mutation-flash="user_role"]')).toHaveAttribute('data-role', 'admin');
     expect(worker.person('other@example.test')?.role).toBe('admin');
     await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
     const email = page.locator('form[action="/admin/ui/users/other/email"]');
@@ -58,7 +58,8 @@ test('self-demotion keeps the confirmed result and hands off to the personal ent
   await page.getByRole('button',{name:'更改角色',exact:true}).click();
   await page.getByRole('button', { name: '设为普通成员' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '设为普通成员' }).click();
-  await expect(page.locator('[data-console-terminal-result]')).toContainText('你现在是普通成员');
+  await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-terminal-result', 'confirmed');
+  await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-next', '/admin?area=me&view=keys');
   await expect(page.locator('[data-dashboard-nav]')).toHaveCount(0);
   expect(worker.person('admin@example.test')?.role).toBe('user');
   await page.getByRole('link', { name: '打开我的密钥' }).click();
@@ -83,7 +84,8 @@ test.describe('390px self-email confirmation', () => {
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: '迁移邮箱' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.locator('[data-console-terminal-result]')).toContainText('旧控制台会话已失效');
+    await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-terminal-result', 'confirmed');
+    await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-next', '/login');
     await expect(page.locator('[data-dashboard-nav]')).toHaveCount(0);
     expect(worker.person('admin.changed@example.test')?.id).toBe('admin');
     expect((await context.cookies()).some((cookie) => cookie.name === '__Host-agency-console')).toBe(false);

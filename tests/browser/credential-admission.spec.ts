@@ -28,8 +28,9 @@ for (const script of [true, false]) test.describe(`credential admission script $
       await toggle.click();
       const dialog = page.getByRole("alertdialog");
       await expect(dialog).toContainText("Synthetic Codex（fixture-codex）");
-      await expect(dialog).toContainText("已接受的请求或外部任务不会因此取消");
-      await expect(dialog).toContainText("当前默认连接保留");
+      // The stored default is counted in the impact, and the dialog shows exactly the form's consequence details.
+      await expect(form).toHaveAttribute("data-impact-defaults", "1");
+      await expect(dialog).toContainText((await form.getAttribute("data-confirmation-details"))!);
       await dialog.getByRole("button", {name:"取消",exact:true}).click();
       await expect(toggle).toBeFocused();
     } else {
@@ -44,8 +45,9 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expect(page.locator('[data-mutation-flash="credential_admission"]')).toBeVisible();
     await expect(toggle).not.toBeChecked();
     await expect(form).toHaveAttribute("action", "/admin/ui/credentials/fixture-codex/resume");
-    await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"] [data-credential-status]')).toHaveText("已连接");
-    await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).not.toContainText("已暂停");
+    await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"][data-mgmt-state]')).toHaveAttribute("data-mgmt-state", "active");
+    await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).toBeVisible();
+    await expect(page.locator('[data-credential-key="grok:fixture-grok"] [data-credential-admission]:not([hidden])')).toHaveCount(0);
     await page.getByRole("link", {name:"新密钥默认连接",exact:true}).click();
     const currentDefault = page.locator('#default-codex-credential option[value="fixture-codex"]');
     await expect(currentDefault).toHaveJSProperty("selected", true);
@@ -186,7 +188,7 @@ test("a metadata pause invalidates the stale control and keeps the exact recover
   await expect(admission(page).getByRole("switch")).toBeDisabled();
   await expect(admission(page).getByRole("switch")).not.toBeChecked();
   await expect(admission(page).locator('[data-credential-admission]')).toBeVisible();
-  await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"] [data-credential-status]')).toHaveText("已连接");
+  await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"][data-mgmt-state]')).toHaveAttribute("data-mgmt-state", "active");
   await expect(page.locator('[data-action="refresh-chatgpt"] button')).toBeEnabled();
   await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/pause");
   await expect(search).toHaveValue("unfinished search");

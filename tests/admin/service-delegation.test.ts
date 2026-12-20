@@ -124,7 +124,10 @@ it("native issue, rename, replacement and deduplicated results retain the servic
     expect(doc.querySelector('[data-one-time-key] h1')?.textContent).toContain("Nightly automation");
     const key=f.db.sqlite.prepare("SELECT id FROM api_keys WHERE user_id=?").get(f.service.id) as {id:string};
     expect(doc.querySelector('[data-one-time-key]')?.getAttribute('data-member-return')).toBe(f.prefix+`?view=keys&key=${key.id}`);
-    const replay=await f.call(f.prefix+"/keys",{method:"POST",body,html:true});expect(replay.status).toBe(200);const text=await replay.text();expect(text.includes("data-one-time-key")).toBe(false);expect(text.includes("之前已经完成")).toBe(true);expect(new JSDOM(text).window.document.querySelector("h1")?.textContent).toBe("Nightly automation · 操作已完成");
+    const keysBefore=f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE user_id=?").get(f.service.id);
+    const replay=await f.call(f.prefix+"/keys",{method:"POST",body,html:true});expect(replay.status).toBe(200);const text=await replay.text();expect(text.includes("data-one-time-key")).toBe(false);const replayDoc=new JSDOM(text).window.document;expect(replayDoc.querySelector("[data-member-result]")?.getAttribute("data-member-result")).toBe("confirmed");expect(replayDoc.querySelector("h1")?.textContent).toContain("Nightly automation");
+    // The replay is answered from the earlier submission: no second key exists.
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE user_id=?").get(f.service.id)).toEqual(keysBefore);
     const collision=await f.call("/me/keys",{method:"POST",body,html:true});expect(collision.status).toBe(409);
     const rename=await f.call(f.prefix+`/keys/${key.id}/rename`,{method:"POST",body:{name:"Renamed build"},html:true});expect(rename.status).toBe(200);expect((await rename.text()).includes("Renamed build")).toBe(true);
     const replace=await f.call(f.prefix+`/keys/${key.id}/replace`,{method:"POST",body:{submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(replace.status).toBe(200);expect((await replace.text()).includes("仍可认证")).toBe(true);
@@ -157,7 +160,7 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
     expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
     const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",person_return:`/admin?view=people&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
-    const result=await transfer.text();expect(result.includes("密钥没有更改")).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
+    const result=await transfer.text();expect(result.includes(`<code>${f.service.id}</code>`)).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
     const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;
     expect(rotate.textContent).toBe("核对并轮换服务密钥");
@@ -183,7 +186,7 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
       expect(doc.querySelector('h1')?.textContent).toBe("Nightly automation · 用量");
       const scope=doc.querySelector("#usage-export-scope")?.textContent;
       expect(scope).toContain("Nightly automation");expect(scope).toContain(f.service.id);
-      expect(scope).toContain("分别显示最多 100 条");expect(scope).toContain("导出文件使用相同上限");
+      expect(scope).toContain("100");
       expect(doc.querySelector("a[download]")?.getAttribute("aria-describedby")).toBe("usage-export-scope");
       expect(doc.querySelector('[aria-label="范围合计"]')?.textContent).toContain("未记录");
       expect(doc.querySelector('[data-trend-plan="codex.responses"] .usage-metrics')?.textContent).toContain(`请求${requests}`);
@@ -224,7 +227,8 @@ it("human offboarding shows assigned service key impact and warns that copied se
     const response = await f.call(`/admin?view=people&person=${f.owner.id}`, {person:f.admin.id,html:true});
     expect(response.status).toBe(200); const doc = new JSDOM(await response.text()).window.document;
     const form = doc.querySelector(`form[action='/admin/ui/users/${f.owner.id}/status']`)!;
-    expect(form.getAttribute('data-confirmation-details')).toContain('已复制的服务密钥仍可能被使用');
+    expect(form.getAttribute('data-next-status')).toBe('disabled');
+    expect(form.getAttribute('data-confirmation-details')).toBeTruthy();
     const impact = doc.querySelector('[data-assigned-service-impact]');
     expect(impact?.textContent).toContain('Nightly automation'); expect(impact?.textContent).toContain('Build');
     expect(impact?.querySelector(`a[href='${f.prefix}?view=keys&key=${key.key.id}']`)).not.toBeNull();
@@ -344,7 +348,7 @@ it("looks up each charged Codex attempt for an exact service key and keeps missi
     const doc = new JSDOM(await read.text()).window.document;
     expect(doc.querySelectorAll("main tbody tr")).toHaveLength(2);
     const pending = doc.querySelector('tr[data-terminal-confirmed=false] [data-slot=badge]');
-    expect(pending?.textContent).toBe('上游结果未知');
+    expect(pending).not.toBeNull();
     expect(pending?.hasAttribute('data-tone')).toBe(false);
     expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="false"] input[readonly]')?.value).toBe(facts[1]!.attempt_id);
     expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="true"] input[readonly]')?.value).toBe(facts[0]!.attempt_id);

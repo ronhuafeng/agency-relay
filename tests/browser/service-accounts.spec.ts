@@ -36,13 +36,16 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(page.locator('#add-service')).toBeVisible();
   await page.getByRole('textbox', { name: '服务名称', exact: true }).fill('Nightly builds');
   await page.locator('#add-service').getByRole('button', { name: '创建服务账号',exact:true }).click();
-  await expect(page.locator('[data-mutation-flash="service_changed"]')).toContainText('三个服务额度均为停用');
+  await expect(page.locator('[data-mutation-flash="service_changed"]')).toHaveAttribute('data-service-action', 'create');
+  await expect(page.locator('[data-mutation-flash="service_changed"]')).toContainText('Nightly builds');
   const id = await page.locator('[data-person-detail]').getAttribute('data-person-detail');
   expect(id).toBeTruthy();
   expect(worker.serviceIdentity(id!)).toMatchObject({ account_kind: 'service', display_name: 'Nightly builds', email: null, role: 'user', status: 'active' });
   await expect(page.getByRole('button', { name: '设为管理员' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '迁移邮箱' })).toHaveCount(0);
-  await expect(page.locator('#credits')).toContainText('已停用');
+  // A new service account starts with every service quota disabled.
+  await expect(page.locator('#credits [data-credit-surface]')).toHaveCount(3);
+  await expect(page.locator('#credits [data-credit-surface][data-credit-mode="disabled"]')).toHaveCount(3);
   await page.screenshot({ path: 'tmp/browser-results/service-created-desktop.png', fullPage: true });
   // The selected ID is unchanged while a rename is pending; it cannot prove
   // completion. Hold the real request before dispatch to exercise that boundary.
@@ -59,7 +62,7 @@ test('admin creates and renames the exact service, then disables and enables it 
     await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail', id!);
     expect(worker.serviceIdentity(id!)?.display_name).toBe('Nightly builds');
   } finally { releaseRename(); }
-  await expect(page.locator('[data-mutation-flash="service_changed"]')).toContainText('服务名称已更新');
+  await expect(page.locator('[data-mutation-flash="service_changed"]')).toHaveAttribute('data-service-action', 'rename');
   await expect(page.locator('[data-mutation-flash="service_changed"]')).toContainText('Nightly builds renamed');
   await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail', id!);
   expect(worker.serviceIdentity(id!)?.display_name).toBe('Nightly builds renamed');
@@ -67,11 +70,11 @@ test('admin creates and renames the exact service, then disables and enables it 
   const detail = page.locator('[data-person-detail]');
   await detail.getByRole('switch', { name: /启用账号/ }).first().click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click();
-  await expect(page.locator('[data-mutation-flash="user_status"]')).toContainText('已停用');
+  await expect(page.locator('[data-mutation-flash="user_status"]')).toHaveAttribute('data-user-status', 'disabled');
   expect(worker.status(id!)).toBe('disabled');
   await detail.getByRole('switch', { name: /启用账号/ }).first().click();
   await page.getByRole('alertdialog').getByRole('button', { name: '启用账号', exact: true }).click();
-  await expect(page.locator('[data-mutation-flash="user_status"]')).toContainText('已启用');
+  await expect(page.locator('[data-mutation-flash="user_status"]')).toHaveAttribute('data-user-status', 'active');
   expect(worker.status(id!)).toBe('active');
   await page.goto(`/admin?view=people&kind=service&q=Nightly&person=${encodeURIComponent(id!)}`);
   await expect(page.getByRole('heading', { name: 'Nightly builds renamed', exact: true })).toBeVisible();
@@ -87,7 +90,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(credit.getByRole('spinbutton')).toHaveValue('12');
   await credit.getByRole('button', { name: '保存', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.locator('[data-mutation-flash="credit_policy"]')).toContainText('Codex 额度已更新');
+  await expect(page.locator('[data-mutation-flash="credit_policy"]')).toHaveAttribute('data-credit-surface', 'codex');
   expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex', monthly_allowance: 12 }]);
   await page.getByRole('link',{name:'收起账号详情'}).click();
   await expect(page.locator('[data-person-detail]')).toHaveCount(0);
@@ -104,7 +107,7 @@ test.describe('native service creation', () => {
     const field = page.getByRole('textbox', { name: '服务名称' });
     await field.fill('Invalid\u202ename');
     await page.locator('#add-service').getByRole('button', { name: '创建服务账号',exact:true }).click();
-    await expect(page.locator('[data-mutation-input-error]')).toContainText('控制字符');
+    await expect(page.locator('[data-mutation-input-error]')).toHaveAttribute('data-error-code', 'invalid_service_name');
     await expect(field).toHaveValue('Invalid\u202ename');
     expect(worker.serviceCount()).toBe(0);
     await field.fill('Native build');
@@ -116,7 +119,7 @@ test.describe('native service creation', () => {
     worker.expireSessions();
     await page.getByRole('textbox', { name: '服务名称' }).fill('Expired edit');
     await page.getByRole('button', { name: '保存名称' }).click();
-    await expect(page.locator('[data-console-terminal-result]')).toContainText('这次管理操作没有执行');
+    await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-terminal-result', 'rejected');
     await expect(page.locator('[data-dashboard-nav]')).toHaveCount(0);
     expect(worker.serviceIdentity(url.searchParams.get('person')!)?.display_name).toBe('Native build');
   });

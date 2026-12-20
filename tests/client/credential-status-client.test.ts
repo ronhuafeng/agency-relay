@@ -17,6 +17,9 @@ const status = (state = "active", key = "chatgpt:shared-id") => ({key, state, re
   statusLabel: state === "reauth_required" ? "需要重新连接" : "已连接",
   tone: state === "reauth_required" ? "bad" : "ok", hint: state === "reauth_required" ? "请重新登录。" : null,
   expiresAt: null as string | null, lastRefreshAt: null as string | null});
+// Badge text is the server projection's label, so assertions compare with the fixture value rather than product copy.
+const reauthLabel = status("reauth_required").statusLabel;
+const reauthHint = status("reauth_required").hint!;
 const model = (credentials = [status(), status("active", "grok:shared-id")], actorId = "actor-A") => ({actorId, credentials, revision: "metadata-1"});
 const row = (key: string, id: string) => `<article id="${id}" data-credential-key="${key}"><span data-credential-status class="account-state tone-ok">已连接</span></article>`;
 const detail = `<section id="detail" data-credential-key="chatgpt:shared-id" data-mgmt-state="active">
@@ -53,10 +56,10 @@ it("reads after connection and invalidation, updating exact provider-qualified p
   connection().message("credentials-changed"); await settle();
   expect(element("main", HTMLElement)).toBe(main); expect(element("form[data-dashboard-draft]", HTMLFormElement)).toBe(form);
   expect(field.value).toBe("my draft"); expect(document.activeElement).toBe(field);
-  for (const id of ["index", "home", "detail"]) expect(element(`#${id} [data-credential-status]`, HTMLElement).textContent).toBe("需要重新连接");
+  for (const id of ["index", "home", "detail"]) expect(element(`#${id} [data-credential-status]`, HTMLElement).textContent).toBe(reauthLabel);
   expect(element("#other [data-credential-status]", HTMLElement).textContent).toBe("已连接");
   expect(badge().classList.contains("tone-bad")).toBe(true); expect(badge().classList.contains("tone-ok")).toBe(false);
-  expect(button().disabled).toBe(true); expect(element("#detail [data-credential-hint]", HTMLElement).textContent).toBe("请重新登录。");
+  expect(button().disabled).toBe(true); expect(element("#detail [data-credential-hint]", HTMLElement).textContent).toBe(reauthHint);
   const link = element("[data-credential-read-current]", HTMLAnchorElement);
   expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("credential=chatgpt%3Ashared-id&q=Synthetic&range=30d");
   expect(fetchMock).toHaveBeenCalledWith("/admin/credential-status", expect.objectContaining({credentials: "same-origin", cache: "no-store", redirect: "error", headers: {Accept: "application/json"}}));
@@ -69,7 +72,7 @@ it("retains pending OAuth and callback while reporting changed stored authority"
   fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); stop = initializeCredentialStatus(); await settle();
   expect(badge().textContent).toBe("等待登录"); expect(root.dataset.mgmtState).toBe("authorizing");
   expect(element("[data-authorizing]", HTMLElement)).toBe(strip); expect(callback.value).toContain("display-only");
-  expect(element("[data-credential-hint]", HTMLElement).textContent).toBe("当前连接：需要重新连接。请重新登录。");
+  const pendingHint = element("[data-credential-hint]", HTMLElement); expect(pendingHint.hidden).toBe(false); expect(pendingHint.textContent).toContain(reauthLabel); expect(pendingHint.textContent).toContain(reauthHint);
   connection().message("connected"); await settle(); expect(badge().textContent).toBe("等待登录"); expect(element("[data-credential-hint]", HTMLElement).hidden).toBe(true);
 });
 it("blocks obsolete refresh submissions even if another control enables the button", async () => {
@@ -98,18 +101,18 @@ it("disables a disappeared exact account without pretending it is revoked", asyn
 it("coalesces notifications during a read and reconciles with a subsequent GET", async () => {
   let resolve!: (response: Response) => void; fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
   stop = initializeCredentialStatus(); connection().message("connected"); connection().message("credentials-changed"); connection().message("credentials-changed"); expect(fetchMock).toHaveBeenCalledTimes(1);
-  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); resolve(Response.json(model())); await settle(); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe("需要重新连接");
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); resolve(Response.json(model())); await settle(); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe(reauthLabel);
 });
 it("discards a read taken before a new task and reads its current projections", async () => {
   let resolve!: (response: Response) => void; fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; })); stop = initializeCredentialStatus();
   const previous = element("main", HTMLElement); const next = previous.cloneNode(true) as HTMLElement;
-  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); previous.replaceWith(next); await settle(); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe("需要重新连接");
-  resolve(Response.json(model())); await settle(); expect(badge().textContent).toBe("需要重新连接");
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); previous.replaceWith(next); await settle(); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe(reauthLabel);
+  resolve(Response.json(model())); await settle(); expect(badge().textContent).toBe(reauthLabel);
 });
 it("waits for a pending write, then reads without applying a stale pre-write result", async () => {
   let resolve!: (response: Response) => void; fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; })); stop = initializeCredentialStatus();
   const main = element("main", HTMLElement); main.dataset.mutationPending = "true"; await settle(); resolve(Response.json(model([status("reauth_required")]))); await settle(); expect(badge().textContent).toBe("已连接");
-  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); delete main.dataset.mutationPending; await settle(); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe("需要重新连接");
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); delete main.dataset.mutationPending; await settle(); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe(reauthLabel);
 });
 it.each([401, 403])("routes rejected metadata authority (%s) through privacy recovery", async responseStatus => {
   fetchMock.mockResolvedValueOnce(Response.json({error: {code: "admin_auth_required"}}, {status: responseStatus})); stop = initializeCredentialStatus();
@@ -125,7 +128,7 @@ it("discards the private document when 403 headers arrive, before the reason bod
   try {
     await settle();
     expect(document.querySelector(".shell,.identity,input")).toBeNull();
-    expect(document.querySelector("[role=status]")?.textContent).toContain("正在确认");
+    expect(document.querySelector("[data-console-authority-status]")?.getAttribute("role")).toBe("status");
   } finally {
     body.enqueue(new TextEncoder().encode(JSON.stringify({error:{code:"admin_auth_required"}}))); body.close();
   }
@@ -150,7 +153,7 @@ it("resumes only after visible foreground authority is accepted", async () => {
   let visibility: DocumentVisibilityState = "visible"; vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility); stop = initializeCredentialStatus(); await settle(); const old = connection();
   visibility = "hidden"; document.dispatchEvent(new Event("visibilitychange")); await settle(); old.message("credentials-changed"); await vi.advanceTimersByTimeAsync(120000); expect(fetchMock).toHaveBeenCalledOnce(); expect(old.close).toHaveBeenCalled();
   visibility = "visible"; document.documentElement.setAttribute("data-console-authority-pending", ""); document.dispatchEvent(new Event("visibilitychange")); await settle(); expect(StatusSocket.connections).toHaveLength(1);
-  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); document.documentElement.removeAttribute("data-console-authority-pending"); await settle(); expect(StatusSocket.connections).toHaveLength(2); expect(badge().textContent).toBe("需要重新连接");
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); document.documentElement.removeAttribute("data-console-authority-pending"); await settle(); expect(StatusSocket.connections).toHaveLength(2); expect(badge().textContent).toBe(reauthLabel);
 });
 it("reconnects with bounded backoff and reads on each accepted connection", async () => {
   stop = initializeCredentialStatus(); await settle(); connection().message("connected"); await settle(); connection().disconnect(); await vi.advanceTimersByTimeAsync(999); expect(StatusSocket.connections).toHaveLength(1);
@@ -159,11 +162,11 @@ it("reconnects with bounded backoff and reads on each accepted connection", asyn
 });
 it("polls metadata at two minutes when websocket is unavailable", async () => {
   vi.stubGlobal("WebSocket", class { constructor() { throw new Error("synthetic transport unavailable"); } }); stop = initializeCredentialStatus(); await settle(); fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")])));
-  await vi.advanceTimersByTimeAsync(119999); expect(fetchMock).toHaveBeenCalledOnce(); await vi.advanceTimersByTimeAsync(1); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe("需要重新连接");
+  await vi.advanceTimersByTimeAsync(119999); expect(fetchMock).toHaveBeenCalledOnce(); await vi.advanceTimersByTimeAsync(1); expect(fetchMock).toHaveBeenCalledTimes(2); expect(badge().textContent).toBe(reauthLabel);
 });
 it("retains last known facts on unavailable reads and recovers on later notification", async () => {
   fetchMock.mockResolvedValueOnce(Response.json({error: {code: "unavailable"}}, {status: 503})); stop = initializeCredentialStatus(); await settle(); expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
-  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); connection().message("connected"); await settle(); expect(badge().textContent).toBe("需要重新连接");
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); connection().message("connected"); await settle(); expect(badge().textContent).toBe(reauthLabel);
 });
 it.each([{...model(), actorId: undefined}, {...model(), revision: 12}, model([{...status(), tone: "injected"}]), model([{...status(), state: "unknown"}]), model([{...status(), refreshable: "yes" as unknown as boolean}]), model([status(), status()]), model(Array.from({length: 1001}, (_, index) => status("active", `chatgpt:${index}`)))])("ignores incomplete/unbounded metadata without inventing empty inventory", async value => {
   fetchMock.mockResolvedValueOnce(Response.json(value)); stop = initializeCredentialStatus(); await settle(); expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
@@ -186,7 +189,7 @@ it("starts on entering a credential task without subscribing from the previous a
   stop = initializeCredentialStatus(); await settle(); expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")])));
   main.innerHTML = detail; await settle();
-  expect(StatusSocket.connections).toHaveLength(1); expect(fetchMock).toHaveBeenCalledOnce(); expect(badge().textContent).toBe("需要重新连接");
+  expect(StatusSocket.connections).toHaveLength(1); expect(fetchMock).toHaveBeenCalledOnce(); expect(badge().textContent).toBe(reauthLabel);
 });
 
 it("defers metadata and channel authority recovery while an explicit navigation is pending", async () => {

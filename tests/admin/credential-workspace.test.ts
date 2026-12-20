@@ -105,8 +105,9 @@ describe("native credential task commit boundary", () => {
     const result = await f.request("/admin/ui/credential-defaults/grok", [["credential_id", "new"], ["confirm", "1"]]);
     expect(result.status).toBe(200);
     const document = new JSDOM(await result.text()).window.document;
-    expect(document.querySelector('[data-mutation-flash="credential_default"]')?.textContent).toContain("Grok 默认连接已更新");
-    expect(document.body.textContent).toContain("现有密钥保持原绑定");
+    const flash = document.querySelector('[data-mutation-flash="credential_default"]');
+    expect(flash?.getAttribute("data-surface-grant")).toBe("surface:grok");
+    expect(flash?.querySelector("a[data-dashboard-link]")?.getAttribute("href")).toContain("credential=grok%3Anew");
     expect(f.bindings()).toEqual(before);
     expect(f.defaults()).toEqual([{surface_grant: "surface:grok", credential_id: "new"}, {surface_grant: "surface:xai", credential_id: "old"}]);
     // Create through the real issuance boundary. The returned one-time token is never inspected or recorded.
@@ -196,13 +197,14 @@ describe("native credential task commit boundary", () => {
     expect(f.status()).toEqual({status: "revoked"}); expect(f.bindings()).toEqual(moved); expect(f.defaults()).toEqual(defaults);
     expect(f.audits().filter(row => row.action === "credential.cleanup_retry")).toHaveLength(1);
     const audit = new JSDOM(await (await f.request("/admin?view=control-audit")).text()).window.document;
-    const recorded = new Map([...audit.querySelectorAll(".control-record")].map(row => [
-      row.querySelector(".control-record-object>strong")?.textContent, row.querySelector(".control-record-result")?.textContent
-    ]));
-    expect(recorded.get("开始退役")).toBe("操作成功");
-    expect(recorded.get("断开上游连接")).toBe("操作成功");
-    expect(recorded.get("清理旧凭据")).toBe("清理待处理");
-    expect(recorded.get("重试清理旧凭据")).toBe("已清理");
+    const recorded = new Map([...audit.querySelectorAll<HTMLElement>(".control-record")].map(row => {
+      const result = row.querySelector<HTMLElement>(".control-record-result")!;
+      return [row.dataset.auditAction, [result.dataset.auditResult, result.dataset.auditCleanup]];
+    }));
+    expect(recorded.get("credential.retire")).toEqual(["ok", undefined]);
+    expect(recorded.get("credential.disconnect")).toEqual(["ok", undefined]);
+    expect(recorded.get("credential.cleanup")?.[1]).toBe("failed");
+    expect(recorded.get("credential.cleanup_retry")?.[1]).toBe("cleared");
   });
 
   it("preserves the confirmed default result when the later dashboard read fails and recovers with GET", async () => {

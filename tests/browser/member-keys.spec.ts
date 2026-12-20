@@ -139,11 +139,11 @@ for(const failure of ['quota','defaults'] as const) test(`known key remains mana
   await expect(key.getByRole('textbox',{name:'密钥名称',exact:true})).toBeVisible();
   await key.getByRole('textbox',{name:'密钥名称',exact:true}).fill('Laptop');
   await key.getByRole('button',{name:'保存名称',exact:true}).click();
-  await expect(page.locator('[data-member-feedback]')).toContainText('名称已保存');
+  await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.name).toBe('Laptop');
   await key.getByRole('button',{name:'撤销密钥',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
-  await expect(page.locator('[data-member-feedback]')).toContainText('密钥已撤销');
+  await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.status).toBe('revoked');
 });
 
@@ -153,7 +153,7 @@ test('a confirmed revoke survives a failed list refresh without a duplicate writ
   await page.locator('[data-key-detail="member-key"]').getByRole('button',{name:'撤销密钥',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
   await refresh.entered;refresh.release(503);
-  await expect(page.locator('[data-member-feedback]')).toContainText('密钥已撤销');
+  await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   await expect(page.locator('[data-member-feedback][data-refresh="stale"]')).toBeVisible();
   await expect(page.locator('[data-member-feedback]')).not.toContainText('操作结果尚未确认');
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path.endsWith('/revoke'))).toHaveLength(1);
@@ -189,7 +189,7 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   await page.getByRole('link',{name:'管理新密钥',exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`key=${replacement.id}`));
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
-  expect(await page.locator(`[data-key-detail="${replacement.id}"] [data-key-task]`).textContent()).toContain('未记录成功请求');
+  await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task] [data-task-success="none"]`)).toBeVisible();
   await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link',{name:/配置客户端：/}).click();
   await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('key')).toBe(replacement.id);
@@ -226,7 +226,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   const heldValue='cfwd_' + Buffer.alloc(32, 37).toString('base64url');
   await form.getByLabel('已有密钥').fill(heldValue);
   const download=page.waitForEvent('download');await form.getByRole('button',{name:'生成配置文件',exact:true}).click();await download;
-  await expect(form.locator('[data-setup-feedback]')).toContainText('生成文件不代表密钥已通过验证');
+  await expect(form.locator('[data-setup-feedback]')).toHaveAttribute('data-setup-feedback', 'success');
   expect(worker.requests.filter(request=>request.method!=='GET')).toHaveLength(before);
   const setupUrl=ORIGIN+'/admin?area=me&view=setup&client=codex';
   const keysUrl=ORIGIN+'/admin?area=me&view=keys';
@@ -318,7 +318,7 @@ test('a stale replacement refuses newly unusable bindings while rename and revok
   await expect(key.getByRole('button',{name:'保存名称',exact:true})).toBeVisible();
   await key.getByRole('button',{name:'撤销密钥',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
-  await expect(page.locator('[data-member-feedback]')).toContainText('密钥已撤销');
+  await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   expect(worker.keyMetadata()[0]?.status).toBe('revoked');
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path.endsWith('/replace'))).toHaveLength(1);
 });
@@ -361,10 +361,10 @@ test('members can inspect potential upstream operations without creating a key o
   const catalog = page.locator('[data-surface-capability-view]');
   await catalog.locator(':scope > summary').click();
   const cell = catalog.locator('[data-capability-id="room_files"] [data-surface-cell="codex"]');
-  await expect(cell).toContainText('仅限个人连接');
+  await expect(cell.locator('[data-route-personal-only]')).toBeVisible();
   await cell.locator('summary').click();
   await expect(cell.locator('code').first()).toHaveText('POST /backend-api/messaging/rooms/{room}/files');
-  await expect(catalog.locator('[data-capability-id="audio_translation"] [data-surface-cell="codex"]')).toContainText('探索中');
+  await expect(catalog.locator('[data-capability-id="audio_translation"] [data-surface-cell="codex"]')).toHaveAttribute('data-capability-evidence', 'exploratory');
   await expect(catalog.getByRole('link',{name:'查看路由'})).toHaveCount(0);
   expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
 });

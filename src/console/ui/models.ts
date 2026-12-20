@@ -23,6 +23,8 @@ export interface SelectOption {
   readonly value: string;
   readonly label: string;
   readonly disabled: boolean;
+  /** Optional machine state of the chosen object, exposed as `data-option-state`. */
+  readonly state?: string;
 }
 
 export interface SelectControl {

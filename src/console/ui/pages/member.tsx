@@ -170,8 +170,9 @@ export function MemberQuotaPage({states,embedded=false}: {states:ReadFact<Surfac
         <TableBody>{states.value.map(state => {
           const surface = state.surface_grant.split(":")[1]!;
           const remaining = remainingLabel(state);
-          const detail = state.mode === "limited" && state.remaining_credits === 0
-            ? state.monthly_allowance === 0 ? "仅限零计次操作" : "本月额度已用完" : null;
+          const detailKind = state.mode === "limited" && state.remaining_credits === 0
+            ? state.monthly_allowance === 0 ? "zero-allowance" : "exhausted" : null;
+          const detail = detailKind === null ? null : detailKind === "zero-allowance" ? "仅限零计次操作" : "本月额度已用完";
           const availablePercent = state.mode === "limited"
             && state.monthly_allowance !== null && state.monthly_allowance > 0 && state.remaining_credits !== null
             ? Math.min(100, Math.max(0, state.remaining_credits / state.monthly_allowance * 100)) : null;
@@ -179,7 +180,7 @@ export function MemberQuotaPage({states,embedded=false}: {states:ReadFact<Surfac
           return <TableRow key={surface} data-surface={surface} data-credit-mode={state.mode}>
             <TableCell><strong>{label(surface)}</strong><span className="record-subline">{source}</span></TableCell>
             <TableCell className="number" data-credit-remaining="">{availablePercent === null ? <strong>{remaining}</strong> : <div className="member-credit-usage"><strong>{remaining}</strong><Progress value={availablePercent}
-              aria-label={`${label(surface)} 本月剩余额度占比`} aria-valuetext={`${remaining} / ${formatNumber(state.monthly_allowance!)} credits`}/></div>}{detail && <span className="record-subline">{detail}</span>}</TableCell>
+              aria-label={`${label(surface)} 本月剩余额度占比`} aria-valuetext={`${remaining} / ${formatNumber(state.monthly_allowance!)} credits`}/></div>}{detail && <span className="record-subline" data-credit-detail={detailKind ?? undefined}>{detail}</span>}</TableCell>
             <TableCell><time dateTime={state.reset_at}>{state.reset_at.slice(0,10)}</time></TableCell>
             <TableCell className="credit-used"><CreditUsage state={state} service={label(surface)} showUsedFraction={false}/></TableCell>
           </TableRow>;
@@ -207,7 +208,7 @@ function TaskEvidence({item}: {item:MemberKeyFact}) {
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
       const accepted=rows.some(row=>row.last_success_at===success && executionPlanEvidence(row.plan_id)==="http_acceptance");
       const failure=rows.map(row=>row.last_failure_at).filter((value):value is string=>value!==null).sort().at(-1);
-      return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"请求已接受 ":"请求记录成功 "}{instant(success)}</time> : <span>未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
+      return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"请求已接受 ":"请求记录成功 "}{instant(success)}</time> : <span data-task-success="none">未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
     })}
   </section>;
 }
@@ -244,7 +245,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
         const check=item.preflight.find(test=>test.surface===binding.surface);
         const permission=check?.entitlement==="eligible" ? "服务已开放" : check?.entitlement==="zero" ? "额度为 0" :
           !check || check.entitlement==="unknown" ? "服务权限未知" : "服务未开放";
-        return <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined}>
+        return <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined} data-binding-surface={binding.surface} data-binding-state={binding.state}>
           <strong>{label(binding.surface)}</strong> · {permission} · {{"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("credentials")}>在我的订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:"已绑定连接"}[binding.state]}
           {binding.state==="ready" && check?.entitlement==="eligible" && key.lifecycle.state==="active" && !serviceDisabled &&
             <a className="action-link" href={keySetupHref(memberHref("setup"),key,binding.surface)}>核对客户端配置<Icon name="arrow"/></a>}
@@ -254,7 +255,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     </section>
     <div className="key-edit-actions">
       <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",action:memberKeyAction("rename",scope.prefix,key.id),submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name ?? "",required:true,maxLength:64}],hidden}}/>
-      {item.replacement.allowed && !serviceDisabled ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",action:memberKeyAction("replace",scope.prefix,key.id),submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails}}/> : key.status === "active" ? <p className="caption" data-replacement-state={replacementReason}>{replacementHint}</p> : null}
+      {item.replacement.allowed && !serviceDisabled ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",action:memberKeyAction("replace",scope.prefix,key.id),submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails,replacedKeyState:key.lifecycle.state}}/> : key.status === "active" ? <p className="caption" data-replacement-state={replacementReason}>{replacementHint}</p> : null}
       {key.status !== "revoked" ? <ConfirmForm ownerEmail={ownerEmail} action={memberKeyAction("revoke",scope.prefix,key.id)} keyId={key.id} message={`撤销「${key.name ?? "未命名密钥"}」的密钥？`} details={`公开前缀 ${key.key_prefix}。这把密钥永久失效，后续新请求将被拒绝。其他密钥仍按原状态认证。已开始的请求或外部任务可能继续。`} submitLabel="撤销密钥" quiet/> : null}
     </div>
   </section>;
@@ -327,7 +328,7 @@ export function MemberUsagePage({model,credits}: {model:UsagePageModel;credits:R
 export function MemberSetupPage({client,selected,unavailable}: {unavailable?:boolean;client?:"codex"|"grok"|"xai";selected?:{id:string;name:string|null;prefix:string;available:string[]}}) {
   const scope = useMemberScope();
   return <><header className="page-head"><h1>{scope.service ? scope.label("客户端配置") : "客户端配置"}</h1><Button asChild variant="outline"><a href={scope.href("keys")}><Icon name="keys"/>管理密钥</a></Button></header>
-    {unavailable && <p role="alert">无法确认所选密钥及其服务范围。下方仅提供通用本机配置。<a href={scope.href("keys")}>检查密钥</a></p>}
+    {unavailable && <p role="alert" data-read-state="unavailable">无法确认所选密钥及其服务范围。下方仅提供通用本机配置。<a href={scope.href("keys")}>检查密钥</a></p>}
     {selected && <section className="selected-setup" aria-label="配置已有密钥">
       <h2>{selected.name??"未命名密钥"} · <code>{selected.prefix}</code></h2>
       <p>使用已保存的完整密钥在本机生成配置。请核对前缀，生成文件不会验证连接。</p>
