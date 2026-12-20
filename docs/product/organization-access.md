@@ -55,7 +55,8 @@ An account with missing, invalid or ambiguous mailbox identity cannot sign in. A
 `account_kind` is `human` or `service`, stored explicitly by every writer and
 fixed for the life of the account: the database rejects a change of kind, and a
 missing email never makes an account a service. `POST /admin/users` creates a
-human with a mailbox and is protected operator-only; the outer host/route
+human from an email in an organization domain, with a server-generated ID, and is
+protected operator-only; the outer host/route
 allowlist returns 404 for it on the browser host, where admins use explicit human
 or service creation instead.
 

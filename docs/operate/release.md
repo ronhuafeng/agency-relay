@@ -59,9 +59,10 @@ retention and deployment readback, not that later health/readiness checks passed
 read the linked Actions result as well.
 
 The workflow reads production before upload and again before cutover. It requires
-an identified single-version deployment, no pending or newer D1 migrations, required
+an identified single-version deployment, a D1 migration ledger that names exactly the
+repository's migration files, required
 secrets, exact variables/DB bindings, stable Durable Object namespaces and runtime
-flags. Retained historical migration names are not pending migrations. A
+flags. A
 configuration change (in `wrangler.jsonc` or the private production settings), a
 migration or an authored egress-proxy change stops automatic release. After applying
 the migration, and with the proxy deployment ordered as described below, an operator approves the release by running CI on

@@ -156,8 +156,8 @@ change the in-memory local database; resetting reloads the snapshot. A new downl
 replaces the snapshot file only after every selected table is read successfully.
 
 Both download modes include credit consumption, daily usage aggregates and
-request display metadata. Old snapshots without reports remain importable;
-their missing history says nothing about production usage. Measurement coverage is retained;
+request display metadata. A snapshot that lacks any selected table is rejected and
+must be downloaded again. Measurement coverage is retained;
 request/session/thread/response correlation identifiers are excluded. The preview
 only offers roles with a real active login-capable account in the snapshot.
 Neither mode imports upstream credentials or proves provider availability.
