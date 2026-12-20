@@ -24,28 +24,28 @@ This map starts at the browser. It covers calls made by the website, including n
 | `keys`, optional `key` for detail or `client` for an editable creation choice and optional personal Codex `connection` | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. Recheck the owner and availability. Never silently substitute another connection. |
 | `keys&key=…&receipts=…`, optional `before` | `readKeyReceipts` | See the dated accounting result for one key. |
 | `setup`, optional `client` and `key` | Public templates. Only an explicit key reads `readMemberAccess` to validate scope and current bindings. | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
-| `quota` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |
-| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily`, filtered report context from `queryUsageCoverage` and an independent `listSurfaceCreditStates` | Inspect a bounded range, model and measurement coverage alongside this month’s remaining credits. Opening quota details preserves the range, model and export query. |
+| `credits` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |
+| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily`, filtered report context from `queryUsageCoverage` and an independent `listSurfaceCreditStates` | Inspect a bounded range, model and measurement coverage alongside this month’s remaining credits. Opening credit details preserves the range, model and export query. |
 | `integrations`, optional `installation`, `section` and `consent` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Retain the selected registration across navigation. Preserve revocation when access disappears. |
-| `subscriptions` | `readPersonalSubscriptions` | Manage personal ChatGPT connections and their affected keys. |
+| `credentials` | `readPersonalSubscriptions` | Manage personal ChatGPT credentials and their affected keys. |
 
-**Organization scope.** `GET /admin?view=…` uses [dashboard selection](../../src/console/dashboard.ts) and [loadDashboard](../../src/console/dashboard-data.ts). The person, key, connection, installation, task, filter, range, section and pagination belong to the URL when supported by the selected view.
+**Organization scope.** `GET /admin?view=…` uses [dashboard selection](../../src/console/dashboard.ts) and [loadDashboard](../../src/console/dashboard-data.ts). The person, key, credential, installation, task, filter, range, section and pagination belong to the URL when supported by the selected view.
 
 | View | Server reads | Available decision |
 | --- | --- | --- |
-| `search&q=…` | Parallel account, connection and exact request lookups via `dashboardPeoplePage`, `listCodexAuths`, `listSubscriptionAccounts` and `readRequestHistory` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
-| `overview` | `dashboardInventoryCounts`, `queryRequestAttemptState`, daily usage and daily request observations, Codex and subscription account lists | Triage exceptions and drill into matching records or connections. |
-| `access` | `dashboardPeoplePage`, selected user, key page and exact key, credit states, owner, assigned service impact, xAI access and eligible accounts | Identify a person or service before editing identity, ownership, grants, keys or limits. |
+| `search&q=…` | Parallel person, credential and exact request lookups via `dashboardPeoplePage`, `listCredentials` and `readRequestHistory` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
+| `overview` | `dashboardInventoryCounts`, `queryRequestAttemptState`, daily usage and daily request observations, the credential list | Triage exceptions and drill into matching records or credentials. |
+| `people` | `dashboardPeoplePage`, selected user, key page and exact key, credit states, owner, assigned service impact, xAI access and eligible credentials | Identify a person or service before editing identity, ownership, grants, keys or limits. |
 | `setup` | Active key page, owners, exact key and target member access | Choose an exact client and key, compare task evidence and replacement eligibility. |
-| `credentials` | Account lists, issuance defaults or linked keys, retirement, selected account usage and daily settings | Connect, inspect, configure defaults, migrate or retire. |
+| `credentials`, optional `credential={capability_source}:{id}` | `listCredentials`, issuance defaults or linked keys, retirement, selected credential usage and daily settings | Connect, inspect, configure defaults, migrate or retire. |
 | `runtime` | `readRuntimeAdmin` | Manage installation, members and Feishu tools under the current revision. |
-| `quotas` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
-| `audit` | `readRequestHistory`, `readCompletionTime` | Inspect filtered requests and the eligible duration sample. |
-| `usage` | Organization usage readers with shared connection breakdown | Compare by connection, user or model and export the same measurements. |
-| `surfaces` | `listExecutionPlans`, `queryRequestAttemptState` | Review supported routes and recent results. |
+| `credits` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
+| `requests` | `readRequestHistory`, `readCompletionTime` | Inspect filtered requests and the eligible duration sample. |
+| `usage` | Organization usage readers with shared credential breakdown | Compare by credential, user or model and export the same measurements. |
+| `routes` | `listExecutionPlans`, `queryRequestAttemptState` | Review supported routes and recent results. |
 | `control-audit` | `readControlAudit` | Inspect management activity, optionally for one subject. |
 
-**Additional browser calls.** [Console HTTP](../../src/console/http.ts), [control HTTP](../../src/control/http.ts), [browser recovery](../../src/console/client/recovery.ts) and [connection updates](../../src/console/client/credential-status.ts) own these transports.
+**Additional browser calls.** [Console HTTP](../../src/console/http.ts), [control HTTP](../../src/control/http.ts), [browser recovery](../../src/console/client/recovery.ts) and [credential updates](../../src/console/client/credential-status.ts) own these transports.
 
 | Method and address | Consumer |
 | --- | --- |
@@ -64,23 +64,23 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | GET and POST `/login`, GET `/login/callback`, GET and POST `/logout` | [Feishu sign-in](../../src/auth/feishu-login.ts), return to a permitted read, exit browser session. |
 | `P/ui/keys`, `P/ui/keys/revoke-all`, `P/ui/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. |
 | `P/keys/{key}/receipts` | Lookup by request identifier. This POST is a lookup. |
-| `/me/subscriptions/{connect,complete,cancel}`, `/me/subscriptions/{connection}/{reconnect,disconnect}` | Personal subscription handoff and affected-key review. |
+| `/me/credentials/{connect,complete,cancel}`, `/me/credentials/{credential}/{reconnect,disconnect}` | Personal credential handoff and affected-key review. |
 | GET `/runtime/authorize`, GET and POST `/runtime/consent/{decision}` | [Client consent](../../src/runtime/authorization.ts) initiated externally. Review and allow or deny the exact client and service. |
 | `/me/ui/runtime-clients/{consent}/revoke` | Revoke the member's exact client authorization. |
 | `/runtime/feishu-user/{installation}/{connect,disconnect}`, GET `/runtime/feishu-user/callback`, GET `/runtime/feishu-user/{installation}/failed` | [Personal Feishu connection and recovery](../../src/runtime/connectors/lark-doc/user-routes.ts). |
 
-**Organization forms.** All suffixes below follow `POST /admin/ui/`. See [mutation dispatch](../../src/console/mutations.ts). A surface is `codex`, `grok` or `xai`. A provider collection is `codex-auths` or `subscriptions`.
+**Organization forms.** All suffixes below follow `POST /admin/ui/`. See [mutation dispatch](../../src/console/mutations.ts). A surface is `codex`, `grok` or `xai`. A credential's capability source is `chatgpt` or `grok`.
 
 | Suffix | Decision or consequence |
 | --- | --- |
 | `users`, `users/{person}/{role,email,status}` | Create or manage a member. Account changes can require a new login. |
 | `services`, `services/{service}/{owner,name}` | Create, assign or rename a service account. |
 | `keys`, `keys/{key}/{replace,revoke}`, `keys/{key}/credential-bindings/{surface}` | Issue, replace, revoke or change one service binding. |
-| `users/{person}/xai-access/{account}` | Grant or withdraw access to the selected shared team. |
+| `users/{person}/xai-access/{credential}` | Grant or withdraw access to the selected shared team. |
 | `credit-defaults`, `users/{person}/credits/{surface}` | Set organization policy or set or inherit a user limit. |
-| `credential-defaults/{surface}` | Choose the default connection for new issuance. |
-| `{provider}`, `{provider}/{account}/{oauth/start,oauth/complete,refresh,logout,migrate,cleanup}` | Create, authorize, maintain or retire the exact connection. |
-| `codex-auths/{account}/{pause,resume,daily-usage}` | Control admission, schedule or change a dated usage allowance. |
+| `credential-defaults/{surface}` | Choose the default credential for new issuance. |
+| `credentials` (with `capability_source`), `credentials/{credential}/{oauth/start,oauth/complete,refresh,logout,migrate,cleanup}` | Create, authorize, maintain or retire the exact credential. |
+| `credentials/{credential}/{pause,resume,daily-usage}` | ChatGPT only: control admission, schedule or change a dated usage allowance. |
 | `runtime-installations/{installation}` | [Tool operations](../../src/runtime/console.ts) use `configure`, `rename`, `path`, `supply`, `access`, `tools` (review then apply), `enable`, `disable`, `recover` or `retire`. |
 
 ## Other entry points on the same host
@@ -89,7 +89,7 @@ The [request classifier](../../src/console/request.ts) also accepts the followin
 
 | Interface | Contract outside the normal UI flow |
 | --- | --- |
-| `GET /me/service-accounts`, `GET /me/subscriptions`, `GET /me/service-availability`, `GET /runtime/integrations` | Direct read models. The workspace obtains its summaries on the server. |
+| `GET /me/service-accounts`, `GET /me/credentials`, `GET /me/service-availability`, `GET /runtime/integrations` | Direct read models. The workspace obtains its summaries on the server. |
 | `GET P/credits`, `GET P/keys` | Explicit reads for the owner. The service scope is checked again after reads. |
 | `POST P/keys`, `POST P/keys/{key}/replace`, `POST P/keys/revoke-all`, `PATCH P/keys/{key}`, `DELETE P/keys/{key}` | Programmatic key management. Browser forms use the scoped UI routes above. |
 

@@ -2,6 +2,28 @@
 
 Language for request admission, provider outcomes, recorded usage and Runtime access.
 
+## Credentials and plans
+
+**Credential**:
+A stored provider authority Agency Relay uses for upstream requests: one `credentials` row, named by its `credential_id`. Its `capability_source` names the provider, and its `kind` is `shared` (organization-wide) or `personal` (one member's own). Its `status` is `pending_credential`, `active`, `reauth_required`, `retiring` or `revoked`. A ChatGPT credential also has an `admission_state` (`enabled` or `paused`) that is independent of its status. The console calls it 上游连接.
+_Avoid_: Credential account, upstream account, provider account, upstream connection, Codex auth, subscription account
+
+**Capability Source**:
+The provider whose authority a Credential holds: `chatgpt`, which serves the Codex surface, or `grok`, which serves the Grok and xAI surfaces. It is not a surface and not a credential kind.
+_Avoid_: `codex` as a source, provider kind
+
+**Upstream Account ID**:
+The identifier of the provider's own account or workspace behind a Credential (`upstream_account_id`). It names the provider-side owner, never the Credential itself.
+_Avoid_: Account ID for a credential
+
+**Execution Plan**:
+The one exact contract for an accepted ingress: host, method and path, surface grant, credential slot, upstream origin, request and response handling, usage observation and fixed Surface Credit charge. A request that matches no plan is rejected; there is no provider routing or fallback between plans.
+_Avoid_: Route rule, provider routing
+
+**Surface Credit**:
+Agency Relay's monthly admission unit per user and surface. Each Execution Plan charges a fixed number of credits. It is not a provider measurement or a cash charge.
+_Avoid_: Quota, token charge, provider credit
+
 ## Request accounting
 
 **Provider Attempt**:
@@ -28,7 +50,7 @@ _Avoid_: Surface Credit, settled charge
 
 **Runtime Installation**:
 A reviewed shared upstream capability with a stable Agency Relay identity and resource URI. Changing its display name does not change its authority.
-_Avoid_: Provider account, arbitrary MCP URL
+_Avoid_: Credential, arbitrary MCP URL
 
 **Installation Access**:
 An administrator's explicit permission for one eligible human member to use one Runtime Installation. It does not authorize a client on that member's behalf.
@@ -47,5 +69,5 @@ Replacement of credential material for the same declared upstream authority. It 
 _Avoid_: Account rebind
 
 **Authority Rebind**:
-An explicit change to the upstream account or workspace behind an installation. Old Client Consent does not authorize the replacement authority.
+An explicit change to the provider-side owner or workspace behind an installation. Old Client Consent does not authorize the replacement authority.
 _Avoid_: Refresh, secret rotation

@@ -21,20 +21,20 @@ Explicit `from`/`to` ranges are limited to 3,660 inclusive UTC days, independent
 
 ## Organization breakdown
 
-The organization report requests `breakdown=upstream` on `GET /admin/usage`. This adds
-`account_kind`, `display_name`, `upstream_id` and `upstream_label` to both sets of detail rows.
-The response granularity is `user_plan_model_upstream`. Without this parameter the existing
+The organization report requests `breakdown=credential` on `GET /admin/usage`. This adds
+`account_kind`, `display_name`, `credential_id` and `credential_label` to both sets of detail rows.
+The response granularity is `user_plan_model_credential`. Without this parameter the existing
 aggregate API stays unchanged. Personal and delegated exports reject this parameter.
 
-The additional dimension identifies the shared Relay connection used at execution.
+The additional dimension identifies the shared credential used at execution.
 A current display label can change. It does not establish a provider billing identity.
-Each ledger row carries the connection observed for that request, so the breakdown is a
+Each ledger row carries the credential observed for that request, so the breakdown is a
 grouping of the same rows the totals sum. Record images at observation and videos against
-the start connection, including the first terminal observation on another day. Usage
-recorded without a connection, and private or unrecognized connections, have null public
+the start credential (`video_jobs.start_credential_id`), including the first terminal observation on another day. Usage
+recorded without a credential, and personal or unrecognized credentials, have null public
 identifiers. Never infer ownership from a current default or binding.
 
-The console defaults to `group=upstream`. `group=user` and `group=model` rearrange the
+The console defaults to `group=credential`. `group=user` and `group=model` rearrange the
 same split rows. Subtotals cover the listed rows and identify truncation. Full-range
 totals and the independent export limit do not change with presentation order. The
 displayed service account name is current. Stable user IDs still own usage and filters.
@@ -57,8 +57,8 @@ Visible Usage pages read their current scoped Agency Relay ledgers in the backgr
 
 | Ledger | Grouping | Meaning |
 | --- | --- | --- |
-| `usage_daily` | UTC day + user + Execution Plan + response model + upstream connection | Responses outcomes, tokens, separate provider / API-equivalent USD ticks and coverage |
-| `media_usage_daily` | UTC day + user + Execution Plan + capability + upstream connection | Image/video outcomes, outputs, duration, cost ticks and coverage |
+| `usage_daily` | UTC day + user + Execution Plan + response model + `credential_id` | Responses outcomes, tokens, separate provider / API-equivalent USD ticks and coverage |
+| `media_usage_daily` | UTC day + user + Execution Plan + capability + `credential_id` | Image/video outcomes, outputs, duration, cost ticks and coverage |
 | Surface Credit usage | User + surface + UTC month | Agency Relay admission units; not provider measurement |
 | `operator_mutation_audit` | Actor + operation + target + time | Canonical control-plane changes; not a usage ledger |
 

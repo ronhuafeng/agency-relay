@@ -8,7 +8,7 @@ A member logs in through Feishu. Agency Relay keeps a host-only session for the 
 
 Normal human administration uses the Feishu console session plus an active D1 admin role. On `https://api.trustedtunnel.app/admin/*`, the operator credential is `Authorization: Bearer <ADMIN_SECRET>`. [Surfaces](../product/surfaces.md#human-console-and-operator-api) owns the rule that neither substitutes for the other.
 
-The browser console supports upstream OAuth and account management. Restricted operator import is a recovery interface. [Security](../../SECURITY.md#keys-and-credentials) owns where provider secrets may live and what the console refuses to accept.
+The browser console supports upstream OAuth and credential management. Restricted operator import is a recovery interface. [Security](../../SECURITY.md#keys-and-credentials) owns where provider secrets may live and what the console refuses to accept.
 
 ## Bootstrap and member lifecycle
 
@@ -18,13 +18,13 @@ Promotion, email change, offboarding, and JIT follow [organization-access.md](..
 
 ```text
 API key + exact surface grant
- -> stored credential-account binding
+ -> stored credential binding
  -> Execution Plan credential slot
  -> fresh encrypted TokenAuthority state
  -> isolated provider attempt
 ```
 
-The plan owns the slot type; the stored binding selects one physical account. Clients cannot select an origin or override an account. [Default and sticky credentials](../product/organization-access.md#6-default-and-sticky-credentials) owns how a binding is chosen and kept.
+The plan owns the slot type; the stored binding selects one credential. Clients cannot select an origin or override a credential. [Default and sticky credentials](../product/organization-access.md#6-default-and-sticky-credentials) owns how a binding is chosen and kept.
 
 ## Runtime installations
 
@@ -122,7 +122,7 @@ commands take `action`, `expectedRevision` from a fresh read and a new
 `path` takes the proposed `path`. `supply` takes write-only `material`, an optional
 `credentialHeader` and `authority`. Feishu rebind also accepts `appId` and
 `appSecret` in place of `material`. `same` is an explicit
-administrator declaration that the upstream account/workspace is unchanged;
+administrator declaration that the ChatGPT account or workspace is unchanged;
 use `rebind` for a new header or upstream authority. Initial supply is a rebind.
 Credential headers use `X-` names or `Api-Key`. Reserved forwarding, routing
 and connector policy headers are rejected. Material must be a nonempty printable ASCII header value, at most 4096
@@ -151,34 +151,39 @@ Neither metadata nor operation receipts return material or encrypted blobs.
 A Worker [rollback](release.md#rollback) does not remove the D1 schema or the
 Durable Object, and does not restore retired authority.
 
-ChatGPT connections are compatible with `surface:codex`. Grok connections are compatible with `surface:grok` and `surface:xai`. There is no separate official xAI API-key slot. Endpoint compatibility and upstream subscription authority remain exact-plan facts.
+ChatGPT credentials are compatible with `surface:codex`. Grok credentials are compatible with `surface:grok` and `surface:xai`. There is no separate official xAI API-key slot. Endpoint compatibility and upstream subscription authority remain exact-plan facts.
 
-## Existing operator account endpoints
+## Operator credential endpoints
 
-The ChatGPT operator endpoints manage shared connections only.
+The operator endpoints manage shared credentials only. One family serves both
+capability sources; the stored row names the source, so an id is never addressed
+as the wrong one.
 
-| Action | ChatGPT | Grok |
-| --- | --- | --- |
-| List/create | `GET/POST /admin/codex-auths` | `GET/POST /admin/subscriptions` |
-| Read selected ChatGPT account | `GET /admin/codex-auths/:id` | Use existing subscription inventory/detail service |
-| Begin OAuth | `POST /admin/codex-auths/:id/oauth/start` | `POST /admin/subscriptions/:id/oauth/start` |
-| Complete OAuth | `POST /admin/codex-auths/:id/oauth/complete` | `POST /admin/subscriptions/:id/oauth/complete` |
-| Pause / resume admission | `POST /admin/codex-auths/:id/pause` / `POST /admin/codex-auths/:id/resume` | Not supported |
-| Refresh | `POST /admin/codex-auths/:id/refresh` | `POST /admin/subscriptions/:id/refresh` |
-| Disconnect | `DELETE /admin/codex-auths/:id` | `DELETE /admin/subscriptions/:id` |
+| Action | Endpoint |
+| --- | --- |
+| List | `GET /admin/credentials` returns `{credentials}`: shared credentials, ChatGPT first. |
+| Create | `POST /admin/credentials` with `capability_source` (`chatgpt` or `grok`) and `label` returns `201 {credential}`. |
+| Read | `GET /admin/credentials/:credential_id` returns `{credential}`. |
+| Begin OAuth | `POST /admin/credentials/:credential_id/oauth/start` |
+| Complete OAuth | `POST /admin/credentials/:credential_id/oauth/complete` |
+| Import recovery material | `POST /admin/credentials/:credential_id/import` (`upstream_account_id` names the provider's own account) |
+| Pause / resume admission | `POST /admin/credentials/:credential_id/pause` / `resume` (ChatGPT only) |
+| Refresh | `POST /admin/credentials/:credential_id/refresh` |
+| Disconnect | `DELETE /admin/credentials/:credential_id` |
+| Retirement | `GET /admin/credentials/:credential_id/retirement`, `POST …/migrate`, `POST …/force-disconnect`, `POST …/cleanup` |
 
-A disconnect leaves only the stored token record's identity and `revoked` status. An id with no connection of that provider is not found.
+A disconnect leaves only the stored token record's identity and `revoked` status. An id with no shared credential is `credential_not_found`.
 
 ChatGPT and Grok creation each take only a safe label. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
 
 The administrator console's `GET /admin/events/credentials` WebSocket sends only invalidation messages after credential metadata commits. `GET /admin/credential-status` reads safe local state without refreshing tokens or probing providers. Both require a current administrator console session; the operator bearer and member sessions cannot subscribe. The channel uses the separate `CREDENTIAL_EVENTS` Durable Object binding and `v2-credential-events` migration. It rechecks session authority before notifications and on a one-minute alarm; reconnect and browser polling recover missed events. Notification delivery failure does not change a credential operation's outcome. Deploy the binding and migration with the Worker under the [release procedure](release.md); local checks do not establish deployed connectivity.
 
-## Daily usage control for a shared ChatGPT connection
+## Daily usage control for a shared ChatGPT credential
 
-An administrator sets one plan on the shared ChatGPT connection in the
-console. Every charged request through that connection uses its daily
+An administrator sets one plan on the shared ChatGPT credential in the
+console. Every charged request through that credential uses its daily
 observations and allowance, regardless of which key submits it. The existing
-connection ID owns the plan and observations.
+credential ID owns the plan and observations.
 
 The administrator sets a default whole percentage from 0 to 100 and can
 override individual weekdays or UTC dates. A date override
@@ -187,7 +192,7 @@ effect on subsequent requests. The observed amount stays with the UTC day
 when settings change. Unused daily allowance expires at 00:00 UTC.
 
 Before saving an enabled schedule or date override, the Worker reads the
-account's current upstream allowance. The console and save check combine
+credential's current upstream allowance. The console and save check combine
 that read with the highest usage already observed for the same window.
 The save check compares the remaining percentage
 with the proposed total through the reported reset. The total includes
@@ -199,7 +204,7 @@ the current read is rejected. For example, 30% remaining rejects a planned
 schedule. After saving, upstream activity or a reset change can move the
 plan above the current remaining allowance. The console shows the difference.
 
-For a charged plan, the Worker reads the bound account's upstream usage
+For a charged plan, the Worker reads the bound credential's upstream usage
 before forwarding the request or debiting Surface Credits. It selects the
 longest reported main allowance window of at least seven days. The percentage
 uses that window's full allowance. The first available observation of the
@@ -222,17 +227,17 @@ normal authorization. The gate stops new Relay requests after a confirmed
 threshold. Use can exceed the threshold before the provider reports it,
 including during concurrent or already admitted work.
 
-Connections start with daily control disabled. This control uses the
+Credentials start with daily control disabled. This control uses the
 ChatGPT included allowance. Purchased workspace credits, Grok and xAI have
 no daily percentage setting.
 
-## Pause one shared ChatGPT account
+## Pause one shared ChatGPT credential
 
 Pause and resume require an administrator Console session or the protected
-operator API, an exact ChatGPT account ID, and `confirm=1`. They set an independent
+operator API, an exact ChatGPT credential ID, and `confirm=1`. They set an independent
 `admission_state` (`paused` or `enabled`), never the provider credential `status`.
-Read the returned account and its admission state to confirm the committed result;
-`GET /admin/codex-auths/:id` is the operator recovery read. Repeating the same
+Read the returned credential and its admission state to confirm the committed result;
+`GET /admin/credentials/:credential_id` is the operator recovery read. Repeating the same
 set-state command is safe and records another metadata-only operator command audit.
 The state mutation, success audit and readback share one D1 batch and recheck current
 administrator authority at commit. Concurrent explicit commands are ordered by
@@ -243,20 +248,20 @@ sticky bindings/defaults, allowances and usage. Refresh, import, OAuth completio
 and metadata projection cannot clear it. Resume removes only this administrative
 block; revoked, expired or reauthorization-required credentials and normal key,
 grant and credit checks still govern use. No provider logout or automatic failover
-occurs. Other ChatGPT accounts and Grok/xAI are unaffected.
+occurs. Other ChatGPT credentials and Grok/xAI are unaffected.
 
-The admission boundary is the selected account metadata read before encrypted-token
+The admission boundary is the selected credential metadata read before encrypted-token
 resolution for a provider attempt. A read observing `paused` fails with stable
 `credential_paused` before dispatch and instructs the caller to contact an
 administrator. An attempt already admitted before pause committed may continue,
 including a token refresh already in progress. Pause does not cancel admitted
 requests, streams, or external jobs. A later request must pass admission again.
 
-Paused accounts are unavailable for new bindings, key replacement, defaults and
+Paused credentials are unavailable for new bindings, key replacement, defaults and
 retirement replacement targets. Database write guards close the pause-versus-new-
 assignment race. Existing defaults and bindings remain visible and unchanged; a
-paused default makes new issuance unavailable until the account is resumed or an
-administrator explicitly selects another account. The Console shows credential
+paused default makes new issuance unavailable until the credential is resumed or an
+administrator explicitly selects another credential. The Console shows credential
 health separately, identifies affected keys/defaults, and explains these effects
 before confirmation. Notifications are best-effort invalidation after commit.
 
@@ -268,7 +273,7 @@ production account mutation.
 
 ## New-key defaults
 
-Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. Using an xAI connection requires a separate grant for the key owner. Provision a distinct connection when changing upstream teams. A connection label alone cannot establish that two teams are the same. For shared team authority, see [surfaces](../product/surfaces.md).
+Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same credential but remain independently configurable. Using an xAI credential requires a separate grant for the key owner. Provision a distinct credential when changing upstream teams. A credential label alone cannot establish that two teams are the same. For shared team authority, see [surfaces](../product/surfaces.md).
 
 `POST /me/keys` takes a safe name, eligible services and finite expiry. The human
 may explicitly select an eligible personal ChatGPT connection using
@@ -302,18 +307,18 @@ changes this boundary uses one authorized ChatGPT account for a bounded provider
 check of model discovery, HTTP Responses, continuation and usage attribution. See
 [Product surfaces](../product/surfaces.md#codex).
 
-## Explicit rebinding and retirement (organization connections)
+## Explicit rebinding and retirement (organization credentials)
 
-Existing exact-key seams are `GET /admin/keys/:id/credential-bindings` and `PUT /admin/keys/:id/credential-bindings/:surface` with a compatible `credential_account_id`. Organization endpoints omit personal bindings and cannot move them. Rebinding changes only the selected key/surface; it must not mutate scopes, other keys/surfaces or provider token material.
+Existing exact-key seams are `GET /admin/keys/:id/credential-bindings` and `PUT /admin/keys/:id/credential-bindings/:surface` with a compatible `credential_id`. Organization endpoints omit personal bindings and cannot move them. Rebinding changes only the selected key/surface; it must not mutate scopes, other keys/surfaces or provider token material.
 
 Normal retirement with live bindings is **Migrate bindings and disconnect**:
 
 1. Read the exact credential, impacted live bindings and default references; select and validate the compatible replacement.
 2. Present the impact and provider-resource continuity limitation for explicit confirmation.
-3. Prevent concurrent new assignment to the retiring account. Commit the intended binding/default changes and metadata audit without partial D1 results.
-4. Revoke the old encrypted TokenAuthority state, then confirm cleanup. If cleanup fails, leave the old account non-selectable and expose a retry-safe recovery state.
+3. Prevent concurrent new assignment to the retiring credential. Commit the intended binding/default changes and metadata audit without partial D1 results.
+4. Revoke the old encrypted TokenAuthority state, then confirm cleanup. If cleanup fails, leave the old credential non-selectable and expose a retry-safe recovery state.
 
-The blocked normal disconnection covers `DELETE /admin/codex-auths/:id`, `DELETE /admin/subscriptions/:id`, and dashboard logout. Break-glass is only `POST /admin/codex-auths/:id/force-disconnect` or `POST /admin/subscriptions/:id/force-disconnect` with `ADMIN_SECRET`; it names the affected keys and writes an audit.
+The blocked normal disconnection covers `DELETE /admin/credentials/:credential_id` and dashboard logout. Break-glass is only `POST /admin/credentials/:credential_id/force-disconnect` with `ADMIN_SECRET`; it names the affected keys and writes an audit.
 
 [Default and sticky credentials](../product/organization-access.md#6-default-and-sticky-credentials) owns the retirement policy: when disconnection is blocked, the staged sequence across D1 and TokenAuthority, truthful partial-completion reporting and the limit on provider-owned resources.
 

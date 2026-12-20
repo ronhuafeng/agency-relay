@@ -4,11 +4,11 @@ This page owns console journeys, client-setup outcomes and operation meanings. [
 
 ## Promise and vocabulary
 
-Organization members sign in with their verified work email, create and manage their own client keys, and understand their current access and usage. Administrators govern membership, allowances, and the upstream accounts that make those keys usable.
+Organization members sign in with their verified work email, create and manage their own client keys, and understand their current access and usage. Administrators govern membership, allowances, and the credentials that make those keys usable.
 
 The member journey is **Sign in → Choose a client → Use a saved key or create one → Configure the client → Check the result**. The administrator journey is **Prepare organization access -> Connect accounts -> Set defaults -> Govern people -> Recover safely**.
 
-An organization login, a configured key, a positive allowance, a connected upstream account, a configuration download, and a completed client task are separate facts. Never collapse them into one green Ready indicator.
+An organization login, a configured key, a positive allowance, a connected credential, a configuration download, and a completed client task are separate facts. Never collapse them into one green Ready indicator.
 
 ## Sign-in and account identity
 
@@ -102,7 +102,7 @@ Admins can promote/demote members, disable/enable accounts, change email and man
 
 Organization Quotas shows the affected scope before submission: default changes affect inheriting members, while personal overrides remain independent. **Use organization default** removes an override; it does not grant Unlimited. Keep finite zero, Disabled and exhausted states distinct under [Credit operations](../operate/credits.md#entitlement-remaining-credit-and-changes).
 
-People shows xAI permission for each upstream connection of the selected member or service account. A grant permits access to shared team resources and derived credentials through that connection. Before revocation, show that new Relay requests through it will be refused while previously issued provider credentials and established connections can remain usable. Approval, cancellation and recovery keep the same actor, subject and connection. A failed permission read offers a fresh read and preserves independent key controls.
+People shows xAI permission for each Grok credential of the selected member or service account. A grant permits access to shared team resources and derived provider credentials through that credential. Before revocation, show that new Relay requests through it will be refused while previously issued provider credentials and established connections can remain usable. Approval, cancellation and recovery keep the same actor, subject and credential. A failed permission read offers a fresh read and preserves independent key controls.
 
 Member Home and My keys evaluate each existing xAI key against its stored connection. The current default controls new key creation. A member can keep using an authorized existing key when the new default is unavailable or unauthorized. Show the affected key and the next action without displaying internal connection names. Dated task evidence stays visible after access changes.
 
@@ -159,19 +159,19 @@ retain exact service/key GET recovery locations, metadata-only replay receipts,
 private/no-store responses, one-time secrets and read-only reconciliation of
 uncertain outcomes.
 
-## Administrator Accounts
+## Administrator credentials
 
-Accounts remain ChatGPT and Grok upstream credential accounts, not Agency Relay member accounts. Ordinary members never see this inventory. Search/read models, exact selection, state and pagination remain bounded and truthful. Duplicate labels or IDs across providers do not change selection.
+Credentials are ChatGPT and Grok credentials, not Agency Relay member accounts. Ordinary members never see this inventory. Search/read models, exact selection, state and pagination remain bounded and truthful. Duplicate labels or IDs across providers do not change selection.
 
-Create an account record, then connect through OAuth; the console offers no file upload or token field ([Security](../../SECURITY.md#keys-and-credentials)). Opening the inventory must not probe every provider account; opening a selected detail may load its own optional snapshot.
+Create a credential, then connect through OAuth; the console offers no file upload or token field ([Security](../../SECURITY.md#keys-and-credentials)). Opening the inventory must not probe every credential; opening a selected detail may load its own optional snapshot.
 
-An unfinished OAuth session and callback remain only in the current task response. The retained account inventory, linked-key navigation and other workspace mutations are read-only until completion or explicit cancellation. Cancel, close or page departure ends that page's authorization step; returning requires a fresh start. Do not put callbacks or pending sessions into drafts, GET recovery URLs or cached pages.
+An unfinished OAuth session and callback remain only in the current task response. The retained credential inventory, linked-key navigation and other workspace mutations are read-only until completion or explicit cancellation. Cancel, close or page departure ends that page's authorization step; returning requires a fresh start. Do not put callbacks or pending sessions into drafts, GET recovery URLs or cached pages.
 
-Keep **connected**, **expiring soon**, **access expired**, **degraded**, **reconnect required**, **disconnected** and **authorization pending** distinct. Expiry alone does not mean reconnect is needed: the token may be refreshable. A failed optional provider read is unavailable, not disconnected.
+Keep **connected**, **expiring soon**, **access expired**, **retiring**, **reconnect required**, **disconnected** and **authorization pending** distinct. Expiry alone does not mean reconnect is needed: the token may be refreshable. A failed optional provider read is unavailable, not disconnected.
 
-A rejected Codex refresh shows its safe failure message and current stored account state in the same response. Recognized expired, reused or invalidated refresh credentials require reconnection; transient refresh failures do not prove revoked authorization. Rendering this failure must not retry the provider operation. Stored connection status is not real-time provider health.
+A rejected Codex refresh shows its safe failure message and current stored credential state in the same response. Recognized expired, reused or invalidated refresh credentials require reconnection; transient refresh failures do not prove revoked authorization. Rendering this failure must not retry the provider operation. Stored connection status is not real-time provider health.
 
-When TokenAuthority commits changed credential metadata, a session-authorized WebSocket invalidates the administrator's connection display. Pages displaying upstream accounts subscribe and reread local metadata; personal pages and other administration tasks do not. Updates change connection badges, expiry/refresh times, recovery hints and refresh eligibility without replacing the selected task or unfinished input, and pause during navigation or submission. Notifications carry no credential details. Reconnect, foreground return and a two-minute poll reconcile missed notifications; read failure retains the last confirmed facts. This reports changes Agency Relay has detected, not unobserved upstream revocation. Session expiry or lost administrator authority ends the channel and requires a fresh authorized read.
+When TokenAuthority commits changed credential metadata, a session-authorized WebSocket invalidates the administrator's credential display. Pages displaying credentials subscribe and reread local metadata; personal pages and other administration tasks do not. Updates change credential badges, expiry/refresh times, recovery hints and refresh eligibility without replacing the selected task or unfinished input, and pause during navigation or submission. Notifications carry no credential details. Reconnect, foreground return and a two-minute poll reconcile missed notifications; read failure retains the last confirmed facts. This reports changes Agency Relay has detected, not unobserved upstream revocation. Session expiry or lost administrator authority ends the channel and requires a fresh authorized read.
 
 For each service, an admin may select a default compatible account. Grok and xAI defaults are separate even if they currently select the same account. The default-change impact must be clear: **Changing this default affects new keys only. Existing keys keep their account. Replacements copy their previous binding.**
 
@@ -358,7 +358,7 @@ Wide screens show the selected route and its authorization details beside the li
 
 For an xAI grant decision, the event row shows the stable connection, the recorded permission change and its revision. Older events can lack these fields.
 
-Control Audit shows the latest 100 management events and identifies truncation. From an account, the query first selects events that directly target that account, then applies the 100-event limit. A local search filters only the displayed rows. Each xAI decision identifies the target account and the upstream connection by stable ID and shows the recorded grant state before and after the decision and the revision. Older records show which fields were missing. Current object names and exact links aid navigation. The actor email and role remain those recorded at the time of the event. Retirement, disconnect, credential cleanup and cleanup retry are distinct events. A failed cleanup leaves the committed disconnect visible. Missing objects retain their recorded IDs.
+Control Audit shows the latest 100 management events and identifies truncation. From a credential, the query first selects events that directly target that credential, then applies the 100-event limit. A local search filters only the displayed rows. Each xAI decision identifies the target account and the credential by stable ID and shows the recorded grant state before and after the decision and the revision. Older records show which fields were missing. Current object names and exact links aid navigation. The actor email and role remain those recorded at the time of the event. Retirement, disconnect, credential cleanup and cleanup retry are distinct events. A failed cleanup leaves the committed disconnect visible. Missing objects retain their recorded IDs.
 
 Administrator Setup supports server search and pagination without coupling exact selection to the displayed inventory page; missing and foreign keys never select a substitute. Selected-key configuration and task evidence refer to that exact key while the searchable inventory remains reachable from the top context disclosure. The independent held-key mode does not clear selection or borrow the selected key's permissions or task evidence; one client choice controls its download and destination. A replacement action must disclose that it issues a new key. See [Console design](../../design.md#layout) for page composition and disclosure.
 

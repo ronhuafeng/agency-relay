@@ -46,7 +46,7 @@ V1 serves one organization, potentially with more than one explicitly authorized
 
 Verified email is the sole application login identity. D1 owns `admin`/`user` roles, account lifecycle, organization credit defaults, and personal overrides. A Feishu login does not confer application administrator status. Client keys never acquire administrator privileges from their owner's role.
 
-A normal user sees only their own console data and never chooses or sees internal credential accounts. An administrator has organization-wide control-plane authority. The xAI data plane is a separately documented high-authority exception: granting it delegates the bound provider team's capabilities; `/me` isolation does not make that provider surface owner-isolated.
+A normal user sees only their own console data and never chooses or sees internal credentials. An administrator has organization-wide control-plane authority. The xAI data plane is a separately documented high-authority exception: granting it delegates the bound provider team's capabilities; `/me` isolation does not make that provider surface owner-isolated.
 
 ## Closed-world proxy boundary
 

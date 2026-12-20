@@ -260,7 +260,7 @@ canonical token name: `card` and `dark-card` are both `--color-card`, switched b
 the color scheme.
 
 Success, warning and error colors must accompany a readable state or icon with an
-accessible name. A valid key, enabled member, usable upstream account and successful
+accessible name. A valid key, enabled member, usable credential and successful
 task are separate facts with separate labels. Do not merge them into one green
 indicator. Selected rows use the accent background and a 3px cyan leading edge;
 secondary metadata and state labels remain legible inside the selection.
@@ -352,10 +352,10 @@ organization and the decisions a reader could not infer, with their reason.
 | --- | --- |
 | Organization overview | Put current connection exceptions first. Follow with daily requests, investigation shortcuts, historical failures beside connections, resource totals and usage. A failed usage read leaves known resource facts visible, because one unavailable read must not hide unrelated facts. |
 | Members and services | A retained, paginated collection beside the selected account's workspace, compared side by side when space permits so the list context survives inspection. Exact keys outside the current page still open, and a missing key never selects a substitute. |
-| Upstream connections | Lead with the display name, provider and admission state. Distinguish duplicate names with a short identifier. Keep the full identifier available on demand. Keep health distinct from request admission. Align paired dates and routine maintenance actions. Group disconnect with its dependencies, migration and recovery so a blocked action explains the next step. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
+| Credentials | Lead with the display name, provider and admission state. Distinguish duplicate names with a short identifier. Keep the full identifier available on demand. Keep health distinct from request admission. Align paired dates and routine maintenance actions. Group disconnect with its dependencies, migration and recovery so a blocked action explains the next step. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
 | Client configuration | Exact key selection above one two-column workbench with an always-visible public code preview. Held-key local generation is the initial mode because it creates no secret; replacement stays a separately confirmed consequential action. |
 | Request activity | Show the completion interval only for applicable outcomes. Keep account, service, result and detail action together in responsive rows. Reflow before the table exceeds its container. The interval is calculated only on this page, for one selected Responses plan and successful measured rows, over at most 48 UTC hours. A longer selected range stays capped and marked; fewer than five rows in a token bucket stay visible but unplotted. Exact detail opens in-page and closing returns focus to the record. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
-| Usage | Keep UTC dates with the 1/7/30-day selector while scrolling. Pin only the period on narrow layouts. A date change from the list returns to the updated details. Group organization details by upstream connection by default, with user and model alternatives. Show current service account names and keep identifiers in detail. Label unverifiable or private upstream attribution explicitly. Search and export precede the chart and share its committed query. Show range totals and missing model and token counts. Keep the coverage of the original scope when filtering by model. For a single day and series, present the value and exact breakdown without a redundant plot. Group the metric selector and legend above the daily bars. Keep each day legible in the seven-day phone view. Aligned service rows follow the plot. Keep display and export limits with the detail table. |
+| Usage | Keep UTC dates with the 1/7/30-day selector while scrolling. Pin only the period on narrow layouts. A date change from the list returns to the updated details. Group organization details by credential by default, with user and model alternatives. Show current service account names and keep identifiers in detail. Label unverifiable or private upstream attribution explicitly. Search and export precede the chart and share its committed query. Show range totals and missing model and token counts. Keep the coverage of the original scope when filtering by model. For a single day and series, present the value and exact breakdown without a redundant plot. Group the metric selector and legend above the daily bars. Keep each day legible in the seven-day phone view. Aligned service rows follow the plot. Keep display and export limits with the detail table. |
 | Routes | Upstream tabs (ChatGPT, OpenAI, Grok, xAI) over a method/path/recorded-result table. One Relay service reaches several upstreams and one upstream serves several services, so each row names its service. Rows mark WebSocket transport, personal-only access, verification status from the capability catalog and accepted historical paths; the upstream address and egress stay in its details. Exact native hash links work without scripts. |
 | Management records | An operation/object, historical actor, time and result table; secondary recorded identifiers on demand. |
 | Organization allowance | Place inheritance and override counts beside each service input. Confirm the three values together. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
@@ -461,8 +461,8 @@ control when the consequence cannot be expressed by the control alone. Place fie
 errors beside the field; place a request failure beside the failed task. Never
 remove information needed to understand authority or irreversible effects for
 visual neatness.
-Use familiar names such as My keys, My usage, My quota, Members and services,
-Client configuration and Upstream connections. “Account” alone must not blur a
+Use familiar names such as My keys, My usage, My credits, Members and services,
+Client configuration and Credentials. “Account” alone must not blur a
 member identity, service identity and provider credential.
 Codex, Grok and xAI API are product labels. Execution Plans, credential slots,
 raw grants, provider origins and database IDs belong in secondary diagnostics,
@@ -496,12 +496,12 @@ Identities:
 | Non-login identity for automation | `服务账号` | all | `服务` alone when the identity is meant |
 | Console identity of either kind | `账号` | all | `账号` for a provider credential |
 
-Upstream connections:
+Credentials:
 
 | Concept | Term | Audience | Avoid |
 | --- | --- | --- | --- |
 | A connected ChatGPT/Grok credential | `上游连接`; specifically `ChatGPT 连接` / `Grok 连接` | admin | `账号`, `上游账号`, `账号连接` |
-| The provider-side account behind a connection | `上游账号` | admin; runtime consent | A synonym for `上游连接` |
+| The provider-side account behind a credential (`upstream_account_id`) | `上游账号` | admin; runtime consent | A synonym for `上游连接` |
 | Add / authorize / reconnect / refresh / disconnect | `添加上游连接` / `连接` / `重新连接` / `刷新连接` / `断开` | admin | `添加账号`, `刷新账号` |
 | Admission pause on a connection | `暂停接收请求` / `恢复接收请求` | admin | `暂停请求准入` |
 | Default for new keys | `新密钥的默认连接` | admin | `默认账号` |
