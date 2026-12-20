@@ -1,9 +1,10 @@
 import { consoleCookieToken } from "../auth/console-session";
 import type { ConsolePrincipal } from "../auth/principal";
 import { readTokenResult } from "../auth/token-result";
+import { personalGrantVault } from "../auth/token-authority-stub";
 import { decryptJson, encryptJson, generateId, hmacSha256Hex, nowIso } from "../crypto";
 import { HttpError } from "../errors";
-import { operatorAuditStatement } from "../control/mutation-audit";
+import { operatorAuditStatement } from "../auth/audit";
 import { d1ChangeCount } from "../records";
 import type { AppDependencies } from "../types";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
@@ -16,12 +17,11 @@ export interface PersonalConnectionView {
 }
 const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.id=s.user_id
   WHERE s.token_hash=? AND s.user_id=? AND s.session_epoch=? AND s.expires_at>?
-  AND s.session_epoch=u.console_session_epoch AND u.status='active' AND u.login_capable=1 AND u.account_kind='human')`;
+  AND s.session_epoch=u.console_session_epoch AND u.status='active' AND u.account_kind='human')`;
 const conflict = () => new HttpError(409, "The subscription or login changed. Reopen My subscriptions.", "invalid_request_error", "personal_connection_changed");
 const missing = () => new HttpError(404, "Subscription not found.", "invalid_request_error", "not_found");
 const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen My subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
 type Target = {vault_id:string|null; credential_generation:number; client_id:string;subject:string;upstream_account_id:string};
-export const vault = (env:Env,id:string) => env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName("personal-codex:"+id));
 async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) {
   const cookie=consoleCookieToken(request);
   if (!cookie) throw conflict();
@@ -104,7 +104,7 @@ export async function completePersonalSignIn(
       target.client_id !== CODEX_OAUTH.clientId || target.subject !== identity.subject ||
       target.upstream_account_id !== identity.upstreamAccountId)) throw conflict();
   const vaultId = generateId("generation");
-  const candidate=vault(env,vaultId);
+  const candidate=personalGrantVault(env,vaultId);
   // Stage separately: D1 can publish only this new vault generation. A lost
   // acknowledgement does not authorize deleting a potentially published token.
   readTokenResult(await candidate.stagePersonalGrant({connection:id,vaultId,clientId:CODEX_OAUTH.clientId,token}));
@@ -141,7 +141,7 @@ export async function completePersonalSignIn(
   }
   // Reauthorization is not revocation. Clearing a superseded local generation
   // must not send a provider request against the successor's authorization.
-  if (target?.vault_id) await vault(env,target.vault_id).discardPersonalGrant().catch(()=>{});
+  if (target?.vault_id) await personalGrantVault(env,target.vault_id).discardPersonalGrant().catch(()=>{});
 }
 
 type PersonalConnectionAction = "personal_codex.connect" | "personal_codex.reconnect" | "personal_codex.disconnect";
@@ -151,7 +151,7 @@ function auditPersonalConnection(
   env: Env, owner: ConsolePrincipal, action: PersonalConnectionAction, id: string, requestId: string, at: string
 ) {
   return operatorAuditStatement(env, {
-    actorKind: "access", email: owner.email, subject: null, userId: owner.id, role: owner.role, requestId
+    actorKind: "console", email: owner.email, userId: owner.id, role: owner.role, requestId
   }, { action, targetType: "personal_codex_connection", targetId: id }, at, { whenChanged: 1, currentRole: true });
 }
 
@@ -185,5 +185,5 @@ export async function disconnectPersonal(
     throw conflict();
   }
   // The retired vault's alarm also clears it if this RPC cannot complete.
-  await vault(env, target.vault_id).discardPersonalGrant().catch(()=>{});
+  await personalGrantVault(env, target.vault_id).discardPersonalGrant().catch(()=>{});
 }

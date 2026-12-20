@@ -25,7 +25,7 @@ function fixture(failure?: string) {
     const response = await adminDashboardResponse({
       env: { DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test" } as Env,
       url: new URL(`https://admin.example.test${path}?view=${view}&range=30d${query}`),
-      identity: { actorKind: "console", email: "operator@example.test", subject: "fixture" },
+      identity: { actorKind: "console", email: "operator@example.test", userId: null, role: "admin", requestId: null },
       now: new Date("2026-09-12T12:00:00.000Z"), requestId: "credential-detail", loadCodexAccount: load, mutationFlash
     });
     return { response, html: await response.text() };
@@ -36,11 +36,11 @@ function fixture(failure?: string) {
 const detail = (html: string) => new JSDOM(html).window.document.querySelector('.account-detail')?.outerHTML ?? "";
 const linkedSection = (html: string) => new JSDOM(html).window.document.getElementById('credential-keys')?.outerHTML ?? "";
 
-function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { person?: string; status?: string; expires?: string; personStatus?: string; grants?: string[]; rawScopes?: string; source?: "chatgpt" | "grok"; credential?: string; bound?: string[] } = {}) {
+function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { person?: string; email?: string; status?: "active" | "revoked"; expires?: string; personStatus?: "active" | "disabled"; grants?: string[]; rawScopes?: string; source?: "chatgpt" | "grok"; credential?: string; bound?: string[] } = {}) {
   const person = input.person ?? `Person ${id}`;
   const grants = input.grants ?? ["surface:grok", "surface:xai"];
   const at = "2026-09-12T09:00:00.000Z";
-  seedUser(f.db, { id: person, status: input.personStatus ?? "active", at });
+  seedUser(f.db, { id: person, ...(input.email ? { email: input.email } : {}), status: input.personStatus ?? "active", at });
   const credential = input.credential ?? (input.source === "chatgpt" ? "collision" : "twin");
   const bound = input.bound ?? grants;
   if (bound.includes("surface:xai")) f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES(?,?,?)").run(person, credential, at);
@@ -97,7 +97,7 @@ describe("credential linked access", () => {
 
   it("isolates providers and credentials, groups a key's clients, and links its exact owner", async () => {
     const f = fixture();
-    seedLinkedKey(f, "grok-both", { person: "People / <team> & 中文" });
+    seedLinkedKey(f, "grok-both", { person: "People / <team> & 中文", email: "people/<team>&中文@example.test" });
     seedLinkedKey(f, "codex-only", { source: "chatgpt", grants: ["surface:codex"] });
     seedLinkedKey(f, "grok-other", { credential: "grok-only" });
     f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'grok-only', 't')").run("People / <team> & 中文");
@@ -106,7 +106,8 @@ describe("credential linked access", () => {
     const list = linkedSection(html);
     expect(new JSDOM(list).window.document.querySelector('h2')?.textContent).toBe('1 个关联密钥');
     expect(list.match(/data-linked-key=/g)).toHaveLength(1);
-    expect(list).toContain("People / &lt;team&gt; &amp; 中文");
+    // The owner is labelled by their mailbox; the link names their exact ID.
+    expect(list).toContain("people/&lt;team&gt;&amp;中文@example.test");
     expect(list).toContain("Grok");
     expect(list).not.toContain("xAI API");
     expect(list).not.toContain("codex-only");

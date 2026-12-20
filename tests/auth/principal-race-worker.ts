@@ -1,13 +1,12 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import { HttpError } from "../../src/errors";
 import { commitUserRole, commitUserStatus, resolveConsolePrincipal } from "../../src/auth/principal";
 import { raceDatabase } from "../support/race";
 
-const { db, data, report } = raceDatabase<{ mode: "role" | "status" | "jit"; targetId?: string; email?: string; subject?: string }>();
-const actor: OperatorActor = {
+const { db, data, report } = raceDatabase<{ mode: "role" | "status" | "jit"; targetId?: string; email?: string }>();
+const actor: Actor = {
   actorKind: "admin_secret",
   email: null,
-  subject: null,
   userId: null,
   role: null,
   requestId: "race"
@@ -21,7 +20,7 @@ try {
       : await commitUserRole(env, actor, data.targetId ?? "", "user", now);
     report({ ok: true, id: result.id, role: "role" in result ? result.role : undefined });
   } else {
-    const result = await resolveConsolePrincipal(env, data.email ?? "", now, { subject: data.subject ?? null, requestId: "race" });
+    const result = await resolveConsolePrincipal(env, data.email ?? "", now, "race");
     report({ ok: true, id: result.id, role: "role" in result ? result.role : undefined });
   }
 } catch (error) {

@@ -11,7 +11,7 @@ import type { ChatGptTokenRecord, FreshAccessToken, GrokTokenRecord } from "./to
 import type { TokenCiphertext } from "../crypto";
 import type { CapabilitySource } from "./credential-policy";
 import { tokenResultFromThrown, type TokenResult } from "./token-result";
-import { notifyCredentialChange } from "../control/credential-notifications";
+import { notifyCredentialChange } from "./credential-notifications";
 
 const LIFECYCLE_GENERATION_KEY = "lifecycle_generation";
 const REFRESH_LEAD_MS = 10 * 60 * 1000;

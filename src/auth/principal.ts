@@ -1,8 +1,9 @@
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "./audit";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, inOrganizationDomain, type Actor } from "./actor";
 import type { UserRow } from "./types";
-import { HttpError, adminAuthRequired, adminRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
+import { HttpError, adminAuthRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
 
 export interface ConsolePrincipal {
   id: string;
@@ -12,18 +13,11 @@ export interface ConsolePrincipal {
   sessionEpoch: number;
 }
 
-export interface ConsoleAccessAudit {
-  subject: string | null;
-  requestId: string | null;
-}
-
 interface StoredUser {
   id: string;
   email: string | null;
-  canonical_email: string | null;
   role: string;
   status: string;
-  login_capable: number;
   account_kind: "human" | "service";
   admin_protected: number;
   console_session_epoch: number;
@@ -48,7 +42,7 @@ export async function resolveConsolePrincipal(
   env: Env,
   email: string,
   now = new Date(),
-  audit: ConsoleAccessAudit = { subject: null, requestId: null }
+  requestId: string | null = null
 ): Promise<ConsolePrincipal> {
   const canonical = canonicalMailbox(email);
   if (!canonical) {
@@ -60,7 +54,7 @@ export async function resolveConsolePrincipal(
     throw ambiguousIdentity();
   }
   try {
-    await provisionLoginUser(env, canonical, now, audit);
+    await provisionLoginUser(env, canonical, now, requestId);
   } catch (error) {
     if (!isUniqueCanonical(error)) throw error;
   }
@@ -71,38 +65,27 @@ export async function resolveConsolePrincipal(
 }
 
 /** Human provisioning shares the lifecycle authorization/audit commit boundary. */
-export async function commitHumanUser(env: Env, actor: OperatorActor, email: unknown, now = new Date()): Promise<UserRow> {
+export async function commitHumanUser(env: Env, actor: Actor, email: unknown, now = new Date()): Promise<UserRow> {
   const canonical = organizationMailbox(env, email);
   const id = generateId("usr");
   const at = nowIso(now);
   try {
     const committed = await commitLifecycle(env, actor, {
-      update: `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
-        SELECT ?1, ?2, ?2, 'user', 'active', 1, 'human', ?3, ?3
-        WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?2)
-          AND (?4 IS NULL OR EXISTS (
-            SELECT 1 FROM users AS actor WHERE actor.id = ?4 AND actor.role = 'admin'
-              AND actor.status = 'active' AND actor.account_kind = 'human' AND actor.login_capable = 1 AND actor.console_session_epoch = ?5
-              AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = ?6
-          ))`,
-      updateBindings: [id, canonical, at, actor.userId, actor.sessionEpoch ?? 0, organizationDomain(env) ?? ""],
+      update: `INSERT INTO users (id, email, role, status, account_kind, created_at, updated_at)
+        SELECT ?1, ?2, 'user', 'active', 'human', ?3, ?3
+        WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?2) AND ${currentAdminSql(4)}`,
+      updateBindings: [id, canonical, at, ...currentAdminBindings(env, actor)],
       action: "user.create", meta: { email: canonical, role: "user", status: "active" }
     }, id, at);
     if (!committed) {
-      if (actor.userId) {
-        const current = await loadUser(env, actor.userId);
-        if (!current || current.role !== "admin" || current.status !== "active" || current.login_capable !== 1
-          || current.console_session_epoch !== (actor.sessionEpoch ?? 0) || !isOrganizationLoginUser(env, current)) {
-          throw adminRequired();
-        }
-      }
+      await assertCurrentAdmin(env, actor);
       throw emailConflict();
     }
   } catch (error) {
     if (isUniqueCanonical(error)) throw emailConflict();
     throw error;
   }
-  return { id, email: canonical, canonical_email: canonical, role: "user", status: "active", login_capable: 1, account_kind: "human", created_at: at, updated_at: at };
+  return { id, email: canonical, role: "user", status: "active", account_kind: "human", created_at: at, updated_at: at };
 }
 
 export function userRole(value: string): "admin" | "user" {
@@ -119,25 +102,18 @@ export function userStatus(value: string): "active" | "disabled" {
   return value;
 }
 
-const CURRENT_ADMIN_ACTOR_SQL = `(?4 IS NULL OR EXISTS (
-          SELECT 1 FROM users AS actor
-          WHERE actor.id = ?4 AND actor.role = 'admin' AND actor.status = 'active'
-            AND actor.account_kind = 'human' AND actor.login_capable = 1 AND actor.console_session_epoch = ?5
-            AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = ?9
-        ))`;
-
 const OTHER_ACTIVE_ADMIN_SQL = `EXISTS (
-            SELECT 1 FROM users AS other JOIN json_each(?11) AS candidate
+            SELECT 1 FROM users AS other JOIN json_each(?8) AS candidate
               ON other.id = json_extract(candidate.value, '$.id')
-              AND other.canonical_email = json_extract(candidate.value, '$.email')
+              AND other.email = json_extract(candidate.value, '$.email')
               AND other.console_session_epoch = json_extract(candidate.value, '$.epoch')
             WHERE other.id <> users.id AND other.role = 'admin' AND other.status = 'active'
-              AND other.account_kind = 'human' AND other.login_capable = 1
+              AND other.account_kind = 'human'
           )`;
 
 export async function commitAdminProtection(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   userId: string,
   enabled: boolean,
   now = new Date()
@@ -157,8 +133,8 @@ export async function commitAdminProtection(
     const committed = await commitLifecycle(env, actor, {
       update: `UPDATE users SET admin_protected = ?, updated_at = ?
         WHERE id = ? AND admin_protected = ? AND role = 'admin' AND status = 'active'
-          AND account_kind = 'human' AND login_capable = 1 AND canonical_email = ? AND console_session_epoch = ?`,
-      updateBindings: [value, at, userId, target.admin_protected, target.canonical_email, target.console_session_epoch],
+          AND account_kind = 'human' AND email = ? AND console_session_epoch = ?`,
+      updateBindings: [value, at, userId, target.admin_protected, target.email, target.console_session_epoch],
       action: enabled ? "user.admin_protect" : "user.admin_unprotect",
       meta: {}
     }, userId, at);
@@ -172,7 +148,7 @@ export async function commitAdminProtection(
 
 export async function commitUserRole(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   userId: string,
   role: "admin" | "user",
   now = new Date()
@@ -186,18 +162,18 @@ export async function commitUserRole(
   const committed = await commitLifecycle(env, actor, {
     update: `UPDATE users
       SET role = ?1, updated_at = ?2
-      WHERE id = ?3 AND role = ?6 AND status = ?7 AND console_session_epoch = ?8
-        AND (?1 <> 'admin' OR (account_kind = 'human' AND login_capable = 1))
+      WHERE id = ?3 AND role = ?4 AND status = ?5 AND console_session_epoch = ?6
+        AND (?1 <> 'admin' OR account_kind = 'human')
         AND (?1 = 'admin' OR admin_protected = 0)
-        AND ${CURRENT_ADMIN_ACTOR_SQL}
+        AND ${currentAdminSql(9)}
         AND (
           ?1 = 'admin'
           OR role <> 'admin'
           OR status <> 'active'
-          OR ?10 = 0
+          OR ?7 = 0
           OR ${OTHER_ACTIVE_ADMIN_SQL}
         )`,
-    updateBindings: [role, at, userId, actor.userId, actor.sessionEpoch ?? 0, existing.role, existing.status, existing.console_session_epoch, organizationDomain(env) ?? "", protectsAdmin ? 1 : 0, JSON.stringify(candidates)],
+    updateBindings: [role, at, userId, existing.role, existing.status, existing.console_session_epoch, protectsAdmin ? 1 : 0, JSON.stringify(candidates), ...currentAdminBindings(env, actor)],
     action: role === "admin" ? "user.promote" : "user.demote",
     meta: { previous_role: existing.role, role },
   }, userId, at);
@@ -209,7 +185,7 @@ export async function commitUserRole(
 
 export async function commitUserStatus(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   userId: string,
   status: "active" | "disabled",
   now = new Date()
@@ -223,29 +199,29 @@ export async function commitUserStatus(
     update: `UPDATE users
       SET status = ?1, updated_at = ?2,
           console_session_epoch = console_session_epoch + CASE WHEN ?1 = 'disabled' THEN 1 ELSE 0 END
-      WHERE id = ?3 AND role = ?6 AND status = ?7 AND console_session_epoch = ?8
+      WHERE id = ?3 AND role = ?4 AND status = ?5 AND console_session_epoch = ?6
         AND (?1 = 'active' OR admin_protected = 0)
-        AND ${CURRENT_ADMIN_ACTOR_SQL}
+        AND ${currentAdminSql(9)}
         AND (
           ?1 = 'active'
           OR role <> 'admin'
           OR status <> 'active'
-          OR ?10 = 0
+          OR ?7 = 0
           OR ${OTHER_ACTIVE_ADMIN_SQL}
         )`,
-    updateBindings: [status, at, userId, actor.userId, actor.sessionEpoch ?? 0, existing.role, existing.status, existing.console_session_epoch, organizationDomain(env) ?? "", protectsAdmin ? 1 : 0, JSON.stringify(candidates)],
+    updateBindings: [status, at, userId, existing.role, existing.status, existing.console_session_epoch, protectsAdmin ? 1 : 0, JSON.stringify(candidates), ...currentAdminBindings(env, actor)],
     action: status === "active" ? "user.enable" : "user.disable",
     meta: { previous_status: existing.status, status },
   }, userId, at);
   if (!committed) {
     await rejectLifecycle(env, actor, userId, status === "disabled" ? "disable" : "enable");
   }
-  return { id: userId, email: existing.canonical_email ?? existing.email, status, previous_status: existing.status };
+  return { id: userId, email: existing.email, status, previous_status: existing.status };
 }
 
 export async function commitUserEmail(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   userId: string,
   email: string,
   now = new Date()
@@ -257,22 +233,16 @@ export async function commitUserEmail(
   try {
     const committed = await commitLifecycle(env, actor, {
       update: `UPDATE users
-        SET email = ?1, canonical_email = ?1, login_capable = 1, updated_at = ?2,
-            console_session_epoch = console_session_epoch + 1
-        WHERE id = ?3 AND console_session_epoch = ?6 AND account_kind = 'human' AND admin_protected = 0
-          AND (?4 IS NULL OR EXISTS (
-            SELECT 1 FROM users AS actor
-            WHERE actor.id = ?4 AND actor.role = 'admin' AND actor.status = 'active'
-            AND actor.account_kind = 'human' AND actor.login_capable = 1 AND actor.console_session_epoch = ?5
-            AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = ?7
-          ))
+        SET email = ?1, updated_at = ?2, console_session_epoch = console_session_epoch + 1
+        WHERE id = ?3 AND console_session_epoch = ?4 AND account_kind = 'human' AND admin_protected = 0
+          AND ${currentAdminSql(5)}
           AND NOT EXISTS (
             SELECT 1 FROM users AS other
-            WHERE other.id <> users.id AND other.canonical_email = ?1
+            WHERE other.id <> users.id AND other.email = ?1
           )`,
-      updateBindings: [canonical, at, userId, actor.userId, actor.sessionEpoch ?? 0, existing.console_session_epoch, organizationDomain(env) ?? ""],
+      updateBindings: [canonical, at, userId, existing.console_session_epoch, ...currentAdminBindings(env, actor)],
       action: "user.email",
-      meta: { previous_email: existing.canonical_email ?? existing.email, email: canonical },
+      meta: { previous_email: existing.email, email: canonical },
     }, userId, at);
     if (!committed) await rejectLifecycle(env, actor, userId, "email", canonical);
   } catch (error) {
@@ -281,7 +251,7 @@ export async function commitUserEmail(
     }
     throw error;
   }
-  return { id: userId, email: canonical, previous_email: existing.canonical_email ?? existing.email };
+  return { id: userId, email: canonical, previous_email: existing.email };
 }
 
 type LifecycleOp = "promote" | "demote" | "enable" | "disable" | "email";
@@ -295,7 +265,7 @@ interface LifecycleStatement {
 
 async function commitLifecycle(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   statement: LifecycleStatement,
   userId: string,
   at: string
@@ -314,20 +284,18 @@ async function provisionLoginUser(
   env: Env,
   email: string,
   now: Date,
-  audit: ConsoleAccessAudit
+  requestId: string | null
 ): Promise<void> {
   const id = generateId("usr");
   const at = nowIso(now);
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (
-         id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at
-       )
-       SELECT ?, ?, ?, 'user', 'active', 1, 'human', ?, ?
-       WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?)`
-    ).bind(id, email, email, at, at, email),
+      `INSERT INTO users (id, email, role, status, account_kind, created_at, updated_at)
+       SELECT ?, ?, 'user', 'active', 'human', ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`
+    ).bind(id, email, at, at, email),
     operatorAuditStatement(env, {
-      actorKind: "access", email, subject: audit.subject, userId: id, role: "user", requestId: audit.requestId
+      actorKind: "console", email, userId: id, role: "user", requestId
     }, {
       action: "user.jit", targetType: "user", targetId: id, meta: { role: "user", status: "active" }
     }, at, { whenChanged: 1 })
@@ -336,18 +304,12 @@ async function provisionLoginUser(
 
 async function rejectLifecycle(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   userId: string,
   op: LifecycleOp,
   email?: string
 ): Promise<never> {
-  if (actor.userId) {
-    const actorRow = await loadUser(env, actor.userId);
-    if (!actorRow || actorRow.role !== "admin" || actorRow.status !== "active" || actorRow.login_capable !== 1
-      || actorRow.console_session_epoch !== (actor.sessionEpoch ?? 0) || !isOrganizationLoginUser(env, actorRow)) {
-      throw adminRequired();
-    }
-  }
+  await assertCurrentAdmin(env, actor);
   const target = await loadUser(env, userId);
   if (!target) {
     throw userNotFound();
@@ -361,7 +323,7 @@ async function rejectLifecycle(
       throw new HttpError(409, "At least one active administrator must remain.", "invalid_request_error", "last_active_admin");
     }
   }
-  if (op === "email" && email && await env.DB.prepare("SELECT 1 FROM users WHERE canonical_email = ? AND id <> ? LIMIT 1").bind(email, userId).first()) {
+  if (op === "email" && email && await env.DB.prepare("SELECT 1 FROM users WHERE email = ? AND id <> ? LIMIT 1").bind(email, userId).first()) {
     throw emailConflict();
   }
   throw new HttpError(409, "The account change was rejected.", "invalid_request_error", "lifecycle_rejected");
@@ -377,7 +339,7 @@ function activePrincipal(user: StoredUser): ConsolePrincipal {
   }
   return {
     id: user.id,
-    email: user.canonical_email ?? "",
+    email: user.email ?? "",
     role: user.role,
     status: "active",
     sessionEpoch: user.console_session_epoch
@@ -394,11 +356,11 @@ async function requireTarget(env: Env, userId: string): Promise<StoredUser> {
   return user;
 }
 
-const STORED_USER_COLUMNS = "id, email, canonical_email, role, status, login_capable, account_kind, admin_protected, console_session_epoch, created_at, updated_at";
+const STORED_USER_COLUMNS = "id, email, role, status, account_kind, admin_protected, console_session_epoch, created_at, updated_at";
 
 async function findLoginUser(env: Env, email: string): Promise<StoredUser | null> {
   return env.DB.prepare(
-    `SELECT ${STORED_USER_COLUMNS} FROM users WHERE canonical_email = ? AND login_capable = 1 AND account_kind = 'human'`
+    `SELECT ${STORED_USER_COLUMNS} FROM users WHERE email = ? AND account_kind = 'human'`
   ).bind(email).first<StoredUser>();
 }
 
@@ -410,20 +372,19 @@ async function loadUser(env: Env, id: string): Promise<StoredUser | null> {
 
 async function countCanonical(env: Env, email: string): Promise<number> {
   const row = await env.DB.prepare(
-    "SELECT COUNT(*) AS count FROM users WHERE canonical_email = ?"
+    "SELECT COUNT(*) AS count FROM users WHERE email = ?"
   ).bind(email).first<{ count: number }>();
   return Number(row?.count ?? 0);
 }
 
-/** Legacy login_capable flags predate the mailbox validator. Validate candidates
- * once with that parser, then require the same mailbox/epoch and live role/status
- * in the committing SQL. A stale snapshot can reject, never remove the last admin. */
+/** Active organization administrators. The committing SQL requires the same mailbox,
+ * epoch and live role/status, so a stale snapshot can reject, never remove the last admin. */
 async function verifiedAdminCandidates(env: Env): Promise<Array<{ id: string; email: string; epoch: number }>> {
   const rows = await env.DB.prepare(
-    "SELECT id, canonical_email, login_capable, account_kind, console_session_epoch FROM users WHERE role = 'admin' AND status = 'active' AND login_capable = 1 AND account_kind = 'human'"
-  ).all<{ id: string; canonical_email: string; login_capable: number; account_kind: "human"; console_session_epoch: number }>();
+    "SELECT id, email, account_kind, console_session_epoch FROM users WHERE role = 'admin' AND status = 'active' AND account_kind = 'human'"
+  ).all<{ id: string; email: string; account_kind: "human"; console_session_epoch: number }>();
   return rows.results.filter(user => isOrganizationLoginUser(env, user))
-    .map(user => ({ id: user.id, email: user.canonical_email, epoch: user.console_session_epoch }));
+    .map(user => ({ id: user.id, email: user.email, epoch: user.console_session_epoch }));
 }
 
 async function countActiveAdmins(env: Env): Promise<number> {
@@ -432,7 +393,7 @@ async function countActiveAdmins(env: Env): Promise<number> {
 
 function isUniqueCanonical(error: unknown): boolean {
   const message = error instanceof Error ? error.message : "";
-  return message.includes("UNIQUE constraint failed") && message.includes("canonical_email");
+  return message.includes("UNIQUE constraint failed") && message.includes("users.email");
 }
 
 export function organizationMailbox(env: Env, value: unknown): string {
@@ -450,9 +411,7 @@ export function organizationDomain(env: Env): string | null {
   return domain && /^[a-z0-9.-]+$/.test(domain) && !domain.includes("..") && !domain.startsWith(".") && !domain.endsWith(".") ? domain : null;
 }
 
-export function isOrganizationLoginUser(env: Env, user: { login_capable?: number; canonical_email?: string | null; account_kind?: string }): boolean {
-  const domain = organizationDomain(env);
-  return Boolean(domain && user.account_kind === "human" && user.login_capable === 1 && user.canonical_email
-    && canonicalMailbox(user.canonical_email) === user.canonical_email
-    && user.canonical_email.slice(user.canonical_email.lastIndexOf("@") + 1) === domain);
+/** A person whose stored mailbox is in the organization domain. */
+export function isOrganizationLoginUser(env: Env, user: { email?: string | null; account_kind?: string }): boolean {
+  return user.account_kind === "human" && inOrganizationDomain(env, user.email);
 }

@@ -17,28 +17,34 @@ type Stamped = { at?: string; created_at?: string; updated_at?: string };
 
 export type UserSeed = Row & Stamped & {
   id: string;
+  /**
+   * A person's login mailbox, stored as given (the schema requires it canonical). A person
+   * without one (or with null) gets a synthetic mailbox outside every organization domain; a
+   * service has none.
+   */
   email?: string | null;
-  /** Defaults to the trimmed, lower-cased email when `login_capable` is set. */
-  canonical_email?: string | null;
   role?: "admin" | "user";
-  status?: string;
-  login_capable?: boolean | 0 | 1;
+  status?: "active" | "disabled";
   account_kind?: "human" | "service";
   display_name?: string | null;
 };
 
 export function seedUser(db: Database, seed: UserSeed): void {
   const { at, ...row } = defined(seed);
-  const canonical = row.canonical_email !== undefined || !row.login_capable || typeof row.email !== "string"
-    ? row.canonical_email
-    : row.email.trim().toLowerCase();
+  const service = row.account_kind === "service";
   insert(db, "users", {
     status: "active",
     account_kind: "human",
     ...stamps(at),
     ...row,
-    canonical_email: canonical
+    email: service ? null : row.email ?? syntheticMailbox(row.id)
   });
+}
+
+/** A canonical mailbox no organization domain matches, derived from the row id. */
+function syntheticMailbox(id: string): string {
+  const local = id.toLowerCase().replace(/[^a-z0-9._+-]+/g, "-").replace(/^-+|-+$/g, "");
+  return `${local || "user"}@seeded.invalid`;
 }
 
 export type CredentialSeed = Row & Stamped & {
@@ -64,6 +70,8 @@ export function seedCredential(db: Database, seed: CredentialSeed): void {
 export type KeySeed = Record<string, Value | readonly string[] | Record<string, string>> & Omit<Stamped, "updated_at"> & {
   id: string;
   user_id: string;
+  /** `status` is derived from `revoked_at`; "revoked" without `revoked_at` revokes at creation. */
+  status?: "active" | "revoked";
   /** A JSON array as stored, or the grants it lists. Defaults to the bound surfaces. */
   scopes?: string | readonly string[];
   /** surface_grant → credential id, written as api_key_surface_credentials rows. */
@@ -75,16 +83,16 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
  * synthetic); a test that authenticates with the key passes its real prefix and hash.
  */
 export function seedKey(db: Database, seed: KeySeed): void {
-  const { at, bindings = {}, scopes, ...columns } = seed;
+  const { at, bindings = {}, scopes, status, ...columns } = seed;
   const row = defined(columns as Row & { id: string });
   const grants = scopes ?? (Object.keys(bindings).length > 0 ? Object.keys(bindings) : ["surface:codex"]);
   const createdAt = row.created_at ?? at ?? SEEDED_AT;
   insert(db, "api_keys", {
     key_prefix: `prefix_${row.id}`,
     key_hash: `hash_${row.id}`,
-    status: "active",
     expires_at: "2099-01-01T00:00:00.000Z",
     ...row,
+    revoked_at: status === "revoked" ? row.revoked_at ?? createdAt : row.revoked_at,
     scopes: typeof grants === "string" ? grants : JSON.stringify(grants),
     created_at: createdAt
   });

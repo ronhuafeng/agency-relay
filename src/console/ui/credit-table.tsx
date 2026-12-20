@@ -13,7 +13,7 @@ import { formatNumber } from "../format";
 
 interface CreditTableState {
   readonly mode: "limited" | "unlimited" | "disabled";
-  readonly source: "personal" | "organization" | "unconfigured";
+  readonly source: "personal" | "organization";
   readonly monthly_allowance: number | null;
   readonly consumed_credits: number;
   readonly remaining_credits: number | null;
@@ -21,7 +21,7 @@ interface CreditTableState {
 }
 export interface CreditTableRow { readonly control: CreditPolicyControl; readonly state: CreditTableState | null; readonly keyAccess: "granted" | "paused" | "expired" | "none" }
 export function readCreditTable(value: unknown): readonly CreditTableRow[] | null {
-  if (!Array.isArray(value) || !value.every(row=>row && readCreditPolicy(row.control) && ["granted","paused","expired","none"].includes(row.keyAccess) && (row.state === null || row.state && typeof row.state === "object" && ["limited","unlimited","disabled"].includes(row.state.mode) && ["personal","organization","unconfigured"].includes(row.state.source) && typeof row.state.reset_at === "string" && Number.isFinite(row.state.consumed_credits) && (row.state.monthly_allowance === null || Number.isFinite(row.state.monthly_allowance)) && (row.state.remaining_credits === null || Number.isFinite(row.state.remaining_credits))))) return null;
+  if (!Array.isArray(value) || !value.every(row=>row && readCreditPolicy(row.control) && ["granted","paused","expired","none"].includes(row.keyAccess) && (row.state === null || row.state && typeof row.state === "object" && ["limited","unlimited","disabled"].includes(row.state.mode) && ["personal","organization"].includes(row.state.source) && typeof row.state.reset_at === "string" && Number.isFinite(row.state.consumed_credits) && (row.state.monthly_allowance === null || Number.isFinite(row.state.monthly_allowance)) && (row.state.remaining_credits === null || Number.isFinite(row.state.remaining_credits))))) return null;
   return value;
 }
 function PolicyRow({row}: {readonly row: CreditTableRow}) {

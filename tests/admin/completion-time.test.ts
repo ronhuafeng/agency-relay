@@ -13,7 +13,7 @@ function setup() {
   const db = createTestD1({ onPrepare: sql => { reads.push(sql); } });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
-  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at });
+  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = {
       id, request_id: "request-shared", plan_id: "codex.responses",

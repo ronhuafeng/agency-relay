@@ -2,7 +2,7 @@ import {policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
 import {isRuntimeSection} from "./runtime-location";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
-import type { ParsedUsageQuery, UsageTrendRange } from "./usage-query";
+import type { ParsedUsageQuery, UsageTrendRange } from "../usage/usage-query";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import { readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
@@ -13,7 +13,7 @@ import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
 import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
-import type { AdminIdentity } from "../auth/authenticate";
+import type { Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
 import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryRouteRecentOutcomes, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
@@ -32,7 +32,7 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./return-target";
 import { previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
-import {operatorActor} from "../control/mutation-audit";
+
 import {credentialUsableAs} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 
@@ -92,7 +92,7 @@ export type DashboardMutationFlash =
   | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
-  | { kind: "credit_policy"; user_id: string; email?: string | null; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" | "unconfigured" }
+  | { kind: "credit_policy"; user_id: string; email?: string | null; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" }
   | { kind: "credential_created" | "credential_imported" | "credential_refreshed"; capability_source: CapabilitySource; credential_id: string }
   | { kind: "credential_admission"; capability_source: "chatgpt"; credential_id: string; admission_state: "enabled" | "paused" }
   | { kind: "credential_daily_usage"; capability_source: "chatgpt"; credential_id: string }
@@ -108,7 +108,7 @@ export interface AdminDashboardInput {
   unchangedRevision?: string | null;
   env: Env;
   url: URL;
-  identity: AdminIdentity;
+  identity: Actor;
   now: Date;
   requestId: string;
   loadCodexAccount: (credentialId: string) => Promise<CodexAccountSnapshot>;
@@ -188,15 +188,16 @@ export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase {
   givingAccess?: boolean;
   assignedServiceImpact?: AssignedServiceImpact;
   serviceOwner?: ServiceOwner | null;
-  serviceOwnerCandidates?: Array<{id:string;canonical_email:string}> | null;
+  serviceOwnerCandidates?: Array<{id:string;email:string}> | null;
   serviceOwnerKeys?: PublicApiKey[] | null;
-  selectedUser: Awaited<ReturnType<typeof getUser>>;
+  /** `can_sign_in`: a person whose mailbox is in the organization domain. */
+  selectedUser: (NonNullable<Awaited<ReturnType<typeof getUser>>> & { can_sign_in?: boolean }) | null;
   selectedKeyId: string | null;
   selectedKey: DashboardKey | null;
   peoplePage: DashboardPage<AdminDashboardPeopleModel["users"][number]>;
   keyPage: DashboardPage<DashboardKey> | null;
   accessKeys: DashboardAccessKey[];
-  users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service"; display_name?: string | null; status: string; created_at: string }>;
+  users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; can_sign_in?: boolean; account_kind?: "human" | "service"; display_name?: string | null; status: string; created_at: string }>;
   keys: DashboardKey[];
   creditStates: SurfaceCreditState[] | null;
   xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
@@ -262,7 +263,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "runtime": {
       const section=input.url.searchParams.get("section");
-      model={...base,view,...await readRuntimeAdmin(input.env,operatorActor({actor:input.identity,requestId:input.requestId}),input.url.searchParams.get("installation"),section&&isRuntimeSection(section)?section:null,input.url.searchParams.get("q")?.trim()??"",Number(input.url.searchParams.get("page")??"1"),input.now)};
+      model={...base,view,...await readRuntimeAdmin(input.env,input.identity,input.url.searchParams.get("installation"),section&&isRuntimeSection(section)?section:null,input.url.searchParams.get("q")?.trim()??"",Number(input.url.searchParams.get("page")??"1"),input.now)};
       break;
     }
     case "overview": {
@@ -396,7 +397,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       selectedUser && requestedKey !== null ? dashboardPersonKey(input.env, selectedUser.id, requestedKey) : null,
       selectedUser?.account_kind === "service" ? Promise.all([
         readServiceOwner(input.env, selectedUser.id).catch(() => null),
-        (async () => (await input.env.DB.prepare(`SELECT id, canonical_email FROM users WHERE account_kind = 'human' AND status = 'active' AND login_capable = 1 AND substr(canonical_email, instr(canonical_email, '@') + 1) = ? ORDER BY canonical_email`).bind(organizationDomain(input.env) ?? "").all<{id:string;canonical_email:string}>()).results)().catch(() => null),
+        (async () => (await input.env.DB.prepare(`SELECT id, email FROM users WHERE account_kind = 'human' AND status = 'active' AND substr(email, instr(email, '@') + 1) = ? ORDER BY email`).bind(organizationDomain(input.env) ?? "").all<{id:string;email:string}>()).results)().catch(() => null),
         listMemberKeys(input.env, selectedUser.id, input.now).catch(() => null)
       ]) : null,
       selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null,
@@ -410,12 +411,12 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     model = {
       ...base,
       view,
-      users: peoplePage.rows.map(user => ({ ...user, login_capable: isOrganizationLoginUser(input.env, user) ? 1 : 0 })),
+      users: peoplePage.rows.map(user => ({ ...user, can_sign_in: isOrganizationLoginUser(input.env, user) })),
       ...(serviceIdentity ? {
         serviceOwner: serviceIdentity[0], serviceOwnerCandidates: serviceIdentity[1], serviceOwnerKeys: serviceIdentity[2]
       } : {}),
       ...(assignedServiceImpact ? {assignedServiceImpact} : {}),
-      selectedUser: selectedUser ? { ...selectedUser, login_capable: isOrganizationLoginUser(input.env, selectedUser) ? 1 : 0 } : null,
+      selectedUser: selectedUser ? { ...selectedUser, can_sign_in: isOrganizationLoginUser(input.env, selectedUser) } : null,
       selectedKeyId: requestedKey,
       selectedKey,
       peoplePage,

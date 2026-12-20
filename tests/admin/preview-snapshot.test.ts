@@ -8,8 +8,8 @@ it("imports only display metadata and substitutes unusable local key material", 
   try {
     const stamp = "2026-10-04T00:00:00.000Z";
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name=>[name, []])) };
-    snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", account_kind: "human", login_capable: 1, role: "user", status: "active", display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
+    snapshot.tables.users = [{ id: "member", email: "member@example.test", account_kind: "human", role: "user", status: "active", display_name: null, created_at: stamp, updated_at: stamp }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", scopes: "[]", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
     importSnapshot(db.sqlite, snapshot);
     const key = db.sqlite.prepare("SELECT key_prefix, key_hash, user_id FROM api_keys").get();
     expect(key).toEqual({ key_prefix: "preview_0", key_hash: "invalid-preview-hash-0", user_id: "member" });
@@ -22,7 +22,7 @@ it("queries only the selected account and required defaults, preserving report c
   const local = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    for (const [id, email] of [["target", "o'connor@example.test"], ["foreign", "foreign@example.test"]] as const) seedUser(source, { id, email, login_capable: true, at: stamp });
+    for (const [id, email] of [["target", "o'connor@example.test"], ["foreign", "foreign@example.test"]] as const) seedUser(source, { id, email, at: stamp });
     seedUser(source, { id: "service", account_kind: "service", display_name: "Owned service", at: stamp });
     source.sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service','target',1,?)").run(stamp);
     for (const id of ["default-auth", "target-auth", "foreign-auth"]) seedCredential(source, { id, upstream_account_id: "excluded-provider-id", at: stamp });
@@ -63,8 +63,8 @@ it("imports the entire organization with real roles, service ownership and compl
   const local = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    seedUser(source, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at: stamp });
-    seedUser(source, { id: "member", email: "member@example.test", login_capable: true, at: stamp });
+    seedUser(source, { id: "admin", email: "admin@example.test", role: "admin", at: stamp });
+    seedUser(source, { id: "member", email: "member@example.test", at: stamp });
     seedUser(source, { id: "service", account_kind: "service", display_name: "Synthetic automation", at: stamp });
     source.sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service','member',7,?)").run(stamp);
     seedCredential(source, { id: "auth", label: "Synthetic Codex", upstream_account_id: "excluded-provider-id", at: stamp });
@@ -89,10 +89,10 @@ it("imports the entire organization with real roles, service ownership and compl
       expect(row).not.toHaveProperty("request_id");
     }
     importSnapshot(local.sqlite, snapshot);
-    expect(local.sqlite.prepare("SELECT id,role,account_kind,login_capable FROM users ORDER BY id").all()).toEqual([
-      { id: "admin", role: "admin", account_kind: "human", login_capable: 1 },
-      { id: "member", role: "user", account_kind: "human", login_capable: 1 },
-      { id: "service", role: "user", account_kind: "service", login_capable: 0 }
+    expect(local.sqlite.prepare("SELECT id,role,account_kind,email FROM users ORDER BY id").all()).toEqual([
+      { id: "admin", role: "admin", account_kind: "human", email: "admin@example.test" },
+      { id: "member", role: "user", account_kind: "human", email: "member@example.test" },
+      { id: "service", role: "user", account_kind: "service", email: null }
     ]);
     expect(local.sqlite.prepare("SELECT service_user_id,owner_user_id,revision FROM service_account_owners").get()).toEqual({ service_user_id: "service", owner_user_id: "member", revision: 7 });
     expect(local.sqlite.prepare("SELECT user_id,token_measurements,cost_measurements FROM usage_daily ORDER BY user_id").all()).toEqual([
@@ -112,7 +112,7 @@ it("selects the latest requests with a stable tie break and counts all matching 
   const db = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    for (const id of ["target", "foreign"]) seedUser(db, { id, email: `${id}@example.test`, login_capable: true, at: stamp });
+    for (const id of ["target", "foreign"]) seedUser(db, { id, email: `${id}@example.test`, at: stamp });
     const request = db.sqlite.prepare("INSERT INTO request_audit (id,user_id,plan_id,status,created_at) VALUES (?,?,'codex.responses','ok',?)");
     request.run("old", "target", "2026-10-01T00:00:00.000Z");
     request.run("tie-a", "target", stamp);
@@ -139,7 +139,7 @@ it("rejects partially imported reports without changing the local inventory or d
     const defaults = db.sqlite.prepare("SELECT * FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
     for (const missing of Object.keys(reportSnapshotColumns)) {
       const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name => [name, []])) };
-      snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", role: "user", status: "active", account_kind: "human", login_capable: 1, display_name: null, created_at: stamp, updated_at: stamp }];
+      snapshot.tables.users = [{ id: "member", email: "member@example.test", role: "user", status: "active", account_kind: "human", display_name: null, created_at: stamp, updated_at: stamp }];
       delete snapshot.tables[missing];
       expect(() => importSnapshot(db.sqlite, snapshot)).toThrow();
       expect(db.sqlite.prepare("SELECT count(*) AS n FROM users").get()?.n).toBe(0);
@@ -157,8 +157,8 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     setAllowance(db, 42, { surface_grant: "surface:codex" });
     const defaults = db.sqlite.prepare("SELECT * FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name => [name, []])) };
-    snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", role: "user", status: "active", account_kind: "human", login_capable: 1, display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
+    snapshot.tables.users = [{ id: "member", email: "member@example.test", role: "user", status: "active", account_kind: "human", display_name: null, created_at: stamp, updated_at: stamp }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", scopes: "[]", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
     snapshot.tables.organization_surface_credit_defaults = [{ surface_grant: "surface:codex", monthly_allowance: 100, created_at: stamp, updated_at: stamp }];
     snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp }];
     snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", plan_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];
@@ -180,7 +180,7 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
   const source = createTestD1(), local = createTestD1();
   try {
     const stamp = "2026-10-04T00:00:00Z";
-    for (const id of ["person", "other"]) seedUser(source, { id, email: `${id}@example.test`, login_capable: true, at: "t" });
+    for (const id of ["person", "other"]) seedUser(source, { id, email: `${id}@example.test`, at: "t" });
     for (const [id, label] of [["previous", "A"], ["current", "B"], ["foreign", "C"]]) seedCredential(source, { id, capability_source: "grok", label, at: "t" });
     source.sqlite.exec("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('person','previous','t'),('person','current','t'),('other','foreign','t')");
     seedKey(source, { id: "desk", user_id: "person", key_prefix: "invalid-preview", key_hash: "invalid", family_id: "f", at: "t", bindings: { "surface:xai": "previous" } });
@@ -199,7 +199,7 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
 it("replays captured paused shared and disconnected personal bindings with inert local identities",()=>{
   const source=createTestD1(),local=createTestD1();
   try {
-    seedUser(source,{id:"owner",email:"owner@example.test",login_capable:true,at:"t"});
+    seedUser(source,{id:"owner",email:"owner@example.test",at:"t"});
     seedCredential(source,{id:"a",label:"A",at:"t"});seedCredential(source,{id:"b",kind:"personal",label:"B",at:"t"});
     seedPersonalConnection(source,{credential_id:"b",owner_user_id:"owner",client_id:"excluded-client",subject:"excluded-subject",upstream_account_id:"excluded-provider",vault_id:"excluded-reference"});
     seedKey(source,{id:"key",user_id:"owner",key_prefix:"local-only",key_hash:"invalid",at:"t",bindings:{"surface:codex":"b"}});

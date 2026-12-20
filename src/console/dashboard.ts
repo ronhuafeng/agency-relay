@@ -1,5 +1,5 @@
 import { isRuntimeSection } from "./runtime-location";
-import { parseUsageTrendRange, parseUsageQuery } from "./usage-query";
+import { parseUsageTrendRange, parseUsageQuery } from "../usage/usage-query";
 import { parseRequestHistoryQuery, REQUEST_HISTORY_FIELDS, RequestHistoryDateRangeError, requestHistoryFilterOptions } from "./request-history";
 import { isDashboardPageToken } from "./dashboard-page";
 import { DASHBOARD_PEOPLE_PAGE_SIZES } from "./ui/href";

@@ -4,17 +4,9 @@ import { hmacSha256Hex, keyPrefix, parseIsoMillis, timingSafeEqualHex, timingSaf
 import { ISSUABLE_SURFACE_GRANTS } from "../plans/execution-plans";
 import type { AuthenticatedUser } from "./types";
 import { keyIsExpired } from "./key-state";
+import { operatorSecretActor, type Actor } from "./actor";
 import { readConsoleSessionPrincipal } from "./console-session";
 import type { ConsolePrincipal } from "./principal";
-
-export interface AdminIdentity {
-  actorKind: "admin_secret" | "console";
-  email: string | null;
-  subject: string | null;
-  userId?: string | null;
-  role?: "admin" | "user" | null;
-  sessionEpoch?: number;
-}
 
 export interface EndUserAuthorization {
   /** Exact surface grant required by the resolved Execution Plan. */
@@ -23,10 +15,10 @@ export interface EndUserAuthorization {
 
 const API_KEY_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 
-export async function requireOperator(request: Request, env: Env): Promise<AdminIdentity> {
+export function requireOperator(request: Request, env: Env, requestId: string): Actor {
   const candidate = bearerToken(request) ?? "";
   if (env.ADMIN_SECRET && candidate && timingSafeEqualString(candidate, env.ADMIN_SECRET)) {
-    return { actorKind: "admin_secret", email: null, subject: null, userId: null, role: null };
+    return operatorSecretActor(requestId);
   }
   throw adminAuthRequired();
 }
@@ -60,7 +52,7 @@ export async function authenticateEndUser(
     throw new HttpError(401, "API key expired", "authentication_error", "api_key_expired");
   }
 
-  if (!parseScopes(candidate.apiKey.scopes).includes(authorization.requiredSurfaceGrant)) {
+  if (!parseApiKeyScopes(candidate.apiKey.scopes).includes(authorization.requiredSurfaceGrant)) {
     throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
   }
 
@@ -110,7 +102,8 @@ function bearerToken(request: Request): string | undefined {
   return match?.[1]?.trim() || undefined;
 }
 
-function parseScopes(raw: string): string[] {
+/** A key's surface grants, as the JSON array its bindings project. */
+export function parseApiKeyScopes(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed)) {
@@ -122,6 +115,3 @@ function parseScopes(raw: string): string[] {
   return [];
 }
 
-export function parseApiKeyScopes(raw: string): string[] {
-  return parseScopes(raw);
-}

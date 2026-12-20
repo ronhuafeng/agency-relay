@@ -24,7 +24,7 @@ async function open(fault: (stage: Stage, db: TestD1) => void) {
   }});
   onTestFinished(() => db.close());
   const f = makeFixture({env: {DB: db.binding}});
-  seedUser(db, {id: "admin", email: "private@example.com", login_capable: true, role: "admin", at: at.toISOString()});
+  seedUser(db, {id: "admin", email: "private@example.com", role: "admin", at: at.toISOString()});
   const session = await createConsoleSession(f.env, {id: "admin", email: "private@example.com", sessionEpoch: 0}, at);
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

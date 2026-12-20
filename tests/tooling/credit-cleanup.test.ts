@@ -15,7 +15,7 @@ it("attempts every owned cleanup and preserves the primary failure when revocati
         if (path === "/admin/keys/first") throw new Error("private transport value");
         return { status: 200, json: { states: [
           { surface_grant: "surface:codex", source: "organization" },
-          { surface_grant: "surface:grok", source: "unconfigured" }
+          { surface_grant: "surface:grok", source: "organization" }
         ] } };
       },
       call: async () => ({ status: 401, contentType: "application/json", text: '{"error":{"code":"invalid_api_key"}}' })
@@ -44,7 +44,7 @@ it("accepts verified revocation and inherited policy sources without removing re
       if (method === "GET") readback = true;
       return { status: 200, json: { states: [
         { surface_grant: "surface:codex", source: "organization", consumed_credits: 1 },
-        { surface_grant: "surface:grok", source: "unconfigured", consumed_credits: 1 }
+        { surface_grant: "surface:grok", source: "organization", consumed_credits: 1 }
       ] } };
     },
     call: async (url, token, init) => {

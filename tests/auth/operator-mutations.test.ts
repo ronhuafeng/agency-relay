@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { commitHumanUser } from "../../src/auth/principal";
 import {
-  createOrganizationUser,
   issueApiKey,
   issueReplacementApiKey,
   removeSurfaceCreditPolicy,
@@ -43,7 +43,7 @@ describe("Operator Mutation contracts", () => {
 
   it.each([false, true])("reports operator source liveness accurately without blocking renewal (expired=%s)", async expired => {
     const {ctx, sqlite}=fixture();
-    const user=await createOrganizationUser(ctx,"source@example.test");
+    const user=await commitHumanUser(ctx.env,ctx.actor,"source@example.test",ctx.now);
     const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_id:"auth_test"}]});
     if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00Z",issued.id);
     const result=await issueReplacementApiKey(ctx,issued.id,"2026-09-09T12:00:00.000Z");
@@ -55,7 +55,7 @@ describe("Operator Mutation contracts", () => {
 
   it("audits each committed key change once and keeps key material out of audit", async () => {
     const { ctx, sqlite } = fixture();
-    const user = await createOrganizationUser(ctx, "user@example.test");
+    const user = await commitHumanUser(ctx.env, ctx.actor, "user@example.test", ctx.now);
     const issued = await issueApiKey(ctx, {
       user_id: user.id,
       name: "Operator key",
@@ -110,8 +110,7 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
         fetch: async () => new Response(null, { status: 204 }),
         now: () => NOW
       },
-      actor: { actorKind: "admin_secret", email: null, subject: null },
-      requestId: "req_operator_test",
+      actor: { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "req_operator_test" },
       now: NOW
     }
   };

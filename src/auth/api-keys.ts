@@ -16,28 +16,25 @@ import {
 import { generateApiKey, hmacSha256Hex, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getApiKeyById, getUser } from "./access-store";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "./audit";
+import type { Actor } from "./actor";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import { keyLifecycle, type KeyLifecycle } from "./key-state";
 import { HttpError, keyNotActive, keyNotFound, userInactive, userNotFound } from "../errors";
+import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
 import type { ApiKeyRow } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_EXPIRY_DAYS = 90;
 const MAX_EXPIRY_DAYS = 365;
 
-export interface KeyActor extends OperatorActor {
-  /** Set only by the explicit delegated namespace, never from a request body. */
-  delegatedServiceId?: string;
-}
-
 export interface PublicApiKey {
-  /** Raw stored status remains compatible; lifecycle is the current authentication projection. */
+  /** Whether the key authenticates now: its revocation, expiry and owner's status. */
   lifecycle: KeyLifecycle;
   id: string;
   name: string | null;
   key_prefix: string;
-  status: string;
+  status: ApiKeyRow["status"];
   scopes: string[];
   family_id: string | null;
   expires_at: string;
@@ -108,7 +105,7 @@ export async function listMemberKeys(env: Env, userId: string, now = new Date())
 
 export async function issueMemberKey(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   userId: string,
   input: { name: unknown; surfaces: readonly string[]; expires_at?: string | null; personal_codex_id?: string | null },
   now = new Date(),
@@ -120,11 +117,11 @@ export async function issueMemberKey(
   if (personal != null && (!personal || !grants.includes("surface:codex"))) {
     throw new HttpError(400, "Select Codex to use a personal ChatGPT connection.", "invalid_request_error", "invalid_personal_codex_selection");
   }
-  if (personal != null && (actor.actorKind !== "access" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
+  if (personal != null && (actor.actorKind !== "console" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
     throw personalCodexUnavailable();
   }
   const defaults = personal == null ? grants : grants.filter(surface => surface !== "surface:codex");
-  const selections = defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), now, userId) : [];
+  const selections = defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), userId) : [];
   if (personal != null) selections.push({ surface_grant: "surface:codex", credential_id: personal });
   return commitIssuedKey(env, actor, {
     user_id: userId,
@@ -141,7 +138,7 @@ export async function issueMemberKey(
 
 export async function replaceMemberKey(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   userId: string,
   keyId: string,
   expiresAt: string | null | undefined,
@@ -160,7 +157,7 @@ export async function replaceMemberKey(
 
 export async function renameMemberKey(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   userId: string,
   keyId: string,
   name: unknown,
@@ -168,14 +165,15 @@ export async function renameMemberKey(
 ): Promise<PublicApiKey> {
   const existing = await ownedKey(env, userId, keyId);
   const nextName = normalizeKeyName(name);
-  const guard = keyActorAuthority(actor, userId);
+  const guard = keyActorAuthority(env, actor, userId);
   const results = await env.DB.batch([
     env.DB.prepare(`UPDATE api_keys SET name = ? WHERE id = ? AND user_id = ? AND ${guard.sql}`).bind(nextName, existing.id, userId, ...guard.values),
     auditStatement(env, actor, "key.rename", existing.id, {
       user_id: userId,
       key_prefix: existing.key_prefix,
       name: nextName
-    }, now, true)
+    }, now),
+    env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(userId)
   ]);
   if (d1ChangeCount(results[0]) !== 1) {
     await assertKeyActorAuthority(env, actor, userId);
@@ -183,12 +181,13 @@ export async function renameMemberKey(
   }
   // The committed UPDATE owns only name. A concurrent last-used touch (or a
   // later rename) must not turn this acknowledged transaction into a rejection.
-  return publicApiKey({ ...existing, name: nextName }, now);
+  const owner = (results[2]?.results?.[0] as { status: string } | undefined)?.status ?? null;
+  return publicApiKey({ ...existing, name: nextName }, now, owner);
 }
 
 export async function revokeMemberKey(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   userId: string,
   keyId: string,
   now = new Date()
@@ -199,17 +198,17 @@ export async function revokeMemberKey(
 
 export async function revokeAllMemberKeys(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   userId: string,
   now = new Date()
 ): Promise<{ revoked: number }> {
   const at = nowIso(now);
-  const guard = keyActorAuthority(actor, userId);
+  const guard = keyActorAuthority(env, actor, userId);
   const results = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE api_keys SET status = 'revoked', revoked_at = ? WHERE user_id = ? AND status != 'revoked' AND ${guard.sql}`
+      `UPDATE api_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${guard.sql}`
     ).bind(at, userId, ...guard.values),
-    auditStatement(env, actor, "key.revoke_all", userId, { user_id: userId }, now, true)
+    auditStatement(env, actor, "key.revoke_all", userId, { user_id: userId }, now)
   ]);
   const revoked = d1ChangeCount(results[0]);
   if (revoked === 0) await assertKeyActorAuthority(env, actor, userId);
@@ -218,7 +217,7 @@ export async function revokeAllMemberKeys(
 
 export async function commitIssuedKey(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   input: {
     user_id: string;
     key_id?: string;
@@ -266,14 +265,14 @@ export async function commitIssuedKey(
       scopes: grants.join(","),
       expires_at: input.expires_at,
       ...(input.meta ?? {})
-    }, now, true)
+    }, now)
   }, now);
   return { ...publicApiKey(row, now, "active"), token: plaintext, user_id: row.user_id, scopes: grants };
 }
 
 export async function commitReplacement(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   existing: ApiKeyRow,
   expiresAt: string | null | undefined,
   now = new Date(),
@@ -301,22 +300,22 @@ export async function commitReplacement(
 
 export async function revokeKey(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   existing: ApiKeyRow,
   now = new Date()
 ): Promise<{ id: string; revoked: true; already_revoked: boolean; key_prefix: string }> {
   const at = nowIso(now);
-  const guard = keyActorAuthority(actor, existing.user_id);
+  const guard = keyActorAuthority(env, actor, existing.user_id);
   const results = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE api_keys SET status = 'revoked', revoked_at = ? WHERE id = ? AND user_id = ? AND status != 'revoked' AND ${guard.sql}`
+      `UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND ${guard.sql}`
     ).bind(at, existing.id, existing.user_id, ...guard.values),
     auditStatement(env, actor, "key.revoke", existing.id, {
       user_id: existing.user_id,
       key_prefix: existing.key_prefix,
       previous_status: existing.status,
       already_revoked: false
-    }, now, true)
+    }, now)
   ]);
   if (d1ChangeCount(results[0]) === 1) {
     return { id: existing.id, revoked: true, already_revoked: false, key_prefix: existing.key_prefix };
@@ -337,8 +336,8 @@ export function memberSurfaces(values: readonly string[]): OrganizationSurface[]
     throw new HttpError(400, "Choose at least one surface.", "invalid_request_error", "missing_surface_grants");
   }
   return assertIssuableSurfaceGrants(values.map((value) => {
-    if (value === "codex" || value === "grok" || value === "xai") return `surface:${value}`;
-    return value;
+    return Object.hasOwn(PROVIDER_RELAY_PROFILES, value)
+      ? PROVIDER_RELAY_PROFILES[value as keyof typeof PROVIDER_RELAY_PROFILES].surfaceGrant : value;
   })) as OrganizationSurface[];
 }
 
@@ -351,19 +350,18 @@ async function ownedKey(env: Env, userId: string, keyId: string): Promise<ApiKey
 }
 
 /**
- * When gated, the row is written only if the write before it changed a row, with the role an
- * access actor holds at commit. Issuance is gated: the statements after it chain on this row's
- * change count, so an unconditional row would let a refused key's batch commit.
+ * The row is written only if the write before it changed a row, with the role a console actor
+ * holds at commit. Issuance chains the statements after it on this row's change count, so an
+ * unconditional row would let a refused key's batch commit.
  */
 function auditStatement(
   env: Env,
-  actor: KeyActor,
+  actor: Actor,
   action: string,
   targetId: string,
   meta: Record<string, string | number | boolean | null>,
-  now: Date,
-  gated: boolean
+  now: Date
 ): D1PreparedStatement {
   return operatorAuditStatement(env, actor, { action, targetType: "api_key", targetId, meta }, nowIso(now),
-    gated ? { whenChanged: "any", recordChanged: true, currentRole: true } : undefined);
+    { whenChanged: "any", recordChanged: true, currentRole: true });
 }

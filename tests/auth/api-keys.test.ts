@@ -146,7 +146,7 @@ describe("own API key families", () => {
   it("keeps a grandfathered family replaceable without opening a sixth family", async () => {
     const { env, sqlite } = database();
     seedCredential(sqlite, { id: "codex_keys", label: "Codex", at: NOW.toISOString() });
-    const actor = { actorKind: "admin_secret" as const, email: null, subject: null, userId: null, role: null, requestId: "req" };
+    const actor = { actorKind: "admin_secret" as const, email: null, userId: null, role: null, requestId: "req" };
     // Grandfathered keys still need a complete usable sticky binding to renew.
     for (let index = 0; index < 6; index += 1) {
       seedKey(sqlite, {
@@ -194,7 +194,7 @@ describe("own API key families", () => {
 
 function database(): { env: Env; sqlite: DatabaseSync } {
   const testDb = createTestD1();
-  seedUser(testDb, { id: "user_keys", email: "keys@example.com", login_capable: true, at: NOW.toISOString() });
+  seedUser(testDb, { id: "user_keys", email: "keys@example.com", at: NOW.toISOString() });
   setAllowance(testDb, 10);
   return { env: { DB: testDb.binding, API_KEY_HASH_PEPPER: "pepper" } as Env, sqlite: testDb.sqlite };
 }

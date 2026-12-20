@@ -16,7 +16,7 @@ export function tokenAuthority<S extends CapabilitySource>(env: Env, source: S, 
   };
 }
 
-/** Removes a credential's stored token material. */
-export async function revokeStoredTokens(env: Env, source: CapabilitySource, id: string): Promise<void> {
-  await tokenAuthority(env, source, id).revoke();
+/** The TokenAuthority object holding one generation of a personal Codex grant. */
+export function personalGrantVault(env: Env, vaultId: string) {
+  return env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`personal-codex:${vaultId}`));
 }

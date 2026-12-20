@@ -1,6 +1,7 @@
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "../auth/audit";
+import type { Actor } from "../auth/actor";
 import { sharedCredentialSql } from "../auth/credential-policy";
-import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "../auth/actor";
 import { readTokenResult } from "../auth/token-result";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { credentialNotFound, HttpError } from "../errors";
@@ -153,13 +154,13 @@ function submittedDate(value: unknown, today: string): string {
 export async function saveDailyUsageSettings(
   env: Env,
   upstreamFetch: typeof fetch,
-  actor: OperatorActor,
+  actor: Actor,
   credentialId: string,
   fields: Record<string, unknown>,
   clock: () => Date,
   signal?: AbortSignal
 ): Promise<void> {
-  await assertServiceAdmin(env, actor);
+  await assertCurrentAdmin(env, actor);
   const credential = await getCredential(env, "chatgpt", credentialId);
   if (!credential) throw credentialNotFound();
   const currentRevision = credential.daily_usage_revision ?? 0;
@@ -213,13 +214,13 @@ export async function saveDailyUsageSettings(
 
   const at = clock().toISOString();
   if (today !== at.slice(0, 10)) throw settingsChanged();
-  const authority = serviceAdminAuthorityBindings(env, actor);
+  const authority = currentAdminBindings(env, actor);
   const [write, audit] = await env.DB.batch([
     env.DB.prepare(`UPDATE credentials SET daily_usage_policy = ?, daily_usage_revision = daily_usage_revision + 1
       WHERE id = ? AND daily_usage_revision = ? AND upstream_account_id IS ?
         AND NOT EXISTS (SELECT 1 FROM codex_daily_usage_observations
           WHERE credential_id = credentials.id AND reset_at = ? AND window_seconds = ? AND high_bps > ?)
-        AND ${sharedCredentialSql("chatgpt")} AND ${serviceAdminAuthoritySql}`)
+        AND ${sharedCredentialSql("chatgpt")} AND ${currentAdminSql()}`)
       .bind(JSON.stringify(policy), credentialId, currentRevision, credential.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
     operatorAuditStatement(env, actor, {
@@ -230,7 +231,7 @@ export async function saveDailyUsageSettings(
     }, at, { whenChanged: 1 })
   ]);
   if (d1ChangeCount(write) === 1 && d1ChangeCount(audit) === 1) return;
-  await assertServiceAdmin(env, actor);
+  await assertCurrentAdmin(env, actor);
   throw settingsChanged();
 }
 

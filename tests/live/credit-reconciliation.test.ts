@@ -15,7 +15,8 @@ it("reconciles charged admissions separately from terminal and usage measurement
     xai: await languageModel(HOST.xai, keys.xai) };
   const before = await credits(user);
   const period = before[0]!.period_start;
-  expect(before.every(state => state.period_start === period && state.reconciliation.balance_difference === 0)).toBe(true);
+  expect(before.every(state => state.period_start === period
+    && state.consumed_credits === state.reconciliation.recorded_admission_credits)).toBe(true);
   expect(before.every(state => state.mode === "unlimited" || (state.mode === "limited"
     && (state.remaining_credits ?? 0) >= (state.surface_grant === "surface:grok" ? 2 : 1)))).toBe(true);
   const startedAt = new Date().toISOString();
@@ -49,12 +50,12 @@ it("reconciles charged admissions separately from terminal and usage measurement
       const delta = state.surface_grant === "surface:grok" ? 2 : 1;
       const next = state.reconciliation, previous = prior.reconciliation;
       return state.surface_grant === prior.surface_grant && state.consumed_credits - prior.consumed_credits === delta
-        && next.opening_credits === previous.opening_credits && next.opening_balance_captured
+        && state.consumed_credits === next.recorded_admission_credits
         && next.recorded_admission_credits - previous.recorded_admission_credits === delta
         && next.charged_admissions - previous.charged_admissions === delta
         && next.terminal_confirmed_credits - previous.terminal_confirmed_credits === delta
         && next.terminal_confirmed_admissions - previous.terminal_confirmed_admissions === delta
-        && next.terminal_unconfirmed_credits === previous.terminal_unconfirmed_credits && next.balance_difference === 0;
+        && next.terminal_unconfirmed_credits === previous.terminal_unconfirmed_credits;
     });
     if (reconciled) break;
     await sleep(1_000);
@@ -63,7 +64,7 @@ it("reconciles charged admissions separately from terminal and usage measurement
   console.log(JSON.stringify({ event: "credit_reconciliation_proof", started_at: startedAt,
     finished_at: new Date().toISOString(), charged_invocations: 4,
     codex_credit_delta: 1, grok_credit_delta: 2, xai_credit_delta: 1,
-    terminal_confirmed_delta: 4, denied_credit_delta: 0, balance_difference: 0,
+    terminal_confirmed_delta: 4, denied_credit_delta: 0, consumed_equals_recorded: true,
     receipt_identity_readback: "operator_required" }));
 }, 660_000);
 
@@ -79,9 +80,8 @@ async function credits(user: string): Promise<SurfaceCreditState[]> {
   for (const state of states) {
     assertJsonShape(state, { period_start: expect.any(String), consumed_credits: expect.any(Number),
       surface_grant: expect.any(String), reconciliation: {
-        opening_credits: expect.any(Number), opening_balance_captured: expect.any(Boolean),
         recorded_admission_credits: expect.any(Number), terminal_confirmed_credits: expect.any(Number),
-        terminal_unconfirmed_credits: expect.any(Number), balance_difference: expect.any(Number),
+        terminal_unconfirmed_credits: expect.any(Number),
         charged_admissions: expect.any(Number), terminal_confirmed_admissions: expect.any(Number) } });
   }
   return (states as SurfaceCreditState[]).sort((left, right) => left.surface_grant.localeCompare(right.surface_grant));

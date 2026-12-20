@@ -58,7 +58,7 @@ it("caps one installation at sixteen leases across members and keeps another ins
   const f=await oauthFixture(undefined,{upstream:async request=>{attempts++;await request.body?.cancel();return new Response(new ReadableStream<Uint8Array>({start(controller){sources.push(controller);controller.enqueue(new Uint8Array([32]));}}),{headers:{"Content-Type":"text/event-stream"}});}});
   try{
     for(const member of ["second","third","fourth","fifth"]){
-      await f.db.prepare("INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES(?,?,?,'human','user','active',1,?,?)").bind(member,`${member}@example.test`,`${member}@example.test`,new Date().toISOString(),new Date().toISOString()).run();
+      await f.db.prepare("INSERT INTO users(id,email,account_kind,role,status,created_at,updated_at) VALUES(?,?,'human','user','active',?,?)").bind(member,`${member}@example.test`,new Date().toISOString(),new Date().toISOString()).run();
       f.cookies.set(member,`__Host-agency-console=${await createConsoleSession(f.env,{id:member,email:`${member}@example.test`,sessionEpoch:0})}`);
       const granted=await f.runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/${member}`,{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"granted",expectedRevision:0,expiresAt:null})});
       expect(granted.status).toBe(200);
@@ -227,7 +227,7 @@ it("rejects an Upgrade on the exact POST before reading a body or acquiring auth
   const db=createTestD1();
   try {
     const env={DB:db.binding,ADMIN_DASHBOARD_HOST:"console.example.test",RUNTIME_MCP_ORIGIN:new URL(RESOURCE).origin} as Env;
-    await configureRuntimeInstallation(env,{actorKind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"relay-fixture"},"google-stitch");
+    await configureRuntimeInstallation(env,{actorKind:"admin_secret",userId:null,email:null,role:null,requestId:"relay-fixture"},"google-stitch");
     const result=await admitRuntimeRequest(request,env);
     expect(result instanceof Response&&result.status===400).toBe(true);
     expect(request.bodyUsed).toBe(false);

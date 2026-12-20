@@ -190,7 +190,7 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
       .prepare("SELECT COUNT(*) AS n FROM request_audit WHERE is_probe=1 AND egress IN ('direct','proxy')")
       .get(),
   ).toMatchObject({ n: 2 });
-  f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE user_id=?").run(DASHBOARD_ADMIN_ID);
+  f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-06-24T00:00:00.000Z' WHERE user_id=?").run(DASHBOARD_ADMIN_ID);
   expect((await read()).history).toHaveLength(0);
   expect((await verify()).status).toBe(403);
   expect(calls).toBe(2);

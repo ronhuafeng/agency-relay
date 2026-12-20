@@ -1,7 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
-import { createUser as seedUser } from "../../src/auth/access-store";
 import { handleRequest } from "../../src/router";
 import {
   admin,
@@ -15,7 +14,7 @@ import {
   SHARED_CREDENTIAL_ID,
   type Fixture
 } from "../router/fixture";
-import { seedCreditUsage } from "../support/rows";
+import { seedCreditUsage, seedUser } from "../support/rows";
 import type { ReadFailure } from "../support/sqlite-d1";
 
 describe("admin pages, credentials, and audit", () => {
@@ -207,9 +206,8 @@ describe("admin pages, credentials, and audit", () => {
 
     const auditCreate = fixture.db.operatorMutationAudit.find((row) => row.action === "key.create");
     expect(auditCreate).toMatchObject({
-      actor_kind: "access",
+      actor_kind: "console",
       actor_email: "operator@example.com",
-      actor_subject: null,
       target_type: "api_key",
       target_id: createdBody.id,
       result: "ok"
@@ -435,13 +433,13 @@ describe("admin pages, credentials, and audit", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     const created = [...fixture.db.users.values()].find(user => user.email === "alex+work@example.com")!;
-    expect(created).toMatchObject({ role: "user", status: "active", login_capable: 1 });
+    expect(created).toMatchObject({ role: "user", status: "active", account_kind: "human" });
     expect(created.id).toMatch(/^usr_/);
     expect(fixture.db.users.has("attacker-chosen-id")).toBe(false);
     expect(new JSDOM(html).window.document.querySelector('[data-mutation-flash="user_created"]')?.textContent).toContain("alex+work@example.com");
     expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${created.id}"`);
     expect(fixture.db.apiKeys.size).toBe(0);
-    expect(fixture.db.operatorMutationAudit).toContainEqual(expect.objectContaining({ action: "user.create", target_id: created.id, actor_kind: "access" }));
+    expect(fixture.db.operatorMutationAudit).toContainEqual(expect.objectContaining({ action: "user.create", target_id: created.id, actor_kind: "console" }));
     expect(html).not.toContain('data-one-time-key="true"');
     expect(html).not.toContain('action="/admin/ui/keys"');
     for (const client of ["codex", "grok", "xai"]) expect(html).toContain(`data-access-client="${client}" data-access-state="none"`);
@@ -607,7 +605,7 @@ describe("admin pages, credentials, and audit", () => {
   it("returns person mutations to the same selected person and refreshes by GET", async () => {
     const fixture = makeFixture();
     const id = "Alex & Morgan / 团队";
-    await seedUser(fixture.env, { id, email: "alex.morgan@example.com" });
+    seedUser(fixture.db, { id, email: "alex.morgan@example.com" });
     const encoded = encodeURIComponent(id);
     fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     const issued = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({ user_id: id, name: "Board key", clients: "codex", codex_credential_id: SHARED_CREDENTIAL_ID }));
@@ -650,7 +648,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(await disabled.text()).toContain('data-dashboard-mutation="user_status"');
     expect(fixture.db.users.get(user.user.id)?.status).toBe("disabled");
     const disableAudit = fixture.db.operatorMutationAudit.find((row) => row.action === "user.disable");
-    expect(disableAudit).toMatchObject({ target_id: user.user.id, actor_kind: "access", result: "ok" });
+    expect(disableAudit).toMatchObject({ target_id: user.user.id, actor_kind: "console", result: "ok" });
     expect(JSON.parse(String(disableAudit?.meta))).toMatchObject({ previous_status: "active", status: "disabled" });
 
     const enabled = await adminForm(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, new URLSearchParams({ status: "active", confirm: "1" }));

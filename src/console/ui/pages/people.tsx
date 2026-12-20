@@ -65,7 +65,7 @@ function ServiceIdentity({model, personUrl}: {readonly model: AdminDashboardPeop
         <NativeSelect id={`service-owner-${user.id}`} name="owner_selection" required defaultValue={assignableOwner ? `user:${owner!.owner_user_id!}` : ""}>
           <option value="" disabled>请选择管理人或明确移除分配</option>
           <option value="remove">移除分配，保持管理员管理</option>
-          {(model.serviceOwnerCandidates ?? []).map(candidate => <option key={candidate.id} value={`user:${candidate.id}`}>{candidate.canonical_email}</option>)}
+          {(model.serviceOwnerCandidates ?? []).map(candidate => <option key={candidate.id} value={`user:${candidate.id}`}>{candidate.email}</option>)}
         </NativeSelect>
         <input type="hidden" name="expected_revision" value={owner?.revision ?? 0}/><input type="hidden" name="person_return" value={personUrl}/><input type="hidden" name="confirm" value="1"/>
         <ConfirmationFallback message={warning.primary} details={warning.details}/><Button type="submit" variant="outline">更新管理人</Button>
@@ -143,7 +143,7 @@ function PersonIdentity({model, personUrl}: {readonly model: AdminDashboardPeopl
   const emailWarning: Confirmation = {primary: `迁移 ${personLabel(user)} 的登录邮箱？旧会话立即失效。`, details: "需用新邮箱重新登录。账号 ID、密钥、额度和历史保留；此前复制的密钥不会自动撤销。"};
   const error = model.mutationFlash?.kind === "user_lifecycle_error" && model.mutationFlash.action === "email" ? model.mutationFlash : null;
   return <section className="workspace-section person-identity-actions" id="identity" tabIndex={-1} aria-label="身份设置">
-    {user.login_capable !== 1 ? <Badge>尚不能登录</Badge> : <TaskEditorIsland control={{id:`role-${user.id}`,label:"更改角色",action:`/admin/ui/users/${encodeURIComponent(user.id)}/role`,submitLabel:roleLabel,fields:[],hidden:{role,confirm:"1",person_return:personUrl},confirmation:roleWarning.primary,confirmationDetails:roleWarning.details}}/>}
+    {!user.can_sign_in ? <Badge>尚不能登录</Badge> : <TaskEditorIsland control={{id:`role-${user.id}`,label:"更改角色",action:`/admin/ui/users/${encodeURIComponent(user.id)}/role`,submitLabel:roleLabel,fields:[],hidden:{role,confirm:"1",person_return:personUrl},confirmation:roleWarning.primary,confirmationDetails:roleWarning.details}}/>}
     <TaskEditorIsland control={{id:`email-${user.id}`,label:"更改登录邮箱",action:`/admin/ui/users/${encodeURIComponent(user.id)}/email`,submitLabel:"迁移邮箱",fields:[{label:"新的组织邮箱",name:"email",type:"email",required:true,maxLength:254,autoComplete:"off",value:error?.email ?? "",invalid:Boolean(error)}],hidden:{confirm:"1",person_return:personUrl},confirmation:emailWarning.primary,confirmationDetails:emailWarning.details,confirmEmail:true,draftKind:"person",draftScope:user.id}}/>
   </section>;
 }

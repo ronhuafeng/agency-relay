@@ -46,7 +46,7 @@ Service states must distinguish:
 
 | State | Meaning and next action |
 | --- | --- |
-| Disabled / unconfigured | Explicitly disabled or no policy exists; contact an administrator. |
+| Disabled | Explicitly disabled; contact an administrator. |
 | Finite zero | No positive-charge admission or new issuance; already-authorized zero-charge operations may continue. |
 | Enabled, remaining credits | Organization permits chargeable work; key/bound-account readiness is still separate. |
 | Monthly allowance exhausted | No chargeable admission until the allowance changes or the next UTC month; show reset time. |

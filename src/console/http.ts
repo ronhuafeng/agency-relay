@@ -11,7 +11,8 @@ import { assertKeyActorAuthority } from "../auth/key-authority";
 import { consoleLoginHref, consoleReturnTarget, isSafePublicId } from "./return-target";
 import { admissionLookupHash } from "../usage/admission-receipts";
 import { memberHref, memberReceiptsHref, memberSubmissionKeyId } from "./member-href";
-import { requireOperator, verifyConsoleAccess, type AdminIdentity } from "../auth/authenticate";
+import { requireOperator, verifyConsoleAccess } from "../auth/authenticate";
+import { consoleActor, type Actor } from "../auth/actor";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
@@ -38,8 +39,8 @@ export async function authorizeConsole(
   currentTime: () => Date,
   fetcher: typeof fetch = fetch,
   read?: ConsoleRead
-): Promise<AdminIdentity | Response> {
-  if (url.hostname === CODEX_API_HOSTNAME) return requireOperator(request, env);
+): Promise<Actor | Response> {
+  if (url.hostname === CODEX_API_HOSTNAME) return requireOperator(request, env, requestContext.requestId);
   if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
     throw adminRouteNotFound();
   }
@@ -147,7 +148,7 @@ export async function authorizeConsole(
         : jsonResponse({service}, {headers:{"Cache-Control":"no-store"}});
     } else if (suffix === "/credits" && request.method === "GET") response = meCreditResponse(await listSurfaceCreditStates(env,now,service.id));
     else if (suffix === "/usage" && request.method === "GET") response = await memberUsageResponse({env,url:scopedUrl,principal,service,now});
-    else response = await ownKeyResponse(request,env,scopedUrl,principal,{subject:null,requestId:requestContext.requestId},now,service);
+    else response = await ownKeyResponse(request,env,scopedUrl,principal,requestContext.requestId,now,service);
     // Read projections cannot return an old delegation after intervening awaits.
     // Writes are authorized by the committing operation and retain truthful outcomes.
     if (request.method === "GET") {
@@ -161,7 +162,7 @@ export async function authorizeConsole(
     return finishRead(meCreditResponse(await listSurfaceCreditStates(env, new Date(requestContext.startedAt), principal.id)));
   }
   if (url.pathname === "/me/service-availability" && request.method === "GET") {
-    return finishRead(serviceAvailabilityResponse(env, new Date(requestContext.startedAt)));
+    return finishRead(serviceAvailabilityResponse(env));
   }
   if (url.pathname === "/me/usage" && request.method === "GET") {
     return finishRead(memberUsageResponse({
@@ -183,10 +184,7 @@ export async function authorizeConsole(
       }
       return memberConsoleResponse({request,env,url:new URL(runtimeMemberHref(installation,"clients"),url),principal,now:currentTime(),requestId:requestContext.requestId,runtimeRevoked:true});
     }
-    const response = ownKeyResponse(request, env, url, principal, {
-      subject: null,
-      requestId: requestContext.requestId
-    }, new Date(requestContext.startedAt));
+    const response = ownKeyResponse(request, env, url, principal, requestContext.requestId, new Date(requestContext.startedAt));
     return request.method === "GET" ? finishRead(response) : response;
   }
   // Exact non-personal installation resources share the active-session boundary.
@@ -216,14 +214,7 @@ export async function authorizeConsole(
     }
     throw adminRequired();
   }
-  return {
-    actorKind: "console",
-    email: principal.email,
-    subject: null,
-    userId: principal.id,
-    role: principal.role,
-    sessionEpoch: principal.sessionEpoch
-  };
+  return consoleActor(principal, requestContext.requestId);
 }
 
 
@@ -233,20 +224,11 @@ async function ownKeyResponse(
   env: Env,
   url: URL,
   principal: ConsolePrincipal,
-  audit: { subject: string | null; requestId: string | null },
+  requestId: string,
   now: Date,
   service?: ServiceContext
 ): Promise<Response> {
-  const actor = {
-    actorKind: "access" as const,
-    ...(service ? {delegatedServiceId: service.id} : {}),
-    email: principal.email,
-    subject: audit.subject,
-    userId: principal.id,
-    role: principal.role,
-    requestId: audit.requestId,
-    sessionEpoch: principal.sessionEpoch
-  };
+  const actor = consoleActor(principal, requestId, service?.id);
   const body = request.method === "GET" ? {} : await readOwnBody(request);
   if("personal_codex_id" in body && !["/me/keys","/me/ui/keys"].includes(url.pathname))
     throw new HttpError(400,"A replacement keeps its existing connection.","invalid_request_error","credential_selection_forbidden");
@@ -254,7 +236,7 @@ async function ownKeyResponse(
   if (lookup && request.method === "POST") {
     const {keyId} = lookup;
     const hash = await admissionLookupHash(env, service?.id ?? principal.id, keyId, body.client_request_id);
-    if (!hash) return memberReceiptQueryError(principal, keyId, audit.requestId ?? "", service);
+    if (!hash) return memberReceiptQueryError(principal, keyId, requestId, service);
     return new Response(null, { status: 303, headers: {
       Location: memberReceiptsHref(keyId, service?.id, hash), "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
     } });
@@ -305,11 +287,11 @@ async function ownKeyResponse(
 async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, requestId: string, keyId: string, fingerprint: string, service?: ServiceContext): Promise<Response | null> {
   const key = await getApiKeyById(env, keyId);
   if (!key) return null;
-  await assertKeyActorAuthority(env, {actorKind:"access",userId:principal.id,email:principal.email,sessionEpoch:principal.sessionEpoch,role:principal.role,subject:null,requestId, ...(service ? {delegatedServiceId:service.id} : {})}, service?.id ?? principal.id);
-  const audit = await env.DB.prepare(`SELECT a.meta, u.status, u.console_session_epoch, u.canonical_email, u.login_capable FROM operator_mutation_audit AS a JOIN users AS u ON u.id = a.actor_user_id
+  await assertKeyActorAuthority(env, consoleActor(principal, requestId, service?.id), service?.id ?? principal.id);
+  const audit = await env.DB.prepare(`SELECT a.meta, u.status, u.console_session_epoch, u.email FROM operator_mutation_audit AS a JOIN users AS u ON u.id = a.actor_user_id
     WHERE target_type = 'api_key' AND target_id = ? AND actor_user_id = ?
-      AND action IN ('key.create','key.replace.create') LIMIT 1`).bind(keyId, principal.id).first<{meta: string; status: string; console_session_epoch: number; canonical_email: string; login_capable: number}>();
-  if (audit && (audit.status !== "active" || audit.console_session_epoch !== principal.sessionEpoch || audit.canonical_email !== principal.email || audit.login_capable !== 1)) throw new HttpError(403, "Console identity changed.", "authentication_error", "console_identity_changed");
+      AND action IN ('key.create','key.replace.create') LIMIT 1`).bind(keyId, principal.id).first<{meta: string; status: string; console_session_epoch: number; email: string}>();
+  if (audit && (audit.status !== "active" || audit.console_session_epoch !== principal.sessionEpoch || audit.email !== principal.email)) throw new HttpError(403, "Console identity changed.", "authentication_error", "console_identity_changed");
   let matched = false;
   try { matched = key.user_id === (service?.id ?? principal.id) && JSON.parse(audit?.meta ?? "null")?.member_submission_fingerprint === fingerprint; } catch { /* no trusted receipt */ }
   if (!matched) throw new HttpError(409, "This submission identity belongs to a different operation.", "invalid_request_error", "key_submission_mismatch");

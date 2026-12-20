@@ -16,7 +16,7 @@ function inventoryFixture(populated = true) {
   onTestFinished(() => db.close());
   const instant = "2026-09-12T12:00:00.000Z";
   const person = (id: string, email: string | null = null, created = instant) => seedUser(db, {
-    id, email, canonical_email: email, login_capable: email ? 1 : 0, account_kind: email ? "human" : "service", display_name: email ? null : id, at: created
+    id, email, account_kind: email ? "human" : "service", display_name: email ? null : id, at: created
   });
   const key = (id: string, owner: string, client: string, created = instant) =>
     seedKey(db, { id, user_id: owner, key_hash: `private_hash_${id}`, scopes: [`surface:${client}`], at: created });
@@ -36,7 +36,7 @@ function inventoryFixture(populated = true) {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test"}}).env,
       url: new URL(`https://admin.example.test/admin?${query}`),
-      identity: { actorKind: "console", email: "operator@example.test", subject: "inventory" },
+      identity: { actorKind: "console", email: "operator@example.test", userId: null, role: "admin", requestId: null },
       now: new Date(instant), requestId: "inventory-check",
       loadCodexAccount: async () => { throw new Error("No credentials seeded"); }
     });
@@ -285,7 +285,7 @@ describe("complete dashboard inventories", () => {
   it.each(["active", "expired", "revoked", "paused"])("preserves exact-key controls and facts for %s", async state => {
     const f = inventoryFixture();
     if (state === "expired") f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2026-09-12T12:00:00.000Z' WHERE id='key-000'").run();
-    if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE id='key-000'").run();
+    if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-09-12T12:00:00.000Z' WHERE id='key-000'").run();
     if (state === "paused") f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='person-000'").run();
     const { html } = await f.render("view=people&person=person-000&key=key-000");
     expect(html).toContain('data-key-detail="key-000"');
@@ -382,7 +382,7 @@ describe("complete dashboard inventories", () => {
     f.key("revoked", "person-098", "xai");
     f.db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='expired'").run("2026-09-12T12:00:00.000Z");
     f.db.sqlite.prepare("UPDATE api_keys SET expires_at='invalid' WHERE id='invalid-expiry'").run();
-    f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE id='revoked'").run();
+    f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-09-12T12:00:00.000Z' WHERE id='revoked'").run();
     const { html } = await f.render("view=people&person=person-098&key_q=absent");
     expect(html).toContain('data-access-client="codex" data-access-state="expired"');
     expect(html).toContain('data-access-client="grok" data-access-state="granted"');
@@ -439,7 +439,7 @@ describe("complete dashboard inventories", () => {
     f.enableCodexSetup();
     if (state === "paused") f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='person-000'").run();
     if (state === "expired") f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-000'").run();
-    if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET status='revoked' WHERE id='key-000'").run();
+    if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-09-12T12:00:00.000Z' WHERE id='key-000'").run();
     const { html } = await f.render("view=setup&person=person-000&key=key-000");
     const doc = new JSDOM(html).window.document;
     const selected = doc.querySelector('[data-setup-selected-key="key-000"]')!;

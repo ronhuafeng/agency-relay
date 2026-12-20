@@ -54,7 +54,7 @@ const server = createServer(async (incoming, outgoing) => {
       const theme = readFileSync(new URL("../../src/console/generated/tokens.css", import.meta.url), "utf8");
       outgoing.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(workbench.replace("<style>", `<style>${theme}</style><style>`)); return;
     }
-    if (url.pathname === "/__preview/data" && method === "GET") { const snapshot = readSnapshot(); outgoing.setHeader("Content-Type", "application/json"); outgoing.end(JSON.stringify({ snapshot: Boolean(snapshot), capturedAt: snapshot?.capturedAt, accountScoped: Boolean(snapshot?.accountScoped), requestHistory: snapshot?.requestHistory, roles: snapshot ? [...new Set(snapshot.tables.users.filter(row => row.status === "active" && row.login_capable === 1 && row.account_kind === "human").map(row => row.role === "admin" ? "admin" : "member"))] : ["admin", "member"] })); return; }
+    if (url.pathname === "/__preview/data" && method === "GET") { const snapshot = readSnapshot(); outgoing.setHeader("Content-Type", "application/json"); outgoing.end(JSON.stringify({ snapshot: Boolean(snapshot), capturedAt: snapshot?.capturedAt, accountScoped: Boolean(snapshot?.accountScoped), requestHistory: snapshot?.requestHistory, roles: snapshot ? [...new Set(snapshot.tables.users.filter(row => row.status === "active" && row.account_kind === "human").map(row => row.role === "admin" ? "admin" : "member"))] : ["admin", "member"] })); return; }
     if (url.pathname === "/__preview/revision" && method === "GET") { outgoing.end(String(revision)); return; }
     if (url.pathname === "/__preview/config" && method === "POST") {
       const input = JSON.parse(body.toString()) as { scene?: Scenario; role?: string; theme?: string; reset?: boolean };

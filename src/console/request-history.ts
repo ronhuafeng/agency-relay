@@ -91,7 +91,6 @@ const reasons: Record<string, { reason: string; check: "key" | "person" | "diagn
   missing_credential_token: { reason: "Relay 记录了上游连接凭据缺失", check: "key" },
   reauth_required: { reason: "Relay 记录了上游连接需要重新授权", check: "key" },
   upstream_transport_failed: { reason: "记录了上游传输失败；未确证根因", check: "diagnosis" },
-  codex_upstream_transport_error: { reason: "记录了 Codex 传输失败；未确证根因", check: "diagnosis" },
   provider_upstream_transport_error: { reason: "记录了提供商传输失败；未确证根因", check: "diagnosis" },
   client_request_aborted: { reason: "记录了客户端取消；不推测取消前任务是否完成", check: "diagnosis" },
   video_start_response_invalid: { reason: "记录的视频启动响应缺少必要元数据", check: "diagnosis" },

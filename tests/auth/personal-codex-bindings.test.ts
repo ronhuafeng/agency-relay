@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { issueMemberKey, replaceMemberKey, type KeyActor } from "../../src/auth/api-keys";
+import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
+import type { Actor } from "../../src/auth/actor";
 import { listApiKeySurfaceCredentials, replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
 import { commitCredentialDefault, disconnectCredential, migrateCredentialBindings, previewCredentialRetirement, retryCredentialCleanup } from "../../src/auth/credential-defaults";
 import { consumeSurfaceCredits } from "../../src/auth/credits";
@@ -9,8 +10,8 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const CODEX = "surface:codex";
 const NOW = new Date("2026-10-25T00:00:00Z");
-const member = (id: string): KeyActor => ({ actorKind: "access", userId: id, email: id + "@example.test", role: id === "admin" ? "admin" : "user", sessionEpoch: 0, requestId: null, subject: null });
-const operator: KeyActor = {actorKind:"admin_secret", userId:null, email:null, subject:null, role:null, requestId:null};
+const member = (id: string): Actor => ({ actorKind: "console", userId: id, email: id + "@example.test", role: id === "admin" ? "admin" : "user", sessionEpoch: 0, requestId: null });
+const operator: Actor = {actorKind:"admin_secret", userId:null, email:null, role:null, requestId:null};
 
 function fixture(onBatch?: () => void) {
   const db = createTestD1({ onBatch });
@@ -19,17 +20,18 @@ function fixture(onBatch?: () => void) {
   const env = { DB: db.binding, API_KEY_HASH_PEPPER:"synthetic-pepper", CONSOLE_EMAIL_DOMAIN:"example.test",
     ADMIN_DASHBOARD_HOST:"admin.example.test" } as unknown as Env;
   for (const name of ["a","b","admin"]) {
-    seedUser(sql,{id:name,email:name+"@example.test",role:name==="admin"?"admin":"user",login_capable:true,at:"t"});
+    seedUser(sql,{id:name,email:name+"@example.test",role:name==="admin"?"admin":"user",at:"t"});
     seedCredential(sql,{id:"plan_"+name,kind:"personal",label:"ChatGPT",at:"t"});
     seedPersonalConnection(sql,{credential_id:"plan_"+name,owner_user_id:name,client_id:CODEX_OAUTH.clientId,subject:"sub_"+name,upstream_account_id:"account_"+name,vault_id:"vault_"+name});
   }
   setAllowance(sql,10);seedCredential(sql,{id:"shared",label:"ChatGPT",at:"t"});
-  const issue = (actor:KeyActor,owner:string,id:string, surfaces = ["codex"]) =>
+  const issue = (actor:Actor,owner:string,id:string, surfaces = ["codex"]) =>
     issueMemberKey(env, actor, owner, { name:"laptop", surfaces, personal_codex_id:id }, NOW);
-  const replace = (actor:KeyActor,owner:string,keyId:string) => replaceMemberKey(env, actor, owner, keyId, null, NOW);
+  const replace = (actor:Actor,owner:string,keyId:string) => replaceMemberKey(env, actor, owner, keyId, null, NOW);
+  let attempts = 0;
   const admit = (user:string, key:string, credential:string, generation:number | undefined, credit_charge:number) =>
     consumeSurfaceCredits(env, {user_id:user, key_id:key, credential_id:credential, surface_grant:CODEX,
-      personal_credential_generation:generation, plan_id:"codex.responses", credit_charge}, NOW);
+      personal_credential_generation:generation, plan_id:"codex.responses", credit_charge, attempt_id:`attempt-${++attempts}`}, NOW);
   return {env, sql, issue, replace, admit};
 }
 
@@ -86,7 +88,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
       await expect(f.admit("a",a.id,"plan_b",1,charge)).rejects.toMatchObject({status:403});
       await expect(f.admit("a",a.id,"plan_a",undefined,charge)).rejects.toMatchObject({status:403});
     }
-    f.sql.exec("UPDATE users SET email='new@example.test',canonical_email='new@example.test',console_session_epoch=1 WHERE id='a'");
+    f.sql.exec("UPDATE users SET email='new@example.test',console_session_epoch=1 WHERE id='a'");
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
     f.sql.exec("UPDATE personal_codex_connections SET session_epoch=1,credential_generation=2 WHERE credential_id='plan_a'");
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});

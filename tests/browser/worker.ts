@@ -28,7 +28,7 @@ function deferred(): Deferred {
 /** Reads a spec can make fail, matched by the table or query they read. */
 const READS = {
   usage: (sql: string) => /usage_daily/.test(sql),
-  quota: (sql: string) => /^WITH surfaces\b/.test(sql),
+  quota: (sql: string) => /^WITH admissions\b/.test(sql),
   defaults: (sql: string) => /\bFROM organization_surface_credential_defaults$/.test(sql),
   inventory: (sql: string) => /\bFROM api_keys AS k JOIN users AS u\b/.test(sql),
   "organization-quota": (sql: string) => /\bFROM organization_surface_credit_defaults\s+ORDER BY surface_grant\b/.test(sql),
@@ -126,13 +126,13 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   // The existing Node fixture remains unchanged for all Provider console tests.
   const runtimeFixture=options.runtime?await oauthFixture(undefined,{issuer:ORIGIN,unconfigured:options.runtime==="connectors"}):null;
   for (const identity of ["member", "admin", "other", "backup"] as const) {
-    db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at)
-      VALUES (?, ?, ?, 1, 'human', ?, 'active', ?, ?)`).run(identity, `${identity}@example.test`, `${identity}@example.test`, ["admin", "backup"].includes(identity) ? "admin" : "user", NOW, NOW);
+    db.sqlite.prepare(`INSERT INTO users (id, email, account_kind, role, status, created_at, updated_at)
+      VALUES (?, ?, 'human', ?, 'active', ?, ?)`).run(identity, `${identity}@example.test`, ["admin", "backup"].includes(identity) ? "admin" : "user", NOW, NOW);
   }
   for (let index = 0; index < 18; index++) {
     const id = `person-${String(index).padStart(2, "0")}`;
-    db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at)
-      VALUES (?, ?, ?, 1, 'human', 'user', 'active', ?, ?)`).run(id, `${id}@example.test`, `${id}@example.test`, NOW, NOW);
+    db.sqlite.prepare(`INSERT INTO users (id, email, account_kind, role, status, created_at, updated_at)
+      VALUES (?, ?, 'human', 'user', 'active', ?, ?)`).run(id, `${id}@example.test`, NOW, NOW);
   }
   db.sqlite.prepare(`INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source)
     VALUES ('fixture-codex', 'shared', 'Synthetic Codex', 'active', ?, ?, 'chatgpt')`).run(NOW, NOW);
@@ -142,8 +142,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100 WHERE surface_grant = 'surface:codex'");
   // Invalid display-only key material: these rows cannot authenticate a client.
   for (const owner of ["member", "other"]) {
-    db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, status, scopes, name, family_id, expires_at, created_at)
-      VALUES (?, ?, ?, 'not-a-key-hash', 'active', '["surface:codex"]', ?, ?, '2026-09-01T00:00:00.000Z', ?)`)
+    db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, scopes, name, family_id, expires_at, created_at)
+      VALUES (?, ?, ?, 'not-a-key-hash', '["surface:codex"]', ?, ?, '2026-09-01T00:00:00.000Z', ?)`)
       .run(`${owner}-key`, owner, `display_${owner}`, `${owner} workstation`, `${owner}-family`, NOW);
     db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id, surface_grant, credential_id, created_at, updated_at)
       VALUES (?, 'surface:codex', 'fixture-codex', ?, ?)`).run(`${owner}-key`, NOW, NOW);
@@ -283,7 +283,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       return createConsoleSession(env, principal, clock);
     },
     async moveMemberMailbox() {
-      await commitUserEmail(env, {actorKind:'admin_secret',userId:null,email:null,role:null,subject:null,requestId:'fixture-mailbox'}, 'member', 'moved@example.test', clock);
+      await commitUserEmail(env, {actorKind:'admin_secret',userId:null,email:null,role:null,requestId:'fixture-mailbox'}, 'member', 'moved@example.test', clock);
     },
     loginAs(identity: Identity) { loginIdentity = identity; },
     setRole(identity: Identity, role: "admin" | "user") { db.sqlite.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, identity); },
@@ -351,8 +351,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
         (surface_grant,credential_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}`,NOW,NOW);
       for (const id of ['task-move','task-keep']) {
-        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-          VALUES (?,'member',?,'not-a-key-hash','active','["surface:grok","surface:xai"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id,`display_${id}`,id,`family-${id}`,NOW);
+        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,scopes,name,family_id,created_at,expires_at)
+          VALUES (?,'member',?,'not-a-key-hash','["surface:grok","surface:xai"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id,`display_${id}`,id,`family-${id}`,NOW);
         for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
           (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'task-old',?,?)`).run(id,`surface:${surface}`,NOW,NOW);
       }
@@ -379,12 +379,12 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       db.sqlite.prepare("UPDATE usage_daily SET requests = requests + 1, ok_requests = ok_requests + 1 WHERE user_id = ? AND plan_id = 'grok.responses' AND response_model = 'grok-observed-zero'").run(owner);
     },
     countKeys(owner: string = "member") { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM api_keys WHERE user_id = ?").get(owner)?.count); },
-    person(email: string) { return db.sqlite.prepare("SELECT id, role, canonical_email, status FROM users WHERE canonical_email = ?").get(email); },
+    person(email: string) { return db.sqlite.prepare("SELECT id, role, email, status FROM users WHERE email = ?").get(email); },
     totalKeys() { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()?.count); },
-    serviceIdentity(id: string) { return db.sqlite.prepare("SELECT id, account_kind, display_name, login_capable, role, status FROM users WHERE id = ?").get(id); },
+    serviceIdentity(id: string) { return db.sqlite.prepare("SELECT id, account_kind, display_name, email, role, status FROM users WHERE id = ?").get(id); },
     serviceCount() { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM users WHERE account_kind = 'service'").get()?.count); },
     async seedDelegatedService(name = "Nightly build") {
-      const actor = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "fixture-setup"};
+      const actor = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "fixture-setup"};
       const service = await commitServiceAccount(env, actor, name, clock);
       await commitServiceOwner(env, actor, service.id, {owner_user_id: "member", expected_revision: 0}, clock);
       db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex'").run(service.id);
@@ -420,16 +420,16 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     setQuotaDefault(surface: string, allowance: number) { db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = ? WHERE surface_grant = ?").run(allowance, `surface:${surface}`); },
     seedRemainingLayouts() {
       // Invalid display-only metadata: no credential is generated or usable.
-      db.sqlite.prepare(`INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
-        VALUES ('layout-long',?,?,1,'human','user','active',?,?)`).run('long.person.for.console.layout.and.precise.return@example.test','long.person.for.console.layout.and.precise.return@example.test',NOW,NOW);
+      db.sqlite.prepare(`INSERT INTO users (id,email,account_kind,role,status,created_at,updated_at)
+        VALUES ('layout-long',?,'human','user','active',?,?)`).run('long.person.for.console.layout.and.precise.return@example.test',NOW,NOW);
       db.sqlite.prepare("UPDATE api_keys SET name=? WHERE id='member-key'").run('长名称工作密钥 Workstation for scoped configuration and review');
     },
     seedSetupOverlap(owner: string, name = "Workstation") {
       // Same-name overlapping family, with invalid display-only key material.
       for (const suffix of ['old','new']) {
         const id = `${owner}-setup-${suffix}`;
-        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
-          VALUES (?,?,?,?,'active','["surface:codex"]',?,?,'2026-09-01T00:00:00.000Z',?)`)
+        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,scopes,name,family_id,expires_at,created_at)
+          VALUES (?,?,?,?,'["surface:codex"]',?,?,'2026-09-01T00:00:00.000Z',?)`)
           .run(id,owner,`display_${owner === "member" ? "member" : "service"}_${suffix}`,`invalid-setup-${id}`,name,`${owner}-setup-family`,NOW);
         db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
           VALUES (?,'surface:codex','fixture-codex',?,?)`).run(id,NOW,NOW);
@@ -442,7 +442,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         .run(index === 0 ? 'fixture-grok' : `layout-${index}`, index === 0 ? 'Synthetic Grok shared identifier' : `Synthetic operations account ${index} 长名称用于验证窄屏重排与对象可读性`, index === 0 ? 'reauth_required' : 'active', NOW, NOW);
       for (let index = 0; index < 105; index++) db.sqlite.prepare(`INSERT INTO operator_mutation_audit
         (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta)
-        VALUES (?,?,'access','display-only-long-operator-address@example.test','admin','credential.grok_refresh','credential','fixture-grok',?,'display-only','{}')`)
+        VALUES (?,?,'console','display-only-long-operator-address@example.test','admin','credential.grok_refresh','credential','fixture-grok',?,'display-only','{}')`)
         .run(`layout-${String(index).padStart(3,'0')}`, NOW, index === 104 ? 'denied' : 'ok');
     },
     seedMemberReceipt(recordId: string) {

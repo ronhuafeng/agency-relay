@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiEquivalentValue, OPENAI_PRICE_VERSION } from "../../src/usage/api-value";
+import { apiEquivalentValue } from "../../src/usage/api-value";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
 import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
 import { makeFixture } from "../router/fixture";
@@ -23,49 +23,48 @@ describe("OpenAI Standard API-equivalent USD", () => {
     expect(formatUsdColumn(1)).toBe("<$0.0001");
   });
   it("charges disjoint input and full output, without adding reasoning again", () => {
-    expect(value("gpt-5.5")).toEqual({ticks: 7100000, version: OPENAI_PRICE_VERSION});
-    expect(value("gpt-5.3-codex")?.ticks).toBe(2835000);
+    expect(value("gpt-5.5")).toBe(7100000);
+    expect(value("gpt-5.3-codex")).toBe(2835000);
   });
   it("requires explicit cache writes for charged models and replaces ordinary input", () => {
     expect(value("gpt-6.1-sol")).toBeNull();
     expect(value("gpt-6.2-sol")).toBeNull();
     expect(value("gpt-6.2-astra")).toBeNull();
-    expect(value("gpt-6.1-sol", {cache_write_input_tokens: 30})?.ticks).toBe(2770000);
-    expect(value("gpt-6.2-sol", {cache_write_input_tokens: 30})?.ticks).toBe(2770000);
-    expect(value("gpt-6.2-astra", {cache_write_input_tokens: 30})?.ticks).toBe(11080000);
-    expect(value("gpt-6.1-sol", {cache_write_input_tokens: 0})?.ticks).toBe(2620000);
-    expect(value("gpt-6.2-sol", {cache_write_input_tokens: 0})?.ticks).toBe(2620000);
-    expect(value("gpt-6.2-astra", {cache_write_input_tokens: 0})?.ticks).toBe(10480000);
+    expect(value("gpt-6.1-sol", {cache_write_input_tokens: 30})).toBe(2770000);
+    expect(value("gpt-6.2-sol", {cache_write_input_tokens: 30})).toBe(2770000);
+    expect(value("gpt-6.2-astra", {cache_write_input_tokens: 30})).toBe(11080000);
+    expect(value("gpt-6.1-sol", {cache_write_input_tokens: 0})).toBe(2620000);
+    expect(value("gpt-6.2-sol", {cache_write_input_tokens: 0})).toBe(2620000);
+    expect(value("gpt-6.2-astra", {cache_write_input_tokens: 0})).toBe(10480000);
   });
   it("uses the full-request long rate only above 272K input tokens", () => {
-    expect(value("gpt-5.5", {input_tokens: 272000, cached_input_tokens: 0, output_tokens: 0})?.ticks).toBe(13600000000);
-    expect(value("gpt-5.5", {input_tokens: 272001, cached_input_tokens: 0, output_tokens: 10})?.ticks).toBe(27204600000);
-    expect(value("gpt-6.2-astra", {input_tokens: 272001, cached_input_tokens: 20, cache_write_input_tokens: 30, output_tokens: 10})?.ticks).toBe(43524320000);
+    expect(value("gpt-5.5", {input_tokens: 272000, cached_input_tokens: 0, output_tokens: 0})).toBe(13600000000);
+    expect(value("gpt-5.5", {input_tokens: 272001, cached_input_tokens: 0, output_tokens: 10})).toBe(27204600000);
+    expect(value("gpt-6.2-astra", {input_tokens: 272001, cached_input_tokens: 20, cache_write_input_tokens: 30, output_tokens: 10})).toBe(43524320000);
   });
   it("values GPT-6.3 Astra and GPT-5.6 Sol at the current Standard rates", () => {
     // 50 ordinary + 20 read + 30 write + 10 output tokens.
-    expect(value("gpt-6.3-astra", {cache_write_input_tokens: 30}))
-      .toEqual({ticks: 11080000, version: OPENAI_PRICE_VERSION});
+    expect(value("gpt-6.3-astra", {cache_write_input_tokens: 30})).toBe(11080000);
     expect(value("gpt-6.3-astra")).toBeNull();
-    expect(value("gpt-6.3-astra", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
+    expect(value("gpt-6.3-astra", {input_tokens: 272001, cache_write_input_tokens: 30}))
       .toBe(43524320000);
-    expect(value("gpt-5.6-sol", {cache_write_input_tokens: 30})?.ticks).toBe(7475000);
-    expect(value("gpt-5.6-sol", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
+    expect(value("gpt-5.6-sol", {cache_write_input_tokens: 30})).toBe(7475000);
+    expect(value("gpt-5.6-sol", {input_tokens: 272001, cache_write_input_tokens: 30}))
       .toBe(27203550000);
   });
   it("retains the documented rates for Terra and o3-pro", () => {
     // 50 ordinary + 20 read + 30 write + 10 output tokens.
-    expect(value("gpt-6.1-terra", {cache_write_input_tokens: 30})?.ticks).toBe(1385000);
+    expect(value("gpt-6.1-terra", {cache_write_input_tokens: 30})).toBe(1385000);
     expect(value("gpt-6.1-terra")).toBeNull();
     // Above 272K, every bucket uses the long-context rate, not just the excess.
-    expect(value("gpt-6.1-terra", {input_tokens: 272001, cache_write_input_tokens: 30})?.ticks)
+    expect(value("gpt-6.1-terra", {input_tokens: 272001, cache_write_input_tokens: 30}))
       .toBe(5440540000);
-    expect(value("o3-pro", {cached_input_tokens: 0})?.ticks).toBe(28000000);
+    expect(value("o3-pro", {cached_input_tokens: 0})).toBe(28000000);
     expect(value("o3-pro")).toBeNull();
     expect(value("gpt-6.1-terra-guessed-alias", {cache_write_input_tokens: 0})).toBeNull();
   });
   it("keeps zero measured and missing, invalid, unknown or unsafe data unpriced", () => {
-    expect(value("gpt-5.5", {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0})?.ticks).toBe(0);
+    expect(value("gpt-5.5", {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0})).toBe(0);
     for (const overrides of [{input_tokens: null}, {cached_input_tokens: null}, {output_tokens: null},
       {cached_input_tokens: 101}, {input_tokens: -1}, {output_tokens: 1.5}, {output_tokens: Number.MAX_SAFE_INTEGER}]) {
       expect(value("gpt-5.5", overrides)).toBeNull();
@@ -82,8 +81,8 @@ describe("OpenAI Standard API-equivalent USD", () => {
   it("values Luna Reserve as GPT-5.6 Luna without relabeling or pricing non-Codex usage", async () => {
     const pricedUsage = {...usage, cache_write_input_tokens: 30};
     // 50 ordinary, 20 cache reads, 30 cache writes, and 10 output.
-    expect(value("gpt-reserve", pricedUsage)?.ticks).toBe(299000);
-    expect(value("gpt-reserve", {...pricedUsage, input_tokens: 272001})?.ticks).toBe(1088142000);
+    expect(value("gpt-reserve", pricedUsage)).toBe(299000);
+    expect(value("gpt-reserve", {...pricedUsage, input_tokens: 272001})).toBe(1088142000);
     expect(value("gpt-reserve")).toBeNull();
     expect(value("gpt-reserved", pricedUsage)).toBeNull();
 
@@ -96,11 +95,10 @@ describe("OpenAI Standard API-equivalent USD", () => {
       }, new Date("2026-12-15T08:00:00Z"));
       const expectCodex = plan === "codex.responses";
       const row = await fixture.env.DB.prepare(
-        "SELECT response_model, api_equivalent_usd_ticks, api_price_version FROM request_audit WHERE id=?"
+        "SELECT response_model, api_equivalent_usd_ticks FROM request_audit WHERE id=?"
       ).bind(plan).first();
       expect(row).toEqual({
-        response_model: "gpt-reserve", api_equivalent_usd_ticks: expectCodex ? 299000 : null,
-        api_price_version: expectCodex ? "openai-standard-30m-2026-12-15-r2" : null
+        response_model: "gpt-reserve", api_equivalent_usd_ticks: expectCodex ? 299000 : null
       });
       const result = await queryUsageSummary(fixture.env, {
         mode: "day", day: "2026-12-15", plan_id: plan, response_model: "gpt-reserve", limit: 10
@@ -130,9 +128,9 @@ describe("OpenAI Standard API-equivalent USD", () => {
       cost_measurements: 0, api_equivalent_usd_ticks: 27214470000, api_equivalent_measurements: 3});
     const daily = await queryUsageDaily(fixture.env, query);
     expect(daily.responses[0]).toMatchObject(summary.totals);
-    const audit = await fixture.env.DB.prepare("SELECT cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version FROM request_audit WHERE id=?").bind("priced-write").first();
-    expect(audit).toEqual({cache_write_input_tokens: 30, api_equivalent_usd_ticks: 2770000, api_price_version: OPENAI_PRICE_VERSION});
-    expect(await fixture.env.DB.prepare("SELECT api_equivalent_usd_ticks, api_price_version FROM request_audit WHERE id='unpriced'").first()).toEqual({api_equivalent_usd_ticks: null, api_price_version: null});
+    const audit = await fixture.env.DB.prepare("SELECT api_equivalent_usd_ticks FROM request_audit WHERE id=?").bind("priced-write").first();
+    expect(audit).toEqual({api_equivalent_usd_ticks: 2770000});
+    expect(await fixture.env.DB.prepare("SELECT api_equivalent_usd_ticks FROM request_audit WHERE id='unpriced'").first()).toEqual({api_equivalent_usd_ticks: null});
     const grok = await queryUsageSummary(fixture.env, {...query, plan_id: "grok.responses"});
     expect(grok.totals).toMatchObject({provider_cost_usd_ticks: 123, cost_measurements: 1, api_equivalent_usd_ticks: 0, api_equivalent_measurements: 0});
     const history = await queryUsageSummary(fixture.env, {...query, day: "2026-10-06"});

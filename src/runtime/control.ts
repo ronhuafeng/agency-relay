@@ -1,4 +1,4 @@
-import {operatorActor} from "../control/mutation-audit";
+
 import type {OperatorMutationContext} from "../control/operator-mutations";
 import {HttpError,jsonResponse} from "../errors";
 import {readBoundedText} from "./bounded-body";
@@ -15,7 +15,7 @@ export function isRuntimeControlPath(path:string):boolean {
  * the lifecycle owns current-actor checks in each committing SQL operation. */
 export async function runtimeControlResponse(request:Request,env:Env,url:URL,operator:OperatorMutationContext):Promise<Response|null> {
   if(!isRuntimeControlPath(url.pathname))return null;
-  const actor=operatorActor(operator);
+  const actor=operator.actor;
   const respond=(value:unknown)=>jsonResponse(value,{headers:{"Cache-Control":"no-store"}});
   try {
     if(url.pathname===PREFIX) {

@@ -18,7 +18,7 @@ async function fixture() {
   const provider = vi.fn(async () => { throw new Error("Quiet reads cannot probe providers"); });
   const env = {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test", CONSOLE_EMAIL_DOMAIN: "example.test", API_KEY_HASH_PEPPER: "synthetic-revision", ADMIN_SECRET: "synthetic-operator"} as unknown as Env;
   for (const [id, role] of [["admin-a", "admin"], ["member-a", "user"], ["member-b", "user"]]) {
-    seedUser(db, {id: id!, email: `${id}@example.test`, role: role as "admin" | "user", login_capable: true, at: now.toISOString()});
+    seedUser(db, {id: id!, email: `${id}@example.test`, role: role as "admin" | "user", at: now.toISOString()});
   }
   const sessions = new Map<string, string>();
   for (const id of ["admin-a", "member-a", "member-b"]) sessions.set(id, await createConsoleSession(env, {id, email: `${id}@example.test`, sessionEpoch: 0}, now));
@@ -69,7 +69,7 @@ it.each([
 });
 it("rechecks service delegation before returning a fresh owner's page", async () => {
   const f = await fixture();
-  const operator = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "setup"};
+  const operator = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "setup"};
   const service = await commitServiceAccount(f.env,operator,"Transferred",now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:"member-a",expected_revision:0},now);
   f.duringRead(() => f.db.sqlite.prepare("UPDATE service_account_owners SET owner_user_id='member-b',revision=revision+1 WHERE service_user_id=?").run(service.id));
@@ -81,7 +81,7 @@ it("rechecks service delegation before returning a fresh owner's page", async ()
 });
 it("does not acknowledge a former delegated owner or conflate distinct service scopes", async () => {
   const f = await fixture();
-  const operator = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "setup"};
+  const operator = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "setup"};
   const first = await commitServiceAccount(f.env, operator, "Build A", now); const second = await commitServiceAccount(f.env, operator, "Build B", now);
   for (const service of [first, second]) await commitServiceOwner(f.env, operator, service.id, {owner_user_id: "member-a", expected_revision: 0}, now);
   const initial = await model(await f.read(`/me/service-accounts/${first.id}?view=setup`, "member-a"));

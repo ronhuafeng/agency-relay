@@ -315,7 +315,7 @@ export const DASHBOARD_ADMIN_EMAIL = "operator@example.com";
 
 export function seedDashboardAdmin(fixture: Fixture): void {
   if (fixture.db.users.has(DASHBOARD_ADMIN_ID)) return;
-  seedUser(fixture.db, { id: DASHBOARD_ADMIN_ID, email: DASHBOARD_ADMIN_EMAIL, role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: DASHBOARD_ADMIN_ID, email: DASHBOARD_ADMIN_EMAIL, role: "admin" });
 }
 
 export async function admin(fixture: Fixture, url: string, input: { method: string; body?: unknown }): Promise<Response> {
@@ -364,13 +364,11 @@ export async function adminForm(fixture: Fixture, url: string, body: URLSearchPa
 export async function consoleCookie(
   fixture: Fixture,
   email: string,
-  options: { subject?: string | null; expired?: boolean } = {}
+  options: { expired?: boolean } = {}
 ): Promise<string> {
   const { resolveConsolePrincipal } = await import("../../src/auth/principal");
   const { createConsoleSession } = await import("../../src/auth/console-session");
-  const principal = await resolveConsolePrincipal(fixture.env, email, fixture.deps.now(), {
-    subject: options.subject ?? null, requestId: null
-  });
+  const principal = await resolveConsolePrincipal(fixture.env, email, fixture.deps.now());
   const now = options.expired ? new Date(fixture.deps.now().getTime() - 9 * 60 * 60 * 1000) : fixture.deps.now();
   return createConsoleSession(fixture.env, principal, now);
 }

@@ -438,7 +438,7 @@ export function RuntimeAdminPage({model}:{readonly model:RuntimeAdminModel}) {
           <Table className="runtime-member-table" aria-label="成员服务资格"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>服务使用资格</TableHead><TableHead>到期（UTC）</TableHead><TableHead>操作</TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
             const expired = member.state === "expired";
             const revoke = member.state === "granted" || (expired && !member.canGrant);
-            const subject = member.canonical_email ?? member.id;
+            const subject = member.email ?? member.id;
             const accessLabel = expired ? "已过期" : member.state === "granted" ? "已授予" : "未授予";
             const confirmation = revoke
               ? `撤回 ${subject} 的「${selected.label}」使用资格？${expired ? "此授权已过期。" : "后续调用被拒绝。"}`

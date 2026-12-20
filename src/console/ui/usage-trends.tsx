@@ -3,7 +3,7 @@ import type { UsageSeriesControl } from "./usage-series";
 import type { MediaUsageDailyPoint, UsageDailyPoint, UsageDailyResult } from "../../usage/types";
 import { executionPlanPresentation } from "../../plans/execution-plans";
 import { formatNumber, formatUsdTicks, formatUsageSeconds } from "../format";
-import type { UsageTrendRange } from "../usage-query";
+import type { UsageTrendRange } from "../../usage/usage-query";
 import type { ReactNode } from "react";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from "./components/empty";
 import { Icon } from "./icon";

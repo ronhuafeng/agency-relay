@@ -17,7 +17,7 @@ it.each([
 ] as const)("serializes native $operation submissions across real connections (replay=$replay)",async ({operation,replay})=>{
   const directory=mkdtempSync(join(tmpdir(),"relay-issue-race-"));const file=join(directory,"test.sqlite");const db=createTestD1({file});
   try{
-    seedUser(db,{id:"member",email:"member@example.com",login_capable:true,at:"t"});setAllowance(db,100);
+    seedUser(db,{id:"member",email:"member@example.com",at:"t"});setAllowance(db,100);
     seedCredential(db,{id:"account",label:"Synthetic",at:"t"});setDefaultCredential(db,"surface:codex","account","t");
     if(operation==="replace")seedKey(db,{id:"source",user_id:"member",key_prefix:"display",key_hash:"invalid-hash",family_id:"family:source",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"account"}});
     if(operation==="create"&&!replay)for(let index=0;index<4;index++)seedKey(db,{id:`existing-${index}`,user_id:"member",key_prefix:`display-${index}`,key_hash:"invalid-hash",family_id:`family:existing-${index}`,at:"t"});

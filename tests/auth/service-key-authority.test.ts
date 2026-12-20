@@ -1,19 +1,20 @@
 import { expect, it } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
-import { commitIssuedKey, renameMemberKey, revokeKey, type KeyActor } from "../../src/auth/api-keys";
+import { commitIssuedKey, renameMemberKey, revokeKey } from "../../src/auth/api-keys";
+import type { Actor } from "../../src/auth/actor";
 import { getApiKeyById } from "../../src/auth/access-store";
 import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
 const at = now.toISOString();
-const operator: KeyActor = { actorKind: "admin_secret", userId: null, email: null, role: null, subject: null, requestId: "service-key-setup" };
-const manager: KeyActor = { actorKind: "access", userId: "manager", email: "manager@example.com", role: "admin", subject: null, sessionEpoch: 0, requestId: "service-key-change" };
+const operator: Actor = { actorKind: "admin_secret", userId: null, email: null, role: null, requestId: "service-key-setup" };
+const manager: Actor = { actorKind: "console", userId: "manager", email: "manager@example.com", role: "admin", sessionEpoch: 0, requestId: "service-key-change" };
 const changes = {
   none: "role = 'admin'",
   demotion: "role = 'user'",
   disabled: "status = 'disabled'",
-  mailbox: "email = 'changed@example.com', canonical_email = 'changed@example.com'",
+  mailbox: "email = 'changed@example.com'",
   epoch: "console_session_epoch = console_session_epoch + 1"
 };
 
@@ -23,7 +24,7 @@ for (const action of ["issue", "rename", "revoke"] as const) {
     const db = createTestD1({ onBatch() { if (armed) { armed = false; db.sqlite.exec(`UPDATE users SET ${change} WHERE id = 'manager'`); } } });
     const env = { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.com", API_KEY_HASH_PEPPER: "synthetic-service-key-pepper" } as Env;
     try {
-      seedUser(db, { id: "manager", email: "manager@example.com", role: "admin", login_capable: true, at });
+      seedUser(db, { id: "manager", email: "manager@example.com", role: "admin", at });
       const service = await commitServiceAccount(env, operator, "Build automation", now);
       db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex'").run(service.id);
       setAllowance(db, 12, { user_id: service.id, surface_grant: "surface:codex", at });

@@ -39,7 +39,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(page.locator('[data-mutation-flash="service_changed"]')).toContainText('三个服务额度均为停用');
   const id = await page.locator('[data-person-detail]').getAttribute('data-person-detail');
   expect(id).toBeTruthy();
-  expect(worker.serviceIdentity(id!)).toMatchObject({ account_kind: 'service', display_name: 'Nightly builds', login_capable: 0, role: 'user', status: 'active' });
+  expect(worker.serviceIdentity(id!)).toMatchObject({ account_kind: 'service', display_name: 'Nightly builds', email: null, role: 'user', status: 'active' });
   await expect(page.getByRole('button', { name: '设为管理员' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '迁移邮箱' })).toHaveCount(0);
   await expect(page.locator('#credits')).toContainText('已停用');

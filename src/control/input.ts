@@ -1,11 +1,11 @@
-import { type AdminIdentity } from "../auth/authenticate";
-import { userRole, userStatus } from "../auth/principal";
-import { setAdminProtection, setUserStatus, setUserRole, changeUserEmail, type OperatorMutationContext } from "./operator-mutations";
+import type { Actor } from "../auth/actor";
+import { commitAdminProtection, commitUserEmail, commitUserRole, commitUserStatus, userRole, userStatus } from "../auth/principal";
+import { type OperatorMutationContext } from "./operator-mutations";
 import { getUser } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { firstString, headerMediaType, isConfirmValue, isRecord } from "../records";
 import { HttpError, adminRouteNotFound, requiredTrimmedString } from "../errors";
-import { type AppDependencies, type RequestContext } from "../types";
+import { type AppDependencies } from "../types";
 import { isCapabilitySource, type CapabilitySource } from "../auth/credential-policy";
 import { listSurfaceCreditStates, XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/credits";
 
@@ -17,18 +17,19 @@ export async function commitLifecycle(
   action: string,
   body: JsonObject
 ): Promise<unknown> {
+  const { env, actor, now } = operator;
   if (action === "role") {
-    return setUserRole(operator, userId, userRole(requiredTrimmedString(body, "role")));
+    return commitUserRole(env, actor, userId, userRole(requiredTrimmedString(body, "role")), now);
   }
   if (action === "status") {
-    return setUserStatus(operator, userId, userStatus(requiredTrimmedString(body, "status")));
+    return commitUserStatus(env, actor, userId, userStatus(requiredTrimmedString(body, "status")), now);
   }
-  if (action === "email") return changeUserEmail(operator, userId, requiredTrimmedString(body, "email"));
+  if (action === "email") return commitUserEmail(env, actor, userId, requiredTrimmedString(body, "email"), now);
   if (action === "admin-protection") {
     if (typeof body.enabled !== "boolean") {
       throw new HttpError(400, "Set enabled to true or false.", "invalid_request_error", "invalid_admin_protection");
     }
-    return setAdminProtection(operator, userId, body.enabled);
+    return commitAdminProtection(env, actor, userId, body.enabled, now);
   }
   throw adminRouteNotFound();
 }
@@ -52,7 +53,7 @@ export function ownerInput(body: JsonObject): {owner_user_id:string|null;expecte
 
 export function publicService(user: NonNullable<Awaited<ReturnType<typeof getUser>>>) {
   return { id: user.id, account_kind: user.account_kind, display_name: user.display_name,
-    status: user.status, role: user.role, login_capable: user.login_capable,
+    status: user.status, role: user.role,
     created_at: user.created_at, updated_at: user.updated_at };
 }
 
@@ -207,19 +208,8 @@ export function requireConfirmation(body: JsonObject, action: string): void {
   }
 }
 
-export function operatorMutationContext(
-  env: Env,
-  deps: AppDependencies,
-  actor: AdminIdentity,
-  requestContext: RequestContext
-): OperatorMutationContext {
-  return {
-    env,
-    deps,
-    actor,
-    requestId: requestContext.requestId,
-    now: deps.now()
-  };
+export function operatorMutationContext(env: Env, deps: AppDependencies, actor: Actor): OperatorMutationContext {
+  return { env, deps, actor, now: deps.now() };
 }
 
 export function hasQueryParams(url: URL): boolean {

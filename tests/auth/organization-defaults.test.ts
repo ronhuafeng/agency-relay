@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { listSurfaceCreditStates, commitOrganizationCreditDefaults, type OrganizationCreditDefaultChange } from "../../src/auth/credits";
@@ -6,7 +6,7 @@ import { seedCreditUsage, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-05T00:00:00Z");
-const ACTOR: OperatorActor = { actorKind:"admin_secret",email:null,subject:null,userId:null,role:null,requestId:"quota-save" };
+const ACTOR: Actor = { actorKind:"admin_secret",email:null,userId:null,role:null,requestId:"quota-save" };
 const CHANGES: readonly OrganizationCreditDefaultChange[] = ["codex", "grok", "xai"].map((surface, index) => ({
   surface_grant:`surface:${surface}` as OrganizationCreditDefaultChange["surface_grant"],
   expected_monthly_allowance:0,monthly_allowance:10 + index
@@ -81,8 +81,8 @@ describe("one organization-default commit", () => {
   it.each(["role", "status", "epoch"])("rejects %s revocation at the SQL commit boundary", async boundary => {
     let revoke = () => {};
     const db = fixture({onBatch:() => revoke()});
-    seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at: "t" });
-    const actor: OperatorActor = {...ACTOR,actorKind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
+    seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", at: "t" });
+    const actor: Actor = {...ACTOR,actorKind: "console",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
     revoke = () => db.sqlite.exec(`UPDATE users SET ${boundary === "role" ? "role = 'user'" : boundary === "status" ? "status = 'disabled'" : "console_session_epoch = 1"} WHERE id = 'admin'`);
     const before = db.defaults();
     await expect(commitOrganizationCreditDefaults(db.env, actor, CHANGES, NOW)).rejects.toMatchObject({status:403,code:"admin_required"});

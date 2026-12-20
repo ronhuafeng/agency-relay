@@ -2,15 +2,16 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readMemberAccess } from "../../src/console/member-access";
-import { replaceMemberKey, type KeyActor } from "../../src/auth/api-keys";
+import { replaceMemberKey } from "../../src/auth/api-keys";
+import type { Actor } from "../../src/auth/actor";
 import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
-const actor: KeyActor = {actorKind:"access",userId:"owner",email:"owner@example.com",role:"user",sessionEpoch:0,subject:null,requestId:"replacement-binding"};
+const actor: Actor = {actorKind: "console",userId:"owner",email:"owner@example.com",role:"user",sessionEpoch:0,requestId:"replacement-binding"};
 type Surface = "codex" | "grok" | "xai";
 function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[]) {
-  seedUser(db,{id:"owner",email:"owner@example.com",login_capable:true,at:"t"});
+  seedUser(db,{id:"owner",email:"owner@example.com",at:"t"});
   setAllowance(db,100);
   seedCredential(db,{id:"codex-account",label:"Synthetic",expires_at:"2020-01-01T00:00:00Z",at:"t"});
   seedCredential(db,{id:"grok-account",capability_source:"grok",label:"Synthetic",expires_at:"2020-01-01T00:00:00Z",at:"t"});
@@ -36,7 +37,7 @@ it.each([
   {surface:"xai",status:"active",allowed:true},
   {surface:"xai",status:"reauth_required",allowed:false}
 ] as const)("keeps $surface $status replacement projection and service aligned, regardless of token expiry",async ({surface,status,allowed})=>{
-  const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
+  const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env;
   try{
     seed(db,[surface]);db.sqlite.prepare("UPDATE credentials SET status=? WHERE capability_source=?").run(status,surface==="codex"?"chatgpt":"grok");
     const model=await readMemberAccess(env,"owner",now);
@@ -48,7 +49,7 @@ it.each([
 });
 
 it.each(["all","one"] as const)("rejects a source missing %s of its requested bindings without key or audit",async kind=>{
-  const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
+  const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env;
   try{
     seed(db,["codex","grok"]);db.sqlite.exec(`DELETE FROM api_key_surface_credentials ${kind==="one"?"WHERE surface_grant='surface:grok'":""}`);
     const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
@@ -67,7 +68,7 @@ it.each([
   mkdirSync("tmp",{recursive:true});const directory=mkdtempSync(join(process.cwd(),"tmp/replacement-binding-"));
   const file=join(directory,"test.sqlite");let drift=false;let other:ReturnType<typeof createTestD1>|undefined;
   const db=createTestD1({file,onBind:sql=>{if(drift&&sql.startsWith("INSERT INTO api_keys")){drift=false;other!.sqlite.exec(change);}}});
-  const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
+  const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env;
   try{
     seed(db,["codex","grok"]);other=createTestD1({file,migrations:"none"});drift=true;
     const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);

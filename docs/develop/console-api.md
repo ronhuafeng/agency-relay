@@ -61,7 +61,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 
 | Address | Behavior |
 | --- | --- |
-| GET and POST `/login`, GET `/login/callback`, GET and POST `/logout` | [Feishu sign-in](../../src/auth/feishu-login.ts), return to a permitted read, exit browser session. |
+| GET and POST `/login`, GET `/login/callback`, GET and POST `/logout` | [Feishu sign-in](../../src/console/login.ts), return to a permitted read, exit browser session. |
 | `P/ui/keys`, `P/ui/keys/revoke-all`, `P/ui/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. |
 | `P/keys/{key}/receipts` | Lookup by request identifier. This POST is a lookup. |
 | `/me/credentials/{connect,complete,cancel}`, `/me/credentials/{credential}/{reconnect,disconnect}` | Personal credential handoff and affected-key review. |

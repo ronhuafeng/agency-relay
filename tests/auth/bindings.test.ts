@@ -3,12 +3,13 @@ import {
   listApiKeySurfaceCredentials,
   replaceApiKeySurfaceCredential
 } from "../../src/auth/bindings";
-import { commitIssuedKey, type KeyActor } from "../../src/auth/api-keys";
+import { commitIssuedKey } from "../../src/auth/api-keys";
+import type { Actor } from "../../src/auth/actor";
 import { seedCredential, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-08-30T00:00:00.000Z");
-const ACTOR: KeyActor = { actorKind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "req_binding" };
+const ACTOR: Actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "req_binding" };
 
 describe("API key Surface Credential bindings", () => {
   it("binds each Surface to one compatible credential and copies bindings on replacement", async () => {

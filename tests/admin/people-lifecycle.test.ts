@@ -17,8 +17,8 @@ function form(fixture: Fixture, token: string, id: string, action: string, value
 
 it("returns native role/email outcomes to the exact member and bounded list context", async () => {
   const fixture = makeFixture();
-  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
-  seedUser(fixture.db, { id: "target", email: "target@example.com", login_capable: true });
+  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "target", email: "target@example.com" });
   const token = await consoleCookie(fixture, "admin@example.com");
   const person_return = "/admin?view=people&person=target&range=30d&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
@@ -45,8 +45,8 @@ it("returns native role/email outcomes to the exact member and bounded list cont
 
 it("finishes self-demotion without loading a forbidden management page", async () => {
   const fixture = makeFixture();
-  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
-  seedUser(fixture.db, { id: "other", email: "other@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "other", email: "other@example.com", role: "admin" });
   const token = await consoleCookie(fixture, "admin@example.com");
   const response = await form(fixture, token, "admin", "role", { role: "user" });
   expect(response.status).toBe(200);
@@ -62,7 +62,7 @@ it("finishes self-demotion without loading a forbidden management page", async (
 
 it("ends self-email migration at reauthentication and renders login for the stale cookie", async () => {
   const fixture = makeFixture();
-  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
   const token = await consoleCookie(fixture, "admin@example.com");
   const response = await form(fixture, token, "admin", "email", { email: "new@example.com" });
   expect(response.status).toBe(200);
@@ -97,7 +97,7 @@ it("retains a confirmed mailbox change when its follow-up inventory read fails",
     const html = await response.text();
     expect(html).toContain('data-mutation-flash="user_email"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(db.sqlite.prepare("SELECT canonical_email FROM users WHERE id = ?").get(target.id)).toEqual({ canonical_email: "changed@example.com" });
+    expect(db.sqlite.prepare("SELECT email FROM users WHERE id = ?").get(target.id)).toEqual({ email: "changed@example.com" });
   } finally { log.mockRestore(); db.close(); }
 });
 
@@ -106,7 +106,7 @@ it("gives native human creation a known rejection when authority changes before 
   const db = createTestD1({ onBind: (sql, values) => {
     if (revoke && sql.startsWith("INSERT INTO users") && values[1] === "new@example.com") {
       revoke = false;
-      db.sqlite.exec("UPDATE users SET role = 'user' WHERE canonical_email = 'admin@example.com'");
+      db.sqlite.exec("UPDATE users SET role = 'user' WHERE email = 'admin@example.com'");
     }
   } });
   const fixture = makeFixture({ env: { DB: db.binding } });
@@ -124,7 +124,7 @@ it("gives native human creation a known rejection when authority changes before 
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-console-terminal-result]')?.textContent).toContain("这次添加成员没有执行");
     expect(doc.querySelector('a[href="/login"]')).not.toBeNull();
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE canonical_email = 'new@example.com'").get()).toEqual({ count: 0 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE email = 'new@example.com'").get()).toEqual({ count: 0 });
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'user.create'").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });

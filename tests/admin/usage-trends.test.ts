@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../../src/console/usage-query";
+import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../../src/usage/usage-query";
 import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
 import { UsagePage } from "../../src/console/ui/pages/usage";
 import { UsageTrends } from "../../src/console/ui/usage-trends";
@@ -75,7 +75,7 @@ describe("daily SQL and honest projections", () => {
   it("searches the complete authorized ledger and exports the same person/model subset", async () => {
     const fixture = makeFixture();
     const member = await createUser(fixture, "member@example.com");
-    seedUser(fixture.db, {id: "admin-own", email: "boss@example.com", role: "admin", login_capable: true});
+    seedUser(fixture.db, {id: "admin-own", email: "boss@example.com", role: "admin"});
     for (let index = 0; index < 1001; index++) fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", plan_id: "codex.responses", response_model: `match-${index}`, requests: 2, total_tokens: 0, token_measurements: 1});
     fixture.db.seedUsage({user_id: "other", day: "2026-06-24", plan_id: "codex.responses", response_model: "foreign-match", requests: 99});
     const query = {mode: "range", from: "2026-06-18", to: "2026-06-24", q: "MATCH-", user_id: member.user.id, limit: 1} as const;
@@ -193,7 +193,7 @@ describe("usage router scope and failure boundaries", () => {
   it("keeps member and admin personal trends own-only; validates before unavailable DB reads", async () => {
     const fixture = makeFixture();
     const member = await createUser(fixture, "member@example.com");
-    seedUser(fixture.db, {id: "admin-own", email: "boss@example.com", role: "admin", login_capable: true});
+    seedUser(fixture.db, {id: "admin-own", email: "boss@example.com", role: "admin"});
     fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", plan_id: "codex.responses", requests: 2});
     fixture.db.seedUsage({user_id: "admin-own", day: "2026-06-24", plan_id: "codex.responses", requests: 4});
     fixture.db.seedUsage({user_id: "hidden", day: "2026-06-24", plan_id: "codex.responses", requests: 900, response_model: "foreign-only-model"});

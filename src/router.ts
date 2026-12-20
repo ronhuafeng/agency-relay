@@ -3,6 +3,7 @@
  * Admin, Codex execution and Grok execution live in separate modules (no plugin registry).
  */
 import { receiptCutoff } from "./usage/admission-receipts";
+import { monthlyPeriodStart, pruneCreditHistory } from "./auth/credits";
 import { authenticateEndUser } from "./auth/authenticate";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
@@ -162,6 +163,8 @@ export function handleScheduled(
         scheduled_time: new Date(controller.scheduledTime).toISOString(),
         request_audit_deleted: result.request_audit_deleted,
         video_jobs_deleted: result.video_jobs_deleted,
+        credit_admissions_deleted: result.credit_admissions_deleted,
+        credit_usage_deleted: result.credit_usage_deleted,
         retention_days: result.retention_days,
         cutoff: result.cutoff
       }));
@@ -190,20 +193,29 @@ async function runRetentionCleanup(
 ): Promise<{
   request_audit_deleted: number;
   video_jobs_deleted: number;
+  credit_admissions_deleted: number;
+  credit_usage_deleted: number;
   retention_days: number;
   cutoff: string;
 }> {
   const retentionDays = requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS);
   const now = deps.now();
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-  const [requestAuditDeleted, videoJobsDeleted] = await Promise.all([
+  const receipts = receiptCutoff(now);
+  // An admission is read for the current credit period, a retained request's detail and
+  // the key receipt window; anything older than all three has no reader.
+  const creditCutoff = [cutoff, receipts, `${monthlyPeriodStart(now)}T00:00:00.000Z`].sort()[0]!;
+  const [requestAuditDeleted, videoJobsDeleted, , credit] = await Promise.all([
     cleanupRequestAudit(env, cutoff),
     cleanupVideoJobs(env, cutoff),
-    env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receiptCutoff(now)).run()
+    env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receipts).run(),
+    pruneCreditHistory(env, creditCutoff, now)
   ]);
   return {
     request_audit_deleted: requestAuditDeleted,
     video_jobs_deleted: videoJobsDeleted,
+    credit_admissions_deleted: credit.admissions,
+    credit_usage_deleted: credit.usage,
     retention_days: retentionDays,
     cutoff
   };

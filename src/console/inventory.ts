@@ -10,7 +10,7 @@ export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
 export type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
 
 const slots = (ids: readonly string[]) => ids.length ? ids.map(() => "?").join(",") : "NULL";
-const USER_ROW_COLUMNS = "id, email, canonical_email, role, status, login_capable, account_kind, display_name, created_at, updated_at";
+const USER_ROW_COLUMNS = "id, email, role, status, account_kind, display_name, created_at, updated_at";
 const pageResult = <T>(rows: T[], page: number): DashboardPage<T> => ({ rows: rows.slice(0, DASHBOARD_PAGE_SIZE), page, hasNext: rows.length > DASHBOARD_PAGE_SIZE });
 
 export async function dashboardInventoryCounts(env: Env): Promise<{ userCount: number; keyCount: number }> {

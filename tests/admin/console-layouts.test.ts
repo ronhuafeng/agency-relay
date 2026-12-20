@@ -9,14 +9,14 @@ import { createConsoleSession } from '../../src/auth/console-session';
 import { handleRequest } from '../../src/router';
 import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from '../../src/console/return-target';
 import { HomePage, type HomeModel } from '../../src/console/ui/pages/home';
-import { parseUsageTrendRange } from '../../src/console/usage-query';
+import { parseUsageTrendRange } from '../../src/usage/usage-query';
 import { seedCreditUsage, seedCredential, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 
 const at = '2026-06-24T12:00:00.000Z';
 function fixture(onPrepare?: (sql: string) => void) {
   const db = createTestD1({onPrepare}); onTestFinished(() => db.close());
   const f = makeFixture({env:{DB:db.binding}});
-  for (const id of ['admin','member','other']) seedUser(db,{id,email:`${id}@example.com`,login_capable:true,role:id==='admin'?'admin':'user',at});
+  for (const id of ['admin','member','other']) seedUser(db,{id,email:`${id}@example.com`,role:id==='admin'?'admin':'user',at});
   setAllowance(db,100);
   seedCredential(db,{id:'layout-account',label:'Display only',at:'t'});
   setDefaultCredential(db,'surface:codex','layout-account','t');
@@ -64,12 +64,12 @@ describe('task-oriented console layouts',()=>{
     expect(await next()).toBe('/admin?area=me&view=keys&key=second');
     observe.run('succeed','member','first','ok',at);
     expect(await next()).toBeUndefined();
-    f.db.sqlite.exec("UPDATE api_keys SET status='revoked',revoked_at='2026-06-24T11:00:00.000Z' WHERE id='first'");
+    f.db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-06-24T11:00:00.000Z' WHERE id='first'");
     const rotated=await f.open('/admin?area=me&view=home','member');
     const card=rotated.querySelector('[data-surface=codex] .member-task-result')!;
     expect(card.getAttribute('href')).toBe(rotated.querySelector('section[aria-label="下一步"] a')?.getAttribute('href'));
     expect(card.querySelector('[data-request-result=failed]')).not.toBeNull();
-    f.db.sqlite.exec("UPDATE api_keys SET status='revoked',revoked_at='2026-06-24T11:00:00.000Z'");
+    f.db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-06-24T11:00:00.000Z'");
     expect(await next()).toBeUndefined();
     const first = await f.open('/admin?area=me&view=home','member');
     expect(first.querySelector('[data-surface=codex] a[aria-label="接入 Codex CLI，创建密钥"]')?.getAttribute("href")).toBe('/admin?area=me&view=keys&client=codex#member-key-form');
@@ -265,7 +265,7 @@ describe('task-oriented console layouts',()=>{
   it('anchors a renamed member and maps defaults by both provider and stable connection',async()=>{
     const f=fixture();
     for(const email of ['member@example.com','renamed@example.com']){
-      f.db.sqlite.prepare("UPDATE users SET email=?,canonical_email=? WHERE id='member'").run(email,email);
+      f.db.sqlite.prepare("UPDATE users SET email=? WHERE id='member'").run(email);
       const identity=(await f.open('/admin?view=people&person=member')).querySelector('.person-detail-identity')!;
       expect(identity.querySelector('h2')?.textContent).toBe(email);
       expect(identity.querySelector('code')?.textContent).toBe('member');
@@ -420,7 +420,7 @@ it('shows connection ids on demand and separates identical labels',async()=>{
 
 it('recovers a failed document read without including identity or changing the JSON response',async()=>{
   const f=makeFixture();
-  seedUser(f.db, {id:'admin',email:'admin@example.com',role:'admin', login_capable: true});
+  seedUser(f.db, {id:'admin',email:'admin@example.com',role:'admin'});
   const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
   // The first read of the document is its session.
   const failure=f.db.failReads('console_sessions');

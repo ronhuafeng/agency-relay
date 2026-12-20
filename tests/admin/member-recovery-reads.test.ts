@@ -11,7 +11,7 @@ describe("member unavailable exact GET", () => {
     const db = createTestD1();
     onTestFinished(() => db.close()); const fixture = makeFixture({env:{DB:db.binding}});
     const owner = await createUser(fixture,"recover@example.com");
-    const actor = {actorKind:"admin_secret" as const,userId:null,email:null,role:null,subject:null,requestId:"setup"};
+    const actor = {actorKind:"admin_secret" as const,userId:null,email:null,role:null,requestId:"setup"};
     const service = delegated ? await commitServiceAccount(fixture.env,actor,"Recovery service",fixture.deps.now()) : null;
     if (service) await commitServiceOwner(fixture.env,actor,service.id,{owner_user_id:owner.user.id,expected_revision:0},fixture.deps.now());
     const cookie = await consoleCookie(fixture,"recover@example.com");

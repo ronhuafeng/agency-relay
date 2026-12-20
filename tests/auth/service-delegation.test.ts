@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner, delegatedService, readServiceOwner } from "../../src/auth/service-delegation";
-import { commitIssuedKey, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type KeyActor } from "../../src/auth/api-keys";
+import { commitIssuedKey, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey } from "../../src/auth/api-keys";
+import type { Actor } from "../../src/auth/actor";
 import { commitUserStatus, type ConsolePrincipal } from "../../src/auth/principal";
 import { consumeSurfaceCredits, listSurfaceCreditStates } from "../../src/auth/credits";
 import { authenticateEndUser } from "../../src/auth/authenticate";
@@ -14,19 +15,19 @@ import { createTestD1 } from "../support/sqlite-d1";
 const now = new Date("2026-10-02T12:00:00.000Z");
 const at = now.toISOString();
 const grant = "surface:codex";
-const operator: KeyActor = {actorKind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"setup"};
+const operator: Actor = {actorKind:"admin_secret",userId:null,email:null,role:null,requestId:"setup"};
 const human = (id = "owner", role: "user" | "admin" = "user"): ConsolePrincipal => ({id,email:`${id}@example.com`,role,status:"active",sessionEpoch:0});
-const actor = (id = "owner", role: "user" | "admin" = "user", serviceId?: string): KeyActor => ({actorKind:"access",userId:id,email:`${id}@example.com`,role,subject:null,sessionEpoch:0,requestId:"operation",...(serviceId ? {delegatedServiceId:serviceId} : {})});
+const actor = (id = "owner", role: "user" | "admin" = "user", serviceId?: string): Actor => ({actorKind: "console",userId:id,email:`${id}@example.com`,role,sessionEpoch:0,requestId:"operation",...(serviceId ? {delegatedServiceId:serviceId} : {})});
 async function setup(db: ReturnType<typeof createTestD1>) {
   const env = {DB:db.binding,CONSOLE_EMAIL_DOMAIN:"example.com",API_KEY_HASH_PEPPER:"synthetic-delegation-pepper"} as Env;
-  for (const id of ["owner","next","admin"]) seedUser(db,{id,email:`${id}@example.com`,role:id === "admin" ? "admin" : "user",login_capable:true,at});
+  for (const id of ["owner","next","admin"]) seedUser(db,{id,email:`${id}@example.com`,role:id === "admin" ? "admin" : "user",at});
   const service = await commitServiceAccount(env,operator,"Nightly build",now);
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?").run(service.id,grant);
   setAllowance(db,20,{user_id:service.id,surface_grant:grant,at});
   setAllowance(db,100);
   seedCredential(db,{id:"account",label:"Synthetic",at});
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
-  const issue = (who: KeyActor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_id:"account"}],action:"key.create"},now);
+  const issue = (who: Actor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_id:"account"}],action:"key.create"},now);
   const key = await issue(operator);
   seedCreditUsage(db,{user_id:service.id,surface_grant:grant,period_start:"2026-10-01",consumed_credits:3,admitted_attempts:3,last_seen_at:at});
   db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at,total_tokens) VALUES ('prior','codex.responses',?,?,'ok',?,7)").run(service.id,key.id,at);
@@ -45,7 +46,7 @@ it("only assigns active human owners under current admin authority, with no nest
     }
     db.sqlite.exec("UPDATE users SET status = 'disabled' WHERE id = 'next'");
     await expect(commitServiceOwner(f.env,operator,f.service.id,{owner_user_id:"next",expected_revision:1},now)).rejects.toMatchObject({code:"service_owner_changed"});
-    await expect(commitServiceOwner(f.env,actor(),f.service.id,{owner_user_id:null,expected_revision:1},now)).rejects.toMatchObject({code:"service_owner_changed"});
+    await expect(commitServiceOwner(f.env,actor(),f.service.id,{owner_user_id:null,expected_revision:1},now)).rejects.toMatchObject({status:403,code:"admin_required"});
     await expect(f.issue(actor("next","user",f.service.id))).rejects.toMatchObject({status:404});
     // An owner ID passed to a personal helper is not a delegation context.
     await expect(f.issue(actor())).rejects.toMatchObject({code:"console_identity_changed"});
@@ -100,7 +101,7 @@ it("keeps service families and consumption independent, allows recovery revocati
     for(let i=0;i<5;i++) await f.issue(actor(),"owner");
     const key=await f.issue(delegated);
     expect(db.sqlite.prepare("SELECT COUNT(DISTINCT family_id) AS count FROM api_keys WHERE user_id=?").get(f.service.id)).toEqual({count:2});
-    await consumeSurfaceCredits(f.env,{user_id:f.service.id,surface_grant:grant,credit_charge:2,plan_id:"test"},now);
+    await consumeSurfaceCredits(f.env,{user_id:f.service.id,surface_grant:grant,credit_charge:2,plan_id:"test",attempt_id:"attempt-service",key_id:key.id,credential_id:"account"},now);
     expect((await listSurfaceCreditStates(f.env,now,"owner"))[0]?.consumed_credits).toBe(0);
     expect((await listSurfaceCreditStates(f.env,now,f.service.id))[0]?.consumed_credits).toBe(5);
     await commitUserStatus(f.env,operator,f.service.id,"disabled",now);
@@ -123,7 +124,7 @@ for(const operation of ["issue","replace","rename","revoke","revoke-all"] as con
       if(!armed)return;armed=false;
       if(drift==="transfer"||drift==="remove") competitor.sqlite.prepare("UPDATE service_account_owners SET owner_user_id=?,revision=revision+1 WHERE service_user_id=?").run(drift==="transfer"?"next":null,serviceId);
       else if(drift==="service-disable")competitor.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(serviceId);
-      else competitor.sqlite.exec(`UPDATE users SET ${drift==="human-disable"?"status='disabled'":drift==="epoch"?"console_session_epoch=console_session_epoch+1":"email='renamed@example.com',canonical_email='renamed@example.com'"} WHERE id='owner'`);
+      else competitor.sqlite.exec(`UPDATE users SET ${drift==="human-disable"?"status='disabled'":drift==="epoch"?"console_session_epoch=console_session_epoch+1":"email='renamed@example.com'"} WHERE id='owner'`);
     }});
     competitor=createTestD1({file,migrations:"none"});
     try{
@@ -164,7 +165,9 @@ for (const drift of ["transfer", "new-owner-disable", "admin-demotion", "admin-d
     competitor = createTestD1({file, migrations: "none"});
     try {
       const f = await setup(db); serviceId = f.service.id; armed = true;
-      await expect(commitServiceOwner(f.env, actor("admin", "admin"), serviceId, {owner_user_id: "next", expected_revision: 1}, now)).rejects.toMatchObject({code: "service_owner_changed"});
+      // An actor who is no longer a current administrator is told so; otherwise the owner changed.
+      const rejection = drift.startsWith("admin-") ? {status: 403, code: "admin_required"} : {status: 409, code: "service_owner_changed"};
+      await expect(commitServiceOwner(f.env, actor("admin", "admin"), serviceId, {owner_user_id: "next", expected_revision: 1}, now)).rejects.toMatchObject(rejection);
       expect(await readServiceOwner(f.env, serviceId)).toMatchObject({owner_user_id: drift === "transfer" ? null : "owner", revision: drift === "transfer" ? 2 : 1});
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE request_id = 'operation'").get()).toEqual({count: 0});
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE user_id = ? AND status = 'active'").get(serviceId)).toEqual({count: 1});

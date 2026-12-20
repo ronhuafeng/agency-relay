@@ -6,16 +6,16 @@
  */
 import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
-import { resolveCredentialSlot } from "./slots";
+import { resolveCredentialSlot } from "../auth/slots";
 import { commitProviderAttemptAccounting } from "../usage/accounting";
 import type { ExecutionPlan } from "../plans/execution-plans";
-import { consumeExecutionPlanCredits } from "./credits";
+import { consumeSurfaceCredits } from "../auth/credits";
 import { enforceCodexDailyUsage } from "../codex/daily-usage";
-import type { AuthenticatedUser } from "./types";
-import type { TransportObservation } from "../proxy/observation";
+import type { AuthenticatedUser } from "../auth/types";
+import type { TransportObservation } from "./observation";
 import type { CapturedResponseUsage } from "../usage/types";
 import type { RequestContext } from "../types";
-import { logProviderAttemptOutcome } from "../proxy/attempt-outcome-log";
+import { logProviderAttemptOutcome } from "./attempt-outcome-log";
 
 export interface ProviderAttemptOutcome {
   requestStatus: "ok" | "error";
@@ -82,16 +82,17 @@ export async function admitProviderAttempt(input: {
   const attemptId = generateId("audit");
   const lookupHash = input.plan.admissionReceipt
     ? await admissionLookupHash(input.env, input.auth.user.id, input.auth.apiKey.id, input.requestContext.clientRequestId) : null;
-  await consumeExecutionPlanCredits(
-    input.env,
-    input.auth.user.id,
-    input.plan,
-    admissionStartedAt,
-    {
-      attemptId, keyId: input.auth.apiKey.id, credentialId: slot.credentialId, lookupHash,
-      personalCredentialGeneration: slot.personalCredentialGeneration
-    }
-  );
+  await consumeSurfaceCredits(input.env, {
+    user_id: input.auth.user.id,
+    surface_grant: input.plan.surfaceGrant,
+    plan_id: input.plan.id,
+    credit_charge: input.plan.creditCharge,
+    attempt_id: attemptId,
+    key_id: input.auth.apiKey.id,
+    credential_id: slot.credentialId,
+    lookup_hash: lookupHash,
+    personal_credential_generation: slot.personalCredentialGeneration
+  }, admissionStartedAt);
   const admittedAt = input.now().getTime();
   const timing: ProviderAttemptAdmissionTiming = {
     auth_ms: input.requestContext.authCompletedAt === undefined
@@ -196,8 +197,7 @@ async function commitTerminalOutcome(
       usage_observer: input.plan.usageObserver,
       usage_capture: usage,
       terminal_event: observation?.observation_status === "ok" && !observation.client_aborted
-        ? observation.terminal_event : null,
-      observation_error_code: observation?.observation_error_code ?? null
+        ? observation.terminal_event : null
     }, accountingAt);
   } catch {
     accountingCommitted = false;

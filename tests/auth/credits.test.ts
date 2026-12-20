@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,30 +15,31 @@ import { race, startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
-import { seedCreditUsage, seedUser, setAllowance } from "../support/rows";
+import { seedUser, setAllowance } from "../support/rows";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 const LATER = new Date("2026-08-10T12:05:00.000Z");
 const GRANT = "surface:grok" as const;
 
 describe("inherited surface allowances", () => {
-  it("captures historical consumption once and exposes any later unreceipted debit", async () => {
+  it("records each admitted charge as an admission and exposes any later unreceipted debit", async () => {
     const { env, sqlite } = fixture();
     await assign(env, { mode: "limited", monthly_allowance: 10 });
-    seedCreditUsage(sqlite, { user_id: "sop-plus", surface_grant: "surface:grok", period_start: "2026-08-01", consumed_credits: 4, admitted_attempts: 3, last_seen_at: "2026-08-01" });
     const read = async () => (await listSurfaceCreditStates(env, NOW, "sop-plus"))
-      .find(({ surface_grant }) => surface_grant === GRANT)!.reconciliation;
-    expect(await read()).toMatchObject({ opening_credits: 4, opening_balance_captured: false, recorded_admission_credits: 0 });
+      .find(({ surface_grant }) => surface_grant === GRANT)!;
+    expect((await read()).reconciliation).toMatchObject({ recorded_admission_credits: 0, charged_admissions: 0 });
     await consumeSurfaceCredits(env, { user_id: "sop-plus", surface_grant: GRANT,
-      plan_id: "synthetic_frozen_charge", credit_charge: 2 }, NOW);
-    expect(await read()).toEqual({ opening_credits: 4, opening_balance_captured: true,
+      plan_id: "synthetic_frozen_charge", credit_charge: 2, ...admission() }, NOW);
+    const admitted = await read();
+    expect(admitted.consumed_credits).toBe(2);
+    expect(admitted.reconciliation).toEqual({
       recorded_admission_credits: 2, terminal_confirmed_credits: 0, terminal_unconfirmed_credits: 2,
-      balance_difference: 0, charged_admissions: 1, terminal_confirmed_admissions: 0 });
+      charged_admissions: 1, terminal_confirmed_admissions: 0 });
     sqlite.exec("UPDATE user_surface_credit_usage SET consumed_credits = consumed_credits + 1");
     await consume(env, LATER);
-    expect(await read()).toMatchObject({ opening_credits: 4, recorded_admission_credits: 3, balance_difference: 1 });
-    expect(() => sqlite.exec("UPDATE user_surface_credit_usage SET opening_credits = 5"))
-      .toThrow("credit_opening_immutable");
+    const drifted = await read();
+    expect(drifted.reconciliation).toMatchObject({ recorded_admission_credits: 3, charged_admissions: 2 });
+    expect(drifted.consumed_credits).toBe(4);
   });
 
   it("uses an explicit personal cap instead of the organization default", async () => {
@@ -105,7 +106,8 @@ describe("inherited surface allowances", () => {
       user_id: "sop-plus",
       surface_grant: GRANT,
       plan_id: "grok.models",
-      credit_charge: 0
+      credit_charge: 0,
+      ...admission()
     }, LATER);
     expect(sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").get()).toEqual({ consumed_credits: 1 });
     expect(sqlite.prepare("SELECT count(*) AS count FROM credit_admissions").get()).toEqual({ count: 1 });
@@ -114,7 +116,8 @@ describe("inherited surface allowances", () => {
       user_id: "sop-plus",
       surface_grant: GRANT,
       plan_id: "grok.models",
-      credit_charge: 0
+      credit_charge: 0,
+      ...admission()
     }, LATER)).rejects.toMatchObject({ code: "surface_disabled", status: 403 });
     const denied = await consume(env, LATER).catch((error: unknown) => error);
     expect(denied).toMatchObject({ code: "surface_disabled" });
@@ -145,7 +148,8 @@ describe("inherited surface allowances", () => {
       user_id: "sop-plus",
       surface_grant: GRANT,
       plan_id: "grok.responses",
-      credit_charge: 1
+      credit_charge: 1,
+      ...admission()
     }, NOW)).rejects.toThrow("d1 unavailable");
   });
 
@@ -204,19 +208,21 @@ describe("inherited surface allowances", () => {
   it("admits a zero charge under a finite zero cap and rejects one when the surface is disabled", async () => {
     const { env, sqlite } = fixture();
     await assign(env, { mode: "limited", monthly_allowance: 0 });
-    await consumeSurfaceCredits(env, { user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0 }, NOW);
+    await consumeSurfaceCredits(env, { user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0, ...admission() }, NOW);
     await expect(consume(env, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
     await assign(env, { mode: "disabled", monthly_allowance: null });
     await expect(consumeSurfaceCredits(env, {
-      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0
+      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0, ...admission()
     }, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
     expect(sqlite.prepare("SELECT mode, monthly_allowance FROM user_surface_credit_policies WHERE user_id = 'sop-plus'").all())
       .toEqual([{ mode: "disabled", monthly_allowance: null }]);
+    // Without a personal policy or an organization default there is no policy in force:
+    // admission fails closed rather than admitting.
     sqlite.prepare("DELETE FROM organization_surface_credit_defaults").run();
     sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE mode <> 'limited'").run();
     await expect(consumeSurfaceCredits(env, {
-      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0
-    }, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
+      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0, ...admission()
+    }, NOW)).rejects.toMatchObject({ status: 503, code: "credit_read_unavailable" });
   });
 
   it("keeps recorded consumption when a finite cap becomes unlimited and then limited again", async () => {
@@ -238,7 +244,7 @@ describe("member and operator allowance routes", () => {
     setAllowance(fixture.db, 0);
     const owner = await createUser(fixture, "allowance-owner@example.com");
     const other = await createUser(fixture, "allowance-other@example.com");
-    seedUser(fixture.db, { id: "allowance_admin", email: "allowance-admin@example.com", role: "admin", login_capable: true });
+    seedUser(fixture.db, { id: "allowance_admin", email: "allowance-admin@example.com", role: "admin" });
     {
       const member = await handleRequest(new Request("https://admin.example.test/me/credits?user_id=" + other.user.id, {
         headers: { Cookie: `__Host-agency-console=${await consoleCookie(fixture, "allowance-owner@example.com")}` }
@@ -299,10 +305,9 @@ describe("member and operator allowance routes", () => {
   });
 });
 
-const ACTOR: OperatorActor = {
+const ACTOR: Actor = {
   actorKind: "admin_secret",
   email: null,
-  subject: null,
   userId: null,
   role: null,
   requestId: "req_credit_mode"
@@ -321,12 +326,20 @@ async function assign(
   }, NOW);
 }
 
+let attempts = 0;
+/** A fresh attempt by a synthetic key; Grok admission does not check the key's binding. */
+function admission(): { attempt_id: string; key_id: string; credential_id: string } {
+  attempts += 1;
+  return { attempt_id: `attempt-${attempts}`, key_id: "key-sop-plus", credential_id: "grok-sop-plus" };
+}
+
 async function consume(env: Env, now: Date): Promise<void> {
   await consumeSurfaceCredits(env, {
     user_id: "sop-plus",
     surface_grant: GRANT,
     plan_id: "grok.responses",
-    credit_charge: 1
+    credit_charge: 1,
+    ...admission()
   }, now);
 }
 

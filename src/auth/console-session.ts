@@ -11,7 +11,7 @@ function loginIdentityChanged(): HttpError {
 }
 
 export async function createConsoleSession(env: Env, principal: Pick<ConsolePrincipal, "id" | "email" | "sessionEpoch">, now = new Date()): Promise<string> {
-  if (!isOrganizationLoginUser(env, { canonical_email: principal.email, login_capable: 1, account_kind: "human" })) {
+  if (!isOrganizationLoginUser(env, { email: principal.email, account_kind: "human" })) {
     throw loginIdentityChanged();
   }
   const token = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
@@ -23,9 +23,9 @@ export async function createConsoleSession(env: Env, principal: Pick<ConsolePrin
   const result = await env.DB.prepare(
     `INSERT INTO console_sessions (token_hash, user_id, expires_at, created_at, session_epoch)
      SELECT ?1, id, ?2, ?3, console_session_epoch FROM users
-     WHERE id = ?4 AND canonical_email = ?5 AND console_session_epoch = ?6
-       AND status = 'active' AND account_kind = 'human' AND login_capable = 1 AND role IN ('admin', 'user')
-       AND substr(canonical_email, instr(canonical_email, '@') + 1) = ?7`
+     WHERE id = ?4 AND email = ?5 AND console_session_epoch = ?6
+       AND status = 'active' AND account_kind = 'human' AND role IN ('admin', 'user')
+       AND substr(email, instr(email, '@') + 1) = ?7`
   ).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token), nowIso(expires), nowIso(now),
     principal.id, principal.email, principal.sessionEpoch, organizationDomain(env) ?? "").run();
   if (d1ChangeCount(result) !== 1) {
@@ -74,16 +74,16 @@ export async function readConsoleSessionPrincipalByHash(env: Env, tokenHash: str
   // Session validity and the current principal are one database snapshot. Splitting
   // this into session -> user reads lets a migrated identity accept an old cookie.
   const row = await env.DB.prepare(
-    `SELECT u.id, u.canonical_email, u.role, u.console_session_epoch, s.expires_at
+    `SELECT u.id, u.email, u.role, u.console_session_epoch, s.expires_at
      FROM console_sessions AS s JOIN users AS u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.session_epoch = u.console_session_epoch
-       AND u.status = 'active' AND u.account_kind = 'human' AND u.login_capable = 1
-       AND substr(u.canonical_email, instr(u.canonical_email, '@') + 1) = ?
+       AND u.status = 'active' AND u.account_kind = 'human'
+       AND substr(u.email, instr(u.email, '@') + 1) = ?
        AND u.role IN ('admin', 'user')`
-  ).bind(tokenHash, organizationDomain(env) ?? "").first<{ id: string; canonical_email: string; role: "admin" | "user"; console_session_epoch: number; expires_at: string }>();
+  ).bind(tokenHash, organizationDomain(env) ?? "").first<{ id: string; email: string; role: "admin" | "user"; console_session_epoch: number; expires_at: string }>();
   const expires = parseIsoMillis(row?.expires_at);
-  if (!row || expires === undefined || expires <= now.getTime() || !isOrganizationLoginUser(env, { canonical_email: row.canonical_email, login_capable: 1, account_kind: "human" })) return null;
-  return { id: row.id, email: row.canonical_email, role: row.role, status: "active", sessionEpoch: row.console_session_epoch };
+  if (!row || expires === undefined || expires <= now.getTime() || !isOrganizationLoginUser(env, { email: row.email, account_kind: "human" })) return null;
+  return { id: row.id, email: row.email, role: row.role, status: "active", sessionEpoch: row.console_session_epoch };
 }
 
 export async function deleteConsoleSession(env: Env, request: Request): Promise<void> {

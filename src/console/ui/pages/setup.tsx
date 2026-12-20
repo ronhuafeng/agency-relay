@@ -78,7 +78,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   } as const;
   const blocked = reason ? blockers[reason] : null;
   const canReplace = !justCreated && !expired && !reason && model.replacement?.allowed === true;
-  const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unconfigured:"未配置", unknown:"未知"};
+  const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unknown:"未知"};
   const checks = model.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
   const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai");

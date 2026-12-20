@@ -34,10 +34,6 @@ _Avoid_: User task, provider bill
 The committed authorization to consume an Execution Plan's fixed Surface Credit charge. It is not evidence of provider success or cash expenditure.
 _Avoid_: Successful request, token charge
 
-**Opening Credit Balance**:
-Previously recorded Surface Credit consumption before a period's first fact-backed admission. It preserves consumption without inventing individual historical admissions.
-_Avoid_: Reconstructed history, verified historical bill
-
 **Terminal Confirmation**:
 Durable evidence that the same Provider Attempt's terminal accounting committed. Absence means no retained confirmation, not necessarily a running request.
 _Avoid_: Completion inferred from time, provider invoice

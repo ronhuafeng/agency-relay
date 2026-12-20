@@ -27,9 +27,7 @@ export function surfaceSource(surface: string): CapabilitySource {
 /** The credentials an operator addresses for this provider: its shared ones. */
 export function sharedCredentialSql(source: CapabilitySource, alias?: string): string {
   const column = alias ? `${alias}.` : "";
-  return source === "chatgpt"
-    ? `${column}capability_source = 'chatgpt' AND ${column}kind = 'shared'`
-    : `${column}capability_source = 'grok'`;
+  return `${column}capability_source = '${source}' AND ${column}kind = 'shared'`;
 }
 
 /**
@@ -43,17 +41,15 @@ export function credentialUsable(status: string | null): boolean {
 /** The usable rule for a credential of this provider, at an atomic SQL boundary. */
 export function usableCredentialSql(source: CapabilitySource, alias?: string): string {
   const column = alias ? `${alias}.` : "";
-  return `${sharedCredentialSql(source, alias)}${source === "chatgpt" ? ` AND ${column}admission_state = 'enabled'` : ""} AND ${column}status = 'active'`;
+  return `${sharedCredentialSql(source, alias)} AND ${column}admission_state = 'enabled' AND ${column}status = 'active'`;
 }
 
 /** The same rule for a row already read. */
 export function credentialUsableAs(source: CapabilitySource, credential: {
-  status: string; kind?: string; capability_source?: string; admission_state?: "enabled" | "paused";
+  status: string; kind: string; capability_source: string; admission_state: "enabled" | "paused";
 } | null): boolean {
-  if (!credential || !credentialUsable(credential.status)) return false;
-  return source === "chatgpt"
-    ? credential.kind === "shared" && credential.admission_state !== "paused"
-    : credential.capability_source === "grok";
+  return credential !== null && credentialUsable(credential.status) && credential.capability_source === source
+    && credential.kind === "shared" && credential.admission_state === "enabled";
 }
 
 /** Serves the keys bound to it. A credential being retired keeps serving its existing bindings. */
@@ -70,7 +66,7 @@ export function isAdministrativeTerminal(status: string | null): boolean {
 
 /** Selectable: a key may be bound to this credential of this provider. */
 export function selectableCredentialSql(source: CapabilitySource): string {
-  return `${sharedCredentialSql(source)}${source === "chatgpt" ? " AND admission_state = 'enabled'" : ""} AND ${ADMINISTRATIVE_TERMINAL_SQL}`;
+  return `${sharedCredentialSql(source)} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL}`;
 }
 
 /** Disconnected: its tokens are cleared, and nothing refreshes it or projects onto it. */

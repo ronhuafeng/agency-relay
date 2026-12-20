@@ -4,10 +4,10 @@ import { CODEX_OAUTH } from "../../src/auth/oauth";
 
 // Only display metadata. Never export session material, hashes, provider IDs or payloads.
 export const snapshotColumns: Record<string, string[]> = {
-  users: "id,email,status,created_at,updated_at,role,canonical_email,login_capable,account_kind,display_name".split(","),
+  users: "id,email,status,created_at,updated_at,role,account_kind,display_name".split(","),
   credentials: "id,capability_source,kind,label,status,admission_state,expires_at,last_refresh_at,created_at,updated_at".split(","),
   personal_codex_connections: ["credential_id","owner_user_id","display_state"],
-  api_keys: "id,user_id,status,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
+  api_keys: "id,user_id,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
   api_key_surface_credentials: "api_key_id,surface_grant,credential_id,created_at,updated_at".split(","),
   xai_connection_access: "user_id,credential_id,updated_at,granted,revision".split(","),
   organization_surface_credential_defaults: "surface_grant,credential_id,created_at,updated_at".split(","),
@@ -20,7 +20,7 @@ export const reportSnapshotColumns: Record<string, string[]> = {
   user_surface_credit_usage: "user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at".split(","),
   usage_daily: "user_id,day,plan_id,response_model,credential_id,requests,ok_requests,error_requests,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at,api_equivalent_usd_ticks,api_equivalent_measurements,terminal_measurements,confirmed_completions".split(","),
   media_usage_daily: "user_id,day,plan_id,capability,credential_id,started_jobs,completed_jobs,failed_jobs,expired_jobs,outputs,video_seconds,output_measurements,duration_measurements,last_seen_at,provider_cost_usd_ticks,cost_measurements".split(","),
-  request_audit: "id,plan_id,user_id,key_id,credential_id,usage_observer,response_model,status,upstream_status,error_code,latency_ms,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,created_at,provider_cost_usd_ticks,cache_write_input_tokens,api_equivalent_usd_ticks,api_price_version".split(",")
+  request_audit: "id,plan_id,user_id,key_id,credential_id,usage_observer,response_model,status,upstream_status,error_code,latency_ms,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,created_at,provider_cost_usd_ticks,api_equivalent_usd_ticks".split(",")
 };
 export interface SnapshotQuery { table: string; columns: string[]; sql: string; countSql?: string }
 export function snapshotQueries(email?: string, requestLimit?: number): SnapshotQuery[] {
@@ -43,7 +43,7 @@ export function snapshotQueries(email?: string, requestLimit?: number): Snapshot
   const canonical = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+$/.test(canonical)) throw new Error("A valid account email is required");
   const literal = `'${canonical.replaceAll("'", "''")}'`;
-  const users = `SELECT id FROM users WHERE canonical_email=${literal} AND account_kind='human'`;
+  const users = `SELECT id FROM users WHERE email=${literal} AND account_kind='human'`;
   const keys = `SELECT id FROM api_keys WHERE user_id IN (${users})`;
   const filters: Record<string, string> = {
     users: `id IN (${users})`,

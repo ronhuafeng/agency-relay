@@ -1,7 +1,8 @@
 import { parseIsoMillis } from "../crypto";
 
 export interface KeyLifecycle {
-  state: "active" | "expired" | "revoked" | "paused" | "inactive" | "unknown";
+  /** paused: the key is live but its owner is disabled. unknown: the owner was not read. */
+  state: "active" | "expired" | "revoked" | "paused" | "unknown";
   expiry: "future" | "elapsed" | "unrecognized";
   owner_active: boolean | null;
 }
@@ -12,17 +13,16 @@ export function keyIsExpired(key: { expires_at: string }, nowMs: number): boolea
 }
 
 /** Mirrors key authentication; it says nothing about upstream health or credits. */
-export function keyLifecycle(key: { status: string; expires_at: string }, ownerStatus: string | null | undefined, nowMs: number): KeyLifecycle {
+export function keyLifecycle(key: { status: "active" | "revoked"; expires_at: string }, ownerStatus: string | null | undefined, nowMs: number): KeyLifecycle {
   const expired = keyIsExpired(key, nowMs);
   const expiry = parseIsoMillis(key.expires_at) === undefined ? "unrecognized" : expired ? "elapsed" : "future";
   const owner_active = ownerStatus == null ? null : ownerStatus === "active";
-  const state = key.status !== "active"
-    ? key.status === "revoked" ? "revoked" : key.status === "expired" ? "expired" : key.status === "paused" ? "paused" : "inactive"
+  const state = key.status === "revoked" ? "revoked"
     : expired ? "expired" : owner_active === null ? "unknown" : owner_active ? "active" : "paused";
   return { state, expiry, owner_active };
 }
 
 /** Issuance counts live secrets/families independently of the owner's current status. */
-export function keyIsLive(key: { status: string; expires_at: string }, nowMs: number): boolean {
+export function keyIsLive(key: { status: "active" | "revoked"; expires_at: string }, nowMs: number): boolean {
   return key.status === "active" && !keyIsExpired(key, nowMs);
 }

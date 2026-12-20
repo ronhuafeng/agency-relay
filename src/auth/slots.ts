@@ -1,4 +1,3 @@
-import { vault } from "../codex/personal-subscriptions";
 /**
  * Current Credential Slot resolution.
  * Slot is a code-owned plan reference — not a D1 table or pool.
@@ -10,7 +9,7 @@ import { credentialServes } from "./credential-policy";
 import { CODEX_OAUTH } from "./oauth";
 import { HttpError } from "../errors";
 import { getCredential } from "./credentials";
-import { tokenAuthority } from "./token-authority-stub";
+import { personalGrantVault, tokenAuthority } from "./token-authority-stub";
 import { readTokenResult } from "./token-result";
 import {
   type CredentialSlotId
@@ -78,7 +77,7 @@ export async function resolveCredentialSlot(
         WHERE p.credential_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
         .bind(credentialId,input.apiKeyId,input.surfaceGrant,CODEX_OAUTH.clientId).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
-      const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(credentialId,owned.vault_id,input.apiKeyId,owned.credential_generation));
+      const fresh=readTokenResult(await personalGrantVault(env,owned.vault_id).getPersonalAccessToken(credentialId,owned.vault_id,input.apiKeyId,owned.credential_generation));
       return { accessToken: fresh.access_token, upstreamAccountId: fresh.upstream_account_id, credentialId, personalCredentialGeneration: owned.credential_generation };
     }
     if (input.personalOnly) {
