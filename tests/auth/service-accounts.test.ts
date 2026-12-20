@@ -138,22 +138,24 @@ describe("service HTTP and existing account resources", () => {
     const person = await createUser(fixture, "admin@example.com");
     await admin(fixture, `https://api.trustedtunnel.app/admin/users/${person.user.id}/role`, { method: "POST", body: { role: "admin" } });
     const cookie = await consoleCookie(fixture, "admin@example.com");
-    const call = (path: string, origin: string | null, body: unknown) => handleRequest(new Request(`https://admin.example.test${path}`, { method: "POST", headers: { Cookie: `__Host-agency-console=${cookie}`, ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body) }), fixture.env, fixture.ctx, fixture.deps);
+    const call = (path: string, origin: string | null, body: Record<string, string>) => handleRequest(new Request(`https://admin.example.test${path}`, { method: "POST", headers: { Cookie: `__Host-agency-console=${cookie}`, ...(origin ? { Origin: origin } : {}), "Content-Type": "application/x-www-form-urlencoded", Accept: "text/html" }, body: new URLSearchParams(body).toString() }), fixture.env, fixture.ctx, fixture.deps);
     for (const host of ["api.trustedtunnel.app", "admin.example.test"]) {
       const inspected = await handleRequest(new Request(`https://${host}/admin/users/${person.user.id}`, { headers: { Cookie: `__Host-agency-console=${cookie}` } }), fixture.env, fixture.ctx, fixture.deps);
       expect(inspected.status).toBe(host === "api.trustedtunnel.app" ? 403 : 404);
     }
     const accounts = async () => (await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>())!.count;
     const before = await accounts();
-    expect((await call("/admin/users", "https://admin.example.test", { id: "console-origin", email: "console-origin@example.com" })).status).toBe(404);
+    expect((await handleRequest(new Request("https://admin.example.test/admin/users", { method: "POST", headers: { Cookie: `__Host-agency-console=${cookie}`, Origin: "https://admin.example.test", "Content-Type": "application/json" }, body: JSON.stringify({ id: "console-origin", email: "console-origin@example.com" }) }), fixture.env, fixture.ctx, fixture.deps)).status).toBe(404);
     const withoutMailbox = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "no-mailbox" } });
     expect(withoutMailbox.status).toBe(400);
     expect(await withoutMailbox.json()).toMatchObject({ error: { code: "invalid_email" } });
     expect(await accounts()).toBe(before);
     for (const origin of [null, "https://foreign.test"]) expect((await call("/admin/ui/services", origin, { display_name: "Robot" })).status).toBe(403);
     const response = await call("/admin/ui/services", "https://admin.example.test", { display_name: "Robot" });
-    expect(response.status).toBe(201);
-    const { user: service } = await response.json() as { user: { id: string } };
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('data-dashboard-mutation="service_changed"');
+    const service = (await db.prepare("SELECT id FROM users WHERE account_kind = 'service' AND display_name = 'Robot'").first<{ id: string }>())!;
+    expect(service.id).toBeTruthy();
     const duplicate = await admin(fixture, "https://api.trustedtunnel.app/admin/services", { method: "POST", body: { display_name: " ROBOT " } });
     expect(duplicate.status).toBe(409);
     expect(await duplicate.json()).toMatchObject({error:{code:"service_name_conflict"}});

@@ -78,10 +78,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   const operator = operatorMutationContext(env, deps, admin, requestContext);
   const runtimeResponse = await runtimeControlResponse(request, env, url, operator);
   if (runtimeResponse) return runtimeResponse;
-  const credentialHtmlTask = url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "POST" && wantsHtml(request)
-    && /^\/admin\/ui\/(?:credential-defaults\/(?:codex|grok|xai)|(?:codex-auths|subscriptions)\/[^/]+\/(?:migrate|cleanup))$/.test(url.pathname);
-  const credentialResponse = credentialHtmlTask ? null
-    : await credentialControlResponse(request, env, url, operator);
+  const credentialResponse = await credentialControlResponse(request, env, url, operator);
   if (credentialResponse) return credentialResponse;
 
   if (isAdminDashboardPage(url, env) && request.method === "GET") {

@@ -5,8 +5,7 @@ import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
 import {readRuntimeInstallation} from "../runtime/installations";
 import {runtimeAdminHref} from "./runtime-location";
 import { setXaiAccess } from "../auth/xai-access";
-import { wantsHtml } from "./request";
-import { type JsonObject, ownerInput, publicService, publicCreditState, readJsonObject, publicCodexAuth, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, codexTokenAuthority } from "../control/input";
+import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, codexTokenAuthority } from "../control/input";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
 import {runtimeInstallations} from "../runtime/profiles";
@@ -16,18 +15,18 @@ import { readTokenResult } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { userRole, userStatus } from "../auth/principal";
-import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
+import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type CredentialKind, type OrganizationSurface } from "../auth/credential-defaults";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertServiceAdmin } from "../auth/service-accounts";
 import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
 import { getUser, getApiKeyById } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
-import { HttpError, adminAuthRequired, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
-import { getSubscriptionAccount, publicSubscriptionAccount, type CapabilitySource } from "../auth/subscription-accounts";
+import { HttpError, adminAuthRequired, methodNotAllowed, requiredTrimmedString } from "../errors";
+import { type CapabilitySource } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 
@@ -102,7 +101,7 @@ export async function routeDashboardUiMutation(
     }
     return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,status);
   }
-  const body = await readDashboardBody(request);
+  const body = await readFormObject(request);
 
   const credentialDefault = /^\/admin\/ui\/credential-defaults\/(codex|grok|xai)$/.exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/(codex-auths|subscriptions)\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
@@ -115,11 +114,9 @@ export async function routeDashboardUiMutation(
     try {
       requireConfirmation(body, "Credential change");
       let flash: DashboardMutationFlash;
-      let result: unknown;
       if (grant) {
         const id = requiredTrimmedString(body, "credential_account_id");
         await commitCredentialDefault(env, credentialActorValue, {surface_grant: grant, credential_account_id: id}, operator.now);
-        result = {ok:true, surface_grant:grant};
         flash = {kind:"credential_default",surface_grant:grant,account_id:id};
       } else if (retirementTask![3] === "migrate") {
         const defaults = (stringArrayField(body,"default_surfaces") ?? []).map(value => {
@@ -127,23 +124,18 @@ export async function routeDashboardUiMutation(
           return `surface:${value}` as OrganizationSurface;
         });
         const migration = await migrateCredentialBindings(env, credentialActorValue, {kind:provider!,account_id:accountId!,replacement_account_id:requiredTrimmedString(body,"replacement_account_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
-        result = migration;
         flash = {kind:"credential_migrated",provider:provider!,account_id:accountId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
       } else {
-        const cleanup = () => provider === "codex" ? codexTokenAuthority(env,accountId!).revoke()
-          : env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).revokeSubscription();
-        const completion = await retryCredentialCleanup(env,credentialActorValue,{kind:provider!,account_id:accountId!},cleanup,operator.now);
-        result = completion;
+        const completion = await retryCredentialCleanup(env,credentialActorValue,{kind:provider!,account_id:accountId!},() => revokeStoredToken(env,provider!,accountId!),operator.now);
         flash = {kind:"credential_cleanup",provider:provider!,account_id:accountId!,token_cleanup:completion.token_cleanup};
       }
-      if (!wantsHtml(request)) return jsonResponse(result);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,200,undefined,...mutationReturn(body));
     } catch (error) {
-      if (retirementTask?.[3] === "cleanup" && error instanceof HttpError && error.status === 403 && wantsHtml(request)) {
+      if (retirementTask?.[3] === "cleanup" && error instanceof HttpError && error.status === 403) {
         return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
       }
-      if (!(error instanceof HttpError && error.code === "xai_access_denied" && wantsHtml(request))) {
-        assertHtmlMutationError(error, request, [400, 409, 422]);
+      if (!(error instanceof HttpError && error.code === "xai_access_denied")) {
+        assertHtmlMutationError(error, [400, 409, 422]);
       }
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credential_task_error",provider,account_id:accountId,surface_grant:grant,...consoleError(error.code)},error.status,undefined,...mutationReturn(body));
     }
@@ -153,13 +145,12 @@ export async function routeDashboardUiMutation(
     const email = nullableStringField(body, "email") ?? "";
     try {
       const user = await createOrganizationUser(operator, email);
-      if (wantsHtml(request)) return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "user_created", user_id: user.id, email: user.email });
-      return jsonResponse({ user }, { status: 201 });
+      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "user_created", user_id: user.id, email: user.email });
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403 && wantsHtml(request)) {
+      if (error instanceof HttpError && error.status === 403) {
         return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次添加成员没有执行。请重新登录并查看当前状态。" });
       }
-      assertHtmlMutationError(error, request, [400, 409]);
+      assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
         kind: "user_create_error", email, ...consoleError(error.code)
       }, error.status);
@@ -171,11 +162,10 @@ export async function routeDashboardUiMutation(
     const id = decodeURIComponent(ownerMatch[1]!);
     try {
       requireConfirmation(body,"Change service owner; credentials unchanged");
-      const owner = await assignServiceOwner(operator,id,ownerInput(body));
-      if (!wantsHtml(request)) return jsonResponse({owner,credentials_unchanged:true});
+      await assignServiceOwner(operator,id,ownerInput(body));
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"service_owner_changed",user_id:id},200,stringField(body,"person_return"));
     } catch (error) {
-      assertHtmlMutationError(error, request, [400, 403, 409]);
+      assertHtmlMutationError(error, [400, 403, 409]);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"service_error",user_id:id,action:"owner",display_name:"",...consoleError(error.code)},error.status,stringField(body,"person_return"));
     }
   }
@@ -187,11 +177,10 @@ export async function routeDashboardUiMutation(
     const displayName = typeof body.display_name === "string" ? body.display_name : "";
     try {
       const user = id ? await renameServiceAccount(operator, id, displayName) : await createServiceAccount(operator, displayName);
-      if (!wantsHtml(request)) return jsonResponse({ user: publicService(user) }, { status: action === "create" ? 201 : 200 });
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200, stringField(body, "person_return"));
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403 && wantsHtml(request)) return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
-      assertHtmlMutationError(error, request, [400, 409]);
+      if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
+      assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_error", user_id: id, action, display_name: displayName, ...consoleError(error.code) }, error.status, stringField(body, "person_return"));
     }
   }
@@ -206,18 +195,15 @@ export async function routeDashboardUiMutation(
       expires_at: dashboardKeyExpiry(body),
       credential_bindings: formCredentialBindings(body, scopes)
     });
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "key_created",
-        token: created.token,
-        key_id: created.id,
-        key_prefix: created.key_prefix,
-        user_id: created.user_id,
-        email: (await getUser(env, created.user_id))?.email ?? null,
-        scopes: created.scopes
-      });
-    }
-    return jsonResponse(created, { status: 201 });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "key_created",
+      token: created.token,
+      key_id: created.id,
+      key_prefix: created.key_prefix,
+      user_id: created.user_id,
+      email: (await getUser(env, created.user_id))?.email ?? null,
+      scopes: created.scopes
+    });
   }
 
   const replaceMatch = /^\/admin\/ui\/keys\/([^/]+)\/replace$/.exec(url.pathname);
@@ -228,26 +214,23 @@ export async function routeDashboardUiMutation(
     try {
       result = await issueReplacementApiKey(operator, keyId, dashboardKeyExpiry(body));
     } catch (error) {
-      if (!(error instanceof HttpError) || !wantsHtml(request) || !["invalid_expires_at", "expiry_in_past", "expiry_too_far", "invalid_expires_at_utc", "ambiguous_expiry"].includes(error.code ?? "")) throw error;
+      if (!(error instanceof HttpError) || !["invalid_expires_at", "expiry_in_past", "expiry_too_far", "invalid_expires_at_utc", "ambiguous_expiry"].includes(error.code ?? "")) throw error;
       const key = await getApiKeyById(env, keyId);
       if (!key) throw error;
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"key_replacement_error", key_id:keyId, user_id:key.user_id, ...consoleError(error.code)}, error.status, stringField(body, "key_return"));
     }
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "key_replacement_created",
-        token: result.replacement.token,
-        key_id: result.replacement.id,
-        key_prefix: result.replacement.key_prefix,
-        user_id: result.replacement.user_id,
-        email: (await getUser(env, result.replacement.user_id))?.email ?? null,
-        scopes: result.replacement.scopes,
-        previous_key_id: result.previous.id,
-        previous_key_prefix: result.previous.key_prefix,
-        old_key_remains_active: result.old_key_remains_active
-      }, 200, stringField(body, "key_return"));
-    }
-    return jsonResponse(result, { status: 201 });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "key_replacement_created",
+      token: result.replacement.token,
+      key_id: result.replacement.id,
+      key_prefix: result.replacement.key_prefix,
+      user_id: result.replacement.user_id,
+      email: (await getUser(env, result.replacement.user_id))?.email ?? null,
+      scopes: result.replacement.scopes,
+      previous_key_id: result.previous.id,
+      previous_key_prefix: result.previous.key_prefix,
+      old_key_remains_active: result.old_key_remains_active
+    }, 200, stringField(body, "key_return"));
   }
 
   const bindingMatch = /^\/admin\/ui\/keys\/([^/]+)\/credential-bindings\/(codex|grok|xai)$/.exec(url.pathname);
@@ -259,29 +242,23 @@ export async function routeDashboardUiMutation(
       surface_grant: `surface:${surface}` as SurfaceCredentialSelection["surface_grant"],
       credential_account_id: requiredTrimmedString(body, "credential_account_id")
     });
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "credential_binding",
-        key_id: keyId,
-        surface_grant: result.surface_grant
-      }, 200, stringField(body, "key_return"));
-    }
-    return jsonResponse({ binding: result });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "credential_binding",
+      key_id: keyId,
+      surface_grant: result.surface_grant
+    }, 200, stringField(body, "key_return"));
   }
 
   const revokeMatch = /^\/admin\/ui\/keys\/([^/]+)\/revoke$/.exec(url.pathname);
   if (revokeMatch) {
     requireConfirmation(body, "Revoke");
     const result = await revokeApiKey(operator, decodeURIComponent(revokeMatch[1]));
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "key_revoked",
-        key_id: result.id,
-        key_prefix: result.key_prefix,
-        already_revoked: result.already_revoked
-      }, 200, stringField(body, "key_return"));
-    }
-    return jsonResponse(result);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "key_revoked",
+      key_id: result.id,
+      key_prefix: result.key_prefix,
+      already_revoked: result.already_revoked
+    }, 200, stringField(body, "key_return"));
   }
 
   const lifecycleMatch = /^\/admin\/ui\/users\/([^/]+)\/(role|email|status)$/.exec(url.pathname);
@@ -290,33 +267,29 @@ export async function routeDashboardUiMutation(
     const userId = decodeURIComponent(lifecycleMatch[1]!);
     const action = lifecycleMatch[2]!;
     const returnUrl = stringField(body, "person_return");
-    let result: unknown;
     let flash: DashboardMutationFlash;
     try {
       if (action === "role") {
         const role = userRole(requiredTrimmedString(body, "role"));
-        result = await setUserRole(operator, userId, role);
+        await setUserRole(operator, userId, role);
         flash = { kind: "user_role", user_id: userId, role };
       } else if (action === "email") {
         const changed = await changeUserEmail(operator, userId, requiredTrimmedString(body, "email"));
-        result = changed;
         flash = { kind: "user_email", user_id: userId, email: changed.email, previous_email: changed.previous_email };
       } else {
         const status = userStatus(requiredTrimmedString(body, "status"));
         const changed = await setUserStatus(operator, userId, status);
-        result = changed;
         flash = { kind: "user_status", user_id: userId, email: changed.email, status };
       }
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403 && wantsHtml(request)) {
+      if (error instanceof HttpError && error.status === 403) {
         return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次管理操作没有执行。请重新登录并查看当前状态。" });
       }
-      assertHtmlMutationError(error, request, [400, 409]);
+      assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
         kind: "user_lifecycle_error", user_id: userId, action, email: stringField(body, "email") ?? "", ...consoleError(error.code)
       }, error.status, returnUrl);
     }
-    if (!wantsHtml(request)) return jsonResponse(result);
     if (userId === admin.userId && (action === "email" || (flash.kind === "user_status" && flash.status === "disabled"))) {
       return consoleLifecycleOutcome({ href: "/login", label: "重新登录", cookie: clearConsoleSessionCookie(),
         message: action === "email" ? "邮箱已迁移，旧控制台会话已失效。请使用新邮箱重新登录。密钥和历史不变，撤销或更换密钥需单独操作。" : "账号已停用，旧控制台会话已失效。请联系其他管理员恢复账号后重新登录。" });
@@ -334,10 +307,9 @@ export async function routeDashboardUiMutation(
         surface, monthly_allowance:requiredNonNegativeIntegerField(body,surface),
         expected_monthly_allowance:requiredNonNegativeIntegerField(body,`expected_${surface}`)
       })));
-      if (!wantsHtml(request)) return jsonResponse({defaults});
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default",defaults});
     } catch (error) {
-      assertHtmlMutationError(error, request, [400, 409]);
+      assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default_error",...consoleError(error.code)},error.status);
     }
   }
@@ -355,15 +327,13 @@ export async function routeDashboardUiMutation(
     try {
       await setXaiAccess(env, credentialActor(operator), {user_id: userId, account_id: accountId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
     } catch (error) {
-      if (!wantsHtml(request)) throw error;
       if (error instanceof HttpError && error.code === "xai_access_changed") {
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status, stringField(body, "person_return"));
       }
       if (error instanceof HttpError && error.status === 403) throw error;
       return consoleUnknownOutcome(target, "xAI 访问权限的保存结果尚未确认。请重新读取这个账号的连接权限。");
     }
-    if (wantsHtml(request)) return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, account_id:accountId, granted}, 200, stringField(body, "person_return"));
-    return jsonResponse({user_id:userId, account_id:accountId, granted});
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, account_id:accountId, granted}, 200, stringField(body, "person_return"));
   }
 
   const userCreditMatch = /^\/admin\/ui\/users\/([^/]+)\/credits\/(codex|grok|xai)$/.exec(url.pathname);
@@ -384,8 +354,7 @@ export async function routeDashboardUiMutation(
     if (action === "inherit") {
       requireConfirmation(body, "Credit removal");
       const removed = await removeSurfaceCreditPolicy(operator, { user_id: userId, surface });
-      if (wantsHtml(request)) return creditPolicyPage(removed.state);
-      return jsonResponse({ deleted: removed.deleted, state: publicCreditState(removed.state) });
+      return creditPolicyPage(removed.state);
     }
     requireConfirmation(body, "Credit change");
     const state = await setSurfaceCreditPolicy(operator, {
@@ -393,20 +362,16 @@ export async function routeDashboardUiMutation(
       surface,
       ...creditPolicyField(body)
     });
-    if (wantsHtml(request)) return creditPolicyPage(state);
-    return jsonResponse({ kind: "surface_credit_state", state: publicCreditState(state) });
+    return creditPolicyPage(state);
   }
 
   // Dashboard credentials: account creation, OAuth, and refresh only.
   if (url.pathname === "/admin/ui/codex-auths") {
     const auth = await createCodexCredentialAccount(operator, { label: requiredTrimmedString(body, "label") });
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_created",
-        auth_id: auth.id
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse({ auth: publicCodexAuth(auth) }, { status: 201 });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "codex_created",
+      auth_id: auth.id
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   if (url.pathname === "/admin/ui/subscriptions") {
@@ -415,16 +380,13 @@ export async function routeDashboardUiMutation(
       label: requiredTrimmedString(body, "label"),
       provider_account_ref: null
     });
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "grok_created",
-        account_id: account.id
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse({ account: publicSubscriptionAccount(account) }, { status: 201 });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "grok_created",
+      account_id: account.id
+    }, 200, undefined, ...mutationReturn(body));
   }
 
-  const codexUiMatch = /^\/admin\/ui\/codex-auths\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|logout|pause|resume|daily-usage)$/.exec(url.pathname);
+  const codexUiMatch = /^\/admin\/ui\/codex-auths\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|pause|resume|daily-usage)$/.exec(url.pathname);
   if (codexUiMatch?.[2] === "daily-usage") {
     const authId = decodeURIComponent(codexUiMatch[1]);
     const returnFields = mutationReturn(body);
@@ -432,7 +394,6 @@ export async function routeDashboardUiMutation(
     try {
       await saveDailyUsageSettings(env, deps.fetch, actor, authId, body, deps.now, request.signal);
     } catch (error) {
-      if (!wantsHtml(request)) throw error;
       if (error instanceof HttpError && ([400, 409].includes(error.status) || error.code === "daily_usage_allowance_unavailable")) {
         await assertServiceAdmin(env, actor);
         const message = error instanceof DailyUsagePlanExceedsAllowance
@@ -446,40 +407,31 @@ export async function routeDashboardUiMutation(
       const target = `/admin?view=credentials&account=${encodeURIComponent(`codex:${authId}`)}#daily-usage`;
       return consoleUnknownOutcome(target, "每日用量设置尚未确认。请打开连接查看当前设置。");
     }
-    if (wantsHtml(request)) {
-      await assertServiceAdmin(env, actor);
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_daily_usage", auth_id: authId
-      }, 200, undefined, ...returnFields);
-    }
-    return jsonResponse({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+    await assertServiceAdmin(env, actor);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "codex_daily_usage", auth_id: authId
+    }, 200, undefined, ...returnFields);
   }
   if (codexUiMatch?.[2] === "pause" || codexUiMatch?.[2] === "resume") {
     const authId = decodeURIComponent(codexUiMatch[1]);
     const state = codexUiMatch[2] === "pause" ? "paused" : "enabled";
     requireConfirmation(body, state === "paused" ? "Pause" : "Resume");
     const auth = await setCodexAdmission(operator, authId, state);
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_admission", auth_id: auth.id, admission_state: auth.admission_state
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse({ auth: publicCodexAuth(auth) }, { headers: { "Cache-Control": "no-store" } });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "codex_admission", auth_id: auth.id, admission_state: auth.admission_state
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   if (codexUiMatch?.[2] === "oauth/start") {
     const authId = decodeURIComponent(codexUiMatch[1]);
     const result = await beginCodexCredentialOAuth(operator, authId, nullableStringField(body, "redirect_uri"));
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_oauth_started",
-        auth_id: authId,
-        session_id: result.session_id,
-        authorize_url: result.authorize_url,
-        redirect_uri: result.redirect_uri
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "codex_oauth_started",
+      auth_id: authId,
+      session_id: result.session_id,
+      authorize_url: result.authorize_url,
+      redirect_uri: result.redirect_uri
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   if (codexUiMatch?.[2] === "oauth/complete") {
@@ -491,13 +443,10 @@ export async function routeDashboardUiMutation(
       code: nullableStringField(body, "code"),
       callback_url: nullableStringField(body, "callback_url")
     }, authId);
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_imported",
-        auth_id: result.auth_id
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result, { status: 201 });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "codex_imported",
+      auth_id: result.auth_id
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   if (codexUiMatch?.[2] === "refresh") {
@@ -507,7 +456,7 @@ export async function routeDashboardUiMutation(
     try {
       result = await refreshCodexCredential(operator, authId);
     } catch (error) {
-      if (!wantsHtml(request) || !(error instanceof HttpError) || ![
+      if (!(error instanceof HttpError) || ![
         "reauth_required", "missing_refresh_token", "codex_token_refresh_failed",
         "invalid_token_response", "missing_access_token", "codex_auth_inactive", "credential_lifecycle_changed"
       ].includes(error.code ?? "")) throw error;
@@ -515,30 +464,10 @@ export async function routeDashboardUiMutation(
         kind: "codex_refresh_error", auth_id: authId, ...consoleError(error.code)
       }, error.status, undefined, ...mutationReturn(body));
     }
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_refreshed",
-        auth_id: result.auth_id
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result);
-  }
-
-  if (codexUiMatch?.[2] === "logout") {
-    const authId = decodeURIComponent(codexUiMatch[1]);
-    requireConfirmation(body, "Logout");
-    let result: Awaited<ReturnType<typeof logoutCodexCredential>>;
-    try { result = await logoutCodexCredential(operator, authId); }
-    catch(error) {
-      if (error instanceof HttpError && error.status === 403 && wantsHtml(request)) return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`codex:${authId}`)}`);
-      throw error;
-    }
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "credential_disconnected", provider:"codex", account_id:result.auth_id, token_cleanup:result.token_cleanup
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "codex_refreshed",
+      auth_id: result.auth_id
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   const grokOAuthStartMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/oauth\/start$/.exec(url.pathname);
@@ -548,16 +477,13 @@ export async function routeDashboardUiMutation(
       decodeURIComponent(grokOAuthStartMatch[1]),
       nullableStringField(body, "redirect_uri")
     );
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "grok_oauth_started",
-        account_id: result.account_id,
-        session_id: result.session_id,
-        authorize_url: result.authorize_url,
-        redirect_uri: result.redirect_uri
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "grok_oauth_started",
+      account_id: result.account_id,
+      session_id: result.session_id,
+      authorize_url: result.authorize_url,
+      redirect_uri: result.redirect_uri
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   const grokOAuthCompleteMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/oauth\/complete$/.exec(url.pathname);
@@ -573,42 +499,35 @@ export async function routeDashboardUiMutation(
         callback_url: nullableStringField(body, "callback_url")
       }
     );
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "grok_imported",
-        account_id: result.account_id
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result, { status: 201 });
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "grok_imported",
+      account_id: result.account_id
+    }, 200, undefined, ...mutationReturn(body));
   }
 
   const grokRefreshMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/refresh$/.exec(url.pathname);
   if (grokRefreshMatch) {
     requireConfirmation(body, "Refresh");
     const result = await refreshGrokCredential(operator, decodeURIComponent(grokRefreshMatch[1]));
-    if (wantsHtml(request)) {
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "grok_refreshed",
-        account_id: result.account_id
-      }, 200, undefined, ...mutationReturn(body));
-    }
-    return jsonResponse(result);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      kind: "grok_refreshed",
+      account_id: result.account_id
+    }, 200, undefined, ...mutationReturn(body));
   }
 
-  const grokLogoutMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/logout$/.exec(url.pathname);
-  if (grokLogoutMatch) {
+  const logoutMatch = /^\/admin\/ui\/(codex-auths|subscriptions)\/([^/]+)\/logout$/.exec(url.pathname);
+  if (logoutMatch) {
     requireConfirmation(body, "Logout");
-    const accountId = decodeURIComponent(grokLogoutMatch[1]!);
-    if (!wantsHtml(request)) return jsonResponse(await logoutGrokCredential(operator, accountId));
-    await getSubscriptionAccount(env, accountId);
+    const provider: CredentialKind = logoutMatch[1] === "codex-auths" ? "codex" : "grok";
+    const accountId = decodeURIComponent(logoutMatch[2]!);
     let result: Awaited<ReturnType<typeof disconnectCredential>>;
-    try { result = await disconnectCredential(env,credentialActor(operator),{kind:"grok",account_id:accountId},() => env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).revokeSubscription(),operator.now); }
+    try { result = await disconnectCredential(env,credentialActor(operator),{kind:provider,account_id:accountId},() => revokeStoredToken(env,provider,accountId),operator.now); }
     catch(error) {
-      if (error instanceof HttpError && error.status === 403 && wantsHtml(request)) return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`grok:${accountId}`)}`);
+      if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
       throw error;
     }
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "credential_disconnected", provider:"grok", account_id:accountId, token_cleanup:result.token_cleanup
+      kind: "credential_disconnected", provider, account_id:accountId, token_cleanup:result.token_cleanup
     }, 200, undefined, ...mutationReturn(body));
   }
 
@@ -707,30 +626,9 @@ async function dashboardAfterMutation(
   return status === 200 ? response : new Response(response.body, { status, headers: response.headers });
 }
 
-async function readDashboardBody(request: Request): Promise<JsonObject> {
-  const contentType = request.headers.get("Content-Type") ?? "";
-  if (contentType.includes("application/x-www-form-urlencoded")) {
-    const text = await request.text();
-    const params = new URLSearchParams(text);
-    const body: JsonObject = {};
-    for (const [key, value] of params.entries()) {
-      if (key === "scopes" || key === "clients" || key.endsWith("[]")) {
-        const norm = key.replace(/\[\]$/, "");
-        const existing = body[norm];
-        if (Array.isArray(existing)) {
-          existing.push(value);
-        } else if (typeof existing === "string") {
-          body[norm] = [existing, value];
-        } else {
-          body[norm] = [value];
-        }
-      } else {
-        body[key] = value;
-      }
-    }
-    return body;
-  }
-  return readJsonObject(request);
+function revokeStoredToken(env: Env, provider: CredentialKind, accountId: string): Promise<void> {
+  return provider === "codex" ? codexTokenAuthority(env, accountId).revoke()
+    : env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).revokeSubscription();
 }
 
 export function formProductScopes(body: JsonObject): string[] {
@@ -783,6 +681,6 @@ function dashboardKeyExpiry(body: JsonObject): string | null | undefined {
   return iso;
 }
 
-function assertHtmlMutationError(error: unknown, request: Request, statuses: readonly number[]): asserts error is HttpError {
-  if (!(error instanceof HttpError) || !statuses.includes(error.status) || !wantsHtml(request)) throw error;
+function assertHtmlMutationError(error: unknown, statuses: readonly number[]): asserts error is HttpError {
+  if (!(error instanceof HttpError) || !statuses.includes(error.status)) throw error;
 }

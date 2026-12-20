@@ -109,7 +109,7 @@ it("non-enumerates missing, foreign and human targets and never lets owners muta
     expect((await f.call(f.prefix+"/keys",{person:f.other.id})).status).toBe(404);
     expect((await f.call(f.prefix+"/keys",{person:f.admin.id})).status).toBe(200);
     for(const path of [`/admin/ui/services/${f.service.id}/owner`,`/admin/ui/services/${f.service.id}/name`,`/admin/ui/users/${f.service.id}/status`,`/admin/ui/users/${f.service.id}/credits/codex`]){
-      expect((await f.call(path,{method:"POST",body:{confirm:"1",owner_user_id:f.owner.id,expected_revision:1,display_name:"Wrong",status:"active",monthly_allowance:999}})).status).toBe(403);
+      expect((await f.call(path,{method:"POST",html:true,body:{confirm:"1",owner_user_id:f.owner.id,expected_revision:"1",display_name:"Wrong",status:"active",monthly_allowance:"999"}})).status).toBe(403);
     }
     for(const field of ["credential_bindings","credential_account_id","user_id","service_id","owner_user_id"]){expect((await f.call(f.prefix+"/keys",{method:"POST",body:{name:"Bad",surfaces:["codex"],[field]:f.other.id}})).status).toBe(400);}
     const personal=await f.call("/me/keys",{method:"POST",body:{name:"Personal",surfaces:["codex"]}});const own=await personal.json() as {key:{id:string}};
@@ -263,7 +263,7 @@ it("human disable preserves the exact service and copied bearer until a separate
       f.db.sqlite.prepare("SELECT * FROM service_account_owners WHERE service_user_id=?").get(f.service.id)
     ]);
     const before=rows();
-    const disabled=await f.call(`/admin/ui/users/${f.owner.id}/status`,{person:f.admin.id,method:'POST',body:{confirm:true,status:'disabled'}});
+    const disabled=await f.call(`/admin/ui/users/${f.owner.id}/status`,{person:f.admin.id,method:'POST',html:true,body:{confirm:'1',status:'disabled'}});
     expect(disabled.status).toBe(200);expect(rows()===before).toBe(true);
     expect((await authenticate()).user.id===f.service.id).toBe(true);
     expect((await f.call(f.prefix+'/keys')).status).toBe(403);

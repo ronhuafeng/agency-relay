@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { handleRequest } from "../../src/router";
-import { admin, consoleCookie, makeFixture, seedDashboardAdmin } from "../router/fixture";
+import { admin, adminForm, consoleCookie, makeFixture, seedDashboardAdmin } from "../router/fixture";
 
 async function consoleWrite(
   fixture: ReturnType<typeof makeFixture>,
@@ -68,16 +68,13 @@ describe("console browser writes", () => {
     expect(person.id).toMatch(/^usr_/);
 
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    const jsonKey = await admin(fixture, `${dashboard}/admin/ui/keys`, {
-      method: "POST",
-      body: {
-        user_id: String(person.id),
-        name: "Browser key",
-        scopes: ["surface:codex"],
-        codex_credential_account_id: SHARED_CODEX_AUTH_ID
-      }
-    });
-    expect(jsonKey.status).toBe(201);
+    const key = await adminForm(fixture, `${dashboard}/admin/ui/keys`, new URLSearchParams({
+      user_id: String(person.id),
+      name: "Browser key",
+      clients: "codex",
+      codex_credential_account_id: SHARED_CODEX_AUTH_ID
+    }));
+    expect(key.status).toBe(200);
     expect(fixture.db.apiKeys.size).toBe(1);
 
     const operator = await handleRequest(new Request("https://api.trustedtunnel.app/admin/users", {
