@@ -31,20 +31,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          artifact-ids: ${{ inputs.artifact_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/candidate
-      - run: |
-          tar -xzf "$RUNNER_TEMP/candidate/candidate.tar.gz"
-          pnpm exec tsx scripts/candidate-artifact.ts verify
+          candidate-artifact-id: ${{ inputs.artifact_id }}
       - name: Reject a superseded main candidate
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - name: Prepare private production configuration

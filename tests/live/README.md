@@ -98,7 +98,7 @@ pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.
 
 ## Selection and ownership
 
-`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. The manual personal scope groups the three API files above. Focused STT reuses one test in the WebSocket file. Jobs that wait for the same parent, and that no other job waits for, are legs of one matrix: Grok Audio and Files, and the seven xAI capabilities after Responses. Each leg is still a separate job with its own file and timeout, and a failed leg does not cancel the others. [The Live configuration](../../vitest.live.config.ts) runs files one at a time. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
+`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. The manual personal scope groups the three API files above. Focused STT reuses one test in the WebSocket file. Jobs that wait for the same parent, and that no other job waits for, are legs of one matrix: Grok Audio and Files, and the seven xAI capabilities after Responses. Each leg is still a separate job with its own file and timeout, and a failed leg does not cancel the others. [The Live configuration](../../vitest.live.config.ts) runs files one at a time. `.github/actions/setup/action.yml` only prepares the pinned Node/pnpm environment for these jobs; it does not select or wrap tests.
 
 `needs` follows a result dependency, not a directory:
 

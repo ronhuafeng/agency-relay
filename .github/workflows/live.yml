@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - &tooling
         name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+        uses: ./.github/actions/setup
       - name: Verify bounded Credit reconciliation
         env:
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
