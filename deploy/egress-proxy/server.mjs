@@ -171,17 +171,7 @@ function transportTraceMetadata(request) {
   };
 }
 
-function createJsonLineOutcomeSink(writeLine) {
-  return {
-    emit(event) {
-      writeLine(`${JSON.stringify(event)}\n`);
-    }
-  };
-}
-
-const transportOutcomeSink = createJsonLineOutcomeSink((line) => process.stderr.write(line));
-
-function emitTransportEvent(outcomeSink, eventKind, event) {
+function emitTransportEvent(eventKind, event) {
   const allowlist = egressProtocol.transportTrace.eventFields[eventKind];
   const allowlistedEvent = Object.fromEntries(
     allowlist
@@ -189,9 +179,9 @@ function emitTransportEvent(outcomeSink, eventKind, event) {
       .map((field) => [field, event[field]])
   );
   try {
-    outcomeSink.emit(allowlistedEvent);
+    process.stderr.write(`${JSON.stringify(allowlistedEvent)}\n`);
   } catch {
-    // A replacement or production sink must never change the proxied transport.
+    // A failed log write must never change the proxied transport.
   }
 }
 
@@ -301,7 +291,7 @@ function waitForDrain(response) {
   });
 }
 
-function forward(request, response, target, manifestNames, traceMetadata, outcomeSink) {
+function forward(request, response, target, manifestNames, traceMetadata) {
   const transport = target.protocol === "https:" ? https : http;
   let responseStarted = false;
   const lifecycle = createTransportLifecycle({
@@ -309,7 +299,7 @@ function forward(request, response, target, manifestNames, traceMetadata, outcom
     method: request.method,
     origin: target.origin,
     onFinish: (outcome) => {
-      emitTransportEvent(outcomeSink, "egressOutcome", {
+      emitTransportEvent("egressOutcome", {
         event: egressProtocol.transportTrace.events.egressOutcome,
         schema_version: egressProtocol.transportTrace.schemaVersion,
         ...outcome
@@ -416,56 +406,54 @@ function forward(request, response, target, manifestNames, traceMetadata, outcom
   }
 }
 
-function createRequestHandler(outcomeSink) {
-  return (request, response) => {
-    // A connection with an admitted response can still receive pipelined requests.
-    if (draining) {
-      response.setHeader("Connection", "close");
-      sendEmpty(response, 503);
-      return;
-    }
-    response.once("finish", () => {
-      if (draining) setImmediate(() => server.closeIdleConnections());
+function handleRequest(request, response) {
+  // A connection with an admitted response can still receive pipelined requests.
+  if (draining) {
+    response.setHeader("Connection", "close");
+    sendEmpty(response, 503);
+    return;
+  }
+  response.once("finish", () => {
+    if (draining) setImmediate(() => server.closeIdleConnections());
+  });
+  if (request.method === "GET" && request.url === "/healthz" && request.headers[egressProtocol.originHeader] === undefined) {
+    const body = Buffer.from("ok\n");
+    response.writeHead(200, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Length": String(body.length)
     });
-    if (request.method === "GET" && request.url === "/healthz" && request.headers[egressProtocol.originHeader] === undefined) {
-      const body = Buffer.from("ok\n");
-      response.writeHead(200, {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Content-Length": String(body.length)
-      });
-      response.end(body);
-      return;
-    }
-    if (!hasValidSecret(request)) {
-      sendError(response, 401, egressProtocol.errors.invalidSecret);
-      return;
-    }
-    const target = targetUrl(request);
-    if (!target) {
-      sendError(response, 403, egressProtocol.errors.invalidOrigin);
-      return;
-    }
-    let manifestNames;
-    try {
-      manifestNames = parseManifest(request);
-    } catch (error) {
-      const code = error instanceof ManifestError ? error.code : egressProtocol.errors.invalidManifest;
-      sendError(response, 400, code);
-      return;
-    }
-    const traceMetadata = transportTraceMetadata(request);
-    emitTransportEvent(outcomeSink, "egressAccepted", {
-      event: egressProtocol.transportTrace.events.egressAccepted,
-      schema_version: egressProtocol.transportTrace.schemaVersion,
-      ...traceMetadata,
-      method: request.method,
-      origin: target.origin
-    });
-    forward(request, response, target, manifestNames, traceMetadata, outcomeSink);
-  };
+    response.end(body);
+    return;
+  }
+  if (!hasValidSecret(request)) {
+    sendError(response, 401, egressProtocol.errors.invalidSecret);
+    return;
+  }
+  const target = targetUrl(request);
+  if (!target) {
+    sendError(response, 403, egressProtocol.errors.invalidOrigin);
+    return;
+  }
+  let manifestNames;
+  try {
+    manifestNames = parseManifest(request);
+  } catch (error) {
+    const code = error instanceof ManifestError ? error.code : egressProtocol.errors.invalidManifest;
+    sendError(response, 400, code);
+    return;
+  }
+  const traceMetadata = transportTraceMetadata(request);
+  emitTransportEvent("egressAccepted", {
+    event: egressProtocol.transportTrace.events.egressAccepted,
+    schema_version: egressProtocol.transportTrace.schemaVersion,
+    ...traceMetadata,
+    method: request.method,
+    origin: target.origin
+  });
+  forward(request, response, target, manifestNames, traceMetadata);
 }
 
-const server = http.createServer(createRequestHandler(transportOutcomeSink));
+const server = http.createServer(handleRequest);
 
 function startDrain() {
   if (draining) return;

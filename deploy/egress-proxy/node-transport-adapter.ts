@@ -1,28 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-
-type RuntimeSignal =
-  | "request_abort"
-  | "runtime_unknown"
-  | "downstream_close"
-  | "downstream_error";
-
-interface RuntimeLifecycle {
-  readonly state: "pending" | "streaming" | "finished";
-  recordRequestUpload(byteLength: number): void;
-  recordRequestUploadComplete(): void;
-  finish(signal: RuntimeSignal): unknown;
-}
+import type { TransportLifecycle, TransportTerminalSignal } from "./transport-lifecycle";
 
 interface AttachRequestRuntimeOptions {
   request: IncomingMessage;
-  lifecycle: RuntimeLifecycle;
+  lifecycle: TransportLifecycle;
   cancelUpstream: () => void;
 }
 
 interface AttachDownstreamRuntimeOptions {
   response: ServerResponse;
-  lifecycle: RuntimeLifecycle;
-  onPrematureClose?: () => void;
+  lifecycle: TransportLifecycle;
   cancelUpstream: () => void;
 }
 
@@ -41,7 +28,7 @@ export function attachRequestRuntime({
     request.off("error", onError);
     request.off("close", onClose);
   };
-  const abortUpload = (signal: RuntimeSignal): void => {
+  const abortUpload = (signal: TransportTerminalSignal): void => {
     if (lifecycle.state !== "finished") {
       lifecycle.finish(signal);
       cancelUpstream();
@@ -69,12 +56,10 @@ export function attachRequestRuntime({
 export function attachDownstreamRuntime({
   response,
   lifecycle,
-  onPrematureClose,
   cancelUpstream,
 }: AttachDownstreamRuntimeOptions): void {
   response.once("close", () => {
     if (!response.writableFinished && lifecycle.state !== "finished") {
-      onPrematureClose?.();
       lifecycle.finish("downstream_close");
       cancelUpstream();
     }
