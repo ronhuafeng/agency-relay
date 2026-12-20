@@ -14,12 +14,12 @@ Bodies and WebSocket frames remain opaque outside exact owned contracts. No gene
 
 Each exact Execution Plan selects `responses`, `image`, `video` or `none`. Neither hostname nor the console's reporting needs can infer an observer.
 
-The client-facing path preserves status, provider headers, encoding and bytes. For an exact HTTP 200 Responses request already classified as SSE by the caller's exact `Accept: text/event-stream`, Agency Relay may complete a missing Content-Type with `text/event-stream` only under the existing plan-owned policy. It never overwrites a provider header or applies this to an error response. Codex owns this in its adapter; the exact Grok/xAI Responses plans declare their equivalent policy.
+The client-facing path preserves status, provider headers, encoding and bytes. For an exact HTTP 200 Responses request already classified as SSE by the caller's exact `Accept: text/event-stream`, Agency Relay may complete a missing Content-Type with `text/event-stream` for every plan that observes Responses. It never overwrites a provider header or applies this to an error response. One rule in `src/proxy/adapter.ts` owns this for every forwarder.
 
 A bounded observer may consume only proven terminal metadata. It follows the client stream, stops on cancellation and must not keep draining upstream only for accounting. A failure cannot replace an otherwise successful client result. Do not make canonical control-plane mutation audit a new blocking dependency of provider-response observation.
 
-When a Codex Responses HTTP 200 omits Content-Type and the exact SSE Accept
-rule does not apply, the metering observer classifies up to 4 KiB of the
+When a Responses HTTP 200 (Codex, Grok or xAI) omits Content-Type or sends an
+empty value, and the exact SSE Accept rule does not apply, the metering observer classifies up to 4 KiB of the
 decoded stream. It feeds recognized SSE or JSON to the existing terminal
 parser, including the sampled bytes exactly once. Unknown data stays unmetered.
 This decision never sets response headers, changes routing, or reads ahead of
