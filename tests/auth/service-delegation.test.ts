@@ -8,6 +8,7 @@ import { commitIssuedKey, renameMemberKey, replaceMemberKey, revokeAllMemberKeys
 import { commitUserStatus, type ConsolePrincipal } from "../../src/auth/principal";
 import { consumeSurfaceCredits, listSurfaceCreditStates } from "../../src/auth/credits";
 import { authenticateEndUser } from "../../src/auth/authenticate";
+import { seedCredential, seedCreditUsage, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
@@ -18,17 +19,16 @@ const human = (id = "owner", role: "user" | "admin" = "user"): ConsolePrincipal 
 const actor = (id = "owner", role: "user" | "admin" = "user", serviceId?: string): KeyActor => ({kind:"access",userId:id,email:`${id}@example.com`,role,subject:null,sessionEpoch:0,requestId:"operation",...(serviceId ? {delegatedServiceId:serviceId} : {})});
 async function setup(db: ReturnType<typeof createTestD1>) {
   const env = {DB:db.binding,CONSOLE_EMAIL_DOMAIN:"example.com",API_KEY_HASH_PEPPER:"synthetic-delegation-pepper"} as Env;
-  for (const id of ["owner","next","admin"]) db.sqlite.prepare(`INSERT INTO users (id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at)
-    VALUES (?,?,?,'human',?,'active',1,?,?)`).run(id,`${id}@example.com`,`${id}@example.com`,id === "admin" ? "admin" : "user",at,at);
+  for (const id of ["owner","next","admin"]) seedUser(db,{id,email:`${id}@example.com`,role:id === "admin" ? "admin" : "user",login_capable:true,at});
   const service = await commitServiceAccount(env,operator,"Nightly build",now);
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?").run(service.id,grant);
-  db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,'limited',20,?,?)").run(service.id,grant,at,at);
-  db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
-  db.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','active',?,?,'chatgpt')").run(at,at);
+  setAllowance(db,20,{user_id:service.id,surface_grant:grant,at});
+  setAllowance(db,100);
+  seedCredential(db,{id:"account",label:"Synthetic",at});
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
   const issue = (who: KeyActor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_account_id:"account"}],action:"key.create"},now);
   const key = await issue(operator);
-  db.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,?,'2026-10-01',3,3,?)").run(service.id,grant,at);
+  seedCreditUsage(db,{user_id:service.id,surface_grant:grant,period_start:"2026-10-01",consumed_credits:3,admitted_attempts:3,last_seen_at:at});
   db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at,total_tokens) VALUES ('prior','codex.responses',?,?,'ok',?,7)").run(service.id,key.id,at);
   return {env,service,key,issue};
 }

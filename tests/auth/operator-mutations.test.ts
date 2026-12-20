@@ -9,6 +9,7 @@ import {
   setSurfaceCreditPolicy,
   type OperatorMutationContext
 } from "../../src/control/operator-mutations";
+import { seedCredential, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
@@ -93,17 +94,9 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
   const testDb = createTestD1();
   onTestFinished(() => testDb.close());
   const { sqlite } = testDb;
-  sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 1000000").run();
-  sqlite.prepare(
-    `INSERT INTO credentials
-       (id, kind, label, status, created_at, updated_at, capability_source)
-     VALUES ('auth_test', 'shared', 'ChatGPT test', 'active', ?, ?, 'chatgpt')`
-  ).run(NOW.toISOString(), NOW.toISOString());
-  sqlite.prepare(
-    `INSERT INTO credentials
-       (id, capability_source, label, status, created_at, updated_at)
-     VALUES ('sub_test', 'grok', 'Grok test', 'active', ?, ?)`
-  ).run(NOW.toISOString(), NOW.toISOString());
+  setAllowance(sqlite, 1000000);
+  seedCredential(sqlite, { id: "auth_test", label: "ChatGPT test", at: NOW.toISOString() });
+  seedCredential(sqlite, { id: "sub_test", capability_source: "grok", label: "Grok test", refresh_available: 1, at: NOW.toISOString() });
   const env = {
     DB: testDb.binding,
     CONSOLE_EMAIL_DOMAIN: "example.test",

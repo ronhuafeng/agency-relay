@@ -17,6 +17,7 @@ import { readDailyUsageSettings, saveDailyUsageSettings } from "../../src/codex/
 import { decryptJson, hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
 import type { TokenCiphertext } from "../../src/crypto";
+import { seedCredential, seedCreditUsage, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedIdentityVersions } from "../support/identity-version";
 import { egressFetch } from "../../src/egress/fetch";
@@ -596,33 +597,25 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const db = createTestD1(options);
   onTestFinished(() => db.close());
   seedIdentityVersions(db.sqlite);
-  db.sqlite.exec(`INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
-    VALUES ('admin','admin@example.test','admin@example.test',1,'human','admin','active','t','t'),
-      ('owner','owner@example.test','owner@example.test',1,'human','user','active','t','t');
-    UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,status,expires_at,created_at,updated_at,capability_source)
-      VALUES ('account_a','shared','ChatGPT A','active','2099-01-01T00:00:00.000Z','t','t','chatgpt'),
-        ('account_b','shared','ChatGPT B','active','2099-01-01T00:00:00.000Z','t','t','chatgpt');
-    INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
-      VALUES ('grok_a','grok','Grok A','active','t','t');
-    INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
-      VALUES ('owner','${CODEX}','limited',40,'t','t');
-    INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
-      VALUES ('owner','${CODEX}','2026-09-01',7,7,'2026-09-05T00:00:00.000Z');
-    INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
+  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at: "t" });
+  seedUser(db, { id: "owner", email: "owner@example.test", login_capable: true, at: "t" });
+  setAllowance(db, 100);
+  seedCredential(db, { id: "account_a", label: "ChatGPT A", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });
+  seedCredential(db, { id: "account_b", label: "ChatGPT B", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });
+  seedCredential(db, { id: "grok_a", capability_source: "grok", label: "Grok A", refresh_available: 1, at: "t" });
+  setAllowance(db, 40, { user_id: "owner", surface_grant: CODEX, at: "t" });
+  seedCreditUsage(db, { user_id: "owner", surface_grant: CODEX, period_start: "2026-09-01", consumed_credits: 7, admitted_attempts: 7, last_seen_at: "2026-09-05T00:00:00.000Z" });
+  db.sqlite.exec(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
       VALUES ('owner','2026-09-05','codex.responses','synthetic-model',7,7,100,'2026-09-05T00:00:00.000Z');`);
   if (!options.migrations) db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok_a','t')");
   for (const [id, grants] of [["key_a", [CODEX]], ["key_b", [CODEX]], ["key_grok", [GROK, XAI]]] as const) {
-    db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,status,scopes,family_id,expires_at,last_used_at,created_at)
-      VALUES (?,'owner',?,?,'Work','active',?,?,'2099-01-01T00:00:00.000Z',?,'t')`)
-      .run(id, `display_${id}`, `synthetic_hash_${id}`, JSON.stringify(grants), `family:${id}`, NOW.toISOString());
-    for (const grant of grants) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-      (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,?,'t','t')`)
-      .run(id, grant, grant === CODEX ? id === "key_a" ? "account_a" : "account_b" : "grok_a");
+    seedKey(db, {
+      id, user_id: "owner", key_prefix: `display_${id}`, key_hash: `synthetic_hash_${id}`, name: "Work", family_id: `family:${id}`,
+      last_used_at: NOW.toISOString(), at: "t",
+      bindings: Object.fromEntries(grants.map(grant => [grant, grant === CODEX ? id === "key_a" ? "account_a" : "account_b" : "grok_a"]))
+    });
   }
-  for (const grant of [CODEX, GROK, XAI]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-    (surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'t','t')`)
-    .run(grant, grant === CODEX ? "account_a" : "grok_a");
+  for (const grant of [CODEX, GROK, XAI]) setDefaultCredential(db, grant, grant === CODEX ? "account_a" : "grok_a", "t");
   const tokenReads: string[] = [];
   const env = {
     DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-pepper", TOKEN_ENCRYPTION_KEY_V1: "synthetic-encryption",

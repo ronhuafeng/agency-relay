@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import { readRequestHistory, parseRequestHistoryQuery } from "../../src/console/request-history";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
+import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 
@@ -12,9 +13,8 @@ function setup() {
   const db = createTestD1({ onPrepare: sql => reads.push(sql) });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
-  for (const id of ["admin", "member", "other"]) db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at) VALUES (?, ?, ?, 1, 'human', ?, 'active', ?, ?)`)
-    .run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", at, at);
-  db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, status, scopes, created_at, expires_at) VALUES ('historical-key', 'other', 'display_only', 'must-not-render-key-hash', 'Renamed workstation', 'active', '[]', ?, '2099-01-01T00:00:00.000Z')`).run(at);
+  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at });
+  seedKey(db, { id: "historical-key", user_id: "other", key_prefix: "display_only", key_hash: "must-not-render-key-hash", name: "Renamed workstation", scopes: [], at });
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = { id, request_id: "request-duplicate", plan_id: "codex.responses", user_id: "other", key_id: "historical-key", credential_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
     const fields = Object.keys(row);
@@ -30,10 +30,8 @@ function setup() {
 describe("retained request SQL projection", () => {
   it("shows personal Codex usage to administrators without exposing its connection ID", async () => {
     const f = setup();
-    f.db.sqlite.prepare("INSERT INTO credentials (id,kind,status,created_at,updated_at,capability_source,label) VALUES ('personal-private','personal','active',?,?,'chatgpt','ChatGPT')").run(at, at);
-    f.db.sqlite.prepare(`INSERT INTO personal_codex_connections
-      (credential_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation)
-      VALUES ('personal-private','other','fixture','subject','account',0,1)`).run();
+    seedCredential(f.db, { id: "personal-private", kind: "personal", label: "ChatGPT", at });
+    seedPersonalConnection(f.db, { credential_id: "personal-private", owner_user_id: "other", client_id: "fixture", subject: "subject", upstream_account_id: "account", vault_id: null });
     f.seed("private-attempt", { credential_id: "personal-private", total_tokens: 42 });
     f.seed("shared-attempt");
     const result = await readRequestHistory(f.env, f.url("&record=private-attempt"));
@@ -274,12 +272,9 @@ describe("request history protected router and HTML", () => {
 
 it("shows service names across history, grouping and export without widening personal usage", async () => {
   const f = setup();
-  f.db.sqlite.exec(`
-    INSERT INTO users (id, account_kind, display_name, role, status, login_capable, created_at, updated_at)
-      VALUES ('usr_service_record', 'service', 'Daily builds', 'user', 'active', 0, 't', 't');
-    INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source)
-      VALUES ('test-a', 'shared', 'Primary', 'active', 't', 't', 'chatgpt'), ('test-b', 'shared', 'Reserve', 'active', 't', 't', 'chatgpt');
-  `);
+  seedUser(f.db, { id: "usr_service_record", account_kind: "service", display_name: "Daily builds", at: "t" });
+  seedCredential(f.db, { id: "test-a", label: "Primary", at: "t" });
+  seedCredential(f.db, { id: "test-b", label: "Reserve", at: "t" });
   for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
     f.seed(connection, {user_id:"usr_service_record", key_id:null, credential_id:connection, usage_observer:"responses", response_model:"model-a", total_tokens:tokens});
   }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { CredentialEvents } from "../../src/control/credential-events";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { hmacSha256Hex } from "../../src/crypto";
+import { seedCredential, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
@@ -46,9 +47,7 @@ function fixture() {
   const ctx = { storage, getWebSockets: () => sockets.filter(socket => socket.closes.length === 0).map(socket => socket.webSocket) };
   const events = new CredentialEvents(ctx as unknown as DurableObjectState, env);
   const subscribe = async (id: string, role: "admin" | "user" = "admin", actorId = id) => {
-    db.sqlite.prepare(`INSERT INTO users
-      (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at)
-      VALUES (?,?,?,?,'active','human',1,?,?)`).run(id, `${id}@example.test`, `${id}@example.test`, role, now.toISOString(), now.toISOString());
+    seedUser(db, { id, email: `${id}@example.test`, role, login_capable: true, at: now.toISOString() });
     const token = await createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now);
     const sessionHash = await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token);
     const socket = new Socket({ sessionHash, actorId });
@@ -133,8 +132,7 @@ describe("credential invalidation handler SQL authority", () => {
     const f = fixture();
     const sender = await f.subscribe("current-admin");
     const observer = await f.subscribe("other-admin");
-    f.db.sqlite.prepare(`INSERT INTO credentials(id,kind,status,created_at,updated_at,capability_source,label)
-      VALUES ('protected-account','shared','reauth_required',?,?,'chatgpt','ChatGPT')`).run(now.toISOString(), now.toISOString());
+    seedCredential(f.db, { id: "protected-account", status: "reauth_required", label: "ChatGPT", at: now.toISOString() });
     await Reflect.apply(f.events.webSocketMessage, f.events, [sender.socket.webSocket, JSON.stringify({ type, account: "protected-account" })]);
     expect(sender.socket.closes).toEqual([1008]);
     expect(sender.socket.messages).toEqual([]);

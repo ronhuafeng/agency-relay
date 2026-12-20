@@ -1,17 +1,16 @@
 import { expect, it } from "vitest";
 import { readMemberAccess } from "../../src/console/member-access";
+import { seedCreditUsage, seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
 function seed(db: ReturnType<typeof createTestD1>) {
-  db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at,account_kind) VALUES ('owner','active','t','t','human'),('other','active','t','t','human');
-    UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('old','shared','Synthetic','active','t','t','chatgpt'),('new','shared','Synthetic','active','t','t','chatgpt');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','new','t','t');
-    INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES
-      ('key','owner','display','hash','active','["surface:codex"]','Work','family:key','2026-12-01T00:00:00.000Z','t'),
-      ('foreign','other','private-other','hash-other','active','["surface:codex"]','Other','family:foreign','2099-01-01T00:00:00.000Z','t');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('key','surface:codex','old','t','t');`);
+  for (const id of ["owner","other"]) seedUser(db,{id,at:"t"});
+  setAllowance(db,100);
+  for (const id of ["old","new"]) seedCredential(db,{id,label:"Synthetic",at:"t"});
+  setDefaultCredential(db,"surface:codex","new","t");
+  seedKey(db,{id:"key",user_id:"owner",key_prefix:"display",key_hash:"hash",name:"Work",family_id:"family:key",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"old"}});
+  seedKey(db,{id:"foreign",user_id:"other",key_prefix:"private-other",key_hash:"hash-other",scopes:["surface:codex"],name:"Other",family_id:"family:foreign",at:"t"});
 }
 it("preserves the old binding when a new default is unavailable and never reads credentials", async () => {
   const sql: string[]=[]; const db=createTestD1({onPrepare: s=>sql.push(s)});
@@ -53,9 +52,9 @@ it("marks inventory failure unknown instead of empty while preserving quota",asy
 });
 it("projects expired raw-active keys and deduplicates account metadata across replacements",async()=>{
   const reads:string[]=[];const db=createTestD1({onBind:(s,v)=>{if(s.startsWith("SELECT status, capability_source, kind, admission_state"))reads.push(String(v[0]));}});
-  try{seed(db);db.sqlite.exec(`UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key';
-    INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('replacement','owner','display-new','hash-new','active','["surface:codex"]','family:key','2026-12-01T00:00:00.000Z','u');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('replacement','surface:codex','old','t','t');`);
+  try{seed(db);db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
+    seedKey(db,{id:"replacement",user_id:"owner",key_prefix:"display-new",key_hash:"hash-new",scopes:["surface:codex"],family_id:"family:key",expires_at:"2026-12-01T00:00:00.000Z",at:"u"});
+    db.sqlite.exec("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('replacement','surface:codex','old','t','t')");
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(reads.sort()).toEqual(["new","old"]);expect(model.liveFamilies).toBe(1);expect(model.keys.known&&model.keys.value[0]).toMatchObject({key:{status:"active",lifecycle:{state:"expired"}},family:{liveSecrets:1},replacement:{allowed:true}});expect(model.surfaces[0]?.existing).toMatchObject({value:{total:2,live:1,metadataReady:1}});
   }finally{db.close();}
 });
@@ -63,9 +62,9 @@ it("projects expired raw-active keys and deduplicates account metadata across re
 it.each(["unconfigured","disabled","zero","exhausted","unlimited"])("keeps %s policy distinct from issuance and current-key facts",async mode=>{
   const db=createTestD1();try{seed(db);
     if(mode==="unconfigured")db.sqlite.exec("DELETE FROM organization_surface_credit_defaults WHERE surface_grant='surface:codex'");
-    if(mode==="disabled"||mode==="unlimited")db.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,created_at,updated_at) VALUES ('owner','surface:codex',?,'t','t')").run(mode);
-    if(mode==="zero")db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=0 WHERE surface_grant='surface:codex'");
-    if(mode==="exhausted")db.sqlite.exec("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES ('owner','surface:codex','2026-10-01',100,1,'t')");
+    if(mode==="disabled"||mode==="unlimited")setAllowance(db,mode,{user_id:"owner",surface_grant:"surface:codex",at:"t"});
+    if(mode==="zero")setAllowance(db,0,{surface_grant:"surface:codex"});
+    if(mode==="exhausted")seedCreditUsage(db,{user_id:"owner",surface_grant:"surface:codex",period_start:"2026-10-01",consumed_credits:100,admitted_attempts:1,last_seen_at:"t"});
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);const fact=model.surfaces[0]!;
     expect(fact.entitlement).toBe(mode==="unlimited"||mode==="exhausted"?"eligible":mode);
     expect(fact.existing).toMatchObject({known:true,value:{live:1}});
@@ -79,9 +78,7 @@ it("distinguishes an expired key blocked by other live families from overlapping
   try {
     seed(db);
     db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
-    const insert = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at)
-      VALUES (?,'owner',?,?,'active','["surface:grok"]',?,'t','2099-01-01T00:00:00.000Z')`);
-    for (let i = 0; i < 5; i++) insert.run(`group-${i}`,`display-${i}`,`invalid-${i}`,`family-${i}`);
+    for (let i = 0; i < 5; i++) seedKey(db, {id:`group-${i}`,user_id:"owner",key_prefix:`display-${i}`,key_hash:`invalid-${i}`,scopes:["surface:grok"],family_id:`family-${i}`,at:"t"});
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const target = (model: Awaited<ReturnType<typeof read>>) => model.keys.known && model.keys.value.find(item => item.key.id === "key");
     const full = await read();
@@ -91,13 +88,8 @@ it("distinguishes an expired key blocked by other live families from overlapping
     const room = await read();
     expect(room.surfaces.find(fact => fact.id === "codex")?.reason).toBe("expired");
     expect(target(room)).toMatchObject({replacement:{allowed:true}});
-    const copy = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at)
-      SELECT ?,user_id,?,?,'active',scopes,family_id,'t','2099-01-01T00:00:00.000Z' FROM api_keys WHERE id='key'`);
-    const binding = db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      SELECT ?,surface_grant,credential_id,'t','t' FROM api_key_surface_credentials WHERE api_key_id='key'`);
     for (const id of ["sibling-one", "sibling-two"]) {
-      copy.run(id, `display-${id}`, `invalid-${id}`);
-      binding.run(id);
+      seedKey(db, {id,user_id:"owner",key_prefix:`display-${id}`,key_hash:`invalid-${id}`,family_id:"family:key",at:"t",bindings:{"surface:codex":"old"}});
     }
     expect(target(await read())).toMatchObject({replacement:{allowed:false,reason:"family"},family:{liveSecrets:2}});
   } finally { db.close(); }
@@ -107,17 +99,13 @@ it("keeps incumbent xAI access, issuance on the default and dated task evidence 
   const db = createTestD1();
   try {
     seed(db);
-    db.sqlite.exec(`INSERT INTO credentials(id,capability_source,label,status,created_at,updated_at)
-      VALUES ('desk-a','grok','A','active','t','t'), ('desk-b','grok','B','active','t','t');
-      INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('owner','desk-a','t'), ('other','desk-b','t');
-      INSERT INTO organization_surface_credential_defaults(surface_grant,credential_id,created_at,updated_at)
-        VALUES ('surface:xai','desk-b','t','t');
-      INSERT INTO api_keys(id,user_id,key_hash,key_prefix,status,scopes,family_id,created_at,expires_at)
-        VALUES ('work','owner','invalid-work','display-work','active','["surface:xai"]','family-work','t','2099-01-01T00:00:00.000Z');
-      INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at)
-        VALUES ('work','surface:xai','desk-a','t','t');
-      INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at)
-        VALUES ('historical','xai.responses','owner','work','ok',200,'2026-10-01T01:00:00Z')`);
+    seedCredential(db, {id:"desk-a",capability_source:"grok",label:"A",at:"t"});
+    seedCredential(db, {id:"desk-b",capability_source:"grok",label:"B",at:"t"});
+    db.sqlite.exec("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('owner','desk-a','t'), ('other','desk-b','t')");
+    setDefaultCredential(db, "surface:xai", "desk-b", "t");
+    seedKey(db, {id:"work",user_id:"owner",key_hash:"invalid-work",key_prefix:"display-work",family_id:"family-work",at:"t",bindings:{"surface:xai":"desk-a"}});
+    db.sqlite.exec(`INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at)
+      VALUES ('historical','xai.responses','owner','work','ok',200,'2026-10-01T01:00:00Z')`);
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const current = await read();
     expect(current.surfaces.find(fact => fact.id === "xai")).toMatchObject({reason:"metadata-ready",default:"not-granted"});

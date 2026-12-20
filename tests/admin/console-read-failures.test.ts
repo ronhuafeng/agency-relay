@@ -2,6 +2,7 @@ import { JSDOM } from "jsdom";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
+import { seedUser } from "../support/rows";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 
@@ -23,8 +24,7 @@ async function open(fault: (stage: Stage, db: TestD1) => void) {
   }});
   onTestFinished(() => db.close());
   const f = makeFixture({env: {DB: db.binding}});
-  db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at)
-    VALUES ('admin', 'private@example.com', 'private@example.com', 1, 'human', 'admin', 'active', ?, ?)`).run(at.toISOString(), at.toISOString());
+  seedUser(db, {id: "admin", email: "private@example.com", login_capable: true, role: "admin", at: at.toISOString()});
   const session = await createConsoleSession(f.env, {id: "admin", email: "private@example.com", sessionEpoch: 0}, at);
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

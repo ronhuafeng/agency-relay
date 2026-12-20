@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setXaiAccess, hasXaiAccess } from "../../src/auth/xai-access";
 import { readControlAudit } from "../../src/console/control-audit";
 import { ControlAuditPage } from "../../src/console/ui/pages/organization";
+import { seedCredential, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { commitServiceAccount, commitServiceName } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
@@ -14,9 +15,9 @@ afterEach(() => { for (const db of fixtures.splice(0)) db.close(); });
 function fixture() {
   const db = createTestD1(); fixtures.push(db);
   const at = '2026-06-24T12:00:00.000Z';
-  db.sqlite.prepare(`INSERT INTO users (id,email,account_kind,role,status,created_at,updated_at) VALUES ('person','current@example.test','human','user','active',?,?)`).run(at,at);
-  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('shared-id','shared','ChatGPT same label','active',?,?,'chatgpt')`).run(at,at);
-  db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('grok-id','grok','Grok same label','active',?,?)`).run(at,at);
+  seedUser(db, {id: 'person', email: 'current@example.test', role: 'user', at});
+  seedCredential(db, {id: 'shared-id', label: 'ChatGPT same label', at});
+  seedCredential(db, {id: 'grok-id', capability_source: 'grok', label: 'Grok same label', at});
   const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'access','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
   return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result); }, env: { DB: db.binding } as Env };
 }
@@ -70,9 +71,8 @@ describe('bounded human control audit', () => {
     const f = fixture();
     const actor = {kind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
     const at = new Date('2026-06-25T12:00:00.000Z');
-    const insert = f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES (?,'grok','同名连接','active',?,?)");
     for (const id of ['conn-A','conn-B']) {
-      insert.run(id,at.toISOString(),at.toISOString());
+      seedCredential(f.db, {id, capability_source: 'grok', label: '同名连接', at: at.toISOString()});
       await setXaiAccess(f.env, actor, {user_id:'person',account_id:id,granted:true,expected_granted:false,expected_revision:0}, at);
     }
     await setXaiAccess(f.env, actor, {user_id:'person',account_id:'conn-A',granted:false,expected_granted:true,expected_revision:1}, at);

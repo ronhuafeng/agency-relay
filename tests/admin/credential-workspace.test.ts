@@ -7,6 +7,7 @@ import { TokenAuthority } from "../../src/auth/token-authority";
 import { tokenAuthority } from "../../src/auth/token-authority-stub";
 import type { CredentialKind } from "../../src/auth/credential-defaults";
 import { makeFixture } from "../router/fixture";
+import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-06-24T12:00:00.000Z");
@@ -32,21 +33,14 @@ async function fixture() {
       purge: async () => { purged.push(id); return {cleared:true}; }
     })
   } as unknown as Env["TOKEN_AUTHORITY"]}});
-  for (const id of ["admin", "member"]) db.sqlite.prepare(`INSERT INTO users
-    (id,email,canonical_email,account_kind,login_capable,role,status,created_at,updated_at)
-    VALUES (?,?,?,'human',1,?,'active',?,?)`).run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", NOW.toISOString(), NOW.toISOString());
-  db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100");
-  for (const id of ["old", "new"]) db.sqlite.prepare(`INSERT INTO credentials
-    (id,capability_source,label,status,created_at,updated_at)
-    VALUES (?,'grok',?,'active',?,?)`).run(id, `Synthetic ${id}`, NOW.toISOString(), NOW.toISOString());
+  for (const id of ["admin", "member"]) seedUser(db, {id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at: NOW.toISOString()});
+  setAllowance(db, 100);
+  for (const id of ["old", "new"]) seedCredential(db, {id, capability_source: "grok", label: `Synthetic ${id}`, refresh_available: 1, at: NOW.toISOString()});
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
-  for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-    (surface_grant,credential_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}`, NOW.toISOString(), NOW.toISOString());
+  for (const surface of ["grok", "xai"]) setDefaultCredential(db, `surface:${surface}`, "old", NOW.toISOString());
   for (const id of ["move", "keep"]) {
-    db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-      VALUES (?,'member',?,'invalid-display-only-hash','active','["surface:grok","surface:xai"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id, `display_${id}`, id, `family-${id}`, NOW.toISOString());
-    for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-      (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'old',?,?)`).run(id, `surface:${surface}`, NOW.toISOString(), NOW.toISOString());
+    seedKey(db, {id, user_id: "member", key_prefix: `display_${id}`, key_hash: "invalid-display-only-hash", name: id, family_id: `family-${id}`,
+      at: NOW.toISOString(), bindings: {"surface:grok": "old", "surface:xai": "old"}});
   }
   const session = await createConsoleSession(runtime.env, {id: "admin", email: "admin@example.com", sessionEpoch: 0}, NOW);
   const deps = {...runtime.deps, now: () => NOW, fetch: async () => { throw new Error("Unexpected provider call"); }};
@@ -71,7 +65,7 @@ async function fixture() {
 describe("native credential task commit boundary", () => {
   it.each(["form","api"])("leaves a ChatGPT connection addressed as a Grok one untouched by logout through the %s route", async entrance => {
     const f = await fixture();
-    f.db.sqlite.exec("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('chatgpt-id','chatgpt','Synthetic ChatGPT','active','t','t')");
+    seedCredential(f.db, {id: "chatgpt-id", label: "Synthetic ChatGPT", at: "t"});
     const response = entrance === "form"
       ? await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]])
       : await f.api("DELETE","/admin/subscriptions/chatgpt-id");
@@ -175,7 +169,7 @@ describe("native credential task commit boundary", () => {
 
   it("gates administrator setup on eligibility of the selected key's current connection", async () => {
     const f = await fixture();
-    f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50");
+    setAllowance(f.db, 50);
     const open = async () => new JSDOM(await (await f.request('/admin?view=setup&person=member&key=move')).text()).window.document;
     const active = await open();
     const replace = active.querySelector<HTMLFormElement>('form[data-action="create-setup-package"]');
@@ -265,14 +259,9 @@ describe("native credential task commit boundary", () => {
     const f = await fixture();
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
     const grokBindings = f.bindings(); const grokDefaults = f.defaults();
-    for (const id of ["codex-old", "codex-new"]) f.db.sqlite.prepare(`INSERT INTO credentials
-      (id,kind,label,status,expires_at,created_at,updated_at,capability_source) VALUES (?,'shared',?,'active','2026-09-01T00:00:00.000Z',?,?,'chatgpt')`).run(id,id,NOW.toISOString(),NOW.toISOString());
-    f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at)
-      VALUES ('codex-key','member','display_codex','invalid-display-only-hash','active','["surface:codex"]',?,'2099-01-01T00:00:00.000Z')`).run(NOW.toISOString());
-    f.db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-      (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('codex-key','surface:codex','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
-    f.db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-      (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','codex-old',?,?)`).run(NOW.toISOString(),NOW.toISOString());
+    for (const id of ["codex-old", "codex-new"]) seedCredential(f.db, {id, expires_at: "2026-09-01T00:00:00.000Z", at: NOW.toISOString()});
+    seedKey(f.db, {id: "codex-key", user_id: "member", key_prefix: "display_codex", key_hash: "invalid-display-only-hash", at: NOW.toISOString(), bindings: {"surface:codex": "codex-old"}});
+    setDefaultCredential(f.db, "surface:codex", "codex-old", NOW.toISOString());
     const fields: [string,string][] = [["replacement_account_id","codex-new"],["key_ids[]","codex-key"],["default_surfaces[]","codex"]];
     expect((await f.request("/admin/ui/codex-auths/codex-old/migrate",fields)).status).toBe(400);
     expect(f.audits()).toHaveLength(0);
@@ -324,8 +313,7 @@ async function purgeFixture() {
   }), runtime.env, runtime.ctx, deps);
   /** A connected row with a stored record, as a live connection of this kind has. */
   const connect = async (kind: CredentialKind, id: string) => {
-    db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
-      VALUES (?,?,?,'active',?,?)`).run(id, kind === "codex" ? "chatgpt" : "grok", "Synthetic", NOW.toISOString(), NOW.toISOString());
+    seedCredential(db, {id, capability_source: kind === "codex" ? "chatgpt" : "grok", label: "Synthetic", at: NOW.toISOString()});
     const authority = tokenAuthority(runtime.env, kind, id);
     const material = {access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_at: "2099-01-01T00:00:00.000Z", status: "active" as const};
     const saved = kind === "codex"

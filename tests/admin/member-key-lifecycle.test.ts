@@ -4,15 +4,14 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { resolveConsolePrincipal } from "../../src/auth/principal";
 import { handleRequest } from "../../src/router";
 import { makeFixture } from "../router/fixture";
+import { seedCredential, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 const host="https://admin.example.test";
 async function fixture() {
   const db=createTestD1();const fixture=makeFixture({env:{DB:db.binding}});const now=fixture.deps.now();
   const principal=await resolveConsolePrincipal(fixture.env,"member@example.com",now);
   const token=await createConsoleSession(fixture.env,principal,now);
-  db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','active','t','t','chatgpt');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','account','t','t');`);
+  setAllowance(db,100);seedCredential(db,{id:"account",label:"Synthetic",at:"t"});setDefaultCredential(db,"surface:codex","account","t");
   await fixture.tokenAuthority.save("codex", {auth_id:"account",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const post=(path:string,body:Record<string,string>,cookie=token)=>handleRequest(new Request(host+path,{method:"POST",headers:{Cookie:`__Host-agency-console=${cookie}`,Origin:host,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)}),fixture.env,fixture.ctx,fixture.deps);
   const get=(path:string)=>handleRequest(new Request(host+path,{headers:{Cookie:`__Host-agency-console=${token}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);

@@ -4,6 +4,7 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { handleRequest } from "../../src/router";
+import { seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
@@ -17,8 +18,7 @@ async function fixture() {
   const provider = vi.fn(async () => { throw new Error("Quiet reads cannot probe providers"); });
   const env = {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test", CONSOLE_EMAIL_DOMAIN: "example.test", API_KEY_HASH_PEPPER: "synthetic-revision", ADMIN_SECRET: "synthetic-operator"} as unknown as Env;
   for (const [id, role] of [["admin-a", "admin"], ["member-a", "user"], ["member-b", "user"]]) {
-    db.sqlite.prepare(`INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at)
-      VALUES (?,?,?,?,'active','human',1,?,?)`).run(id!, `${id}@example.test`, `${id}@example.test`, role!, now.toISOString(), now.toISOString());
+    seedUser(db, {id: id!, email: `${id}@example.test`, role: role as "admin" | "user", login_capable: true, at: now.toISOString()});
   }
   const sessions = new Map<string, string>();
   for (const id of ["admin-a", "member-a", "member-b"]) sessions.set(id, await createConsoleSession(env, {id, email: `${id}@example.test`, sessionEpoch: 0}, now));
@@ -51,7 +51,7 @@ it("returns changed server data as HTML, and binds the acknowledgement to actor 
   expect(other.revision).not.toBe(initial.revision);
   const otherView = await model(await f.read("/admin?area=me&view=setup", "member-a", initial.revision));
   expect(otherView.revision).not.toBe(initial.revision);
-  f.db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=123 WHERE surface_grant='surface:codex'").run();
+  setAllowance(f.db, 123, {surface_grant: "surface:codex"});
   const changed = await model(await f.read(initial.path, "member-a", initial.revision));
   expect(changed.revision).not.toBe(initial.revision); expect(changed.doc.body.textContent).toContain("123");
 });
@@ -113,8 +113,7 @@ it("never turns a creation task into an unchanged acknowledgement", async () => 
 it("does not acknowledge an administrator page as unchanged once a displayed key has expired", async () => {
   const f = await fixture();
   const expiry = new Date(now.getTime() + 60_000);
-  f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-    VALUES ('expiring-key','member-a','display-expiring','invalid-expiring','active','["surface:codex"]','Expiring','family:expiring',?,?)`).run(now.toISOString(), expiry.toISOString());
+  seedKey(f.db, {id: "expiring-key", user_id: "member-a", key_prefix: "display-expiring", key_hash: "invalid-expiring", name: "Expiring", family_id: "family:expiring", at: now.toISOString(), expires_at: expiry.toISOString()});
   const path = "/admin?view=access&person=member-a";
   const initial = await model(await f.read(path));
   const stillValid = await f.read(initial.path, "admin-a", initial.revision, new Date(expiry.getTime() - 1_000));

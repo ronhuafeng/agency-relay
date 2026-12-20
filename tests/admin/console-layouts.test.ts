@@ -10,22 +10,19 @@ import { handleRequest } from '../../src/router';
 import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from '../../src/console/return-target';
 import { HomePage, type HomeModel } from '../../src/console/ui/pages/home';
 import { parseUsageTrendRange } from '../../src/console/usage-query';
-import { seedUser } from "../support/rows";
+import { seedCreditUsage, seedCredential, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 
 const at = '2026-06-24T12:00:00.000Z';
 function fixture(onPrepare?: (sql: string) => void) {
   const db = createTestD1({onPrepare}); onTestFinished(() => db.close());
   const f = makeFixture({env:{DB:db.binding}});
-  for (const id of ['admin','member','other']) db.sqlite.prepare(`INSERT INTO users
-    (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
-    VALUES (?,?,?,1,'human',?,'active',?,?)`).run(id,`${id}@example.com`,`${id}@example.com`,id==='admin'?'admin':'user',at,at);
-  db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('layout-account','shared','Display only','active','t','t','chatgpt');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','layout-account','t','t');`);
+  for (const id of ['admin','member','other']) seedUser(db,{id,email:`${id}@example.com`,login_capable:true,role:id==='admin'?'admin':'user',at});
+  setAllowance(db,100);
+  seedCredential(db,{id:'layout-account',label:'Display only',at:'t'});
+  setDefaultCredential(db,'surface:codex','layout-account','t');
   for (const id of ['first','second']) {
-    db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
-      VALUES (?,'member',?,?,'active','["surface:codex"]',?,?,'2026-09-01T00:00:00.000Z',?)`).run(id,`display_${id}`,`invalid-display-only-hash-${id}`,`Workstation ${id}`,`family-${id}`,at);
-    db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex','layout-account',?,?)`).run(id,at,at);
+    seedKey(db,{id,user_id:'member',key_prefix:`display_${id}`,key_hash:`invalid-display-only-hash-${id}`,name:`Workstation ${id}`,family_id:`family-${id}`,
+      expires_at:'2026-09-01T00:00:00.000Z',at,bindings:{'surface:codex':'layout-account'}});
   }
   const open = async (path:string, identity='admin') => {
     const session = await createConsoleSession(f.env,{id:identity,email:`${identity}@example.com`,sessionEpoch:0},new Date(at));
@@ -197,13 +194,9 @@ describe('task-oriented console layouts',()=>{
   });
   it('keeps zero, unlimited and disabled allowance facts without fabricated progress',async()=>{
     const f=fixture();
-    f.db.sqlite.prepare(`INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
-      VALUES ('member','surface:codex','limited',0,?,?)`).run(at,at);
-    for(const [surface,mode] of [['grok','unlimited'],['xai','disabled']]) f.db.sqlite.prepare(`INSERT INTO user_surface_credit_policies
-      (user_id,surface_grant,mode,created_at,updated_at) VALUES ('member',?,?,?,?)`).run(`surface:${surface}`,mode,at,at);
-    f.db.sqlite.prepare(`INSERT INTO user_surface_credit_usage
-      (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
-      VALUES ('member','surface:codex','2026-06-01',7,1,?)`).run(at);
+    setAllowance(f.db,0,{user_id:'member',surface_grant:'surface:codex',at});
+    for(const [surface,mode] of [['grok','unlimited'],['xai','disabled']] as const) setAllowance(f.db,mode,{user_id:'member',surface_grant:`surface:${surface}`,at});
+    seedCreditUsage(f.db,{user_id:'member',surface_grant:'surface:codex',period_start:'2026-06-01',consumed_credits:7,admitted_attempts:1,last_seen_at:at});
     for(const view of ['quota','home']) {
       const doc=await f.open(`/admin?area=me&view=${view}`,'member');
       const table=doc.querySelector(view==='quota'?'[data-member-quota]':'[data-member-home]')!;
@@ -258,7 +251,7 @@ describe('task-oriented console layouts',()=>{
   });
   it('distinguishes the assigned owner, a disabled owner and an unassigned service on the correct page',async()=>{
     const f=fixture();
-    for(let i=0;i<12;i++) f.db.sqlite.prepare("INSERT INTO users (id,account_kind,display_name,login_capable,role,status,created_at,updated_at) VALUES (?,'service',?,0,'user','active',?,?)").run('service-'+String(i).padStart(2,'0'),'Build '+String(i).padStart(2,'0'),at,at);
+    for(let i=0;i<12;i++) seedUser(f.db,{id:'service-'+String(i).padStart(2,'0'),account_kind:'service',display_name:'Build '+String(i).padStart(2,'0'),at});
     f.db.sqlite.prepare("INSERT INTO service_account_owners VALUES ('service-10','member',1,?)").run(at);
     const page=()=>f.open('/admin?view=access&kind=service&page_size=10&page=2');
     expect((await page()).querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('管理人：member@example.com');
@@ -276,8 +269,8 @@ describe('task-oriented console layouts',()=>{
       expect(identity.querySelector('h2')?.textContent).toBe(email);
       expect(identity.querySelector('code')?.textContent).toBe('member');
     }
-    f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('layout-grok','grok','Display only','active',?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:xai','layout-grok',?,?)").run(at,at);
+    seedCredential(f.db,{id:'layout-grok',capability_source:'grok',label:'Display only',at});
+    setDefaultCredential(f.db,'surface:xai','layout-grok',at);
     const doc=await f.open('/admin?view=credentials');
     expect(doc.querySelector('[data-account-key="codex:layout-account"] .account-identity')?.textContent).toContain('默认：Codex');
     expect(doc.querySelector('[data-account-key="grok:layout-grok"] .account-identity')?.textContent).toContain('默认：xAI API');
@@ -285,7 +278,7 @@ describe('task-oriented console layouts',()=>{
   });
   it('separates a key’s original binding from account, quota and explicit xAI permission when replacing',async()=>{
     const f=fixture();
-    f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('team','grok','Team','active',?,?)").run(at,at);
+    seedCredential(f.db,{id:'team',capability_source:'grok',label:'Team',at});
     f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,granted,revision,updated_at) VALUES ('member','team',1,1,?)").run(at);
     f.db.sqlite.prepare("UPDATE api_keys SET scopes=? WHERE id='first'").run('["surface:codex","surface:xai"]');
     f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('first','surface:xai','team',?,?)").run(at,at);
@@ -304,9 +297,9 @@ describe('task-oriented console layouts',()=>{
   });
   it('counts active inheritors independently for each service and preserves unknown impact',async()=>{
     const f=fixture();
-    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('member','surface:codex','limited',0,?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('admin','surface:codex','disabled',NULL,?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES ('member','surface:grok','unlimited',NULL,?,?)").run(at,at);
+    setAllowance(f.db,0,{user_id:'member',surface_grant:'surface:codex',at});
+    setAllowance(f.db,'disabled',{user_id:'admin',surface_grant:'surface:codex',at});
+    setAllowance(f.db,'unlimited',{user_id:'member',surface_grant:'surface:grok',at});
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
     const doc=await f.open('/admin?view=quotas');
     const fact=(service:string)=>doc.querySelector(`[data-quota-default="${service}"] .organization-policy-impact strong`)?.textContent;
@@ -385,8 +378,8 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   const first='personal_11111111-1111-4111-8111-111111111111';
   const second='personal_22222222-2222-4222-8222-222222222222';
   function add(id:string){
-    db.sqlite.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal','Work','active','t','t','chatgpt')").run(id);
-    db.sqlite.prepare("INSERT INTO personal_codex_connections VALUES (?,'member',0,?,?,?,1,?)").run(id,CODEX_OAUTH.clientId,id,id,id);
+    seedCredential(db,{id,kind:'personal',label:'Work',at:'t'});
+    seedPersonalConnection(db,{credential_id:id,owner_user_id:'member',client_id:CODEX_OAUTH.clientId,subject:id,upstream_account_id:id,vault_id:id});
   }
   const form='/admin?area=me&view=keys&client=codex';
   const page=(suffix='')=>open(form+suffix,'member');
@@ -418,7 +411,7 @@ it('shows connection ids on demand and separates identical labels',async()=>{
   const single=await open(path);
   expect(single.querySelector('.account-identity')?.textContent).not.toContain('layout-account');
   expect(single.querySelector('#connection-identifier code')?.textContent).toBe('layout-account');
-  db.sqlite.exec("INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('another-sample','shared','Display only','active','t','t','chatgpt')");
+  seedCredential(db,{id:'another-sample',label:'Display only',at:'t'});
   const rows=[...(await open(path)).querySelectorAll('.account-identity')].map(row=>row.textContent);
   expect(rows).toHaveLength(2);
   expect(new Set(rows).size).toBe(2);

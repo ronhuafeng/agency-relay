@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { setApiKeyCredentialBinding, type OperatorMutationContext } from "../../src/control/operator-mutations";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-06T00:00:00.000Z");
@@ -16,22 +17,13 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   } });
   onTestFinished(() => db.close());
   const at = NOW.toISOString();
-  db.sqlite.prepare(`INSERT INTO users
-    (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
-    VALUES ('admin','admin@example.test','admin@example.test',1,'human','admin','active',?,?),
-      ('owner','owner@example.test','owner@example.test',1,'human','user','active',?,?)`).run(at, at, at, at);
-  db.sqlite.prepare(`INSERT INTO api_keys
-    (id,user_id,key_prefix,key_hash,name,status,scopes,expires_at,created_at)
-    VALUES ('key-bound','owner','display_bound','synthetic-hash','Work','active',?,'2099-01-01T00:00:00.000Z',?)`).run(JSON.stringify(GRANTS), at);
-  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source)
-    VALUES ('codex-current','shared','Current Codex','active',?,?,'chatgpt')`).run(at, at);
-  for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO credentials
-    (id,capability_source,label,status,created_at,updated_at)
-    VALUES (?,'grok',?,'active',?,?)`).run(id, id, at, at);
+  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at });
+  seedUser(db, { id: "owner", email: "owner@example.test", login_capable: true, at });
+  seedCredential(db, { id: "codex-current", label: "Current Codex", at });
+  for (const id of ["grok-current", "grok-new"]) seedCredential(db, { id, capability_source: "grok", refresh_available: 1, at });
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
-  for (const surface of GRANTS) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-    (api_key_id,surface_grant,credential_id,created_at,updated_at)
-    VALUES ('key-bound',?,?,?,?)`).run(surface, surface === GRANTS[0] ? "codex-current" : "grok-current", at, at);
+  seedKey(db, { id: "key-bound", user_id: "owner", key_prefix: "display_bound", key_hash: "synthetic-hash", name: "Work", at,
+    bindings: Object.fromEntries(GRANTS.map(surface => [surface, surface === GRANTS[0] ? "codex-current" : "grok-current"])) });
   const ctx: OperatorMutationContext = {
     env: { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.test" } as Env,
     actor: { kind: "console", userId: "admin", email: "admin@example.test", subject: "synthetic-admin", role: "admin", sessionEpoch: 0 },

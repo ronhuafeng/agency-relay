@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { race, startRaceWorker } from "../support/race";
+import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 const now=new Date("2026-10-02T00:00:00.000Z");
 
@@ -16,15 +17,10 @@ it.each([
 ] as const)("serializes native $operation submissions across real connections (replay=$replay)",async ({operation,replay})=>{
   const directory=mkdtempSync(join(tmpdir(),"relay-issue-race-"));const file=join(directory,"test.sqlite");const db=createTestD1({file});
   try{
-    db.sqlite.exec(`INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('member','member@example.com','member@example.com',1,'human','user','active','t','t');
-      UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-      INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','active','t','t','chatgpt');
-      INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','account','t','t');`);
-    if(operation==="replace")db.sqlite.exec(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('source','member','display','invalid-hash','active','["surface:codex"]','family:source','2026-12-01T00:00:00.000Z','t');
-      INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('source','surface:codex','account','t','t');`);
-    if(operation==="create"&&!replay)for(let index=0;index<4;index++)db.sqlite.prepare(`
-      INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at)
-      VALUES (?,'member',?,'invalid-hash','active','["surface:codex"]',?,'2099-01-01T00:00:00.000Z','t')`).run(`existing-${index}`,`display-${index}`,`family:existing-${index}`);
+    seedUser(db,{id:"member",email:"member@example.com",login_capable:true,at:"t"});setAllowance(db,100);
+    seedCredential(db,{id:"account",label:"Synthetic",at:"t"});setDefaultCredential(db,"surface:codex","account","t");
+    if(operation==="replace")seedKey(db,{id:"source",user_id:"member",key_prefix:"display",key_hash:"invalid-hash",family_id:"family:source",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"account"}});
+    if(operation==="create"&&!replay)for(let index=0;index<4;index++)seedKey(db,{id:`existing-${index}`,user_id:"member",key_prefix:`display-${index}`,key_hash:"invalid-hash",family_id:`family:existing-${index}`,at:"t"});
     const token=await createConsoleSession({DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-race-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env,{id:"member",email:"member@example.com",sessionEpoch:0},now);
     const values={file,token,path:operation==="create"?"/me/ui/keys":"/me/ui/keys/source/replace",body:{submission_id:`submit_${crypto.randomUUID()}`,name:"Work",surfaces:"codex"}};
     const outcomes=await race(

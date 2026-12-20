@@ -7,6 +7,7 @@ import { readTokenResult, type TokenResult } from "../../src/auth/token-result";
 import type { CredentialKind } from "../../src/auth/credential-defaults";
 import type { SubscriptionCredential } from "../../src/auth/subscription-accounts";
 import type { TokenCiphertext } from "../../src/crypto";
+import { seedCredential } from "../support/rows";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
 const EXPIRED = "2026-06-24T00:00:00.000Z";
@@ -619,24 +620,12 @@ class TokenAuthorityDatabase {
     this.testDb = createTestD1();
     this.binding = this.testDb.binding;
     this.sqlite = this.testDb.sqlite;
-    this.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, kind, upstream_email, upstream_account_id, status, expires_at, last_refresh_at, created_at, updated_at, capability_source, label)
-       VALUES (?, 'shared', NULL, NULL, 'active', NULL, NULL, ?, ?, 'chatgpt', 'ChatGPT')`
-    ).run(SHARED_CODEX_AUTH_ID, "2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
-    this.seedSubscriptionAccount("sub_grok");
+    seedCredential(this.sqlite, { id: SHARED_CODEX_AUTH_ID, label: "ChatGPT", at: "2026-06-24T00:00:00.000Z" });
+    seedCredential(this.sqlite, { id: "sub_grok", capability_source: "grok", at: "2026-06-24T00:00:00.000Z" });
   }
 
   close(): void {
     this.testDb.close();
-  }
-
-  seedSubscriptionAccount(id: string): void {
-    this.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, capability_source, label, status, created_at, updated_at)
-       VALUES (?, 'grok', ?, 'active', ?, ?)`
-    ).run(id, id, "2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
   }
 
   statusOf(id: string): string | undefined {
