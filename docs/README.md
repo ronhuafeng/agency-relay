@@ -32,4 +32,4 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 
 Root entrypoints are [README](../README.md), [AGENTS](../AGENTS.md) and [CONTRIBUTING](../CONTRIBUTING.md). Live Agency Relay evidence is owned by [`tests/live/`](../tests/live/) and the release issue, not another product's CI or Stories.
 
-Engineering documentation is **English**, one language per file. Keep current contracts concise and linked; do not add duplicate indexes, design histories or migration journals.
+Engineering documentation is **English**, one language per file. The vendored [UI audit](../.agents/skills/ui-audit/SKILL.md) skill is an upstream copy and stays in its upstream language. Keep current contracts concise and linked; do not add duplicate indexes, design histories or migration journals.
