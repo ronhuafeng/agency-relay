@@ -16,8 +16,11 @@ updates:
       pnpm-development:
         dependency-type: development
 
+  # "/" covers the workflows; the second entry covers the pinned actions inside local composite actions.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday

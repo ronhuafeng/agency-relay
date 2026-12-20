@@ -1,0 +1,32 @@
+name: Prepare tooling
+description: Install the repository-pinned pnpm, Node.js and frozen dependencies. Given a candidate artifact ID, also download, unpack and verify that candidate.
+inputs:
+  candidate-artifact-id:
+    description: Artifact ID of the candidate this run built. The default `none` prepares tooling only, for the job that builds the candidate and for Live tests.
+    default: none
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        cache: pnpm
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Download the candidate
+      if: inputs.candidate-artifact-id != 'none'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ inputs.candidate-artifact-id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/candidate
+    - name: Unpack and verify the candidate
+      if: inputs.candidate-artifact-id != 'none'
+      shell: bash
+      run: |
+        tar -xzf "$RUNNER_TEMP/candidate/candidate.tar.gz"
+        pnpm exec tsx scripts/candidate-artifact.ts verify
