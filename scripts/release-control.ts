@@ -1,7 +1,11 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as consoleClient from "../src/console/generated/console-client";
+import * as consoleStyles from "../src/console/generated/console-styles";
+import { CODEX_API_HOSTNAME } from "../src/plans/execution-plans";
 
 interface Binding { name: string; type: string; text?: string; id?: string; namespace_id?: string; class_name?: string; service_id?: string }
 interface Runtime { compatibility_date: string; compatibility_flags: string[] }
@@ -13,6 +17,7 @@ interface Config {
   d1_databases: { binding: string; database_id: string }[];
   durable_objects: { bindings: { name: string; class_name: string }[] };
   vpc_services?: { binding: string; service_id: string }[];
+  routes?: ProductionRoute[];
 }
 
 type ProductionRoute = { pattern: string; zone_name?: string; custom_domain?: true };
@@ -112,6 +117,45 @@ export function assertMigrations(expected: string[], applied: string[]): void {
     throw new Error("D1 migration ledger differs from the repository migrations; operator review required");
   }
 }
+/** Operator readiness passes only when every production dependency reports ready, not on HTTP 200 alone. */
+export function assertReadiness(readiness: unknown): void {
+  const value = readiness !== null && typeof readiness === "object" ? readiness as Record<string, unknown> : {};
+  if (value.kind !== "readiness" || value.database !== "available" || value.token_authority_binding !== "available" ||
+      value.egress_proxy !== "configured") throw new Error("Operator readiness contract failed");
+}
+interface ConsoleClient { consoleClientDigest: string; consoleChunks: Record<string, string> }
+interface ConsoleStyles { consoleStylesDigest: string; consolePageStyles: Record<string, string> }
+const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+/** Every Console asset path the verified candidate serves, with the digest of its exact bytes. */
+export function consoleAssets(client: ConsoleClient, styles: ConsoleStyles): [path: string, digest: string][] {
+  return [
+    [`/admin/console-${client.consoleClientDigest}.js`, client.consoleClientDigest],
+    [`/admin/console-${styles.consoleStylesDigest}.css`, styles.consoleStylesDigest],
+    ...Object.entries({ ...client.consoleChunks, ...styles.consolePageStyles }).map(([path, source]): [string, string] => [path, sha256(source)])
+  ];
+}
+/** After cutover: zone-routed health, operator readiness and the deployed Console bytes match the candidate. */
+async function smoke(config: Config): Promise<void> {
+  const reach = (url: string, init: RequestInit = {}) =>
+    fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(30_000) }).catch(() => { throw new Error("Production endpoint request failed"); });
+  for (const route of (config.routes ?? []).filter(route => !route.custom_domain)) {
+    const response = await reach(`https://${route.pattern.slice(0, -2)}/healthz`);
+    if (!response.ok) throw new Error(`Production health failed (HTTP ${response.status})`);
+    if ((await response.json().catch(() => null) as { ok?: unknown } | null)?.ok !== true) throw new Error("Worker health failed");
+  }
+  console.log("Production health: PASS");
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret) throw new Error("Missing operator readiness credential");
+  const readiness = await reach(`https://${CODEX_API_HOSTNAME}/admin/readiness`, { headers: { Authorization: `Bearer ${secret}` } });
+  if (!readiness.ok) throw new Error(`Operator readiness HTTP ${readiness.status}`);
+  assertReadiness(await readiness.json().catch(() => null));
+  console.log("Operator readiness: HTTP 200; provider task not exercised");
+  for (const [path, digest] of consoleAssets(consoleClient, consoleStyles)) {
+    const asset = await reach(`https://${config.vars.ADMIN_DASHBOARD_HOST}${path}`);
+    if (!asset.ok || sha256(new Uint8Array(await asset.arrayBuffer())) !== digest) throw new Error("Deployed Console asset differs from verified candidate");
+    console.log(`Deployed Console ${path}: candidate bytes PASS`);
+  }
+}
 async function run(mode: string): Promise<void> {
   const configPath = process.env.WRANGLER_CONFIG_PATH;
   if (!configPath) throw new Error("Missing private production Worker configuration path");
@@ -124,6 +168,7 @@ async function run(mode: string): Promise<void> {
     return;
   }
   const config: Config = JSON.parse(readFileSync(configPath, "utf8"));
+  if (mode === "smoke") return smoke(config);
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const account = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_API_TOKEN;
   if (!account || !token) throw new Error("Missing Cloudflare release credentials");
