@@ -11,7 +11,6 @@ export function isDashboardRoute(request: Request, url: URL, env: Env): boolean 
   if (url.pathname.startsWith("/admin/ui/") && request.method === "POST") {
     return true;
   }
-  if (url.pathname === "/admin/console.js" && request.method === "GET") return true;
   if (isConsoleAsset(url.pathname) && url.search === "" && request.method === "GET") return true;
   return request.method === "GET"
     && (
@@ -53,7 +52,7 @@ export function isOwnConsolePath(pathname: string, method: string): boolean {
   const service = /^\/me\/service-accounts\/[^/]+(.*)$/.exec(pathname);
   if (service) {
     const suffix = service[1]!;
-    if (suffix === "" || suffix === "/setup") return method === "GET";
+    if (suffix === "") return method === "GET";
     return /^\/(?:credits|usage|keys(?:\/|$)|ui\/keys(?:\/|$))/.test(suffix) && isOwnConsolePath(`/me${suffix}`, method);
   }
   if (pathname === "/me" || pathname === "/me/credits" || pathname === "/me/service-availability" || pathname === "/me/usage") return method === "GET";

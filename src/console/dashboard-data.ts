@@ -99,12 +99,10 @@ export type DashboardMutationFlash =
   | { kind: "codex_admission"; auth_id: string; admission_state: "enabled" | "paused" }
   | { kind: "codex_daily_usage"; auth_id: string }
   | { kind: "codex_refresh_error"; auth_id: string; message: string; error_code?: string }
-  | { kind: "codex_logged_out"; auth_id: string }
   | { kind: "codex_oauth_started"; auth_id: string; session_id: string; authorize_url: string; redirect_uri: string }
   | { kind: "grok_created"; account_id: string }
   | { kind: "grok_imported"; account_id: string }
   | { kind: "grok_refreshed"; account_id: string }
-  | { kind: "grok_logged_out"; account_id: string }
   | { kind: "grok_oauth_started"; account_id: string; session_id: string; authorize_url: string; redirect_uri: string }
   | { kind: "credential_default"; surface_grant: string; account_id: string }
   | { kind: "credential_migrated"; provider: "codex" | "grok"; account_id: string; bindings: number; defaults: number }

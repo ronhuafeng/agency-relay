@@ -70,18 +70,6 @@ self.addEventListener("fetch",event=>{
 });`;
 }
 
-/** Caller must enforce dashboard hostname and console session before serving. */
-export function consoleClientResponse(): Response {
-  return new Response(consoleClientSource, {
-    headers: {
-      "Content-Type": "text/javascript; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "X-Robots-Tag": "noindex, nofollow"
-    }
-  });
-}
-
 export function dashboardAppResponse(path: string): Response | null {
   if (!isDashboardAppPath(path)) return null;
   const headers = new Headers({

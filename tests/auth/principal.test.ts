@@ -182,10 +182,6 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
     `${DASHBOARD}/admin/request-state`,
     `${DASHBOARD}/admin/readiness`
   ];
-  const consoleClient = await consoleCall(fixture, `${DASHBOARD}/admin/console.js`, { email: "member@example.com" });
-  expect(consoleClient.status).toBe(200);
-  expect(consoleClient.headers.get("Content-Type")).toContain("javascript");
-  expect(await consoleClient.text()).toContain("createRoot");
   for (const url of memberPaths) {
     const response = await consoleCall(fixture, url, { email: "member@example.com" });
     expect(response.status, url).toBe(403);

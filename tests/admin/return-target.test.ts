@@ -14,13 +14,6 @@ it.each([
   '/login?return=%2Flogin%2Fcallback%3Fcode%3Dsynthetic', '/login?return=https%3A%2F%2Fevil.invalid'
 ])('rejects a non-canonical or unsafe login recovery: %s', value => expect(consoleLoginTarget(value)).toBeNull());
 
-it('normalizes the removed mixed-account category to the member category through login', () => {
-  const original = '/admin?view=access&kind=all&q=example&page_size=10&page=2#people-list';
-  const current = '/admin?view=access&kind=human&q=example&page_size=10&page=2#people-list';
-  expect(consoleReturnTarget(original)).toBe(current);
-  expect(consoleLoginHref(original)).toBe(`/login?${new URLSearchParams({return: current})}`);
-});
-
 it('retains only the opaque Runtime consent return, never OAuth parameters or callbacks',()=>{
   const target='/runtime/consent/12345678-1234-1234-1234-123456789abc';
   expect(consoleReturnTarget(target)).toBe(target);
@@ -50,7 +43,7 @@ it.each([
   '/admin?view=runtime&installation=lark-doc&section=tools&section=members', '/admin?view=access&section=members',
   '/admin?area=me&view=integrations&section=clients',
   '/admin?area=me&view=integrations&installation=lark-doc&section=members',
-  '/admin?view=access&kind=unknown', '/admin?view=usage&kind=human', '//evil.invalid/', '/admin/../admin', '/me/service-accounts/../admin', '/me/service-accounts/svc%2Fkeys',
+  '/admin?view=access&kind=unknown', '/admin?view=access&kind=all', '/admin?view=usage&kind=human', '//evil.invalid/', '/admin/../admin', '/me/service-accounts/../admin', '/me/service-accounts/svc%2Fkeys',
   ...['0','15','10.0','', '9999999'].map(size => `/admin?view=access&page_size=${size}`),
   '/admin?view=access&page_size=10&page_size=20', '/admin?view=setup&page_size=20', '/admin?view=quotas&page_size=20',
   '/me/service-accounts/svc%252Fkeys', '/me/service-accounts/%FF', '/me/service-accounts/%',

@@ -162,7 +162,7 @@ export function projectStoredState(
     }
     return "active";
   }
-  // Unknown non-empty statuses (e.g. legacy refresh_error): still bound → maintainable.
+  // Any other stored status is still bound but not usable: maintainable.
   return "degraded";
 }
 
