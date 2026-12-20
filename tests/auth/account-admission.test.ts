@@ -96,13 +96,17 @@ describe("ChatGPT account admission", () => {
     const send = (kind: "operator" | "admin" | "owner", action: "pause" | "resume", confirm?: number) => {
       const browser = kind !== "operator";
       const host = browser ? "admin.example.test" : "api.trustedtunnel.app";
-      const headers = new Headers({ "Content-Type": "application/json" });
+      // Console routes take the form a browser submits; the operator API takes JSON.
+      const headers = new Headers(browser
+        ? { "Content-Type": "application/x-www-form-urlencoded", Accept: "text/html" }
+        : { "Content-Type": "application/json" });
       if (browser) {
         headers.set("Cookie", `__Host-agency-console=${sessions.get(kind)}`);
         headers.set("Origin", `https://${host}`);
       } else headers.set("Authorization", `Bearer ${f.env.ADMIN_SECRET}`);
       return handleRequest(new Request(`https://${host}/admin/${browser ? "ui/" : ""}codex-auths/account_a/${action}`, {
-        method: "POST", headers, body: JSON.stringify({ confirm })
+        method: "POST", headers,
+        body: browser ? new URLSearchParams(confirm === undefined ? {} : { confirm: String(confirm) }) : JSON.stringify({ confirm })
       }), f.env, { waitUntil() {} }, { now: () => NOW, fetch: async () => { throw new Error("No provider operation expected"); } });
     };
     const unconfirmed = await send("operator", "pause");
@@ -114,7 +118,7 @@ describe("ChatGPT account admission", () => {
     for (const [kind, action, state] of [["operator", "pause", "paused"], ["admin", "resume", "enabled"]] as const) {
       const response = await send(kind, action, 1);
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ auth: { id: "account_a", status: "active", admission_state: state } });
+      if (kind === "operator") expect(await response.json()).toMatchObject({ auth: { id: "account_a", status: "active", admission_state: state } });
       expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: state });
     }
     expect(audits(f.db.sqlite)).toEqual([
