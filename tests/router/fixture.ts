@@ -302,6 +302,21 @@ export async function admin(fixture: Fixture, url: string, input: { method: stri
   }), fixture.env, fixture.ctx, fixture.deps);
 }
 
+/** A console form post as the browser sends it: urlencoded, same-origin, asking for HTML. */
+export async function adminForm(fixture: Fixture, url: string, body: URLSearchParams, headers: Record<string, string> = {}): Promise<Response> {
+  seedDashboardAdmin(fixture);
+  return handleRequest(new Request(url, {
+    method: "POST",
+    headers: {
+      Cookie: `__Host-agency-console=${await consoleCookie(fixture, DASHBOARD_ADMIN_EMAIL)}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Accept": "text/html,application/xhtml+xml",
+      "Origin": new URL(url).origin,
+      ...headers
+    },
+    body: body.toString()
+  }), fixture.env, fixture.ctx, fixture.deps);
+}
 
 export async function consoleCookie(
   fixture: Fixture,

@@ -91,7 +91,7 @@ test.describe('390px self-email confirmation', () => {
     // Restore only the old, now-invalid browser authority to prove a real route rejection.
     await context.addCookies(oldCookies);
     const rejected = await page.evaluate(async () => {
-      const response = await fetch('/admin/ui/users/other/role', { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams({ role: 'admin', confirm: '1' }) });
+      const response = await fetch('/admin/ui/users/other/role', { method: 'POST', headers: { Accept: 'text/html' }, body: new URLSearchParams({ role: 'admin', confirm: '1' }) });
       return response.status;
     });
     expect(rejected).toBe(403);

@@ -8,6 +8,7 @@ import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, Us
 import { scheduledCrons } from "../support/scheduled-crons";
 import {
   admin,
+  adminForm,
   consoleCookie,
   createKey,
   createUser,
@@ -226,52 +227,48 @@ describe("admin pages, accounts, and audit", () => {
     await importSharedAuth(fixture);
     fixture.db.updateSubscriptionAccount("sub_grok_test", "active", "2020-01-01T00:00:00.000Z");
 
+    const keyForm = new URLSearchParams({
+      user_id: user.user.id,
+      name: "Board key",
+      codex_credential_account_id: SHARED_CODEX_AUTH_ID,
+      grok_credential_account_id: "sub_grok_test"
+    });
+    keyForm.append("clients", "codex");
+    keyForm.append("clients", "grok");
+    const browserForm = { "Content-Type": "application/x-www-form-urlencoded", Accept: "text/html", Origin: "https://admin.example.test" };
     const denied = await handleRequest(new Request("https://admin.example.test/admin/ui/keys", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        user_id: user.user.id,
-        scopes: ["surface:codex"]
-      })
+      headers: browserForm,
+      body: keyForm.toString()
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(denied.status).toBe(403);
+    await expect(denied.json()).resolves.toMatchObject({ error: { code: "admin_auth_required" } });
 
     const secretAttempt = await handleRequest(new Request("https://admin.example.test/admin/ui/keys", {
       method: "POST",
-      headers: {
-        Authorization: "Bearer admin-secret",
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({
-        user_id: user.user.id,
-        scopes: ["surface:codex"]
-      })
+      headers: { ...browserForm, Authorization: "Bearer admin-secret" },
+      body: keyForm.toString()
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(secretAttempt.status).toBe(403);
+    await expect(secretAttempt.json()).resolves.toMatchObject({ error: { code: "admin_auth_required" } });
+    expect(fixture.db.apiKeys.size).toBe(0);
 
-    const created = await admin(fixture, "https://admin.example.test/admin/ui/keys", {
-      method: "POST",
-      body: {
-        user_id: user.user.id,
-        name: "Board key",
-        scopes: ["surface:codex", "surface:grok"],
-        codex_credential_account_id: SHARED_CODEX_AUTH_ID,
-        grok_credential_account_id: "sub_grok_test"
-      }
-    });
-    expect(created.status).toBe(201);
-    const createdBody = await created.json() as {
-      id: string;
-      token: string;
-      key_prefix: string;
-      user_id: string;
-      scopes: string[];
+    const created = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", keyForm);
+    expect(created.status).toBe(200);
+    const createdDoc = new JSDOM(await created.text()).window.document;
+    expect(createdDoc.querySelector("main")?.getAttribute("data-dashboard-mutation")).toBe("key_created");
+    const createdRow = [...fixture.db.apiKeys.values()].find((row) => row.user_id === user.user.id)!;
+    const createdBody = {
+      id: String(createdRow.id),
+      token: createdDoc.querySelector("[data-created-token]")?.textContent ?? "",
+      key_prefix: String(createdRow.key_prefix),
+      scopes: JSON.parse(String(createdRow.scopes)) as string[]
     };
     expect(createdBody.token.startsWith("cfwd_")).toBe(true);
-    expect(createdBody.user_id).toBe(user.user.id);
+    expect(createdBody.token.startsWith(createdBody.key_prefix)).toBe(true);
+    expect(fixture.db.apiKeys.size).toBe(1);
     expect(createdBody.scopes).toEqual(["surface:codex", "surface:grok"]);
-    expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("active");
+    expect(createdRow.status).toBe("active");
 
     const auditCreate = fixture.db.operatorMutationAudit.find((row) => row.action === "key.create");
     expect(auditCreate).toMatchObject({
@@ -287,24 +284,25 @@ describe("admin pages, accounts, and audit", () => {
     expect(JSON.stringify(createMeta)).not.toContain(createdBody.token);
     expect(JSON.stringify(fixture.db.operatorMutationAudit)).not.toContain("admin-secret");
 
-    const unconfirmedReplace = await admin(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/replace`, {
-      method: "POST",
-      body: {}
-    });
+    const unconfirmedReplace = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/replace`, new URLSearchParams());
     expect(unconfirmedReplace.status).toBe(400);
+    await expect(unconfirmedReplace.json()).resolves.toMatchObject({ error: { code: "confirm_required" } });
+    expect(fixture.db.apiKeys.size).toBe(1);
 
-    const replaced = await admin(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/replace`, {
-      method: "POST",
-      body: { confirm: true }
-    });
-    expect(replaced.status).toBe(201);
-    const replacementBody = await replaced.json() as {
-      replacement: { id: string; token: string; scopes: string[] };
-      previous: { id: string; status: string };
-      old_key_remains_active: boolean;
-    };
-    expect(replacementBody.old_key_remains_active).toBe(true);
-    expect(replacementBody.previous).toMatchObject({ id: createdBody.id, status: "active" });
+    const replaced = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/replace`, new URLSearchParams({ confirm: "1" }));
+    expect(replaced.status).toBe(200);
+    const replacedDoc = new JSDOM(await replaced.text()).window.document;
+    expect(replacedDoc.querySelector("main")?.getAttribute("data-dashboard-mutation")).toBe("key_replacement_created");
+    expect(replacedDoc.querySelector("[data-replacement-overlap]")?.getAttribute("data-replacement-overlap")).toBe("true");
+    expect(fixture.db.apiKeys.size).toBe(2);
+    const replacementRow = [...fixture.db.apiKeys.values()].find((row) => row.id !== createdBody.id)!;
+    const replacementBody = { replacement: {
+      id: String(replacementRow.id),
+      token: replacedDoc.querySelector("[data-created-token]")?.textContent ?? "",
+      scopes: JSON.parse(String(replacementRow.scopes)) as string[]
+    } };
+    expect(replacementBody.replacement.token.startsWith(String(replacementRow.key_prefix))).toBe(true);
+    expect(replacementRow.user_id).toBe(user.user.id);
     expect(replacementBody.replacement.scopes).toEqual(createdBody.scopes);
     expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("active");
     expect(fixture.db.apiKeys.get(replacementBody.replacement.id)?.status).toBe("active");
@@ -324,31 +322,26 @@ describe("admin pages, accounts, and audit", () => {
     expect(replaceMeta.old_key_remains_active).toBe(true);
     expect(JSON.stringify(replaceMeta)).not.toContain(replacementBody.replacement.token);
 
-    const unconfirmed = await admin(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, {
-      method: "POST",
-      body: {}
-    });
+    const unconfirmed = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, new URLSearchParams());
     expect(unconfirmed.status).toBe(400);
+    await expect(unconfirmed.json()).resolves.toMatchObject({ error: { code: "confirm_required" } });
+    expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("active");
 
-    const revoked = await admin(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, {
-      method: "POST",
-      body: { confirm: true }
-    });
+    const revoked = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, new URLSearchParams({ confirm: "1" }));
     expect(revoked.status).toBe(200);
-    await expect(revoked.json()).resolves.toMatchObject({
-      id: createdBody.id,
-      revoked: true,
-      already_revoked: false
-    });
+    expect(await revoked.text()).toContain('data-dashboard-mutation="key_revoked"');
     expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("revoked");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "key.revoke")).toBe(true);
+    expect(fixture.db.apiKeys.get(replacementBody.replacement.id)?.status).toBe("active");
+    const revokedAt = fixture.db.apiKeys.get(createdBody.id)?.revoked_at;
+    expect(revokedAt).toBeTruthy();
+    expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "key.revoke")).toHaveLength(1);
 
-    const again = await admin(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, {
-      method: "POST",
-      body: { confirm: "1" }
-    });
+    // A repeated revocation reports the same outcome without a second mutation or audit row.
+    const again = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, new URLSearchParams({ confirm: "1" }));
     expect(again.status).toBe(200);
-    await expect(again.json()).resolves.toMatchObject({ already_revoked: true });
+    expect(await again.text()).toContain('data-dashboard-mutation="key_revoked"');
+    expect(fixture.db.apiKeys.get(createdBody.id)).toMatchObject({ status: "revoked", revoked_at: revokedAt });
+    expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "key.revoke")).toHaveLength(1);
 
     const keysPage = await admin(fixture, `https://admin.example.test/admin?view=access&person=${user.user.id}`, { method: "GET" });
     expect(keysPage.status).toBe(200);
@@ -395,19 +388,15 @@ describe("admin pages, accounts, and audit", () => {
     { expires_at_utc: "0000-01-01T00:00" },
     { expires_at_utc: "2027-01-01T12:00+08:00" },
     { expires_at_utc: "2027-01-01" },
-    { expires_at_utc: ["2027-01-01T12:00", "2028-01-01T12:00"] },
-    { expires_at_utc: null },
     { expires_at_utc: "", expires_at: "2027-01-01T12:00:00Z" }
   ])("rejects invalid or ambiguous dashboard expiry before creating a key: %j", async (expiry) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "invalid-expiry@example.com");
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    const response = await admin(fixture, "https://admin.example.test/admin/ui/keys", {
-      method: "POST", body: {
-        user_id: user.user.id, scopes: ["surface:codex"],
-        codex_credential_account_id: SHARED_CODEX_AUTH_ID, ...expiry
-      }
-    });
+    const response = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({
+      user_id: user.user.id, name: "Board key", clients: "codex",
+      codex_credential_account_id: SHARED_CODEX_AUTH_ID, ...(expiry as Record<string, string>)
+    }));
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "expires_at" in expiry ? "ambiguous_expiry" : "invalid_expires_at_utc" } });
     expect(fixture.db.apiKeys.size).toBe(0);
@@ -419,11 +408,12 @@ describe("admin pages, accounts, and audit", () => {
     const user = await createUser(fixture, "legacy-expiry@example.com");
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const expires_at = "2027-01-01T12:45:12.123+08:00";
-    const response = await admin(fixture, "https://admin.example.test/admin/ui/keys", {
-      method: "POST", body: { user_id: user.user.id, name: "Board key", scopes: ["surface:codex"], codex_credential_account_id: SHARED_CODEX_AUTH_ID, expires_at }
-    });
-    expect(response.status).toBe(201);
-    await expect(response.json()).resolves.toMatchObject({ expires_at });
+    const response = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({
+      user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID, expires_at
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('data-dashboard-mutation="key_created"');
+    expect([...fixture.db.apiKeys.values()].find(row => row.user_id === user.user.id)).toMatchObject({ expires_at });
   });
 
   it("renders three one-time client setup files without persisting the plaintext key", async () => {
@@ -687,9 +677,9 @@ describe("admin pages, accounts, and audit", () => {
     const id = "Alex & Morgan / 团队";
     const encoded = encodeURIComponent(id);
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    const issued = await admin(fixture, "https://admin.example.test/admin/ui/keys", { method: "POST", body: { user_id: id, name: "Board key", scopes: ["surface:codex"], codex_credential_account_id: SHARED_CODEX_AUTH_ID } });
-    expect(issued.status).toBe(201);
-    const key = { key: await issued.json() as { id: string } };
+    const issued = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({ user_id: id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID }));
+    expect(issued.status).toBe(200);
+    const key = { key: { id: String([...fixture.db.apiKeys.values()].find(row => row.user_id === id)!.id) } };
     const canonical = `/admin?view=access&amp;person=${encoded}`;
     const mutations = [
       [`users/${encoded}/status`, { status: "disabled", confirm: "1" }],
@@ -715,24 +705,24 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "board-user@example.com");
 
-    const disabled = await admin(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, {
-      method: "POST",
-      body: { status: "disabled", confirm: true }
-    });
-    expect(disabled.status).toBe(200);
-    await expect(disabled.json()).resolves.toMatchObject({
-      id: user.user.id,
-      status: "disabled",
-      previous_status: "active"
-    });
-    expect(fixture.db.users.get(user.user.id)?.status).toBe("disabled");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "user.disable")).toBe(true);
+    expect(fixture.db.users.get(user.user.id)?.status).toBe("active");
 
-    const enabled = await admin(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, {
-      method: "POST",
-      body: { status: "active", confirm: 1 }
-    });
+    const unconfirmed = await adminForm(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, new URLSearchParams({ status: "disabled" }));
+    expect(unconfirmed.status).toBe(400);
+    await expect(unconfirmed.json()).resolves.toMatchObject({ error: { code: "confirm_required" } });
+    expect(fixture.db.users.get(user.user.id)?.status).toBe("active");
+
+    const disabled = await adminForm(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, new URLSearchParams({ status: "disabled", confirm: "1" }));
+    expect(disabled.status).toBe(200);
+    expect(await disabled.text()).toContain('data-dashboard-mutation="user_status"');
+    expect(fixture.db.users.get(user.user.id)?.status).toBe("disabled");
+    const disableAudit = fixture.db.operatorMutationAudit.find((row) => row.action === "user.disable");
+    expect(disableAudit).toMatchObject({ target_id: user.user.id, actor_kind: "access", result: "ok" });
+    expect(JSON.parse(String(disableAudit?.meta))).toMatchObject({ previous_status: "active", status: "disabled" });
+
+    const enabled = await adminForm(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, new URLSearchParams({ status: "active", confirm: "1" }));
     expect(enabled.status).toBe(200);
+    expect(await enabled.text()).toContain('data-dashboard-mutation="user_status"');
     expect(fixture.db.users.get(user.user.id)?.status).toBe("active");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "user.enable")).toBe(true);
   });
@@ -806,10 +796,8 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
 
-    const blockedImport = await admin(fixture, "https://admin.example.test/admin/ui/codex-auth/import", {
-      method: "POST",
-      body: { confirm: true, access_token: "should-not-work" }
-    });
+    const blockedImport = await adminForm(fixture, "https://admin.example.test/admin/ui/codex-auth/import",
+      new URLSearchParams({ confirm: "1", access_token: "should-not-work" }));
     expect([404, 405]).toContain(blockedImport.status);
 
     const accountsPage = await admin(fixture, "https://admin.example.test/admin?view=credentials&account=codex%3Ashared_default", { method: "GET" });
@@ -1045,12 +1033,10 @@ describe("admin pages, accounts, and audit", () => {
     fixture.tokenAuthority.savedToken!.refresh_token = "refresh_token";
     const before = structuredClone(fixture.db.apiKeys.get(key.key.id));
 
-    const refreshed = await admin(fixture, "https://admin.example.test/admin/ui/codex-auths/shared_default/refresh", {
-      method: "POST",
-      body: { confirm: true }
-    });
+    const refreshed = await adminForm(fixture, "https://admin.example.test/admin/ui/codex-auths/shared_default/refresh", new URLSearchParams({ confirm: "1" }));
 
     expect(refreshed.status).toBe(200);
+    expect(await refreshed.text()).toContain('data-mutation-flash="codex_refreshed"');
     expect(fixture.db.apiKeys.size).toBe(1);
     expect(fixture.db.apiKeys.get(key.key.id)).toEqual(before);
     const models = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
@@ -1130,10 +1116,8 @@ describe("admin pages, accounts, and audit", () => {
     expect(created.status).toBe(201);
     const { account } = await created.json() as { account: { id: string } };
 
-    const blockedImport = await admin(fixture, `https://admin.example.test/admin/ui/subscriptions/${account.id}/import`, {
-      method: "POST",
-      body: { confirm: true, session: "{}" }
-    });
+    const blockedImport = await adminForm(fixture, `https://admin.example.test/admin/ui/subscriptions/${account.id}/import`,
+      new URLSearchParams({ confirm: "1", session: "{}" }));
     expect([404, 405]).toContain(blockedImport.status);
 
     const page = await admin(fixture, `https://admin.example.test/admin?view=credentials&account=${encodeURIComponent("grok:"+account.id)}`, { method: "GET" });
@@ -2104,21 +2088,6 @@ function usageRow(row: Partial<UsageSummaryRow> & Pick<UsageSummaryRow, "first_d
 }
 
 /** Board HTML form POST (browser Accept + urlencoded) — exercises wantsHtml + CSP form path. */
-async function adminForm(fixture: Fixture, url: string, body: URLSearchParams, headers: Record<string, string> = {}): Promise<Response> {
-  seedDashboardAdmin(fixture);
-  return handleRequest(new Request(url, {
-    method: "POST",
-    headers: {
-      Cookie: `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      "Accept": "text/html,application/xhtml+xml",
-      "Origin": new URL(url).origin,
-      ...headers
-    },
-    body: body.toString()
-  }), fixture.env, fixture.ctx, fixture.deps);
-}
-
 function zeroUsageTotals(): UsageSummaryTotals {
   return {
     requests: 0,

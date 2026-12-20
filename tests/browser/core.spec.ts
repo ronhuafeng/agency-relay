@@ -64,13 +64,15 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
       const response = await fetch(path, { ...init, headers: { Accept: 'application/json' } }); const body = await response.json() as { error?: { code?: string } };
       return { status: response.status, code: body.error?.code };
     };
+    const form = await fetch('/admin/ui/users/other/status', { method: 'POST', headers: { Accept: 'text/html' }, body: new URLSearchParams({ status: 'disabled', confirm: '1' }) });
+    const outcome = new DOMParser().parseFromString(await form.text(), 'text/html').querySelector('[data-console-terminal-result]');
     return {
-      admin: await request('/admin/ui/users/other/status', { method: 'POST', body: new URLSearchParams({ status: 'disabled', confirm: '1' }) }),
+      admin: { status: form.status, next: outcome?.getAttribute('data-console-next') },
       foreign: await request('/me/keys/other-key', { method: 'DELETE' }),
       absent: await request('/me/keys/absent-key', { method: 'DELETE' })
     };
   });
-  expect(outcomes.admin).toEqual({ status: 403, code: 'admin_required' });
+  expect(outcomes.admin).toEqual({ status: 403, next: '/admin?view=keys' });
   expect(outcomes.foreign).toEqual(outcomes.absent);
   expect(outcomes.foreign.status).toBe(404);
   expect(worker.status('other')).toBe('active');

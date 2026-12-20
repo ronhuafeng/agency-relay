@@ -229,7 +229,7 @@ test.describe('service owner review regressions', () => {
     const form=page.locator(`form[action="/admin/ui/services/${id}/owner"]`);
     const result=await form.evaluate(async node=>{
       const form=node as HTMLFormElement; const fields=new FormData(form);
-      const response=await fetch(form.action,{method:'POST',body:new URLSearchParams([...fields] as [string,string][]),headers:{Accept:'application/json'}});
+      const response=await fetch(form.action,{method:'POST',body:new URLSearchParams([...fields] as [string,string][]),headers:{Accept:'text/html'}});
       return {ownerPresent:fields.has('owner_user_id') || fields.has('owner_selection'),status:response.status};
     });
     expect(result).toEqual({ownerPresent:false,status:400});

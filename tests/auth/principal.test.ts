@@ -29,6 +29,7 @@ async function consoleCall(
     origin?: string | null;
     emailHeader?: string;
     body?: unknown;
+    form?: Record<string, string>;
     bearer?: string;
   } = {}
 ): Promise<Response> {
@@ -54,10 +55,14 @@ async function consoleCall(
     headers.set("Origin", input.origin ?? DASHBOARD);
   }
   if (input.body !== undefined) headers.set("Content-Type", "application/json");
+  if (input.form) {
+    headers.set("Content-Type", "application/x-www-form-urlencoded");
+    headers.set("Accept", "text/html");
+  }
   return handleRequest(new Request(url, {
     method,
     headers,
-    body: input.body === undefined ? undefined : JSON.stringify(input.body)
+    body: input.form ? new URLSearchParams(input.form).toString() : input.body === undefined ? undefined : JSON.stringify(input.body)
   }), fixture.env, fixture.ctx, fixture.deps);
 }
 
@@ -117,9 +122,10 @@ it("creates one ordinary user for a canonical email and never revives a disabled
   const memberMutation = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/${firstBody.user.id}/role`, {
     method: "POST",
     email: "alice+work@example.com",
-    body: { role: "admin", confirm: true }
+    form: { role: "admin", confirm: "1" }
   });
   expect(memberMutation.status).toBe(403);
+  expect(await memberMutation.text()).toContain('data-console-next="/admin?view=keys"');
   expect(fixture.db.users.get(firstBody.user.id)).toMatchObject({ role: "user" });
 
   fixture.db.seedConsoleUser({
@@ -188,14 +194,14 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
   const mutation = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/member_user/status`, {
     method: "POST",
     email: "member@example.com",
-    body: { status: "disabled", confirm: true }
+    form: { status: "disabled", confirm: "1" }
   });
   expect(mutation.status).toBe(403);
   expect(fixture.db.users.get("member_user")).toMatchObject({ role: "user", status: "active" });
   const roleMutation = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/member_admin/role`, {
     method: "POST",
     email: "member@example.com",
-    body: { role: "admin", confirm: true }
+    form: { role: "admin", confirm: "1" }
   });
   expect(roleMutation.status).toBe(403);
   expect(fixture.db.users.get("member_user")?.role).toBe("user");
@@ -242,10 +248,10 @@ it("lets only the protected operator change protection and blocks other administ
     ["email", { email: "different@example.com" }]
   ] as const) {
     const result = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/owner/${action}`, {
-      method: "POST", email: "peer@example.com", body: { ...body, confirm: true }
+      method: "POST", email: "peer@example.com", form: { ...body, confirm: "1" }
     });
     expect(result.status).toBe(409);
-    await expect(result.json()).resolves.toMatchObject({ error: { code: "protected_administrator" } });
+    expect(await result.text()).toContain('data-error-code="protected_administrator"');
   }
   expect(fixture.db.users.get("owner")).toMatchObject({
     role: "admin", status: "active", canonical_email: "owner@example.com", console_session_epoch: 0
@@ -255,9 +261,10 @@ it("lets only the protected operator change protection and blocks other administ
   expect(actions()).toEqual(["user.admin_protect"]);
   await expect((await write(false)).json()).resolves.toEqual({ id: "owner", admin_protected: false });
   const demoted = await consoleCall(fixture, DASHBOARD + "/admin/ui/users/owner/role", {
-    method: "POST", email: "peer@example.com", body: { role: "user", confirm: true }
+    method: "POST", email: "peer@example.com", form: { role: "user", confirm: "1" }
   });
   expect(demoted.status).toBe(200);
+  expect(await demoted.text()).toContain('data-dashboard-mutation="user_role"');
   expect(fixture.db.users.get("owner")?.role).toBe("user");
   expect(actions()).toEqual(["user.admin_protect", "user.admin_unprotect", "user.demote"]);
 });
@@ -269,9 +276,10 @@ it("preserves the last administrator, email history, and revoked keys", async ()
   const self = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/life_admin/role`, {
     method: "POST",
     email: "life-admin@example.com",
-    body: { role: "user", confirm: true }
+    form: { role: "user", confirm: "1" }
   });
   expect(self.status).toBe(200);
+  expect(await self.text()).toContain('data-console-next="/admin?view=keys"');
   expect(fixture.db.users.get("life_admin")?.role).toBe("user");
   const stale = await consoleCall(fixture, `${DASHBOARD}/admin/usage?scope=all&limit=1`, { email: "life-admin@example.com" });
   expect(stale.status).toBe(403);

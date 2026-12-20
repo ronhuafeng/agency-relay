@@ -46,68 +46,77 @@ async function fixture() {
       (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'old',?,?)`).run(id, `surface:${surface}`, NOW.toISOString(), NOW.toISOString());
   }
   const session = await createConsoleSession(runtime.env, {id: "admin", email: "admin@example.com", sessionEpoch: 0}, NOW);
-  const request = (path: string, fields?: [string, string][], accept = "text/html") => handleRequest(new Request(`${ORIGIN}${path}`, {
+  const deps = {...runtime.deps, now: () => NOW, fetch: async () => { throw new Error("Unexpected provider call"); }};
+  const request = (path: string, fields?: [string, string][]) => handleRequest(new Request(`${ORIGIN}${path}`, {
     method: fields ? "POST" : "GET",
-    headers: {Cookie: `__Host-agency-console=${session}`, Accept: accept, ...(fields ? {Origin: ORIGIN} : {})},
+    headers: {Cookie: `__Host-agency-console=${session}`, Accept: "text/html", ...(fields ? {Origin: ORIGIN} : {})},
     body: fields ? new URLSearchParams(fields) : undefined
-  }), runtime.env, runtime.ctx, {...runtime.deps, now: () => NOW, fetch: async () => { throw new Error("Unexpected provider call"); }});
+  }), runtime.env, runtime.ctx, deps);
+  const api = (method: string, path: string, body?: unknown) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
+    method,
+    headers: {Authorization: "Bearer admin-secret", ...(body === undefined ? {} : {"Content-Type": "application/json"})},
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }), runtime.env, runtime.ctx, deps);
   const bindings = () => db.sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials ORDER BY api_key_id,surface_grant").all();
   const defaults = () => db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults ORDER BY surface_grant").all();
   const status = () => db.sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get();
   const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY id").all();
-  return {db, env: runtime.env, request, bindings, defaults, status, audits, cleanup, purged,
+  return {db, env: runtime.env, request, api, bindings, defaults, status, audits, cleanup, purged,
     failRead(value: boolean) { failedRead = value; }, failCleanup(value: boolean) { failedCleanup = value; }};
 }
 
 describe("native credential task commit boundary", () => {
-  it.each(["text/html","application/json"])("rejects a ChatGPT connection addressed as a Grok one before logout with %s", async accept => {
+  it.each(["form","api"])("rejects a ChatGPT connection addressed as a Grok one before disconnect through the %s route", async entrance => {
     const f = await fixture();
     f.db.sqlite.exec("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('chatgpt-id','chatgpt','Synthetic ChatGPT','active','t','t')");
-    const response = await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]],accept);
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({error:{code:"invalid_capability_source"}});
+    const response = entrance === "form"
+      ? await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]])
+      : await f.api("DELETE","/admin/subscriptions/chatgpt-id");
+    expect(response.status).toBe(entrance === "form" ? 404 : 400);
+    expect(await response.json()).toMatchObject({error:{code:entrance === "form" ? "credential_account_not_found" : "invalid_capability_source"}});
     expect(f.db.sqlite.prepare("SELECT id,status FROM credentials ORDER BY id").all()).toEqual([{id:"chatgpt-id",status:"active"},{id:"new",status:"active"},{id:"old",status:"active"}]);
     expect(f.cleanup).toEqual([]); expect(f.purged).toEqual([]); expect(f.audits()).toEqual([]);
   });
 
-  it("preserves JSON orphan cleanup while the HTML task refuses an absent account", async () => {
+  it("keeps orphan cleanup on the admin API while the form task refuses an absent account", async () => {
     const f = await fixture();
     f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new'; UPDATE organization_surface_credential_defaults SET credential_id='new'; DELETE FROM credentials WHERE id='old'");
     expect((await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]])).status).toBe(404);
     expect(f.cleanup).toEqual([]); expect(f.purged).toEqual([]); expect(f.audits()).toEqual([]);
-    const response = await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]],"application/json");
+    const response = await f.api("DELETE","/admin/subscriptions/old");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({account_id:"old",revoked:true,d1:"absent",storage_cleared:true});
     expect(f.cleanup).toEqual([]); expect(f.purged).toEqual(["subscription:old"]);
     expect(f.audits()).toHaveLength(1); expect(f.audits()[0]).toMatchObject({action:"credential.grok_storage_purge",result:"ok"});
   });
 
-  it("preserves the existing JSON migration and UI disconnect alias", async () => {
+  it("migrates and disconnects through the admin API", async () => {
     const f = await fixture();
-    const blocked = await f.request("/admin/ui/subscriptions/old/disconnect",[],"application/json");
+    const blocked = await f.api("DELETE","/admin/subscriptions/old");
     expect(blocked.status).toBe(409);
     expect(f.status()).toEqual({status:"active"});
     expect(f.cleanup).toEqual([]);
-    const migrated = await f.request("/admin/ui/subscriptions/old/migrate",[
-      ["replacement_account_id","new"],["key_ids[]","move"],["key_ids[]","keep"],
-      ["default_surfaces[]","grok"],["default_surfaces[]","xai"]
-    ],"application/json");
+    const migrated = await f.api("POST","/admin/subscriptions/old/migrate",{
+      replacement_account_id:"new",key_ids:["move","keep"],default_surfaces:["grok","xai"]
+    });
     expect(migrated.status).toBe(200);
     expect((await migrated.json()) as Record<string,unknown>).toMatchObject({migrated_bindings:4,migrated_defaults:2});
     expect(f.status()).toEqual({status:"retiring"});
     expect(f.cleanup).toEqual([]);
-    const disconnected = await f.request("/admin/ui/subscriptions/old/disconnect",[],"application/json");
+    const disconnected = await f.api("DELETE","/admin/subscriptions/old");
     expect(disconnected.status).toBe(200);
-    expect(await disconnected.json()).toMatchObject({completion:"complete",d1_status:"revoked",token_cleanup:"cleared",live_bindings:0});
+    expect(await disconnected.json()).toEqual({account_id:"old",revoked:true,d1:"revoked",completion:"complete",token_cleanup:"cleared"});
     expect(f.status()).toEqual({status:"revoked"});
     expect(f.cleanup).toEqual(["subscription:old"]);
+    expect(f.audits().find(row => row.action === "credential.disconnect")).toMatchObject({result:"ok",meta:JSON.stringify({kind:"grok",live_bindings:0,force:false})});
+    expect((await f.api("POST","/admin/subscriptions/old/disconnect")).status).toBe(404);
   });
 
-  it.each([false,true])("retains the JSON logout outcome with partial cleanup=%s", async failed => {
+  it.each([false,true])("reports the admin API disconnect outcome with partial cleanup=%s", async failed => {
     const f = await fixture();
     f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new'; UPDATE organization_surface_credential_defaults SET credential_id='new'");
     f.failCleanup(failed);
-    const response = await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]],"application/json");
+    const response = await f.api("DELETE","/admin/subscriptions/old");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({account_id:"old",revoked:true,d1:"revoked",completion:failed?"partial":"complete",token_cleanup:failed?"failed":"cleared",...(failed?{recovery:"retry_cleanup"}:{})});
     expect(f.status()).toEqual({status:"revoked"});
@@ -150,9 +159,9 @@ describe("native credential task commit boundary", () => {
     const response = await f.request("/admin/ui/subscriptions/old/migrate", [
       ["replacement_account_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
       ["default_surfaces[]", "grok"], ["default_surfaces[]", "xai"], ["confirm", "1"]
-    ], "application/json");
+    ]);
     expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({error: {code: "xai_access_denied"}});
+    expect(new JSDOM(await response.text()).window.document.querySelector('[data-error-code="xai_access_denied"]')).not.toBeNull();
     expect(f.bindings()).toEqual(bindings);
     expect(f.defaults()).toEqual(defaults);
     expect(f.status()).toEqual({status: "active"});

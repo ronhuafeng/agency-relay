@@ -164,16 +164,16 @@ describe("credential defaults and retirement", () => {
     const token = await createConsoleSession(env, { id: "admin_user", email: "admin@example.com", sessionEpoch: 0 }, NOW);
     const request = new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
       method: "POST",
-      headers: { Cookie: `__Host-agency-console=${token}`, Origin: "https://admin.example.test", "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: true, credential_account_id: "codex_a" })
+      headers: { Cookie: `__Host-agency-console=${token}`, Origin: "https://admin.example.test", "Content-Type": "application/x-www-form-urlencoded", Accept: "text/html" },
+      body: new URLSearchParams({ confirm: "1", credential_account_id: "codex_a" }).toString()
     });
     let reachedBody!: () => void;
     let releaseBody!: () => void;
     const started = new Promise<void>(resolve => { reachedBody = resolve; });
     const held = new Promise<void>(resolve => { releaseBody = resolve; });
-    const json = request.json.bind(request);
+    const text = request.text.bind(request);
     // A slow body is an actual await between entry authorization and the SQL commit.
-    Object.defineProperty(request, "json", { value: async () => { reachedBody(); await held; return json(); } });
+    Object.defineProperty(request, "text", { value: async () => { reachedBody(); await held; return text(); } });
     const response = handleRequest(request, env, { waitUntil() {} }, { now: () => NOW, fetch: async () => { throw new Error("Unexpected network"); } });
     expect(await Promise.race([started.then(() => true), response.then(() => false)])).toBe(true);
     sqlite.exec(change);
@@ -365,9 +365,15 @@ describe("credential default routes", () => {
     expect(denied.headers.get("Content-Type")).toContain("application/json");
     expect(await denied.json()).toMatchObject({ error: { code: "credential_cleanup_not_ready" } });
     expect(cleanupAttempts).toBe(0);
-    const disconnected = await admin(runtime, `${path}/disconnect`, { method: "POST" });
+    const disconnected = await admin(runtime, path, { method: "DELETE" });
     expect(disconnected.status).toBe(200);
-    expect(await disconnected.json()).toEqual({ completion: "partial", d1_status: "revoked", token_cleanup: "failed", recovery: "retry_cleanup", live_bindings: 0 });
+    expect(await disconnected.json()).toEqual({
+      ...(kind === "codex" ? { auth_id: "old" } : { account_id: "old", d1: "revoked" }),
+      revoked: true, completion: "partial", token_cleanup: "failed", recovery: "retry_cleanup"
+    });
+    expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "revoked" });
+    expect(JSON.parse((sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE action='credential.disconnect'").get() as { meta: string }).meta))
+      .toEqual({ kind, live_bindings: 0, force: false });
     const retried = await admin(runtime, `${path}/cleanup`, { method: "POST" });
     expect(retried.status).toBe(200);
     expect(retried.headers.get("Content-Type")).toContain("application/json");
@@ -404,33 +410,26 @@ describe("credential default routes", () => {
       const body = await member.json() as { services: Array<{ surface: string; available: boolean }> };
       expect(body.services.find((service) => service.surface === "codex")).toEqual({ surface: "codex", available: true });
       expect(JSON.stringify(body)).not.toContain("shared_default");
+      const browserForm = { "Content-Type": "application/x-www-form-urlencoded", Accept: "text/html" };
+      const defaultForm = new URLSearchParams({ confirm: "1", credential_account_id: "shared_default" }).toString();
       const denied = await handleRequest(new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
         method: "POST",
-        headers: {
-          Cookie: `__Host-agency-console=${memberCookie}`,
-          Origin: "https://admin.example.test",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ confirm: true, credential_account_id: "shared_default" })
+        headers: { ...browserForm, Cookie: `__Host-agency-console=${memberCookie}`, Origin: "https://admin.example.test" },
+        body: defaultForm
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(denied.status).toBe(403);
+      await expect(denied.json()).resolves.toMatchObject({ error: { code: "admin_required" } });
       const unguarded = await handleRequest(new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
         method: "POST",
-        headers: {
-          Cookie: `__Host-agency-console=${memberCookie}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ confirm: true, credential_account_id: "shared_default" })
+        headers: { ...browserForm, Cookie: `__Host-agency-console=${memberCookie}` },
+        body: defaultForm
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(unguarded.status).toBe(403);
+      await expect(unguarded.json()).resolves.toMatchObject({ error: { code: "browser_write_rejected" } });
       const forced = await handleRequest(new Request("https://admin.example.test/admin/ui/codex-auths/shared_default/force-disconnect", {
         method: "POST",
-        headers: {
-          Cookie: `__Host-agency-console=${memberCookie}`,
-          Origin: "https://admin.example.test",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ confirm: true })
+        headers: { ...browserForm, Cookie: `__Host-agency-console=${memberCookie}`, Origin: "https://admin.example.test" },
+        body: new URLSearchParams({ confirm: "1" }).toString()
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(forced.status).not.toBe(200);
     }

@@ -3,7 +3,7 @@ import { userRole, userStatus } from "../auth/principal";
 import { setAdminProtection, setUserStatus, setUserRole, changeUserEmail, type OperatorMutationContext } from "./operator-mutations";
 import { getUser } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
-import { firstString, isConfirmValue, isRecord } from "../records";
+import { firstString, headerMediaType, isConfirmValue, isRecord } from "../records";
 import { HttpError, adminRouteNotFound, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
 import { type CodexAuthRow } from "../codex/types";
@@ -81,6 +81,30 @@ export async function readJsonObject(request: Request): Promise<JsonObject> {
     throw new HttpError(400, "Request body must be a JSON object", "invalid_request_error", "invalid_json_object");
   }
   return parsed as JsonObject;
+}
+
+/** The body of a console form post. `scopes`, `clients` and `name[]` fields are lists. */
+export async function readFormObject(request: Request): Promise<JsonObject> {
+  if (headerMediaType(request.headers.get("Content-Type")) !== "application/x-www-form-urlencoded") {
+    throw new HttpError(415, "Submit this form as application/x-www-form-urlencoded.", "invalid_request_error", "form_body_required");
+  }
+  const body: JsonObject = {};
+  for (const [key, value] of new URLSearchParams(await request.text())) {
+    if (key === "scopes" || key === "clients" || key.endsWith("[]")) {
+      const name = key.replace(/\[\]$/, "");
+      const existing = body[name];
+      if (Array.isArray(existing)) {
+        existing.push(value);
+      } else if (typeof existing === "string") {
+        body[name] = [existing, value];
+      } else {
+        body[name] = [value];
+      }
+    } else {
+      body[key] = value;
+    }
+  }
+  return body;
 }
 
 export function publicCodexAuth(row: CodexAuthRow | null) {
