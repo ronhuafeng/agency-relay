@@ -86,8 +86,9 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   expect((await rejectedAttack.json() as { error: { code: string } }).error.code).toBe('browser_write_rejected');
   expect(worker.requests.at(-1)).toMatchObject({ path: '/me/ui/keys/member-key/revoke', cookiePresent: true, origin: ATTACKER_ORIGIN, fetchSite: 'same-site' });
   expect(worker.keyMetadata().find((key) => key.id === 'member-key')?.status).toBe('active');
-  const blocked = await page.goto('/admin?view=credentials');
-  expect(blocked?.status()).toBe(404);
+  const own = await page.goto('/admin?view=credentials');
+  expect(own?.status()).toBe(200);
+  await expect(page.locator('[data-member-view="credentials"]')).toBeVisible();
   expect(await page.locator('body').textContent()).not.toContain('Synthetic Codex');
 });
 
@@ -164,7 +165,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
     // Native navigation leaves the old document interactive before headers.
     // A locator click waits for that request; real mouse input must not.
     const nextRead = page.waitForRequest(request => request.isNavigationRequest()
-      && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('view') === 'credits');
+      && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('view') === 'credit-policy');
     await Promise.all([
       page.waitForEvent('load'),
       page.mouse.click(quotaTarget!.x + quotaTarget!.width / 2, quotaTarget!.y + quotaTarget!.height / 2)

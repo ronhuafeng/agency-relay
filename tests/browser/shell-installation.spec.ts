@@ -248,7 +248,7 @@ for (const destination of ['用量报告', '上游连接', '成员与服务']) t
   const response = page.waitForResponse(response => response.request().isNavigationRequest()
     && response.request().frame() === page.mainFrame() && new URL(response.url()).pathname === '/admin');
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: destination, exact: true }).click();
-  expect((await response).status()).toBe(destination === '用量报告' ? 200 : 404);
+  expect((await response).status()).toBe(destination === '成员与服务' ? 404 : 200);
   await expect(page.locator('[data-user-id],[data-person-detail],[data-credential-detail],form[action="/admin/ui/credit-defaults"]')).toHaveCount(0);
   await expect(page.getByRole('navigation', {name:'控制台页面'})).toHaveCount(0);
   await expect(page.getByRole('navigation', {name:'成员页面'})).toBeVisible();
