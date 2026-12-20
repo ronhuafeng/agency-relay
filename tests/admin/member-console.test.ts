@@ -179,9 +179,12 @@ describe("role-aware console", () => {
     expect(homeHtml).not.toContain("shared_default");
     expect(homeHtml).not.toContain("Accounts");
 
-    const blocked = await open("/admin?view=credentials");
-    expect(blocked.status).toBe(404);
-    expect(await blocked.text()).not.toContain("shared_default");
+    // A member's credentials view is their own personal connections, never the shared ones.
+    const own = await open("/admin?view=credentials");
+    expect(own.status).toBe(200);
+    const ownHtml = await own.text();
+    expect(ownHtml).toContain('data-member-view="credentials"');
+    expect(ownHtml).not.toContain("shared_default");
 
     const quota = await open("/admin?view=credits");
     const quotaHtml = await quota.text();

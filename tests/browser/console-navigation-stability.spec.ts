@@ -26,9 +26,9 @@ for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh serve
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "people"; });
 
   const originalUrl = page.url();
-  const held = worker.hold({ method: "GET", path: "/admin", view: "credits" });
+  const held = worker.hold({ method: "GET", path: "/admin", view: "credit-policy" });
   const request = page.waitForRequest(request => request.isNavigationRequest()
-    && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get("view") === "credits");
+    && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get("view") === "credit-policy");
   try {
     await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "额度政策", exact: true }).click({noWaitAfter: true});
     await held.entered;

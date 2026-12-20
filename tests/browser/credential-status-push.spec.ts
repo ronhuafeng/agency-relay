@@ -20,7 +20,7 @@ test("a credential notification updates the open exact detail while retaining it
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
   worker.setBoundCredentialStatus("reauth_required"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(detail.locator("[data-credential-status]")).toHaveText("需要重新连接");
-  await expect(page.locator('[data-credential-key="chatgpt:fixture-codex"] [data-credential-status]')).toHaveText("需要重新连接");
+  await expect(page.locator('li[data-credential-key="chatgpt:fixture-codex"] [data-credential-status]')).toHaveText("需要重新连接");
   await expect(detail.locator("[data-credential-hint]")).toContainText("请重新登录");
   await expect(detail.getByRole("button", {name: "刷新连接", exact: true})).toBeDisabled();
   await expect(detail.getByRole("button", {name: "重新连接", exact: true})).toBeVisible();
