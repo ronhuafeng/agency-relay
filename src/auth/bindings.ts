@@ -352,10 +352,10 @@ export async function replaceApiKeySurfaceCredential(
   ), env.DB.prepare(
     `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
      SELECT ?, ?, ?, ?, ?, ?, ?, 'key.credential_binding.set',
-       'api_key_surface_credential', ?, 'ok', ?, ?, ? WHERE changes() = 1`
+       'api_key_surface_credential', ?, 'ok', ?, ? WHERE changes() = 1`
   ).bind(generateId("oma"), timestamp, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
     `${input.api_key_id}:${input.surface_grant}`, actor.requestId,
-    JSON.stringify({api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}), timestamp)]).catch(error => { throw mapXaiBindingError(error); });
+    JSON.stringify({api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}))]).catch(error => { throw mapXaiBindingError(error); });
   if (d1ChangeCount(results[0]) !== 1) {
     const current = await env.DB.prepare(`SELECT ${serviceAdminAuthoritySql} AS allowed`)
       .bind(...authority).first<{allowed: number}>();

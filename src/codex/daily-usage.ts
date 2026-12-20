@@ -224,9 +224,9 @@ export async function saveDailyUsageSettings(
       .bind(JSON.stringify(policy), accountId, currentRevision, account.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?, ?, ?, ?, ?, ?, ?, 'credential.codex_daily_usage', 'credential', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
+      SELECT ?, ?, ?, ?, ?, ?, ?, 'credential.codex_daily_usage', 'credential', ?, 'ok', ?, ? WHERE changes() = 1`)
       .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role, accountId,
-        actor.requestId, JSON.stringify({ action, revision: currentRevision + 1, enabled: policy.enabled }), at)
+        actor.requestId, JSON.stringify({ action, revision: currentRevision + 1, enabled: policy.enabled }))
   ]);
   if (d1ChangeCount(write) === 1 && d1ChangeCount(audit) === 1) return;
   await assertServiceAdmin(env, actor);

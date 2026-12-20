@@ -151,9 +151,9 @@ function auditPersonalConnection(
 ) {
   return env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
     SELECT ?, ?, 'access', u.canonical_email, NULL, u.id, u.role,
-      ?, 'personal_codex_connection', ?, 'ok', ?, NULL, ?
+      ?, 'personal_codex_connection', ?, 'ok', ?, NULL
     FROM users u WHERE u.id = ? AND changes() = 1`)
-    .bind(generateId("oma"), at, action, id, requestId, at, ownerId);
+    .bind(generateId("oma"), at, action, id, requestId, ownerId);
 }
 
 export async function disconnectPersonal(

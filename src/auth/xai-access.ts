@@ -48,10 +48,10 @@ export async function setXaiAccess(env: Env, actor: LifecycleActor, input: {
       updated_at = excluded.updated_at, granted = excluded.granted, revision = excluded.revision`)
     .bind(input.user_id, input.account_id, at, Number(input.granted), input.expected_revision, Number(input.expected_granted), ...authority);
   const result = await env.DB.batch([change, env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ? WHERE changes() = 1`)
     .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
       input.granted ? "xai_access.grant" : "xai_access.revoke", input.user_id, actor.requestId,
-      JSON.stringify({account_id: input.account_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}), at)]);
+      JSON.stringify({account_id: input.account_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}))]);
   if (d1ChangeCount(result[1]) !== 1) {
     await assertServiceAdmin(env, actor);
     throw conflict();

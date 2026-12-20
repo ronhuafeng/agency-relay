@@ -27,10 +27,10 @@ export async function commitCodexAdmission(
       WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(admissionState, authId, ...authority),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, 'ok', ?, ? WHERE changes() = 1`)
       .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
         admissionState === "paused" ? "credential.codex_pause" : "credential.codex_resume", authId,
-        actor.requestId, JSON.stringify({ admission_state: admissionState }), at),
+        actor.requestId, JSON.stringify({ admission_state: admissionState })),
     env.DB.prepare(`SELECT ${CODEX_AUTH_COLUMNS} FROM credentials
       WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(authId, ...authority)

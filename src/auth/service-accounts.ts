@@ -46,9 +46,9 @@ export function serviceAdminAuthorityBindings(env: Env, actor: LifecycleActor): 
 }
 function audit(env: Env, actor: LifecycleActor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
   return env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ?, ? WHERE changes() = ?`)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ? WHERE changes() = ?`)
     .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId,
-      actor.role, action, id, actor.requestId, JSON.stringify(meta), at, changes);
+      actor.role, action, id, actor.requestId, JSON.stringify(meta), changes);
 }
 async function rejected(env: Env, actor: LifecycleActor): Promise<never> {
   if (actor.userId) {

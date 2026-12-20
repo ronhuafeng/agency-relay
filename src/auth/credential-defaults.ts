@@ -495,11 +495,11 @@ function auditStatement(
     ? `INSERT INTO operator_mutation_audit (
          ${OPERATOR_MUTATION_AUDIT_COLUMNS}
        )
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, ?, ?, ${metaSql}, ?
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, ?, ?, ${metaSql}
        WHERE changes() > 0`
     : `INSERT INTO operator_mutation_audit (
          ${OPERATOR_MUTATION_AUDIT_COLUMNS}
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, ?, ?, ?, ?)`;
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, ?, ?, ?)`;
   return env.DB.prepare(sql).bind(
     generateId("oma"),
     at,
@@ -512,8 +512,7 @@ function auditStatement(
     input.targetId,
     result,
     actor.requestId,
-    JSON.stringify(input.meta),
-    at
+    JSON.stringify(input.meta)
   );
 }
 
