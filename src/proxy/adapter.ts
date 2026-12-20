@@ -211,7 +211,7 @@ export async function forwardTransparentProxy(
   return transparentResponse(upstream, request, options, deps);
 }
 
-async function fetchManualProvider(
+export async function fetchManualProvider(
   request: Request,
   deps: AppDependencies,
   upstreamUrl: string,

@@ -175,3 +175,11 @@ its separate limit; the CI Job still has its declared overall cancellation bound
 This suite still does **not** establish successful xAI Batch submission/results/cancel, deferred Chat completion retrieval, Documents Search, or creation of realtime client secrets. Those shared-authority workflows require explicit valid fixtures and honest independent outcome oracles before being counted as covered. Deployed Feishu login and production MCP authorization are separate release acceptance boundaries.
 
 See [surfaces](../../docs/product/surfaces.md) for the exact Plan allowlists and [verification gates](../../docs/develop/gates.md) for the L2/L3 evidence boundary. No executed Live history or key availability is inferred from this source tree.
+
+### Online verification scenarios
+
+Keep the independent operation reference when removing a plan. Add a reference and an explicit safe disposition for each new method. The SQL and catalog tests in `tests/router/verification.test.ts` run in normal CI. Browser projects exercise the two panels against synthetic data. Neither needs a personal credential.
+
+For a fixed read, check the grant, owner, binding, credential generation, effective route and charge. Update the probe revision when changing the scenario or minimum usable result. Use only a bounded response and a product-level oracle, such as a selectable model or voice. Keep unavailable actions visible and explain the prerequisite. Never substitute an adjacent success, a handshake or a rejection for task evidence. Never persist payloads or credentials.
+
+The server allows 12 starts per actor per minute and eight concurrent leases, deduplicates active checks, and times out after eight seconds without retries. A lost lease expires after 15 seconds. Refresh before deciding whether another attempt is appropriate. Local Live examples use a separate API key supplied at runtime and do not write online verification history.

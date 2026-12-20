@@ -1,3 +1,5 @@
+import {Verification} from "./verification";
+export function VerificationIsland(){return <><div id="verification-root"><Verification/></div><IslandData id="verification-props" kind="verification" value={true}/></>}
 import { buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "../client-setup";
 import { AddAccountView, AccessChoiceView, MemberKeyForm } from "./forms";
 import { CopySecretView, DisclosureView } from "./secrets";
@@ -74,6 +76,7 @@ type IslandModel =
   | {readonly kind: "people-create"; readonly value: PeopleCreateControl}
   | {readonly kind: "credit-table"; readonly value: readonly CreditTableRow[]}
   | {readonly kind: "task-editor"; readonly value: TaskEditorControl}
+  | {readonly kind:"verification";readonly value:true}
   | {readonly kind: "routes"; readonly value: readonly RouteRow[]}
   | {readonly kind: "usage-comparison"; readonly value: UsageComparisonControl}
   | {readonly kind: "request-filters"; readonly value: RequestFiltersControl}

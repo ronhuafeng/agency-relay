@@ -174,6 +174,13 @@ function hydrateControl(node: HTMLScriptElement): void {
     if (control && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <TaskEditorView control={control}/>));
     return;
   }
+  if(node.dataset.uiProps==="verification"){
+    void import("./page-controls").then(({Verification})=>{
+      const root=document.getElementById("verification-root");
+      if(node.isConnected && root && !hydrated.has(root)) hydrated.set(root,hydrateRoot(root,<Verification/>));
+    }).catch(()=>showLoadFailure(node));
+    return;
+  }
   if (node.dataset.uiProps === "routes") {
     void import("./page-controls").then(({readRoutes, RoutesView}) => {
       if (!node.isConnected) return;

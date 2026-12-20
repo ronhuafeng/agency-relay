@@ -1,6 +1,7 @@
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json" with { type: "json" };
 import { HttpError } from "../errors";
-import { originEgress } from "../plans/upstreams";
+import { policySnapshot } from "./settings";
+import { UPSTREAMS, originEgress } from "../plans/upstreams";
 
 /**
  * Egress sits below every forwarder, like a system proxy setting: callers fetch the real upstream
@@ -39,7 +40,7 @@ declare global {
   }
 }
 
-type EgressProxyEnv = { EGRESS_PROXY?: unknown; EGRESS_PROXY_SECRET?: string };
+type EgressProxyEnv = { DB?:D1Database; EGRESS_PROXY?: unknown; EGRESS_PROXY_SECRET?: string };
 
 function egressProxy(env: EgressProxyEnv): { fetch: Fetcher["fetch"]; secret: string } {
   const binding = env.EGRESS_PROXY as { fetch?: unknown } | null | undefined;
@@ -53,12 +54,17 @@ function egressProxy(env: EgressProxyEnv): { fetch: Fetcher["fetch"]; secret: st
   return { fetch: (input, init) => proxy.fetch(input, init), secret: env.EGRESS_PROXY_SECRET };
 }
 
+const underlying=new WeakMap<typeof fetch,typeof fetch>();
 /**
  * `baseFetch` with the egress policy applied. A proxied origin with a missing binding or secret
  * rejects before anything is sent.
  */
-export function egressFetch(env: EgressProxyEnv, baseFetch: typeof fetch): typeof fetch {
-  return async (input, init) => {
+export function egressFetch(env: EgressProxyEnv, wrapped: typeof fetch, options:{
+  context?:{egress?:"direct"|"proxy"};
+  once?:{origin:string;egress:"direct"|"proxy"};
+}={}): typeof fetch {
+  const baseFetch=underlying.get(wrapped)??wrapped;
+  const send:typeof fetch=async (input, init) => {
     const request = input instanceof Request ? input : null;
     const url = new URL(request ? request.url : String(input));
     const headers = new Headers(init?.headers ?? request?.headers);
@@ -66,7 +72,12 @@ export function egressFetch(env: EgressProxyEnv, baseFetch: typeof fetch): typeo
     const marked = EGRESS_CONTROL_HEADERS.some(name => headers.has(name));
     for (const name of EGRESS_CONTROL_HEADERS) headers.delete(name);
 
-    if (originEgress(url.origin, headers.get("upgrade")?.toLowerCase() === "websocket") === "direct") {
+    const ws=headers.get("upgrade")?.toLowerCase()==="websocket";
+    const known=Object.values(UPSTREAMS).some(u=>u.origin===url.origin);
+    const choice=ws || !known ? "direct" : options.once?.origin===url.origin ? options.once.egress :
+      (env.DB && (await policySnapshot(env.DB)).get(url.origin)?.selection) ?? originEgress(url.origin,false);
+    if(options.context) options.context.egress=choice;
+    if (choice==="direct") {
       return marked ? baseFetch(input, { ...init, headers }) : baseFetch(input, init);
     }
     const proxy = egressProxy(env);
@@ -80,6 +91,8 @@ export function egressFetch(env: EgressProxyEnv, baseFetch: typeof fetch): typeo
       : { ...init };
     return proxy.fetch(`${EGRESS_PROXY_VPC_ORIGIN}${url.pathname}${url.search}`, { ...forwarded, headers });
   };
+  underlying.set(send,baseFetch);
+  return send;
 }
 
 /** Metadata-only readiness. Never performs a request and never exposes binding identity. */

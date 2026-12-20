@@ -16,7 +16,7 @@ import { type MemberAccessModel, type MemberKeyFact, type MemberSurfaceFact, typ
 import { useMemberScope } from "../../member-scope";
 import { Button } from "../components/button";
 import { ConfirmationFallback } from "../fields";
-import { CopySecretIsland, MemberKeyFormIsland, TaskEditorIsland } from "../islands";
+import { VerificationIsland, CopySecretIsland, MemberKeyFormIsland, TaskEditorIsland } from "../islands";
 import { type CheckControl, type SelectControl } from "../models";
 import { UsagePage, type UsagePageModel } from "./usage";
 import { SyncTask } from "./setup";
@@ -147,6 +147,7 @@ export function MemberHomePage({model,tools,personalAvailable=false}: {
       <a className="action-link" href={memberHref("keys")}>管理密钥<Icon name="arrow"/></a>
     </div>
     {needsAdministrator && !blocked && <p className="caption">如需开通或调整受限服务，请联系管理员。</p>}
+    {!scope.service && <VerificationIsland/>}
     <CapabilityComparison model={{ view: capabilityView }} />
     {!toolsFirst && directory}
   </>;

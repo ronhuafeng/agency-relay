@@ -4,6 +4,8 @@ export interface AppDependencies {
 }
 
 export interface RequestContext {
+  egress?: "proxy" | "direct";
+  verification?: { connection:string; generation?:number };
   requestId: string;
   startedAt: number;
   clientRequestId?: string;

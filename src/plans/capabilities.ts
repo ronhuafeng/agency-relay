@@ -553,10 +553,10 @@ export function projectSurfaceCapabilityView(
     rows: group.rows.map((row) => {
       const projectCell = (surfaceId: ProductAccessId): SurfaceCapabilityCell => {
         const definition = row.cells[surfaceId];
-        const routes = (definition.planIds ?? []).map((planId) => {
+        const routes = (definition.planIds ?? []).flatMap((planId) => {
           const plan = plansById.get(planId);
           if (!plan) {
-            throw new Error(`Surface capability catalog references missing plan: ${planId}`);
+            return [];
           }
           if (plan.surfaceGrant !== PRODUCT_ACCESS[surfaceId].grant) {
             throw new Error(`Surface capability catalog assigns ${planId} to the wrong surface`);

@@ -6,6 +6,8 @@ import type { UsageObserver } from "../plans/execution-plans";
 import { apiEquivalentValue } from "./api-value";
 
 interface RequestAuditSubject {
+  egress?:string;
+  probe?:boolean;
   request_id?: string | null;
   plan_id: string;
   user_id: string;
@@ -37,8 +39,8 @@ function prepareAuditInsert(
       input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens,
       provider_cost_usd_ticks, created_at,
       cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version,
-      terminal_event, observation_error_code, usage_observer)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      terminal_event, observation_error_code, usage_observer,egress,is_probe)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.id,
     input.request_id ?? null,
@@ -63,7 +65,7 @@ function prepareAuditInsert(
     input.apiValue?.version ?? null,
     input.terminal_event?.replace(/^response\./, "") ?? null,
     input.observation_error_code ?? null,
-    input.usage_observer
+    input.usage_observer,input.egress??null,Number(!!input.probe)
   );
 }
 
@@ -88,7 +90,7 @@ export async function commitProviderAttemptAccounting(
     && executionPlanPresentation(input.plan_id).costBasis === "openai_standard"
     ? apiEquivalentValue(input.usage_capture) : null;
   await prepareAuditInsert(env, {
-    id: input.audit_id,
+    id: input.audit_id, egress:input.egress,probe:input.probe,
     usage_observer: input.usage_observer,
     request_id: input.request_id,
     plan_id: input.plan_id,

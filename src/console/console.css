@@ -194,6 +194,10 @@ td.actions{white-space:nowrap}
 .surface-capability-view>summary small{color:var(--color-muted-foreground);font-size:var(--typography-technical-font-size);line-height:var(--typography-label-line-height)}
 .surface-capability-view>summary:focus-visible{outline:3px solid var(--color-ring);outline-offset:4px}
 .surface-capability-view[open]>summary{border-bottom:1px solid var(--color-border)}
+.verification-body{overflow-wrap:anywhere}
+.verification-body>[data-slot=native-select-wrapper]{max-width:100%}
+.verification-body>button{justify-self:start}
+.verification-actions{display:flex;flex-wrap:wrap;gap:var(--space-compact)}
 .surface-capability-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-content);padding:var(--space-content) 0}
 .surface-capability-authorities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-compact)}
 .surface-capability-authorities article{display:grid;align-content:start;gap:calc(var(--space-inset) - var(--control-divider));padding:0 var(--space-compact) 0 0}
@@ -232,7 +236,7 @@ table.surface-capability-table[data-slot=table] tbody th{height:auto;white-space
 .surface-capability-table,.surface-capability-table tbody,.surface-capability-table tr,.surface-capability-table th,.surface-capability-table td{display:block;width:100%;white-space:normal}
 .surface-capability-table td[data-surface-cell]{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:baseline;gap:var(--space-micro)}
 .capability-mobile-surface{display:block;color:var(--color-muted-foreground)}
-.capability-paths,.capability-detail{grid-column:2}
+.surface-capability-table :is(.capability-paths,.capability-detail){grid-column:2}
 }
 
 /* Application shell and shared controls */

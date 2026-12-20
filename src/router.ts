@@ -39,7 +39,7 @@ export async function handleRequest(
     startedAt: deps.now().getTime()
   };
   // Everything below fetches the real upstream URL; the egress policy applies beneath it.
-  deps = { ...deps, fetch: egressFetch(env, deps.fetch) };
+  deps = { ...deps, fetch: egressFetch(env, deps.fetch, {context:requestContext}) };
 
   try {
     request = canonicalIngressRequest(request);

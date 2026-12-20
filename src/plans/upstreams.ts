@@ -7,7 +7,7 @@ export type UpstreamEgress = "proxy" | "direct";
 
 /**
  * The upstream origins and the default egress policy: one row per origin says how its HTTP requests
- * leave Agency Relay. This table is the only place an egress is chosen: `src/egress/fetch.ts` applies it
+ * leave Agency Relay. Administrators can override the default for HTTP: `src/egress/fetch.ts` applies it
  * to every outbound request by destination origin, so plans and forwarders never name an egress.
  * Kept free of the plan catalog so the console client can name upstreams without bundling every plan.
  */

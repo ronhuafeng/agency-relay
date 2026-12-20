@@ -1,3 +1,4 @@
+import {verification} from "../verification/service";
 import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
 import { formProductScopes } from "./mutations";
 import { wantsHtml, isAdminDashboardPage, isOwnConsolePath } from "./request";
@@ -92,6 +93,10 @@ export async function authorizeConsole(
     await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime, read);
     return response;
   };
+  if(url.pathname==="/me/verification"){
+    const result=await verification(request,env,principal,{fetch:fetcher,now:currentTime},request.method==="POST"?await readOwnBody(request):{});
+    return finishRead(jsonResponse(result,{headers:{"Cache-Control":"private, no-store"}}));
+  }
   if (url.pathname.startsWith("/me/credentials") && isOwnConsolePath(url.pathname, request.method)) {
     const deps = { fetch: fetcher, now: currentTime };
     const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };

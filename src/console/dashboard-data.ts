@@ -1,3 +1,4 @@
+import {policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
 import {isRuntimeSection} from "./runtime-location";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
@@ -313,6 +314,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "routes": {
+    const policy=await policySnapshot(input.env.DB);
     const plans = listExecutionPlans();
     const outcomes = new Map((await queryRouteRecentOutcomes(input.env, plans.map(plan => plan.id))).map(row => [row.plan_id, row]));
     const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
@@ -334,7 +336,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         upstream: upstream.id,
         upstreamLabel: upstream.label,
         upstreamPath: plan.upstream.path,
-        egress: originEgress(upstream.origin, plan.upgrade === "websocket"),
+        egress: plan.upgrade === "websocket" ? "direct" : policy.get(upstream.origin)?.selection ?? originEgress(upstream.origin,false),
         grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
         slotLabel: plan.credentialSlot === "chatgpt" ? "ChatGPT" : "Grok",
         last_success_at: attempt?.last_success_at ?? null,

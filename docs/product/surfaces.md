@@ -31,6 +31,13 @@ Each request uses the key's stored binding in `api_key_surface_credentials`; a m
 
 ## Capability discovery
 
+Open **逐项验证 API** in the member workspace or **出口测试与接口验证** under 服务路由. Search by method, path, alias or status. Expanding the panel reads stored metadata only. The comparison table gives historical examples. Only a scoped operation result describes an attempt with the selected connection.
+
+The [reference inventory](../../src/verification/references.ts) includes upstream and local protocol references, including App Server and external services. They require their own runtime and authorization. A reference cannot admit a request. Missing plans remain searchable as 尚未接入. HTTP, WebSocket and MCP operations are distinct. 已接入 describes routing. 未验证, 验证中, 已验证, 验证未通过 and 需要条件 describe task evidence. Old generations, revisions and egresses are historical.
+
+For a new check, select a connection bound to one of your active keys. Members can use personal connections. Administrators may also select their own shared bindings. The console uses the existing admission and credential authorities and needs no plaintext key. It offers fixed zero-charge catalog reads only. A missing grant, resource, account prerequisite or safe scenario is a reason to stop. Writes and paid work require separate arrangements. No tool call is inferred from MCP initialization.
+
+
 Members can open **比较客户端能力** in their workspace. Administrators see the same catalog when issuing a key. Expand an interface count to see exact methods and paths. The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, quota, upstream plan and model still apply.
 
 - **已实测** applies to the named task on a test connection. It does not certify every model, account or adjacent operation. See the [API examples](../../tests/live/README.md#codex-api-examples) for reproducible checks.

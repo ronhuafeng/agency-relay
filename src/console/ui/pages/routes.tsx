@@ -1,3 +1,4 @@
+import {Verification} from "../verification";
 import { formatNumber, formatOperatorInstantOrDash, presentText } from "../../format";
 import { VisibleRowFilter } from "../chrome";
 import { Badge } from "../components/badge";
@@ -117,6 +118,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
         <div className="route-host-identity"><h2 id={headingId} className={tabbed ? "sr-only" : undefined}>{label}</h2><code>{UPSTREAMS[upstream].origin}</code></div>
       </div>
       <p className="field-help" data-route-egress-summary="">{egressSummary(routes)}</p>
+      <Verification upstream={upstream}/>
       {services.map(([protocol, service]) =>
         <p key={protocol} className="field-help" data-route-scope={protocol}>{services.length > 1 ? `${service}：` : ""}{PROTOCOL_SCOPE[protocol]}</p>)}
       <div className="route-inspection-grid" onInput={event => {
