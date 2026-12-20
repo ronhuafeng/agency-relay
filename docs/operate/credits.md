@@ -100,13 +100,6 @@ can include history without receipts. None of these counts is a provider token
 measurement or a monetary charge. Confirmation counts a persisted terminal
 outcome, including provider rejection or transport error, not just success.
 
-The [state model](../../tests/models/CreditFacts.tla) is a design model: CI does
-not execute it. It describes admission conservation and cap safety for two
-owners, two months and competing attempts, and its missing-receipt configuration
-describes the rejected counter-only commit. It permits absent terminal
-confirmation and makes no provider-progress or unbounded refinement claim. Real
-SQL tests, deployed D1 readback and completed provider tasks are the evidence.
-
 ### Member request lookup
 
 From the exact personal or delegated service key, open **最近计次请求** to
@@ -152,7 +145,7 @@ bill.
 
 ## Operator and member interfaces
 
-Normal administration uses a Feishu-authenticated active admin in Quotas/People. Members see only their own state through `GET /me/credits`. `/me` is personal for admins too.
+Normal administration uses a Feishu-authenticated active admin on 额度政策 (`credit-policy`) and 成员与服务 (`people`). Members see only their own state through `GET /me/credits`. `/me` is personal for admins too.
 
 Operator paths:
 

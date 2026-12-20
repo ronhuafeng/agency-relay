@@ -420,7 +420,7 @@ Styling ownership and runtime-geometry exceptions follow the
 | Switch local views of the same selected object | Tabs; only show tabs when there is a real choice. Arrow-key behavior and focus follow the primitive. |
 | Submit a task | Text button beside the input or affected object. Use primary emphasis for that task's main action. |
 | Confirm a consequential change | Alert dialog with target, effect, explicit cancel and action label; retain the native form confirmation path. |
-| Edit an account's existing quota policy | Compare policy facts in a table, with a confirmed request-admission switch and edit icon. Keep the per-row editor and drafts mounted while collapsed; native rendering exposes the complete form. Enabling opens a policy choice rather than inventing a cap. |
+| Edit an account's existing credit policy | Compare policy facts in a table, with a confirmed request-admission switch and edit icon. Keep the per-row editor and drafts mounted while collapsed; native rendering exposes the complete form. Enabling opens a policy choice rather than inventing a cap. |
 | Compare a chart with daily ledger values | Label the metric and UTC dates. Each focusable bar and missing-measurement marker identifies its day and series. Place the scoped account/model detail table after the chart. The default chart and its measurements are available without script. |
 | Read secondary help or diagnostic facts | Labeled popover with title, close control, bounded size and keyboard access. Main task facts remain visible. |
 | Access account identity and sign-out | Compact avatar/menu trigger with a dropdown; use the current server-projected identity. |

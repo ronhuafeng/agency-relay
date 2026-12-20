@@ -18,7 +18,7 @@ Preserve an accepted published protocol, fixture identity or historical compatib
 
 Keep permutations of pure rules at the owning module/interface. Verify UI wiring through rendered controls and observable actions, and reserve a bounded number of real browser/edge/provider journeys for effects that cannot be proven at a lower layer. Do not replay every permutation at every layer.
 
-Test the implementation through the interface its real callers use. Doubles belong at explicit external seams; do not replace the router, credential selector, quota transition or other subject under test with a lookalike fixture and then count calls to it. A Mock cannot prove D1 atomic admission, TokenAuthority persistence, actual provider capabilities or a transaction spanning systems. Use real SQL-backed contracts where the invariant requires them.
+Test the implementation through the interface its real callers use. Doubles belong at explicit external seams; do not replace the router, credential selector, credit admission or other subject under test with a lookalike fixture and then count calls to it. A Mock cannot prove D1 atomic admission, TokenAuthority persistence, actual provider capabilities or a transaction spanning systems. Use real SQL-backed contracts where the invariant requires them.
 
 Follow writes and denial to an authoritative consumer endpoint. A 200 response, button click, changed row count or emitted event alone does not prove the operation's effect. Keep deterministic synthetic proofs distinct from opt-in live provider and deployed release evidence. Skipped, missing, stale or unrun evidence never becomes a pass.
 

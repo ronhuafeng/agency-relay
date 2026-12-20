@@ -10,7 +10,7 @@ This is the contract for the email-first organization console. Open GitHub Issue
 
 V1 has one organization and two application roles, `admin` and `user`. The dashboard host admits a person through one Feishu custom app. Agency Relay accepts only a verified mailbox whose domain is `CONSOLE_EMAIL_DOMAIN`, then stores an 8-hour host-only session. Do not create a password, a second login provider, or a multi-tenant model.
 
-The browser leaves the dashboard only for the Feishu authorization page and returns to `/login/callback`. Do not keep Cloudflare Access in front of that host. Client hosts continue using Agency Relay bearer API keys. Do not add browser redirects to API client surfaces. `ADMIN_SECRET` remains a separate operator identity, not a browser login.
+The browser leaves the dashboard only for the Feishu authorization page and returns to `/login/callback`. No Cloudflare Access sits in front of that host. Client hosts continue using Agency Relay bearer API keys. Do not add browser redirects to API client surfaces. `ADMIN_SECRET` remains a separate operator identity, not a browser login.
 
 An expired or unbound callback asks the browser to start a fresh login. A provider or session-store failure offers a retry. A confirmed foreign mailbox asks for the organization account, while an incomplete profile asks the administrator to check identity and mailbox access. A callback bound to a valid one-use state preserves the validated read-only destination. The next request checks current authority before showing it. Browser logout ends that session. API keys and tool-client authorizations retain their own revocation controls.
 
@@ -39,7 +39,7 @@ A different verified email is a different login identity by default. An admin ma
 
 Email migration is a reauthentication boundary. The mailbox update, console-session epoch change, and success audit commit together. Previously issued browser sessions and in-flight login snapshots from an older epoch cannot authenticate the renamed account. Session creation validates the captured mailbox and epoch at its INSERT; verification joins the session with the current user in one snapshot. Disable also advances that epoch, and re-enable never restores an older browser session. Role changes are read from the current user, not frozen into a session.
 
-Browser reauthentication is not API-key revocation; a compromised or copied bearer needs a separate explicit revoke or replacement. Changing a mailbox or session epoch does not change key hashes, bindings, quotas, usage, or stable user IDs.
+Browser reauthentication is not API-key revocation; a compromised or copied bearer needs a separate explicit revoke or replacement. Changing a mailbox or session epoch does not change key hashes, bindings, credit policies, usage, or stable user IDs.
 
 After a change, a request carrying the old email must not resolve the renamed account. Because JIT is enabled, an otherwise still-authorized old email can become a separate ordinary account; it must not inherit the renamed account's rights or history. Directory alias retirement and old-address admission are operator responsibilities.
 
@@ -106,12 +106,12 @@ checked at commit; guessing a later revision cannot attribute a transfer to a
 stale prior owner.
 
 `/me/service-accounts/:id` is an explicit service context for safe metadata, keys,
-quota, usage and setup. Personal `/me` continues to select the signed-in human.
+credits, usage and setup. Personal `/me` continues to select the signed-in human.
 Owners reuse the canonical name, expiry, five-family capacity, bounded replacement
 overlap and complete usable sticky-binding rules. The service's stable ID owns all
 keys, families, scopes, bindings, allowances, consumption and history; the human's
 personal capacity and allowance are unchanged. Owners cannot select upstream IDs,
-change service identity/status, quota/defaults, assignment or organization audit.
+change service identity/status, credit policy/defaults, assignment or organization audit.
 Foreign, unassigned and missing service IDs produce equivalent denial.
 
 Each key write checks the current active human, mailbox, session epoch, service

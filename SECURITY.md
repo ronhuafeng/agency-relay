@@ -210,14 +210,10 @@ Disabling a user rejects subsequent Agency Relay authorization/admission only. [
 
 ## Secret and evidence handling
 
-Store Worker secrets in secret bindings, never source. Production operator values may live in ignored root `.env`; local-only Worker secrets belong in ignored `.dev.vars` and must not copy production values. Never make `.env`, `.dev.vars`, `.wrangler`, `auth.json`, local `.codex` state, `worker-secret.json`, `local-secrets`, private keys or tunnel tokens Git-visible. The only `.codex` exception is `.codex/config.toml`, which holds plugin enablement and the Relay MCP URL and contains no credential values. Never commit development or production credentials. Use the existing `pnpm run scan:git-artifacts` for relevant artifact work.
+Store Worker secrets in secret bindings, never source. Production operator values may live in ignored root `.env`; local-only Worker secrets belong in ignored `.dev.vars` and must not copy production values. [`.gitignore`](.gitignore) is the one list of local secret and state paths that must never be Git-visible, and CI rejects any tracked file it matches. The only `.codex` exception is `.codex/config.toml`, which holds plugin enablement and the Relay MCP URL and contains no credential values. Never commit development or production credentials.
 
 Canonical mutation audit records only allowlisted metadata, actor identity/role snapshots, targets and results. No keys, key hashes, tokens, passwords, prompt/output content, raw SSE, media, whole bodies or OAuth callbacks. Success audit and D1-owned state should commit together; rejected conditional writes must not leave false success records.
 
 Egress must never log Authorization, `X-Egress-Secret`, request/response bodies or provider token material. Header Provenance Manifest evidence contains normalized header names only; remove the egress secret and manifest before the backend request.
 
 The only intentional provider-secret response exception is the explicitly delegated xAI client-secret endpoint, whose response remains opaque and unlogged. It is not permission to expose Agency Relay-held credentials elsewhere.
-
-## Release safety
-
-Before a release admits members through Feishu, prove ordinary users cannot reach any admin surface. [Rollback](docs/operate/release.md#rollback) owns what a rollback must never restore and what a code rollback leaves unchanged.

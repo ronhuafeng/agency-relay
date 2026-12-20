@@ -102,8 +102,7 @@ The decoded credential limit stays the same.
 After an uncertain HTML operation, use its read-only recovery link. It offers
 the recovery for the pending phase described below. A known write
 stays known when a subsequent page read fails. Do not reload a native POST to seek
-another result. Production activation still requires the Runtime release issue's
-separate domain, fresh credential and operator authority.
+another result.
 An expired console session rejects the native form before reading its body or
 performing the operation. Its login link retains only the owning read-only page;
 sign-in does not replay the rejected POST.
@@ -176,7 +175,7 @@ A disconnect leaves only the stored token record's identity and `revoked` status
 
 ChatGPT and Grok creation each take only a safe label. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
 
-The administrator console's `GET /admin/events/credentials` WebSocket sends only invalidation messages after credential metadata commits. `GET /admin/credential-status` reads safe local state without refreshing tokens or probing providers. Both require a current administrator console session; the operator bearer and member sessions cannot subscribe. The channel uses the separate `CREDENTIAL_EVENTS` Durable Object binding and `v2-credential-events` migration. It rechecks session authority before notifications and on a one-minute alarm; reconnect and browser polling recover missed events. Notification delivery failure does not change a credential operation's outcome. Deploy the binding and migration with the Worker under the [release procedure](release.md); local checks do not establish deployed connectivity.
+The administrator console's `GET /admin/events/credentials` WebSocket sends only invalidation messages after credential metadata commits. `GET /admin/credential-status` reads safe local state without refreshing tokens or probing providers. Both require a current administrator console session; the operator bearer and member sessions cannot subscribe. The channel uses the separate `CREDENTIAL_EVENTS` Durable Object binding and `v2-credential-events` migration. It rechecks session authority before notifications and on a one-minute alarm; reconnect and browser polling recover missed events. Notification delivery failure does not change a credential operation's outcome. Local checks do not establish deployed connectivity.
 
 ## Daily usage control for a shared ChatGPT credential
 

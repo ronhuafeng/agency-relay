@@ -10,8 +10,8 @@ The accepted product design is an email-first, single-organization console:
 
 ```text
 Browser -> Feishu -> organization mailbox -> host-only session -> Agency Relay user/admin role
-   user -> own keys, usage, quota, and setup
-   admin -> people, roles, quotas, credentials, and audit
+   user -> own keys, usage, credits, and setup
+   admin -> people, roles, credit policy, credentials, and audit
 
 Client -> Agency Relay API key -> active user + exact surface grant
        -> effective allowance + sticky credential binding
