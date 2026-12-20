@@ -202,7 +202,6 @@ class DashboardTestDatabase {
         row.token_measurements,
         row.provider_cost_usd_ticks,
         row.cost_measurements,
-        `${firstDay}T00:00:00.000Z`,
         row.last_seen_at
       );
     }
