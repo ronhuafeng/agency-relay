@@ -2,7 +2,8 @@
  * Parse Codex CLI session / auth.json artifacts into storeable Codex tokens.
  * Accepts the token fields nested under `tokens` or at the top level.
  */
-import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
+import { HttpError } from "../errors";
+import { rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../session-import";
 import { asRecord, firstString, looksLikeJson } from "../records";
 import { codexJwtClaims } from "./oauth";
 import type { ChatGptTokenRecord } from "../auth/token-records";
