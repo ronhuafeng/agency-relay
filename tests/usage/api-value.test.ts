@@ -11,7 +11,7 @@ const usage: CapturedProviderUsage = {
   reasoning_tokens: 8, total_tokens: 110, provider_cost_usd_ticks: null
 };
 const value = (model: string, overrides: Partial<CapturedProviderUsage> = {}) =>
-  apiEquivalentValue({ model, response_id: null, usage: { ...usage, ...overrides } });
+  apiEquivalentValue({ model, usage: { ...usage, ...overrides } });
 
 describe("OpenAI Standard API-equivalent USD", () => {
   it("formats integer ticks without cent rounding and rejects unsafe amounts", () => {
@@ -92,7 +92,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
     for (const plan of ["codex.responses", "grok.production.responses"]) {
       await commitProviderAttemptAccounting(fixture.env, {
         audit_id: plan, plan_id: plan, user_id: "reserve-user", status: "ok",
-        usage_observer: "responses", usage_capture: {model: "gpt-reserve", response_id: null, usage: pricedUsage}
+        usage_observer: "responses", usage_capture: {model: "gpt-reserve", usage: pricedUsage}
       }, new Date("2026-12-15T08:00:00Z"));
       const expectCodex = plan === "codex.responses";
       const row = await fixture.env.DB.prepare(
@@ -117,7 +117,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
     const commit = (id: string, plan: string, model: string, overrides: Partial<CapturedProviderUsage> = {}) =>
       commitProviderAttemptAccounting(fixture.env, {
         audit_id: id, plan_id: plan, user_id: "priced-user", status: "ok", upstream_status: 200,
-        usage_observer: "responses", usage_capture: {model, response_id: null, usage: {...usage, ...overrides}}
+        usage_observer: "responses", usage_capture: {model, usage: {...usage, ...overrides}}
       }, new Date("2026-10-07T08:00:00Z"));
     await commit("priced-short", "codex.responses", "gpt-5.5");
     await commit("priced-long", "codex.responses", "gpt-5.5", {input_tokens: 272001, cached_input_tokens: 0, output_tokens: 10});

@@ -129,9 +129,7 @@ describe("Provider Attempt gate", () => {
       now: () => COMPLETED_AT,
       requestContext: {
         requestId: "request_provider_attempt",
-        startedAt: STARTED_AT.getTime(),
-        sessionId: "session_provider_attempt",
-        threadId: "thread_provider_attempt"
+        startedAt: STARTED_AT.getTime()
       },
       auth: {
         user: { id: "user_provider_attempt" },
@@ -165,7 +163,6 @@ describe("Provider Attempt gate", () => {
       upstreamStatus: 200,
       errorCode: "relay_postprocess_failed",
       usage: {
-        response_id: "response_provider_attempt",
         model: "grok-4.5",
         usage: {
           input_tokens: 10,
@@ -199,7 +196,7 @@ describe("Provider Attempt gate", () => {
 
     expect(sqlite.prepare(`
       SELECT plan_id, status, upstream_status, error_code, response_model,
-             response_id, input_tokens, cached_input_tokens, output_tokens,
+             input_tokens, cached_input_tokens, output_tokens,
              reasoning_tokens, total_tokens, provider_cost_usd_ticks
       FROM request_audit
     `).get()).toEqual({
@@ -208,7 +205,6 @@ describe("Provider Attempt gate", () => {
       upstream_status: 200,
       error_code: "relay_postprocess_failed",
       response_model: "grok-4.5",
-      response_id: "response_provider_attempt",
       input_tokens: 10,
       cached_input_tokens: 4,
       output_tokens: 6,

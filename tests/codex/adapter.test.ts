@@ -446,7 +446,6 @@ describe("codex adapter", () => {
     await expect(response.text()).resolves.toBe(REASONING_SUMMARY_SSE);
     await Promise.all(waits);
     expect(captured).toEqual([{
-      response_id: "resp_usage",
       model: "gpt-5.4",
       usage: {
         input_tokens: 10,
@@ -545,7 +544,7 @@ describe("codex adapter", () => {
     await expect(response.text()).resolves.toBe(REASONING_SUMMARY_SSE);
     await Promise.all(waits);
     expect(captured).toHaveLength(1);
-    expect(captured[0]).toMatchObject({ response_id: "resp_usage", model: "gpt-5.4" });
+    expect(captured[0]).toMatchObject({ model: "gpt-5.4" });
     expect(observations).toEqual([expect.objectContaining({
       observation_status: "ok",
       terminal_event: "response.completed",
@@ -583,7 +582,7 @@ describe("codex adapter", () => {
     expect(response.headers.get("content-encoding")).toBe(encoding);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
     await Promise.all(waits);
-    expect(captured).toMatchObject([{ response_id: "resp_usage", model: "gpt-5.4", usage: { total_tokens: transport === "http_sse" ? 17 : 201 } }]);
+    expect(captured).toMatchObject([{ model: "gpt-5.4", usage: { total_tokens: transport === "http_sse" ? 17 : 201 } }]);
     expect(observations).toMatchObject([{ observation_status: "ok", usage_captured: true, transport,
       stream_bytes: bytes.byteLength, terminal_event: "response.completed" }]);
   });
@@ -747,7 +746,6 @@ describe("codex adapter", () => {
     await expect(response.text()).resolves.toBe(body);
     await Promise.all(waits);
     expect(captured).toEqual([{
-      response_id: "resp_unary",
       model: "gpt-5.5",
       usage: {
         input_tokens: 4,

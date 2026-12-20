@@ -1741,7 +1741,6 @@ describe("admin pages, accounts, and audit", () => {
         key_id: key.key.id,
         status: "ok",
         upstream_status: 200,
-        response_id: "resp_stream_usage",
         input_tokens: 11,
         output_tokens: 13,
         total_tokens: 24
@@ -1794,7 +1793,6 @@ describe("admin pages, accounts, and audit", () => {
       });
       expect(fixture.db.audit[0]).toMatchObject({
         status: "ok",
-        response_id: null,
         input_tokens: null,
         output_tokens: null,
         total_tokens: null
@@ -1838,7 +1836,6 @@ describe("admin pages, accounts, and audit", () => {
         total_tokens: 24
       });
       expect(fixture.db.audit[0]).toMatchObject({
-        response_id: "resp_stream_usage",
         input_tokens: 11,
         cached_input_tokens: 4,
         output_tokens: 13,
@@ -1948,7 +1945,6 @@ describe("admin pages, accounts, and audit", () => {
       });
       expect(fixture.db.audit).toHaveLength(1);
       expect(fixture.db.audit[0]).toMatchObject({
-        response_id: "resp_stream_usage",
         total_tokens: 24
       });
     } finally {

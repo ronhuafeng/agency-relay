@@ -189,8 +189,6 @@ async function commitTerminalOutcome(
       status: outcome.requestStatus,
       upstream_status: outcome.upstreamStatus,
       error_code: outcome.errorCode,
-      session_id: input.requestContext.sessionId ?? null,
-      thread_id: input.requestContext.threadId ?? null,
       latency_ms: Math.max(0, completedAt.getTime() - input.requestContext.startedAt),
       usage_observer: input.plan.usageObserver,
       usage_capture: usage,

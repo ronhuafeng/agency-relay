@@ -66,7 +66,7 @@ interface StoredRequest {
   output_tokens: number | null; reasoning_tokens: number | null; provider_cost_usd_ticks: number | null; created_at: string;
 }
 
-// Explicit field allowlist. response_id, session/thread values, bodies, raw resource IDs,
+// Explicit field allowlist. Bodies, raw resource IDs,
 // account provider IDs, key hashes and live credentials never enter this read model.
 const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
   CASE WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS current_email,

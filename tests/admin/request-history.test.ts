@@ -125,11 +125,11 @@ describe("retained request SQL projection", () => {
   });
 
   it("omits forbidden fields and unsafe historical values without inventing missing measurements", async () => {
-    const f = setup(); f.seed("audit-old", { plan_id: "retired.plan", key_id: null, credential_id: null, upstream_status: null, error_code: "secret-error-contents", request_id: "https://temporary.invalid/token", session_id: "secret-session", response_id: "secret-provider-resource", thread_id: "secret-thread", latency_ms: null, input_tokens: 9, total_tokens: null });
+    const f = setup(); f.seed("audit-old", { plan_id: "retired.plan", key_id: null, credential_id: null, upstream_status: null, error_code: "secret-error-contents", request_id: "https://temporary.invalid/token", latency_ms: null, input_tokens: 9, total_tokens: null });
     const history = await readRequestHistory(f.env, f.url("&record=audit-old"));
     expect(history.detail).toMatchObject({ path: null, catalogMethod: null, credentialId: null, tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, unrecognizedError: true });
     expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|must-not-render/);
-    expect(f.reads.find(sql => sql.includes("FROM request_audit a"))).not.toMatch(/session_id|thread_id|response_id|key_hash|upstream_account_id/);
+    expect(f.reads.find(sql => sql.includes("FROM request_audit a"))).not.toMatch(/key_hash|upstream_account_id/);
   });
 
   it("validates bounds, duplicate parameters, dates, directions and filter scopes before SQL", () => {

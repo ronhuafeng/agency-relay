@@ -110,7 +110,7 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
       key_id: member.id, credential_id: member.connection,
       status: "ok"
     });
-    expect(rows.map(row => [row.response_id, row.total_tokens])).toEqual([[member.owner + "_1", null], [member.owner + "_2", 0]]);
+    expect(rows.map(row => row.total_tokens)).toEqual([null, 0]);
     expect([...f.db.usageDaily.values()].find(row => row.user_id === member.owner)).toMatchObject({
       requests: 2, token_measurements: 1, total_tokens: 0
     });
