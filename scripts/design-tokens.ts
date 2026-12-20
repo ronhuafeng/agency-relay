@@ -3,27 +3,6 @@ import { lint } from "@google/design.md/linter";
 import { build, defineConfig, parse, type TokenNormalized, type TokenNormalizedSet } from "@terrazzo/parser";
 import css from "@terrazzo/plugin-css";
 
-const spaceNames: Record<string, string> = {
-  micro: "space-1",
-  related: "space-2",
-  compact: "space-3",
-  content: "space-4",
-  section: "space-section",
-  page: "space-5",
-  wide: "space-6",
-};
-
-function variableName(token: TokenNormalized): string {
-  if (token.id.startsWith("color.")) return token.id.slice("color.".length);
-  if (token.id.startsWith("space.")) return spaceNames[token.id.slice("space.".length)] ?? token.id.replaceAll(".", "-");
-  if (token.id === "rounded.control") return "radius";
-  if (token.id === "font.sans") return "font-family-sans";
-  if (token.id === "font.mono") return "font-family-mono";
-  if (token.id === "shadow.pixel") return "shadow-soft";
-  if (token.id === "control.target") return "control-target";
-  return token.id.replaceAll(".", "-");
-}
-
 function cssValue(token: TokenNormalized): string | undefined {
   if (token.$type === "color") {
     const hex = token.$value.hex;
@@ -33,7 +12,7 @@ function cssValue(token: TokenNormalized): string | undefined {
   if (token.$type === "shadow") {
     const shadow = Array.isArray(token.$value) ? token.$value[0] : token.$value;
     if (!shadow) throw new Error(`Shadow ${token.id} did not resolve.`);
-    return `${shadow.offsetX.value}px ${shadow.offsetY.value}px 0 var(--pixel)`;
+    return `${shadow.offsetX.value}px ${shadow.offsetY.value}px 0 var(--color-pixel)`;
   }
   return undefined;
 }
@@ -41,8 +20,6 @@ function cssValue(token: TokenNormalized): string | undefined {
 const config = defineConfig({
   plugins: [css({
     filename: "tokens.css",
-    // The plugin also uses this name in aliases, where the CSS -- prefix is required.
-    variableName: (token) => `--${variableName(token)}`,
     transform: cssValue,
     permutations: [
       {
@@ -91,8 +68,11 @@ function typography(tokens: TokenNormalizedSet, id: string): string {
 }
 
 function frontmatter(light: TokenNormalizedSet, dark: TokenNormalizedSet): string {
-  const color = (name: string, id = name) => `  ${name}: "${hex(light, `color.${id}`)}"`;
-  const darkColor = (name: string, id = name) => `  dark-${name}: "${hex(dark, `color.${id}`)}"`;
+  const colors = ["primary", "primary-foreground", "background", "card", "foreground", "muted-foreground", "border", "input", "secondary", "accent", "ok", "warn", "destructive", "destructive-foreground"];
+  const palette = [
+    ...colors.map((name) => `  ${name}: "${hex(light, `color.${name}`)}"`),
+    ...colors.map((name) => `  dark-${name}: "${hex(dark, `color.${name}`)}"`),
+  ].join("\n");
   const target = dimension(light, "control.target");
   const content = dimension(light, "space.content");
   const menu = dimension(light, "control.menu");
@@ -110,34 +90,7 @@ version: alpha
 name: Agency Relay Console
 description: Cyan actions, a horizontal task bar, cool white workspaces and deep indigo dark surfaces.
 colors:
-${color("primary")}
-${color("on-primary", "primary-foreground")}
-${color("background")}
-${color("surface", "card")}
-${color("on-surface", "foreground")}
-${color("muted", "muted-foreground")}
-${color("border")}
-${color("input-border", "input")}
-${color("secondary")}
-${color("accent")}
-${color("success", "ok")}
-${color("warning", "warn")}
-${color("error", "destructive")}
-${color("on-error", "destructive-foreground")}
-${darkColor("primary")}
-${darkColor("on-primary", "primary-foreground")}
-${darkColor("background")}
-${darkColor("surface", "card")}
-${darkColor("on-surface", "foreground")}
-${darkColor("muted", "muted-foreground")}
-${darkColor("border")}
-${darkColor("input-border", "input")}
-${darkColor("secondary")}
-${darkColor("accent")}
-${darkColor("success", "ok")}
-${darkColor("warning", "warn")}
-${darkColor("error", "destructive")}
-${darkColor("on-error", "destructive-foreground")}
+${palette}
 typography:
   page-title:
 ${typography(light, "typography.page-title")}
@@ -166,52 +119,52 @@ spacing:
   page: ${dimension(light, "space.page")}
   wide: ${dimension(light, "space.wide")}
 components:
-${button("button-primary", "{colors.primary}", "{colors.on-primary}")}
-${button("button-secondary", "{colors.surface}", "{colors.on-surface}")}
+${button("button-primary", "{colors.primary}", "{colors.primary-foreground}")}
+${button("button-secondary", "{colors.card}", "{colors.foreground}")}
   button-destructive:
-    backgroundColor: "{colors.error}"
-    textColor: "{colors.on-error}"
+    backgroundColor: "{colors.destructive}"
+    textColor: "{colors.destructive-foreground}"
     rounded: "{rounded.control}"
     height: ${target}
   task-card:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
     rounded: "{rounded.container}"
     padding: ${content}
   selected-row:
     backgroundColor: "{colors.accent}"
-    textColor: "{colors.on-surface}"
+    textColor: "{colors.foreground}"
   account-menu:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
     rounded: "{rounded.container}"
     width: ${menu}
   caption:
-    textColor: "{colors.muted}"
+    textColor: "{colors.muted-foreground}"
     typography: "{typography.caption}"
   divider:
     backgroundColor: "{colors.border}"
     height: ${divider}
   badge-success:
-    textColor: "{colors.success}"
+    textColor: "{colors.ok}"
   badge-warning:
-    textColor: "{colors.warning}"
-${button("button-primary-dark", "{colors.dark-primary}", "{colors.dark-on-primary}")}
-${button("button-secondary-dark", "{colors.dark-surface}", "{colors.dark-on-surface}")}
-${button("button-destructive-dark", "{colors.dark-error}", "{colors.dark-on-error}")}
+    textColor: "{colors.warn}"
+${button("button-primary-dark", "{colors.dark-primary}", "{colors.dark-primary-foreground}")}
+${button("button-secondary-dark", "{colors.dark-card}", "{colors.dark-foreground}")}
+${button("button-destructive-dark", "{colors.dark-destructive}", "{colors.dark-destructive-foreground}")}
   page-dark:
     backgroundColor: "{colors.dark-background}"
-    textColor: "{colors.dark-on-surface}"
+    textColor: "{colors.dark-foreground}"
   badge-dark:
     backgroundColor: "{colors.dark-secondary}"
-    textColor: "{colors.dark-muted}"
+    textColor: "{colors.dark-muted-foreground}"
   badge-success-dark:
-    textColor: "{colors.dark-success}"
+    textColor: "{colors.dark-ok}"
   badge-warning-dark:
-    textColor: "{colors.dark-warning}"
+    textColor: "{colors.dark-warn}"
   selected-row-dark:
     backgroundColor: "{colors.dark-accent}"
-    textColor: "{colors.dark-on-surface}"
+    textColor: "{colors.dark-foreground}"
   divider-dark:
     backgroundColor: "{colors.dark-border}"
     height: ${divider}
