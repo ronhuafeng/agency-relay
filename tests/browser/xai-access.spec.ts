@@ -25,8 +25,8 @@ test.describe("xAI connection permission on mobile", () => {
     await expect(page.locator('[data-xai-connection="task-new"]')).toHaveAttribute("data-granted", "true");
     await page.getByRole("link",{name:"查看账号的管理记录"}).click();
     await expect(page).toHaveURL(/view=control-audit&person=member$/);
-    const record=page.locator(".control-record").filter({hasText:"收回 xAI 连接访问权限"}).first();
-    await expect(record.locator(".control-record-object")).toContainText("task-old");
+    const record=page.getByRole("table", {name: "管理操作记录", exact: true}).locator("tbody tr").filter({hasText:"收回 xAI 连接访问权限"}).first();
+    await expect(record.getByRole("cell").first()).toContainText("task-old");
     await record.getByRole("button",{name:"操作详情"}).click();
     await expect(record.locator("[popover]")).toContainText("已授权 → 已收回");
     await page.keyboard.press("Escape");

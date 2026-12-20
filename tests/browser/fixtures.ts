@@ -58,7 +58,7 @@ export async function acceptUnknownOutcomeRead(page: Page, link: Locator): Promi
 }
 export async function expectAccountRole(page: Page, role: string): Promise<void> {
   await page.getByRole('button', {name:'账号菜单',exact:true}).click();
-  await expect(page.locator('.account-menu-identity .identity-role')).toHaveText(role);
+  await expect(page.getByRole('menu').getByText(role, {exact: true})).toBeVisible();
   await page.keyboard.press('Escape');
 }
 export async function openMemberCreate(page: Page): Promise<void> {
@@ -109,15 +109,17 @@ export const LAYOUT_ROUTES = {
 } as const;
 
 // Controls a user operates. Compact checkbox and radio indicators are measured
-// through their visible labels. Inline prose links are not targets, and no element
-// or role separates the action-styled links below from them.
+// through their visible labels. Inline prose links are not targets, and no element,
+// role or data hook separates the action-styled link classes below from them.
 const LAYOUT_TARGETS = [
   'button:not(:disabled):not([role="checkbox"]):not([role="radio"])',
   'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(:disabled)',
   'select:not(:disabled)', 'summary', '[data-slot="button"]',
+  '[data-slot="sidebar"] a', '[data-console-email] a',
   '.action-link', '.account-link', '.linked-key-link', '.person-link', '.key-link',
-  '.section-links a', '.ranges a', '.identity a', '.nav-rail a', '.console-simple .keys a',
-  '.nav-toggle-label', '.radix-check label', 'label.radix-check', '.access-choice > label', 'label.confirmation-fallback'
+  '.section-links a', '.ranges a', '.console-simple .keys a',
+  'label[for="console-navigation-toggle"]', 'label[data-confirmation-fallback]',
+  '.radix-check label', 'label.radix-check', '.access-choice > label'
 ].join(',');
 // Usage search, legend and export controls sit in text-sized rows; they keep the 24px minimum.
 const TEXT_SIZED_TARGETS = '.usage-search,.usage-legend-item,.usage-export';
@@ -182,7 +184,7 @@ export async function reopenRestoredConsolePage(page: Page, target: string): Pro
   await expect.poll(() => page.evaluate(() => (window as unknown as {pageShowObserved?: boolean}).pageShowObserved === true)).toBe(true);
   if (!await page.evaluate(() => (window as unknown as {restoredFromCache?: boolean}).restoredFromCache === true)) return;
   await expect(page.locator('[data-console-recovery]')).toBeVisible();
-  expect(await page.locator('.shell,.identity,[data-ui-props],[data-one-time-key],[data-created-token]').count()).toBe(0);
+  expect(await page.locator('[data-slot="sidebar-wrapper"],[data-console-email],[data-ui-props],[data-one-time-key],[data-created-token]').count()).toBe(0);
   const url = new URL(target, page.url());
   const reopen = page.getByRole('link', {name:'查看当前页面',exact:true});
   await expect(reopen).toHaveAttribute('href', url.pathname + url.search + url.hash);

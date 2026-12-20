@@ -67,13 +67,13 @@ test.describe('delegated service management', () => {
     await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link', {name: /配置客户端：/}).click();
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
     await expect(page).toHaveURL(prefix+'?view=setup&key='+replacement.id+'&client=codex');
-    await expect(page.locator('.member-setup-config')).toBeVisible();
+    await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
     await expect(page.locator('[data-setup-key]')).toHaveCount(0);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
     await page.goto(prefix + '?view=quota');
     const codexQuota = page.locator('[data-member-quota] [data-surface=codex]');
     await expect(codexQuota.locator('[data-credit-remaining] strong')).toHaveText('12');
-    await expect(codexQuota.locator('.credit-used')).toContainText('0 / 12');
+    await expect(codexQuota).toContainText('0 / 12');
     const available = codexQuota.locator('[data-credit-remaining]').getByRole('progressbar');
     await expect(available).toHaveAttribute('aria-valuenow','100');
     await expect(available).toHaveAttribute('aria-valuetext','12 / 12 credits');
@@ -85,7 +85,7 @@ test.describe('delegated service management', () => {
     const serviceMetric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(serviceMetric).toHaveValue('count');
     await serviceMetric.selectOption('starts');
-    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] .usage-chart-bar')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
+    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] rect[data-series-color]')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id', id);
     await expect(page.locator('a[download]')).toHaveAttribute('href', prefix + '/usage?from=2026-05-26&to=2026-06-24');
     await expectNoPageOverflow(page);
@@ -134,7 +134,7 @@ test.describe('delegated service management', () => {
       expect((await response.json()).error.code).toBe('service_not_found');
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
       await expect(page.locator('[data-console-recovery]')).toContainText('刚才的操作未执行');
-      expect(await page.locator('.shell,.identity,[data-service-id],[data-key-detail],[data-ui-props]').count()).toBe(0);
+      expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-service-id],[data-key-detail],[data-ui-props]').count()).toBe(0);
       expect(worker.keyMetadata(id)[0]?.name).toBe('Automation key');
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
       expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/ui/keys/${keyId}/rename`)).toHaveLength(1);
@@ -203,7 +203,7 @@ test.describe('native delegated recovery', () => {
     await expect(page.getByRole('button', {name: '更换', exact: true})).toHaveCount(0);
     await expect(page.locator('[data-key-detail]:visible [data-replacement-state="service-disabled"]')).toBeVisible();
     const form = page.locator(`form[action="${prefix}/ui/keys/revoke-all"]`);
-    await page.locator('.member-bulk-actions > button').click();
+    await page.locator('button[popovertarget=key-bulk-actions]').click();
     await openNativeConfirmation(form);
     await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));
     await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(otherService));

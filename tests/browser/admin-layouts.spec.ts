@@ -16,7 +16,7 @@ for (const width of LAYOUT_WIDTHS) {
         const measurement = await expectLayout(page, page.locator('main'), view);
         reports.push({ view, role: 'admin', scale: 1, colorScheme, browser: testInfo.project.name, ...measurement });
         if (view === 'surfaces') {
-          const paths = await page.locator('main .route-path').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
+          const paths = await page.locator('main :is([data-route-path],[data-route-upstream-path],[data-route-alias])').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
           expect(paths.every(path => path >= Math.min(width - 48, 120))).toBe(true);
           const route = page.locator('[data-route-id="codex.responses"]');
           await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
@@ -25,14 +25,15 @@ for (const width of LAYOUT_WIDTHS) {
           await page.keyboard.press('Escape');
         }
         if (view === 'control-audit') {
-          await expect(page.locator('.control-record')).toHaveCount(100);
+          const records = page.getByRole('table', {name:'管理操作记录', exact:true}).locator('tbody tr');
+          await expect(records).toHaveCount(100);
           await expect(page.getByText(/未显示全部记录/)).toBeVisible();
-          await page.locator('.control-record').first().getByRole('button', {name:'操作详情',exact:true}).click();
-          await expect(page.locator('.control-record').first().getByText('对象标识')).toBeVisible();
+          await records.first().getByRole('button', {name:'操作详情',exact:true}).click();
+          await expect(records.first().getByText('对象标识')).toBeVisible();
           await page.keyboard.press('Escape');
         }
         if (view === 'quotas') {
-          const form = page.locator('.organization-policy-form');
+          const form = page.locator('form[action="/admin/ui/credit-defaults"]');
           await expect(form.getByRole('button', {name:'保存额度',exact:true})).toHaveCount(1);
 
         }
@@ -63,12 +64,13 @@ test('desktop route inspection follows the selected path and filter using local 
   const inspector=host.getByRole('complementary',{name:'所选路由详情'});
   await expect(inspector).toBeVisible();
   const row=host.locator('[data-route-id="codex.responses_websocket"]');
-  await row.locator('.route-inspect-path').press('Enter');
-  await expect(row.locator('.route-inspect-path')).toHaveAttribute('aria-pressed','true');
+  const inspect = row.getByRole('button', {name:'查看 WebSocket /backend-api/codex/responses 的详情', exact:true});
+  await inspect.press('Enter');
+  await expect(inspect).toHaveAttribute('aria-pressed','true');
   await expect(inspector).toContainText('WebSocket /backend-api/codex/responses');
   await expect(inspector).toContainText('surface:codex');
   const remote = host.locator('[data-route-id="codex.remote_socket"]');
-  await remote.locator('.route-inspect-path').click();
+  await remote.getByRole('button', {name:/^查看 .+ 的详情$/}).click();
   await expect(inspector).toBeInViewport();
   await expect(inspector).toContainText('WebSocket /backend-api/wham/remote/control/server');
   await expect(inspector).toContainText('仅限个人连接');
@@ -114,15 +116,15 @@ test('quota cancellation preserves the draft until native document departure and
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const quota = page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('123');
-  await page.locator('.organization-policy-form').getByRole('button', { name:'保存额度', exact:true }).click();
+  await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name:'保存额度', exact:true }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name:'取消' })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.organization-policy-form').getByRole('button', { name:'保存额度', exact:true })).toBeFocused();
+  await expect(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name:'保存额度', exact:true })).toBeFocused();
   expect(worker.requests.filter(request => request.method === 'POST').length).toBe(0);
   await expect(quota.getByRole('spinbutton')).toHaveValue('123');
-  await expect(page.locator('.organization-policy-form').getByText('有未保存的修改')).toBeVisible();
+  await expect(page.locator('form[action="/admin/ui/credit-defaults"]').getByText('有未保存的修改')).toBeVisible();
   const saved = String(worker.quotaDefault('codex'));
   const target = page.url();
   await page.getByRole('navigation', { name:'控制台页面' }).getByRole('link', { name:'管理记录', exact:true }).click();
@@ -131,7 +133,7 @@ test('quota cancellation preserves the draft until native document departure and
   await page.goBack({waitUntil:'load'});
   await reopenRestoredConsolePage(page, target);
   await expect(quota.getByRole('spinbutton')).toHaveValue(saved);
-  await expect(page.locator('.organization-policy-form').getByText('有未保存的修改')).toBeHidden();
+  await expect(page.locator('form[action="/admin/ui/credit-defaults"]').getByText('有未保存的修改')).toBeHidden();
   expect(worker.requests.filter(request => request.method === 'POST')).toHaveLength(0);
 });
 
@@ -196,7 +198,7 @@ test.describe('enlarged administrator workspace', () => {
     await summary.focus();
     await page.keyboard.press('Enter');
     await expect(route.getByText('需要的授权',{exact:true})).toBeVisible();
-    const safe=await page.locator('main').evaluate(main => [...main.querySelectorAll('button[popovertarget]')].filter(element=>element.checkVisibility() && !element.closest('.table-wrap')).every(element=>element.getBoundingClientRect().right <= innerWidth + 1));
+    const safe=await page.locator('main').evaluate(main => [...main.querySelectorAll('button[popovertarget]')].filter(element=>element.checkVisibility()).every(element=>element.getBoundingClientRect().right <= innerWidth + 1));
     expect(safe).toBe(true);
     await expect(page.locator('[data-one-time-key],[data-created-token],[data-authorizing]')).toHaveCount(0);
     const path=testInfo.outputPath('safe-routes-200-percent-css-zoom-dark.png');
@@ -212,7 +214,7 @@ test('one quota save commits all three confirmed values in the enhanced workspac
   await quota.getByRole('spinbutton').fill('123');
   await page.locator('[data-quota-default="grok"]').getByRole('spinbutton').fill('456');
   await page.locator('[data-quota-default="xai"]').getByRole('spinbutton').fill('0');
-  await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
+  await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true}).click();
   const review = page.getByRole('alertdialog');
   await expect(review.getByText('本次保存的三项月额度')).toBeVisible();
   await expect(review.getByRole('listitem')).toHaveCount(3);
@@ -233,7 +235,7 @@ test('stale organization quota form rejects every change and offers a fresh read
   const initial = ['codex','grok','xai'].map(surface => worker.quotaDefault(surface));
   await page.locator('[data-quota-default="codex"]').getByRole('spinbutton').fill('321');
   worker.setQuotaDefault('grok',333);
-  await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
+  await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'保存额度',exact:true}).click();
   await expect(page.locator('[data-dashboard-notice]')).toContainText('组织额度已变化');
   expect(['codex','grok','xai'].map(surface=>worker.quotaDefault(surface))).toEqual([initial[0],333,initial[2]]);
@@ -249,7 +251,7 @@ test('quota confirmed write survives a failed page read and recovers without rep
   worker.failRead('organization-quota'); // The bulk command commits before the following layout read.
   const quota=page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('126');
-  await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
+  await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'保存额度',exact:true}).click();
   await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('组织额度已更新');
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
@@ -268,15 +270,15 @@ test('quota pending actions and stop-waiting reconcile the committed value once'
   const hold=worker.hold({method:'POST',path:'/admin/ui/credit-defaults'});
   const quota=page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('127');
-  await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
+  await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'保存额度',exact:true}).click();
   await hold.entered;
-  await expect(page.locator('.organization-policy-form')).toHaveAttribute('aria-busy','true');
-  await expect(page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true})).toBeDisabled();
+  await expect(page.locator('form[action="/admin/ui/credit-defaults"]')).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true})).toBeDisabled();
   expect(worker.quotaDefault('codex')).toBe(127);
   await page.getByRole('button',{name:'停止等待'}).click();
   await expect(page.locator('[data-dashboard-notice]')).toContainText('尚未确认');
-  await expect(page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true})).toBeDisabled();
+  await expect(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true})).toBeDisabled();
   hold.release();
   await page.getByRole('link',{name:'查看当前状态'}).click();
   await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('127');

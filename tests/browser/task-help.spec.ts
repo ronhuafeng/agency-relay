@@ -6,7 +6,7 @@ test('configuration path copy remains usable when the Clipboard API is unavailab
   await page.goto('/admin?view=setup&person=member&key=member-key');
   const target = page.locator('[data-setup-selected-key="member-key"] [data-setup-client="codex"]');
   await target.getByRole('button', {name: '复制 Codex CLI 安装位置', exact: true}).click();
-  await expect(target.getByRole('status')).toHaveText('无法自动复制，请选择并复制路径。');
+  await expect(target.getByRole('status')).toHaveAttribute('data-copy-state', 'failed');
   await expect(target.locator('code')).toHaveText('~/.codex/config.toml');
 });
 for (const script of [true, false]) test.describe(`contextual help with script=${script}`, () => {
@@ -26,10 +26,10 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
       await expect(example).toBeVisible();
       expect(await example.locator('h3').textContent()).toBe(file.filename);
       expect(await example.locator('code').textContent()).toBe(file.installTarget);
-      const separateTemplate = script || await example.locator('figure.setup-template').count() === 0;
+      const separateTemplate = script || await example.locator('figure').count() === 0;
       const templateScope = separateTemplate ? configuration.getByRole('region',{name:'配置文件预览',exact:true}) : example;
-      await expect(templateScope.locator('figure.setup-template figcaption')).toHaveText('配置模板 · 密钥为占位符');
-      const template=templateScope.locator('figure.setup-template pre');
+      await expect(templateScope.locator('figure figcaption')).toHaveText('配置模板 · 密钥为占位符');
+      const template=templateScope.locator('figure pre');
       expect(await template.getAttribute('aria-label')).toBeNull();
       await template.focus();await expect(template).toBeFocused();
     }
@@ -100,10 +100,10 @@ for (const owner of ['personal','delegated','administrator'] as const) test(`loc
     const displayed = page.locator(`[data-task-help="configuration"] [data-setup-client="${file.client}"]`);
     await expect(displayed).toBeVisible();
     await expect(displayed.getByRole('heading',{level:3})).toHaveText(file.filename);
-    await expect(displayed.locator('.setup-destination code')).toHaveText(file.installTarget);
+    await expect(displayed.locator('code')).toHaveText(file.installTarget);
     const template=page.getByRole('region',{name:'配置文件预览',exact:true});
     await expect(template.locator('pre')).toBeVisible();
-    await expect(template.locator('figure.setup-template figcaption')).toHaveText('配置模板 · 密钥为占位符');
+    await expect(template.locator('figure figcaption')).toHaveText('配置模板 · 密钥为占位符');
     expect(await template.locator('pre').getAttribute('aria-label')).toBeNull();
     expect((await template.locator('pre').textContent())?.includes(heldValue),'The on-screen template does not expose the held key').toBe(false);
     const result = page.waitForEvent('download');

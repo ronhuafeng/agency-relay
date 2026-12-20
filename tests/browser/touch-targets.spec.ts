@@ -106,7 +106,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       const actionsBracketInventory = await page.locator('[data-member-key-collection]').evaluate(table => {
         const header = table.querySelector('header')!.getBoundingClientRect();
         const firstKey = table.querySelector('tr[data-key-id]')!.getBoundingClientRect();
-        const actions = table.querySelectorAll('header [data-member-create-toggle],.member-bulk-actions button[popovertarget="key-bulk-actions"]');
+        const actions = table.querySelectorAll('header [data-member-create-toggle],button[popovertarget="key-bulk-actions"]');
         return actions.length===2 && actions[0]!.getBoundingClientRect().bottom <= header.bottom + 1
           && actions[1]!.getBoundingClientRect().top >= table.querySelector("table")!.getBoundingClientRect().bottom - 1
           && header.bottom <= firstKey.top + 1;
@@ -126,7 +126,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       const reachablePath = testInfo.outputPath('safe-member-primary-reachable.png');
       await page.screenshot({ path: reachablePath, animations: 'disabled' });
       await testInfo.attach('member primary action viewport', { path: reachablePath, contentType: 'image/png' });
-      await page.locator('.member-bulk-actions > button').click();
+      await page.locator('button[popovertarget=key-bulk-actions]').click();
       await reachable(page.locator('#key-bulk-actions').getByRole('button', { name: '撤销我的全部密钥', exact: true }));
       await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
       await openKeyEditor(page, 'rename');
@@ -153,7 +153,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await inspect(page, testInfo, 'admin-people', width);
       await reachable(page.getByRole('button', { name: '搜索邮箱、名称或 ID', exact: true }));
 
-      await page.locator('[data-user-id="other"] .person-link').click();
+      await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
       await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-person', width);
       await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
@@ -170,11 +170,11 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await expect(dialog).toHaveCount(0);
       await expect(disable).toBeFocused();
       expect(worker.status('other')).toBe('active');
-      if (width < 1000) await page.locator('.nav-toggle-label').click();
+      if (width < 1000) await page.locator('label[for=console-navigation-toggle]').click();
       await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true }).click();
       await expect(page.locator('[data-view-role="quotas"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-quotas', width);
-      await reachable(page.locator('.organization-policy-form').getByRole('button', { name: '保存额度', exact: true }));
+      await reachable(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name: '保存额度', exact: true }));
       await page.goto('/admin?view=credentials&task=add-account');
       await expect(page.getByRole('radio', { name: 'ChatGPT', exact: true })).toBeVisible();
       await inspect(page, testInfo, 'admin-add-account', width);
@@ -196,7 +196,7 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
       await inspect(page, testInfo, 'native-member-key-detail', scenario.width);
       await page.getByRole('button',{name:'更换密钥',exact:true}).click();
       await openNativeConfirmation(page.locator('form[action="/me/ui/keys/member-key/replace"]'));
-      const confirmation = page.locator('form[action="/me/ui/keys/member-key/replace"] label.confirmation-fallback');
+      const confirmation = page.locator('form[action="/me/ui/keys/member-key/replace"] label[data-confirmation-fallback]');
       await reachable(confirmation);
       await page.locator('form[action="/me/ui/keys/member-key/replace"]').getByRole('button',{name:'更换',exact:true}).click();
       await expect(confirmation.getByRole('checkbox')).toBeFocused();
@@ -239,12 +239,12 @@ test.describe('enlarged content', () => {
     // not prove the creation form and expanded inventory remain usable.
     await inspect(page, testInfo, 'enlarged-member-keys', 1440);
     const creation = await page.locator('[data-member-create-row]').boundingBox();
-    const inventory = await page.locator('.member-key-inventory').boundingBox();
+    const inventory = await page.locator('[data-member-key-collection]').boundingBox();
     expect(creation).not.toBeNull();
     expect(inventory).not.toBeNull();
     expect(creation!.y).toBeGreaterThanOrEqual(inventory!.y);
     expect(creation!.y + creation!.height).toBeLessThanOrEqual(inventory!.y + inventory!.height);
-    await expect(page.locator('.member-key-inventory header [data-member-create-toggle]')).toBeVisible();
+    await expect(page.locator('[data-member-key-collection] header [data-member-create-toggle]')).toBeVisible();
     await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
     await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
     await inspect(page, testInfo, 'enlarged-member-key-detail', 1440);
@@ -275,8 +275,8 @@ for (const width of [390, 1280]) test.describe(`native confirmation prompt ${wid
       await page.goto(url);
       const boxes = await page.locator('main [data-confirmation-prompt]').evaluateAll(prompts => prompts.filter(prompt => prompt.checkVisibility()).map(prompt => {
         const check = prompt.querySelector('input[type=checkbox]')!.getBoundingClientRect();
-        const help = prompt.querySelector('.info-popover button')!.getBoundingClientRect();
-        return { check: { top: check.top, bottom: check.bottom, left: check.left }, help: { top: help.top, bottom: help.bottom, right: help.right }, scrolled: Boolean(prompt.closest('.table-scroll,.table-wrap')) };
+        const help = prompt.querySelector('button[popovertarget]')!.getBoundingClientRect();
+        return { check: { top: check.top, bottom: check.bottom, left: check.left }, help: { top: help.top, bottom: help.bottom, right: help.right }, scrolled: Boolean(prompt.closest('[data-slot=table-container]')) };
       }));
       expect(boxes.length, url).toBeGreaterThan(0);
       for (const { check, help, scrolled } of boxes) {

@@ -85,13 +85,13 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
   const tickAt = (index: number, count: number) => Array.from({length: Math.min(count, days.length)}, (_, tick) => Math.round(tick * (days.length - 1) / Math.max(1, Math.min(count, days.length) - 1))).includes(index);
   return <section className="usage-comparison" aria-label="用量比较">
     <div className="usage-chart-options">
-      {control.initialMetric && metrics.length > 1 ? <div className="usage-chart-context flex items-center gap-2">
+      {control.initialMetric && metrics.length > 1 ? <div className="usage-chart-context flex items-center gap-2" data-usage-chart-context="">
         <Label htmlFor={`${control.id}-metric`}>图表指标</Label>
         <div className="w-fit"><NativeSelect id={`${control.id}-metric`} disabled={!enhanced} value={metric} onChange={event => {
           const next = metrics.find(value => value === event.currentTarget.value);
           if (next) { setMetric(next); setInspectedDay(null); }
         }}>{metrics.map(value => <NativeSelectOption key={value} value={value}>{metricLabels[value]}</NativeSelectOption>)}</NativeSelect></div>
-      </div> : <p className="usage-chart-context">{metricLabels[metric]}{!control.initialMetric && " · UTC"}</p>}
+      </div> : <p className="usage-chart-context" data-usage-chart-context="">{metricLabels[metric]}{!control.initialMetric && " · UTC"}</p>}
       <div className="usage-chart-legend" aria-label="显示的服务">{control.series.map(series => <div key={series.id} className={compatible.includes(series) ? "usage-legend-item" : "sr-only"} aria-hidden={!compatible.includes(series) || undefined} data-trend-plan={series.plan} data-trend-capability={series.capability}>
         {compatible.includes(series) ? <Button type="button" variant="ghost" disabled={!enhanced} aria-pressed={!hidden.includes(series.id)} onClick={() => setHidden(hidden.includes(series.id) ? hidden.filter(id => id !== series.id) : [...hidden, series.id])}><svg viewBox="0 0 12 12" className="usage-series-swatch" aria-hidden="true"><rect width="12" height="12" data-series-color={colors.get(series.id)}/></svg>{series.title}</Button> : <span>{series.title}</span>}
         <dl className="sr-only usage-metrics">{series.metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>

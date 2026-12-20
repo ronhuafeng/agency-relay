@@ -59,7 +59,8 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await page.getByLabel('结束日期（UTC）').fill('2026-06-24');
     await page.getByRole('button',{name:'筛选请求',exact:true}).click();
     const form = page.getByRole('form',{name:'筛选请求记录'});
-    await expect(form.getByRole('alert')).toHaveText('结束日期不能早于开始日期。');
+    await expect(form.getByRole('alert')).toHaveAttribute('id', 'request-date-error');
+    await expect(form.getByLabel('结束日期（UTC）')).toHaveAttribute('aria-invalid', 'true');
     await expect(form.getByRole('textbox',{name:'账号',exact:true})).toHaveValue('member');
     await expect(form.getByRole('textbox',{name:'请求关联编号',exact:true})).toHaveValue('request-shared');
     await expect(form.getByRole('combobox',{name:'结果',exact:true})).toHaveValue('error');
@@ -85,7 +86,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     });
     expect(inspectBounds.left).toBeGreaterThanOrEqual(0);
     expect(inspectBounds.right).toBeLessThanOrEqual(inspectBounds.viewport);
-    const scope = page.locator('.request-filter-actions').getByRole('button', { name: '记录范围', exact: true });
+    const scope = page.getByRole('form', { name: '筛选请求记录' }).getByRole('button', { name: '记录范围', exact: true });
     await expect(scope).toBeVisible();
     const scopeBounds = await scope.evaluate(button => ({left:button.getBoundingClientRect().left,right:button.getBoundingClientRect().right,width:button.getBoundingClientRect().width,height:button.getBoundingClientRect().height,viewport:innerWidth}));
     expect(scopeBounds.left).toBeGreaterThanOrEqual(0);
@@ -114,17 +115,17 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     const firstRow=page.locator("[data-request-record]").first();
     await expect(firstRow.locator("td")).toHaveCount(8);
     expect(await firstRow.evaluate(row=>{
-      const area=row.closest(".request-collection")!.getBoundingClientRect();
+      const area=row.closest("[data-slot=table-container]")!.getBoundingClientRect();
       const cells=[...row.querySelectorAll("td")];
       return cells.every(cell=>cell.getBoundingClientRect().left>=area.left-1 && cell.getBoundingClientRect().right<=area.right+1 &&
         cell.scrollWidth<=cell.clientWidth+1 && cell.getBoundingClientRect().height>0);
     }), "actor, path, status and action fit together").toBe(true);
     await page.getByRole("button", { name: "精确定位", exact: true }).click();
     await page.getByRole("combobox", { name: "服务与路由", exact: true }).selectOption('codex.responses');
-    const selected = page.locator(".request-route-value");
+    const selected = page.locator("[data-request-route-value]");
     await expect(selected).toContainText("POST /backend-api/codex/responses");
     expect(await selected.evaluate(element => {
-      const select = element.closest(".request-route-choice")!.querySelector("select")!;
+      const select = element.parentElement!.querySelector("select")!;
       const box = select.getBoundingClientRect();
       const text = element.getBoundingClientRect();
       return element.textContent === select.selectedOptions[0]?.textContent
@@ -149,7 +150,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await page.keyboard.press("Enter");
     expect((await taskRead).isNavigationRequest()).toBe(false);
     await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
-    const values = page.locator('[data-request-detail="history-27"] .request-detail-identity dd');
+    const values = page.locator('[data-request-detail="history-27"] dl').first().locator('dd');
     await expect(values.first()).toBeVisible();
     expect(await values.evaluateAll(items => items.every(item =>
       item.getBoundingClientRect().width >= 4 * parseFloat(getComputedStyle(item).fontSize)

@@ -118,7 +118,7 @@ for (const width of REVIEW_WIDTHS) {
       await search.fill('person-');
       await search.press('Enter');
       await expect(page).toHaveURL(/q=person-/);
-      const source = page.locator('[data-user-id="person-12"] .person-link');
+      const source = page.locator('[data-user-id="person-12"]').getByRole('link', { name: 'person-12@example.test', exact: true });
       await source.scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => scrollY);
       await source.click();
@@ -192,13 +192,13 @@ test('native navigation supersedes a pending document and serves distinct unavai
   await usageLink.click();
   await expect(page).toHaveURL(`${ORIGIN}/login?${new URLSearchParams({return: target.pathname + target.search})}`);
   await expect(page.getByRole('button', {name:'使用飞书继续',exact:true})).toBeVisible();
-  await expect(page.locator('[data-dashboard-view],.nav-rail,.identity-person strong')).toHaveCount(0);
+  await expect(page.locator('[data-dashboard-view],[data-slot="sidebar"],[data-console-email]')).toHaveCount(0);
 });
 
 test('pending admin write, Back and stop waiting never replay the committed operation', async ({ page, worker }) => {
   await page.goto('/admin?view=access');
   await ready(page);
-  await page.locator('[data-user-id="other"] .person-link').click();
+  await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
   const held = worker.hold({ method: 'POST', path: '/admin/ui/users/other/status' });
   await page.getByRole('switch', { name: /启用账号/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click({ clickCount: 2 });
@@ -279,7 +279,7 @@ test('pending or unknown native Back can be dismissed or accepted without replay
     await expect.poll(() => page.evaluate(() => (window as unknown as {pageShowObserved?:boolean}).pageShowObserved === true)).toBe(true);
     if (await page.evaluate(() => (window as unknown as {restoredFromCache?:boolean}).restoredFromCache === true)) {
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
-      await expect(page.locator('.shell,[data-ui-props]')).toHaveCount(0);
+      await expect(page.locator('[data-slot="sidebar-wrapper"],[data-ui-props]')).toHaveCount(0);
       const url = new URL(previous);
       await expect(page.getByRole('link', {name:'查看当前页面',exact:true})).toHaveAttribute('href',url.pathname + url.search);
     } else await expect(page.locator('[data-view-role="quotas"]')).toBeVisible();
@@ -363,7 +363,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect(page.locator('[data-member-key-create]').getByRole('button', { name: '创建密钥' })).toBeDisabled();
     held.release();
     await acceptUnknownOutcomeRead(page, page.getByRole('link', { name: '查看当前密钥' }));
-    await expect(page.locator('.member-keys-table')).toContainText('Uncertain result');
+    await expect(page.getByRole('table', { name: '密钥', exact: true })).toContainText('Uncertain result');
     await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
     expect(worker.countKeys()).toBe(2);
     expect(worker.requests.filter((request) => request.method === 'POST' && request.path === '/me/ui/keys')).toHaveLength(1);
@@ -376,7 +376,7 @@ test.describe('native HTML without JavaScript', () => {
     await page.goto('/admin?view=access');
     await page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' }).fill('other@example.test');
     await page.getByRole('button', { name: '搜索邮箱、名称或 ID' }).click();
-    await page.locator('[data-user-id="other"] .person-link').click();
+    await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'other@example.test', exact: true })).toBeVisible();
     const form = page.locator('[data-action="user-status"]');
     await openNativeConfirmation(form);
@@ -405,7 +405,7 @@ test.describe('native administrator issuance recovery',()=>{
     await expect.poll(()=>page.locator('[data-one-time-key]').isVisible()).toBe(true);
     const issued=worker.keyMetadata().find(row=>row.id!=='member-key')!;
     const writes=worker.requests.filter(r=>r.method!=='GET').length;
-    await page.locator('.setup-package .action-link').click();
+    await page.locator('[data-one-time-key]').getByRole('link',{name:'member@example.test',exact:true}).click();
     await expect(page).toHaveURL(new RegExp(`/admin\\?view=access&person=member&key=${issued.id}`));
     await expect.poll(()=>page.locator(`[data-key-detail="${issued.id}"]`).isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0);
@@ -445,11 +445,11 @@ test.describe('native administrator issuance recovery',()=>{
     // The package element is visible before the previous-prefix caption is parsed.
     await page.waitForLoadState('domcontentloaded');
     expect(await page.locator('[data-one-time-key]').evaluate(node=>{
-      const codes=Array.from(node.querySelectorAll('.panel-caption code'));
+      const codes=Array.from(node.querySelectorAll(':scope > p code'));
       return codes.length===2 && codes[0].textContent!==codes[1].textContent && codes[1].textContent==='display_member';
     })).toBe(true);
     const writes=worker.requests.filter(r=>r.method!=='GET').length;
-    await page.locator('.setup-package .action-link').click();
+    await page.locator('[data-one-time-key]').getByRole('link',{name:'member@example.test',exact:true}).click();
     await expect.poll(()=>{const url=new URL(page.url());return url.pathname==='/admin' && url.searchParams.get('view')==='access' && url.searchParams.get('person')==='member' && url.hash==='#keys';}).toBe(true);
     await expect.poll(()=>page.locator(`[data-key-id="${issued.id}"]`).isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0);

@@ -13,13 +13,13 @@ test('an email draft stays visible for its exact person and regains focus after 
   await expect(form.locator('[data-draft-state]')).toBeVisible();
   const authority=worker.hold({method:'GET',path:'/me'});
   await email.focus(); await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange'))); await authority.entered;
-  await expect(page.locator('.shell')).toBeHidden(); authority.release();
+  await expect(page.locator('[data-slot=sidebar-wrapper]')).toBeHidden(); authority.release();
   await expect(email).toBeFocused(); await expect(email).toHaveValue('unfinished.other@example.test');
   await form.getByRole('button',{name:'取消',exact:true}).click();
   await expect(trigger).toBeFocused(); await expect(page.locator('[data-task-draft-indicator]')).toBeVisible();
   // Exact-person selection is an in-document task transition. Its draft is
   // isolated from the other person and survives returning to this exact task.
-  await page.locator('[data-user-id="member"] a.person-link').click();
+  await page.locator('[data-user-id="member"]').getByRole('link',{name:'member@example.test',exact:true}).click();
   await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail','member');
   await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
   await expect(page.locator('form[action="/admin/ui/users/member/email"] input[name="email"]')).toHaveValue('');
@@ -50,7 +50,7 @@ test('a stopped management wait remains unknown when the next foreground read re
   await expect(recovery).toContainText('可能已经执行');
   await expect(recovery.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
   await expect(recovery.getByRole('heading',{level:1})).toBeFocused();
-  expect(await page.locator('.shell,.identity,[data-ui-props],form,[data-one-time-key],[data-created-token]').count()).toBe(0);
+  expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props],form,[data-one-time-key],[data-created-token]').count()).toBe(0);
   expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(1);
   expect(worker.status('other')).toBe('disabled');
   await expect(recovery.getByRole('heading',{level:1})).toBeVisible();
@@ -75,7 +75,7 @@ test.describe('member local selection recovery',()=>{
     // The public native form API bypasses enhancement for this fallback check.
     await form.evaluate(node=>(node as HTMLFormElement).submit()); await loaded;
     expect((await posted).status()).toBe(200); expect(worker.countKeys()).toBe(2);
-    await expect.poll(()=>page.evaluate(()=>document.querySelector('[data-one-time-key] .secret-copy')?.querySelectorAll('button').length??0)).toBe(2);
+    await expect.poll(()=>page.evaluate(()=>document.querySelector('[data-one-time-key] [data-created-token]')?.parentElement?.querySelectorAll('button').length??0)).toBe(2);
     const target=await page.evaluate(()=>document.querySelector<HTMLElement>('[data-one-time-key]')?.dataset.memberReturn??null);
     expect(target?.startsWith('/admin?area=me&view=keys&key=')).toBe(true);
     expect(new URL(page.url()).pathname).toBe('/me/ui/keys');
@@ -85,7 +85,7 @@ test.describe('member local selection recovery',()=>{
         const recovery=document.querySelector('[data-console-recovery]');
         const facts={exactTarget:recovery?.querySelector('a')?.getAttribute('href')===target,
           confirmed:recovery?.querySelector('[data-console-outcome]')?.getAttribute('data-console-outcome')==='confirmed',
-          privateCleared:!document.querySelector('.shell,.identity,[data-ui-props],[data-one-time-key],[data-created-token]')};
+          privateCleared:!document.querySelector('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props],[data-one-time-key],[data-created-token]')};
         // Only boolean observations cross the real departure. No identifier,
         // return URL, secret or former document is stored by this test probe.
         sessionStorage.setItem('native-recovery-departure',JSON.stringify(facts));
@@ -115,7 +115,7 @@ test.describe('member local selection recovery',()=>{
     const recovery=page.locator('[data-console-recovery]');
     await expect(recovery).toHaveAttribute('data-recovery-state','login');
     await expect(recovery.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
-    expect(await page.locator('.shell,.identity,[data-ui-props],[data-key-detail]').count()).toBe(0);
+    expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props],[data-key-detail]').count()).toBe(0);
     await recovery.getByRole('link',{name:'重新登录',exact:true}).click();
     await page.getByRole('button',{name:'使用飞书继续'}).click({noWaitAfter:true});
     await expect(page).toHaveURL(new URL(target,page.url()).href);
@@ -142,7 +142,7 @@ for (const [script, delegated] of [[false, false], [false, true], [true, true]] 
     await expect(page.locator('[data-console-terminal-result]')).toBeVisible();
     const login = page.getByRole('link',{name:'重新登录',exact:true});
     await expect(login).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
-    await expect(page.locator('[data-key-id],.identity,[data-member-nav],[data-one-time-key]')).toHaveCount(0);
+    await expect(page.locator('[data-key-id],[data-console-email],[data-member-nav],[data-one-time-key]')).toHaveCount(0);
     expect(worker.keyMetadata(owner).find(key=>key.id===keyId)?.name).toBe('Workstation');
     worker.loginAs('member');
     await login.click();

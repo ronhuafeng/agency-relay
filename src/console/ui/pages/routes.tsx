@@ -59,7 +59,7 @@ function healthLabel(health: "ok" | "warn" | "neutral", protocol: RouteRow["prot
 
 function RouteFacts({route}: {route: RouteRow}) {
   return <>
-    <p><code className="route-path">{methodLabel(route)} {route.path}</code><span className="record-subline">{route.hostname}</span></p>
+    <p><code className="route-path" data-route-path="">{methodLabel(route)} {route.path}</code><span className="record-subline">{route.hostname}</span></p>
     <dl className="admin-facts">
       <div><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{formatOperatorInstantOrDash(route.last_failure_at)}</time></dd></div>
       <div><dt>{route.protocol === "openai/codex" ? "最近 HTTP 接受" : "最近记录成功"}</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
@@ -132,7 +132,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
               <TableRow role="row" key={route.id} data-route-id={route.id} data-route-health={health} data-filter-text={routeFilterText(route)} data-inspected={enhanced && route.id === active?.id ? "true" : undefined}>
                 <TableCell role="cell"><code className="route-method" data-route-transport={route.transport}>{methodLabel(route)}</code></TableCell>
                 <TableCell role="cell">
-                  <code className="route-path route-native-path">{presentText(route.path)}</code>
+                  <code className="route-path route-native-path" data-route-path="">{presentText(route.path)}</code>
                   {enhanced && <button type="button" className="route-inspect-path" aria-label={`查看 ${methodLabel(route)} ${route.path} 的详情`} aria-pressed={route.id === active?.id} aria-controls={inspectorId} onClick={() => setChosen(route.id)}><code className="route-path">{presentText(route.path)}</code></button>}
                   {route.aliases.length > 0 && <span className="record-subline route-aliases"><span>也接受</span><span>{route.aliases.map(alias => <code key={alias} data-route-alias="">{alias}</code>)}</span></span>}
                   {(route.personalOnly || (route.evidence && route.evidence !== "tested")) && <span className="route-markers">

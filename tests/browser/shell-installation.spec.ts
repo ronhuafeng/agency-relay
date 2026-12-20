@@ -21,27 +21,28 @@ for (const identity of ['member', 'admin'] as const) {
         await page.emulateMedia({ colorScheme: layoutColorScheme(width) });
         const toggle = page.getByRole('checkbox', { name: '显示导航' });
         if (width < 1000 && identity === 'admin') {
-          await expect(page.locator(".nav-toggle-label")).toBeVisible();
+          await expect(page.locator("label[for=console-navigation-toggle]")).toBeVisible();
           // Real keyboard interaction with the native disclosure, not an injected click.
           await toggle.focus();
           if (await toggle.isChecked()) await page.keyboard.press('Space');
-          await expect(page.locator('.console-navigation-items')).toBeHidden();
+          await expect(page.locator('#console-navigation-items')).toBeHidden();
           await page.keyboard.press('Space');
-          await expect(page.locator('.console-navigation-items')).toBeVisible();
+          await expect(page.locator('#console-navigation-items')).toBeVisible();
           // macOS WebKit uses Option-Tab for links without changing OS/Safari settings.
           await page.keyboard.press(process.platform === 'darwin' && browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
-          await expect(page.locator('.console-navigation-items').getByRole('link').first()).toBeFocused();
+          await expect(page.locator('#console-navigation-items').getByRole('link').first()).toBeFocused();
         }
-        if (width >= 1000 || identity === 'member') await expect(page.locator(".nav-toggle-label")).toBeHidden();
-        if (identity === 'member') await expect(page.locator('.console-navigation-items')).toBeVisible();
+        if (width >= 1000 || identity === 'member') await expect(page.locator("label[for=console-navigation-toggle]")).toBeHidden();
+        if (identity === 'member') await expect(page.locator('#console-navigation-items')).toBeVisible();
         await page.getByRole('button', {name:'账号菜单',exact:true}).click();
-        await page.locator('.account-menu-identity strong').evaluate(element => { element.textContent = 'long.member.display.name.for.shell.geometry@example.test'; });
-        expect(await page.locator('.account-menu-identity').evaluate(element => element.getBoundingClientRect().right <= innerWidth + 1)).toBe(true);
+        const menuIdentity = page.getByRole('menu').locator('[data-slot=dropdown-menu-label]');
+        await menuIdentity.locator('strong').evaluate(element => { element.textContent = 'long.member.display.name.for.shell.geometry@example.test'; });
+        expect(await menuIdentity.evaluate(element => element.getBoundingClientRect().right <= innerWidth + 1)).toBe(true);
         await page.keyboard.press('Escape');
         // Escape restores focus asynchronously. Finish that public interaction
         // before resizing and focusing the native navigation checkbox again.
         await expect(accountTrigger).toBeFocused();
-        const links = await page.locator('.nav-rail a:visible').evaluateAll(elements => elements.map(element => {
+        const links = await page.locator('[data-slot=sidebar] a:visible').evaluateAll(elements => elements.map(element => {
           const box = element.getBoundingClientRect();
           return { width: box.width, height: box.height };
         }));
@@ -84,7 +85,7 @@ test.describe('native organization navigation without JavaScript', () => {
     const navigation = page.getByRole('navigation', { name: '控制台页面' });
     const toggle = navigation.getByRole('checkbox', { name: '显示导航' });
     const records = navigation.getByRole('link', { name: '管理记录', exact: true });
-    const label = navigation.locator('.nav-toggle-label');
+    const label = navigation.locator('label[for=console-navigation-toggle]');
     await expect(records).toBeHidden();
     await toggle.focus();
     await page.keyboard.press('Space');
@@ -117,7 +118,7 @@ test.describe('native organization navigation without JavaScript', () => {
       }
       const rows = await navigation.locator('[data-dashboard-link]').evaluateAll(links => links.map(link => {
         const rect = link.getBoundingClientRect();
-        const icon = link.querySelector('.ui-icon')!.getBoundingClientRect();
+        const icon = link.querySelector('svg')!.getBoundingClientRect();
         const range = document.createRange();
         range.selectNodeContents(link.querySelector('span')!);
         const text = range.getBoundingClientRect();
@@ -127,7 +128,7 @@ test.describe('native organization navigation without JavaScript', () => {
         };
       }));
       if (width < 1000) {
-        const list = await navigation.locator('.console-navigation-items').boundingBox();
+        const list = await navigation.locator('#console-navigation-items').boundingBox();
         const content = await page.locator('main').boundingBox();
         expect(rows.every(row => Math.abs(row.left - list!.x) <= 1
           && Math.abs(row.right - (list!.x + list!.width)) <= 1), 'links span the list').toBe(true);
@@ -152,14 +153,14 @@ test.describe('native organization navigation without JavaScript', () => {
     await records.click();
     await expect(page.locator('main[data-dashboard-view="control-audit"]')).toBeVisible();
     await expect(toggle).not.toBeChecked();
-    await navigation.locator('.nav-toggle-label').click();
+    await navigation.locator('label[for=console-navigation-toggle]').click();
     await expect(records).toHaveAttribute('aria-current', 'page');
 
     await page.setViewportSize({ width: 320, height: 460 });
     await navigation.getByRole('link', { name: '成员与服务', exact: true }).click();
     await expect(toggle).toHaveAccessibleDescription('成员与服务');
     // Double the text inside each of the three header controls without changing the viewport.
-    await navigation.locator('.brand-mark, .nav-toggle-label strong, [data-slot=avatar-fallback]').evaluateAll(elements => {
+    await navigation.locator('[aria-label="Agency Relay 首页"]>span, label[for=console-navigation-toggle] strong, [data-slot=avatar-fallback]').evaluateAll(elements => {
       for (const element of elements as HTMLElement[]) element.style.fontSize = (parseFloat(getComputedStyle(element).fontSize) * 2) + 'px';
     });
     const fits = await label.locator('strong').evaluate(title => {
@@ -186,14 +187,14 @@ test.describe('native member navigation without JavaScript', () => {
     await page.goto('/');
     await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'使用分析'}).click();
     await page.getByRole('link',{name:'30 天'}).click();
-    await page.locator('.allowance-detail summary').click();
+    await page.locator('details:has([data-member-quota])>summary').click();
     await expect(page.locator('[data-member-quota]')).toBeVisible();
     await expect(page).toHaveURL(/range=30d/);
     await page.goto('/admin?area=me&view=quota');
     await expect(page).toHaveURL(/area=me&view=quota/);
     await expect(page.getByRole('heading', { name: '我的额度' })).toBeVisible();
     // CSS text magnification; not physical-device or browser-chrome zoom evidence.
-    await page.evaluate(() => { document.documentElement.style.fontSize = '28px'; document.querySelectorAll<HTMLElement>('.nav-rail a,.nav-toggle-label,.identity').forEach(element => { element.style.fontSize = '28px'; }); });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '28px'; document.querySelectorAll<HTMLElement>('[data-slot=sidebar] a,label[for=console-navigation-toggle],[data-console-email]').forEach(element => { element.style.fontSize = '28px'; }); });
     await expectNoPageOverflow(page);
     await page.getByRole('link', { name: '使用分析' }).click();
     await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
@@ -248,7 +249,7 @@ for (const destination of ['用量报告', '上游连接', '成员与服务']) t
     && response.request().frame() === page.mainFrame() && new URL(response.url()).pathname === '/admin');
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: destination, exact: true }).click();
   expect((await response).status()).toBe(destination === '用量报告' ? 200 : 404);
-  await expect(page.locator('[data-user-id],[data-person-detail],[data-account-detail],.organization-policy-form')).toHaveCount(0);
+  await expect(page.locator('[data-user-id],[data-person-detail],[data-account-detail],form[action="/admin/ui/credit-defaults"]')).toHaveCount(0);
   await expect(page.getByRole('navigation', {name:'控制台页面'})).toHaveCount(0);
   await expect(page.getByRole('navigation', {name:'成员页面'})).toBeVisible();
   await expect(page.locator('[data-console-actor-id]')).toHaveAttribute('data-console-actor-id','admin');

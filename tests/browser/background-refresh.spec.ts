@@ -46,7 +46,7 @@ test('quiet reads retain unchanged content and apply changed SQL data without mo
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
   await expect.poll(() => page.locator('main').getAttribute('data-console-revision')).not.toBe(unchangedRevision);
-  await expect(page.locator('[data-trend-plan="grok.responses"] .usage-metrics')).toContainText('请求5');
+  await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('请求5');
   await expect(page.locator('[data-usage-search]')).toHaveAttribute('data-usage-search', 'grok-observed-zero');
   await expect(page.locator('[data-trend-plan]')).toHaveCount(1);
   expect(usageSearches.every(search => search === 'grok-observed-zero')).toBe(true);
@@ -72,7 +72,7 @@ test('changed ledger data waits while a chart control is focused', async ({page,
   await page.locator('main#content').focus();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
-  await expect(page.locator('[data-trend-plan="grok.responses"] .usage-metrics')).toContainText('请求5');
+  await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('请求5');
   await expect(page.locator('[data-console-status]')).toBeHidden();
 });
 
@@ -80,7 +80,7 @@ test('changed ledger data waits while keyboard focus is on a compared day bar', 
   await page.clock.install({time: new Date(NOW)});
   worker.seedUsageTrends();
   await page.goto('/admin?view=usage&range=7d');
-  const bar = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="codex.responses"] .usage-chart-bar');
+  const bar = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="codex.responses"] rect[data-series-color]');
   expect(Number(await bar.getAttribute('height'))).toBeGreaterThan(0);
   await bar.focus();
   await page.keyboard.press('Shift+Tab');
@@ -100,7 +100,7 @@ test('changed ledger data waits while keyboard focus is on a compared day bar', 
   await page.locator('main#content').focus();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
-  await expect(page.locator('[data-trend-plan="grok.responses"] .usage-metrics')).toContainText('请求5');
+  await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('请求5');
   await expect.poll(() => page.locator('main').getAttribute('data-console-revision')).not.toBe(revision);
   await expect(page.locator('main#content')).toBeFocused();
   await expect(page.locator('[data-console-status]')).toBeHidden();
@@ -161,7 +161,7 @@ test('an identity-less gateway error during a quiet read is unavailable, not a c
   await failed;
   await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'error');
   await expect(page.locator('[data-console-recovery]')).toHaveCount(0);
-  await expect(page.locator('.shell')).toBeVisible();
+  await expect(page.locator('[data-slot=sidebar-wrapper]')).toBeVisible();
   expect(await page.evaluate(node => node === document.querySelector('main#content'), root)).toBe(true);
   expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
 });

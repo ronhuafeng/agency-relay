@@ -70,7 +70,7 @@ test('upstream tabs retain exact hash, independent filters and keyboard selectio
 test('member creation opens on demand and cancel preserves its safe draft', async ({page, context, worker}) => {
   await authenticate(context,worker,'member');
   await page.goto('/admin?area=me&view=keys&key=member-key');
-  await expect(page.locator('.member-keys-table [data-key-id=member-key]')).toBeVisible();
+  await expect(page.getByRole('table', {name:'密钥', exact:true}).locator('[data-key-id=member-key]')).toBeVisible();
   await expect(page.locator('[data-key-detail=member-key]')).toBeVisible();
   await expect(page.locator('[data-member-key-create]')).toBeHidden();
   await openMemberCreate(page);
@@ -99,7 +99,7 @@ test('a staged new-key draft returns with the switch showing what the form submi
   expect(chosen).not.toBe('');
   expect(await submitted()).toEqual(['codex']);
 
-  await page.locator('[data-user-id="other"] .person-link').click();
+  await page.locator('[data-user-id="other"]').getByRole('link', {name:'other@example.test', exact:true}).click();
   await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
   await page.goBack();
   await page.waitForURL(/person=member&task=give-access/);

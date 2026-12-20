@@ -77,7 +77,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
             {control.services.map(service => <option key={service.id} value={service.id}>{service.label}</option>)}
           </NativeSelect>
           {planLabel && (enhanced
-            ? <span className="request-route-value" aria-hidden="true">{pathIndex < 0 ? planLabel :
+            ? <span className="request-route-value" data-request-route-value="" aria-hidden="true">{pathIndex < 0 ? planLabel :
               <>{planLabel.slice(0, pathIndex + 1)}<span>{planLabel.slice(pathIndex + 1).split("/").slice(1).map((segment, index) =>
                 <span key={index}>/{segment}</span>)}</span></>}</span>
             : <span className="caption">已应用路由　{planLabel}</span>)}
