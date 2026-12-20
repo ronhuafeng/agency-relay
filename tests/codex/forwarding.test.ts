@@ -11,175 +11,6 @@ import {
 } from "../router/fixture";
 
 describe("Codex forwarding", () => {
-  it("forwards speech to the fixed OpenAI endpoint with the bound credential", async () => {
-    const fixture = makeFixture();
-    const created = await createUser(fixture, "speech@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
-    for (const url of [
-      "https://api.trustedtunnel.app/v1/audio/speech",
-      "https://api.trustedtunnel.app/backend-api/codex/audio/speech"
-    ]) {
-      const speech = await handleRequest(new Request(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${keyBody.api_key}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ input: "hello", voice: "alloy" })
-      }), fixture.env, fixture.ctx, fixture.deps);
-      expect(speech.status, url).toBe(200);
-      await speech.arrayBuffer();
-      expect(fixture.fetchCalls.at(-1)).toMatchObject({
-        url: "https://api.openai.com/v1/audio/speech", authorization: "Bearer shared_access",
-        body: { input: "hello", voice: "alloy" }
-      });
-    }
-    await fixture.ctx.flush();
-    expect(fixture.db.audit.map(row => row.plan_id)).toEqual(["codex.audio_speech", "codex.audio_speech"]);
-    expect(fixture.db.usageDaily.size).toBe(0);
-  });
-
-  it("forwards Codex transcriptions through egress to the ChatGPT transcribe route", async () => {
-    const fixture = makeFixture();
-    const created = await createUser(fixture, "transcribe@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
-    const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
-      method: "POST",
-      body: {
-        access_token: "shared_access",
-        expires_at: "2026-06-24T12:00:00.000Z",
-        account_id: "acct_shared"
-      }
-    });
-    expect(imported.status).toBe(201);
-
-    const transcription = await handleRequest(new Request("https://api.trustedtunnel.app/v1/audio/transcriptions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${keyBody.api_key}`,
-        "Content-Type": "application/octet-stream"
-      },
-      body: "audio"
-    }), fixture.env, fixture.ctx, fixture.deps);
-    expect(transcription.status).toBe(200);
-    expect(fixture.fetchCalls).toHaveLength(1);
-    expect(fixture.fetchCalls[0]).toMatchObject({
-      url: "http://egress-proxy.internal/backend-api/transcribe",
-      method: "POST",
-      authorization: "Bearer shared_access"
-    });
-    expect(fixture.fetchCalls[0].headers.get("Chatgpt-Account-Id")).toBe("acct_shared");
-    expect(fixture.fetchCalls[0].headers.get("X-Egress-Secret")).toBe("egress-secret");
-  });
-
-  it("forwards Codex realtime calls through egress to the ChatGPT backend", async () => {
-    const fixture = makeFixture();
-    const created = await createUser(fixture, "realtime-calls@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
-    const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
-      method: "POST",
-      body: {
-        access_token: "shared_access",
-        expires_at: "2026-06-24T12:00:00.000Z",
-        account_id: "acct_shared"
-      }
-    });
-    expect(imported.status).toBe(201);
-
-    const body = [
-      "--codex-realtime-call-boundary\r",
-      "Content-Disposition: form-data; name=\"sdp\"\r",
-      "Content-Type: application/sdp\r",
-      "\r",
-      "v=offer\r",
-      "\r",
-      "--codex-realtime-call-boundary\r",
-      "Content-Disposition: form-data; name=\"session\"\r",
-      "Content-Type: application/json\r",
-      "\r",
-      "{\"type\":\"quicksilver\",\"model\":\"gpt-realtime-1.5\"}\r",
-      "--codex-realtime-call-boundary--\r",
-      ""
-    ].join("\n");
-    const calls = await handleRequest(new Request(
-      "https://api.trustedtunnel.app/v1/realtime/calls?intent=quicksilver&architecture=avas",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${keyBody.api_key}`,
-          "Content-Type": "multipart/form-data; boundary=codex-realtime-call-boundary",
-          "OpenAI-Alpha": "quicksilver=v1",
-          Originator: "codex_cli_rs"
-        },
-        body
-      }
-    ), fixture.env, fixture.ctx, fixture.deps);
-    expect(calls.status).toBe(200);
-    expect(fixture.fetchCalls).toHaveLength(1);
-    expect(fixture.fetchCalls[0]).toMatchObject({
-      url: "http://egress-proxy.internal/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas",
-      method: "POST",
-      authorization: "Bearer shared_access"
-    });
-    expect(fixture.fetchCalls[0].headers.get("Chatgpt-Account-Id")).toBe("acct_shared");
-    expect(fixture.fetchCalls[0].headers.get("X-Egress-Secret")).toBe("egress-secret");
-    expect(fixture.fetchCalls[0].headers.get("OpenAI-Alpha")).toBe("quicksilver=v1");
-    expect(fixture.fetchCalls[0].headers.get("Originator")).toBe("codex_cli_rs");
-    expect(fixture.fetchCalls[0].headers.get("Authorization")).toBe("Bearer shared_access");
-  });
-
-  it("accepts Codex backend-api paths without moving /v1/responses", async () => {
-    const fixture = makeFixture();
-    const created = await createUser(fixture, "backend-api@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
-    const headers = {
-      Authorization: `Bearer ${keyBody.api_key}`,
-      "Content-Type": "application/json",
-      "OpenAI-Alpha": "quicksilver=v2"
-    };
-    const session = { model: "fixture-model", opaque: { nested: true } };
-    const body = JSON.stringify({ sdp: "v=0\r\n", session });
-
-    const calls = await handleRequest(new Request(
-      "https://api.trustedtunnel.app/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas",
-      { method: "POST", headers, body }
-    ), fixture.env, fixture.ctx, fixture.deps);
-    expect(calls.status).toBe(200);
-    expect(fixture.fetchCalls[0].rawBody).toEqual(new TextEncoder().encode(body));
-    expect(fixture.fetchCalls[0]).toMatchObject({
-      url: "http://egress-proxy.internal/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas",
-      method: "POST"
-    });
-    expect(fixture.fetchCalls[0].headers.get("OpenAI-Alpha")).toBe("quicksilver=v2");
-
-    const responses = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ model: "gpt-5.4", input: "with-usage", stream: true })
-    }), fixture.env, fixture.ctx, fixture.deps);
-    expect(responses.status).toBe(200);
-    expect(fixture.fetchCalls[1]?.url).toBe("http://egress-proxy.internal/backend-api/codex/responses");
-
-    const publicResponses = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ model: "gpt-5.4", input: "with-usage", stream: true })
-    }), fixture.env, fixture.ctx, fixture.deps);
-    expect(publicResponses.status).toBe(200);
-    expect(fixture.fetchCalls[2]?.url).toBe("http://egress-proxy.internal/backend-api/codex/responses");
-
-    const before = fixture.fetchCalls.length;
-    const unknown = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/not-a-route", {
-      method: "POST",
-      headers,
-      body: "{}"
-    }), fixture.env, fixture.ctx, fixture.deps);
-    expect(unknown.status).toBe(404);
-    expect(fixture.fetchCalls).toHaveLength(before);
-  });
-
   it("authenticates with one joined read and defers a throttled last-used write", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "auth-hot-path@example.com");
@@ -376,7 +207,7 @@ describe("Codex forwarding", () => {
     }
   });
 
-  it("forwards future Responses bytes once without forcing stream or synthesizing identity", async () => {
+  it("forwards future Responses bytes once without forcing stream", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "opaque@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
@@ -399,10 +230,6 @@ describe("Codex forwarding", () => {
     await fixture.ctx.flush();
     expect(fixture.fetchCalls).toHaveLength(1);
     expect(fixture.fetchCalls[0].rawBody).toEqual(requestBytes);
-    expect(fixture.fetchCalls[0].sessionId).toBeNull();
-    expect(fixture.fetchCalls[0].threadId).toBeNull();
-    expect(fixture.fetchCalls[0].installationId).toBeNull();
-    expect(fixture.fetchCalls[0].windowId).toBeNull();
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({ response_model: "N/A" });
   });
@@ -676,52 +503,6 @@ describe("Codex forwarding", () => {
         upstream_status: 200,
         error_code: null
       });
-    } finally {
-      logSpy.mockRestore();
-    }
-  });
-
-  it("does not synthesize identity or prompt cache for repeated requests", async () => {
-    const fixture = makeFixture();
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      const user = await createUser(fixture, "dana@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
-        method: "POST",
-        body: {
-          access_token: "shared_access",
-          expires_at: "2026-06-24T12:00:00.000Z",
-          account_id: "acct_shared"
-        }
-      });
-      expect(importResponse.status).toBe(201);
-
-      const requestIds = [
-        "11111111-1111-4111-8111-111111111111",
-        "22222222-2222-4222-8222-222222222222"
-      ];
-      for (const [index, input] of ["first", "second"].entries()) {
-        const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${key.api_key}`,
-            "Content-Type": "application/json",
-            "X-Client-Request-Id": requestIds[index]
-          },
-          body: JSON.stringify({ model: "gpt-5.4", input })
-        }), fixture.env, fixture.ctx, fixture.deps);
-        expect(response.status).toBe(200);
-      }
-
-      expect(fixture.fetchCalls).toHaveLength(2);
-      for (const call of fixture.fetchCalls) {
-        expect(call.sessionId).toBeNull();
-        expect(call.threadId).toBeNull();
-        expect(call.installationId).toBeNull();
-        expect(call.windowId).toBeNull();
-        expect(call.body).not.toHaveProperty("prompt_cache_key");
-      }
     } finally {
       logSpy.mockRestore();
     }

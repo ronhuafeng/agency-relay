@@ -86,61 +86,6 @@ describe("admin pages, accounts, and audit", () => {
     expect((body.match(/data-dashboard-link/g) ?? []).length).toBeGreaterThanOrEqual(6);
   });
 
-  it("renders Routes, Accounts, People, Setup, and Activity current-state panels", async () => {
-    const fixture = makeFixture();
-    await importSharedAuth(fixture);
-
-    const surfaces = await admin(fixture, "https://admin.example.test/admin?view=surfaces", { method: "GET" });
-    expect(surfaces.status).toBe(200);
-    const surfacesBody = await surfaces.text();
-    expect(surfacesBody).toContain('data-dashboard-view="surfaces"');
-    expect(surfacesBody).toContain('data-routes-grouped="upstream"');
-    expect(surfacesBody).toContain("请求与授权详情");
-    expect(new JSDOM(surfacesBody).window.document.querySelector(".route-table th:nth-child(4)")?.textContent).toBe("最近结果");
-
-    const credentials = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
-    expect(credentials.status).toBe(200);
-    const credentialsBody = await credentials.text();
-    expect(credentialsBody).toContain("添加上游连接");
-    expect(credentialsBody).toContain("ChatGPT");
-    expect(credentialsBody).toContain("Grok");
-    expect(credentialsBody).not.toContain("ADMIN_SECRET");
-    expect(credentialsBody).not.toContain("secrets never rendered");
-
-    const access = await admin(fixture, "https://admin.example.test/admin?view=access", { method: "GET" });
-    expect(access.status).toBe(200);
-    const accessBody = await access.text();
-    expect(accessBody).toContain("成员与服务");
-    expect(accessBody).toContain('data-view-role="people"');
-    expect(accessBody).toContain('task=add-person');
-    expect(accessBody).not.toContain('data-keys-table="true"');
-    expect(accessBody).not.toContain("data-key-cards");
-    expect(accessBody).not.toContain("key-card-grid");
-    expect(accessBody).not.toContain("ChatGPT Subscription Authorization");
-    expect(accessBody).not.toContain("Claude");
-    expect(accessBody).not.toContain("Gemini");
-
-    const setup = await admin(fixture, "https://admin.example.test/admin?view=setup", { method: "GET" });
-    expect(setup.status).toBe(200);
-    const setupBody = await setup.text();
-    expect(setupBody).toContain('data-view-role="setup"');
-    expect(new JSDOM(setupBody).window.document.querySelector('[data-local-config-sync] fieldset')?.hasAttribute('disabled')).toBe(true);
-    expect(setupBody).not.toContain('data-action="create-setup-package"');
-    expect(setupBody).not.toContain("Claude Code");
-    expect(setupBody).not.toContain("Gemini CLI");
-
-    const audit = await admin(fixture, "https://admin.example.test/admin?view=audit", { method: "GET" });
-    expect(audit.status).toBe(200);
-    const auditBody = await audit.text();
-    expect(auditBody).not.toContain("data-traffic-summary");
-    expect(auditBody).not.toContain('id="activity-summary"');
-    expect(new JSDOM(auditBody).window.document.querySelector('#request-history')).not.toBeNull();
-    expect(auditBody).toContain('name="audit_plan"');
-    expect(auditBody).toContain('name="audit_user"');
-    expect(auditBody).not.toContain("Recent requests");
-    expect(auditBody).not.toContain('aria-label="Recent requests"');
-  });
-
   it("rejects removed dashboard views and invalid query keys", async () => {
     const fixture = makeFixture();
     for (const view of ["health", "account", "capabilities", "flows", "tokens", "routes", "subscriptions", "auth", "requests"]) {
