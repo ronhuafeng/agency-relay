@@ -383,7 +383,7 @@ function auditStatement(
   const at = nowIso(now);
   return env.DB.prepare(
     `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'access' THEN (SELECT role FROM users WHERE id = ?) ELSE ? END, ?, 'api_key', ?, 'ok', ?, json_set(?, '$.changed', changes()), ?
+    SELECT ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'access' THEN (SELECT role FROM users WHERE id = ?) ELSE ? END, ?, 'api_key', ?, 'ok', ?, json_set(?, '$.changed', changes())
     WHERE changes() > 0`
   ).bind(
     generateId("oma"),
@@ -398,8 +398,7 @@ function auditStatement(
     action,
     targetId,
     actor.requestId,
-    JSON.stringify(meta),
-    at
+    JSON.stringify(meta)
   );
 }
 

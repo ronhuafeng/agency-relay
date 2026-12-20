@@ -317,7 +317,7 @@ async function commitLifecycle(
       `INSERT INTO operator_mutation_audit (
          ${OPERATOR_MUTATION_AUDIT_COLUMNS}
        )
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ?, ?
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ?
        WHERE changes() = 1`
     ).bind(
       generateId("oma"),
@@ -330,8 +330,7 @@ async function commitLifecycle(
       statement.action,
       userId,
       actor.requestId,
-      JSON.stringify(statement.meta),
-      at
+      JSON.stringify(statement.meta)
     )
   ]);
   return d1ChangeCount(results[1]) === 1;
@@ -357,7 +356,7 @@ async function provisionLoginUser(
       `INSERT INTO operator_mutation_audit (
          ${OPERATOR_MUTATION_AUDIT_COLUMNS}
        )
-       SELECT ?, ?, 'access', ?, ?, ?, 'user', 'user.jit', 'user', ?, 'ok', ?, ?, ?
+       SELECT ?, ?, 'access', ?, ?, ?, 'user', 'user.jit', 'user', ?, 'ok', ?, ?
        WHERE changes() = 1`
     ).bind(
       generateId("oma"),
@@ -367,8 +366,7 @@ async function provisionLoginUser(
       id,
       id,
       audit.requestId,
-      JSON.stringify({ role: "user", status: "active" }),
-      at
+      JSON.stringify({ role: "user", status: "active" })
     )
   ]);
 }

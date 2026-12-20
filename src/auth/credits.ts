@@ -355,7 +355,7 @@ export async function commitOrganizationCreditDefaults(
       'credit_default.set', 'surface_credit', json_extract(value, '$.surface_grant'), 'ok', ?8,
       json_object('surface_grant', json_extract(value, '$.surface_grant'),
         'previous_monthly_allowance', json_extract(value, '$.expected_monthly_allowance'),
-        'monthly_allowance', json_extract(value, '$.monthly_allowance')), ?2
+        'monthly_allowance', json_extract(value, '$.monthly_allowance'))
       FROM json_each(?1) WHERE changes() = json_array_length(?1)`)
       .bind(requested,at,actor.kind,actor.email,actor.subject,actor.userId,actor.role,actor.requestId)
   ]);
@@ -543,7 +543,7 @@ async function commitCreditMutation(
     prepareCreditStatement(env, actor, input),
     env.DB.prepare(
       `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'surface_credit', ?, 'ok', ?, ?, ?
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'surface_credit', ?, 'ok', ?, ?
        WHERE changes() = 1`
     ).bind(
       generateId("oma"),
@@ -556,8 +556,7 @@ async function commitCreditMutation(
       input.action,
       input.targetId,
       actor.requestId,
-      JSON.stringify(input.meta),
-      at
+      JSON.stringify(input.meta)
     )
   ]);
   const changed = d1ChangeCount(results[results.length - 1]) === 1;

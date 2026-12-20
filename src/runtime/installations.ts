@@ -38,8 +38,8 @@ async function assertAdmin(env:Env,actor:LifecycleActor):Promise<void> {
 function audit(env:Env,actor:LifecycleActor,id:string,action:string,at:string,meta:Record<string,unknown>):D1PreparedStatement {
   return env.DB.prepare(`INSERT INTO operator_mutation_audit
     (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?,?,?,?,?,?,?,?,'runtime_installation',?,'ok',?,?,? WHERE changes() = 1`)
-    .bind(generateId("oma"),at,actor.kind,actor.email,actor.subject,actor.userId,actor.role,action,id,actor.requestId,JSON.stringify(meta),at);
+    SELECT ?,?,?,?,?,?,?,?,'runtime_installation',?,'ok',?,? WHERE changes() = 1`)
+    .bind(generateId("oma"),at,actor.kind,actor.email,actor.subject,actor.userId,actor.role,action,id,actor.requestId,JSON.stringify(meta));
 }
 
 async function rowFor(env:Env,id:string):Promise<InstallationRow|null> {

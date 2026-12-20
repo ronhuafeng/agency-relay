@@ -17,8 +17,8 @@ function fixture() {
   db.sqlite.prepare(`INSERT INTO users (id,email,account_kind,role,status,created_at,updated_at) VALUES ('person','current@example.test','human','user','active',?,?)`).run(at,at);
   db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('shared-id','shared','ChatGPT same label','production','active',?,?,'chatgpt')`).run(at,at);
   db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('grok-id','grok','Grok same label','production','active',?,?)`).run(at,at);
-  const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta,created_at) VALUES (?,?,'access','historical@example.test','admin',?,?,?,?,'safe-test','{}',?)`);
-  return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result,at); }, env: { DB: db.binding } as Env };
+  const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'access','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
+  return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result); }, env: { DB: db.binding } as Env };
 }
 
 describe('bounded human control audit', () => {

@@ -59,9 +59,9 @@ export async function commitServiceOwner(env: Env, actor: LifecycleActor, id: st
       .bind(id, input.owner_user_id, input.expected_revision, at, id, id, input.expected_revision,
         input.owner_user_id, input.owner_user_id, organizationDomain(env) ?? "", ...serviceAdminAuthorityBindings(env, actor)),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?,?,?,?,?,?,?,'service.owner.change','user',?,'ok',?,?,? WHERE changes() = 1`)
+      SELECT ?,?,?,?,?,?,?,'service.owner.change','user',?,'ok',?,? WHERE changes() = 1`)
       .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role, id, actor.requestId,
-        JSON.stringify({previous_owner_user_id:previous.owner_user_id,owner_user_id: input.owner_user_id, previous_revision: input.expected_revision, revision: input.expected_revision + 1, credentials_unchanged: true}), at)
+        JSON.stringify({previous_owner_user_id:previous.owner_user_id,owner_user_id: input.owner_user_id, previous_revision: input.expected_revision, revision: input.expected_revision + 1, credentials_unchanged: true}))
   ]);
   if (d1ChangeCount(results[1]) !== 1) throw ownerUnchanged();
   return {owner_user_id: input.owner_user_id, owner_email: null, owner_status: null, revision: input.expected_revision + 1};

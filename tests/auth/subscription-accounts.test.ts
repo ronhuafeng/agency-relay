@@ -440,7 +440,7 @@ class SubscriptionTestDatabase {
 
   get operatorMutationAudit(): Array<Record<string, unknown>> {
     return this.sqlite.prepare(
-      "SELECT * FROM operator_mutation_audit ORDER BY created_at, rowid"
+      "SELECT * FROM operator_mutation_audit ORDER BY at, rowid"
     ).all() as Array<Record<string, unknown>>;
   }
 

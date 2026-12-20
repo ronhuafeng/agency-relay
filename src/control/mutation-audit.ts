@@ -17,7 +17,7 @@ export interface OperatorMutationAuditInput {
   meta?: Record<string, unknown> | null;
 }
 
-export const OPERATOR_MUTATION_AUDIT_COLUMNS = "id, at, actor_kind, actor_email, actor_subject, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta, created_at";
+export const OPERATOR_MUTATION_AUDIT_COLUMNS = "id, at, actor_kind, actor_email, actor_subject, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta";
 
 export function operatorMutationAuditStatement(
   env: Env,
@@ -27,7 +27,7 @@ export function operatorMutationAuditStatement(
   const at = nowIso(now);
   const metaJson = input.meta == null ? null : JSON.stringify(sanitizeMutationMeta(input.meta));
   return env.DB.prepare(
-    `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     generateId("oma"),
     at,
@@ -41,8 +41,7 @@ export function operatorMutationAuditStatement(
     input.target_id,
     input.result,
     input.request_id ?? null,
-    metaJson,
-    at
+    metaJson
   );
 }
 

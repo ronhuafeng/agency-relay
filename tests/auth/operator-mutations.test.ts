@@ -71,7 +71,7 @@ describe("Operator Mutation contracts", () => {
     expect(second.already_revoked).toBe(true);
 
     const audits = sqlite.prepare(
-      "SELECT action, result, meta FROM operator_mutation_audit ORDER BY created_at, rowid"
+      "SELECT action, result, meta FROM operator_mutation_audit ORDER BY at, rowid"
     ).all() as Array<{ action: string; result: string; meta: string | null }>;
     expect(audits.map((row) => row.action)).toEqual([
       "user.create",
