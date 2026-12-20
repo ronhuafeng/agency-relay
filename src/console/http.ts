@@ -32,6 +32,7 @@ import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { type RequestContext } from "../types";
 import type { ConsoleRead } from "./read-recovery";
 import { listSurfaceCreditStates } from "../auth/credits";
+import { adminHref } from "./ui/href";
 
 export async function authorizeConsole(
   request: Request,
@@ -89,7 +90,7 @@ export async function authorizeConsole(
     if (wantsHtml(request) && request.method === "POST") {
       const installation=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
       const client=/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(url.pathname);
-      if(installation||client)return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:installation?`/admin?view=runtime&installation=${installation[1]}`:runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
+      if(installation||client)return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:installation?adminHref("runtime", {installation: installation[1]}):runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
     }
     throw adminAuthRequired();
   }

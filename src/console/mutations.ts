@@ -20,10 +20,9 @@ import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
-import { type CapabilitySource } from "../auth/credential-policy";
-
 import { adminDashboardResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
+import type { DashboardViewKey } from "./admin-location";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
@@ -34,6 +33,7 @@ import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, CREDIT_SURFACE_PATTERN, isCreditSurfaceId, commitOrganizationCreditDefaults, surfaceGrantForCreditId, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
+import { adminHref, credentialHref } from "./ui/href";
 
 export async function routeDashboardUiMutation(
   request: Request,
@@ -324,7 +324,7 @@ export async function routeDashboardUiMutation(
   if (xaiAccess) {
     const userId = decodeURIComponent(xaiAccess[1]!);
     const credentialId = decodeURIComponent(xaiAccess[2]!);
-    const target = `/admin?view=people&person=${encodeURIComponent(userId)}#xai-access`;
+    const target = adminHref("people", {person: userId}, "xai-access");
     requireConfirmation(body, "xAI connection permission change");
     const action = stringField(body, "action");
     if (action !== "grant" && action !== "revoke") throw new HttpError(400, "Choose a permission action.", "invalid_request_error", "invalid_xai_access");
@@ -476,10 +476,21 @@ export async function routeDashboardUiMutation(
   }, 200, undefined, ...mutationReturn(body));
 }
 
-function credentialHref(source: CapabilitySource, credentialId: string): string {
-  return `/admin?view=credentials&credential=${encodeURIComponent(`${source}:${credentialId}`)}`;
-}
 
+
+/** The page that shows each mutation result. A new result kind must name its page. */
+const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardViewKey> = {
+  runtime_changed: "runtime", runtime_error: "runtime",
+  credential_admission: "credentials", credential_cleanup: "credentials", credential_created: "credentials", credential_imported: "credentials", credential_refreshed: "credentials", credential_daily_usage: "credentials", credential_default: "credentials",
+  credential_disconnected: "credentials", credential_migrated: "credentials", credential_oauth_started: "credentials",
+  credential_refresh_error: "credentials", credential_task_error: "credentials",
+  key_created: "setup", key_replacement_created: "setup",
+  credit_default: "credit-policy", credit_default_error: "credit-policy",
+  credential_binding: "people", key_replacement_error: "people", key_revoked: "people", credit_policy: "people",
+  service_changed: "people", service_error: "people", service_owner_changed: "people",
+  user_create_error: "people", user_created: "people", user_email: "people", user_lifecycle_error: "people", user_role: "people", user_status: "people",
+  xai_access: "people", xai_access_error: "people"
+};
 
 async function dashboardAfterMutation(
   env: Env,
@@ -493,11 +504,7 @@ async function dashboardAfterMutation(
   credentialSearch?: string,
   credentialPage?: string
 ): Promise<Response> {
-  const view = flash.kind.startsWith("runtime_")?"runtime":flash.kind.startsWith("credential_") && flash.kind !== "credential_binding"
-    ? "credentials"
-    : flash.kind === "key_created" || flash.kind === "key_replacement_created"
-      ? "setup"
-      : flash.kind === "credit_default" || flash.kind === "credit_default_error" ? "credit-policy" : "people";
+  const view = MUTATION_RESULT_VIEW[flash.kind];
   const pageUrl = new URL(url.origin);
   pageUrl.pathname = "/admin";
   pageUrl.searchParams.set("view", view);
@@ -541,7 +548,7 @@ async function dashboardAfterMutation(
         if (value) pageUrl.searchParams.set(field, value);
       }
     }
-    const previous = destination ?? new URL(`/admin?view=people&person=${encodeURIComponent(flash.user_id)}&key=${encodeURIComponent(flash.previous_key_id)}`, url);
+    const previous = destination ?? new URL(adminHref("people", {person: flash.user_id, key: flash.previous_key_id}), url);
     previous.pathname = "/admin";
     flash = { ...flash, previous_key_url: `${previous.pathname}${previous.search}` };
     previous.searchParams.delete("key");

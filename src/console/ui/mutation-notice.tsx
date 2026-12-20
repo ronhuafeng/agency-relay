@@ -7,6 +7,7 @@ import { personLabel } from "../format";
 import { Icon } from "./icon";
 import { surfaceSource } from "../../auth/credential-policy";
 import type { CapabilitySource } from "../../auth/credential-policy";
+import { adminHref } from "./href";
 
 const sourceLabel = (source: CapabilitySource): string => source === "chatgpt" ? "ChatGPT" : "Grok";
 export type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
@@ -14,7 +15,7 @@ export function SetupPackage({result}: {readonly result: SetupResult}) {
   const files = buildClientSetupFiles({token: result.token, scopes: result.scopes});
   return <section className="setup-package mutation-flash" data-mutation-flash={result.kind} data-one-time-key="true">
     <div className="panel-head"><h2>安装包已准备好</h2></div>
-    <p className="panel-caption"><a className="action-link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : `/admin?view=people&person=${encodeURIComponent(result.user_id)}&key=${encodeURIComponent(result.key_id)}`}>{personLabel({ id: result.user_id, email: result.email })} <Icon name="arrow" /></a></p>
+    <p className="panel-caption"><a className="action-link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : adminHref("people", {person: result.user_id, key: result.key_id})}>{personLabel({ id: result.user_id, email: result.email })} <Icon name="arrow" /></a></p>
     <p className="panel-caption">新密钥前缀：<code>{result.key_prefix}</code></p>
     <p className="panel-caption">这些文件包含新密钥。离开这个页面后不会再提供。</p>
     {result.kind === "key_replacement_created" ? <p className="panel-caption" data-replacement-overlap={result.old_key_remains_active ? "true" : "false"}>上一个密钥 {result.previous_key_url ? <a data-dashboard-link="" href={result.previous_key_url}><code>{result.previous_key_prefix}</code></a> : <code>{result.previous_key_prefix}</code>} {result.old_key_remains_active ? "在到期或撤销前仍然有效。确认新的安装可用后，再撤销旧密钥。" : "不会因为这次更换恢复有效。请单独验证新密钥的安装。"}</p> : null}
@@ -27,12 +28,12 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   if(flash?.kind==="runtime_changed"||flash?.kind==="runtime_error")return <section className="mutation-flash" role={flash.kind==="runtime_error"?"alert":"status"}><p data-error-code={flash.kind==="runtime_error" ? flash.error_code : undefined}>{flash.message}</p><a data-dashboard-link="" href={flash.return_url}>{flash.kind==="runtime_error"&&flash.error_code==="runtime_changed"?"查看当前配置":"查看当前工具服务"}</a></section>;
   if (flash?.kind === "key_replacement_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><h2>密钥没有更换</h2><p data-error-code={flash.error_code}>{flash.message}</p><p className="panel-caption">请修改到期时间后重新确认。原密钥和绑定没有更改。</p></section>;
   if (flash?.kind === "credential_task_error") {
-    const href = `/admin?view=credentials${flash.capability_source && flash.credential_id ? `&credential=${encodeURIComponent(`${flash.capability_source}:${flash.credential_id}`)}` : ""}${flash.section ? `#${flash.section}` : ""}`;
+    const href = adminHref("credentials", {credential: flash.capability_source && flash.credential_id ? `${flash.capability_source}:${flash.credential_id}` : null}, flash.section ?? "");
     return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={href}>{flash.section === "daily-usage" ? "查看每日限额" : flash.surface_grant && !flash.credential_id ? "查看默认连接" : "查看当前连接"}</a></section>;
   }
   if (flash?.kind === "credential_refresh_error") return <section className="panel mutation-flash" role="alert" data-mutation-flash={flash.kind}><p data-error-code={flash.error_code}>{flash.message}</p></section>;
-  if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-error-code={flash.error_code}>{flash.message} <a href={`/admin?view=people&person=${encodeURIComponent(flash.user_id)}#xai-access`}>查看连接权限</a></p>;
-  if (flash?.kind === "credit_default_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href="/admin?view=credit-policy">查看当前组织额度</a></section>;
+  if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-error-code={flash.error_code}>{flash.message} <a href={adminHref("people", {person: flash.user_id}, "xai-access")}>查看连接权限</a></p>;
+  if (flash?.kind === "credit_default_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={adminHref("credit-policy")}>查看当前组织额度</a></section>;
   if (flash?.kind === "service_error") return flash.action === "create" || flash.error_code === "service_name_conflict" ? null : <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "user_lifecycle_error") return <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (!flash || flash.kind === "user_create_error" || flash.kind === "credential_oauth_started") return null;
@@ -43,7 +44,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
       <div className="panel-head"><h2>组织额度已更新</h2></div>
       <p className="panel-caption">{flash.defaults.map(row=>`${productAccessLabels([row.surface_grant])[0] ?? row.surface_grant} · 每月 ${row.monthly_allowance} credits`).join("；")}。使用组织默认额度的账号受此设置影响，个人额度和已用量保持不变。</p>
-      <p className="panel-caption"><a className="action-link" data-dashboard-link="" data-quota-confirmed-read="" href="/admin?view=credit-policy">查看当前组织额度</a></p>
+      <p className="panel-caption"><a className="action-link" data-dashboard-link="" data-quota-confirmed-read="" href={adminHref("credit-policy")}>查看当前组织额度</a></p>
       <p className="panel-caption" data-quota-read-guidance="">请使用上方链接读取最新额度；若刷新时提示再次提交，请取消。</p>
     </section>
   );
@@ -64,7 +65,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email ?? "未确认邮箱"} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
     case "user_status": title = "成员已更新"; detail = `${personLabel({ id: flash.user_id, email: flash.email })} 的访问${flash.status === "active" ? "已启用" : "已停用"}。`; break;
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
-      {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={`/admin?view=people&person=${encodeURIComponent(flash.user_id)}#xai-access`}>查看当前权限</a>
+      {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={adminHref("people", {person: flash.user_id}, "xai-access")}>查看当前权限</a>
     </p>;
     case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy">{productLabel(flash.surface) ?? flash.surface} 额度已更新</p>;
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
@@ -76,7 +77,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   const credentialTask = flash.kind.startsWith("credential_") && !["credential_created", "credential_imported", "credential_refreshed"].includes(flash.kind);
   const credentialKey = flash.kind === "credential_default" ? `${surfaceSource(flash.surface_grant)}:${flash.credential_id}`
     : "capability_source" in flash && "credential_id" in flash ? `${flash.capability_source}:${flash.credential_id}` : null;
-  const readUrl = credentialTask ? `/admin?view=credentials${credentialKey ? `&credential=${encodeURIComponent(credentialKey)}` : ""}${flash.kind === "credential_daily_usage" ? "#daily-usage" : ""}` : null;
+  const readUrl = credentialTask ? adminHref("credentials", {credential: credentialKey}, flash.kind === "credential_daily_usage" ? "daily-usage" : "") : null;
   return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-capability-source={"capability_source" in flash ? flash.capability_source : undefined}
     data-brief-success={["credential_refreshed","service_changed"].includes(flash.kind) && !detail ? "true" : undefined} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}
     data-admission-state={flash.kind === "credential_admission" ? flash.admission_state : undefined}

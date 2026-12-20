@@ -24,6 +24,7 @@ import { Switch } from "../components/switch";
 import { ObjectWorkspace, TaskClose } from "../task-workspace";
 import type { RetirementPreview } from "../../../auth/credential-defaults";
 import type { CapabilitySource } from "../../../auth/credential-policy";
+import { adminHref } from "../href";
 
 // Keep identical labels distinguishable even if two ids share their suffix.
 function disambiguation(credential:{id:string;label:string}, credentials:readonly {id:string;label:string}[]) {
@@ -180,7 +181,7 @@ function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPa
         ) : <p>暂无可替换连接，请先添加兼容的上游连接。</p> : null}
         {retirement.status === "revoked" && retirement.token_cleanup === "cleared" ? <p role="status">连接已断开，旧凭据已清理。</p> : null}
         {retirement.status === "revoked" && retirement.token_cleanup !== "cleared" ? <form className="credential-cleanup-task" method="post" action={`${path}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>{fields}<input type="hidden" name="confirm" value="1"/><p>{retirement.token_cleanup === "failed" ? "连接已断开，旧凭据清理待处理。重试仅清理旧凭据。" : "连接已断开。当时未记录清理结果，可重新确认旧凭据清理。"}</p><ConfirmationFallback message={cleanupWarning.primary} details={cleanupWarning.details}/><Button type="submit" variant="outline">重试清理</Button></form> : null}
-        <a className="action-link" href="/admin?view=control-audit" data-dashboard-link="">组织管理记录<Icon name="arrow"/></a>
+        <a className="action-link" href={adminHref("control-audit")} data-dashboard-link="">组织管理记录<Icon name="arrow"/></a>
       </div>
     </section>
   );
