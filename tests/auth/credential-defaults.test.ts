@@ -234,7 +234,7 @@ describe("credential defaults and retirement", () => {
     seedCodex(sqlite, "codex_a", "active", "2026-08-01T00:00:00.000Z");
     seedCodex(sqlite, "codex_b", "active", "2026-09-01T00:00:00.000Z");
     seedGrok(sqlite, "grok_a", "active");
-    seedGrok(sqlite, "grok_b", "degraded");
+    seedGrok(sqlite, "grok_b", "active");
     seedKey(sqlite, "key_old", "codex_a", "hash_old");
     await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex", credential_account_id: "codex_a" }, NOW);
     await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:grok", credential_account_id: "grok_a" }, NOW);

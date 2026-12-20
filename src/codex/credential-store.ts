@@ -1,4 +1,4 @@
-import { CREDENTIAL_REFRESH_ALLOWED_SQL, CODEX_SHARED_SQL } from "../auth/credential-policy";
+import { CREDENTIAL_CONNECTED_SQL, CODEX_SHARED_SQL } from "../auth/credential-policy";
 import { d1ChangeCount } from "../records";
 import type { CodexAuthRow } from "./types";
 import { generateId, nowIso } from "../crypto";
@@ -9,9 +9,6 @@ const CODEX_AUTH_KIND = "shared";
 
 /** The columns of `credentials` that describe a ChatGPT connection. */
 export const CODEX_AUTH_COLUMNS = "id, kind, label, upstream_email, upstream_account_id, status, admission_state, daily_usage_policy, daily_usage_revision, expires_at, last_refresh_at, created_at, updated_at";
-
-// One shared ChatGPT connection by id.
-const SHARED_CODEX = "capability_source = 'chatgpt' AND kind = 'shared'";
 
 export async function listCodexAuths(env: Env): Promise<CodexAuthRow[]> {
   const result = await env.DB.prepare(
@@ -91,13 +88,13 @@ export async function updateCodexAuthAfterRefresh(
   now = new Date()
 ): Promise<void> {
   await env.DB.prepare(
-    `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS} WHERE id = ? AND ${SHARED_CODEX}`
+    `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS} WHERE id = ? AND ${CODEX_SHARED_SQL}`
   ).bind(...codexRefreshBindings(input, now, authId)).run();
 }
 
 export async function readCodexAuthStatus(env: Env, authId: string): Promise<string | null> {
   const row = await env.DB.prepare(
-    `SELECT status FROM credentials WHERE id = ? AND ${SHARED_CODEX}`
+    `SELECT status FROM credentials WHERE id = ? AND ${CODEX_SHARED_SQL}`
   ).bind(authId).first<{ status: string }>();
   return row?.status ?? null;
 }
@@ -111,7 +108,7 @@ export async function projectCodexRefreshIfMutable(
 ): Promise<boolean> {
   const result = await env.DB.prepare(
     `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS}
-     WHERE id = ? AND ${SHARED_CODEX} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+     WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
   ).bind(...codexRefreshBindings(input, now, authId)).run();
   return d1ChangeCount(result) > 0;
 }
@@ -119,7 +116,7 @@ export async function projectCodexRefreshIfMutable(
 export async function markCodexAuthReauthRequiredIfMutable(env: Env, authId: string, now = new Date()): Promise<boolean> {
   const result = await env.DB.prepare(
     `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
-     WHERE id = ? AND ${SHARED_CODEX} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+     WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
   ).bind(nowIso(now), authId).run();
   return d1ChangeCount(result) > 0;
 }

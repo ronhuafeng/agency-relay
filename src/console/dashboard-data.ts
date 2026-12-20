@@ -31,8 +31,9 @@ import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, d
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./return-target";
-import { defaultCredentialMetadataUsable, ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
+import { ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 import {operatorActor} from "../control/mutation-audit";
+import {credentialUsable} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 
 const LEDGER_QUERY_LIMIT = 251;
@@ -367,10 +368,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const grokPending = input.mutationFlash?.kind === "grok_oauth_started" ? input.mutationFlash : null;
     const accounts: AdminDashboardCredentialsModel["accounts"] = [
       ...auths.map(auth => ({ key: `codex:${auth.id}`, id: auth.id, provider: "codex" as const, label: auth.label,
-      defaultEligible: auth.kind === "shared" && auth.admission_state !== "paused" && defaultCredentialMetadataUsable(auth.status),
+      defaultEligible: auth.kind === "shared" && auth.admission_state !== "paused" && credentialUsable(auth.status),
       projection: projectCodexIdentity({ auth, nowMs: base.nowMs, oauthPending: codexPending?.auth_id === auth.id ? codexPending : null }) })),
       ...subscriptions.filter(account => account.capability_source === "grok").map(account => ({ key: `grok:${account.id}`, id: account.id, provider: "grok" as const, label: account.label,
-      defaultEligible: defaultCredentialMetadataUsable(account.status),
+      defaultEligible: credentialUsable(account.status),
       projection: projectGrokIdentity({ account, nowMs: base.nowMs, oauthPending: grokPending?.account_id === account.id ? grokPending : null }) }))
     ];
     const selected = accounts.find(account => account.key === requestedAccount);

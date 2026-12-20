@@ -1,4 +1,4 @@
-import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_SQL, GROK_SQL } from "./credential-policy";
+import { CODEX_SHARED_SQL, selectableCredentialSql, usableCredentialSql } from "./credential-policy";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
@@ -7,7 +7,6 @@ import { generateId, nowIso } from "../crypto";
 import { HttpError, adminRequired, userInactive } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyIsLive } from "./key-state";
-import { replacementCredentialMetadataSql } from "./credential-defaults";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { KeyActor } from "./api-keys";
 import type { ApiKeyRow } from "./types";
@@ -203,11 +202,11 @@ function copiedBindingsUsableSql(): string {
       WHERE binding.api_key_id = ? AND binding.surface_grant = required_surface.value
         AND ((required_surface.value = 'surface:codex' AND EXISTS (
           SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
-            AND ${replacementCredentialMetadataSql("codex", "account")}
+            AND ${usableCredentialSql("codex", "account")}
         )) OR (required_surface.value = 'surface:codex' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
         OR (required_surface.value IN ('surface:grok','surface:xai') AND EXISTS (
           SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
-            AND ${replacementCredentialMetadataSql("grok", "account")}
+            AND ${usableCredentialSql("grok", "account")}
         )))
     )
   )`;
@@ -317,9 +316,7 @@ export async function replaceApiKeySurfaceCredential(
 ): Promise<ApiKeySurfaceCredentialRow> {
   await assertCredentialAccountCompatible(env, input.surface_grant, input.credential_account_id);
   const timestamp = nowIso(now);
-  const account = input.surface_grant === "surface:codex"
-    ? `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${CODEX_SHARED_SQL} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL})`
-    : `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${GROK_SQL} AND ${ADMINISTRATIVE_TERMINAL_SQL})`;
+  const account = `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${selectableCredentialSql(input.surface_grant === "surface:codex" ? "codex" : "grok")})`;
   const authority = serviceAdminAuthorityBindings(env, actor);
   const results = await env.DB.batch([env.DB.prepare(
     `INSERT INTO api_key_surface_credentials
@@ -372,25 +369,10 @@ export async function assertCredentialAccountCompatible(
   surfaceGrant: SurfaceCredentialSelection["surface_grant"],
   accountId: string
 ): Promise<void> {
-  if (surfaceGrant === "surface:codex") {
-    const row = await env.DB.prepare(
-      `SELECT id FROM credentials
-       WHERE id = ? AND ${CODEX_SHARED_SQL}
-         AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL}
-       LIMIT 1`
-    ).bind(accountId).first();
-    if (!row) {
-      throw new HttpError(400, "ChatGPT Credential Account is incompatible", "invalid_request_error", "invalid_credential_account");
-    }
-    return;
-  }
-  const row = await env.DB.prepare(
-    `SELECT id FROM credentials
-     WHERE id = ? AND ${GROK_SQL}
-       AND ${ADMINISTRATIVE_TERMINAL_SQL}
-     LIMIT 1`
-  ).bind(accountId).first();
+  const kind = surfaceGrant === "surface:codex" ? "codex" : "grok";
+  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${selectableCredentialSql(kind)} LIMIT 1`)
+    .bind(accountId).first();
   if (!row) {
-    throw new HttpError(400, "Grok Credential Account is incompatible", "invalid_request_error", "invalid_credential_account");
+    throw new HttpError(400, `${kind === "codex" ? "ChatGPT" : "Grok"} Credential Account is incompatible`, "invalid_request_error", "invalid_credential_account");
   }
 }

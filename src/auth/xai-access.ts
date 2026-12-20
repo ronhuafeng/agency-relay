@@ -2,7 +2,7 @@ import { operatorAuditStatement, type OperatorActor } from "../control/mutation-
 import { nowIso } from "../crypto";
 import { HttpError, userNotFound } from "../errors";
 import { d1ChangeCount } from "../records";
-import { GROK_SQL } from "./credential-policy";
+import { usableCredentialSql } from "./credential-policy";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
 
 export const XAI_SURFACE = "surface:xai";
@@ -22,7 +22,7 @@ export async function listXaiAccess(env: Env, userId: string): Promise<Array<{ac
   if (!await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first()) throw userNotFound();
   const result = await env.DB.prepare(`SELECT a.id AS account_id, a.label, COALESCE(g.granted, 0) AS granted, COALESCE(g.revision, 0) AS revision
     FROM credentials a LEFT JOIN xai_connection_access g ON g.credential_id = a.id AND g.user_id = ?
-    WHERE (a.capability_source = 'grok' AND a.status IN ('active','degraded'))
+    WHERE (${usableCredentialSql("grok", "a")})
       OR g.granted = 1 ORDER BY a.label, a.id`).bind(userId).all<{account_id: string; label: string; granted: number; revision: number}>();
   return result.results.map(row => ({...row, granted: row.granted === 1}));
 }
@@ -41,7 +41,7 @@ export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
     WHERE COALESCE((SELECT revision FROM xai_connection_access WHERE user_id=?1 AND credential_id=?2), 0) = ?5
       AND COALESCE((SELECT granted FROM xai_connection_access WHERE user_id=?1 AND credential_id=?2), 0) = ?6
       AND (?4 = 0 OR (EXISTS (SELECT 1 FROM users WHERE id = ?1 AND status = 'active')
-        AND EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND ${GROK_SQL} AND status IN ('active','degraded'))))
+        AND EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND ${usableCredentialSql("grok")})))
       AND ${serviceAdminAuthoritySql}
     ON CONFLICT(user_id, credential_id) DO UPDATE SET
       updated_at = excluded.updated_at, granted = excluded.granted, revision = excluded.revision`)

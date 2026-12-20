@@ -2,7 +2,8 @@ import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
-import { replacementCredentialMetadataUsable, defaultCredentialMetadataUsable, ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, type OrganizationSurface } from "../auth/credential-defaults";
+import { ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, type OrganizationSurface } from "../auth/credential-defaults";
+import { credentialUsable, credentialUsableAs } from "../auth/credential-policy";
 import { assertSlotAccountMetadata, type SlotAccountMetadata } from "../auth/slots";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
@@ -102,7 +103,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const accountId = row?.credential_id ?? null;
     if (accountId) {
       const [metadata, access] = await Promise.all([account(id, accountId), id === "xai" ? permission(accountId) : null]);
-      condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown" : metadata.value && defaultCredentialMetadataUsable(metadata.value.status)
+      condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown" : metadata.value && credentialUsable(metadata.value.status)
         && (id === "codex" ? metadata.value.kind === "shared" && metadata.value.admission_state !== "paused" : metadata.value.capability_source === "grok") ? "configured" : "unavailable";
     }
     return { id, quota: state ? { known: true, value: state } : unknown, entitlement: entitlement(state), default: condition,
@@ -122,7 +123,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
       if (!accountId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
       const [metadata, access] = await Promise.all([account(surface, accountId), surface === "xai" ? permission(accountId) : null]);
       const replaceable = metadata.known ? metadata.value?.kind==="personal"
-        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : replacementCredentialMetadataUsable(grant(surface), metadata.value) : null;
+        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surface === "codex" ? "codex" : "grok", metadata.value) : null;
       const checks = {surface, replaceable, xaiAllowed: access?.known ? access.value : null};
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };
