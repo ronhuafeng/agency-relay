@@ -19,7 +19,7 @@ import { userRole, userStatus } from "../auth/principal";
 import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, assertGrokCapability, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertServiceAdmin } from "../auth/service-accounts";
@@ -615,8 +615,7 @@ export async function routeDashboardUiMutation(
     requireConfirmation(body, "Logout");
     const accountId = decodeURIComponent(grokLogoutMatch[1]!);
     if (!wantsHtml(request)) return jsonResponse(await logoutGrokCredential(operator, accountId));
-    const account = await getSubscriptionAccount(env, accountId);
-    if (account) assertGrokCapability(account);
+    await getSubscriptionAccount(env, accountId);
     let result: Awaited<ReturnType<typeof disconnectCredential>>;
     try { result = await disconnectCredential(env,credentialActor(operator),{kind:"grok",account_id:accountId},() => env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).revokeSubscription(),operator.now); }
     catch(error) {

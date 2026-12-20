@@ -24,7 +24,7 @@ async function setup(db: ReturnType<typeof createTestD1>) {
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?").run(service.id,grant);
   db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,'limited',20,?,?)").run(service.id,grant,at,at);
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
-  db.sqlite.prepare("INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('account','shared','Synthetic','production','active',?,?)").run(at,at);
+  db.sqlite.prepare("INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','production','active',?,?,'chatgpt')").run(at,at);
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
   const issue = (who: KeyActor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_account_id:"account"}],action:"key.create"},now);
   const key = await issue(operator);

@@ -4,13 +4,12 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 // Only display metadata. Never export session material, hashes, provider IDs or payloads.
 export const snapshotColumns: Record<string, string[]> = {
   users: "id,email,status,created_at,updated_at,role,canonical_email,login_capable,account_kind,display_name".split(","),
-  codex_auths: "id,kind,label,environment,status,admission_state,expires_at,last_refresh_at,created_at,updated_at".split(","),
-  personal_codex_connections: ["codex_auth_id","owner_user_id","display_state"],
-  subscription_accounts: "id,capability_source,environment,label,status,expires_at,refresh_available,last_refresh_at,reauth_required_at,last_success_at,last_failure_at,last_test_at,last_test_status,created_at,updated_at".split(","),
+  credentials: "id,capability_source,kind,label,environment,status,admission_state,expires_at,refresh_available,last_refresh_at,reauth_required_at,last_success_at,last_failure_at,last_test_at,last_test_status,created_at,updated_at".split(","),
+  personal_codex_connections: ["credential_id","owner_user_id","display_state"],
   api_keys: "id,user_id,status,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
-  api_key_surface_credentials: "api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at".split(","),
-  xai_connection_access: "user_id,account_id,updated_at,granted,revision".split(","),
-  organization_surface_credential_defaults: "surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at".split(","),
+  api_key_surface_credentials: "api_key_id,surface_grant,credential_id,created_at,updated_at".split(","),
+  xai_connection_access: "user_id,credential_id,updated_at,granted,revision".split(","),
+  organization_surface_credential_defaults: "surface_grant,credential_id,created_at,updated_at".split(","),
   organization_surface_credit_defaults: "surface_grant,monthly_allowance,created_at,updated_at".split(","),
   user_surface_credit_policies: "user_id,surface_grant,mode,monthly_allowance,created_at,updated_at".split(","),
   service_account_owners: "service_user_id,owner_user_id,revision,updated_at".split(",")
@@ -28,9 +27,9 @@ export function snapshotQueries(email?: string, requestLimit?: number): Snapshot
   const query = (table: string, columns: string[], filter?: string): SnapshotQuery => {
     if (table==="personal_codex_connections") {
       // Only a display state leaves D1. No provider, client, vault or session identifiers.
-      return {table,columns,sql:`SELECT codex_auth_id,owner_user_id,
+      return {table,columns,sql:`SELECT credential_id,owner_user_id,
         CASE WHEN vault_id IS NULL THEN 'disconnected'
-             WHEN EXISTS (SELECT 1 FROM usable_personal_codex_connections u WHERE u.codex_auth_id=p.codex_auth_id) THEN 'active'
+             WHEN EXISTS (SELECT 1 FROM usable_personal_codex_connections u WHERE u.credential_id=p.credential_id) THEN 'active'
              ELSE 'reauth_required' END AS display_state
         FROM personal_codex_connections p${filter ? " WHERE "+filter : ""} LIMIT 5001`};
     }
@@ -45,14 +44,15 @@ export function snapshotQueries(email?: string, requestLimit?: number): Snapshot
   const literal = `'${canonical.replaceAll("'", "''")}'`;
   const users = `SELECT id FROM users WHERE canonical_email=${literal} AND account_kind='human'`;
   const keys = `SELECT id FROM api_keys WHERE user_id IN (${users})`;
-  const credentialReferences = (column: string) => `SELECT ${column} FROM organization_surface_credential_defaults UNION SELECT ${column} FROM api_key_surface_credentials WHERE api_key_id IN (${keys})`;
   const filters: Record<string, string> = {
     users: `id IN (${users})`,
     api_keys: `user_id IN (${users})`,
     api_key_surface_credentials: `api_key_id IN (${keys})`,
-    codex_auths: `id IN (${credentialReferences("codex_auth_id")} UNION SELECT codex_auth_id FROM personal_codex_connections WHERE owner_user_id IN (${users}))`,
+    credentials: `id IN (SELECT credential_id FROM organization_surface_credential_defaults
+      UNION SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id IN (${keys})
+      UNION SELECT credential_id FROM personal_codex_connections WHERE owner_user_id IN (${users})
+      UNION SELECT credential_id FROM xai_connection_access WHERE user_id IN (${users}))`,
     personal_codex_connections: `owner_user_id IN (${users})`,
-    subscription_accounts: `id IN (${credentialReferences("subscription_account_id")} UNION SELECT account_id FROM xai_connection_access WHERE user_id IN (${users}))`,
     organization_surface_credential_defaults: "1",
     organization_surface_credit_defaults: "1",
     user_surface_credit_policies: `user_id IN (${users})`,
@@ -74,14 +74,14 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
       const rows = snapshot.tables[table];
       if (rows === undefined && Object.hasOwn(reportSnapshotColumns, table)) continue;
       if (table==="personal_codex_connections") {
-        if (!rows && snapshot.tables.codex_auths.some(auth=>auth.kind==="personal")) throw new Error("Refresh the preview snapshot to include personal connections");
+        if (!rows && snapshot.tables.credentials.some(auth=>auth.kind==="personal")) throw new Error("Refresh the preview snapshot to include personal connections");
         for (const [index,row] of (rows??[]).entries()) {
           // Local-only inert references let SQLite enforce ownership on every binding.
           const local="preview-only-"+index;
           sqlite.prepare(`INSERT INTO personal_codex_connections
-            (codex_auth_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
+            (credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
             SELECT ?,id,console_session_epoch,'local-preview',?,?,1,? FROM users WHERE id=?`)
-            .run(row.codex_auth_id!,local,local,local,row.owner_user_id!);
+            .run(row.credential_id!,local,local,local,row.owner_user_id!);
         }
         continue;
       }
@@ -101,9 +101,9 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
         // A stored binding survives a subsequent revoke. Replay that sequence inside this
         // isolated import transaction so its final access is exactly the captured grant set.
         const historicXai = table === "api_key_surface_credentials" && row.surface_grant === "surface:xai:production";
-        const provisional = historicXai && sqlite.prepare(`INSERT INTO xai_connection_access (user_id,account_id,updated_at)
-          SELECT user_id, ?, ? FROM api_keys WHERE id = ? ON CONFLICT DO NOTHING`).run(row.subscription_account_id!, snapshot.capturedAt, row.api_key_id!);
-        const personal=table==="codex_auths" && row.kind==="personal";
+        const provisional = historicXai && sqlite.prepare(`INSERT INTO xai_connection_access (user_id,credential_id,updated_at)
+          SELECT user_id, ?, ? FROM api_keys WHERE id = ? ON CONFLICT DO NOTHING`).run(row.credential_id!, snapshot.capturedAt, row.api_key_id!);
+        const personal=table==="credentials" && row.kind==="personal";
         const value=(name:string)=>{
           // Import historical bindings before restoring the captured pause/disconnect.
           if(personal && name==="status") return "active";
@@ -111,15 +111,15 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
           return row[name] ?? (name==="terminal_measurements" || name==="confirmed_completions" ? 0 : null);
         };
         statement.run(...columns.map(value), ...(extra.length ? [`preview_${index}`, `invalid-preview-hash-${index}`] : []));
-        if (provisional && provisional.changes) sqlite.prepare(`DELETE FROM xai_connection_access WHERE user_id = (SELECT user_id FROM api_keys WHERE id = ?) AND account_id = ?`).run(row.api_key_id!, row.subscription_account_id!);
+        if (provisional && provisional.changes) sqlite.prepare(`DELETE FROM xai_connection_access WHERE user_id = (SELECT user_id FROM api_keys WHERE id = ?) AND credential_id = ?`).run(row.api_key_id!, row.credential_id!);
       });
     }
-    for (const auth of snapshot.tables.codex_auths.filter(row=>row.kind==="personal" || row.admission_state==="paused")) {
-      sqlite.prepare("UPDATE codex_auths SET status=?,admission_state=? WHERE id=?").run(auth.status!,auth.admission_state??"enabled",auth.id!);
+    for (const auth of snapshot.tables.credentials.filter(row=>row.kind==="personal" || row.admission_state==="paused")) {
+      sqlite.prepare("UPDATE credentials SET status=?,admission_state=? WHERE id=?").run(auth.status!,auth.admission_state??"enabled",auth.id!);
     }
     for (const row of snapshot.tables.personal_codex_connections??[]) {
-      if(row.display_state==="disconnected") sqlite.prepare("UPDATE personal_codex_connections SET vault_id=NULL WHERE codex_auth_id=?").run(row.codex_auth_id!);
-      else if(row.display_state==="reauth_required") sqlite.prepare("UPDATE personal_codex_connections SET client_id='preview-inactive' WHERE codex_auth_id=?").run(row.codex_auth_id!);
+      if(row.display_state==="disconnected") sqlite.prepare("UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id=?").run(row.credential_id!);
+      else if(row.display_state==="reauth_required") sqlite.prepare("UPDATE personal_codex_connections SET client_id='preview-inactive' WHERE credential_id=?").run(row.credential_id!);
       else if(row.display_state!=="active") throw new Error("Unknown personal connection state");
     }
     sqlite.exec("COMMIT");

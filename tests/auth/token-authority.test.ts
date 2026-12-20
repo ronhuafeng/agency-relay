@@ -304,7 +304,7 @@ describe("TokenAuthority", () => {
       }
     });
     await fixture.authority.saveSubscriptionCredential(grokCredential());
-    await fixture.db.binding.prepare("UPDATE subscription_accounts SET status=? WHERE id='sub_grok'").bind(status).run();
+    await fixture.db.binding.prepare("UPDATE credentials SET status=? WHERE id='sub_grok'").bind(status).run();
 
     const results = await Promise.all([
       fixture.authority.getFreshSubscriptionCredential(),
@@ -735,10 +735,9 @@ class TokenAuthorityDatabase {
     this.binding = this.testDb.binding;
     this.sqlite = this.testDb.sqlite;
     this.sqlite.prepare(
-      `INSERT INTO codex_auths
-         (id, kind, upstream_email, upstream_account_id, status, expires_at,
-          last_refresh_at, created_at, updated_at)
-       VALUES (?, 'shared', NULL, NULL, 'active', NULL, NULL, ?, ?)`
+      `INSERT INTO credentials
+         (id, kind, upstream_email, upstream_account_id, status, expires_at, last_refresh_at, created_at, updated_at, capability_source, label)
+       VALUES (?, 'shared', NULL, NULL, 'active', NULL, NULL, ?, ?, 'chatgpt', 'ChatGPT')`
     ).run(SHARED_CODEX_AUTH_ID, "2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
     this.seedSubscriptionAccount("sub_grok");
   }
@@ -749,7 +748,7 @@ class TokenAuthorityDatabase {
 
   seedSubscriptionAccount(id: string): void {
     this.sqlite.prepare(
-      `INSERT INTO subscription_accounts
+      `INSERT INTO credentials
          (id, capability_source, environment, label, status, refresh_available,
           created_at, updated_at)
        VALUES (?, 'grok', 'production', ?, 'active', 0, ?, ?)`
@@ -757,7 +756,7 @@ class TokenAuthorityDatabase {
   }
 
   replaceSubscriptionAccount(id: string): void {
-    this.sqlite.exec("DELETE FROM subscription_accounts");
+    this.sqlite.exec("DELETE FROM credentials WHERE capability_source = 'grok'");
     this.seedSubscriptionAccount(id);
   }
 
@@ -766,7 +765,7 @@ class TokenAuthorityDatabase {
   }
 
   setCodexStatus(status: string): void {
-    this.sqlite.prepare("UPDATE codex_auths SET status = ? WHERE id = ?").run(status, SHARED_CODEX_AUTH_ID);
+    this.sqlite.prepare("UPDATE credentials SET status = ? WHERE id = ?").run(status, SHARED_CODEX_AUTH_ID);
   }
 
   get lastRefresh(): Record<string, unknown> | undefined {
@@ -790,12 +789,12 @@ class TokenAuthorityDatabase {
   }
 
   get subscriptionAccounts(): Map<string, Record<string, unknown>> {
-    const rows = this.sqlite.prepare("SELECT * FROM subscription_accounts").all() as Array<Record<string, unknown>>;
+    const rows = this.sqlite.prepare("SELECT * FROM credentials WHERE capability_source = 'grok'").all() as Array<Record<string, unknown>>;
     return new Map(rows.map((row) => [String(row.id), row]));
   }
 
   private codexAuth(): Record<string, unknown> | undefined {
-    return this.sqlite.prepare("SELECT * FROM codex_auths WHERE id = ?")
+    return this.sqlite.prepare("SELECT * FROM credentials WHERE id = ?")
       .get(SHARED_CODEX_AUTH_ID) as Record<string, unknown> | undefined;
   }
 }

@@ -103,7 +103,7 @@ describe("current D1 schema", () => {
   it("keeps subscription state and the canonical Operator Audit only", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
-    const accountCols = db.prepare("SELECT name FROM pragma_table_info('subscription_accounts')").all()
+    const accountCols = db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
       .map((row) => (row as { name: string }).name);
     expect(accountCols).toContain("capability_source");
     expect(accountCols).toContain("environment");
@@ -151,7 +151,7 @@ describe("current D1 schema", () => {
       "user_id", "surface_grant", "period_start", "consumed_credits", "admitted_attempts",
       "last_seen_at", "opening_credits"
     ]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('codex_auths')").all()
+    expect(db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
       .map((row) => (row as { name: string }).name)).toEqual(expect.arrayContaining([
       "label", "environment"
     ]));
@@ -159,7 +159,7 @@ describe("current D1 schema", () => {
       .map((row) => (row as { name: string }).name)).toContain("credential_account_id");
     expect(db.prepare("SELECT name FROM pragma_table_info('api_key_surface_credentials')").all()
       .map((row) => (row as { name: string }).name)).toEqual([
-      "api_key_id", "surface_grant", "codex_auth_id", "subscription_account_id", "created_at", "updated_at"
+      "api_key_id", "surface_grant", "credential_id", "created_at", "updated_at"
     ]);
     expect(db.prepare("SELECT name FROM pragma_table_info('upstream_identity_version')").all()
       .map((row) => (row as { name: string }).name)).toEqual(["identity", "version"]);

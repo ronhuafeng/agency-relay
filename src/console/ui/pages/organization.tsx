@@ -85,7 +85,7 @@ export function ControlAuditPage({ rows, truncated = false, person }: { readonly
                 </TableCell><TableCell className="control-record-actor">{presentText(row.actor_email ?? "未记录邮箱")}<span>{row.actor_role === "admin" ? "管理员" : row.actor_role === "user" ? "成员" : "未记录角色"}</span></TableCell>
                 <TableCell className="control-record-time"><time dateTime={row.at} title={row.at}>{formatOperatorInstantOrDash(row.at).replace(" UTC","")}</time></TableCell>
                 <TableCell className="control-record-result"><ResultBadge row={row} /></TableCell>
-                <TableCell className="control-record-detail"><InfoPopover id={`control-record-${index}`} label="操作详情" iconOnly><dl className="admin-facts"><div><dt>对象标识</dt><dd>{presentText(row.target_id || "不显示")}</dd></div><div><dt>对象类型</dt><dd>{targetTypeLabel(row.target_type)}</dd></div><div><dt>身份类型</dt><dd>{actorKindLabel(row.actor_kind)}</dd></div><div><dt>操作标识</dt><dd>{presentText(row.action)}</dd></div>
+                <TableCell className="control-record-detail"><InfoPopover id={`control-record-${index}`} label="操作详情" iconOnly><dl className="admin-facts"><div><dt>对象标识</dt><dd>{presentText(row.target_id || "不显示")}</dd></div><div><dt>对象类型</dt><dd>{targetTypeLabel(row)}</dd></div><div><dt>身份类型</dt><dd>{actorKindLabel(row.actor_kind)}</dd></div><div><dt>操作标识</dt><dd>{presentText(row.action)}</dd></div>
                   {row.xai ? <><div><dt>连接稳定标识</dt><dd>{row.xai.accountId ?? "当时未记录"}</dd></div>
                     <div><dt>连接当前名称</dt><dd>{row.xai.currentLabel ?? (row.xai.accountId ? "当前名称不可用" : "当时未记录")}</dd></div>
                     <div><dt>授权变化</dt><dd>{grantChange(row.xai)}</dd></div>
@@ -136,10 +136,12 @@ function recordTargetLabel(row: ControlAuditRow): string {
     const surface = CREDIT_SURFACE_IDS.find(id => row.target_id === `surface:${id}:production`);
     if (surface) return `${surfaceTitle(surface)} 额度`;
   }
-  return targetTypeLabel(row.target_type);
+  return targetTypeLabel(row);
 }
 
-function targetTypeLabel(type: string): string {
+function targetTypeLabel(row: ControlAuditRow): string {
+  const type = row.target_type;
+  if (row.connection) return row.connection === "chatgpt" ? "ChatGPT 连接" : "Grok 连接";
   if (type === "runtime_installation") return "工具服务";
   if (type === "user") return "成员";
   if (type === "surface_credit") return "服务额度";
@@ -147,8 +149,6 @@ function targetTypeLabel(type: string): string {
   if (type === "api_key") return "密钥";
   if (type === "api_key_surface_credential") return "密钥的上游连接";
   if (type === "personal_codex_connection") return "个人 ChatGPT 连接";
-  if (type === "codex_auth") return "ChatGPT 连接";
-  if (type === "subscription_account") return "Grok 连接";
   return "未记录对象";
 }
 

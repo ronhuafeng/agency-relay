@@ -473,7 +473,7 @@ class SubscriptionTestDatabase {
 
   seedSubscriptionAccount(row: Record<string, unknown>): void {
     this.sqlite.prepare(
-      `INSERT INTO subscription_accounts
+      `INSERT INTO credentials
          (id, capability_source, environment, label, status, provider_account_ref,
           expires_at, refresh_available, last_refresh_at, reauth_required_at,
           last_success_at, last_failure_at, last_test_at, last_test_status,
@@ -503,8 +503,8 @@ class SubscriptionTestDatabase {
     const timestamp = "2026-07-24T00:00:00.000Z";
     this.sqlite.prepare(
       `INSERT INTO api_key_surface_credentials
-         (api_key_id, surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at)
-       VALUES (?, ?, NULL, ?, ?, ?)`
+         (api_key_id, surface_grant, credential_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)`
     ).run(apiKeyId, surfaceGrant, subscriptionAccountId, timestamp, timestamp);
   }
 }

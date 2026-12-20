@@ -250,7 +250,7 @@ export async function commitIssuedKey(
     await assertCopiedBindingsUsable(env, input.copy_bindings_from_api_key_id, grants, actor, input.user_id);
     if (grants.includes(XAI_SURFACE)) {
       const binding = await getApiKeySurfaceCredential(env, input.copy_bindings_from_api_key_id, XAI_SURFACE);
-      if (!binding?.subscription_account_id || !await hasXaiAccess(env, input.user_id, binding.subscription_account_id)) throw xaiAccessDenied();
+      if (!binding || !await hasXaiAccess(env, input.user_id, binding.credential_id)) throw xaiAccessDenied();
     }
   }
   const { plaintext, prefix } = generateApiKey();

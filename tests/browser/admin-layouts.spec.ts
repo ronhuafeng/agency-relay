@@ -20,7 +20,7 @@ for (const width of [320,390,768,999,1000,1024,1199,1200,1440,1920,2560]) {
     test('display-only task surfaces reflow and keep full facts reachable', async ({ page, worker }, testInfo) => {
       worker.seedAdminLayouts();
       const reports: unknown[] = [];
-      for (const view of ['surfaces','credentials','credentials&account=grok%3Afixture-codex','quotas','control-audit','setup','setup&person=member&key=member-key']) {
+      for (const view of ['surfaces','credentials','credentials&account=grok%3Afixture-grok','quotas','control-audit','setup','setup&person=member&key=member-key']) {
         await page.goto(`/admin?view=${view}`);
         await page.evaluate(() => document.fonts.ready);
         await expect(page.locator('[data-one-time-key],[data-created-token],[data-authorizing]')).toHaveCount(0);
@@ -114,12 +114,12 @@ test('route filtering, exact provider selection and Back retain context', async 
   await expect(routeDetail).toContainText('api.trustedtunnel.app');
   await page.keyboard.press('Escape');
   await page.goto('/admin?view=credentials&q=shared');
-  await page.locator('[data-account-key="grok:fixture-codex"] a').click();
-  await expect(page.locator('[data-account-detail="grok:fixture-codex"] h2').first()).toContainText('Synthetic Grok shared identifier');
+  await page.locator('[data-account-key="grok:fixture-grok"] a').click();
+  await expect(page.locator('[data-account-detail="grok:fixture-grok"] h2').first()).toContainText('Synthetic Grok shared identifier');
   await expect(page).toHaveURL(/q=shared/);
   await page.goBack();
   await expect(page.getByRole('searchbox', { name:'搜索连接' })).toHaveValue('shared');
-  await expect(page.locator('[data-account-key="grok:fixture-codex"] a')).toBeFocused();
+  await expect(page.locator('[data-account-key="grok:fixture-grok"] a')).toBeFocused();
 });
 
 test('quota cancellation preserves the draft until native document departure and never writes', async ({ page, worker }) => {
@@ -184,7 +184,7 @@ test.describe('native narrow administrator details', () => {
     const route=page.locator('[data-route-id="codex.responses"]');
     await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
     await expect(route.getByText('ChatGPT',{exact:true})).toBeVisible();
-    await page.goto('/admin?view=credentials&account=grok%3Afixture-codex&q=shared');
+    await page.goto('/admin?view=credentials&account=grok%3Afixture-grok&q=shared');
     await page.getByRole('link',{name:'收起连接详情',exact:true}).click();
     await expect(page.getByRole('searchbox',{name:'搜索连接'})).toHaveValue('shared');
     await page.goto('/admin?view=setup&person=member&key=member-key');

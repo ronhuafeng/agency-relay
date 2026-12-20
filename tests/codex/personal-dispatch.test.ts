@@ -25,9 +25,9 @@ async function memberKey(f: Fixture, owner: string) {
   const email = owner + "@example.com";
   f.db.seedConsoleUser({ id: owner, email });
   await f.env.DB.batch([
-    f.env.DB.prepare("INSERT INTO codex_auths(id,kind,label,status,created_at,updated_at) VALUES (?,'personal',?,'active',?,?)")
+    f.env.DB.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal',?,'active',?,?,'chatgpt')")
       .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),
-    f.env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
+    f.env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
       VALUES (?,?,?,?,?,0,1,?)`).bind(connection, owner, f.env.CODEX_CLIENT_ID, "subject_" + owner, "account_" + connection, "vault_" + connection)
   ]);
   const key = await issueMemberKey(f.env, {
@@ -173,7 +173,7 @@ it("rejects disabled credentials and login changes before any credential or cred
   await f.env.DB.prepare("UPDATE users SET console_session_epoch=1 WHERE id=?").bind(owner).run();
   expect((await ingress(f, token, "/v1/models")).status).toBe(403);
   await f.env.DB.prepare("UPDATE users SET console_session_epoch=0 WHERE id=?").bind(owner).run();
-  await f.env.DB.prepare("UPDATE personal_codex_connections SET vault_id=NULL WHERE codex_auth_id=?").bind(connection).run();
+  await f.env.DB.prepare("UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id=?").bind(connection).run();
   expect((await ingress(f, token, "/v1/responses", {})).status).toBe(403);
   await f.ctx.flush();
   expect(reads).toEqual([]);
@@ -191,7 +191,7 @@ it.each([
   Object.assign(f.tokenAuthority, { async getPersonalAccessToken() {
     // Authorization changes after resolution starts but before the old result
     // returns. The exact previous generation is not authority for the new one.
-    await f.env.DB.prepare("UPDATE personal_codex_connections SET credential_generation=2 WHERE codex_auth_id=?")
+    await f.env.DB.prepare("UPDATE personal_codex_connections SET credential_generation=2 WHERE credential_id=?")
       .bind(connection).run();
     resolved = true;
     return { ok: true, value: { access_token: "fixture_previous_generation" } };

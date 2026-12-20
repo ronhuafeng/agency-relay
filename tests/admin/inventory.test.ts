@@ -4,6 +4,11 @@ import { adminDashboardResponse } from "../../src/console/dashboard";
 
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
+import { CODEX_AUTH_COLUMNS } from "../../src/codex/credential-store";
+
+// The two provider inventories read one table; these name each read.
+const CODEX_READ = `SELECT ${CODEX_AUTH_COLUMNS} FROM credentials`;
+const GROK_LIST = "FROM credentials WHERE capability_source = 'grok' ORDER BY";
 
 function inventoryFixture(populated = true) {
   const db = createTestD1({ onBind: (_sql, values) => {
@@ -22,11 +27,11 @@ function inventoryFixture(populated = true) {
     for (let i = 0; i < 201; i++) key(`key-${String(i).padStart(3, "0")}`, i ? "person-100" : "person-000", i > 1 ? "grok" : "codex", i > 1 ? instant : "2020-01-01T00:00:00.000Z");
   }
   const enableCodexSetup = () => db.sqlite.exec(`
-    INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at)
-      VALUES ('inventory-codex','shared','Inventory Codex','production','active','2026-01-01','2026-01-01');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at)
+    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source)
+      VALUES ('inventory-codex','shared','Inventory Codex','production','active','2026-01-01','2026-01-01','chatgpt');
+    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
       VALUES ('key-000','surface:codex:production','inventory-codex','2026-01-01','2026-01-01');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at)
+    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at)
       VALUES ('surface:codex:production','inventory-codex','2026-01-01','2026-01-01');
     UPDATE organization_surface_credit_defaults SET monthly_allowance=20 WHERE surface_grant='surface:codex:production';
   `);
@@ -135,7 +140,7 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("SELECT * FROM codex_auths") || sql.includes("SELECT * FROM subscription_accounts ORDER BY")) throw new Error("synthetic provider inventory failure");
+      if (sql.includes(CODEX_READ) || sql.includes(GROK_LIST)) throw new Error("synthetic provider inventory failure");
       return prepare(sql);
     });
     for (const query of ["view=access", "view=access&task=add-person", "view=access&task=add-service", "view=access&person=person-000"]) {
@@ -157,7 +162,7 @@ describe("complete dashboard inventories", () => {
     f.db.sqlite.exec(`UPDATE api_keys SET scopes='["surface:codex:production","surface:grok:production"]' WHERE id='key-000'`);
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("SELECT * FROM codex_auths")) throw new Error("synthetic Codex inventory failure");
+      if (sql.includes(CODEX_READ)) throw new Error("synthetic Codex inventory failure");
       return prepare(sql);
     });
     const result = await f.render("view=access&person=person-000&key=key-000&range=30d&q=absent");
@@ -185,13 +190,13 @@ describe("complete dashboard inventories", () => {
   it("omits an unread service choice without disabling a known provider in the creation task", async () => {
     const f = inventoryFixture();
     const at = "2026-09-12T12:00:00.000Z";
-    f.db.sqlite.prepare(`INSERT INTO subscription_accounts
+    f.db.sqlite.prepare(`INSERT INTO credentials
       (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
       VALUES ('grok-known','grok','production','Known Grok','active',1,?,?)`).run(at, at);
     f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50 WHERE surface_grant='surface:grok:production'");
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("SELECT * FROM codex_auths")) throw new Error("synthetic Codex inventory failure");
+      if (sql.includes(CODEX_READ)) throw new Error("synthetic Codex inventory failure");
       return prepare(sql);
     });
     const result = await f.render("view=access&person=person-000&task=give-access");

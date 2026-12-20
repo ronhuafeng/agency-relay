@@ -44,7 +44,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     await expect(toggle).not.toBeChecked();
     await expect(form).toHaveAttribute("action", "/admin/ui/codex-auths/fixture-codex/resume");
     await expect(page.locator('[data-codex-admin] [data-credential-status]')).toHaveText("已连接");
-    await expect(page.locator('[data-account-key="grok:fixture-codex"]')).not.toContainText("已暂停");
+    await expect(page.locator('[data-account-key="grok:fixture-grok"]')).not.toContainText("已暂停");
     await page.getByRole("link", {name:"新密钥默认连接",exact:true}).click();
     const currentDefault = page.locator('#default-codex-account option[value="fixture-codex"]');
     await expect(currentDefault).toHaveJSProperty("selected", true);

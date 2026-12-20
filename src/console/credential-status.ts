@@ -6,9 +6,9 @@ import { operatorHintForState, projectStoredState, humanStatusLabel, statusToneF
 
 export async function credentialStatusResponse(env: Env, actorId: string, now: Date): Promise<Response> {
   const result = await env.DB.prepare(`
-    SELECT 'codex:' || id AS key, status, expires_at, last_refresh_at, admission_state FROM codex_auths
-    UNION ALL SELECT 'grok:' || id AS key, status, expires_at, last_refresh_at, NULL AS admission_state FROM subscription_accounts
-    ORDER BY key LIMIT 1001
+    SELECT CASE capability_source WHEN 'chatgpt' THEN 'codex:' ELSE 'grok:' END || id AS key, status, expires_at, last_refresh_at,
+      CASE capability_source WHEN 'chatgpt' THEN admission_state END AS admission_state
+    FROM credentials ORDER BY key LIMIT 1001
   `).all<{ key: string; status: string; expires_at: string | null; last_refresh_at: string | null; admission_state: "enabled" | "paused" | null }>();
   if (!result.success || result.results.length > 1000) throw new HttpError(503, "Credential status unavailable", "server_error", "credential_status_unavailable");
   const accounts = result.results.map(row => {

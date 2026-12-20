@@ -95,12 +95,12 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
   const { sqlite } = testDb;
   sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 1000000").run();
   sqlite.prepare(
-    `INSERT INTO codex_auths
-       (id, kind, label, environment, status, created_at, updated_at)
-     VALUES ('auth_test', 'shared', 'ChatGPT test', 'production', 'active', ?, ?)`
+    `INSERT INTO credentials
+       (id, kind, label, environment, status, created_at, updated_at, capability_source)
+     VALUES ('auth_test', 'shared', 'ChatGPT test', 'production', 'active', ?, ?, 'chatgpt')`
   ).run(NOW.toISOString(), NOW.toISOString());
   sqlite.prepare(
-    `INSERT INTO subscription_accounts
+    `INSERT INTO credentials
        (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
      VALUES ('sub_test', 'grok', 'production', 'Grok test', 'active', 1, ?, ?)`
   ).run(NOW.toISOString(), NOW.toISOString());

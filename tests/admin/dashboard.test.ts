@@ -87,16 +87,16 @@ class DashboardTestDatabase {
   seedCodexAuth(id = "auth_dashboard", status = "active", expiresAt: string | null = null): void {
     const createdAt = "2026-01-01T00:00:00.000Z";
     this.testDb.sqlite.prepare(
-      `INSERT INTO codex_auths
-         (id, kind, label, environment, status, expires_at, created_at, updated_at)
-       VALUES (?, 'shared', 'Dashboard ChatGPT', 'production', ?, ?, ?, ?)`
+      `INSERT INTO credentials
+         (id, kind, label, environment, status, expires_at, created_at, updated_at, capability_source)
+       VALUES (?, 'shared', 'Dashboard ChatGPT', 'production', ?, ?, ?, ?, 'chatgpt')`
     ).run(id, status, expiresAt, createdAt, createdAt);
   }
 
   seedGrokAccount(status: string, expiresAt: string | null): void {
     const createdAt = "2026-01-01T00:00:00.000Z";
     this.testDb.sqlite.prepare(
-      `INSERT INTO subscription_accounts
+      `INSERT INTO credentials
          (id, capability_source, environment, label, status, expires_at, created_at, updated_at)
        VALUES ('home-grok', 'grok', 'production', 'Dashboard Grok', ?, ?, ?, ?)`
     ).run(status, expiresAt, createdAt, createdAt);
@@ -378,7 +378,7 @@ describe("Dashboard", () => {
     const person = "张 & Morgan / Ops ".repeat(7).trim();
     db.seedCodexAuth("fresh-default");
     await env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12 WHERE surface_grant='surface:codex:production'").run();
-    await env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','fresh-default','t','t')").run();
+    await env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','fresh-default','t','t')").run();
     db.seedUser({ id: person });
     db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
     db.seedApiKeys({ id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex:production"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
@@ -461,10 +461,9 @@ describe("Dashboard", () => {
   it.each([
     ["overview", "users"],
     ["overview", "api_keys"],
-    ["overview", "codex_auths"],
-    ["overview", "subscription_accounts"],
+    ["overview", "credentials"],
     ["overview", "request_audit"],
-    ["credentials", "subscription_accounts"],
+    ["credentials", "credentials"],
     ["access", "users"],
     ["access", "api_keys"],
     ["setup", "api_keys"],

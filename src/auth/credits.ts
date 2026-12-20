@@ -415,13 +415,13 @@ export async function consumeSurfaceCredits(
   const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
-    JOIN xai_connection_access g ON g.user_id = k.user_id AND g.account_id = b.subscription_account_id AND g.granted = 1
+    JOIN xai_connection_access g ON g.user_id = k.user_id AND g.credential_id = b.credential_id AND g.granted = 1
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
-      AND b.surface_grant = ?2 AND b.subscription_account_id = ${account}
+      AND b.surface_grant = ?2 AND b.credential_id = ${account}
   )` : `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
-    JOIN codex_auths a ON a.id = b.codex_auth_id
+    JOIN credentials a ON a.id = b.credential_id
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
       AND b.surface_grant = ?2 AND a.id = ${account}
       AND ((${generation} IS NULL AND a.kind = 'shared' AND a.environment = 'production')

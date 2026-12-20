@@ -1885,13 +1885,13 @@ async function makeFixture(
     }
   }
   if (scopes.includes("surface:xai:production") && seedGrok) {
-    db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('user_grok','sub_grok_prod',?)").run(now);
+    db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_grok','sub_grok_prod',?)").run(now);
   }
   for (const scope of scopes.filter((value) => value === "surface:grok:production" || value === "surface:xai:production")) {
     db.sqlite.prepare(
       `INSERT INTO api_key_surface_credentials
-         (api_key_id, surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at)
-       VALUES ('key_grok', ?, NULL, 'sub_grok_prod', ?, ?)`
+         (api_key_id, surface_grant, credential_id, created_at, updated_at)
+       VALUES ('key_grok', ?, 'sub_grok_prod', ?, ?)`
     ).run(scope, now, now);
   }
   const env = {
@@ -2058,7 +2058,7 @@ class PlanDatabase {
 
   get subscriptionLastSuccessAt(): string | null {
     const row = this.sqlite.prepare(
-      "SELECT last_success_at FROM subscription_accounts WHERE id = 'sub_grok_prod'"
+      "SELECT last_success_at FROM credentials WHERE id = 'sub_grok_prod'"
     ).get() as { last_success_at: string | null } | undefined;
     return row?.last_success_at ?? null;
   }
@@ -2079,7 +2079,7 @@ class PlanDatabase {
 
   seedSubscriptionAccount(row: Record<string, unknown>): void {
     this.sqlite.prepare(
-      `INSERT INTO subscription_accounts
+      `INSERT INTO credentials
          (id, capability_source, environment, label, status, provider_account_ref,
           expires_at, refresh_available, last_refresh_at, reauth_required_at,
           last_success_at, last_failure_at, last_test_at, last_test_status,

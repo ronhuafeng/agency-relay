@@ -19,11 +19,11 @@ function fixture(onBatch?: () => void) {
   for (const name of ["a","b","admin"]) {
     sql.prepare("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES (?,?,?,1,'human',?,'active','t','t')")
       .run(name,name+"@example.test",name+"@example.test",name==="admin"?"admin":"user");
-    sql.prepare("INSERT INTO codex_auths (id,kind,status,created_at,updated_at) VALUES (?,'personal','active','t','t')").run("plan_"+name);
-    sql.prepare("INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id) VALUES (?,?,0,?,?,?,1,?)")
+    sql.prepare("INSERT INTO credentials (id,kind,status,created_at,updated_at,capability_source,label) VALUES (?,'personal','active','t','t','chatgpt','ChatGPT')").run("plan_"+name);
+    sql.prepare("INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id) VALUES (?,?,0,?,?,?,1,?)")
       .run("plan_"+name,name,"synthetic-client","sub_"+name,"account_"+name,"vault_"+name);
   }
-  sql.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=10; INSERT INTO codex_auths(id,kind,status,created_at,updated_at) VALUES ('shared','shared','active','t','t')");
+  sql.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=10; INSERT INTO credentials(id,kind,status,created_at,updated_at,capability_source,label) VALUES ('shared','shared','active','t','t','chatgpt','ChatGPT')");
   const issue = (actor:KeyActor,owner:string,id:string, surfaces = ["codex"]) =>
     issueMemberKey(env, actor, owner, { name:"laptop", surfaces, personal_codex_id:id }, NOW);
   const replace = (actor:KeyActor,owner:string,keyId:string) => replaceMemberKey(env, actor, owner, keyId, null, NOW);
@@ -39,10 +39,10 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     const a=await f.issue(member("a"),"a","plan_a"), b=await f.issue(member("b"),"b","plan_b");
     const c=await f.issue(member("admin"),"admin","plan_admin");
     const {replacement}=await f.replace(member("a"),"a",a.id);
-    const bound=(id:string)=>f.sql.prepare("SELECT k.user_id,b.codex_auth_id FROM api_keys k JOIN api_key_surface_credentials b ON k.id=b.api_key_id WHERE k.id=?").get(id);
-    expect(bound(a.id)).toEqual({user_id:"a",codex_auth_id:"plan_a"});
-    expect(bound(b.id)).toEqual({user_id:"b",codex_auth_id:"plan_b"});
-    expect(bound(c.id)).toEqual({user_id:"admin",codex_auth_id:"plan_admin"});
+    const bound=(id:string)=>f.sql.prepare("SELECT k.user_id,b.credential_id FROM api_keys k JOIN api_key_surface_credentials b ON k.id=b.api_key_id WHERE k.id=?").get(id);
+    expect(bound(a.id)).toEqual({user_id:"a",credential_id:"plan_a"});
+    expect(bound(b.id)).toEqual({user_id:"b",credential_id:"plan_b"});
+    expect(bound(c.id)).toEqual({user_id:"admin",credential_id:"plan_admin"});
     expect(bound(replacement.id)).toEqual(bound(a.id));
     await f.admit("a",replacement.id,"plan_a",1,0);
     await f.admit("a",replacement.id,"plan_a",1,1);
@@ -74,7 +74,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     await expect(migrateCredentialBindings(f.env,operator,{kind:"codex",account_id:"plan_a",replacement_account_id:"shared",key_ids:[own.id],default_surfaces:[]},NOW)).rejects.toMatchObject({status:404});
     expect(cleanup).not.toHaveBeenCalled();
     expect(f.sql.prepare("SELECT id, user_id FROM api_keys").all()).toEqual([{id:own.id,user_id:"a"}]);
-    expect(f.sql.prepare("SELECT api_key_id,codex_auth_id FROM api_key_surface_credentials").all()).toEqual([{api_key_id:own.id,codex_auth_id:"plan_a"}]);
+    expect(f.sql.prepare("SELECT api_key_id,credential_id FROM api_key_surface_credentials").all()).toEqual([{api_key_id:own.id,credential_id:"plan_a"}]);
     expect(f.sql.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([{action:"key.create"}]);
   });
 
@@ -88,7 +88,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     }
     f.sql.exec("UPDATE users SET email='new@example.test',canonical_email='new@example.test',console_session_epoch=1 WHERE id='a'");
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
-    f.sql.exec("UPDATE personal_codex_connections SET session_epoch=1,credential_generation=2 WHERE codex_auth_id='plan_a'");
+    f.sql.exec("UPDATE personal_codex_connections SET session_epoch=1,credential_generation=2 WHERE credential_id='plan_a'");
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
     const changedClient = {...f.env, CODEX_CLIENT_ID:"different-client"};
     await expect(issueMemberKey(changedClient, {...member("a"),email:"new@example.test",sessionEpoch:1}, "a",
@@ -103,7 +103,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     const f=fixture(()=>{
       if(!armed)return;
       armed=false;
-      f.sql.exec("UPDATE personal_codex_connections SET vault_id=NULL,credential_generation=2 WHERE codex_auth_id='plan_a'; UPDATE codex_auths SET status='revoked' WHERE id='plan_a'");
+      f.sql.exec("UPDATE personal_codex_connections SET vault_id=NULL,credential_generation=2 WHERE credential_id='plan_a'; UPDATE credentials SET status='revoked' WHERE id='plan_a'");
     });
     const previous=operation==="replace" ? await f.issue(member("a"),"a","plan_a") : null;
     armed=true;

@@ -26,7 +26,7 @@ for (const action of ["issue", "rename", "revoke"] as const) {
       const service = await commitServiceAccount(env, operator, "Build automation", now);
       db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex:production'").run(service.id);
       db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex:production','limited',12,?,?)").run(service.id, at, at);
-      db.sqlite.prepare("INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('synthetic-account','shared','Synthetic','production','active',?,?)").run(at, at);
+      db.sqlite.prepare("INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('synthetic-account','shared','Synthetic','production','active',?,?,'chatgpt')").run(at, at);
       db.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES ('existing',?,'display-only','not-a-working-hash','active','[\"surface:codex:production\"]','Before','family:existing','2026-12-01T00:00:00.000Z',?)").run(service.id, at);
       const existing = (await getApiKeyById(env, "existing"))!;
       armed = true;

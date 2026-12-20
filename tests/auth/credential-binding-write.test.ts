@@ -23,17 +23,15 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   db.sqlite.prepare(`INSERT INTO api_keys
     (id,user_id,key_prefix,key_hash,name,status,scopes,expires_at,created_at)
     VALUES ('key-bound','owner','display_bound','synthetic-hash','Work','active',?,NULL,?)`).run(JSON.stringify(GRANTS), at);
-  db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at)
-    VALUES ('codex-current','shared','Current Codex','production','active',?,?)`).run(at, at);
-  for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO subscription_accounts
+  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source)
+    VALUES ('codex-current','shared','Current Codex','production','active',?,?,'chatgpt')`).run(at, at);
+  for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO credentials
     (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
     VALUES (?,'grok','production',?,'active',1,?,?)`).run(id, id, at, at);
-  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
+  db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
   for (const surface of GRANTS) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-    (api_key_id,surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at)
-    VALUES ('key-bound',?,?,?,?,?)`).run(surface,
-      surface === GRANTS[0] ? "codex-current" : null,
-      surface === GRANTS[0] ? null : "grok-current", at, at);
+    (api_key_id,surface_grant,credential_id,created_at,updated_at)
+    VALUES ('key-bound',?,?,?,?)`).run(surface, surface === GRANTS[0] ? "codex-current" : "grok-current", at, at);
   const ctx: OperatorMutationContext = {
     env: { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.test" } as Env,
     actor: { kind: "console", userId: "admin", email: "admin@example.test", subject: "synthetic-admin", role: "admin", sessionEpoch: 0 },
@@ -41,7 +39,7 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
     now: NOW,
     requestId: "binding-write"
   };
-  const bindings = () => db.sqlite.prepare(`SELECT surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at
+  const bindings = () => db.sqlite.prepare(`SELECT surface_grant,credential_id,created_at,updated_at
     FROM api_key_surface_credentials WHERE api_key_id='key-bound' ORDER BY surface_grant`).all();
   const audits = () => db.sqlite.prepare(`SELECT action,target_type,target_id,actor_user_id,actor_role,result,meta
     FROM operator_mutation_audit WHERE request_id='binding-write' ORDER BY rowid`).all();
@@ -53,8 +51,8 @@ describe("credential binding SQL commit", () => {
     const f = fixture();
     const keyBefore = f.db.sqlite.prepare("SELECT user_id,status,scopes,name,expires_at FROM api_keys WHERE id='key-bound'").get();
     const result = await setApiKeyCredentialBinding(f.ctx, change);
-    expect(result).toMatchObject({ api_key_id: "key-bound", surface_grant: GRANTS[2], subscription_account_id: "grok-new", codex_auth_id: null });
-    expect(f.bindings().map(row => [row.surface_grant, row.codex_auth_id ?? row.subscription_account_id])).toEqual([
+    expect(result).toMatchObject({ api_key_id: "key-bound", surface_grant: GRANTS[2], credential_id: "grok-new" });
+    expect(f.bindings().map(row => [row.surface_grant, row.credential_id])).toEqual([
       [GRANTS[0], "codex-current"], [GRANTS[1], "grok-current"], [GRANTS[2], "grok-new"]
     ]);
     expect(f.db.sqlite.prepare("SELECT user_id,status,scopes,name,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual(keyBefore);
@@ -81,8 +79,8 @@ describe("credential binding SQL commit", () => {
   it.each([
     ["key revoked", "UPDATE api_keys SET status='revoked' WHERE id='key-bound'"],
     ["surface removed", `UPDATE api_keys SET scopes='["${GRANTS[0]}","${GRANTS[1]}"]' WHERE id='key-bound'`],
-    ["account retirement", "UPDATE subscription_accounts SET status='retiring' WHERE id='grok-new'"],
-    ["account environment", "UPDATE subscription_accounts SET environment='staging' WHERE id='grok-new'"]
+    ["account retirement", "UPDATE credentials SET status='retiring' WHERE id='grok-new'"],
+    ["account environment", "UPDATE credentials SET environment='staging' WHERE id='grok-new'"]
   ])("rejects %s between the initial read and SQL commit", async (_label, drift) => {
     const f = fixture(sqlite => sqlite.exec(drift));
     const before = f.bindings();
@@ -106,7 +104,7 @@ describe("credential binding SQL commit", () => {
     f.ctx.actor = { kind: "admin_secret", email: null, subject: null };
     f.db.sqlite.exec("UPDATE users SET status='disabled' WHERE id='owner'");
     f.db.sqlite.exec("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-bound'");
-    await expect(setApiKeyCredentialBinding(f.ctx, change)).resolves.toMatchObject({ subscription_account_id: "grok-new" });
+    await expect(setApiKeyCredentialBinding(f.ctx, change)).resolves.toMatchObject({ credential_id: "grok-new" });
     expect(f.audits()).toHaveLength(1);
     expect(f.audits()[0]).toMatchObject({ actor_user_id: null, actor_role: null });
     expect(f.db.sqlite.prepare("SELECT status,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual({ status: "active", expires_at: "2020-01-01T00:00:00Z" });

@@ -443,17 +443,11 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
 
     if (action === "oauth/start" && request.method === "POST") {
-      if (account.capability_source !== "grok") {
-        throw new HttpError(400, "OAuth start is only for Grok accounts", "invalid_request_error", "invalid_capability_source");
-      }
       const body = await optionalOAuthStartBody(request);
       return jsonResponse(await beginGrokCredentialOAuth(operator, accountId, nullableStringField(body, "redirect_uri")));
     }
 
     if (action === "oauth/complete" && request.method === "POST") {
-      if (account.capability_source !== "grok") {
-        throw new HttpError(400, "OAuth complete is only for Grok accounts", "invalid_request_error", "invalid_capability_source");
-      }
       const body = await readJsonObject(request);
       const result = await completeGrokCredentialOAuth(operator, accountId, {
         session_id: nullableStringField(body, "session_id"),

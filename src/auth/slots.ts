@@ -5,7 +5,7 @@ import { vault } from "../codex/personal-subscriptions";
  * Model traffic never bootstraps from Worker Secrets.
  */
 import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
-import { credentialAccountId, getApiKeySurfaceCredential } from "./bindings";
+import { getApiKeySurfaceCredential } from "./bindings";
 import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
 import {
@@ -67,11 +67,11 @@ export async function resolveCredentialSlot(
       "missing_credential_binding"
     );
   }
-  const physicalAccountId = credentialAccountId(binding, slot);
+  const physicalAccountId = binding.credential_id;
 
   if (input.surfaceGrant === XAI_SURFACE) {
     const grant = await env.DB.prepare(`SELECT 1 FROM xai_connection_access g JOIN api_keys k ON k.user_id = g.user_id
-      WHERE k.id = ? AND g.granted = 1 AND g.account_id = ?`).bind(input.apiKeyId, physicalAccountId).first();
+      WHERE k.id = ? AND g.granted = 1 AND g.credential_id = ?`).bind(input.apiKeyId, physicalAccountId).first();
     if (!grant) throw xaiAccessDenied();
   }
 
@@ -79,9 +79,9 @@ export async function resolveCredentialSlot(
     const account = await getCodexAuth(env, physicalAccountId);
     if(!account) {
       const owned = await env.DB.prepare(`SELECT c.vault_id, p.credential_generation FROM usable_personal_codex_connections p
-        JOIN personal_codex_connections c USING(codex_auth_id) JOIN api_keys k ON k.user_id=p.owner_user_id
-        JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.codex_auth_id=p.codex_auth_id
-        WHERE p.codex_auth_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
+        JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=p.owner_user_id
+        JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=p.credential_id
+        WHERE p.credential_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
         .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,env.CODEX_CLIENT_ID).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
       const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(physicalAccountId,owned.vault_id,input.apiKeyId,owned.credential_generation));

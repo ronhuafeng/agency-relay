@@ -40,7 +40,7 @@ export class PersonalGrantVault {
     const p = await this.storage.get<Pointer>(pointerKey);
     if (!p) return false;
     const state = await this.env.DB.prepare(`SELECT vault_id FROM personal_codex_connections
-      WHERE codex_auth_id=?`).bind(p.connection).first<{ vault_id: string | null }>();
+      WHERE credential_id=?`).bind(p.connection).first<{ vault_id: string | null }>();
     if (state?.vault_id !== p.vaultId) await this.discard();
     else await this.storage.setAlarm(this.deps.now().getTime() + CLEANUP_CHECK_MS);
     return true;
@@ -48,11 +48,11 @@ export class PersonalGrantVault {
 
   private async hasAuthority(p: Pointer, keyId: string, generation: number) {
     return !!await this.env.DB.prepare(`SELECT 1 FROM usable_personal_codex_connections pc
-      JOIN personal_codex_connections c USING(codex_auth_id) JOIN api_keys k ON k.user_id=pc.owner_user_id
-      JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.codex_auth_id=pc.codex_auth_id
+      JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=pc.owner_user_id
+      JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=pc.credential_id
       WHERE k.id=? AND b.surface_grant='surface:codex:production' AND k.status='active'
         AND (k.expires_at IS NULL OR julianday(k.expires_at)>julianday(?))
-        AND c.vault_id=? AND pc.codex_auth_id=? AND pc.credential_generation=? AND pc.client_id=?`)
+        AND c.vault_id=? AND pc.credential_id=? AND pc.credential_generation=? AND pc.client_id=?`)
       .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, this.env.CODEX_CLIENT_ID).first();
   }
 
@@ -115,8 +115,8 @@ export class PersonalGrantVault {
       return next;
     } catch (error) {
       if (error instanceof HttpError && error.code === "reauth_required") {
-        await this.env.DB.prepare(`UPDATE codex_auths SET status='reauth_required'
-          WHERE id=? AND status='active' AND EXISTS(SELECT 1 FROM personal_codex_connections WHERE codex_auth_id=? AND vault_id=? AND credential_generation=?)`)
+        await this.env.DB.prepare(`UPDATE credentials SET status='reauth_required'
+          WHERE id=? AND status='active' AND EXISTS(SELECT 1 FROM personal_codex_connections WHERE credential_id=? AND vault_id=? AND credential_generation=?)`)
           .bind(p.connection, p.connection, p.vaultId, generation).run();
         throw reauth();
       }

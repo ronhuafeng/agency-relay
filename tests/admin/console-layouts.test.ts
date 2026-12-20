@@ -18,12 +18,12 @@ function fixture(onPrepare?: (sql: string) => void) {
     (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
     VALUES (?,?,?,1,'human',?,'active',?,?)`).run(id,`${id}@example.com`,`${id}@example.com`,id==='admin'?'admin':'user',at,at);
   db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('layout-account','shared','Display only','production','active','t','t');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','layout-account','t','t');`);
+    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('layout-account','shared','Display only','production','active','t','t','chatgpt');
+    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','layout-account','t','t');`);
   for (const id of ['first','second']) {
     db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
       VALUES (?,'member',?,?,'active','["surface:codex:production"]',?,?,'2026-09-01T00:00:00.000Z',?)`).run(id,`display_${id}`,`invalid-display-only-hash-${id}`,`Workstation ${id}`,`family-${id}`,at);
-    db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES (?,'surface:codex:production','layout-account',?,?)`).run(id,at,at);
+    db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex:production','layout-account',?,?)`).run(id,at,at);
   }
   const open = async (path:string, identity='admin') => {
     const session = await createConsoleSession(f.env,{id:identity,email:`${identity}@example.com`,sessionEpoch:0},new Date(at));
@@ -274,20 +274,20 @@ describe('task-oriented console layouts',()=>{
       expect(identity.querySelector('h2')?.textContent).toBe(email);
       expect(identity.querySelector('code')?.textContent).toBe('member');
     }
-    f.db.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('layout-account','grok','Display only','production','active',?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,subscription_account_id,created_at,updated_at) VALUES ('surface:xai:production','layout-account',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('layout-grok','grok','Display only','production','active',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:xai:production','layout-grok',?,?)").run(at,at);
     const doc=await f.open('/admin?view=credentials');
     expect(doc.querySelector('[data-account-key="codex:layout-account"] .account-identity')?.textContent).toContain('默认：Codex');
-    expect(doc.querySelector('[data-account-key="grok:layout-account"] .account-identity')?.textContent).toContain('默认：xAI API');
-    expect(doc.querySelector('[data-account-key="grok:layout-account"] .account-identity')?.textContent).not.toContain('默认：Codex');
+    expect(doc.querySelector('[data-account-key="grok:layout-grok"] .account-identity')?.textContent).toContain('默认：xAI API');
+    expect(doc.querySelector('[data-account-key="grok:layout-grok"] .account-identity')?.textContent).not.toContain('默认：Codex');
   });
   it('separates a key’s original binding from account, quota and explicit xAI permission when replacing',async()=>{
     const f=fixture();
-    f.db.sqlite.prepare("INSERT INTO subscription_accounts (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('team','grok','Team','production','active',?,?)").run(at,at);
-    f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,account_id,granted,revision,updated_at) VALUES ('member','team',1,1,?)").run(at);
+    f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('team','grok','Team','production','active',?,?)").run(at,at);
+    f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,granted,revision,updated_at) VALUES ('member','team',1,1,?)").run(at);
     f.db.sqlite.prepare("UPDATE api_keys SET scopes=? WHERE id='first'").run('["surface:codex:production","surface:xai:production"]');
-    f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,subscription_account_id,created_at,updated_at) VALUES ('first','surface:xai:production','team',?,?)").run(at,at);
-    f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND account_id='team'").run();
+    f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('first','surface:xai:production','team',?,?)").run(at,at);
+    f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND credential_id='team'").run();
     const doc=await f.open('/admin?view=setup&person=member&key=first');
     const checks=doc.querySelector('[aria-label="换发前核对"]')!;
     const fact=(label:string)=>[...checks.querySelectorAll('dt')].find(node=>node.textContent===label)?.nextElementSibling?.textContent;
@@ -383,7 +383,7 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   const first='personal_11111111-1111-4111-8111-111111111111';
   const second='personal_22222222-2222-4222-8222-222222222222';
   function add(id:string){
-    db.sqlite.prepare("INSERT INTO codex_auths(id,kind,label,environment,status,created_at,updated_at) VALUES (?,'personal','Work','production','active','t','t')").run(id);
+    db.sqlite.prepare("INSERT INTO credentials(id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES (?,'personal','Work','production','active','t','t','chatgpt')").run(id);
     db.sqlite.prepare("INSERT INTO personal_codex_connections VALUES (?,'member',0,'client',?,?,1,?)").run(id,id,id,id);
   }
   const form='/admin?area=me&view=keys&client=codex';
@@ -394,12 +394,12 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   expect(consoleReturnTarget(link)).toBe(form+'&connection='+first+'#member-key-form');
   expect(choice(await open(link,'member'))).toBe(first);
   expect(choice(await page())).toBe('');
-  db.sqlite.exec("UPDATE codex_auths SET admission_state='paused' WHERE kind='shared'");
+  db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE capability_source='chatgpt' AND kind='shared'");
   expect(choice(await page())).toBe(first);
   add(second);
   expect(choice(await page())).toBe('');
   expect(choice(await page('&connection='+second))).toBe(second);
-  db.sqlite.prepare('UPDATE personal_codex_connections SET vault_id=NULL WHERE codex_auth_id=?').run(second);
+  db.sqlite.prepare('UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id=?').run(second);
   const stale=await page('&connection='+second);
   expect(stale.querySelector('[role=alert]')?.textContent).toContain('重新选择个人订阅');
   expect(stale.querySelector('[data-member-key-create] button[type=submit]')?.hasAttribute('disabled')).toBe(true);
@@ -416,7 +416,7 @@ it('shows connection ids on demand and separates identical labels',async()=>{
   const single=await open(path);
   expect(single.querySelector('.account-identity')?.textContent).not.toContain('layout-account');
   expect(single.querySelector('#connection-identifier code')?.textContent).toBe('layout-account');
-  db.sqlite.exec("INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('another-sample','shared','Display only','production','active','t','t')");
+  db.sqlite.exec("INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('another-sample','shared','Display only','production','active','t','t','chatgpt')");
   const rows=[...(await open(path)).querySelectorAll('.account-identity')].map(row=>row.textContent);
   expect(rows).toHaveLength(2);
   expect(new Set(rows).size).toBe(2);

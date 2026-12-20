@@ -7,7 +7,7 @@ export function credentialDisconnected(status: string | null): boolean {
   return status === "revoked" || status === "disabled";
 }
 
-export const CODEX_SHARED_PRODUCTION_SQL = "kind = 'shared' AND environment = 'production'";
+export const CODEX_SHARED_PRODUCTION_SQL = "capability_source = 'chatgpt' AND kind = 'shared' AND environment = 'production'";
 
 export const GROK_PRODUCTION_SQL = "capability_source = 'grok' AND environment = 'production'";
 

@@ -7,9 +7,15 @@ export const SHARED_CODEX_AUTH_ID = "shared_default";
 
 const CODEX_AUTH_KIND = "shared";
 
+/** The columns of `credentials` that describe a ChatGPT connection. */
+export const CODEX_AUTH_COLUMNS = "id, kind, label, environment, upstream_email, upstream_account_id, status, admission_state, daily_usage_policy, daily_usage_revision, expires_at, last_refresh_at, created_at, updated_at";
+
+// One shared ChatGPT connection by id, whatever its environment.
+const SHARED_CODEX = "capability_source = 'chatgpt' AND kind = 'shared'";
+
 export async function listCodexAuths(env: Env): Promise<CodexAuthRow[]> {
   const result = await env.DB.prepare(
-    `SELECT * FROM codex_auths
+    `SELECT ${CODEX_AUTH_COLUMNS} FROM credentials
      WHERE ${CODEX_SHARED_PRODUCTION_SQL}
      ORDER BY created_at ASC`
   ).all<CodexAuthRow>();
@@ -18,7 +24,7 @@ export async function listCodexAuths(env: Env): Promise<CodexAuthRow[]> {
 
 export async function getCodexAuth(env: Env, authId: string): Promise<CodexAuthRow | null> {
   return env.DB.prepare(
-    `SELECT * FROM codex_auths
+    `SELECT ${CODEX_AUTH_COLUMNS} FROM credentials
      WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
      LIMIT 1`
   ).bind(authId).first<CodexAuthRow>();
@@ -45,10 +51,9 @@ export async function createCodexAuth(
     updated_at: timestamp
   };
   await env.DB.prepare(
-    `INSERT INTO codex_auths
-       (id, kind, label, environment, upstream_email, upstream_account_id,
-        status, expires_at, last_refresh_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?, ?)`
+    `INSERT INTO credentials
+       (id, capability_source, kind, label, environment, status, created_at, updated_at)
+     VALUES (?, 'chatgpt', ?, ?, ?, ?, ?, ?)`
   ).bind(row.id, row.kind, row.label, row.environment, row.status, timestamp, timestamp).run();
   return row;
 }
@@ -87,13 +92,13 @@ export async function updateCodexAuthAfterRefresh(
   now = new Date()
 ): Promise<void> {
   await env.DB.prepare(
-    `UPDATE codex_auths SET ${CODEX_REFRESH_ASSIGNMENTS} WHERE id = ? AND kind = 'shared'`
+    `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS} WHERE id = ? AND ${SHARED_CODEX}`
   ).bind(...codexRefreshBindings(input, now, authId)).run();
 }
 
 export async function readCodexAuthStatus(env: Env, authId: string): Promise<string | null> {
   const row = await env.DB.prepare(
-    "SELECT status FROM codex_auths WHERE id = ? AND kind = 'shared'"
+    `SELECT status FROM credentials WHERE id = ? AND ${SHARED_CODEX}`
   ).bind(authId).first<{ status: string }>();
   return row?.status ?? null;
 }
@@ -106,16 +111,16 @@ export async function projectCodexRefreshIfMutable(
   now = new Date()
 ): Promise<boolean> {
   const result = await env.DB.prepare(
-    `UPDATE codex_auths SET ${CODEX_REFRESH_ASSIGNMENTS}
-     WHERE id = ? AND kind = 'shared' AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+    `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS}
+     WHERE id = ? AND ${SHARED_CODEX} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(...codexRefreshBindings(input, now, authId)).run();
   return d1ChangeCount(result) > 0;
 }
 
 export async function markCodexAuthReauthRequiredIfMutable(env: Env, authId: string, now = new Date()): Promise<boolean> {
   const result = await env.DB.prepare(
-    `UPDATE codex_auths SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
-     WHERE id = ? AND kind = 'shared' AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+    `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
+     WHERE id = ? AND ${SHARED_CODEX} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
   ).bind(nowIso(now), authId).run();
   return d1ChangeCount(result) > 0;
 }

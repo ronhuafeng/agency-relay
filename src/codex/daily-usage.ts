@@ -83,10 +83,10 @@ function observationQuery(env: Env, accountId: string, day: string, allowance: C
   // Only the first window of the UTC day has a baseline; later windows start at zero.
   return env.DB.prepare(`WITH daily AS (
     SELECT reset_at, window_seconds, low_bps, high_bps, observed_at
-    FROM codex_daily_usage_observations WHERE account_id = ?1 AND day = ?2
+    FROM codex_daily_usage_observations WHERE credential_id = ?1 AND day = ?2
   ), current_window AS (
     SELECT MAX(?5, COALESCE(MAX(high_bps), 0)) AS high_bps FROM codex_daily_usage_observations
-    WHERE account_id = ?1 AND reset_at = ?3 AND window_seconds = ?4
+    WHERE credential_id = ?1 AND reset_at = ?3 AND window_seconds = ?4
   ), readings AS (
     SELECT * FROM daily
     UNION ALL
@@ -216,15 +216,15 @@ export async function saveDailyUsageSettings(
   if (today !== at.slice(0, 10)) throw settingsChanged();
   const authority = serviceAdminAuthorityBindings(env, actor);
   const [write, audit] = await env.DB.batch([
-    env.DB.prepare(`UPDATE codex_auths SET daily_usage_policy = ?, daily_usage_revision = daily_usage_revision + 1
+    env.DB.prepare(`UPDATE credentials SET daily_usage_policy = ?, daily_usage_revision = daily_usage_revision + 1
       WHERE id = ? AND daily_usage_revision = ? AND upstream_account_id IS ?
         AND NOT EXISTS (SELECT 1 FROM codex_daily_usage_observations
-          WHERE account_id = codex_auths.id AND reset_at = ? AND window_seconds = ? AND high_bps > ?)
+          WHERE credential_id = credentials.id AND reset_at = ? AND window_seconds = ? AND high_bps > ?)
         AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(JSON.stringify(policy), accountId, currentRevision, account.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?, ?, ?, ?, ?, ?, ?, 'credential.codex_daily_usage', 'codex_auth', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
+      SELECT ?, ?, ?, ?, ?, ?, ?, 'credential.codex_daily_usage', 'credential', ?, 'ok', ?, ?, ? WHERE changes() = 1`)
       .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role, accountId,
         actor.requestId, JSON.stringify({ action, revision: currentRevision + 1, enabled: policy.enabled }), at)
   ]);
@@ -285,20 +285,20 @@ export async function enforceCodexDailyUsage(
   // Merge reads of the same provider window regardless of completion order.
   // The decision sees the merged meter and the current policy in one SQL batch.
   const results = await env.DB.batch([
-    env.DB.prepare(`DELETE FROM codex_daily_usage_observations WHERE account_id = ? AND day < ? AND reset_at <= ?`)
+    env.DB.prepare(`DELETE FROM codex_daily_usage_observations WHERE credential_id = ? AND day < ? AND reset_at <= ?`)
       .bind(accountId, day, observedAt.getTime() / 1000),
     env.DB.prepare(`INSERT INTO codex_daily_usage_observations
-      (account_id, day, reset_at, window_seconds, low_bps, high_bps, observed_at)
+      (credential_id, day, reset_at, window_seconds, low_bps, high_bps, observed_at)
       SELECT ?1, ?2, ?3, ?4, sampled, sampled, ?6 FROM (
         SELECT MAX(?5, COALESCE(MAX(high_bps), 0)) AS sampled FROM codex_daily_usage_observations
-        WHERE account_id = ?1 AND day < ?2 AND reset_at = ?3 AND window_seconds = ?4
+        WHERE credential_id = ?1 AND day < ?2 AND reset_at = ?3 AND window_seconds = ?4
       ) WHERE TRUE
-      ON CONFLICT (account_id, day, reset_at, window_seconds) DO UPDATE SET
+      ON CONFLICT (credential_id, day, reset_at, window_seconds) DO UPDATE SET
         low_bps = MIN(low_bps, excluded.low_bps), high_bps = MAX(high_bps, excluded.high_bps),
         observed_at = MAX(observed_at, excluded.observed_at)`)
       .bind(accountId, day, window.resetsAt, window.seconds, window.usedBps, observedAt.toISOString()),
     observationQuery(env, accountId, day, window),
-    env.DB.prepare(`SELECT daily_usage_policy FROM codex_auths WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
+    env.DB.prepare(`SELECT daily_usage_policy FROM credentials WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
       AND status IN ('active','retiring') AND admission_state = 'enabled'`).bind(accountId)
   ]);
   const current = results[3]?.results?.[0] as Pick<CodexAuthRow, "daily_usage_policy"> | undefined;

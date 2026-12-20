@@ -133,13 +133,13 @@ describe("credential invalidation handler SQL authority", () => {
     const f = fixture();
     const sender = await f.subscribe("current-admin");
     const observer = await f.subscribe("other-admin");
-    f.db.sqlite.prepare(`INSERT INTO codex_auths(id,kind,status,created_at,updated_at)
-      VALUES ('protected-account','shared','reauth_required',?,?)`).run(now.toISOString(), now.toISOString());
+    f.db.sqlite.prepare(`INSERT INTO credentials(id,kind,status,created_at,updated_at,capability_source,label)
+      VALUES ('protected-account','shared','reauth_required',?,?,'chatgpt','ChatGPT')`).run(now.toISOString(), now.toISOString());
     await Reflect.apply(f.events.webSocketMessage, f.events, [sender.socket.webSocket, JSON.stringify({ type, account: "protected-account" })]);
     expect(sender.socket.closes).toEqual([1008]);
     expect(sender.socket.messages).toEqual([]);
     expect(observer.socket.messages).toEqual([]);
-    expect(f.db.sqlite.prepare("SELECT id,status FROM codex_auths").all()).toEqual([{ id: "protected-account", status: "reauth_required" }]);
+    expect(f.db.sqlite.prepare("SELECT id,status FROM credentials").all()).toEqual([{ id: "protected-account", status: "reauth_required" }]);
     expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
     expect(f.providerFetch.mock.calls.length).toBe(0);
     expect(f.authority.idFromName.mock.calls.length + f.authority.get.mock.calls.length).toBe(0);

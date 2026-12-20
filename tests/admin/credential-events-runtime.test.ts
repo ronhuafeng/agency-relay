@@ -37,9 +37,9 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
   });
   try {
     const database: D1Database = await runtime.getD1Database("DB");
-    await database.exec("CREATE TABLE users(id TEXT PRIMARY KEY,canonical_email TEXT,role TEXT,status TEXT,account_kind TEXT,login_capable INTEGER,console_session_epoch INTEGER); CREATE TABLE console_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT,created_at TEXT,session_epoch INTEGER); CREATE TABLE codex_auths(id TEXT PRIMARY KEY,status TEXT,expires_at TEXT,last_refresh_at TEXT,admission_state TEXT NOT NULL DEFAULT 'enabled'); CREATE TABLE subscription_accounts(id TEXT PRIMARY KEY,status TEXT,expires_at TEXT,last_refresh_at TEXT);");
+    await database.exec("CREATE TABLE users(id TEXT PRIMARY KEY,canonical_email TEXT,role TEXT,status TEXT,account_kind TEXT,login_capable INTEGER,console_session_epoch INTEGER); CREATE TABLE console_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT,created_at TEXT,session_epoch INTEGER); CREATE TABLE credentials(id TEXT PRIMARY KEY,capability_source TEXT,label TEXT,status TEXT,expires_at TEXT,last_refresh_at TEXT,admission_state TEXT NOT NULL DEFAULT 'enabled');");
     await database.prepare("INSERT INTO users VALUES('admin','admin@example.test','admin','active','human',1,0)").run();
-    await database.prepare("INSERT INTO codex_auths(id,status,expires_at) VALUES('synthetic-account','active',NULL)").run();
+    await database.prepare("INSERT INTO credentials(id,status,expires_at,capability_source,label) VALUES('synthetic-account','active',NULL,'chatgpt','ChatGPT')").run();
     const env = { ...bindings, DB: database } as Env;
     const token = await createConsoleSession(env, { id: "admin", email: "admin@example.test", sessionEpoch: 0 });
     const headers = { Upgrade: "websocket", Origin: "https://console.example.test", Cookie: `__Host-agency-console=${token}` };
@@ -55,7 +55,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     socket.accept();
     await expect.poll(() => messages.length).toBe(1);
     expect(messages).toEqual(['{"type":"connected"}']);
-    await database.prepare("UPDATE codex_auths SET status='reauth_required'").run();
+    await database.prepare("UPDATE credentials SET status='reauth_required'").run();
     await runtime.dispatchFetch("https://console.example.test/fixture-publish");
     await expect.poll(() => messages.length).toBe(2);
     expect(messages[1]).toBe('{"type":"credentials-changed"}');

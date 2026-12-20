@@ -36,7 +36,7 @@ export function replacementCredentialMetadataUsable(surface: OrganizationSurface
 export function replacementCredentialMetadataSql(kind: CredentialKind, alias: string): string {
   const statuses = kind === "codex" ? CODEX_REPLACEMENT_STATUSES : USABLE_STATUSES;
   return `${alias}.environment = 'production'
-    AND ${alias}.${kind === "codex" ? "kind = 'shared'" : "capability_source = 'grok'"}
+    AND ${alias}.capability_source = '${kind === "codex" ? "chatgpt" : "grok"}' AND ${alias}.kind = 'shared'
     ${kind === "codex" ? `AND ${alias}.admission_state = 'enabled'` : ""}
     AND ${alias}.status IN (${statuses.map(status => `'${status}'`).join(",")})`;
 }
@@ -135,29 +135,16 @@ export async function commitCredentialDefault(
 ): Promise<void> {
   const at = nowIso(now);
   const changed = await audited(env, actor, {
-    statement: (authority) => input.surface_grant === "surface:codex:production"
-      ? `INSERT INTO organization_surface_credential_defaults (
-           surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at
-         )
-         SELECT ?, id, NULL, ?, ?
-         FROM codex_auths
-         WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
-           AND admission_state = 'enabled' AND status IN ('active', 'degraded') AND ${authority}
-         ON CONFLICT(surface_grant) DO UPDATE SET
-           codex_auth_id = excluded.codex_auth_id,
-           subscription_account_id = NULL,
-           updated_at = excluded.updated_at`
-      : `INSERT INTO organization_surface_credential_defaults (
-           surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at
-         )
-         SELECT ?, NULL, id, ?, ?
-         FROM subscription_accounts
-         WHERE id = ? AND ${GROK_PRODUCTION_SQL}
-           AND status IN ('active', 'degraded') AND ${authority}
-         ON CONFLICT(surface_grant) DO UPDATE SET
-           codex_auth_id = NULL,
-           subscription_account_id = excluded.subscription_account_id,
-           updated_at = excluded.updated_at`,
+    statement: (authority) => `INSERT INTO organization_surface_credential_defaults
+         (surface_grant, credential_id, created_at, updated_at)
+       SELECT ?, id, ?, ?
+       FROM credentials
+       WHERE id = ? AND ${input.surface_grant === "surface:codex:production"
+         ? `${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled'` : GROK_PRODUCTION_SQL}
+         AND status IN ('active', 'degraded') AND ${authority}
+       ON CONFLICT(surface_grant) DO UPDATE SET
+         credential_id = excluded.credential_id,
+         updated_at = excluded.updated_at`,
     bindings: [input.surface_grant, at, at, input.credential_account_id],
     action: "credential_default.set",
     targetId: input.surface_grant,
@@ -182,7 +169,7 @@ export async function selectIssuanceDefaults(
   const selections: SurfaceCredentialSelection[] = [];
   for (const surface of surfaces) {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
-    if (userId && surface === XAI_SURFACE && row?.subscription_account_id && !await hasXaiAccess(env, userId, row.subscription_account_id)) throw xaiAccessDenied();
+    if (userId && surface === XAI_SURFACE && row && !await hasXaiAccess(env, userId, row.credential_id)) throw xaiAccessDenied();
     const accountId = row && await rowUsable(env, row, probe, now) ? accountIdOf(row) : null;
     if (!accountId) {
       throw new HttpError(503, "A service needed for a new key is unavailable.", "server_error", "credential_default_unavailable");
@@ -195,7 +182,7 @@ export async function selectIssuanceDefaults(
 export async function previewCredentialRetirement(env: Env, kind: CredentialKind, accountId: string): Promise<RetirementPreview> {
   const account = await requireAccount(env, kind, accountId);
   const [liveKeys, defaultRows, replacements, cleanup] = await Promise.all([
-    liveBindings(env, kind, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId),
+    liveBindings(env, accountId), readDefaultRows(env), compatibleReplacements(env, kind, accountId),
     account.status === "revoked" ? env.DB.prepare(`
       SELECT CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(meta,'$.token_cleanup') END AS outcome
       FROM operator_mutation_audit
@@ -205,7 +192,7 @@ export async function previewCredentialRetirement(env: Env, kind: CredentialKind
     `).bind(accountId, kind).first<{outcome: string | null}>() : null
   ]);
   const defaults = defaultRows
-    .filter((row) => (kind === "codex" ? row.codex_auth_id : row.subscription_account_id) === accountId)
+    .filter((row) => accountIdOf(row) === accountId)
     .map((row) => row.surface_grant);
   const xai = kind === "grok" && (defaults.includes("surface:xai:production") || liveKeys.some((key) => key.surface_grant === "surface:xai:production"));
   return {
@@ -239,8 +226,6 @@ export async function migrateCredentialBindings(
   await requireAccount(env, input.kind, input.account_id);
   await assertReplacement(env, input.kind, input.replacement_account_id);
   const at = nowIso(now);
-  const accountColumn = input.kind === "codex" ? "codex_auth_id" : "subscription_account_id";
-  const table = accountTable(input.kind);
   if (input.account_id === input.replacement_account_id) {
     throw new HttpError(409, "Select a different replacement connection.", "invalid_request_error", "retirement_unchanged");
   }
@@ -249,18 +234,18 @@ export async function migrateCredentialBindings(
   // not retire a connection or partially migrate other rows if one key/default
   // has since moved. Each subsequent write follows a successful audit insert.
   const selected = `SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND ${migrationReplacementSql(input.kind)})
-    AND EXISTS (SELECT 1 FROM ${table} WHERE id = ? ${input.kind === "codex" ? `AND ${CODEX_SHARED_PRODUCTION_SQL}` : ""} AND status NOT IN ('revoked','disabled'))
+    EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${migrationReplacementSql(input.kind)})
+    AND EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${kindSql(input.kind)} AND status NOT IN ('revoked','disabled'))
     AND ${serviceAdminAuthoritySql}
     AND NOT EXISTS (
       SELECT 1 FROM json_each(?) k WHERE NOT EXISTS (
-        SELECT 1 ${liveBindingRowsSql(input.kind)} AND ak.id = k.value
+        SELECT 1 ${LIVE_BINDING_ROWS_SQL} AND ak.id = k.value
       )
     )
     AND NOT EXISTS (
       SELECT 1 FROM json_each(?) d WHERE NOT EXISTS (
         SELECT 1 FROM organization_surface_credential_defaults
-        WHERE ${accountColumn} = ? AND surface_grant = d.value
+        WHERE credential_id = ? AND surface_grant = d.value
       )
     )`;
   const selectedValues = [input.replacement_account_id, input.account_id, ...serviceAdminAuthorityBindings(env, actor),
@@ -277,8 +262,8 @@ export async function migrateCredentialBindings(
     const first = statements.length === 0;
     const index = statements.length;
     statements.push(env.DB.prepare(`${first ? `WITH selection AS MATERIALIZED (${selected})` : ""}
-      UPDATE ${targetTable} SET ${accountColumn} = ?, updated_at = ?
-      WHERE ${accountColumn} = ? AND ${idColumn} IN (SELECT value FROM json_each(?))
+      UPDATE ${targetTable} SET credential_id = ?, updated_at = ?
+      WHERE credential_id = ? AND ${idColumn} IN (SELECT value FROM json_each(?))
         AND ${first ? "EXISTS (SELECT 1 FROM selection)" : "changes() = 1"}`)
       .bind(...(first ? selectedValues : []), input.replacement_account_id, at, input.account_id, JSON.stringify(ids)));
     statements.push(auditStatement(env, actor, {action, targetId: input.account_id, meta}, at, true, true));
@@ -313,12 +298,12 @@ export async function disconnectCredential(
     throw adminAuthRequired();
   }
   await requireAccount(env, input.kind, input.account_id);
-  const live = await liveBindings(env, input.kind, input.account_id);
+  const live = await liveBindings(env, input.account_id);
   if (!input.force && live.length > 0) {
     throw disconnectBlocked();
   }
   const at = nowIso(now);
-  const bindingGuard = input.force ? "" : `AND NOT EXISTS (SELECT 1 ${liveBindingRowsSql(input.kind)})`;
+  const bindingGuard = input.force ? "" : `AND NOT EXISTS (SELECT 1 ${LIVE_BINDING_ROWS_SQL})`;
   const changedStatus = await audited(env, actor, {
     statement: (authority) => `${statusSql(input.kind, "revoked")} ${bindingGuard} AND ${authority}`,
     bindings: [at, input.account_id, ...(input.force ? [] : [input.account_id])],
@@ -333,7 +318,7 @@ export async function disconnectCredential(
   if (!changedStatus) {
     const account = await requireAccount(env, input.kind, input.account_id);
     if (account.status !== "revoked") {
-      if (!input.force && (await liveBindings(env, input.kind, input.account_id)).length > 0) {
+      if (!input.force && (await liveBindings(env, input.account_id)).length > 0) {
         throw disconnectBlocked();
       }
       throw new HttpError(409, "The account was not disconnected.", "invalid_request_error", "credential_disconnect_rejected");
@@ -377,33 +362,29 @@ export function defaultCredentialProbe(env: Env): UsabilityProbe {
 
 type UsabilityProbe = (env: Env, kind: CredentialKind, accountId: string) => Promise<void>;
 
-export const ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS = "surface_grant, codex_auth_id, subscription_account_id";
+export const ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS = "surface_grant, credential_id";
 
 interface DefaultRow {
   surface_grant: OrganizationSurface;
-  codex_auth_id: string | null;
-  subscription_account_id: string | null;
-  codex_status: string | null;
-  codex_admission_state: "enabled" | "paused" | null;
-  grok_status: string | null;
+  credential_id: string;
+  /** NULL when the connection is no longer a shared production one. */
+  status: string | null;
+  admission_state: "enabled" | "paused" | null;
 }
 
 async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
   const result = await env.DB.prepare(
-    `SELECT d.surface_grant, c.id AS codex_auth_id, d.subscription_account_id,
-            c.status AS codex_status, c.admission_state AS codex_admission_state, s.status AS grok_status
+    `SELECT d.surface_grant, d.credential_id, c.status, c.admission_state
      FROM organization_surface_credential_defaults AS d
-     LEFT JOIN codex_auths AS c ON c.id = d.codex_auth_id AND c.kind = 'shared' AND c.environment = 'production'
-     LEFT JOIN subscription_accounts AS s ON s.id = d.subscription_account_id`
+     LEFT JOIN credentials AS c ON c.id = d.credential_id AND c.kind = 'shared' AND c.environment = 'production'`
   ).all<DefaultRow>();
   return result.results ?? [];
 }
 
 async function rowUsable(env: Env, row: DefaultRow, probe: UsabilityProbe, _now: Date): Promise<boolean> {
   const kind: CredentialKind = row.surface_grant === "surface:codex:production" ? "codex" : "grok";
-  const status = kind === "codex" ? row.codex_status : row.grok_status;
   const accountId = accountIdOf(row);
-  if (!accountId || !defaultCredentialMetadataUsable(status) || (kind === "codex" && row.codex_admission_state === "paused")) return false;
+  if (!accountId || !defaultCredentialMetadataUsable(row.status) || row.admission_state === "paused") return false;
   try {
     await probe(env, kind, accountId);
     return true;
@@ -412,12 +393,14 @@ async function rowUsable(env: Env, row: DefaultRow, probe: UsabilityProbe, _now:
   }
 }
 
-function accountTable(kind: CredentialKind): "codex_auths" | "subscription_accounts" {
-  return kind === "codex" ? "codex_auths" : "subscription_accounts";
+/** The connections an operator addresses as this kind: shared production ChatGPT ones, or Grok ones. */
+function kindSql(kind: CredentialKind): string {
+  return kind === "codex" ? CODEX_SHARED_PRODUCTION_SQL : "capability_source = 'grok'";
 }
 
-function accountIdOf(row: { codex_auth_id: string | null; subscription_account_id: string | null }): string | null {
-  return row.codex_auth_id ?? row.subscription_account_id;
+/** The default's connection, unless it is no longer one an organization can select. */
+function accountIdOf(row: DefaultRow): string | null {
+  return row.status === null ? null : row.credential_id;
 }
 
 function surfaceId(surface: OrganizationSurface): ServiceAvailability["surface"] {
@@ -427,24 +410,21 @@ function surfaceId(surface: OrganizationSurface): ServiceAvailability["surface"]
 }
 
 function statusSql(kind: CredentialKind, status: "retiring" | "revoked"): string {
-  const table = accountTable(kind);
   const blocked = status === "retiring" ? "'retiring', 'revoked', 'disabled'" : "'revoked', 'disabled'";
-  return `UPDATE ${table}
+  return `UPDATE credentials
     SET status = '${status}', updated_at = ?
-    WHERE id = ? ${kind === "codex" ? `AND ${CODEX_SHARED_PRODUCTION_SQL}` : ""} AND status NOT IN (${blocked})`;
+    WHERE id = ? AND ${kindSql(kind)} AND status NOT IN (${blocked})`;
 }
 
 async function requireAccount(env: Env, kind: CredentialKind, accountId: string): Promise<{ id: string; status: string }> {
-  const table = accountTable(kind);
-  const row = await env.DB.prepare(`SELECT id, status FROM ${table} WHERE id = ? ${kind === "codex" ? `AND ${CODEX_SHARED_PRODUCTION_SQL}` : ""}`).bind(accountId).first<{ id: string; status: string }>();
+  const row = await env.DB.prepare(`SELECT id, status FROM credentials WHERE id = ? AND ${kindSql(kind)}`).bind(accountId).first<{ id: string; status: string }>();
   if (!row) throw new HttpError(404, "Credential account not found", "invalid_request_error", "credential_account_not_found");
   return row;
 }
 
 async function assertReplacement(env: Env, kind: CredentialKind, accountId: string): Promise<void> {
   await requireAccount(env, kind, accountId);
-  const table = accountTable(kind);
-  const row = await env.DB.prepare(`SELECT id FROM ${table} WHERE id = ? AND ${migrationReplacementSql(kind)}`)
+  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${migrationReplacementSql(kind)}`)
     .bind(accountId).first();
   if (!row) {
     throw new HttpError(409, "The replacement account is not usable.", "invalid_request_error", "credential_replacement_unusable");
@@ -452,34 +432,26 @@ async function assertReplacement(env: Env, kind: CredentialKind, accountId: stri
 }
 
 function migrationReplacementSql(kind: CredentialKind): string {
-  return `environment = 'production' AND ${kind === "codex" ? "kind = 'shared'" : "capability_source = 'grok'"}
-    ${kind === "codex" ? "AND admission_state = 'enabled'" : ""}
+  return `${kind === "codex" ? `${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled'` : GROK_PRODUCTION_SQL}
     AND status IN ('active', 'degraded')`;
 }
 
 async function compatibleReplacements(env: Env, kind: CredentialKind, accountId: string): Promise<Array<{ id: string; label: string }>> {
-  const sql = kind === "codex"
-    ? `SELECT id, label FROM codex_auths
-       WHERE id <> ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled' AND status IN ('active', 'degraded')
-       ORDER BY id`
-    : `SELECT id, label FROM subscription_accounts
-       WHERE id <> ? AND ${GROK_PRODUCTION_SQL} AND status IN ('active', 'degraded')
+  const sql = `SELECT id, label FROM credentials
+       WHERE id <> ? AND ${migrationReplacementSql(kind)}
        ORDER BY id`;
   const result = await env.DB.prepare(sql).bind(accountId).all<{ id: string; label: string }>();
   return result.results ?? [];
 }
 
-function liveBindingRowsSql(kind: CredentialKind): string {
-  const column = kind === "codex" ? "b.codex_auth_id" : "b.subscription_account_id";
-  return `FROM api_key_surface_credentials AS b
+const LIVE_BINDING_ROWS_SQL = `FROM api_key_surface_credentials AS b
      JOIN api_keys AS ak ON ak.id = b.api_key_id
-     WHERE ak.status = 'active' AND ${column} = ?`;
-}
+     WHERE ak.status = 'active' AND b.credential_id = ?`;
 
-async function liveBindings(env: Env, kind: CredentialKind, accountId: string): Promise<RetirementPreview["live_keys"]> {
+async function liveBindings(env: Env, accountId: string): Promise<RetirementPreview["live_keys"]> {
   const result = await env.DB.prepare(
     `SELECT ak.id, ak.key_prefix, ak.family_id, b.surface_grant
-     ${liveBindingRowsSql(kind)}
+     ${LIVE_BINDING_ROWS_SQL}
      ORDER BY ak.id, b.surface_grant`
   ).bind(accountId).all<RetirementPreview["live_keys"][number]>();
   return result.results ?? [];

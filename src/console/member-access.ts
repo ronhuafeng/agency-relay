@@ -34,8 +34,8 @@ export interface MemberAccessModel {
   canCreate: boolean;
   asOf: string;
 }
-interface BindingRow { api_key_id: string; surface_grant: string; codex_auth_id: string | null; subscription_account_id: string | null }
-interface DefaultRow { surface_grant: string; codex_auth_id: string | null; subscription_account_id: string | null }
+interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
+interface DefaultRow { surface_grant: string; credential_id: string }
 interface AccountMetadata extends SlotAccountMetadata { kind?: string }
 const surfaces: MemberSurface[] = ["codex", "grok", "xai"];
 const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surface}:production`;
@@ -60,7 +60,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     read(() => queryClientVerification(env, undefined, userId)),
     read(() => listSurfaceCreditStates(env, now, userId)),
     read(async () => (await env.DB.prepare(`SELECT ${ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS} FROM organization_surface_credential_defaults`).all<DefaultRow>()).results),
-    read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.codex_auth_id, b.subscription_account_id
+    read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
       FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id WHERE k.user_id = ?`).bind(userId).all<BindingRow>()).results)
   ]);
   // Cache account metadata by physical identity across old bindings and defaults.
@@ -81,11 +81,10 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     let pending = accounts.get(key);
     if (!pending) {
       pending = read(async () => {
-        const meta = await env.DB.prepare(kind === "codex"
-          ? "SELECT status, kind, environment, admission_state FROM codex_auths WHERE id = ?"
-          : "SELECT status, capability_source, environment FROM subscription_accounts WHERE id = ?").bind(id).first<AccountMetadata>();
+        const meta = await env.DB.prepare("SELECT status, capability_source, kind, environment, admission_state FROM credentials WHERE id = ? AND capability_source = ?")
+          .bind(id, kind === "codex" ? "chatgpt" : "grok").first<AccountMetadata>();
         if (meta?.kind !== "personal") return meta;
-        const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE codex_auth_id=? AND owner_user_id=? AND client_id=?")
+        const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE credential_id=? AND owner_user_id=? AND client_id=?")
           .bind(id,userId,env.CODEX_CLIENT_ID ?? null).first();
         return usable ? meta : {...meta,status:"reauth_required"};
       });
@@ -93,7 +92,6 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     }
     return pending;
   };
-  const identity = (surface: MemberSurface, row: DefaultRow | BindingRow) => surface === "codex" ? row.codex_auth_id : row.subscription_account_id;
   const metadataAllows = (surface: MemberSurface, value: AccountMetadata | null): boolean => {
     try { assertSlotAccountMetadata(surface === "codex" ? "chatgpt_production" : "grok_production", value); return true; } catch { return false; }
   };
@@ -101,7 +99,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const state = quotas.known ? quotas.value.find(value => value.surface_grant === grant(id)) : undefined;
     const row = defaults.known ? defaults.value.find(value => value.surface_grant === grant(id)) : undefined;
     let condition: DefaultCondition = defaults.known ? "missing" : "unknown";
-    const accountId = row ? identity(id, row) : null;
+    const accountId = row?.credential_id ?? null;
     if (accountId) {
       const [metadata, access] = await Promise.all([account(id, accountId), id === "xai" ? permission(accountId) : null]);
       condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown" : metadata.value && defaultCredentialMetadataUsable(metadata.value.status)
@@ -121,7 +119,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const conditions = await Promise.all(keySurfaces.filter((surface): surface is MemberSurface => surface !== null).map(async surface => {
       if (!bindings.known) return { surface, state: "unknown" as const, selectable: null, replaceable: null, xaiAllowed: null };
       const row = bindings.value.find(binding => binding.api_key_id === key.id && binding.surface_grant === grant(surface));
-      const accountId = row ? identity(surface, row) : null;
+      const accountId = row?.credential_id ?? null;
       if (!accountId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
       const [metadata, access] = await Promise.all([account(surface, accountId), surface === "xai" ? permission(accountId) : null]);
       const replaceable = metadata.known ? metadata.value?.kind==="personal"

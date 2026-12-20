@@ -60,7 +60,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     if (quotaLayoutReadsUntilFailure !== null && sql.includes("SELECT surface_grant, monthly_allowance") && sql.includes("ORDER BY surface_grant") && quotaLayoutReadsUntilFailure-- <= 0) throw new Error("synthetic quota layout read failure");
     if (memberReadFailure === "usage" && /usage_daily/.test(sql)
       || memberReadFailure === "quota" && sql.startsWith("WITH surfaces")
-      || memberReadFailure === "defaults" && sql === "SELECT surface_grant, codex_auth_id, subscription_account_id FROM organization_surface_credential_defaults"
+      || memberReadFailure === "defaults" && sql === "SELECT surface_grant, credential_id FROM organization_surface_credential_defaults"
       || memberReadFailure === "inventory" && sql.includes("u.status AS owner_status")) throw new Error("synthetic member read failure");
   }});
   db.sqlite.exec("PRAGMA foreign_keys = ON");
@@ -103,7 +103,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
           if (credentialCleanupFails) throw new Error("Synthetic credential cleanup unavailable");
         },
         refreshNow: async () => {
-          if (codexRefreshFailure === "reauth_required") db.sqlite.exec("UPDATE codex_auths SET status = 'reauth_required' WHERE id = 'fixture-codex'");
+          if (codexRefreshFailure === "reauth_required") db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id = 'fixture-codex'");
           return codexRefreshFailure
             ? { ok: false, error: { source: "provider", status: codexRefreshFailure === "reauth_required" ? 401 : 502, code: codexRefreshFailure } }
             : { ok: true, value: { auth_id: "fixture-codex", refresh_available: true } };
@@ -123,18 +123,18 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at)
       VALUES (?, ?, ?, 1, 'human', 'user', 'active', ?, ?)`).run(id, `${id}@example.test`, `${id}@example.test`, NOW, NOW);
   }
-  db.sqlite.prepare(`INSERT INTO codex_auths (id, kind, label, environment, status, created_at, updated_at)
-    VALUES ('fixture-codex', 'shared', 'Synthetic Codex', 'production', 'active', ?, ?)`).run(NOW, NOW);
+  db.sqlite.prepare(`INSERT INTO credentials (id, kind, label, environment, status, created_at, updated_at, capability_source)
+    VALUES ('fixture-codex', 'shared', 'Synthetic Codex', 'production', 'active', ?, ?, 'chatgpt')`).run(NOW, NOW);
   db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-    (surface_grant, codex_auth_id, subscription_account_id, created_at, updated_at)
-    VALUES ('surface:codex:production', 'fixture-codex', NULL, ?, ?)`).run(NOW, NOW);
+    (surface_grant, credential_id, created_at, updated_at)
+    VALUES ('surface:codex:production', 'fixture-codex', ?, ?)`).run(NOW, NOW);
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100 WHERE surface_grant = 'surface:codex:production'");
   // Invalid display-only key material: these rows cannot authenticate a client.
   for (const owner of ["member", "other"]) {
     db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, status, scopes, name, family_id, expires_at, created_at)
       VALUES (?, ?, ?, 'not-a-key-hash', 'active', '["surface:codex:production"]', ?, ?, '2026-09-01T00:00:00.000Z', ?)`)
       .run(`${owner}-key`, owner, `display_${owner}`, `${owner} workstation`, `${owner}-family`, NOW);
-    db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id, surface_grant, codex_auth_id, created_at, updated_at)
+    db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id, surface_grant, credential_id, created_at, updated_at)
       VALUES (?, 'surface:codex:production', 'fixture-codex', ?, ?)`).run(`${owner}-key`, NOW, NOW);
   }
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -324,34 +324,34 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       return {status:response.status, calls, charges:Number(rows?.count)};
     },
     credentialCleanupCalls,
-    credentialStatus(id: string) { return db.sqlite.prepare("SELECT status FROM subscription_accounts WHERE id=?").get(id)?.status; },
-    credentialBindings() { return db.sqlite.prepare("SELECT api_key_id,surface_grant,subscription_account_id FROM api_key_surface_credentials WHERE api_key_id IN ('task-move','task-keep') ORDER BY api_key_id,surface_grant").all(); },
-    credentialDefaults() { return db.sqlite.prepare("SELECT surface_grant,subscription_account_id FROM organization_surface_credential_defaults WHERE surface_grant IN ('surface:grok:production','surface:xai:production') ORDER BY surface_grant").all(); },
+    credentialStatus(id: string) { return db.sqlite.prepare("SELECT status FROM credentials WHERE id=?").get(id)?.status; },
+    credentialBindings() { return db.sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials WHERE api_key_id IN ('task-move','task-keep') ORDER BY api_key_id,surface_grant").all(); },
+    credentialDefaults() { return db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults WHERE surface_grant IN ('surface:grok:production','surface:xai:production') ORDER BY surface_grant").all(); },
     seedCredentialTasks() {
       // Metadata-only accounts and non-authenticating keys. No provider OAuth, token or session import.
-      for (const id of ['task-old','task-new']) db.sqlite.prepare(`INSERT INTO subscription_accounts
+      for (const id of ['task-old','task-new']) db.sqlite.prepare(`INSERT INTO credentials
         (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
         VALUES (?,'grok',?,'production','active',1,?,?)`).run(id,`Synthetic ${id}`,NOW,NOW);
-      for (const id of ['task-old', 'task-new']) db.sqlite.prepare("INSERT INTO xai_connection_access(user_id,account_id,updated_at) VALUES ('member',?,?)").run(id, NOW);
+      for (const id of ['task-old', 'task-new']) db.sqlite.prepare("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('member',?,?)").run(id, NOW);
       for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
-        (surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}:production`,NOW,NOW);
+        (surface_grant,credential_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}:production`,NOW,NOW);
       for (const id of ['task-move','task-keep']) {
         db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at)
           VALUES (?,'member',?,'not-a-key-hash','active','["surface:grok:production","surface:xai:production"]',?,?,?)`).run(id,`display_${id}`,id,`family-${id}`,NOW);
         for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-          (api_key_id,surface_grant,subscription_account_id,created_at,updated_at) VALUES (?,?,'task-old',?,?)`).run(id,`surface:${surface}:production`,NOW,NOW);
+          (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'task-old',?,?)`).run(id,`surface:${surface}:production`,NOW,NOW);
       }
     },
-    setBoundCredentialStatus(status: "active" | "reauth_required") { db.sqlite.prepare("UPDATE codex_auths SET status = ? WHERE id = 'fixture-codex'").run(status); },
-    setBoundCredentialAdmission(state: "enabled" | "paused") { db.sqlite.prepare("UPDATE codex_auths SET admission_state = ? WHERE id = 'fixture-codex'").run(state); },
+    setBoundCredentialStatus(status: "active" | "reauth_required") { db.sqlite.prepare("UPDATE credentials SET status = ? WHERE id = 'fixture-codex'").run(status); },
+    setBoundCredentialAdmission(state: "enabled" | "paused") { db.sqlite.prepare("UPDATE credentials SET admission_state = ? WHERE id = 'fixture-codex'").run(state); },
     codexAdmissionFacts() {
       return {
-        account: db.sqlite.prepare("SELECT id,status,admission_state FROM codex_auths WHERE id='fixture-codex'").get(),
-        bindings: db.sqlite.prepare("SELECT api_key_id,surface_grant,codex_auth_id FROM api_key_surface_credentials WHERE codex_auth_id IS NOT NULL ORDER BY api_key_id,surface_grant").all(),
-        defaults: db.sqlite.prepare("SELECT surface_grant,codex_auth_id FROM organization_surface_credential_defaults WHERE codex_auth_id IS NOT NULL ORDER BY surface_grant").all()
+        account: db.sqlite.prepare("SELECT id,status,admission_state FROM credentials WHERE id='fixture-codex'").get(),
+        bindings: db.sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials WHERE surface_grant='surface:codex:production' ORDER BY api_key_id,surface_grant").all(),
+        defaults: db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex:production' ORDER BY surface_grant").all()
       };
     },
-    setBoundCredentialTimes(expiresAt: string | null, lastRefreshAt: string | null) { db.sqlite.prepare("UPDATE codex_auths SET expires_at = ?, last_refresh_at = ? WHERE id = 'fixture-codex'").run(expiresAt, lastRefreshAt); },
+    setBoundCredentialTimes(expiresAt: string | null, lastRefreshAt: string | null) { db.sqlite.prepare("UPDATE credentials SET expires_at = ?, last_refresh_at = ? WHERE id = 'fixture-codex'").run(expiresAt, lastRefreshAt); },
     failCodexRefresh(code: "reauth_required" | "codex_token_refresh_failed" | "missing_access_token") { codexRefreshFailure = code; },
     expireKey(id: string) { db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").run(new Date(clock.getTime()-1).toISOString(),id); },
     expireSessions() { clock = new Date(new Date(NOW).getTime() + 9 * 60 * 60 * 1000); },
@@ -417,18 +417,18 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
           VALUES (?,?,?,?,'active','["surface:codex:production"]',?,?,'2026-09-01T00:00:00.000Z',?)`)
           .run(id,owner,`display_${owner === "member" ? "member" : "service"}_${suffix}`,`invalid-setup-${id}`,name,`${owner}-setup-family`,NOW);
-        db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at)
+        db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
           VALUES (?,'surface:codex:production','fixture-codex',?,?)`).run(id,NOW,NOW);
       }
     },
     seedAdminLayouts() {
       // Invalid display-only fixtures. No provider token, OAuth callback or key is generated.
-      for (let index = 0; index < 16; index++) db.sqlite.prepare(`INSERT INTO subscription_accounts
+      for (let index = 0; index < 16; index++) db.sqlite.prepare(`INSERT INTO credentials
         (id,capability_source,label,environment,status,created_at,updated_at) VALUES (?,'grok',?,'production',?,?,?)`)
-        .run(index === 0 ? 'fixture-codex' : `layout-${index}`, index === 0 ? 'Synthetic Grok shared identifier' : `Synthetic operations account ${index} 长名称用于验证窄屏重排与对象可读性`, index === 0 ? 'reauth_required' : 'active', NOW, NOW);
+        .run(index === 0 ? 'fixture-grok' : `layout-${index}`, index === 0 ? 'Synthetic Grok shared identifier' : `Synthetic operations account ${index} 长名称用于验证窄屏重排与对象可读性`, index === 0 ? 'reauth_required' : 'active', NOW, NOW);
       for (let index = 0; index < 105; index++) db.sqlite.prepare(`INSERT INTO operator_mutation_audit
         (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta,created_at)
-        VALUES (?,?,'access','display-only-long-operator-address@example.test','admin','credential.grok_refresh','subscription_account','fixture-codex',?,'display-only','{}',?)`)
+        VALUES (?,?,'access','display-only-long-operator-address@example.test','admin','credential.grok_refresh','credential','fixture-grok',?,'display-only','{}',?)`)
         .run(`layout-${String(index).padStart(3,'0')}`, NOW, index === 104 ? 'denied' : 'ok', NOW);
     },
     seedMemberReceipt(recordId: string) {

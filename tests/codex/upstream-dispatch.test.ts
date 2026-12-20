@@ -161,9 +161,9 @@ async function personalKey(f: Fixture) {
   });
   f.db.seedConsoleUser({ id: owner, email: owner + "@example.com" });
   await f.env.DB.batch([
-    f.env.DB.prepare("INSERT INTO codex_auths(id,kind,label,status,created_at,updated_at) VALUES (?,'personal',?,'active',?,?)")
+    f.env.DB.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal',?,'active',?,?,'chatgpt')")
       .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),
-    f.env.DB.prepare(`INSERT INTO personal_codex_connections(codex_auth_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
+    f.env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
       VALUES (?,?,?,?,?,0,1,?)`).bind(connection, owner, f.env.CODEX_CLIENT_ID, "subject_" + owner, "account_" + connection, "vault_" + connection)
   ]);
   const key = await issueMemberKey(f.env, {

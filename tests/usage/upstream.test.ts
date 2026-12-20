@@ -14,10 +14,10 @@ function database() {
   sqlite.exec(`
     INSERT INTO users (id, role, status, login_capable, account_kind, display_name, created_at, updated_at)
       VALUES ('user-a', 'user', 'active', 0, 'service', 'Nightly build', 't', 't');
-    INSERT INTO codex_auths (id, kind, label, status, created_at, updated_at) VALUES
-      ('conn-1', 'shared', 'Work', 'active', 't', 't'), ('conn-2', 'shared', 'Work', 'active', 't', 't'),
-      ('personal-id', 'personal', 'Private label', 'active', 't', 't');
-    INSERT INTO subscription_accounts (id, capability_source, environment, label, status, created_at, updated_at)
+    INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source) VALUES
+      ('conn-1', 'shared', 'Work', 'active', 't', 't', 'chatgpt'), ('conn-2', 'shared', 'Work', 'active', 't', 't', 'chatgpt'),
+      ('personal-id', 'personal', 'Private label', 'active', 't', 't', 'chatgpt');
+    INSERT INTO credentials (id, capability_source, environment, label, status, created_at, updated_at)
       VALUES ('sub-1', 'grok', 'production', 'Studio A', 'active', 't', 't'),
              ('sub-2', 'grok', 'production', 'Studio B', 'active', 't', 't');
   `);

@@ -102,24 +102,24 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     for (const [id, name, status] of [["service-build", "每日构建", "active"], ["service-report", "用量周报", "disabled"]]) {
       insert.run(id, null, null, "user", status, "service", 0, name, stamp, stamp);
     }
-    db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('preview-codex','shared','团队 Codex','production','active',?,?)`).run(stamp, stamp);
-    db.sqlite.prepare(`INSERT INTO subscription_accounts (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
-      VALUES ('preview-xai','grok','共享团队连接','production','active',0,?,?)`).run(stamp,stamp);
-    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,subscription_account_id,created_at,updated_at)
+    db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('preview-codex','chatgpt','团队 Codex','active',?,?)`).run(stamp, stamp);
+    db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
+      VALUES ('preview-xai','grok','共享团队连接','active',?,?)`).run(stamp,stamp);
+    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at)
       VALUES ('surface:xai:production','preview-xai',?,?)`).run(stamp,stamp);
-    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','preview-codex',?,?)`).run(stamp, stamp);
+    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','preview-codex',?,?)`).run(stamp, stamp);
     db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex:production'");
     for (const id of ["member", "person-01", "person-02", "service-build"]) {
       db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','active','["surface:codex:production"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
-      db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES (?,'surface:codex:production','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
+      db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex:production','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
     }
     if (scenario === "long") {
       // Exercise date comparison, admission and a migration destination in the same detail.
-      db.sqlite.prepare(`UPDATE codex_auths SET upstream_email='operations.team@example.test',
+      db.sqlite.prepare(`UPDATE credentials SET upstream_email='operations.team@example.test',
         admission_state='paused', expires_at=?, last_refresh_at=? WHERE id='preview-codex'`)
         .run(new Date(now.getTime()+7*86400000).toISOString(), stamp);
-      db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at)
-        VALUES ('preview-alternate','shared','备用 Codex','production','active',?,?)`).run(stamp, stamp);
+      db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
+        VALUES ('preview-alternate','chatgpt','备用 Codex','active',?,?)`).run(stamp, stamp);
     }
     // Display-only metadata exercises records, exact-key evidence and coverage.
     // It contains no traffic body, prompt, provider token or usable key material.

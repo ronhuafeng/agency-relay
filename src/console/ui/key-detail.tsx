@@ -13,7 +13,7 @@ import { Badge } from "./components/badge";
 import { TaskClose } from "./task-workspace";
 function KeyAccount({model, keyId, grant, client, editable}: {readonly model: AdminDashboardAccessModel; readonly keyId: string; readonly grant: string; readonly client: Client; readonly editable: boolean}) {
   const binding = model.credentialBindings.find((binding) => binding.api_key_id === keyId && binding.surface_grant === grant);
-  const accountId = binding?.codex_auth_id ?? binding?.subscription_account_id ?? ""; const accounts = accountChoices(model, client);
+  const accountId = binding?.credential_id ?? ""; const accounts = accountChoices(model, client);
   const label = productAccessLabels([grant])[0] ?? "客户端";
   if (client === "codex" && model.selectedKey?.personal_codex_bound === 1) return <div className="key-account-fact"><strong>{label}</strong><span>成员自行管理连接</span></div>;
   if (accounts === null) return <div className="key-account-fact" data-credential-read-state="unknown"><strong>{label}</strong><p role="alert">连接列表暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p></div>;
