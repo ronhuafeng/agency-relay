@@ -5,10 +5,10 @@ import { parseJson } from "../runtime";
 
 // These examples are independent of the production route map. No mutation targets
 // are selected from a member's inventory. Never print an upstream object or URL.
-const probe = it.runIf(Boolean(process.env.MINI_PERSONAL_CHATGPT_TEST_KEY?.trim()));
+const probe = it.runIf(Boolean(process.env.LIVE_PERSONAL_CHATGPT_TEST_KEY?.trim()));
 const base = "/backend-api";
 const wham = base + "/wham";
-const key = () => env("MINI_PERSONAL_CHATGPT_TEST_KEY");
+const key = () => env("LIVE_PERSONAL_CHATGPT_TEST_KEY");
 const safe = (s: unknown): s is string => typeof s === "string" && /^[\w~-][\w.~-]{0,199}$/.test(s);
 const iso = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
 const dates = "?start_date=" + iso(7) + "&end_date=" + iso(1);

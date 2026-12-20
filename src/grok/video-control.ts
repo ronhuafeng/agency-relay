@@ -121,7 +121,7 @@ export async function executeVideoPollPlan(
       }, deps.now());
     } catch {
       // Observation is retryable on the next owner poll and must not replace a
-      // valid provider response with a Mini error.
+      // valid provider response with an Agency Relay error.
       console.error(JSON.stringify({
         event: "video_job_observation_failed",
         plan_id: plan.id

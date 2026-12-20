@@ -5,7 +5,7 @@ import { withCleanup } from "../runtime";
 
 /** These are real shared-team xAI API operations, not a Grok owner-isolated surface. */
 it("retrieves and deletes a stored xAI response produced by the real Provider", async () => {
-  const apiKey = env("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const apiKey = env("LIVE_ONLY_XAI_SURFACE_API_KEY");
   const model = await catalogModel(HOST.xai, apiKey, "/v1/language-models", /voice|imagine|embedding/i);
   const created = expectJson(await call(`${HOST.xai}/v1/responses`, apiKey, {
     method: "POST",
@@ -29,7 +29,7 @@ it("retrieves and deletes a stored xAI response produced by the real Provider", 
 }, 360_000);
 
 it("lists live xAI batches and shared files using the delegated xAI key", async () => {
-  const apiKey = env("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const apiKey = env("LIVE_ONLY_XAI_SURFACE_API_KEY");
   for (const path of ["/v1/batches", "/v1/files"]) {
     const response = expectJson(await call(`${HOST.xai}${path}`, apiKey));
     expect(isRecord(response) && Array.isArray(path === "/v1/batches" ? response.batches : response.data)).toBe(true);

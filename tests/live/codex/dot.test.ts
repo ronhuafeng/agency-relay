@@ -6,8 +6,8 @@ import { StorySocket } from "../websocket";
 import { uploadAndRead } from "./attachment";
 
 const base = HOST.codex + "/backend-api";
-const key = () => env("MINI_PERSONAL_CHATGPT_TEST_KEY");
-const enabled = Boolean(process.env.MINI_PERSONAL_CHATGPT_TEST_KEY?.trim());
+const key = () => env("LIVE_PERSONAL_CHATGPT_TEST_KEY");
+const enabled = Boolean(process.env.LIVE_PERSONAL_CHATGPT_TEST_KEY?.trim());
 const writes = enabled && process.env.LIVE_DOT_WRITE === "1";
 const probe = it.runIf(enabled);
 const segment = (value: unknown): value is string => typeof value === "string" && /^[\w~-]{1,200}$/.test(value);
@@ -82,7 +82,7 @@ const current = () => selected ??= personalRoom();
 probe("resolves the owner Dot and checks active room membership", async () => { await current(); });
 
 it.runIf(enabled && process.env.LIVE_DOT_SHARED_DM === "1")("opens a viewer DM for an explicitly selected shared Dot", async () => {
-  const id = env("MINI_SHARED_DOT_ID");
+  const id = env("LIVE_SHARED_DOT_ID");
   if (!segment(id) || !(await catalog()).some(d => d.id === id && d.scope === "shared")) throw new Error("Unknown shared Dot");
   const dm = await json("/messaging/dots/" + id + "/dm", "POST");
   if (!segment(dm.id)) throw new Error("Missing DM");

@@ -6,9 +6,9 @@ import { assertCompletedSse } from "./oracles";
 
 // No paid retries. Operator D1 identity readback is also required for acceptance.
 it("reconciles charged admissions separately from terminal and usage measurements", async () => {
-  const user = requireEnv("MINI_LIVE_RECONCILIATION_USER_ID");
-  const keys = { codex: requireEnv("MINI_ONLY_CODEX_SURFACE_API_KEY"),
-    grok: requireEnv("MINI_ONLY_GROK_SURFACE_API_KEY"), xai: requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY") };
+  const user = requireEnv("LIVE_RECONCILIATION_USER_ID");
+  const keys = { codex: requireEnv("LIVE_ONLY_CODEX_SURFACE_API_KEY"),
+    grok: requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY"), xai: requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY") };
   const run = `${requireEnv("GITHUB_RUN_ID")}-${requireEnv("GITHUB_RUN_ATTEMPT")}`;
   const models = { codex: await codexLanguageModel(keys.codex),
     grok: grokGatewayModel(expectJson(await call(`${HOST.grok}/v1/models`, keys.grok))),
@@ -32,7 +32,7 @@ it("reconciles charged admissions separately from terminal and usage measurement
   }
   const rejected = await call(`${HOST.grok}/v1/responses`, keys.grok, {
     method: "POST", headers: { "Content-Type": "application/json", "X-Client-Request-Id": `credit-proof-${run}-rejected` },
-    body: JSON.stringify({ model: "mini-credit-proof-nonexistent-model", input: "OK", stream: false }) });
+    body: JSON.stringify({ model: "relay-credit-proof-nonexistent-model", input: "OK", stream: false }) });
   expect(rejected.status >= 400 && rejected.status < 500).toBe(true);
   const denied = await call(`${HOST.xai}/v1/responses`, keys.grok, {
     method: "POST", headers: { "Content-Type": "application/json" },

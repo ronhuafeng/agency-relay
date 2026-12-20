@@ -5,7 +5,7 @@ import { assertVideo, verifyVideoTransformations } from "../support";
 const HOST = "https://grok.trustedtunnel.app";
 
 it("generates, edits, extends, and downloads Grok video with owner isolation", async () => {
-  const key = requireEnv("MINI_ONLY_GROK_SURFACE_API_KEY");
+  const key = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
   const catalog = await send(`${HOST}/v1/video-generation-models`, key);
   expect(catalog.status).toBe(200);
   const model = newestModel(parseJson(catalog.text), /$^/);
@@ -28,7 +28,7 @@ it("generates, edits, extends, and downloads Grok video with owner isolation", a
 }, 5_700_000);
 
 async function expectOtherUserRejected(jobId: string): Promise<void> {
-  const denied = await send(`${HOST}/v1/videos/${jobId}`, requireEnv("MINI_AGENCY_RELAY_2_GROK_SURFACE_API_KEY"));
+  const denied = await send(`${HOST}/v1/videos/${jobId}`, requireEnv("LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY"));
   expect(denied.status).toBe(404);
   assertJsonShape(parseJson(denied.text), { error: { code: "video_job_not_found" } });
 }

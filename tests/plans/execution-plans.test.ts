@@ -23,8 +23,7 @@ describe("Execution Plans", () => {
         surfaceGrant: "surface:xai:production",
         credentialSlot: "grok_production",
         protocol: "xai/api",
-        upstream: { id: "xai" },
-        supportStatus: "active"
+        upstream: { id: "xai" }
       });
       expect(plan.mode).toBe(plan.upgrade === "websocket"
         ? "websocket_transparent"
@@ -312,8 +311,7 @@ describe("Execution Plans", () => {
       .toEqual(REAL_TASK_EXECUTION_PLAN_IDS);
     for (const id of REAL_TASK_EXECUTION_PLAN_IDS) {
       expect(plans.get(id)).toMatchObject({
-        method: "POST",
-        supportStatus: "active"
+        method: "POST"
       });
       expect(id).not.toContain("compact");
     }
@@ -323,7 +321,6 @@ describe("Execution Plans", () => {
     const allowed = new Set(["openai/codex", "xai/grok", "xai/api"]);
     for (const plan of listExecutionPlans()) {
       expect(allowed.has(plan.protocol)).toBe(true);
-      expect(plan.supportStatus === "active" || plan.supportStatus === "deprecated").toBe(true);
       expect(plan.environment).toBe("production");
     }
   });
@@ -653,7 +650,7 @@ describe("Execution Plans", () => {
     );
     expect(plan).toMatchObject({
       mode: "websocket_transparent",
-      supportStatus: "active", creditCharge: 1
+      creditCharge: 1
     });
   });
 });

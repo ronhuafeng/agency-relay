@@ -4,7 +4,7 @@ import type { Drafts } from "./drafts";
 import { setConsoleStatus } from "./background-refresh";
 import { consoleErrorCode } from "../ui/messages";
 interface Context { url: string; scroll: number; focusLink: string | null; filters: string[] }
-interface Entry { miniEntry: string; miniDepth: number }
+interface Entry { relayEntry: string; relayDepth: number }
 export interface TaskController {
   notice(message: string, kind?: string, url?: URL | null, linkLabel?: string, errorCode?: string): void;
   currentUrl(): URL;
@@ -15,8 +15,8 @@ export interface TaskController {
   dispose(): void;
 }
 function readEntry(value: unknown): Entry | null {
-  if (typeof value !== "object" || value === null || !("miniEntry" in value) || !("miniDepth" in value)) return null;
-  return typeof value.miniEntry === "string" && typeof value.miniDepth === "number" && Number.isSafeInteger(value.miniDepth) ? { miniEntry: value.miniEntry, miniDepth: value.miniDepth } : null;
+  if (typeof value !== "object" || value === null || !("relayEntry" in value) || !("relayDepth" in value)) return null;
+  return typeof value.relayEntry === "string" && typeof value.relayDepth === "number" && Number.isSafeInteger(value.relayDepth) ? { relayEntry: value.relayEntry, relayDepth: value.relayDepth } : null;
 }
 function required<T>(value: T | null, name: string): T { if (value === null) throw new Error(name); return value; }
 const shellSelector = '.shell[data-dashboard-nav]';
@@ -98,8 +98,8 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   let busy = false; let restoring: string | null = null;
   let currentUrl = new URL(main().dataset.dashboardUrl ?? location.href, location.href);
   const requested = new URL(location.href); if (requested.pathname === currentUrl.pathname) currentUrl.hash = requested.hash;
-  const savedEntry = readEntry(history.state); let entry = savedEntry?.miniEntry ?? crypto.randomUUID(); let depth = savedEntry?.miniDepth ?? 0;
-  const state = (): Entry => ({ miniEntry: entry, miniDepth: depth });
+  const savedEntry = readEntry(history.state); let entry = savedEntry?.relayEntry ?? crypto.randomUUID(); let depth = savedEntry?.relayDepth ?? 0;
+  const state = (): Entry => ({ relayEntry: entry, relayDepth: depth });
   history.replaceState(state(), "", currentUrl); history.scrollRestoration = "manual";
   const updateInset = (): void => {
     const header = document.querySelector<HTMLElement>(".site-header"); const region = document.querySelector<HTMLElement>("[data-dashboard-notice]");
@@ -152,8 +152,8 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   };
   const sectionNavigation = (url: URL, next: Entry | null = null): void => {
     if (busy) { sequence++; controller?.abort(); busy = false; main().removeAttribute("aria-busy"); notice(""); }
-    save(); const context = next ? contexts.get(next.miniEntry) : undefined; currentUrl = url;
-    if (next) { entry = next.miniEntry; depth = next.miniDepth; } else { entry = crypto.randomUUID(); depth++; history.pushState(state(), "", url); }
+    save(); const context = next ? contexts.get(next.relayEntry) : undefined; currentUrl = url;
+    if (next) { entry = next.relayEntry; depth = next.relayDepth; } else { entry = crypto.randomUUID(); depth++; history.pushState(state(), "", url); }
     restoreFilters(context); position(url, context);
   };
   const navigateTask = async (url: URL, mode: "push" | "refresh" | "back", next: Entry | null = null, source: HTMLAnchorElement | null = null): Promise<void> => {
@@ -201,10 +201,10 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
       const closeContext = source?.hasAttribute("data-task-close") ? [...contexts.values()].reverse().find(context => {
         const saved = new URL(context.url); return saved.pathname === url.pathname && saved.search === url.search;
       }) : undefined;
-      const context = mode === "push" ? closeContext : contexts.get(mode === "back" ? next?.miniEntry ?? "" : entry);
+      const context = mode === "push" ? closeContext : contexts.get(mode === "back" ? next?.relayEntry ?? "" : entry);
       drafts.capture(shell()); integrate(doc, replacement); currentUrl = url;
       if (mode === "push") { entry = crypto.randomUUID(); depth++; history.pushState(state(), "", url); }
-      else if (mode === "back") { entry = next?.miniEntry ?? crypto.randomUUID(); depth = next?.miniDepth ?? 0; history.replaceState(state(), "", url); }
+      else if (mode === "back") { entry = next?.relayEntry ?? crypto.randomUUID(); depth = next?.relayDepth ?? 0; history.replaceState(state(), "", url); }
       else history.replaceState(state(), "", url);
       const changed = drafts.restore(shell()); restoreFilters(context);
       notice(changed ? "部分表单选项已改变，请检查当前值。" : "", changed ? "stale" : "success"); position(url, context);
@@ -247,8 +247,8 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   }), { signal });
   window.addEventListener("popstate", (event) => {
     const next = readEntry(event.state);
-    if (restoring && next?.miniEntry === restoring) { restoring = null; history.replaceState(state(), "", currentUrl); return; }
-    if (pending()) { const distance = depth - (next?.miniDepth ?? 0); if (distance) { restoring = entry; history.go(distance); } else history.replaceState(state(), "", currentUrl); return; }
+    if (restoring && next?.relayEntry === restoring) { restoring = null; history.replaceState(state(), "", currentUrl); return; }
+    if (pending()) { const distance = depth - (next?.relayDepth ?? 0); if (distance) { restoring = entry; history.go(distance); } else history.replaceState(state(), "", currentUrl); return; }
     const url = new URL(location.href);
     if (url.pathname === currentUrl.pathname && url.search === currentUrl.search) { if (next) sectionNavigation(url, next); else { currentUrl = url; position(url); } return; }
     void navigateTask(url, "back", next);

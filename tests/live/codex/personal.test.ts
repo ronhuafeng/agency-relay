@@ -4,9 +4,9 @@ import { expect, it } from "vitest";
 import { HOST, call, env, expectJson, isRecord, type LiveResponse } from "../support";
 
 // Never substitute a team key. A personal key alone does not authorize an attachment destination.
-const personalKey = () => env("MINI_PERSONAL_CHATGPT_TEST_KEY");
-const room = process.env.MINI_PERSONAL_CHATGPT_TEST_ROOM?.trim();
-const enabled = Boolean(process.env.MINI_PERSONAL_CHATGPT_TEST_KEY?.trim());
+const personalKey = () => env("LIVE_PERSONAL_CHATGPT_TEST_KEY");
+const room = process.env.LIVE_PERSONAL_CHATGPT_TEST_ROOM?.trim();
+const enabled = Boolean(process.env.LIVE_PERSONAL_CHATGPT_TEST_KEY?.trim());
 const personal = it.runIf(enabled);
 
 it.runIf(enabled && process.env.LIVE_REAPPLY_VOICE === "1")("reapplies the current personal voice and reads it back", async () => {

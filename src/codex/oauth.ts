@@ -4,7 +4,7 @@ import { deleteOAuthPendingSession, insertOAuthPendingSession, requireOAuthPendi
 import type { AppDependencies } from "../types";
 import type { CodexToken } from "./types";
 
-/** OpenAI / Codex CLI OAuth (aligned with CRS / sub2api). */
+/** OpenAI OAuth with the Codex CLI's public client: the authorization-code flow with PKCE. */
 export const CODEX_OAUTH_AUTHORIZE_URL = "https://auth.openai.com/oauth/authorize";
 export const CODEX_OAUTH_DEFAULT_REDIRECT_URI = "http://localhost:1455/auth/callback";
 export const CODEX_OAUTH_SCOPES = "openid profile email offline_access";
@@ -47,7 +47,6 @@ export async function createCodexOAuthChallenge(
   const verifierBytes = new Uint8Array(64);
   crypto.getRandomValues(stateBytes);
   crypto.getRandomValues(verifierBytes);
-  // sub2api/OpenAI: verifier as hex of 64 bytes
   const codeVerifier = bytesToHex(verifierBytes);
   const state = bytesToHex(stateBytes);
   const challenge = await pkceChallengeS256(codeVerifier);

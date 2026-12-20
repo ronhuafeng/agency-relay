@@ -5,8 +5,8 @@ import { languageModel, requireEnv, send } from "../runtime";
 import { assertResponseHasText, assertTokenization, compactOutput, responseText } from "../oracles";
 
 it("completes an xAI HTTP response and enforces surface isolation", async () => {
-  const key = requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY");
-  const control = requireEnv("MINI_ONLY_GROK_SURFACE_API_KEY");
+  const key = requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY");
+  const control = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
   const model = await languageModel(HOST.xai, key);
   const models = await send(`${HOST.xai}/v1/models`, key);
   expect(models.status).toBe(200);
@@ -28,7 +28,7 @@ it("completes an xAI HTTP response and enforces surface isolation", async () => 
 }, 600_000);
 
 it("uses a real xAI key for Chat Completions and Responses compact", async () => {
-  const key = env("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_XAI_SURFACE_API_KEY");
   const model = await catalogModel(HOST.xai, key, "/v1/language-models", /voice|imagine|embedding/i);
   const chat = expectJson(await call(`${HOST.xai}/v1/chat/completions`, key, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -54,7 +54,7 @@ it("uses a real xAI key for Chat Completions and Responses compact", async () =>
 }, 660_000);
 
 it("tokenizes xAI text with a real key", async () => {
-  const key = env("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_XAI_SURFACE_API_KEY");
   const model = await catalogModel(HOST.xai, key, "/v1/language-models", /voice|imagine|embedding/i);
   assertTokenization(expectJson(await call(`${HOST.xai}/v1/tokenize-text`, key, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, text: "OK" })

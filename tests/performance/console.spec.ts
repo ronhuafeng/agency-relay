@@ -85,7 +85,7 @@ async function parsingProfile(cdp: CDPSession) {
 async function ready(page: Page, scene: typeof scenes[number]) {
   await page.waitForFunction(() => document.readyState === "complete");
   if (scene.name !== "login") await page.waitForFunction(() => document.querySelector("#console-dialog-root") !== null
-    && (document.querySelector("[data-member-nav]") ? document.querySelector('[data-confirmation-fallback]:not([hidden])') === null : typeof history.state?.miniEntry === "string"));
+    && (document.querySelector("[data-member-nav]") ? document.querySelector('[data-confirmation-fallback]:not([hidden])') === null : typeof history.state?.relayEntry === "string"));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -158,7 +158,7 @@ async function interaction(page: Page, name: string, selector: string, action: (
 
 async function actions(page: Page, scene: typeof scenes[number], cdp: CDPSession) {
   if (scene.name === "login") {
-    // Stop at Mini's own redirect. No browser request to the IdP is allowed, and
+    // Stop at Agency Relay's own redirect. No browser request to the IdP is allowed, and
     // the OAuth URL/state never enters scalar evidence or an assertion message.
     await cdp.send("Fetch.enable", { patterns: [{urlPattern: "https://accounts.feishu.cn/*", requestStage: "Request"}] });
     const destinationBlocked = new Promise<void>((resolve, reject) => {

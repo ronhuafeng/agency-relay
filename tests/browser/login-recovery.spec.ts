@@ -96,7 +96,7 @@ test.describe('public sign-in without JavaScript', () => {
 for (const identity of ['member', 'admin'] as const) {
   test.describe(`${identity} login return`, () => {
     test.use({identity});
-    test('expired session retains exact target through Mini login and mocked IdP callback', async ({page, worker}) => {
+    test('expired session retains exact target through Agency Relay login and mocked IdP callback', async ({page, worker}) => {
       worker.expireSessions(); worker.loginAs(identity);
       const target = identity === 'member' ? '/admin?area=me&view=setup&key=member-key#content' : '/admin?view=access&person=other#credits';
       await page.goto(target);

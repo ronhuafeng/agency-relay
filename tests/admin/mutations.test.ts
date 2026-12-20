@@ -116,7 +116,7 @@ describe("bounded mutation outcomes", () => {
   });
   it("accepts an explicit public unknown result without retaining private state or replaying", async () => {
     const target = "/admin?view=credentials&account=codex%3Acurrent";
-    const html = `<title>暂时无法确认当前账号 · Mini</title><main id="content" data-console-terminal-result="unknown" data-console-next="${target}"><div data-console-recovery data-recovery-state="unavailable"><h1>暂时无法确认当前账号</h1><p data-console-outcome="unknown">操作结果尚未确认，可能已经执行。</p><a href="${target}">查看当前连接</a></div></main>`;
+    const html = `<title>暂时无法确认当前账号 · Agency Relay</title><main id="content" data-console-terminal-result="unknown" data-console-next="${target}"><div data-console-recovery data-recovery-state="unavailable"><h1>暂时无法确认当前账号</h1><p data-console-outcome="unknown">操作结果尚未确认，可能已经执行。</p><a href="${target}">查看当前连接</a></div></main>`;
     const fetch = vi.fn().mockResolvedValue(new Response(html,{status:503,headers:{"Content-Type":"text/html"}})); vi.stubGlobal("fetch",fetch);
     const ended = vi.fn(); document.addEventListener("console:document-ended",ended);
     try {

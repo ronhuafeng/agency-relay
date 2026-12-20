@@ -5,8 +5,8 @@ import { admin, assertJsonShape, expectTerminal, isRecord, languageModel, newest
 
 it("records attributed Responses and media usage from real provider calls", async () => {
   const before = await usageCounts();
-  const codexKey = requireEnv("MINI_ONLY_CODEX_SURFACE_API_KEY");
-  const grokKey = requireEnv("MINI_ONLY_GROK_SURFACE_API_KEY");
+  const codexKey = requireEnv("LIVE_ONLY_CODEX_SURFACE_API_KEY");
+  const grokKey = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
   const codex = await send("https://api.trustedtunnel.app/v1/responses", codexKey, {
     method: "POST",
     headers: { Accept: "text/event-stream", "Content-Type": "application/json" },

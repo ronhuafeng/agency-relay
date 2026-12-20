@@ -4,7 +4,7 @@ import { deleteOAuthPendingSession, insertOAuthPendingSession, requireOAuthPendi
 import type { SubscriptionCredential, SubscriptionCredentialMaterial } from "../auth/subscription-accounts";
 import type { AppDependencies } from "../types";
 
-/** xAI / Grok CLI OAuth (aligned with sub2api pkg/xai). */
+/** xAI OAuth with the Grok CLI's public client: the authorization-code flow with PKCE and no optional parameters. */
 export const GROK_OIDC_ISSUER = "https://auth.x.ai";
 export const GROK_OAUTH_AUTHORIZE_URL = `${GROK_OIDC_ISSUER}/oauth2/authorize`;
 export const GROK_OAUTH_TOKEN_URL = `${GROK_OIDC_ISSUER}/oauth2/token`;
@@ -71,9 +71,7 @@ export async function beginGrokOAuth(
     state,
     nonce,
     code_challenge: challenge,
-    code_challenge_method: "S256",
-    plan: "generic",
-    referrer: "mini-proxy"
+    code_challenge_method: "S256"
   });
   const authorize_url = `${GROK_OAUTH_AUTHORIZE_URL}?${params.toString()}`;
   const id = generateId("oauth");

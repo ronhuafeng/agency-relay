@@ -3,7 +3,7 @@ import { HOST, call, env, expectJson, voiceId } from "../support";
 import { assertTranscript, waveAudio } from "../oracles";
 
 it("completes Grok TTS and transcribes that spoken fixture with a real key", async () => {
-  const origin = HOST.grok, apiKey = env("MINI_ONLY_GROK_SURFACE_API_KEY");
+  const origin = HOST.grok, apiKey = env("LIVE_ONLY_GROK_SURFACE_API_KEY");
   const voice = await voiceId(origin, apiKey);
   const spoken = "Agency relay voice probe.";
   const synthesized = await call(`${origin}/v1/tts`, apiKey, {

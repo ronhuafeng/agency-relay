@@ -84,7 +84,7 @@ jobs:
           gh release create "worker-$GITHUB_SHA" "$RUNNER_TEMP/candidate/candidate.tar.gz" tmp/release-evidence.json --target "$GITHUB_SHA" --title "Worker $GITHUB_SHA" --notes "CI run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Production readback is in release-evidence.json. Reachability and readiness results remain in this run."
       - name: Production reachability and operator readiness
         env:
-          MINI_ADMIN_SECRET: ${{ secrets.MINI_ADMIN_SECRET }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
         run: |
           node --input-type=module <<'JS'
           const config = JSON.parse((await import("node:fs")).readFileSync(process.env.WRANGLER_CONFIG_PATH, "utf8"));
@@ -96,8 +96,8 @@ jobs:
             if ((await response.json().catch(() => null))?.ok !== true) throw Error("Worker health failed");
           }
           console.log("Production health: PASS");
-          if (!process.env.MINI_ADMIN_SECRET) throw Error("Missing operator readiness credential");
-          const response = await privateFetch("https://" + CODEX_API_HOSTNAME + "/admin/readiness", {headers:{Authorization:"Bearer " + process.env.MINI_ADMIN_SECRET}, redirect:"error", signal:AbortSignal.timeout(30000)});
+          if (!process.env.ADMIN_SECRET) throw Error("Missing operator readiness credential");
+          const response = await privateFetch("https://" + CODEX_API_HOSTNAME + "/admin/readiness", {headers:{Authorization:"Bearer " + process.env.ADMIN_SECRET}, redirect:"error", signal:AbortSignal.timeout(30000)});
           if (!response.ok) throw Error("Operator readiness HTTP " + response.status);
           const readiness = await response.json().catch(() => null);
           if (readiness?.kind !== "readiness" || readiness.database !== "available" || readiness.token_authority_binding !== "available" || readiness.egress_proxy !== "configured") throw Error("Operator readiness contract failed");

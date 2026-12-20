@@ -1,6 +1,6 @@
 /**
  * Parse Codex CLI session / auth.json artifacts into storeable Codex tokens.
- * Shape aligned with sub2api ImportCodexSession (tokens.* + top-level fields).
+ * Accepts the token fields nested under `tokens` or at the top level.
  */
 import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
 import { asRecord, firstString, looksLikeJson } from "../records";

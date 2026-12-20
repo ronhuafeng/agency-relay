@@ -9,7 +9,7 @@ import { HOST, call, env, expectJson, imageType } from "../support";
 
 const base = HOST.codex + "/backend-api";
 const wav = readFileSync(new URL("./fixtures/probe.wav", import.meta.url));
-const key = () => env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+const key = () => env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
 
 
 async function json(path: string, body?: object) {

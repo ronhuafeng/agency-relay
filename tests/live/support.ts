@@ -93,7 +93,7 @@ export function assertNotClosed(response: LiveResponse): void {
     return;
   }
   if (isRecord(body) && isRecord(body.error) && body.error.message === "Route not found") {
-    throw new Error("mini path still closed");
+    throw new Error("relay path still closed");
   }
 }
 
@@ -402,7 +402,7 @@ export async function optionalUpgrade(url: string, apiKey: string, extra: Record
   try {
     assertNotClosed(await upgrade(url, apiKey, extra));
   } catch (error) {
-    if (error instanceof Error && error.message === "mini path still closed") {
+    if (error instanceof Error && error.message === "relay path still closed") {
       throw error;
     }
   }

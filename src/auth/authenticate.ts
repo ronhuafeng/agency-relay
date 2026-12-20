@@ -60,7 +60,6 @@ export async function authenticateEndUser(
     throw new HttpError(401, "API key expired", "authentication_error", "api_key_expired");
   }
 
-  // Current invariant: surface grants only; no route-profile compatibility bridge.
   if (!parseScopes(candidate.apiKey.scopes).includes(authorization.requiredSurfaceGrant)) {
     throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
   }

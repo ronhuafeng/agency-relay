@@ -22,7 +22,7 @@ describe("fresh in-document task navigation", () => {
     await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBe("credentials"));
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining("view=credentials"), expect.objectContaining({cache: "no-store", credentials: "same-origin"}));
     expect(document.activeElement?.tagName).toBe("H1"); expect(location.search).toBe("?view=credentials");
-    expect(Object.keys(history.state)).toEqual(["miniEntry", "miniDepth"]);
+    expect(Object.keys(history.state)).toEqual(["relayEntry", "relayDepth"]);
   });
   it("ignores a delayed response after a later navigation has completed", async () => {
     const first = deferred(); const second = deferred();

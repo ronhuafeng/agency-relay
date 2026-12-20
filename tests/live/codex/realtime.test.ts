@@ -67,7 +67,7 @@ function rtp(sequence: number, timestamp: number, payload: Buffer): Buffer {
 
 const models = process.env.LIVE_SINGLE_CALL === "1" ? [liveModels[0]] : liveModels;
 it.each(models)("returns speech and delivers call events to both observers with %s", async model => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const wav = readFileSync(new URL("./fixtures/probe.wav", import.meta.url));
   const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
   const observers: StorySocket[] = [];
@@ -162,5 +162,5 @@ it.each(models)("returns speech and delivers call events to both observers with 
 
 if (process.env.LIVE_SINGLE_CALL !== "1") {
   it("answers spoken input on a standalone Realtime socket", () =>
-    socketSpeech(env("MINI_ONLY_CODEX_SURFACE_API_KEY"), "gpt-realtime-1.5", false));
+    socketSpeech(env("LIVE_ONLY_CODEX_SURFACE_API_KEY"), "gpt-realtime-1.5", false));
 }

@@ -460,8 +460,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).toContain("codex-config.toml");
     expect(html).toContain("grok-config.toml");
     expect(html).toContain("xai-api.env");
-    expect(html).not.toContain("mini-claude.env");
-    expect(html).not.toContain("mini-gemini.env");
     expect(html).toContain("安装到");
     const issued = [...fixture.db.apiKeys.values()].find((row) => row.user_id === user.user.id);
     expect(issued).toBeDefined();
