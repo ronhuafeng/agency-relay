@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { DASHBOARD_VIEW_DEFINITIONS } from "../../src/console/admin-location";
-import { memberHref } from "../../src/console/member-href";
+import { MEMBER_VIEWS, memberHref, type MemberView } from "../../src/console/member-href";
 import { createPreviewFixture, type PreviewFixture, type Scenario } from "./fixtures";
 import { buildPreviewRouter, forwardPreviewRequest, type PreviewTheme } from "./transport";
 
@@ -26,7 +26,7 @@ const targets: readonly Target[] = [
   { name: "admin-person", role: "admin", url: "/admin?view=people&person=member", scenes: ["populated", "long"] },
   { name: "admin-service-account", role: "admin", url: "/admin?view=people&person=service-build", scenes: ["populated"] },
   { name: "admin-connection", role: "admin", url: "/admin?view=credentials&credential=chatgpt%3Apreview-codex", scenes: ["populated"] },
-  ...(["home", "keys", "usage", "credits", "setup"] as const).map(view => ({ name: `member-${view}`, role: "member" as const, url: memberHref(view), scenes })),
+  ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => ({ name: `member-${view}`, role: "member" as const, url: memberHref(view), scenes })),
   { name: "member-key", role: "member", url: memberHref("keys", "member-key"), scenes: ["populated"] },
   { name: "primitives", role: "gallery", url: "/__preview/primitives", scenes: ["populated"] }
 ];

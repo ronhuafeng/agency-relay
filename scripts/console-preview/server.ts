@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, watch } from "node:fs";
 import { readSnapshot } from "./snapshot";
 import { createPreviewFixture, scenarios, type Scenario } from "./fixtures";
 import { buildPreviewRouter, emulateTheme, forwardPreviewRequest, type PreviewTheme } from "./transport";
+import { workbenchDocument } from "./workbench";
 
 const port = Number(process.env.PREVIEW_PORT ?? 4183);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("PREVIEW_PORT must be between 1024 and 65535");
@@ -52,7 +53,7 @@ const server = createServer(async (incoming, outgoing) => {
     if (url.pathname === "/__preview" && method === "GET") {
       const workbench = readFileSync(new URL("./workbench.html", import.meta.url), "utf8");
       const theme = readFileSync(new URL("../../src/console/generated/tokens.css", import.meta.url), "utf8");
-      outgoing.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(workbench.replace("<style>", `<style>${theme}</style><style>`)); return;
+      outgoing.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(workbenchDocument(workbench, theme)); return;
     }
     if (url.pathname === "/__preview/data" && method === "GET") { const snapshot = readSnapshot(); outgoing.setHeader("Content-Type", "application/json"); outgoing.end(JSON.stringify({ snapshot: Boolean(snapshot), capturedAt: snapshot?.capturedAt, accountScoped: Boolean(snapshot?.accountScoped), requestHistory: snapshot?.requestHistory, roles: snapshot ? [...new Set(snapshot.tables.users.filter(row => row.status === "active" && row.account_kind === "human").map(row => row.role === "admin" ? "admin" : "member"))] : ["admin", "member"] })); return; }
     if (url.pathname === "/__preview/revision" && method === "GET") { outgoing.end(String(revision)); return; }

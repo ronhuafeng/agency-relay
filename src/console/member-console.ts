@@ -14,7 +14,7 @@ import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { readKeyReceipts } from "../usage/admission-receipts";
 import { KeyReceiptsPage } from "./ui/pages/key-receipts";
-import { isMemberView, MEMBER_VIEWS, memberHref, memberReceiptsHref, type MemberView } from "./member-href";
+import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberReceiptsHref, memberViewExists, memberViewTitle, type MemberSection, type MemberView } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
@@ -257,27 +257,26 @@ async function renderView(input: {
 
 /** A null view is a page that does not exist: no navigation entry or title may claim it as current. */
 function html(status: number, requestId: string, body: ReactNode, principal: ConsolePrincipal, view: MemberView | null, service?: ServiceContext, navigationUrl?: string, read?: {url: string; revision: string},mutation?:string): Response {
-  const destinations = ["home","usage","keys"] as const;
-  const section = view === null ? null : view==="credits" || view==="usage" ? "usage" :
-    view==="home" ? "home" : "keys";
-  const nav = createElement(SidebarMenu, null, ...destinations.map(item =>
+  const section = view === null ? null : MEMBER_VIEWS[view].section;
+  const nav = createElement(SidebarMenu, null, ...(Object.keys(MEMBER_SECTIONS) as MemberSection[]).map(item =>
     createElement(SidebarMenuItem, {key:item},
       createElement(SidebarMenuButton, {isActive:item===section},
         createElement("a", {href:memberHref(item, undefined, service?.id), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
-          createElement(Icon, {name:item==="keys"?"people":MEMBER_VIEWS[item].icon}),
-          createElement("span", null, {home:service?"服务概况":"首页",keys:service?"服务设置":"设置",usage:"使用分析"}[item])
+          createElement(Icon, {name:MEMBER_SECTIONS[item].icon}),
+          createElement("span", null, service ? MEMBER_SECTIONS[item].serviceLabel : MEMBER_SECTIONS[item].label)
         )
       )
     )
   ));
-  const peers:MemberView[] = section==="keys" ? service ? ["keys","setup"] : ["keys","setup","credentials","integrations"] : [];
-  const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":"设置"},
+  // The settings section lists its pages as local tabs.
+  const peers = section === "keys" ? (Object.keys(MEMBER_VIEWS) as MemberView[]).filter(item => MEMBER_VIEWS[item].section === "keys" && memberViewExists(item, Boolean(service))) : [];
+  const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":MEMBER_SECTIONS.keys.label},
     ...peers.map(item=>createElement("a",{key:item,href:memberHref(item,undefined,service?.id),"aria-current":item===view?"page":undefined},
       tabLabel(item)))) : null;
   const nonce = randomNonce();
   const document = consoleDocument({
     nonce,
-    title: `${view === null ? "没有这个页面" : service ? service.display_name + " · " + label(view).replace("我的", "") : label(view)} · Agency Relay`,
+    title: `${view === null ? "没有这个页面" : service ? service.display_name + " · " + memberViewTitle(view, true) : memberViewTitle(view, false)} · Agency Relay`,
     navigationUrl,
     readUrl: read?.url,
     dataRevision: read?.revision,
@@ -287,7 +286,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     email: principal.email,
     nav: createElement(ConsoleNavigation, {
       member: true, email: principal.email, role: principal.role, actorId: principal.id,
-      current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${label(view).replace(service ? "我的" : "服务", "")}`}`,
+      current: `${service ? service.display_name : "我的空间"}${view === null ? "" : ` · ${memberViewTitle(view, Boolean(service))}`}`,
       switches: [{href:memberHref("credits",undefined,service?.id), label:service ? "服务额度" : "我的额度"}, ...(service ? [{href: memberHref("home"), label: "我的空间"}] : [{href:memberHref("credentials"),label:"我的订阅"}]), ...(principal.role === "admin" ? [{href: "/admin", label: "组织管理"}] : [])],
       children: createElement("div", {className:"primary-nav"}, createElement(SidebarGroup, {className:"console-nav-group"}, createElement(SidebarGroupLabel, null, service ? `服务账号 · ${service.display_name}` : "我的空间"), nav))
     }),
@@ -301,13 +300,9 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
   return response;
 }
 
-function label(view: MemberView): string {
-  return MEMBER_VIEWS[view].label;
-}
-
 function tabLabel(view: MemberView): string {
-  const entry: { label: string; tab?: string } = MEMBER_VIEWS[view];
-  return entry.tab ?? entry.label;
+  const entry: { title: string; tab?: string } = MEMBER_VIEWS[view];
+  return entry.tab ?? entry.title;
 }
 
 export function memberReceiptQueryError(principal: ConsolePrincipal, keyId: string, requestId: string, service?: ServiceContext): Response {

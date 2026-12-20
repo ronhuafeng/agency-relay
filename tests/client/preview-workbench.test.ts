@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
+import { workbenchDocument } from "../../scripts/console-preview/workbench";
 
-const html = readFileSync(new URL("../../scripts/console-preview/workbench.html", import.meta.url), "utf8");
+const html = workbenchDocument(readFileSync(new URL("../../scripts/console-preview/workbench.html", import.meta.url), "utf8"), "");
 let dom: JSDOM | undefined;
 afterEach(() => {dom?.window.close(); dom = undefined;});
 

@@ -1,6 +1,6 @@
 /** The personal console page grammar. Pure: the page and console return targets
  * accept exactly the locations it accepts. */
-import { isMemberView, type MemberView } from "./member-href";
+import { isMemberView, memberViewExists, type MemberView } from "./member-href";
 import { isSafePublicId } from "./public-id";
 import { isRuntimeMemberSection, type RuntimeMemberSection } from "./runtime-location";
 import { parseUsageSearch, parseUsageTrendRange, type UsageTrendRange } from "../usage/usage-query";
@@ -46,7 +46,7 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   const requested = query.get("view") ?? "home";
   if (query.getAll("view").length > 1 || !isMemberView(requested)) return "missing";
   const view = requested;
-  if (service && (view === "credentials" || view === "integrations")) return "missing";
+  if (!memberViewExists(view, service)) return "missing";
   if ([...query.keys()].some(field => field !== "view" && field !== "area" && !FIELDS[view].includes(field))
     || [...query.keys()].some(field => query.getAll(field).length !== 1)) return view === "integrations" ? "missing" : view === "usage" ? "range" : "invalid";
   const value = (field: string): string | null => query.get(field);

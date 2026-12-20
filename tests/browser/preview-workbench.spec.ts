@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Route } from "@playwright/test";
 import { createPreviewFixture } from "../../scripts/console-preview/fixtures";
 import { forwardPreviewRequest, type PreviewTheme } from "../../scripts/console-preview/transport";
+import { workbenchDocument } from "../../scripts/console-preview/workbench";
 
-const workbench = readFileSync("scripts/console-preview/workbench.html", "utf8");
+const workbench = workbenchDocument(readFileSync("scripts/console-preview/workbench.html", "utf8"), "");
 
 test("a standalone preview applies the chosen theme to the linked stylesheet and browser theme color", async ({ page }) => {
   const origin = "http://preview.test";
@@ -71,7 +72,7 @@ test("refreshes the selected object after overlapping theme changes and a failed
     unexpected.push(url.pathname); await route.abort();
   });
   try {
-    await page.goto("http://preview.test/__preview?role=admin&scene=populated&page=quotas&width=768&theme=light");
+    await page.goto("http://preview.test/__preview?role=admin&scene=populated&page=credit-policy&width=768&theme=light");
     const frame = page.frameLocator("#preview");
     await expect(page.getByRole("status")).toContainText("已加载");
     await frame.getByRole("link",{name:"Open account"}).click();
