@@ -3,6 +3,9 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
+import { TokenAuthority } from "../../src/auth/token-authority";
+import { tokenAuthority } from "../../src/auth/token-authority-stub";
+import type { CredentialKind } from "../../src/auth/credential-defaults";
 import { makeFixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
 
@@ -89,7 +92,7 @@ describe("native credential task commit boundary", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({account_id:"old",revoked:true,d1:"absent",storage_cleared:true});
     expect(f.cleanup).toEqual([]); expect(f.purged).toEqual(["subscription:old"]);
-    expect(f.audits()).toHaveLength(1); expect(f.audits()[0]).toMatchObject({action:"credential.grok_storage_purge",result:"ok"});
+    expect(f.audits()).toHaveLength(1); expect(f.audits()[0]).toMatchObject({action:"credential.storage_purge",result:"ok",meta:JSON.stringify({kind:"grok",d1:"absent",storage_cleared:true})});
   });
 
   it("migrates and disconnects through the admin API", async () => {
@@ -293,5 +296,102 @@ describe("native credential task commit boundary", () => {
     expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='codex-old'").get()).toEqual({status:"revoked"});
     expect(f.bindings().filter(row=>row.api_key_id!=="codex-key")).toEqual(grokBindings);
     expect(f.defaults().filter(row=>row.surface_grant!=="surface:codex")).toEqual(grokDefaults);
+  });
+});
+
+/** Real TokenAuthority objects over one in-memory storage per Durable Object name. */
+async function purgeFixture() {
+  const db = createTestD1();
+  onTestFinished(() => db.close());
+  const storages = new Map<string, MemoryStorage>();
+  const objects = new Map<string, TokenAuthority>();
+  const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
+    idFromName: (name: string) => name,
+    get: (name: string) => {
+      let object = objects.get(name);
+      if (!object) {
+        const storage = new MemoryStorage();
+        storages.set(name, storage);
+        object = new TokenAuthority({storage, waitUntil: () => undefined} as unknown as DurableObjectState, runtime.env);
+        objects.set(name, object);
+      }
+      return object;
+    }
+  } as unknown as Env["TOKEN_AUTHORITY"]}});
+  const deps = {...runtime.deps, now: () => NOW, fetch: async () => { throw new Error("Unexpected provider call"); }};
+  const api = (method: string, path: string) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
+    method, headers: {Authorization: "Bearer admin-secret"}
+  }), runtime.env, runtime.ctx, deps);
+  /** A connected row with a stored record, as a live connection of this kind has. */
+  const connect = async (kind: CredentialKind, id: string) => {
+    db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
+      VALUES (?,?,?,'active',?,?)`).run(id, kind === "codex" ? "chatgpt" : "grok", "Synthetic", NOW.toISOString(), NOW.toISOString());
+    const authority = tokenAuthority(runtime.env, kind, id);
+    const material = {access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_at: "2099-01-01T00:00:00.000Z", status: "active" as const};
+    const saved = kind === "codex"
+      ? await authority.save({auth_id: id, ...material})
+      : await authority.save({account_id: id, capability_source: "grok", ...material});
+    expect(saved).toEqual({ok: true, value: null});
+  };
+  const stored = (name: string) => storages.get(name)?.snapshot() ?? {};
+  const audits = () => db.sqlite.prepare("SELECT action,target_id,result,meta FROM operator_mutation_audit ORDER BY id").all();
+  const row = (id: string) => db.sqlite.prepare("SELECT id,capability_source,status FROM credentials WHERE id=?").get(id);
+  return {db, api, connect, stored, audits, row};
+}
+
+class MemoryStorage {
+  private readonly values = new Map<string, unknown>();
+  alarmAt?: number;
+  async get<T>(key: string): Promise<T | undefined> { return this.values.get(key) as T | undefined; }
+  async put(key: string, value: unknown): Promise<void> { this.values.set(key, value); }
+  async delete(key: string): Promise<boolean> { return this.values.delete(key); }
+  async setAlarm(at: number): Promise<void> { this.alarmAt = at; }
+  async deleteAlarm(): Promise<void> { this.alarmAt = undefined; }
+  async transaction<T>(closure: (txn: MemoryStorage) => Promise<T>): Promise<T> { return closure(this); }
+  snapshot(): Record<string, unknown> {
+    return {...Object.fromEntries(structuredClone([...this.values])), ...(this.alarmAt === undefined ? {} : {alarm: "set"})};
+  }
+}
+
+const PURGE_ROUTES = [
+  {kind: "codex" as const, other: "grok" as const, path: "/admin/codex-auths", objectName: (id: string) => id},
+  {kind: "grok" as const, other: "codex" as const, path: "/admin/subscriptions", objectName: (id: string) => `subscription:${id}`}
+];
+
+describe("token storage left by a deleted connection row", () => {
+  it.each(PURGE_ROUTES)("clears every stored $kind value through DELETE $path and records one audit row", async ({kind, path, objectName}) => {
+    const f = await purgeFixture();
+    await f.connect(kind, "orphan");
+    f.db.sqlite.exec("DELETE FROM credentials WHERE id='orphan'");
+    expect(Object.keys(f.stored(objectName("orphan"))).sort()).toEqual(["alarm", "lifecycle_generation", kind === "codex" ? "token" : "subscription_credential"]);
+
+    const response = await f.api("DELETE", `${path}/orphan`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({account_id: "orphan", revoked: true, d1: "absent", storage_cleared: true});
+    expect(f.stored(objectName("orphan"))).toEqual({});
+    expect(f.audits()).toEqual([{action: "credential.storage_purge", target_id: "orphan", result: "ok",
+      meta: JSON.stringify({kind, d1: "absent", storage_cleared: true})}]);
+
+    const again = await f.api("DELETE", `${path}/orphan`);
+    expect(await again.json()).toEqual({account_id: "orphan", revoked: true, d1: "absent", storage_cleared: false});
+    expect(f.stored(objectName("orphan"))).toEqual({});
+  });
+
+  it.each(PURGE_ROUTES)("leaves a connected connection of the other provider unchanged when DELETE $path names its id", async ({kind, other, path}) => {
+    const f = await purgeFixture();
+    await f.connect(other, "live");
+    const otherObject = PURGE_ROUTES.find(route => route.kind === other)!.objectName("live");
+    const before = f.stored(otherObject);
+    const rowBefore = f.row("live");
+
+    const response = await f.api("DELETE", `${path}/live`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({account_id: "live", revoked: true, d1: "absent", storage_cleared: false});
+    expect(f.stored(otherObject)).toEqual(before);
+    expect(f.row("live")).toEqual(rowBefore);
+    expect(f.audits()).toEqual([{action: "credential.storage_purge", target_id: "live", result: "ok",
+      meta: JSON.stringify({kind, d1: "absent", storage_cleared: false})}]);
   });
 });

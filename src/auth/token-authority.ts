@@ -223,15 +223,21 @@ export class TokenAuthority extends DurableObject<Env> {
     this.notifyChange();
   }
 
-  /** Deletes the record of a connection whose D1 row no longer exists. Idempotent. */
+  /**
+   * Deletes the record of a connection whose D1 row no longer exists, with its lifecycle
+   * state and alarm, leaving nothing behind. Idempotent. Resetting the generation is safe
+   * only here: a refresh that started earlier commits only through a connected D1 row of
+   * this id, and nothing saves to an id that has no row.
+   */
   async purge(kind: CredentialKind): Promise<{ cleared: boolean }> {
     const k = recordKind(kind);
     let cleared = false;
     await this.ctx.storage.transaction(async (txn) => {
       cleared = (await txn.get(k.storageKey)) !== undefined;
       await txn.delete(k.storageKey);
-      await bumpLifecycleGeneration(txn);
+      await txn.delete(LIFECYCLE_GENERATION_KEY);
     });
+    this.refreshes.delete(k.storageKey);
     await this.ctx.storage.deleteAlarm();
     this.notifyChange();
     return { cleared };

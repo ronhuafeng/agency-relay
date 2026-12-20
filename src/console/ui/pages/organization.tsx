@@ -167,7 +167,7 @@ function actionLabel(action: string): string {
     "credential.codex_daily_usage": "更新 ChatGPT 每日用量设置",
     "personal_codex.connect": "连接个人 ChatGPT", "personal_codex.reconnect": "重新授权个人 ChatGPT", "personal_codex.disconnect": "断开个人 ChatGPT",
     "credential.codex_create": "添加 ChatGPT 连接", "subscription.grok_create": "添加 Grok 连接", "credential.codex_oauth_start": "开始连接 ChatGPT", "credential.codex_oauth_complete": "完成连接 ChatGPT", "credential.grok_oauth_start": "开始连接 Grok", "credential.grok_oauth_complete": "完成连接 Grok",
-    "credential.codex_refresh": "刷新 ChatGPT 连接", "credential.grok_refresh": "刷新 Grok 连接", "credential.codex_import": "导入 ChatGPT 连接", "credential.grok_test": "检查 Grok 连接", "credential.grok_storage_purge": "清理 Grok 连接数据"
+    "credential.codex_refresh": "刷新 ChatGPT 连接", "credential.grok_refresh": "刷新 Grok 连接", "credential.codex_import": "导入 ChatGPT 连接", "credential.grok_test": "检查 Grok 连接", "credential.grok_storage_purge": "清理 Grok 连接数据", "credential.storage_purge": "清理连接数据"
   };
   return Object.hasOwn(labels, action) ? labels[action] ?? "管理操作" : "管理操作";
 }
