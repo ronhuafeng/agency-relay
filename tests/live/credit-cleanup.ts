@@ -1,4 +1,4 @@
-import { admin, isRecord, parseJson, send } from "./runtime";
+import { admin, call, isRecord, parseJson, type LiveResponse } from "./runtime";
 
 export interface OwnedCreditKey {
   id: string;
@@ -7,14 +7,14 @@ export interface OwnedCreditKey {
 
 interface CleanupDependencies {
   admin: typeof admin;
-  send: typeof send;
+  call: (...args: Parameters<typeof call>) => Promise<Pick<LiveResponse, "status" | "contentType" | "text">>;
 }
 
 export async function withCreditCleanup(
   userId: string,
   keys: readonly OwnedCreditKey[],
   task: () => Promise<void>,
-  deps: CleanupDependencies = { admin, send }
+  deps: CleanupDependencies = { admin, call }
 ): Promise<void> {
   const failures: unknown[] = [];
   try {
@@ -38,7 +38,7 @@ export async function withCreditCleanup(
     await check("owned credit key revocation readback failed", async () => {
       if (!key.token) throw new Error();
       // GET is not an admitted Responses operation, even if revocation did not commit.
-      const result = await deps.send("https://api.trustedtunnel.app/backend-api/codex/responses", key.token);
+      const result = await deps.call("https://api.trustedtunnel.app/backend-api/codex/responses", key.token);
       const body = parseJson(result.text);
       if (result.status !== 401 || !isRecord(body) || !isRecord(body.error) || body.error.code !== "invalid_api_key") {
         throw new Error();

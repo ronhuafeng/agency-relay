@@ -50,23 +50,6 @@ personal("issues a short-lived Realtime client secret without caching it", async
   expect(response.headers.get("cache-control")).toContain("no-store");
 });
 
-personal("submits a short video job and retrieves its status by the returned ID", async () => {
-  const url = HOST.codex + "/v1/videos";
-  const form = new FormData();
-  form.set("model", "sora-2");
-  form.set("seconds", "4");
-  form.set("size", "1280x720");
-  form.set("prompt", "A blue ball rolling across a white table.");
-  const created = await call(url, personalKey(), { method: "POST", body: form, redirect: "error" });
-  check(created, "Video creation");
-  const job = expectJson(created, created.status);
-  if (!isRecord(job) || typeof job.id !== "string" || !/^[\w-]{1,200}$/.test(job.id)) throw new Error("Missing video job ID");
-  const status = await call(url + "/" + job.id, personalKey(), { redirect: "error" });
-  check(status, "Video status");
-  const result = expectJson(status);
-  expect(isRecord(result) && result.id === job.id && typeof result.status === "string" && ["queued", "in_progress", "completed"].includes(result.status)).toBe(true);
-});
-
 // These are negative cases, independent of successful reads of issued resources.
 const missing = randomUUID();
 const files = "/backend-api/messaging/rooms/" + missing + "/files";

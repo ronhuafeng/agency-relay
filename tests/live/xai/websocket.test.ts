@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { assertJsonShape, assertNoSecret, isRecord, languageModel, parseJson, requireEnv, send } from "../runtime";
+import { assertJsonShape, assertNoSecret, call, isRecord, languageModel, parseJson, requireEnv } from "../runtime";
 import { bytesToUtf8 } from "../support";
 import { SocketOutcome, waveAudio } from "../oracles";
 import { StorySocket, type SocketMessage } from "../websocket";
@@ -27,7 +27,7 @@ it("completes xAI Realtime over a real WebSocket", async () => {
 }, 300_000);
 
 async function voiceId(key: string): Promise<string> {
-  const catalog = await send(`${HOST}/v1/tts/voices`, key);
+  const catalog = await call(`${HOST}/v1/tts/voices`, key);
   expect(catalog.status).toBe(200);
   const body = parseJson(catalog.text);
   const voices = isRecord(body) && Array.isArray(body.voices) ? body.voices : [];
@@ -39,7 +39,7 @@ async function voiceId(key: string): Promise<string> {
 }
 
 async function voiceModel(key: string): Promise<string> {
-  const catalog = await send(`${HOST}/v1/models`, key);
+  const catalog = await call(`${HOST}/v1/models`, key);
   const body = parseJson(catalog.text);
   const rows = isRecord(body) && Array.isArray(body.data) ? body.data : isRecord(body) && Array.isArray(body.models) ? body.models : [];
   const ids = rows.flatMap((row) => {

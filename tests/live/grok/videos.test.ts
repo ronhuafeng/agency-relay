@@ -1,15 +1,15 @@
 import { expect, it } from "vitest";
-import { assertJsonShape, fetchLive, isRecord, newestModel, parseJson, providerUrl, requireEnv, send, sleep } from "../runtime";
+import { assertJsonShape, call, fetchLive, isRecord, newestModel, parseJson, providerUrl, requireEnv, sleep } from "../runtime";
 import { assertVideo, verifyVideoTransformations } from "../support";
 
 const HOST = "https://grok.trustedtunnel.app";
 
 it("generates, edits, extends, and downloads Grok video with owner isolation", async () => {
   const key = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
-  const catalog = await send(`${HOST}/v1/video-generation-models`, key);
+  const catalog = await call(`${HOST}/v1/video-generation-models`, key);
   expect(catalog.status).toBe(200);
   const model = newestModel(parseJson(catalog.text), /$^/);
-  const started = await send(`${HOST}/v1/videos/generations`, key, {
+  const started = await call(`${HOST}/v1/videos/generations`, key, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, prompt: "A red circle on a white background." })
@@ -28,7 +28,7 @@ it("generates, edits, extends, and downloads Grok video with owner isolation", a
 }, 5_700_000);
 
 async function expectOtherUserRejected(jobId: string): Promise<void> {
-  const denied = await send(`${HOST}/v1/videos/${jobId}`, requireEnv("LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY"));
+  const denied = await call(`${HOST}/v1/videos/${jobId}`, requireEnv("LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY"));
   expect(denied.status).toBe(404);
   assertJsonShape(parseJson(denied.text), { error: { code: "video_job_not_found" } });
 }
@@ -36,7 +36,7 @@ async function expectOtherUserRejected(jobId: string): Promise<void> {
 async function poll(key: string, jobId: string): Promise<unknown> {
   const deadline = Date.now() + 1_800_000;
   while (Date.now() < deadline) {
-    const response = await send(`${HOST}/v1/videos/${jobId}`, key);
+    const response = await call(`${HOST}/v1/videos/${jobId}`, key);
     expect(response.status).toBeGreaterThanOrEqual(200);
     expect(response.status).toBeLessThan(300);
     const body = parseJson(response.text);

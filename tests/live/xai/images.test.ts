@@ -1,26 +1,4 @@
-import { assertEdited } from "../media";
-import { it } from "vitest";
-import { HOST, bytesToBase64, call, catalogModel, env, generatedImage, imageType } from "../support";
+import { SURFACE } from "../support";
+import { imagesScenario } from "../scenarios/images";
 
-const NONE = /$^/;
-it("generates and edits one xAI image", async () => {
-  const key = env("LIVE_ONLY_XAI_SURFACE_API_KEY");
-  const model = await catalogModel(HOST.xai, key, "/v1/image-generation-models", NONE);
-  const created = await generatedImage(await call(`${HOST.xai}/v1/images/generations`, key, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, prompt: "A red circle on a white background.", response_format: "b64_json", n: 1 })
-  }, 180_000));
-  const edited = await generatedImage(await call(`${HOST.xai}/v1/images/edits`, key, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      prompt: "Add a thin blue border.",
-      response_format: "b64_json",
-      n: 1,
-      image: { url: `data:${imageType(created)};base64,${bytesToBase64(created)}` }
-    })
-  }, 180_000));
-  assertEdited(created, edited);
-});
+imagesScenario(SURFACE.xai);

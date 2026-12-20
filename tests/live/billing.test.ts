@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { assertCompletedSse } from "./oracles";
 import { codexLanguageModel } from "./support";
-import { admin, assertJsonShape, expectTerminal, isRecord, languageModel, newestModel, parseJson, requireEnv, send, sleep } from "./runtime";
+import { admin, assertJsonShape, call, expectTerminal, isRecord, languageModel, newestModel, parseJson, requireEnv, sleep } from "./runtime";
 
 it("records attributed Responses and media usage from real provider calls", async () => {
   const before = await usageCounts();
   const codexKey = requireEnv("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const grokKey = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
-  const codex = await send("https://api.trustedtunnel.app/v1/responses", codexKey, {
+  const codex = await call("https://api.trustedtunnel.app/v1/responses", codexKey, {
     method: "POST",
     headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -32,14 +32,14 @@ it("records attributed Responses and media usage from real provider calls", asyn
     expect(typeof usage.cost_in_usd_ticks === "number").toBe(false);
   }
   const grokModel = await languageModel("https://grok.trustedtunnel.app", grokKey);
-  expectTerminal(await send("https://grok.trustedtunnel.app/v1/responses", grokKey, {
+  expectTerminal(await call("https://grok.trustedtunnel.app/v1/responses", grokKey, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: grokModel, input: "Reply exactly OK.", stream: false })
   }, 180_000));
   await image(grokKey);
   await video(grokKey);
-  const failed = await send("https://grok.trustedtunnel.app/v1/responses", grokKey, {
+  const failed = await call("https://grok.trustedtunnel.app/v1/responses", grokKey, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: "not-a-provider-model", input: "Reply exactly OK.", stream: false })
@@ -63,10 +63,10 @@ it("records attributed Responses and media usage from real provider calls", asyn
 }, 1_920_000);
 
 async function image(key: string): Promise<void> {
-  const catalog = await send("https://grok.trustedtunnel.app/v1/image-generation-models", key);
+  const catalog = await call("https://grok.trustedtunnel.app/v1/image-generation-models", key);
   expect(catalog.status).toBe(200);
   const model = newestModel(parseJson(catalog.text), /voice|embedding/i);
-  const response = await send("https://grok.trustedtunnel.app/v1/images/generations", key, {
+  const response = await call("https://grok.trustedtunnel.app/v1/images/generations", key, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, prompt: "A red circle on a white background.", response_format: "b64_json", n: 1 })
@@ -80,10 +80,10 @@ async function image(key: string): Promise<void> {
 }
 
 async function video(key: string): Promise<void> {
-  const catalog = await send("https://grok.trustedtunnel.app/v1/video-generation-models", key);
+  const catalog = await call("https://grok.trustedtunnel.app/v1/video-generation-models", key);
   expect(catalog.status).toBe(200);
   const model = newestModel(parseJson(catalog.text), /$^/);
-  const started = await send("https://grok.trustedtunnel.app/v1/videos/generations", key, {
+  const started = await call("https://grok.trustedtunnel.app/v1/videos/generations", key, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, prompt: "A red circle on a white background." })
@@ -94,7 +94,7 @@ async function video(key: string): Promise<void> {
   const jobId = (body as { request_id: string }).request_id;
   const deadline = Date.now() + 1_800_000;
   while (Date.now() < deadline) {
-    const polled = await send(`https://grok.trustedtunnel.app/v1/videos/${jobId}`, key);
+    const polled = await call(`https://grok.trustedtunnel.app/v1/videos/${jobId}`, key);
     expect(polled.status >= 200 && polled.status < 300).toBe(true);
     const pollBody = parseJson(polled.text);
     const state = isRecord(pollBody) && typeof pollBody.status === "string" ? pollBody.status : polled.status === 202 ? "pending" : "";
