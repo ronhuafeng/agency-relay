@@ -385,8 +385,6 @@ SOFTWARE.
 
 ## @radix-ui/react-compose-refs (LICENSE)
 
-- @radix-ui/number (LICENSE)
-- @radix-ui/primitive (LICENSE)
 - @radix-ui/react-accessible-icon (LICENSE)
 - @radix-ui/react-accordion (LICENSE)
 - @radix-ui/react-alert-dialog (LICENSE)
@@ -397,8 +395,8 @@ SOFTWARE.
 - @radix-ui/react-collapsible (LICENSE)
 - @radix-ui/react-collection (LICENSE)
 - @radix-ui/react-compose-refs (LICENSE)
-- @radix-ui/react-context-menu (LICENSE)
 - @radix-ui/react-context (LICENSE)
+- @radix-ui/react-context-menu (LICENSE)
 - @radix-ui/react-dialog (LICENSE)
 - @radix-ui/react-direction (LICENSE)
 - @radix-ui/react-dismissable-layer (LICENSE)
@@ -430,8 +428,8 @@ SOFTWARE.
 - @radix-ui/react-switch (LICENSE)
 - @radix-ui/react-tabs (LICENSE)
 - @radix-ui/react-toast (LICENSE)
-- @radix-ui/react-toggle-group (LICENSE)
 - @radix-ui/react-toggle (LICENSE)
+- @radix-ui/react-toggle-group (LICENSE)
 - @radix-ui/react-toolbar (LICENSE)
 - @radix-ui/react-tooltip (LICENSE)
 - @radix-ui/react-use-callback-ref (LICENSE)
@@ -442,6 +440,7 @@ SOFTWARE.
 - @radix-ui/react-use-previous (LICENSE)
 - @radix-ui/react-use-size (LICENSE)
 - @radix-ui/react-visually-hidden (LICENSE)
+- @radix-ui/utils (LICENSE)
 - radix-ui (LICENSE)
 
 ```text
@@ -517,7 +516,6 @@ SOFTWARE.
 
 ## use-callback-ref (LICENSE)
 
-- aria-hidden (LICENSE)
 - react-remove-scroll (LICENSE)
 - react-style-singleton (LICENSE)
 - use-callback-ref (LICENSE)
