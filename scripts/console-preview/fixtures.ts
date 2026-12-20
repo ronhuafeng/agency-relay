@@ -57,7 +57,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => id === "preview-codex" && (scenario === "populated" || scenario === "long")
-        ? { getFreshAccessToken: async () => ({ ok: true, value: { access_token: "synthetic-preview-placeholder" } }) }
+        ? { fresh: async () => ({ ok: true, value: { access_token: "synthetic-preview-placeholder" } }) }
         : new Proxy({}, { get: () => async () => { throw new Error("Provider connection is not part of the local scenario"); } })
     } as unknown as Env["TOKEN_AUTHORITY"]
   };

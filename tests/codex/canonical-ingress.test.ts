@@ -295,7 +295,7 @@ describe("canonical Codex ingress", () => {
     await importSharedAuth(fixture);
     fixture.db.updateSubscriptionAccount("sub_grok_test", "active", "2026-08-01T00:00:00.000Z");
     fixture.env.TOKEN_AUTHORITY.get(fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok_test"));
-    await fixture.tokenAuthority.saveSubscriptionCredential({
+    await fixture.tokenAuthority.save("grok", {
       access_token: "grok-production-provider-secret"
     });
 

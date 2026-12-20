@@ -408,7 +408,7 @@ function fixture(options: {
       TOKEN_AUTHORITY: {
         idFromName: (name: string) => ({ toString: () => name }),
         get: () => ({
-          getFreshSubscriptionCredential: async () => {
+          fresh: async () => {
             if (options.credentialFailure) {
               throw new Error("credential unavailable");
             }

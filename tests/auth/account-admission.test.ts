@@ -40,7 +40,7 @@ describe("ChatGPT account admission", () => {
   it("repeated pause/resume preserves credentials, keys, defaults, allowances and historical usage", async () => {
     const f = fixture();
     const { authority, storage } = tokenAuthority(f.env);
-    readTokenResult(await authority.saveToken({
+    readTokenResult(await authority.save("codex", {
       auth_id: "account_a", access_token: "synthetic-access", refresh_token: "synthetic-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
@@ -179,7 +179,7 @@ describe("ChatGPT account admission", () => {
     const f = fixture();
     f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='account_a' WHERE api_key_id='key_b'");
     const old = tokenAuthority(f.env).authority;
-    readTokenResult(await old.saveToken({auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
+    readTokenResult(await old.save("codex", {auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
     const used: string[] = [];
     const previous = f.env.TOKEN_AUTHORITY;
     f.env.TOKEN_AUTHORITY = {idFromName:(id:string)=>id,get:(id:DurableObjectId)=>{
@@ -187,7 +187,7 @@ describe("ChatGPT account admission", () => {
     }} as unknown as Env["TOKEN_AUTHORITY"];
     vi.stubGlobal("fetch", async () => Response.json({access_token:'synthetic-next',refresh_token:'synthetic-r2',expires_in:3600}));
     await migrateCredentialBindings(f.env, OPERATOR, {kind:'codex',account_id:'account_a',replacement_account_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
-    readTokenResult(await old.refreshNow());
+    readTokenResult(await old.refreshNow("codex"));
     expect(await getCodexAuth(f.env, 'account_a')).toMatchObject({status:'retiring'});
     await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{},NOW)).rejects.toMatchObject({code:'credential_default_unavailable'});
     const waits: Promise<unknown>[] = [];
@@ -231,7 +231,7 @@ describe("ChatGPT account admission", () => {
     const held = new Promise<void>(resolve => { release = resolve; });
     f.env.TOKEN_AUTHORITY = {
       idFromName: (name: string) => name,
-      get: (id: string) => ({ getFreshAccessToken: async () => {
+      get: (id: string) => ({ fresh: async () => {
         f.tokenReads.push(id); entered(); await held;
         return { ok: true, value: { access_token: "synthetic-admitted-access" } };
       } })
@@ -284,7 +284,7 @@ describe("ChatGPT account admission", () => {
     vi.useFakeTimers(); vi.setSystemTime(NOW);
     const f = fixture();
     const { authority, storage } = tokenAuthority(f.env);
-    readTokenResult(await authority.saveToken({
+    readTokenResult(await authority.save("codex", {
       auth_id: "account_a", access_token: "synthetic-old", refresh_token: "synthetic-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
@@ -294,7 +294,7 @@ describe("ChatGPT account admission", () => {
     vi.stubGlobal("fetch", async () => { entered(); await held; return Response.json({
       access_token: "synthetic-refreshed", refresh_token: "synthetic-next-refresh", expires_in: 3600
     }); });
-    const refresh = authority.refreshNow();
+    const refresh = authority.refreshNow("codex");
     try {
       expect(await Promise.race([reached.then(() => true), refresh.then(() => false)])).toBe(true);
       await commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW);
@@ -303,8 +303,8 @@ describe("ChatGPT account admission", () => {
     expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
     const refreshed = await decryptJson<{ access_token: string }>(f.env.TOKEN_ENCRYPTION_KEY_V1, (await storage.get<TokenCiphertext>("token"))!);
     expect(refreshed.access_token === "synthetic-refreshed").toBe(true);
-    // OAuth completion/import share saveToken's encrypted-save and metadata path.
-    readTokenResult(await authority.saveToken({
+    // OAuth completion/import share save's encrypted-save and metadata path.
+    readTokenResult(await authority.save("codex", {
       auth_id: "account_a", access_token: "synthetic-reauthorized", refresh_token: "synthetic-new-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
@@ -632,8 +632,10 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => ({
-        getFreshAccessToken: async () => { tokenReads.push(id); return { ok: true, value: { access_token: "synthetic-codex" } }; },
-        getFreshSubscriptionCredential: async () => { tokenReads.push(id); return { ok: true, value: { access_token: "synthetic-grok" } }; }
+        fresh: async (kind: string) => {
+          tokenReads.push(id);
+          return { ok: true, value: { access_token: kind === "codex" ? "synthetic-codex" : "synthetic-grok" } };
+        }
       })
     }
   } as unknown as Env;

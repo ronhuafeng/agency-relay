@@ -30,8 +30,3 @@ export interface FreshAccessToken {
   access_token: string;
   account_id?: string;
 }
-
-export interface CodexAuthRefreshResult {
-  auth_id: string;
-  refresh_available: boolean;
-}

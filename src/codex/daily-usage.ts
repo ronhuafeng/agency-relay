@@ -195,7 +195,7 @@ export async function saveDailyUsageSettings(
   if (policy.enabled) {
     let credential: FreshAccessToken;
     try {
-      credential = readTokenResult(await tokenAuthority(env, "codex", accountId).getFreshAccessToken());
+      credential = readTokenResult(await tokenAuthority(env, "codex", accountId).fresh());
     } catch {
       throw allowanceUnavailable();
     }

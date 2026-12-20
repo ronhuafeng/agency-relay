@@ -325,10 +325,10 @@ describe("router admission", () => {
     await importSharedAuth(fixture);
     fixture.db.forgetIdentityVersions();
     let tokenReads = 0;
-    const readToken = fixture.tokenAuthority.getFreshAccessToken.bind(fixture.tokenAuthority);
-    fixture.tokenAuthority.getFreshAccessToken = async () => {
+    const readToken = fixture.tokenAuthority.fresh.bind(fixture.tokenAuthority);
+    fixture.tokenAuthority.fresh = async (kind) => {
       tokenReads += 1;
-      return readToken();
+      return readToken(kind);
     };
     const preparedBefore = fixture.db.preparedSql.length;
 

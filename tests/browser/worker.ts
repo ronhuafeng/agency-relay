@@ -90,12 +90,12 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => ({
-        getFreshAccessToken: async () => ({ ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } }),
-        getFreshSubscriptionCredential: async () => {
+        fresh: async (kind: string) => {
+          if (kind === "codex") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };
           if (id !== "subscription:task-old") throw new Error("No synthetic credential for the selected connection");
           return {ok:true as const,value:{access_token:"synthetic-local-provider"}};
         },
-        revokeSubscription: async () => {
+        revoke: async () => {
           credentialCleanupCalls.push(String(id));
           if (credentialCleanupFails) throw new Error("Synthetic credential cleanup unavailable");
         },
@@ -103,7 +103,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
           if (codexRefreshFailure === "reauth_required") db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id = 'fixture-codex'");
           return codexRefreshFailure
             ? { ok: false, error: { source: "provider", status: codexRefreshFailure === "reauth_required" ? 401 : 502, code: codexRefreshFailure } }
-            : { ok: true, value: { auth_id: "fixture-codex", refresh_available: true } };
+            : { ok: true, value: { refresh_available: true } };
         }
       })
     } as unknown as Env["TOKEN_AUTHORITY"]

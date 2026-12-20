@@ -22,11 +22,11 @@ async function fixture() {
   const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
     idFromName: (name: string) => name,
     get: (id: string) => ({
-      getFreshSubscriptionCredential: async () => ({ok: true, value: {token: "invalid-synthetic-display-only"}}),
-      getFreshAccessToken: async () => ({ok: false, error: {status: 503, message: "Synthetic account evidence unavailable", type: "server_error", code: "account_unavailable"}}),
+      fresh: async (kind: string) => kind === "grok"
+        ? ({ok: true, value: {token: "invalid-synthetic-display-only"}})
+        : ({ok: false, error: {status: 503, message: "Synthetic account evidence unavailable", type: "server_error", code: "account_unavailable"}}),
       revoke: async () => { cleanup.push(id); if (failedCleanup) throw new Error("Synthetic cleanup unavailable"); },
-      revokeSubscription: async () => { cleanup.push(id); if (failedCleanup) throw new Error("Synthetic cleanup unavailable"); },
-      clearSubscriptionStorage: async () => { purged.push(id); return {cleared:true}; }
+      purge: async () => { purged.push(id); return {cleared:true}; }
     })
   } as unknown as Env["TOKEN_AUTHORITY"]}});
   for (const id of ["admin", "member"]) db.sqlite.prepare(`INSERT INTO users

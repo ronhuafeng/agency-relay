@@ -1,11 +1,9 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  classifyGrokRefreshFailure,
   normalizeGrokImport,
   publicSubscriptionAccount
 } from "../../src/auth/subscription-accounts";
-import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import type { AppDependencies } from "../../src/types";
 import { seedIdentityVersions } from "../support/identity-version";
@@ -48,25 +46,6 @@ describe("Grok credential import and refresh classification", () => {
       oidc_client_id: undefined,
       expires_at: undefined,
       account_ref: undefined
-    });
-  });
-
-  it("classifies only terminal Grok OAuth failures as permanent", () => {
-    expect(classifyGrokRefreshFailure(new Error("nope"))).toEqual({
-      permanent: false,
-      code: "grok_token_refresh_failed"
-    });
-    expect(classifyGrokRefreshFailure(
-      new HttpError(401, "reauth", "authentication_error", "invalid_grant")
-    )).toEqual({
-      permanent: true,
-      code: "invalid_grant"
-    });
-    expect(classifyGrokRefreshFailure(
-      new HttpError(401, "reauth", "authentication_error", "invalid_client")
-    )).toEqual({
-      permanent: true,
-      code: "invalid_client"
     });
   });
 
@@ -284,7 +263,7 @@ describe("Grok credential authority path", () => {
     fixture.db.seedCredentialBinding("key_1", "surface:grok", "sub_grok");
     await fixture.env.TOKEN_AUTHORITY.get(
       fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok")
-    ).saveSubscriptionCredential({
+    ).save("grok", {
       account_id: "sub_grok",
       capability_source: "grok",
       access_token: "do-access-token",
@@ -320,19 +299,12 @@ function makeSubscriptionFixture(options: { fetch?: typeof fetch } = {}) {
   let currentName = "shared_default";
   const authority = {
     names: [] as string[],
-    async saveToken() {},
-    async getFreshAccessToken() {
-      throw new Error("not configured");
-    },
-    async refreshNow() {
-      throw new Error("not configured");
-    },
-    async revoke() {},
-    async saveSubscriptionCredential(credential: Record<string, unknown>) {
-      subscriptionByName.set(currentName, { credential: { ...credential }, revoked: false });
+    async save(kind: string, credential: Record<string, unknown>) {
+      if (kind === "grok") subscriptionByName.set(currentName, { credential: { ...credential }, revoked: false });
       return { ok: true as const, value: null };
     },
-    async getFreshSubscriptionCredential() {
+    async fresh(kind: string) {
+      if (kind !== "grok") throw new Error("not configured");
       const slot = subscriptionByName.get(currentName);
       if (!slot?.credential || slot.revoked) {
         const { HttpError } = await import("../../src/errors");
@@ -343,16 +315,13 @@ function makeSubscriptionFixture(options: { fetch?: typeof fetch } = {}) {
         value: { access_token: String(slot.credential.access_token) }
       };
     },
-    async refreshSubscriptionNow() {
-      const slot = subscriptionByName.get(currentName);
-      return {
-        ok: true as const,
-        value: { account_id: String(slot?.credential?.account_id ?? ""), refresh_available: true }
-      };
+    async refreshNow(kind: string) {
+      if (kind !== "grok") throw new Error("not configured");
+      return { ok: true as const, value: { refresh_available: true } };
     },
-    async revokeSubscription() {
+    async revoke(kind: string) {
       const slot = subscriptionByName.get(currentName);
-      if (slot) {
+      if (kind === "grok" && slot) {
         slot.revoked = true;
       }
     }

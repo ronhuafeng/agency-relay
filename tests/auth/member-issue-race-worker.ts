@@ -28,7 +28,7 @@ const db=createTestD1({
     if(data.role==="contender") signal(contenderAtBegin);
   }
 });
-const env={DB:db.binding,ADMIN_DASHBOARD_HOST:"admin.example.test",CONSOLE_EMAIL_DOMAIN:"example.com",API_KEY_HASH_PEPPER:"synthetic-race-pepper",TOKEN_AUTHORITY:{idFromName:(name:string)=>name,get:()=>({getFreshAccessToken:async()=>({ok:true,value:{access_token:"synthetic-never-sent"}})})}} as unknown as Env;
+const env={DB:db.binding,ADMIN_DASHBOARD_HOST:"admin.example.test",CONSOLE_EMAIL_DOMAIN:"example.com",API_KEY_HASH_PEPPER:"synthetic-race-pepper",TOKEN_AUTHORITY:{idFromName:(name:string)=>name,get:()=>({fresh:async()=>({ok:true,value:{access_token:"synthetic-never-sent"}})})}} as unknown as Env;
 try{
   if(data.role==="contender") waitFor(holderHasWriteLock);
   const response=await handleRequest(new Request("https://admin.example.test"+data.path,{method:"POST",headers:{Cookie:`__Host-agency-console=${data.token}`,Origin:"https://admin.example.test",Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(data.body)}),env,{waitUntil:()=>{}},{now:()=>new Date("2026-10-02T00:00:00.000Z"),fetch:async()=>{throw Error("provider forbidden");}});

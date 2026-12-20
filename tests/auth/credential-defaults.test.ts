@@ -357,7 +357,7 @@ describe("credential default routes", () => {
     };
     const runtime = makeFixture({ env: { ...env, TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
-      get: () => ({ revoke: cleanup, revokeSubscription: cleanup })
+      get: () => ({ revoke: cleanup })
     } as unknown as Env["TOKEN_AUTHORITY"] } });
     const path = `https://api.trustedtunnel.app/admin/${kind === "codex" ? "codex-auths" : "subscriptions"}/old`;
     const denied = await admin(runtime, `${path}/cleanup`, { method: "POST" });
@@ -390,7 +390,7 @@ describe("credential default routes", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "availability@example.com");
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.saveToken({
+    await fixture.tokenAuthority.save("codex", {
       auth_id: "shared_default",
       access_token: "shared_access",
       expires_at: "2020-01-01T00:00:00.000Z",

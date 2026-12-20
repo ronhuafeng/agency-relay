@@ -4,9 +4,8 @@
  */
 import { generateId, nowIso } from "../crypto";
 import { firstString } from "../records";
-import { CREDENTIAL_CONNECTED_SQL, GROK_SQL } from "./credential-policy";
-import { d1ChangeCount } from "../records";
-import { HttpError, requiredTrimmedString, subscriptionNotFound } from "../errors";
+import { GROK_SQL } from "./credential-policy";
+import { HttpError, requiredTrimmedString } from "../errors";
 import { assertSupportedGrokOidcIssuer } from "../grok/oauth";
 
 /**
@@ -47,11 +46,6 @@ export interface SubscriptionCredential {
   email?: string;
   status: SubscriptionAccountStatus;
   last_refresh_at?: string;
-}
-
-export interface FreshSubscriptionCredential {
-  access_token: string;
-  account_ref?: string;
 }
 
 export interface SubscriptionCredentialMaterial {
@@ -121,86 +115,6 @@ export async function createSubscriptionAccount(
   return row;
 }
 
-export async function readSubscriptionAccountStatus(env: Env, id: string): Promise<string | null> {
-  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${GROK_SQL}`)
-    .bind(id)
-    .first<{ status: string }>();
-  return row?.status ?? null;
-}
-
-/** Refresh projection. Administrative terminal status stays authoritative. */
-export async function projectSubscriptionRefreshIfMutable(
-  env: Env,
-  id: string,
-  patch: {
-    status: SubscriptionAccountStatus;
-    upstream_account_id: string | null;
-    expires_at: string | null;
-    last_refresh_at: string | null;
-  },
-  now = new Date()
-): Promise<boolean> {
-  const result = await env.DB.prepare(
-    `UPDATE credentials SET
-       status = CASE WHEN status = 'retiring' THEN status ELSE ? END,
-       upstream_account_id = ?,
-       expires_at = ?,
-       last_refresh_at = ?,
-       updated_at = ?
-     WHERE id = ? AND ${GROK_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
-  ).bind(
-    patch.status,
-    patch.upstream_account_id,
-    patch.expires_at,
-    patch.last_refresh_at,
-    nowIso(now),
-    id
-  ).run();
-  return d1ChangeCount(result) > 0;
-}
-
-export async function markSubscriptionReauthRequiredIfMutable(env: Env, id: string, now = new Date()): Promise<boolean> {
-  const result = await env.DB.prepare(
-    `UPDATE credentials
-     SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
-     WHERE id = ? AND ${GROK_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
-  ).bind(nowIso(now), id).run();
-  return d1ChangeCount(result) > 0;
-}
-
-export async function updateSubscriptionAccountMetadata(
-  env: Env,
-  id: string,
-  patch: Partial<{
-    status: SubscriptionAccountStatus;
-    upstream_account_id: string | null;
-    expires_at: string | null;
-    last_refresh_at: string | null;
-  }>,
-  now = new Date()
-): Promise<void> {
-  const current = await getSubscriptionAccount(env, id);
-  if (!current) {
-    throw subscriptionNotFound();
-  }
-  await env.DB.prepare(
-    `UPDATE credentials SET
-      status = CASE WHEN status = 'retiring' AND ?1 <> 'revoked' THEN status ELSE ?1 END,
-      upstream_account_id = ?,
-      expires_at = ?,
-      last_refresh_at = ?,
-      updated_at = ?
-     WHERE id = ? AND ${GROK_SQL}`
-  ).bind(
-    patch.status ?? current.status,
-    patch.upstream_account_id !== undefined ? patch.upstream_account_id : current.upstream_account_id,
-    patch.expires_at !== undefined ? patch.expires_at : current.expires_at,
-    patch.last_refresh_at !== undefined ? patch.last_refresh_at : current.last_refresh_at,
-    nowIso(now),
-    id
-  ).run();
-}
-
 /** Validates operator-supplied Grok token fields. Refresh material is all or nothing. */
 export function normalizeGrokImport(input: Record<string, unknown>): SubscriptionCredentialMaterial {
   const access_token = requiredTrimmedString(input, "access_token");
@@ -227,21 +141,6 @@ export function normalizeGrokImport(input: Record<string, unknown>): Subscriptio
     expires_at: optionalString(input, "expires_at"),
     account_ref: optionalString(input, "account_ref")
   };
-}
-
-/** Whether a failed Grok refresh can succeed later without a new sign-in. */
-export function classifyGrokRefreshFailure(error: unknown): { permanent: boolean; code: string } {
-  if (error instanceof HttpError) {
-    if (
-      error.code === "reauth_required"
-      || error.code === "missing_grok_oidc_metadata"
-      || error.code === "invalid_grant"
-      || error.code === "invalid_client"
-    ) {
-      return { permanent: true, code: error.code };
-    }
-  }
-  return { permanent: false, code: "grok_token_refresh_failed" };
 }
 
 function optionalString(input: Record<string, unknown>, field: string): string | undefined {

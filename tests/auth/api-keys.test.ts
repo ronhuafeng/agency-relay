@@ -17,7 +17,7 @@ describe("own API key families", () => {
       body: { role: "admin" }
     });
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.saveToken({
+    await fixture.tokenAuthority.save("codex", {
       auth_id: "shared_default",
       access_token: "shared_access",
       expires_at: "2020-01-01T00:00:00.000Z",
@@ -86,7 +86,7 @@ describe("own API key families", () => {
       created_at: "2026-06-24T00:00:00.000Z",
       updated_at: "2026-06-24T00:00:00.000Z"
     });
-    await fixture.tokenAuthority.saveToken({
+    await fixture.tokenAuthority.save("codex", {
       auth_id: "codex_other",
       access_token: "other_access",
       expires_at: "2026-07-01T00:00:00.000Z",

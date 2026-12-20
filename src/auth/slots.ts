@@ -85,7 +85,7 @@ export async function resolveCredentialSlot(
       throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
     }
     assertSlotAccountMetadata(slot, account);
-    const fresh = readTokenResult(await tokenAuthority(env, "codex", physicalAccountId).getFreshAccessToken());
+    const fresh = readTokenResult(await tokenAuthority(env, "codex", physicalAccountId).fresh());
     return {
       accessToken: fresh.access_token,
       ...(fresh.account_id ? { accountId: fresh.account_id } : {}),
@@ -98,11 +98,11 @@ export async function resolveCredentialSlot(
   assertSlotAccountMetadata(slot, account);
 
   try {
-    const fresh = readTokenResult(await tokenAuthority(env, "grok", account.id).getFreshSubscriptionCredential());
+    const fresh = readTokenResult(await tokenAuthority(env, "grok", account.id).fresh());
     return {
       accessToken: fresh.access_token,
       physicalAccountId,
-      ...(fresh.account_ref ? { accountId: fresh.account_ref } : {})
+      ...(fresh.account_id ? { accountId: fresh.account_id } : {})
     };
   } catch (error) {
     if (error instanceof HttpError && error.code === "missing_subscription_credential") {

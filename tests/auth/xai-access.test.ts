@@ -16,7 +16,7 @@ async function setup() {
   f.db.ensureCredentialAccountsForScopes([XAI_SURFACE]);
   f.db.updateSubscriptionAccount(source, "active", "2099-01-01T00:00:00Z");
   f.tokenAuthority.currentName = "subscription:" + source;
-  await f.tokenAuthority.saveSubscriptionCredential({access_token: "synthetic"});
+  await f.tokenAuthority.save("grok", {access_token: "synthetic"});
   await f.env.DB.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('destination','grok','Other connection','active','t','t')").run();
   const access = (user: string, granted: boolean, account = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + account, {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
@@ -121,9 +121,9 @@ describe("connection-specific xAI access", () => {
     const issued = await f.issue(f.owner);
     expect(issued.status).toBe(201);
     const {api_key: token} = await issued.json() as {api_key: string};
-    const acquire = f.tokenAuthority.getFreshSubscriptionCredential.bind(f.tokenAuthority);
-    vi.spyOn(f.tokenAuthority, "getFreshSubscriptionCredential").mockImplementationOnce(async () => {
-      const result = await acquire();
+    const acquire = f.tokenAuthority.fresh.bind(f.tokenAuthority);
+    vi.spyOn(f.tokenAuthority, "fresh").mockImplementationOnce(async (kind) => {
+      const result = await acquire(kind);
       await setXaiAccess(f.env, operator, {
         user_id: f.owner, account_id: source, granted: false, expected_granted: true, expected_revision: 1
       });
@@ -184,7 +184,7 @@ describe("connection-specific xAI access", () => {
     expect(created.status).toBe(201);
     const {api_key: token, key} = await created.json() as {api_key: string; key: {id: string}};
     f.tokenAuthority.currentName = "subscription:destination";
-    await f.tokenAuthority.saveSubscriptionCredential({access_token: "synthetic-other"});
+    await f.tokenAuthority.save("grok", {access_token: "synthetic-other"});
     const members = new Map([["Bearer synthetic", new Set(["legacy"])], ["Bearer synthetic-other", new Set(["other"])]]);
     const readResource = async (resource: string) => {
       const request = new Request("https://xai.trustedtunnel.app/v1/batches/" + resource, {headers: {Authorization: "Bearer " + token}});

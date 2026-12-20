@@ -906,7 +906,7 @@ describe("Codex forwarding", () => {
       const user = await createUser(fixture, "token-failure@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
-      await fixture.tokenAuthority.revoke();
+      await fixture.tokenAuthority.revoke("codex");
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",

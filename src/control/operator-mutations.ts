@@ -437,7 +437,7 @@ export async function importCodexCredential(
     };
   }
 
-  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).saveToken(token));
+  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).save(token));
   const auth = await requireCodexAuth(ctx, authId);
   await audit(ctx, {
     action: "credential.codex_import",
@@ -479,7 +479,7 @@ export async function completeCodexCredentialOAuth(
 }> {
   await requireCodexAuth(ctx, authId);
   const token = await completeCodexOAuth(ctx.env, ctx.deps, input, authId, ctx.now);
-  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).saveToken(token));
+  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).save(token));
   const authRow = await requireCodexAuth(ctx, authId);
   await audit(ctx, {
     action: "credential.codex_oauth_complete",
@@ -729,7 +729,7 @@ async function storeGrokMaterial(
   importSource: string,
   warnings: string[]
 ): Promise<void> {
-  readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).saveSubscriptionCredential({
+  readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).save({
     account_id: accountId,
     capability_source: "grok",
     access_token: material.access_token,
@@ -765,7 +765,7 @@ export async function refreshGrokCredential(
   diagnostics: { account_id: string; refresh_available: boolean };
 }> {
   const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  const diagnostics = readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).refreshSubscriptionNow());
+  const refreshed = readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).refreshNow());
   await audit(ctx, {
     action: "credential.grok_refresh",
     targetType: "credential",
@@ -773,7 +773,12 @@ export async function refreshGrokCredential(
     meta: { capability_source: account.capability_source }
   });
   const updated = (await getSubscriptionAccount(ctx.env, accountId)) ?? account;
-  return { account_id: accountId, status: updated.status, account: updated, diagnostics };
+  return {
+    account_id: accountId,
+    status: updated.status,
+    account: updated,
+    diagnostics: { account_id: accountId, refresh_available: refreshed.refresh_available }
+  };
 }
 
 /** Sever subscription credential (Logout). Live bindings block an existing account. */
@@ -791,7 +796,7 @@ export async function logoutGrokCredential(
 }> {
   const account = await getSubscriptionAccount(ctx.env, accountId);
   if (!account) {
-    const cleared = await tokenAuthority(ctx.env, "grok", accountId).clearSubscriptionStorage();
+    const cleared = await tokenAuthority(ctx.env, "grok", accountId).purge();
     await audit(ctx, {
       action: "credential.grok_storage_purge",
       targetType: "credential",

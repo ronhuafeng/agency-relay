@@ -505,7 +505,7 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
     TOKEN_AUTHORITY: {
       idFromName: () => ({}) as DurableObjectId,
       get: () => ({
-        getFreshAccessToken: async () => ({
+        fresh: async () => ({
           ok: true as const,
           value: {
             access_token: prohibitedValues[1] ?? "upstream-secret",

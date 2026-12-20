@@ -27,7 +27,7 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
     INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('private-upstream-id','shared','Private upstream label','active','t','t','chatgpt');
     INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','private-upstream-id','t','t');`);
-  await f.tokenAuthority.saveToken({auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
+  await f.tokenAuthority.save("codex", {auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const call=(path:string,options:{person?:string;method?:string;body?:Record<string,unknown>;html?:boolean;origin?:string|null}={})=>{
     const method=options.method??"GET";const headers=new Headers({Cookie:`__Host-agency-console=${tokens[options.person??owner.id]}`,Accept:options.html?"text/html":"application/json"});
     if(method!=="GET"&&options.origin!==null)headers.set("Origin",options.origin??origin);
