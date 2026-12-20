@@ -340,7 +340,7 @@ export async function beginGrokProviderAttempt(
   fallbackIdentityVersion: string | null
 ): Promise<{ attempt: AdmittedProviderAttempt; credentials: ProxyUpstreamCredentials }> {
   // Resolved before admission, so a misconfigured egress never spends a credential.
-  const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+  const transport = resolveUpstreamTransport(env, deps.fetch, plan);
   const attempt = await admitProviderAttempt({
     env, ctx, now: deps.now, requestContext, auth, plan
   });

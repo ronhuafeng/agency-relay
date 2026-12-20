@@ -2,7 +2,7 @@ import { HttpError } from "../errors";
 import { connectionHeaderNames } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
-import { EGRESS_CONTROL_HEADERS, egressProxyTransport, type UpstreamTransport } from "../egress/transport";
+import { EGRESS_CONTROL_HEADERS, resolveUpstreamTransport, type UpstreamTransport } from "../egress/transport";
 import { UPSTREAMS } from "../plans/upstreams";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
@@ -37,7 +37,7 @@ export interface CodexProviderTerminalOutcome {
   observation: CodexTransportObservation;
 }
 
-/** ChatGPT account reads. No Execution Plan serves them; they always leave through the egress proxy. */
+/** ChatGPT account reads. No Execution Plan serves them; they follow the ChatGPT egress policy. */
 export type CodexAccountReadPath =
   | "/backend-api/wham/usage"
   | "/backend-api/wham/profiles/me"
@@ -167,7 +167,7 @@ export async function fetchCodexAccountResource(
   signal?: AbortSignal
 ): Promise<Response> {
   // Resolved before any credential material is attached.
-  const transport = egressProxyTransport(env, path);
+  const transport = resolveUpstreamTransport(env, (input, init) => fetch(input, init), { upstream: { id: "chatgpt", path } });
   return rejectCodexRedirect(await transport.fetch(new URL(path, UPSTREAMS.chatgpt.origin), {
     method: "GET",
     headers: backendRequestHeaders(new Headers({ Accept: "application/json" }), freshToken),

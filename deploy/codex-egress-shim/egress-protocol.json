@@ -3,7 +3,14 @@
   "secretHeader": "x-codex-egress-secret",
   "originHeader": "x-codex-egress-origin",
   "routeHeader": "x-codex-egress-route",
-  "origins": ["https://chatgpt.com"],
+  "origins": [
+    "https://chatgpt.com",
+    "https://api.openai.com",
+    "https://api.chatgpt.com",
+    "https://codex-cloud-backend.chatgpt.com",
+    "https://cli-chat-proxy.grok.com",
+    "https://api.x.ai"
+  ],
   "transportTrace": {
     "header": "x-mini-transport-trace-id",
     "schemaVersion": 1,
