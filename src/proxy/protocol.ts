@@ -11,7 +11,7 @@ const SAFE_PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$/;
 const MAX_LOGGED_PATH_BYTES = 256;
 
 /**
- * A3: single Relay-owned error exit for plan failures.
+ * Single Relay-owned error exit for plan failures.
  * Client envelope stays OpenAI-compatible.
  */
 export function renderPlanError(error: unknown, requestId: string): Response {

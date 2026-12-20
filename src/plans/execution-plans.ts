@@ -6,7 +6,6 @@ import type { UpstreamTarget } from "./upstreams";
  * Route selection is hostname+method+path only. Shared host, grant, protocol
  * and credential slot have one Provider profile declaration.
  */
-export const EXECUTION_PLAN_SET_VERSION = "adr-0017.v1";
 export const CODEX_API_HOSTNAME = "api.trustedtunnel.app";
 export const XAI_API_HOSTNAME = "xai.trustedtunnel.app";
 const providerPathSegment = "(?![^/]*%2[fF])[^/]{1,200}";
@@ -18,7 +17,7 @@ export const XAI_FILE_ID_PATTERN = `file_${XAI_OBJECT_ID}`;
 export type CredentialSlotId = "chatgpt" | "grok";
 
 /**
- * Execution modes (M7: do not add convert/normalize/chat_completions modes).
+ * Execution modes. Do not add convert/normalize/chat_completions modes.
  * - transparent: opaque single-pass request/response (no body parse)
  * - video_start/video_poll: owner-bound xAI asynchronous control responses
  * - file_upload/file_owner: owner-bound xAI Files operations
@@ -88,13 +87,12 @@ export interface ExecutionPlan {
   createdResource?: "file" | "call";
   /** Records an admission receipt the caller can look up by its client request id. */
   admissionReceipt?: true;
-  /** The one upstream operation this plan performs, reached through one egress. */
+  /** The one upstream operation this plan performs. */
   upstream: UpstreamTarget;
   /** Other ingress paths on the same host that clients call and that are rewritten onto this plan's canonical path. */
   aliases?: readonly string[];
   /** Canonical route label for audit and presentation; required for RegExp pathname. */
   auditPath?: string;
-  notes: string;
 }
 
 export function publicExecutionPlanPath(plan: ExecutionPlan): string {
@@ -213,7 +211,6 @@ function codexTransportPlan(
     ...options,
     realTask: options.realTask ?? false,
     upstream,
-    notes: `Codex ${name} transport`
   };
 }
 
@@ -317,7 +314,6 @@ function codexPlans(): ExecutionPlan[] {
       auditPath: "/backend-api/codex/models",
       upstream: CHATGPT,
       aliases: ["/v1/models"],
-      notes: "Codex models — ChatGPT backend /backend-api/codex/models through egress"
     },
     {
       id: "codex.responses",
@@ -332,7 +328,6 @@ function codexPlans(): ExecutionPlan[] {
       auditPath: "/backend-api/codex/responses",
       upstream: CHATGPT,
       aliases: ["/v1/responses"],
-      notes: "Codex Responses — single-pass transparent ChatGPT backend. Compaction is a compaction_trigger input item on this path, not a separate route."
     },
     {
       id: "codex.responses_websocket",
@@ -347,7 +342,6 @@ function codexPlans(): ExecutionPlan[] {
       auditPath: "/backend-api/codex/responses",
       upstream: CHATGPT,
       aliases: ["/v1/responses"],
-      notes: "Codex Responses WebSocket handshake"
     },
     {
       id: "codex.audio_transcriptions",
@@ -361,7 +355,6 @@ function codexPlans(): ExecutionPlan[] {
       auditPath: "/backend-api/transcribe",
       upstream: CHATGPT,
       aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"],
-      notes: "Codex transcriptions — opaque ChatGPT backend /backend-api/transcribe through egress. Not a /backend-api/codex path."
     },
     {
       id: "codex.realtime_calls",
@@ -376,7 +369,6 @@ function codexPlans(): ExecutionPlan[] {
       createdResource: "call",
       upstream: CHATGPT,
       aliases: ["/v1/realtime/calls"],
-      notes: "Codex Realtime call create — opaque ChatGPT backend /realtime/calls through egress"
     },
     {
       id: "codex.live",
@@ -391,7 +383,6 @@ function codexPlans(): ExecutionPlan[] {
       createdResource: "call",
       upstream: CHATGPT,
       aliases: ["/v1/live"],
-      notes: "Exploratory backend /live POST through egress. Frameless WebRTC uses realtime/calls."
     },
     codexTransportPlan("realtime_websocket", "/backend-api/codex/realtime", "WS",
       { ...OPENAI, path: "/v1/realtime" }, { aliases: ["/v1/realtime"], ownedResource: { kind: "call", from: "call_id" } }),
@@ -465,7 +456,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "grok_build",
       upstream: GROK_CLI,
       auditPath: "/v1/models",
-      notes: "Transparent Grok CLI gateway catalog"
     },
     {
       id: "grok.language_models",
@@ -478,7 +468,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/language-models",
-      notes: "Transparent xAI language-model catalog"
     },
     {
       id: "grok.image_generation_models",
@@ -491,7 +480,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/image-generation-models",
-      notes: "Transparent xAI image-model catalog"
     },
     {
       id: "grok.video_generation_models",
@@ -504,7 +492,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/video-generation-models",
-      notes: "Transparent xAI video-model catalog"
     },
     {
       id: "grok.tts_voices",
@@ -517,7 +504,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/tts/voices",
-      notes: "Transparent xAI TTS voice catalog"
     },
     {
       id: "grok.language_model",
@@ -530,7 +516,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/language-models/{model_id}",
-      notes: "Transparent xAI language-model detail"
     },
     {
       id: "grok.image_generation_model",
@@ -543,7 +528,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/image-generation-models/{model_id}",
-      notes: "Transparent xAI image-model detail"
     },
     {
       id: "grok.video_generation_model",
@@ -556,7 +540,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/video-generation-models/{model_id}",
-      notes: "Transparent xAI video-model detail"
     },
     {
       id: "grok.tts_voice",
@@ -569,7 +552,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/tts/voices/{voice_id}",
-      notes: "Transparent xAI TTS voice detail"
     },
     {
       id: "grok.tokenize_text",
@@ -582,7 +564,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/tokenize-text",
-      notes: "Opaque xAI text tokenization"
     },
     {
       id: "grok.chat_completions",
@@ -595,7 +576,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/chat/completions",
-      notes: "Single-pass transparent xAI Chat Completions"
     },
     {
       id: "grok.tts",
@@ -608,7 +588,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/tts",
-      notes: "Single-pass transparent xAI text to speech"
     },
     {
       id: "grok.stt",
@@ -621,7 +600,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/stt",
-      notes: "Single-pass transparent xAI speech to text"
     },
     {
       id: "grok.responses",
@@ -635,7 +613,6 @@ function grokPlans(): ExecutionPlan[] {
       responseHeaderPolicy: "complete_missing_sse_content_type",
       upstream: GROK_CLI,
       auditPath: "/v1/responses",
-      notes: "Single-pass transparent Grok CLI gateway"
     },
     {
       id: "grok.images_generations",
@@ -648,7 +625,6 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "image",
       upstream: XAI,
       auditPath: "/v1/images/generations",
-      notes: "Single-pass transparent xAI image generation"
     },
     {
       id: "grok.images_edits",
@@ -661,7 +637,6 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "image",
       upstream: XAI,
       auditPath: "/v1/images/edits",
-      notes: "Single-pass transparent xAI image editing"
     },
     {
       id: "grok.videos_generations",
@@ -675,7 +650,6 @@ function grokPlans(): ExecutionPlan[] {
       mediaCapability: "video_generation",
       upstream: XAI,
       auditPath: "/v1/videos/generations",
-      notes: "Opaque xAI video start with owner-bound control response"
     },
     {
       id: "grok.videos_edits",
@@ -689,7 +663,6 @@ function grokPlans(): ExecutionPlan[] {
       mediaCapability: "video_edit",
       upstream: XAI,
       auditPath: "/v1/videos/edits",
-      notes: "Opaque xAI video edit start with owner-bound control response"
     },
     {
       id: "grok.videos_extensions",
@@ -703,7 +676,6 @@ function grokPlans(): ExecutionPlan[] {
       mediaCapability: "video_extension",
       upstream: XAI,
       auditPath: "/v1/videos/extensions",
-      notes: "Opaque xAI video extension start with owner-bound control response"
     },
     {
       id: "grok.videos_poll",
@@ -716,7 +688,6 @@ function grokPlans(): ExecutionPlan[] {
       usageObserver: "video",
       upstream: XAI,
       auditPath: "/v1/videos/{request_id}",
-      notes: "Owner-bound xAI video status polling"
     },
     {
       id: "grok.files_upload",
@@ -729,7 +700,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/files",
-      notes: "Opaque xAI file upload with owner-bound metadata response"
     },
     {
       id: "grok.files_metadata",
@@ -742,7 +712,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/files/{file_id}",
-      notes: "Owner-bound xAI file metadata"
     },
     {
       id: "grok.files_content",
@@ -755,7 +724,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/files/{file_id}/content",
-      notes: "Owner-bound streaming xAI file content"
     },
     {
       id: "grok.files_delete",
@@ -768,7 +736,6 @@ function grokPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       upstream: XAI,
       auditPath: "/v1/files/{file_id}",
-      notes: "Owner-bound xAI file deletion"
     }
   ];
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.grok, operation));
@@ -1223,7 +1190,6 @@ function xaiPlans(): ExecutionPlan[] {
     mode: route.mode ?? "transparent",
     upstreamClientIdentity: "none",
     upstream: XAI,
-    notes: `Single-pass transparent xAI API ${route.auditPath}`
   }));
 }
 

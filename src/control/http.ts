@@ -21,7 +21,7 @@ import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
-import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
+import { CODEX_API_HOSTNAME, listExecutionPlans } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
 import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
@@ -370,26 +370,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
 
   if (url.pathname === "/admin/request-audit/cleanup" && request.method === "POST") {
     return jsonResponse(await runRequestAuditCleanup(env, deps));
-  }
-
-  if (url.pathname === "/admin/execution-plans" && request.method === "GET") {
-    return jsonResponse({
-      kind: "execution_plans",
-      version: EXECUTION_PLAN_SET_VERSION,
-      plans: listExecutionPlans().map((plan) => ({
-        id: plan.id,
-        hostname: plan.hostname,
-        method: plan.method,
-        path: publicExecutionPlanPath(plan),
-        transport: plan.upgrade ?? "http",
-        personal_only: plan.personalOnly === true,
-        surface_grant: plan.surfaceGrant,
-        credential_slot: plan.credentialSlot,
-        credit_charge: plan.creditCharge,
-        mode: plan.mode,
-        notes: plan.notes
-      }))
-    }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (url.pathname === "/admin/subscriptions" && request.method === "GET") {

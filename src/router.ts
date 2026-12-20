@@ -1,6 +1,6 @@
 /**
  * Thin request entry: hostname → auth → Execution Plan → codex/grok execute or admin.
- * K3: admin / execute-codex / execute-grok live in separate modules (no plugin registry).
+ * Admin, Codex execution and Grok execution live in separate modules (no plugin registry).
  */
 import { receiptCutoff } from "./usage/admission-receipts";
 import { authenticateEndUser } from "./auth/authenticate";
@@ -102,7 +102,7 @@ export async function handleRequest(
     }
     plan = matched;
 
-    // A2: reserved credential query names rejected on every surface after auth+grant.
+    // Reserved credential query names are rejected on every surface after auth+grant.
     if (hasReservedCredentialQuery(url)) {
       const response = await planPolicyRejection(
         request,
