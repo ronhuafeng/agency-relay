@@ -1,5 +1,6 @@
 import type { ControlAuditRow } from "../../control-audit";
 import { CREDIT_SURFACE_IDS } from "../../../auth/credits";
+import { productLabel } from "../../client-setup";
 import { DashLink, VisibleRowFilter } from "../chrome";
 import { Button } from "../components/button";
 import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "../fields";
@@ -19,10 +20,7 @@ interface QuotaDefault {
 
 
 function surfaceTitle(surface: string): string {
-  if (surface === "codex") return "Codex";
-  if (surface === "grok") return "Grok";
-  if (surface === "xai") return "xAI API";
-  return surface;
+  return productLabel(surface) ?? surface;
 }
 
 export function QuotasPage({ defaults, impact }: { readonly defaults: readonly QuotaDefault[]; readonly impact: readonly {surface_grant: string; inherited: number; overridden: number}[] | null }) {

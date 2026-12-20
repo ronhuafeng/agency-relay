@@ -5,7 +5,7 @@ import type { AdminDashboardCredentialsModel } from "../../dashboard-data";
 import { parseApiKeyScopes } from "../../../auth/authenticate";
 import type { AuthManagementAction, AuthManagementProjection } from "../../auth-management";
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
-import { productAccessLabels } from "../../client-setup";
+import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
 import { formatNumber, formatOperatorInstant, personLabel, presentText } from "../../format";
 import { keyStateLabel } from "../../key-label";
 import { AddAccountIsland } from "../islands";
@@ -391,7 +391,7 @@ function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
       const provider = surface === "codex" ? "codex" : "grok";
       const options = model.accounts.filter(account => account.provider === provider);
       const current = options.find(account => account.id === row?.account_id);
-      const name = surface === "grok" ? "Grok" : surface === "xai" ? "xAI API" : "Codex";
+      const name = PRODUCT_ACCESS[surface].label;
       const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
       const formId = `default-${surface}`;
       const warning: Confirmation = {primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥需获准使用所选连接。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "请在「成员与服务」查看账号是否已获准使用新连接。" : ""}`};
@@ -458,7 +458,7 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
             const defaultLabels = (["codex", "grok", "xai"] as const).filter(surface =>
               account.provider === (surface === "codex" ? "codex" : "grok") && model.issuanceDefaults?.some(row =>
                 row.surface_grant === `surface:${surface}` && row.account_id === account.id))
-              .map(surface => surface === "xai" ? "xAI API" : surface === "codex" ? "Codex" : "Grok");
+              .map(surface => PRODUCT_ACCESS[surface].label);
             const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"}{disambiguation(account,model.accounts)}{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停接收请求</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
             return (
             <li key={account.key} data-account-key={account.key} data-credential-key={account.key}>

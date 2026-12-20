@@ -1,5 +1,5 @@
 import type { DashboardMutationFlash } from "../dashboard-data";
-import { buildClientSetupFiles, productAccessLabels } from "../client-setup";
+import { buildClientSetupFiles, productAccessLabels, productLabel } from "../client-setup";
 import { Button } from "./components/button";
 import { DisclosureIsland } from "./islands";
 import { memberHref } from "../member-href";
@@ -62,7 +62,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.account_id}</code> 的 xAI 访问权限。 <a href={`/admin?view=access&person=${encodeURIComponent(flash.user_id)}#xai-access`}>查看当前权限</a>
     </p>;
-    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy">{flash.surface === "codex" ? "Codex" : flash.surface === "grok" ? "Grok" : "xAI API"} 额度已更新</p>;
+    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy">{productLabel(flash.surface) ?? flash.surface} 额度已更新</p>;
     case "codex_created": title = "已添加 ChatGPT 连接"; break;
     case "codex_imported": title = "ChatGPT 已连接"; break;
     case "codex_refreshed": title = "ChatGPT 已刷新"; break;

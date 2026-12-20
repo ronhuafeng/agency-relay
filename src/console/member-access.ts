@@ -1,6 +1,6 @@
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
-import { keyIsLive } from "../auth/key-state";
+import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { replacementCredentialMetadataUsable, defaultCredentialMetadataUsable, ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, type OrganizationSurface } from "../auth/credential-defaults";
 import { assertSlotAccountMetadata, type SlotAccountMetadata } from "../auth/slots";
@@ -24,7 +24,7 @@ export interface MemberKeyFact {
   bindings: Array<{ surface: MemberSurface; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
   preflight: Array<{surface: MemberSurface; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
   replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "scope" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
-  family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: string }> };
+  family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: KeyLifecycle["state"] }> };
   tasks: ReadFact<KeyClientVerificationRow[]>;
 }
 export interface MemberAccessModel {

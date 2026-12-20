@@ -78,15 +78,14 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   } as const;
   const blocked = reason ? blockers[reason] : null;
   const canReplace = !justCreated && !expired && !reason && model.replacement?.allowed === true;
-  const checkNames = {codex:"Codex", grok:"Grok", xai:"xAI API"};
   const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unconfigured:"未配置", unknown:"未知"};
   const checks = model.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
   const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai");
   const preflight = [
     {label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
-    {label:"服务额度政策", value:checks?.map(item => `${checkNames[item.surface]}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},
-    {label:"原绑定连接", value:checks?.map(item => `${checkNames[item.surface]}：${item.replaceable === null ? "未知" : item.replaceable ? "可换发" : "不可换发"}`).join("；") || "未知"},
+    {label:"服务额度政策", value:checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},
+    {label:"原绑定连接", value:checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${item.replaceable === null ? "未知" : item.replaceable ? "可换发" : "不可换发"}`).join("；") || "未知"},
     {label:"xAI 连接授权", value:!xaiIncluded ? "此密钥未包含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
   ];
   return <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
