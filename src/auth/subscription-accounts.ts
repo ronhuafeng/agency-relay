@@ -27,15 +27,10 @@ export interface SubscriptionAccountRow {
   capability_source: CapabilitySource;
   label: string;
   status: SubscriptionAccountStatus;
-  provider_account_ref: string | null;
+  /** The provider's own id for the account, once a credential has reported one. */
+  upstream_account_id: string | null;
   expires_at: string | null;
-  refresh_available: number;
   last_refresh_at: string | null;
-  reauth_required_at: string | null;
-  last_success_at: string | null;
-  last_failure_at: string | null;
-  last_test_at: string | null;
-  last_test_status: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -77,22 +72,16 @@ export function publicSubscriptionAccount(row: SubscriptionAccountRow) {
     capability_source: row.capability_source,
     label: row.label,
     status: row.status,
-    provider_account_ref: row.provider_account_ref,
+    upstream_account_id: row.upstream_account_id,
     expires_at: row.expires_at,
-    refresh_available: row.refresh_available === 1,
     last_refresh_at: row.last_refresh_at,
-    reauth_required_at: row.reauth_required_at,
-    last_success_at: row.last_success_at,
-    last_failure_at: row.last_failure_at,
-    last_test_at: row.last_test_at,
-    last_test_status: row.last_test_status,
     created_at: row.created_at,
     updated_at: row.updated_at
   };
 }
 
 /** The columns of `credentials` that describe a Grok subscription account. */
-const SUBSCRIPTION_ACCOUNT_COLUMNS = "id, capability_source, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at";
+const SUBSCRIPTION_ACCOUNT_COLUMNS = "id, capability_source, label, status, upstream_account_id, expires_at, last_refresh_at, created_at, updated_at";
 
 // This module owns the Grok rows of `credentials`; ChatGPT rows belong to the Codex credential store.
 
@@ -111,10 +100,7 @@ export async function getSubscriptionAccount(env: Env, id: string): Promise<Subs
 
 export async function createSubscriptionAccount(
   env: Env,
-  input: {
-    label: string;
-    provider_account_ref?: string | null;
-  },
+  input: { label: string },
   now = new Date()
 ): Promise<SubscriptionAccountRow> {
   // Create without encrypted material as pending — not usable for model traffic until import.
@@ -122,12 +108,11 @@ export async function createSubscriptionAccount(
   const ts = nowIso(now);
   await env.DB.prepare(
     `INSERT INTO credentials
-       (id, capability_source, label, status, provider_account_ref, created_at, updated_at)
-     VALUES (?, 'grok', ?, 'pending_credential', ?, ?, ?)`
+       (id, capability_source, label, status, created_at, updated_at)
+     VALUES (?, 'grok', ?, 'pending_credential', ?, ?)`
   ).bind(
     id,
     input.label.trim() || "grok",
-    input.provider_account_ref ?? null,
     ts,
     ts
   ).run();
@@ -151,31 +136,25 @@ export async function projectSubscriptionRefreshIfMutable(
   id: string,
   patch: {
     status: SubscriptionAccountStatus;
-    provider_account_ref: string | null;
+    upstream_account_id: string | null;
     expires_at: string | null;
-    refresh_available: boolean;
     last_refresh_at: string | null;
-    reauth_required_at: string | null;
   },
   now = new Date()
 ): Promise<boolean> {
   const result = await env.DB.prepare(
     `UPDATE credentials SET
        status = CASE WHEN status = 'retiring' THEN status ELSE ? END,
-       provider_account_ref = ?,
+       upstream_account_id = ?,
        expires_at = ?,
-       refresh_available = ?,
        last_refresh_at = ?,
-       reauth_required_at = ?,
        updated_at = ?
      WHERE id = ? AND ${GROK_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
   ).bind(
     patch.status,
-    patch.provider_account_ref,
+    patch.upstream_account_id,
     patch.expires_at,
-    patch.refresh_available ? 1 : 0,
     patch.last_refresh_at,
-    patch.reauth_required_at,
     nowIso(now),
     id
   ).run();
@@ -183,12 +162,11 @@ export async function projectSubscriptionRefreshIfMutable(
 }
 
 export async function markSubscriptionReauthRequiredIfMutable(env: Env, id: string, now = new Date()): Promise<boolean> {
-  const at = nowIso(now);
   const result = await env.DB.prepare(
     `UPDATE credentials
-     SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, reauth_required_at = ?, updated_at = ?
+     SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
      WHERE id = ? AND ${GROK_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
-  ).bind(at, at, id).run();
+  ).bind(nowIso(now), id).run();
   return d1ChangeCount(result) > 0;
 }
 
@@ -197,15 +175,9 @@ export async function updateSubscriptionAccountMetadata(
   id: string,
   patch: Partial<{
     status: SubscriptionAccountStatus;
-    provider_account_ref: string | null;
+    upstream_account_id: string | null;
     expires_at: string | null;
-    refresh_available: boolean;
     last_refresh_at: string | null;
-    reauth_required_at: string | null;
-    last_success_at: string | null;
-    last_failure_at: string | null;
-    last_test_at: string | null;
-    last_test_status: string | null;
   }>,
   now = new Date()
 ): Promise<void> {
@@ -216,54 +188,19 @@ export async function updateSubscriptionAccountMetadata(
   await env.DB.prepare(
     `UPDATE credentials SET
       status = CASE WHEN status = 'retiring' AND ?1 <> 'revoked' THEN status ELSE ?1 END,
-      provider_account_ref = ?,
+      upstream_account_id = ?,
       expires_at = ?,
-      refresh_available = ?,
       last_refresh_at = ?,
-      reauth_required_at = ?,
-      last_success_at = ?,
-      last_failure_at = ?,
-      last_test_at = ?,
-      last_test_status = ?,
       updated_at = ?
      WHERE id = ? AND ${GROK_SQL}`
   ).bind(
     patch.status ?? current.status,
-    patch.provider_account_ref !== undefined ? patch.provider_account_ref : current.provider_account_ref,
+    patch.upstream_account_id !== undefined ? patch.upstream_account_id : current.upstream_account_id,
     patch.expires_at !== undefined ? patch.expires_at : current.expires_at,
-    patch.refresh_available !== undefined ? (patch.refresh_available ? 1 : 0) : current.refresh_available,
     patch.last_refresh_at !== undefined ? patch.last_refresh_at : current.last_refresh_at,
-    patch.reauth_required_at !== undefined ? patch.reauth_required_at : current.reauth_required_at,
-    patch.last_success_at !== undefined ? patch.last_success_at : current.last_success_at,
-    patch.last_failure_at !== undefined ? patch.last_failure_at : current.last_failure_at,
-    patch.last_test_at !== undefined ? patch.last_test_at : current.last_test_at,
-    patch.last_test_status !== undefined ? patch.last_test_status : current.last_test_status,
     nowIso(now),
     id
   ).run();
-}
-
-/** Monotonic operational stamp for an actual Provider Attempt. */
-export async function stampSubscriptionProviderAttempt(
-  env: Env,
-  id: string,
-  result: "success" | "failure",
-  now = new Date()
-): Promise<void> {
-  const timestamp = nowIso(now);
-  const column = result === "success" ? "last_success_at" : "last_failure_at";
-  await env.DB.prepare(
-    `UPDATE credentials
-     SET ${column} = CASE
-           WHEN ${column} IS NULL OR ${column} < ? THEN ?
-           ELSE ${column}
-         END,
-         updated_at = CASE
-           WHEN updated_at < ? THEN ?
-           ELSE updated_at
-         END
-     WHERE id = ? AND ${GROK_SQL}`
-  ).bind(timestamp, timestamp, timestamp, timestamp, id).run();
 }
 
 /** Validates operator-supplied Grok token fields. Refresh material is all or nothing. */

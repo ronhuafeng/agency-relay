@@ -225,13 +225,6 @@ describe("Provider Attempt gate", () => {
       provider_cost_usd_ticks: 42,
       cost_measurements: 1
     });
-    expect(sqlite.prepare(`
-      SELECT last_success_at, last_failure_at
-      FROM credentials WHERE id = 'grok_connection'
-    `).get()).toEqual({
-      last_success_at: COMPLETED_AT.toISOString(),
-      last_failure_at: null
-    });
   });
 
   it("keeps a conflicting second terminal outcome from double counting", async () => {
@@ -270,13 +263,6 @@ describe("Provider Attempt gate", () => {
         .toEqual({ count: 1 });
       expect(sqlite.prepare("SELECT count(*) AS count FROM usage_daily").get())
         .toEqual({ count: 0 });
-      expect(sqlite.prepare(`
-        SELECT last_success_at, last_failure_at
-        FROM credentials WHERE id = 'grok_connection'
-      `).get()).toEqual({
-        last_success_at: null,
-        last_failure_at: COMPLETED_AT.toISOString()
-      });
       expect(errorSpy).toHaveBeenCalledWith(
         '{"event":"provider_attempt_conflict","plan_id":"grok.models"}'
       );

@@ -77,26 +77,19 @@ describe("Grok credential import and refresh classification", () => {
       capability_source: "grok",
       label: "grok-stg",
       status: "active",
-      provider_account_ref: null,
+      upstream_account_id: null,
       expires_at: "2026-07-25T00:00:00.000Z",
-      refresh_available: 1,
       last_refresh_at: null,
-      reauth_required_at: null,
-      last_success_at: null,
-      last_failure_at: null,
-      last_test_at: null,
-      last_test_status: null,
       created_at: "2026-07-24T00:00:00.000Z",
       updated_at: "2026-07-24T00:00:00.000Z"
     });
     expect(JSON.stringify(publicRow)).not.toMatch(/access_token|refresh_token|bearer/i);
     expect(publicRow).not.toHaveProperty("project_ref");
-    expect(publicRow.refresh_available).toBe(true);
   });
 });
 
 describe("Subscription account admin APIs", () => {
-  it("creates, imports, tests, and lists accounts without echoing secrets", async () => {
+  it("creates, imports, and lists accounts without echoing secrets", async () => {
     const fixture = makeSubscriptionFixture();
     const create = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
@@ -123,20 +116,13 @@ describe("Subscription account admin APIs", () => {
     expect(importBody.diagnostics.secrets_echoed).toBe(false);
     expect(JSON.stringify(importBody)).not.toContain("super-secret");
 
-    const tested = await admin(fixture, `https://api.trustedtunnel.app/admin/subscriptions/${created.account.id}/test`, {
-      method: "POST"
-    });
-    expect(tested.status).toBe(200);
-    await expect(tested.json()).resolves.toMatchObject({ ok: true, has_access_token: true });
-
     const listed = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", { method: "GET" });
     expect(listed.status).toBe(200);
     const listBody = await listed.json() as { accounts: Array<{ id: string }> };
     expect(listBody.accounts.some((a) => a.id === created.account.id)).toBe(true);
     expect(fixture.db.operatorMutationAudit.map((row) => row.action)).toEqual([
       "subscription.grok_create",
-      "credential.grok_import",
-      "credential.grok_test"
+      "credential.grok_import"
     ]);
   });
 

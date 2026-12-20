@@ -370,11 +370,9 @@ export class TokenAuthority extends DurableObject<Env> {
     try {
       projected = await projectSubscriptionRefreshIfMutable(this.env, refreshed.account_id, {
         status: refreshed.status,
-        provider_account_ref: refreshed.account_ref ?? null,
+        upstream_account_id: refreshed.account_ref ?? null,
         expires_at: refreshed.expires_at ?? null,
-        refresh_available: Boolean(refreshed.refresh_token),
-        last_refresh_at: refreshed.last_refresh_at ?? null,
-        reauth_required_at: refreshed.status === "reauth_required" ? nowIso(this.deps.now()) : null
+        last_refresh_at: refreshed.last_refresh_at ?? null
       }, this.deps.now());
     } catch {
       console.error(JSON.stringify({
@@ -523,11 +521,9 @@ export class TokenAuthority extends DurableObject<Env> {
   private async syncSubscriptionD1(credential: SubscriptionCredential): Promise<void> {
     await updateSubscriptionAccountMetadata(this.env, credential.account_id, {
       status: credential.status,
-      provider_account_ref: credential.account_ref ?? null,
+      upstream_account_id: credential.account_ref ?? null,
       expires_at: credential.expires_at ?? null,
-      refresh_available: Boolean(credential.refresh_token),
-      last_refresh_at: credential.last_refresh_at ?? null,
-      reauth_required_at: credential.status === "reauth_required" ? nowIso(this.deps.now()) : null
+      last_refresh_at: credential.last_refresh_at ?? null
     }, this.deps.now());
     this.notifyChange();
   }

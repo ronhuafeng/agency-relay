@@ -52,7 +52,6 @@ import {
   createSubscriptionAccount as insertSubscriptionAccount,
   normalizeGrokImport,
   getSubscriptionAccount,
-  updateSubscriptionAccountMetadata,
   type SubscriptionAccountRow
 } from "../auth/subscription-accounts";
 import type { AppDependencies } from "../types";
@@ -567,10 +566,7 @@ export async function logoutCodexCredential(
 
 export async function createGrokSubscription(
   ctx: OperatorMutationContext,
-  input: {
-    label: string;
-    provider_account_ref?: string | null;
-  }
+  input: { label: string }
 ): Promise<SubscriptionAccountRow> {
   const account = await insertSubscriptionAccount(ctx.env, input, ctx.now);
   await audit(ctx, {
@@ -784,51 +780,6 @@ export async function refreshGrokCredential(
   });
   const updated = (await getSubscriptionAccount(ctx.env, accountId)) ?? account;
   return { account_id: accountId, status: updated.status, account: updated, diagnostics };
-}
-
-export async function testGrokCredential(
-  ctx: OperatorMutationContext,
-  accountId: string
-): Promise<{
-  ok: true;
-  kind: "local_credential_check";
-  has_access_token: boolean;
-  account: SubscriptionAccountRow;
-}> {
-  const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  try {
-    const fresh = readTokenResult(await subscriptionTokenAuthority(ctx.env, accountId).getFreshSubscriptionCredential());
-    await updateSubscriptionAccountMetadata(ctx.env, accountId, {
-      last_test_at: ctx.now.toISOString(),
-      last_test_status: "credential_usable"
-    }, ctx.now);
-    await audit(ctx, {
-      action: "credential.grok_test",
-      targetType: "credential",
-      targetId: accountId,
-      meta: { capability_source: account.capability_source, outcome: "credential_usable" }
-    });
-    return {
-      ok: true,
-      kind: "local_credential_check",
-      has_access_token: Boolean(fresh.access_token),
-      account: (await getSubscriptionAccount(ctx.env, accountId)) ?? account
-    };
-  } catch (error) {
-    const code = error instanceof HttpError ? error.code ?? "test_failed" : "test_failed";
-    await updateSubscriptionAccountMetadata(ctx.env, accountId, {
-      last_test_at: ctx.now.toISOString(),
-      last_test_status: "error"
-    }, ctx.now);
-    await audit(ctx, {
-      action: "credential.grok_test",
-      targetType: "credential",
-      targetId: accountId,
-      meta: { capability_source: account.capability_source, failure_code: code },
-      result: "error"
-    });
-    throw error;
-  }
 }
 
 /** Sever subscription credential (Logout). Live bindings block an existing account. */
