@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - '.agents/plugins/marketplace.json'
+      - '.github/actions/codex/action.yml'
       - '.github/workflows/plugin-updates.yml'
       - 'scripts/update-plugin-revisions*.mjs'
       - 'scripts/plugin-update-proposal.mjs'
@@ -27,23 +28,29 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Setup Node.js
+      - &node
+        name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 
-      - name: Check revision updater
+      - &updater
+        name: Check revision updater
         run: node --test scripts/update-plugin-revisions.test.mjs scripts/plugin-update-proposal.test.mjs
 
-      - name: Install Codex CLI
-        run: npm install --global @openai/codex@0.156.1
+      - &codex
+        name: Install Codex CLI
+        uses: ./.github/actions/codex
 
-      - name: Refresh marketplaces and verify all declared plugins
+      - &refresh
+        name: Refresh marketplaces and verify all declared plugins
         shell: bash
         run: |
           set -euo pipefail
@@ -58,6 +65,7 @@ jobs:
           done < <(node -p "require('./.agents/plugins/marketplace.json').plugins.map(p => p.name).join('\n')")
           git diff --check
 
+  # Same verification as pull requests, after resolving tracked upstream revisions, with write access only here.
   propose:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -66,41 +74,13 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-
-      - name: Check revision updater
-        run: node --test scripts/update-plugin-revisions.test.mjs scripts/plugin-update-proposal.test.mjs
-
+      - *checkout
+      - *node
+      - *updater
       - name: Resolve tracked upstream branches
         run: node scripts/update-plugin-revisions.mjs
-
-      - name: Install Codex CLI
-        run: npm install --global @openai/codex@0.156.1
-
-      - name: Refresh marketplaces and verify all declared plugins
-        shell: bash
-        run: |
-          set -euo pipefail
-          marketplace_name=$(node -p "require('./.agents/plugins/marketplace.json').name")
-          codex_marketplace_args=(
-            -c "marketplaces.${marketplace_name}.source_type=\"local\""
-            -c "marketplaces.${marketplace_name}.source=\"${GITHUB_WORKSPACE}\""
-          )
-          codex "${codex_marketplace_args[@]}" plugin marketplace upgrade --json
-          while IFS= read -r plugin_name; do
-            codex "${codex_marketplace_args[@]}" plugin add "${plugin_name}@${marketplace_name}" --json
-          done < <(node -p "require('./.agents/plugins/marketplace.json').plugins.map(p => p.name).join('\n')")
-          git diff --check
-
+      - *codex
+      - *refresh
       - name: Open a reviewed PR for updated plugin revisions
         shell: bash
         env:

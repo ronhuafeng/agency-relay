@@ -24,10 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm run scan:git-artifacts
+      - name: Reject tracked files that .gitignore excludes
+        run: |
+          tracked_ignored=$(git ls-files -ci --exclude-standard)
+          if [ -n "$tracked_ignored" ]; then printf '%s\n' "$tracked_ignored"; exit 1; fi
       - name: Build once from the identified checkout
         run: |
           pnpm run types:generate
@@ -35,7 +37,6 @@ jobs:
           pnpm run egress:build
           pnpm exec wrangler deploy --dry-run --outdir dist/worker
           pnpm exec tsx scripts/candidate-artifact.ts seal
-          tar -czf candidate.tar.gz candidate.json src/console/generated worker-configuration.d.ts wrangler.jsonc dist/worker deploy/egress-proxy/*.mjs deploy/egress-proxy/egress-protocol.json
       - id: candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -50,7 +51,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -63,7 +63,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       - id: verified
         uses: ./.github/actions/setup
@@ -81,21 +80,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           candidate-artifact-id: ${{ needs.build.outputs.artifact_id }}
       - name: Prepare Codex CLI for the Runtime OAuth contracts
-        run: |
-          npm install --prefix "$RUNNER_TEMP/runtime-codex" --ignore-scripts --no-audit --no-fund @openai/codex@0.177.3
-          "$RUNNER_TEMP/runtime-codex/node_modules/.bin/codex" --version
+        uses: ./.github/actions/codex
       - name: Require verification catalog, SQL and egress contracts
         run: pnpm exec vitest run tests/router/verification.test.ts
       - name: Verify remaining runtime contracts
         run: pnpm exec vitest run --exclude tests/router/verification.test.ts
-        env:
-          CODEX_TEST_BIN: ${{ runner.temp }}/runtime-codex/node_modules/.bin/codex
       - run: pnpm run egress:test
       - name: Smoke the final bundle without rebuilding
         run: |
