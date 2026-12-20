@@ -16,7 +16,7 @@ import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
-import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary } from "../usage/queries";
+import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
 import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
@@ -555,35 +555,8 @@ function usageQueryGuide() {
       q: "optional literal person or Responses model search, at most 256 characters",
       limit: "required integer, 1..1000"
     },
-    row_schema: [
-      "first_day",
-      "last_day",
-      "user_id",
-      "email",
-      "plan_id",
-      "response_model",
-      "requests",
-      "ok_requests",
-      "terminal_measurements",
-      "confirmed_completions",
-      "model_measurements",
-      "error_requests",
-      "input_tokens",
-      "cached_input_tokens",
-      "output_tokens",
-      "reasoning_tokens",
-      "total_tokens",
-      "token_measurements",
-      "provider_cost_usd_ticks",
-      "cost_measurements",
-      "last_seen_at"
-    ],
-    media_row_schema: [
-      "first_day", "last_day", "user_id", "email", "plan_id", "capability",
-      "started_jobs", "completed_jobs", "failed_jobs", "expired_jobs", "outputs",
-      "video_seconds", "output_measurements", "duration_measurements",
-      "provider_cost_usd_ticks", "cost_measurements", "last_seen_at"
-    ],
+    row_schema: USAGE_ROW_FIELDS,
+    media_row_schema: MEDIA_USAGE_ROW_FIELDS,
     notes: [
       "数据查询必须指定查询方式。",
       `显式 from/to 区间最多 ${MAX_USAGE_RANGE_DAYS} 个 UTC 日（含首尾）；更长历史可显式使用 scope=all 或拆分区间。`,
