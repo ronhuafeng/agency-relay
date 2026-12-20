@@ -126,6 +126,30 @@ Administrators can use the displayed Relay record ID to find a retained outcome
 in Requests. An empty search cannot establish that a provider action is safe
 to repeat.
 
+### Live acceptance
+
+The Credit reconciliation Job in the [live harness](../../tests/live/README.md)
+owns the invocations. Its PASS proves projection deltas only. Accepting this
+model for a deployed revision also requires the release operator to read back,
+for the exact owner, the D1 admission receipts and their audit identities, and
+to correlate each charged admission with a tested invocation. Counts alone
+cannot distinguish unrelated traffic.
+
+Require real text and successful terminal completion for positive tasks, a real
+provider rejection for the negative model case, preserved opening balances,
+exact per-surface admission and terminal deltas, and zero balance differences.
+The first receipted charge freezes the opening balance, so its capture flag may
+change from false to true; a captured opening must not change afterwards. Poll
+only readback for bounded asynchronous persistence; never repeat a paid
+operation to obtain a pass. Concurrent unrelated use of the dedicated identity,
+or a UTC month rollover during the proof, makes the result inconclusive, not
+permission to widen the window or discard rows.
+
+Retain only revision and deployment identities, counts, status codes, coverage
+and booleans: no prompts, responses, tokens, key hashes or provider resource
+IDs. The result covers the tested operations, not a reconstructed historical
+bill.
+
 ## Operator and member interfaces
 
 Normal administration uses a Feishu-authenticated active admin in Quotas/People. Members see only their own state through `GET /me/credits`. `/me` is personal for admins too.
