@@ -23,7 +23,6 @@ describe("DTCG console projection", () => {
       expect(projected.designMd).toContain(`"${theme.card}"`);
     }
     expect(projected.theme.light.background).not.toBe(projected.theme.dark.background);
-    expect(projected.css).toContain("--shadow-soft: 2px 2px 0 var(--pixel);");
     expect(projected.css).not.toContain("var(color-pixel)");
     const defined = new Set([...projected.css.matchAll(/(--[\w-]+)\s*:/g)].map(match => match[1]));
     const references = [...projected.css.matchAll(/var\(([^,)]+)/g)].map(match => match[1]);

@@ -9,8 +9,6 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   outputDir: "tmp/browser-results",
   timeout: 30_000,
-  expect: { timeout: 5_000 },
-  fullyParallel: true,
   workers: 1,
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
