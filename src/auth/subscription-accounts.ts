@@ -4,7 +4,7 @@
  */
 import { generateId, nowIso } from "../crypto";
 import { firstString } from "../records";
-import { CREDENTIAL_REFRESH_ALLOWED_SQL } from "./credential-policy";
+import { CREDENTIAL_CONNECTED_SQL, GROK_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { HttpError, requiredTrimmedString, subscriptionNotFound } from "../errors";
 import {
@@ -24,9 +24,7 @@ export type SubscriptionAccountStatus =
   | "active"
   | "reauth_required"
   | "retiring"
-  | "revoked"
-  | "disabled"
-  | "degraded";
+  | "revoked";
 
 export interface SubscriptionAccountRow {
   id: string;
@@ -89,8 +87,6 @@ export interface SubscriptionCredentialMaterial {
   email?: string;
 }
 
-const ACTIVE_STATUSES = new Set(["active", "reauth_required", "degraded"]);
-
 export function publicSubscriptionAccount(row: SubscriptionAccountRow) {
   return {
     id: row.id,
@@ -115,11 +111,10 @@ export function publicSubscriptionAccount(row: SubscriptionAccountRow) {
 const SUBSCRIPTION_ACCOUNT_COLUMNS = "id, capability_source, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at";
 
 // This module owns the Grok rows of `credentials`; ChatGPT rows belong to the Codex credential store.
-const GROK = "capability_source = 'grok'";
 
 export async function listSubscriptionAccounts(env: Env): Promise<SubscriptionAccountRow[]> {
   const result = await env.DB.prepare(
-    `SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE ${GROK} ORDER BY created_at ASC`
+    `SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE ${GROK_SQL} ORDER BY created_at ASC`
   ).all<SubscriptionAccountRow>();
   return result.results ?? [];
 }
@@ -164,7 +159,7 @@ export async function createSubscriptionAccount(
 }
 
 export async function readSubscriptionAccountStatus(env: Env, id: string): Promise<string | null> {
-  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${GROK}`)
+  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${GROK_SQL}`)
     .bind(id)
     .first<{ status: string }>();
   return row?.status ?? null;
@@ -193,7 +188,7 @@ export async function projectSubscriptionRefreshIfMutable(
        last_refresh_at = ?,
        reauth_required_at = ?,
        updated_at = ?
-     WHERE id = ? AND ${GROK} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+     WHERE id = ? AND ${GROK_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
   ).bind(
     patch.status,
     patch.provider_account_ref,
@@ -212,7 +207,7 @@ export async function markSubscriptionReauthRequiredIfMutable(env: Env, id: stri
   const result = await env.DB.prepare(
     `UPDATE credentials
      SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, reauth_required_at = ?, updated_at = ?
-     WHERE id = ? AND ${GROK} AND ${CREDENTIAL_REFRESH_ALLOWED_SQL}`
+     WHERE id = ? AND ${GROK_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
   ).bind(at, at, id).run();
   return d1ChangeCount(result) > 0;
 }
@@ -240,7 +235,7 @@ export async function updateSubscriptionAccountMetadata(
   }
   await env.DB.prepare(
     `UPDATE credentials SET
-      status = CASE WHEN status = 'retiring' AND ?1 NOT IN ('revoked','disabled') THEN status ELSE ?1 END,
+      status = CASE WHEN status = 'retiring' AND ?1 <> 'revoked' THEN status ELSE ?1 END,
       provider_account_ref = ?,
       expires_at = ?,
       refresh_available = ?,
@@ -251,7 +246,7 @@ export async function updateSubscriptionAccountMetadata(
       last_test_at = ?,
       last_test_status = ?,
       updated_at = ?
-     WHERE id = ? AND ${GROK}`
+     WHERE id = ? AND ${GROK_SQL}`
   ).bind(
     patch.status ?? current.status,
     patch.provider_account_ref !== undefined ? patch.provider_account_ref : current.provider_account_ref,
@@ -287,7 +282,7 @@ export async function stampSubscriptionProviderAttempt(
            WHEN updated_at < ? THEN ?
            ELSE updated_at
          END
-     WHERE id = ? AND ${GROK}`
+     WHERE id = ? AND ${GROK_SQL}`
   ).bind(timestamp, timestamp, timestamp, timestamp, id).run();
 }
 
@@ -366,5 +361,3 @@ function assertCapabilitySource(value: string): asserts value is CapabilitySourc
 function optionalString(input: Record<string, unknown>, field: string): string | undefined {
   return firstString(input[field]) || undefined;
 }
-
-export { ACTIVE_STATUSES };

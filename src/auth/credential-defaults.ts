@@ -1,6 +1,6 @@
 import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { nowIso } from "../crypto";
-import { CODEX_SHARED_SQL, GROK_SQL } from "./credential-policy";
+import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, credentialKindSql, credentialUsable, usableCredentialSql } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { operatorAuditStatement, type OperatorActor, type OperatorAuditGate } from "../control/mutation-audit";
 import { readTokenResult } from "./token-result";
@@ -14,31 +14,6 @@ export const PROVIDER_RESOURCE_BOUNDARY =
 
 export const XAI_SHARED_TEAM_BOUNDARY =
   "The xAI surface delegates the bound provider team's capabilities. It does not isolate those provider resources.";
-
-const USABLE_STATUSES = ["active", "degraded"] as const;
-const CODEX_REPLACEMENT_STATUSES = ["active"] as const;
-
-/** Metadata eligibility, distinct from a live provider or encrypted-token probe. */
-export function defaultCredentialMetadataUsable(status: string | null): boolean {
-  return status !== null && (USABLE_STATUSES as readonly string[]).includes(status);
-}
-/** Replacement copies a usable binding; token expiry may be refreshable. */
-export function replacementCredentialMetadataUsable(surface: OrganizationSurface, account: {
-  status: string; kind?: string; capability_source?: string; admission_state?: "enabled" | "paused";
-} | null): boolean {
-  if (!account) return false;
-  const codex = surface === "surface:codex";
-  const statuses: readonly string[] = codex ? CODEX_REPLACEMENT_STATUSES : USABLE_STATUSES;
-  return (!codex || account.admission_state !== "paused") && statuses.includes(account.status) && (codex ? account.kind === "shared" : account.capability_source === "grok");
-}
-
-/** The same metadata policy at the replacement's atomic SQL boundary. */
-export function replacementCredentialMetadataSql(kind: CredentialKind, alias: string): string {
-  const statuses = kind === "codex" ? CODEX_REPLACEMENT_STATUSES : USABLE_STATUSES;
-  return `${alias}.capability_source = '${kind === "codex" ? "chatgpt" : "grok"}' AND ${alias}.kind = 'shared'
-    ${kind === "codex" ? `AND ${alias}.admission_state = 'enabled'` : ""}
-    AND ${alias}.status IN (${statuses.map(status => `'${status}'`).join(",")})`;
-}
 
 export type CredentialKind = "codex" | "grok";
 export type OrganizationSurface = SurfaceCredentialSelection["surface_grant"];
@@ -106,9 +81,7 @@ export async function commitCredentialDefault(
          (surface_grant, credential_id, created_at, updated_at)
        SELECT ?, id, ?, ?
        FROM credentials
-       WHERE id = ? AND ${input.surface_grant === "surface:codex"
-         ? `${CODEX_SHARED_SQL} AND admission_state = 'enabled'` : GROK_SQL}
-         AND status IN ('active', 'degraded') AND ${authority}
+       WHERE id = ? AND ${usableCredentialSql(input.surface_grant === "surface:codex" ? "codex" : "grok")} AND ${authority}
        ON CONFLICT(surface_grant) DO UPDATE SET
          credential_id = excluded.credential_id,
          updated_at = excluded.updated_at`,
@@ -201,8 +174,8 @@ export async function migrateCredentialBindings(
   // not retire a connection or partially migrate other rows if one key/default
   // has since moved. Each subsequent write follows a successful audit insert.
   const selected = `SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${migrationReplacementSql(input.kind)})
-    AND EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${kindSql(input.kind)} AND status NOT IN ('revoked','disabled'))
+    EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${usableCredentialSql(input.kind)})
+    AND EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${credentialKindSql(input.kind)} AND ${CREDENTIAL_CONNECTED_SQL})
     AND ${serviceAdminAuthoritySql}
     AND NOT EXISTS (
       SELECT 1 FROM json_each(?) k WHERE NOT EXISTS (
@@ -351,18 +324,13 @@ async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
 async function rowUsable(env: Env, row: DefaultRow, probe: UsabilityProbe, _now: Date): Promise<boolean> {
   const kind: CredentialKind = row.surface_grant === "surface:codex" ? "codex" : "grok";
   const accountId = accountIdOf(row);
-  if (!accountId || !defaultCredentialMetadataUsable(row.status) || row.admission_state === "paused") return false;
+  if (!accountId || !credentialUsable(row.status) || row.admission_state === "paused") return false;
   try {
     await probe(env, kind, accountId);
     return true;
   } catch {
     return false;
   }
-}
-
-/** The connections an operator addresses as this kind: shared ChatGPT ones, or Grok ones. */
-function kindSql(kind: CredentialKind): string {
-  return kind === "codex" ? CODEX_SHARED_SQL : "capability_source = 'grok'";
 }
 
 /** The default's connection, unless it is no longer one an organization can select. */
@@ -375,35 +343,29 @@ function surfaceId(surface: OrganizationSurface): ServiceAvailability["surface"]
 }
 
 function statusSql(kind: CredentialKind, status: "retiring" | "revoked"): string {
-  const blocked = status === "retiring" ? "'retiring', 'revoked', 'disabled'" : "'revoked', 'disabled'";
   return `UPDATE credentials
     SET status = '${status}', updated_at = ?
-    WHERE id = ? AND ${kindSql(kind)} AND status NOT IN (${blocked})`;
+    WHERE id = ? AND ${credentialKindSql(kind)} AND ${status === "retiring" ? ADMINISTRATIVE_TERMINAL_SQL : CREDENTIAL_CONNECTED_SQL}`;
 }
 
 async function requireAccount(env: Env, kind: CredentialKind, accountId: string): Promise<{ id: string; status: string }> {
-  const row = await env.DB.prepare(`SELECT id, status FROM credentials WHERE id = ? AND ${kindSql(kind)}`).bind(accountId).first<{ id: string; status: string }>();
+  const row = await env.DB.prepare(`SELECT id, status FROM credentials WHERE id = ? AND ${credentialKindSql(kind)}`).bind(accountId).first<{ id: string; status: string }>();
   if (!row) throw new HttpError(404, "Credential account not found", "invalid_request_error", "credential_account_not_found");
   return row;
 }
 
 async function assertReplacement(env: Env, kind: CredentialKind, accountId: string): Promise<void> {
   await requireAccount(env, kind, accountId);
-  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${migrationReplacementSql(kind)}`)
+  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${usableCredentialSql(kind)}`)
     .bind(accountId).first();
   if (!row) {
     throw new HttpError(409, "The replacement account is not usable.", "invalid_request_error", "credential_replacement_unusable");
   }
 }
 
-function migrationReplacementSql(kind: CredentialKind): string {
-  return `${kind === "codex" ? `${CODEX_SHARED_SQL} AND admission_state = 'enabled'` : GROK_SQL}
-    AND status IN ('active', 'degraded')`;
-}
-
 async function compatibleReplacements(env: Env, kind: CredentialKind, accountId: string): Promise<Array<{ id: string; label: string }>> {
   const sql = `SELECT id, label FROM credentials
-       WHERE id <> ? AND ${migrationReplacementSql(kind)}
+       WHERE id <> ? AND ${usableCredentialSql(kind)}
        ORDER BY id`;
   const result = await env.DB.prepare(sql).bind(accountId).all<{ id: string; label: string }>();
   return result.results ?? [];

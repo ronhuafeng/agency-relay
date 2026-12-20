@@ -208,7 +208,7 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   private async alarmSubscription(snapshot: SubscriptionSnapshot): Promise<void> {
-    if (snapshot.credential.status !== "active" && snapshot.credential.status !== "degraded") {
+    if (snapshot.credential.status !== "active") {
       await this.ctx.storage.deleteAlarm();
       return;
     }
@@ -552,7 +552,7 @@ export class TokenAuthority extends DurableObject<Env> {
     if (credential.status === "reauth_required") {
       throw subscriptionReauthRequired();
     }
-    if (credential.status !== "active" && credential.status !== "degraded") {
+    if (credential.status !== "active") {
       throw new HttpError(401, "Subscription account is not active", "authentication_error", "subscription_inactive");
     }
     if (!credential.access_token) {
