@@ -1,5 +1,5 @@
 import { clientDrivenStream, type ByteStreamEnd } from "../proxy/byte-stream";
-import type { CodexTransportObservation } from "./types";
+import type { TransportObservation } from "../proxy/observation";
 
 export const PREFIX_BYTES = 4096;
 const ACCEPT_MEDIA_RANGES = new Set([
@@ -40,7 +40,7 @@ function limitHint(prefix: string): "rate_limit" | "usage_limit" | "overload" | 
 export function diagnoseMissingContentType(
   request: Request,
   upstream: Response,
-  observation: CodexTransportObservation
+  observation: TransportObservation
 ): ReadableStream<Uint8Array> | null {
   const body = upstream.body;
   if (upstream.status !== 200 || upstream.headers.has("content-type")) return body;

@@ -1,4 +1,4 @@
-import type { CodexTransportObservation } from "../codex/types";
+import type { TransportObservation } from "../proxy/observation";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "./types";
 import { nowIso } from "../crypto";
 import { executionPlanPresentation } from "../plans/execution-plans";
@@ -15,8 +15,8 @@ interface RequestAuditSubject {
   upstream_status?: number | null;
   error_code?: string | null;
   latency_ms?: number | null;
-  terminal_event?: CodexTransportObservation["terminal_event"];
-  observation_error_code?: CodexTransportObservation["observation_error_code"];
+  terminal_event?: TransportObservation["terminal_event"];
+  observation_error_code?: TransportObservation["observation_error_code"];
 }
 
 function prepareAuditInsert(
