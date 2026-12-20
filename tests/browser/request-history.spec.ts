@@ -2,7 +2,7 @@ import { test, expect } from "./fixtures";
 
 for (const selected of [false, true]) test(`retrying the completion chart keeps the ${selected ? "selected request" : "filtered list"}`, async ({page, worker}) => {
   worker.seedRequestHistory();
-  worker.failCompletionRead(true);
+  worker.failRead("completion");
   await page.goto("/admin?view=audit");
   await page.getByLabel("服务与路由", {exact: true}).selectOption("codex.responses");
   await page.getByRole("button", {name: "筛选请求"}).click();
@@ -11,7 +11,8 @@ for (const selected of [false, true]) test(`retrying the completion chart keeps 
   await expect(chart).toHaveAttribute("data-completion-state", "unavailable");
   const detail = page.locator('[data-request-detail="history-27"]');
   if (selected) await expect(detail).toBeVisible();
-  worker.failCompletionRead(false);
+  expect(worker.readFailures("completion")).toBeGreaterThan(0);
+  worker.restoreRead("completion");
   await chart.getByRole("link", {name: "重新读取"}).click();
   await expect(chart).toHaveAttribute("data-completion-state", "ready");
   await expect(page.getByLabel("服务与路由", {exact: true})).toHaveValue("codex.responses");
@@ -195,12 +196,13 @@ test("stable pagination, unavailable reads and retry stay distinct from missing"
   await page.getByRole("link", { name: "较新记录" }).click();
   await expect(page.locator("[data-request-record]")).toHaveCount(25);
   await expect(page.getByRole('button', {name:'账号菜单',exact:true})).toHaveAttribute('aria-haspopup','menu');
-  worker.failRequestHistoryRead();
+  worker.failRead("request-history");
   await page.getByRole("link", { name: /查看请求.*history-27/ }).click();
   await expect(page.locator("[data-dashboard-notice]")).toContainText("页面暂时打不开");
   await expect(page.locator("[data-request-record]")).toHaveCount(25);
   await expect(page.locator("[data-request-missing]")).toHaveCount(0);
-  worker.restoreRequestHistoryRead();
+  expect(worker.readFailures("request-history")).toBeGreaterThan(0);
+  worker.restoreRead("request-history");
   await page.locator("[data-dashboard-notice]").getByRole("link", { name: "重试" }).click();
   await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
   await page.goto("/admin?view=audit&record=not-retained");

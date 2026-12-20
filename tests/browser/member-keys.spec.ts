@@ -132,8 +132,9 @@ test.describe('native service selection',() => {
 });
 
 for(const failure of ['quota','defaults'] as const) test(`known key remains manageable after ${failure} read failure`,async({page,worker})=>{
-  worker.failMemberRead(failure);
+  worker.failRead(failure);
   await page.goto('/admin?area=me&view=keys&key=member-key');
+  expect(worker.readFailures(failure)).toBeGreaterThan(0);
   const key=page.locator('[data-key-detail="member-key"]');
   await openKeyEditor(page, 'rename');
   await expect(key.getByRole('textbox',{name:'密钥名称',exact:true})).toBeVisible();
@@ -263,7 +264,7 @@ test('held-key configuration is local-only and clears its input on departure',as
 });
 
 test('unavailable key reads preserve local generation without selecting a substitute',async({page,worker})=>{
-  worker.failMemberRead('inventory');
+  worker.failRead('inventory');
   for(const key of ['member-key','not-owned']) {
     const response=await page.goto(`/admin?area=me&view=setup&key=${key}`);
     expect(response?.status()).toBe(200);
@@ -271,6 +272,7 @@ test('unavailable key reads preserve local generation without selecting a substi
     await expect(page.locator('[data-setup-key],[data-key-detail]')).toHaveCount(0);
     expect(await page.getByLabel('已有密钥',{exact:true}).inputValue()==='').toBe(true);
   }
+  expect(worker.readFailures('inventory')).toBeGreaterThan(0);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 

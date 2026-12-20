@@ -25,6 +25,18 @@ function deferred(): Deferred {
   return { promise, resolve };
 }
 
+/** Reads a spec can make fail, matched by the table or query they read. */
+const READS = {
+  usage: (sql: string) => /usage_daily/.test(sql),
+  quota: (sql: string) => /^WITH surfaces\b/.test(sql),
+  defaults: (sql: string) => /\bFROM organization_surface_credential_defaults$/.test(sql),
+  inventory: (sql: string) => /\bFROM api_keys AS k JOIN users AS u\b/.test(sql),
+  "organization-quota": (sql: string) => /\bFROM organization_surface_credit_defaults\s+ORDER BY surface_grant\b/.test(sql),
+  completion: (sql: string) => sql.includes("completion_bucket"),
+  "request-history": (sql: string) => /\brequest_audit\b/.test(sql)
+} satisfies Record<string, (sql: string) => boolean>;
+export type ReadFailure = keyof typeof READS;
+
 type ConsoleHandler = (typeof import("../../src/router"))["handleRequest"];
 let consoleHandler: Promise<ConsoleHandler> | null = null;
 
@@ -50,18 +62,18 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   mkdirSync("tmp", { recursive: true });
   const handleRequest = await loadConsoleHandler();
   const directory = mkdtempSync(join(process.cwd(), "tmp/relay-browser-"));
-  let memberReadFailure: "quota" | "defaults" | "inventory" | "usage" | null = null;
-  let quotaLayoutReadsUntilFailure: number | null = null;
-  let completionReadFails = false;
   let credentialCleanupFails = false;
   const credentialCleanupCalls: string[] = [];
+  // Each switch fails one named read and counts the statements it rejected. A spec
+  // asserts that count, so a read whose SQL drifts away from its matcher fails loudly
+  // instead of letting the spec pass without the failure it describes.
+  const failing = new Set<ReadFailure>();
+  const fired = new Map<ReadFailure, number>();
   const db = createTestD1({onPrepare: sql => {
-    if (completionReadFails && sql.includes("completion_bucket")) throw new Error("synthetic completion read failure");
-    if (quotaLayoutReadsUntilFailure !== null && sql.includes("SELECT surface_grant, monthly_allowance") && sql.includes("ORDER BY surface_grant") && quotaLayoutReadsUntilFailure-- <= 0) throw new Error("synthetic quota layout read failure");
-    if (memberReadFailure === "usage" && /usage_daily/.test(sql)
-      || memberReadFailure === "quota" && sql.startsWith("WITH surfaces")
-      || memberReadFailure === "defaults" && sql === "SELECT surface_grant, credential_id FROM organization_surface_credential_defaults"
-      || memberReadFailure === "inventory" && sql.includes("u.status AS owner_status")) throw new Error("synthetic member read failure");
+    for (const kind of failing) if (READS[kind](sql)) {
+      fired.set(kind, (fired.get(kind) ?? 0) + 1);
+      throw new Error(`synthetic ${kind} read failure`);
+    }
   }});
   db.sqlite.exec("PRAGMA foreign_keys = ON");
   const unexpected: string[] = [];
@@ -273,7 +285,11 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     },
     loginAs(identity: Identity) { loginIdentity = identity; },
     setRole(identity: Identity, role: "admin" | "user") { db.sqlite.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, identity); },
-    failMemberRead(kind: "quota" | "defaults" | "inventory" | "usage" | null) { memberReadFailure = kind; },
+    /** Fail every later matching read until restoreRead. */
+    failRead(kind: ReadFailure) { failing.add(kind); },
+    restoreRead(kind: ReadFailure) { failing.delete(kind); },
+    /** Statements the named failure has rejected so far. */
+    readFailures(kind: ReadFailure) { return fired.get(kind) ?? 0; },
     failCredentialCleanup(value: boolean) { credentialCleanupFails = value; },
     stubCodexAllowance(usedPercent: number, resetAt: string) {
       env.EGRESS_PROXY = {
@@ -398,7 +414,6 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         VALUES (?, '2026-06-24', 'xai.images_generations', 'image_generation', 2, 1, 0, 1, 0, 1, ?)`)
         .run(owner, NOW);
     },
-    failQuotaLayoutRead(afterReads: number | null) { quotaLayoutReadsUntilFailure = afterReads; },
     quotaDefault(surface: string) { return db.sqlite.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant = ?").get(`surface:${surface}`)?.monthly_allowance; },
     setQuotaDefault(surface: string, allowance: number) { db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = ? WHERE surface_grant = ?").run(allowance, `surface:${surface}`); },
     seedRemainingLayouts() {
@@ -447,9 +462,6 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         index === 27 ? "provider_upstream_transport_error" : null,
         index === 27 ? null : 125, index === 27 ? null : 10, null, NOW);
     },
-    failCompletionRead(fails: boolean) { completionReadFails = fails; },
-    failRequestHistoryRead() { db.sqlite.exec("ALTER TABLE request_audit RENAME TO unavailable_request_audit"); },
-    restoreRequestHistoryRead() { db.sqlite.exec("ALTER TABLE unavailable_request_audit RENAME TO request_audit"); },
     hold(match: RequestMatch) {
       const gate = { match, entered: deferred(), release: deferred(), used: false, status: undefined as number | undefined, disconnect: false };
       gates.push(gate);

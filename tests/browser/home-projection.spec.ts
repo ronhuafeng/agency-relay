@@ -127,7 +127,7 @@ test.describe("organization Home partial read recovery", () => {
     const resources = await page.locator("[data-home-summary] strong").allTextContents();
     const attention = await page.locator('[data-attention="account"] a').getAttribute("href");
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
-    worker.failMemberRead("usage");
+    worker.failRead("usage");
     await page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true}).click();
     const unknown = page.locator('[data-home-usage="unavailable"]');
     await expect(unknown).toBeVisible();
@@ -139,7 +139,8 @@ test.describe("organization Home partial read recovery", () => {
     expect(await page.locator("[data-trend-empty],[data-trend-plan]").count()).toBe(0);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
-    worker.failMemberRead(null);
+    expect(worker.readFailures("usage")).toBeGreaterThan(0);
+    worker.restoreRead("usage");
     await unknown.getByRole("link", {name: "重试", exact: true}).click();
     await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
     await expect(page.locator('[data-home-usage="unavailable"]')).toHaveCount(0);
@@ -165,12 +166,13 @@ test.describe('member connection recovery',()=>{
     await expect(own).toHaveAttribute('data-service-reason','binding-unavailable');
     await expect(own.locator('a[href="/admin?area=me&view=keys&key=member-key"]')).toBeVisible();
     worker.setBoundCredentialStatus('active');
-    worker.failMemberRead('defaults');
+    worker.failRead('defaults');
     await page.goto(`/me/service-accounts/${service}?view=home`);
     await expect(row).toHaveAttribute('data-service-reason','default-unknown');
     const retry=row.getByRole('link',{name:'重新读取',exact:true});
     await expect(retry).toBeVisible();
-    worker.failMemberRead(null);
+    expect(worker.readFailures('defaults')).toBeGreaterThan(0);
+    worker.restoreRead('defaults');
     await retry.click();
     await expect(row).toHaveAttribute('data-service-reason','no-key');
     await row.getByRole('link',{name:/创建密钥/}).click();

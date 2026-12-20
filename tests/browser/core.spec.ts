@@ -188,7 +188,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   await expect(page).toHaveURL(/view=quotas/);
   await expect(page.locator('[data-view-role="quotas"]')).toBeVisible();
 
-  worker.failMemberRead('usage');
+  worker.failRead('usage');
   const unavailableResponse = page.waitForResponse(response => response.request().isNavigationRequest()
     && new URL(response.url()).searchParams.get('view') === 'usage');
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '用量报告', exact: true }).click();
@@ -196,7 +196,8 @@ test('native navigation supersedes a pending document and serves distinct unavai
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
   await expect(page.locator('[data-dashboard-unavailable]').getByRole('link', { name: '重试' })).toBeVisible();
   await expect(page.locator('[data-view-role="quotas"],[data-trend-plan]')).toHaveCount(0);
-  worker.failMemberRead(null);
+  expect(worker.readFailures('usage')).toBeGreaterThan(0);
+  worker.restoreRead('usage');
   worker.expireSessions();
   const usageLink = page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '用量报告', exact: true });
   const target = new URL((await usageLink.getAttribute('href'))!, page.url());
