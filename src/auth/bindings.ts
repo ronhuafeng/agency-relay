@@ -2,7 +2,7 @@ import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_SQL, GROK_SQL } from "./crede
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
 import { generateId, nowIso } from "../crypto";
 import { HttpError, adminRequired, userInactive } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
@@ -11,7 +11,6 @@ import { replacementCredentialMetadataSql } from "./credential-defaults";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { KeyActor } from "./api-keys";
 import type { ApiKeyRow } from "./types";
-import type { LifecycleActor } from "./principal";
 import { serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
 
 export interface ApiKeySurfaceCredentialRow {
@@ -313,7 +312,7 @@ export async function replaceApiKeySurfaceCredential(
     surface_grant: SurfaceCredentialSelection["surface_grant"];
     credential_account_id: string;
   },
-  actor: LifecycleActor,
+  actor: OperatorActor,
   now = new Date()
 ): Promise<ApiKeySurfaceCredentialRow> {
   await assertCredentialAccountCompatible(env, input.surface_grant, input.credential_account_id);
@@ -349,13 +348,12 @@ export async function replaceApiKeySurfaceCredential(
     input.surface_grant,
     input.credential_account_id,
     ...authority
-  ), env.DB.prepare(
-    `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-     SELECT ?, ?, ?, ?, ?, ?, ?, 'key.credential_binding.set',
-       'api_key_surface_credential', ?, 'ok', ?, ? WHERE changes() = 1`
-  ).bind(generateId("oma"), timestamp, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
-    `${input.api_key_id}:${input.surface_grant}`, actor.requestId,
-    JSON.stringify({api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}))]).catch(error => { throw mapXaiBindingError(error); });
+  ), operatorAuditStatement(env, actor, {
+    action: "key.credential_binding.set",
+    targetType: "api_key_surface_credential",
+    targetId: `${input.api_key_id}:${input.surface_grant}`,
+    meta: {api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}
+  }, timestamp, {whenChanged: 1})]).catch(error => { throw mapXaiBindingError(error); });
   if (d1ChangeCount(results[0]) !== 1) {
     const current = await env.DB.prepare(`SELECT ${serviceAdminAuthoritySql} AS allowed`)
       .bind(...authority).first<{allowed: number}>();

@@ -3,7 +3,7 @@ import type { ConsolePrincipal } from "../auth/principal";
 import { readTokenResult } from "../auth/token-result";
 import { decryptJson, encryptJson, generateId, hmacSha256Hex, nowIso } from "../crypto";
 import { HttpError } from "../errors";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
+import { operatorAuditStatement } from "../control/mutation-audit";
 import { d1ChangeCount } from "../records";
 import type { AppDependencies } from "../types";
 import { CODEX_OAUTH_DEFAULT_REDIRECT_URI, createCodexOAuthChallenge, exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
@@ -130,7 +130,7 @@ export async function completePersonalSignIn(
   ];
   const action = target ? "personal_codex.reconnect" : "personal_codex.connect";
   const result = await env.DB.batch([
-    ...write, auditPersonalConnection(env, principal.id, action, id, requestId, at)
+    ...write, auditPersonalConnection(env, principal, action, id, requestId, at)
   ]).catch(()=>undefined);
   if (!result) {
     const observed=await getTarget(env,id,principal.id).catch(()=>null);
@@ -146,14 +146,13 @@ export async function completePersonalSignIn(
 
 type PersonalConnectionAction = "personal_codex.connect" | "personal_codex.reconnect" | "personal_codex.disconnect";
 
+/** Gated on the connection write before it, which only a live session of the owner commits. */
 function auditPersonalConnection(
-  env: Env, ownerId: string, action: PersonalConnectionAction, id: string, requestId: string, at: string
+  env: Env, owner: ConsolePrincipal, action: PersonalConnectionAction, id: string, requestId: string, at: string
 ) {
-  return env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, 'access', u.canonical_email, NULL, u.id, u.role,
-      ?, 'personal_codex_connection', ?, 'ok', ?, NULL
-    FROM users u WHERE u.id = ? AND changes() = 1`)
-    .bind(generateId("oma"), at, action, id, requestId, ownerId);
+  return operatorAuditStatement(env, {
+    kind: "access", email: owner.email, subject: null, userId: owner.id, role: owner.role, requestId
+  }, { action, targetType: "personal_codex_connection", targetId: id }, at, { whenChanged: 1, currentRole: true });
 }
 
 export async function disconnectPersonal(
@@ -177,7 +176,7 @@ export async function disconnectPersonal(
       WHERE credential_id=? AND owner_user_id=? AND credential_generation=? AND vault_id=? AND ${liveSession}`)
       .bind(id, principal.id, target.credential_generation, target.vault_id, ...session),
     env.DB.prepare("UPDATE credentials SET status='revoked',updated_at=? WHERE id=? AND changes()=1").bind(at, id),
-    auditPersonalConnection(env, principal.id, "personal_codex.disconnect", id, requestId, at)
+    auditPersonalConnection(env, principal, "personal_codex.disconnect", id, requestId, at)
   ]).catch(()=>undefined);
   if (!result) {
     const observed = await getTarget(env, id, principal.id).catch(()=>null);

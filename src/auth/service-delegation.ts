@@ -1,8 +1,8 @@
 import { d1ChangeCount } from "../records";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
-import { generateId, nowIso } from "../crypto";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { nowIso } from "../crypto";
 import { HttpError, serviceNotFound } from "../errors";
-import type { ConsolePrincipal, LifecycleActor } from "./principal";
+import type { ConsolePrincipal } from "./principal";
 import { organizationDomain } from "./principal";
 import { keyActorAuthority } from "./key-authority";
 import { serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
@@ -38,7 +38,7 @@ export async function readServiceOwner(env: Env, id: string): Promise<ServiceOwn
 }
 /** Optimistic relation version prevents stale admin forms overwriting transfers,
  * including remove/reassign ABA. No service-owned data changes in this batch. */
-export async function commitServiceOwner(env: Env, actor: LifecycleActor, id: string,
+export async function commitServiceOwner(env: Env, actor: OperatorActor, id: string,
   input: {owner_user_id: string | null; expected_revision: number}, now = new Date()): Promise<ServiceOwner> {
   if (!Number.isSafeInteger(input.expected_revision) || input.expected_revision < 0) throw new HttpError(400, "Reopen the owner form.", "invalid_request_error", "invalid_service_owner_revision");
   const previous = await readServiceOwner(env,id);
@@ -58,10 +58,12 @@ export async function commitServiceOwner(env: Env, actor: LifecycleActor, id: st
         revision = excluded.revision, updated_at = excluded.updated_at`)
       .bind(id, input.owner_user_id, input.expected_revision, at, id, id, input.expected_revision,
         input.owner_user_id, input.owner_user_id, organizationDomain(env) ?? "", ...serviceAdminAuthorityBindings(env, actor)),
-    env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?,?,?,?,?,?,?,'service.owner.change','user',?,'ok',?,? WHERE changes() = 1`)
-      .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role, id, actor.requestId,
-        JSON.stringify({previous_owner_user_id:previous.owner_user_id,owner_user_id: input.owner_user_id, previous_revision: input.expected_revision, revision: input.expected_revision + 1, credentials_unchanged: true}))
+    operatorAuditStatement(env, actor, {
+      action: "service.owner.change",
+      targetType: "user",
+      targetId: id,
+      meta: {previous_owner_user_id: previous.owner_user_id, owner_user_id: input.owner_user_id, previous_revision: input.expected_revision, revision: input.expected_revision + 1, credentials_unchanged: true}
+    }, at, {whenChanged: 1})
   ]);
   if (d1ChangeCount(results[1]) !== 1) throw ownerUnchanged();
   return {owner_user_id: input.owner_user_id, owner_email: null, owner_status: null, revision: input.expected_revision + 1};

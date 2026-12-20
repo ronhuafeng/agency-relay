@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
+import { createUser as seedUser } from "../../src/auth/access-store";
 import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { IDENTITY_VERSION_CRON } from "../../src/plans/identity-version";
 import { handleRequest, handleScheduled } from "../../src/router";
@@ -196,7 +197,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(body).not.toContain("cube-root");
     expect(body).not.toContain("ADMIN_SECRET");
 
-    const person = await createUser(configuredFixture, "account-choice@example.test");
+    const person = await createUser(configuredFixture, "account-choice@example.com");
     const access = await admin(configuredFixture, `https://admin.example.test/admin?view=access&person=${person.user.id}&task=give-access`, { method: "GET" });
     const accessBody = await access.text();
     expect(accessBody).toContain('data-view-role="people"');
@@ -553,7 +554,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("returns binding and revocation to the exact key with fresh state and preserved list context", async () => {
     const fixture = makeFixture();
-    const user = await createUser(fixture, "key-detail@example.test");
+    const user = await createUser(fixture, "key-detail@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
     const returnTo = `/admin?view=access&person=${person}&key=${key.key.id}&range=30d&q=missing&key_q=missing&key_page=2`;
@@ -581,7 +582,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("returns a replacement package to the original person's Keys context without revoking the old key", async () => {
     const fixture = makeFixture();
-    const user = await createUser(fixture, "replacement-context@example.test");
+    const user = await createUser(fixture, "replacement-context@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const person = encodeURIComponent(user.user.id);
@@ -600,7 +601,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("returns an expired-source native replacement without claiming the old secret is live", async () => {
     const fixture = makeFixture();
-    const user = await createUser(fixture, "expired-replacement@example.test");
+    const user = await createUser(fixture, "expired-replacement@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     await fixture.env.DB.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").bind("2020-01-01T00:00:00Z", key.key.id).run();
@@ -616,7 +617,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it.each(["valid", "external", "foreign-key", "foreign-person", "task", "page", "path"])("selects the replacement key and validates Setup return context: %s", async variant => {
     const fixture = makeFixture();
-    const user = await createUser(fixture, "setup-return@example.test");
+    const user = await createUser(fixture, "setup-return@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     await importSharedAuth(fixture);
@@ -656,7 +657,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("ignores a forged key return address without losing a confirmed binding result", async () => {
     const fixture = makeFixture();
-    const user = await createUser(fixture, "key-return@example.test");
+    const user = await createUser(fixture, "key-return@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
     const good = `/admin?view=access&person=${person}&key=${key.key.id}`;
@@ -672,9 +673,8 @@ describe("admin pages, accounts, and audit", () => {
 
   it("returns person mutations to the same selected person and refreshes by GET", async () => {
     const fixture = makeFixture();
-    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "Alex & Morgan / 团队", email: "alex.morgan@example.com" } });
-    expect(created.status).toBe(201);
     const id = "Alex & Morgan / 团队";
+    await seedUser(fixture.env, { id, email: "alex.morgan@example.com" });
     const encoded = encodeURIComponent(id);
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const issued = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({ user_id: id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID }));

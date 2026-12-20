@@ -1,12 +1,11 @@
 import { CODEX_SHARED_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
-import { generateId, nowIso } from "../crypto";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { nowIso } from "../crypto";
 import { HttpError, codexAuthNotFound } from "../errors";
 import { notifyCredentialChange } from "../control/credential-notifications";
 import type { CodexAuthRow } from "../codex/types";
 import { CODEX_AUTH_COLUMNS } from "../codex/credential-store";
-import type { CredentialActor } from "./credential-defaults";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
 
 /** Set administrative admission only. Provider writes own credential health.
@@ -15,7 +14,7 @@ import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthorit
  */
 export async function commitCodexAdmission(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   authId: string,
   admissionState: CodexAuthRow["admission_state"],
   now = new Date()
@@ -26,11 +25,12 @@ export async function commitCodexAdmission(
     env.DB.prepare(`UPDATE credentials SET admission_state = ?
       WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(admissionState, authId, ...authority),
-    env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, 'ok', ?, ? WHERE changes() = 1`)
-      .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
-        admissionState === "paused" ? "credential.codex_pause" : "credential.codex_resume", authId,
-        actor.requestId, JSON.stringify({ admission_state: admissionState })),
+    operatorAuditStatement(env, actor, {
+      action: admissionState === "paused" ? "credential.codex_pause" : "credential.codex_resume",
+      targetType: "credential",
+      targetId: authId,
+      meta: { admission_state: admissionState }
+    }, at, { whenChanged: 1 }),
     env.DB.prepare(`SELECT ${CODEX_AUTH_COLUMNS} FROM credentials
       WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(authId, ...authority)

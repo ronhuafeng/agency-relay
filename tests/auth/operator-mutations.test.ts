@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
-  createUser,
+  createOrganizationUser,
   issueApiKey,
   issueReplacementApiKey,
   removeSurfaceCreditPolicy,
@@ -42,7 +42,7 @@ describe("Operator Mutation contracts", () => {
 
   it.each([false, true])("reports operator source liveness accurately without blocking renewal (expired=%s)", async expired => {
     const {ctx, sqlite}=fixture();
-    const user=await createUser(ctx,{id:"operator-source",email:"source@example.test"});
+    const user=await createOrganizationUser(ctx,"source@example.test");
     const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_account_id:"auth_test"}]});
     if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00Z",issued.id);
     const result=await issueReplacementApiKey(ctx,issued.id,"2026-09-09T12:00:00.000Z");
@@ -54,7 +54,7 @@ describe("Operator Mutation contracts", () => {
 
   it("audits each committed key change once and keeps key material out of audit", async () => {
     const { ctx, sqlite } = fixture();
-    const user = await createUser(ctx, { id: "operator-user", email: "user@example.test" });
+    const user = await createOrganizationUser(ctx, "user@example.test");
     const issued = await issueApiKey(ctx, {
       user_id: user.id,
       name: "Operator key",
@@ -106,6 +106,7 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
   ).run(NOW.toISOString(), NOW.toISOString());
   const env = {
     DB: testDb.binding,
+    CONSOLE_EMAIL_DOMAIN: "example.test",
     API_KEY_HASH_PEPPER: "test-pepper"
   } as Env;
   return {

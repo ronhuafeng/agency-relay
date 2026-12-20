@@ -1,3 +1,4 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +10,7 @@ import {
   commitPersonalCreditPolicy,
   clearPersonalCreditPolicy,
   consumeSurfaceCredits,
-  listSurfaceCreditStates,
-  type CreditAuditActor
+  listSurfaceCreditStates
 } from "../../src/auth/credits";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
@@ -308,7 +308,7 @@ describe("member and operator allowance routes", () => {
   });
 });
 
-const ACTOR: CreditAuditActor = {
+const ACTOR: OperatorActor = {
   kind: "admin_secret",
   email: null,
   subject: null,

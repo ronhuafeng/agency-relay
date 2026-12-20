@@ -1,3 +1,4 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { commitIssuedKey } from "../../src/auth/api-keys";
@@ -8,8 +9,7 @@ import {
   previewCredentialRetirement,
   readServiceAvailability,
   retryCredentialCleanup,
-  selectIssuanceDefaults,
-  type CredentialActor
+  selectIssuanceDefaults
 } from "../../src/auth/credential-defaults";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
@@ -17,7 +17,7 @@ import { handleRequest } from "../../src/router";
 import { createConsoleSession } from "../../src/auth/console-session";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
-const ACTOR: CredentialActor = {
+const ACTOR: OperatorActor = {
   kind: "admin_secret",
   email: null,
   subject: null,
@@ -25,7 +25,7 @@ const ACTOR: CredentialActor = {
   role: null,
   requestId: "req_defaults"
 };
-const ACCESS_ACTOR: CredentialActor = { ...ACTOR, kind: "access", role: "admin", userId: "admin_user", email: "admin@example.com" };
+const ACCESS_ACTOR: OperatorActor = { ...ACTOR, kind: "access", role: "admin", userId: "admin_user", email: "admin@example.com" };
 
 describe("credential defaults and retirement", () => {
   it("previews each connection's own defaults and never addresses one as the other provider", async () => {

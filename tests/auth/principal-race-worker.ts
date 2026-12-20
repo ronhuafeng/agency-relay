@@ -1,7 +1,8 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import { writeFileSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 import { HttpError } from "../../src/errors";
-import { commitUserRole, commitUserStatus, resolveConsolePrincipal, type LifecycleActor } from "../../src/auth/principal";
+import { commitUserRole, commitUserStatus, resolveConsolePrincipal } from "../../src/auth/principal";
 import { createTestD1 } from "../support/sqlite-d1";
 
 interface RaceData {
@@ -14,7 +15,7 @@ interface RaceData {
 }
 
 const data = workerData as RaceData;
-const actor: LifecycleActor = {
+const actor: OperatorActor = {
   kind: "admin_secret",
   email: null,
   subject: null,

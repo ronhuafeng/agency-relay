@@ -32,7 +32,7 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./return-target";
 import { defaultCredentialMetadataUsable, ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
-import {credentialActor} from "../auth/credential-defaults";
+import {operatorActor} from "../control/mutation-audit";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 
 const LEDGER_QUERY_LIMIT = 251;
@@ -269,7 +269,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "runtime": {
       const section=input.url.searchParams.get("section");
-      model={...base,view,...await readRuntimeAdmin(input.env,credentialActor({actor:input.identity,requestId:input.requestId}),input.url.searchParams.get("installation"),section&&isRuntimeSection(section)?section:null,input.url.searchParams.get("q")?.trim()??"",Number(input.url.searchParams.get("page")??"1"),input.now)};
+      model={...base,view,...await readRuntimeAdmin(input.env,operatorActor({actor:input.identity,requestId:input.requestId}),input.url.searchParams.get("installation"),section&&isRuntimeSection(section)?section:null,input.url.searchParams.get("q")?.trim()??"",Number(input.url.searchParams.get("page")??"1"),input.now)};
       break;
     }
     case "overview": {

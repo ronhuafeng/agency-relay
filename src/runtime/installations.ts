@@ -1,8 +1,8 @@
 import { generateId } from "../crypto";
 import { d1ChangeCount } from "../records";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
 import { HttpError } from "../errors";
-import { isOrganizationLoginUser, organizationDomain, type LifecycleActor } from "../auth/principal";
+import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
 import { serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
 import { isRuntimePath, requireRuntimeInstallation, resourceMatches, runtimeInstallations, RUNTIME_PROFILES, type RuntimeInstallationDeclaration } from "./profiles";
 import {isLarkAppCredential} from "./connectors/lark-doc/credentials";
@@ -29,17 +29,14 @@ function changed(): HttpError {
   return new HttpError(409,"Runtime state changed. Read its current state before retrying.","invalid_request_error","runtime_changed");
 }
 
-async function assertAdmin(env:Env,actor:LifecycleActor):Promise<void> {
+async function assertAdmin(env:Env,actor:OperatorActor):Promise<void> {
   if (!await env.DB.prepare(`SELECT 1 WHERE ${serviceAdminAuthoritySql}`).bind(...serviceAdminAuthorityBindings(env,actor)).first()) {
     throw new HttpError(403,"Admin authentication required.","authentication_error","admin_required");
   }
 }
 
-function audit(env:Env,actor:LifecycleActor,id:string,action:string,at:string,meta:Record<string,unknown>):D1PreparedStatement {
-  return env.DB.prepare(`INSERT INTO operator_mutation_audit
-    (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?,?,?,?,?,?,?,?,'runtime_installation',?,'ok',?,? WHERE changes() = 1`)
-    .bind(generateId("oma"),at,actor.kind,actor.email,actor.subject,actor.userId,actor.role,action,id,actor.requestId,JSON.stringify(meta));
+function audit(env:Env,actor:OperatorActor,id:string,action:string,at:string,meta:Record<string,unknown>):D1PreparedStatement {
+  return operatorAuditStatement(env,actor,{action,targetType:"runtime_installation",targetId:id,meta},at,{whenChanged:1});
 }
 
 async function rowFor(env:Env,id:string):Promise<InstallationRow|null> {
@@ -49,7 +46,7 @@ async function rowFor(env:Env,id:string):Promise<InstallationRow|null> {
   return row;
 }
 
-export async function readRuntimeInstallation(env:Env,actor:LifecycleActor,id:string) {
+export async function readRuntimeInstallation(env:Env,actor:OperatorActor,id:string) {
   await assertAdmin(env,actor);
   const declared=requireRuntimeInstallation(env,id); const row=await rowFor(env,id);
   await assertAdmin(env,actor);
@@ -85,7 +82,7 @@ export function validRuntimeCredentialHeader(name:unknown):name is string {
   return !/^(?:x-forwarded(?:-|$)|x-real-ip$|x-original-|x-rewrite-|x-http-method(?:-|$)|x-host$|x-lark-mcp-allowed-tools$)/i.test(name);
 }
 
-async function update(env:Env,actor:LifecycleActor,id:string,revision:number,set:string,values:unknown[],condition:string,action:string,operationId:string,at:string,conditionValues:unknown[]=[]) {
+async function update(env:Env,actor:OperatorActor,id:string,revision:number,set:string,values:unknown[],condition:string,action:string,operationId:string,at:string,conditionValues:unknown[]=[]) {
   const results=await env.DB.batch([
     env.DB.prepare(`UPDATE runtime_installations SET ${set},updated_at=? WHERE id=? AND revision=? AND (${condition}) AND ${serviceAdminAuthoritySql}`)
       .bind(...values,at,id,revision,...conditionValues,...serviceAdminAuthorityBindings(env,actor)),
@@ -94,7 +91,7 @@ async function update(env:Env,actor:LifecycleActor,id:string,revision:number,set
   if(d1ChangeCount(results[1])!==1) throw changed();
 }
 
-async function finishCleanup(env:Env,actor:LifecycleActor,row:InstallationRow,at:string) {
+async function finishCleanup(env:Env,actor:OperatorActor,row:InstallationRow,at:string) {
   try {
     await env.RUNTIME_CREDENTIALS.getByName(row.id).clean(row.id,row.revision,row.credential_ref);
   } catch {
@@ -106,7 +103,7 @@ async function finishCleanup(env:Env,actor:LifecycleActor,row:InstallationRow,at
 
 /** Owns the cross-store sequence. Callers never commit a secret binding or retry
  * an unknown write themselves. A pending phase denies admission. */
-export async function changeRuntimeInstallation(env:Env,actor:LifecycleActor,id:string,input:InstallationChange,now=new Date()) {
+export async function changeRuntimeInstallation(env:Env,actor:OperatorActor,id:string,input:InstallationChange,now=new Date()) {
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||typeof input.operationId!=="string"||!/^[A-Za-z0-9_-]{1,96}$/.test(input.operationId)) throw invalidRuntimeOperation();
   await assertAdmin(env,actor);
   const row=await rowFor(env,id); const at=now.toISOString();
@@ -177,7 +174,7 @@ export async function changeRuntimeInstallation(env:Env,actor:LifecycleActor,id:
   return readRuntimeInstallation(env,actor,id);
 }
 
-export async function setRuntimeAccess(env:Env,actor:LifecycleActor,id:string,subject:string,input:{state:"granted"|"revoked";expectedRevision:number;expiresAt:string|null},now=new Date()) {
+export async function setRuntimeAccess(env:Env,actor:OperatorActor,id:string,subject:string,input:{state:"granted"|"revoked";expectedRevision:number;expiresAt:string|null},now=new Date()) {
   const declared=requireRuntimeInstallation(env,id); const at=now.toISOString();
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||!["granted","revoked"].includes(input.state)
     ||(input.expiresAt!==null&&(!Number.isFinite(Date.parse(input.expiresAt))||new Date(input.expiresAt).toISOString()!==input.expiresAt||input.expiresAt<=at))) throw invalidRuntimeOperation();
@@ -202,7 +199,7 @@ export async function setRuntimeAccess(env:Env,actor:LifecycleActor,id:string,su
   return readRuntimeAccess(env,actor,id,subject);
 }
 
-export async function readRuntimeAccess(env:Env,actor:LifecycleActor,id:string,subject:string) {
+export async function readRuntimeAccess(env:Env,actor:OperatorActor,id:string,subject:string) {
   requireRuntimeInstallation(env,id);
   await assertAdmin(env,actor);
   const row=await env.DB.prepare("SELECT user_id,revision,state,expires_at FROM runtime_installation_access WHERE installation_id=? AND user_id=?").bind(id,subject).first<{user_id:string;revision:number;state:string;expires_at:string|null}>();
@@ -212,7 +209,7 @@ export async function readRuntimeAccess(env:Env,actor:LifecycleActor,id:string,s
 
 /** Metadata-only stages reconcile an unknown result even after a later operation.
  * The operator must read the current installation before starting another write. */
-export async function readRuntimeOperation(env:Env,actor:LifecycleActor,id:string,operationId:string) {
+export async function readRuntimeOperation(env:Env,actor:OperatorActor,id:string,operationId:string) {
   requireRuntimeInstallation(env,id);await assertAdmin(env,actor);
   const rows=await env.DB.prepare(`SELECT action,at FROM operator_mutation_audit
     WHERE target_type='runtime_installation' AND target_id=? AND json_extract(meta,'$.operation_id')=? ORDER BY rowid LIMIT 8`)
@@ -220,7 +217,7 @@ export async function readRuntimeOperation(env:Env,actor:LifecycleActor,id:strin
   await assertAdmin(env,actor);return rows.results;
 }
 
-export async function configureRuntimeInstallation(env:Env,actor:LifecycleActor,id:string,now=new Date(),path?:string) {
+export async function configureRuntimeInstallation(env:Env,actor:OperatorActor,id:string,now=new Date(),path?:string) {
   const declared=requireRuntimeInstallation(env,id); const at=now.toISOString();
   await assertAdmin(env,actor);
   const resource=configuredResource(declared,path);

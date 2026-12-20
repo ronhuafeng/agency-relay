@@ -1,9 +1,8 @@
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
-import { generateId, nowIso } from "../crypto";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { nowIso } from "../crypto";
 import { HttpError, userNotFound } from "../errors";
 import { d1ChangeCount } from "../records";
 import { GROK_SQL } from "./credential-policy";
-import type { LifecycleActor } from "./principal";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
 
 export const XAI_SURFACE = "surface:xai";
@@ -28,7 +27,7 @@ export async function listXaiAccess(env: Env, userId: string): Promise<Array<{ac
   return result.results.map(row => ({...row, granted: row.granted === 1}));
 }
 
-export async function setXaiAccess(env: Env, actor: LifecycleActor, input: {
+export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
   user_id: string; account_id: string; granted: boolean; expected_granted: boolean; expected_revision: number;
 }, now = new Date()): Promise<void> {
   const conflict = () => new HttpError(409, "The grant or connection changed. Read current access before saving.", "invalid_request_error", "xai_access_changed");
@@ -47,11 +46,12 @@ export async function setXaiAccess(env: Env, actor: LifecycleActor, input: {
     ON CONFLICT(user_id, credential_id) DO UPDATE SET
       updated_at = excluded.updated_at, granted = excluded.granted, revision = excluded.revision`)
     .bind(input.user_id, input.account_id, at, Number(input.granted), input.expected_revision, Number(input.expected_granted), ...authority);
-  const result = await env.DB.batch([change, env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ? WHERE changes() = 1`)
-    .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role,
-      input.granted ? "xai_access.grant" : "xai_access.revoke", input.user_id, actor.requestId,
-      JSON.stringify({account_id: input.account_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}))]);
+  const result = await env.DB.batch([change, operatorAuditStatement(env, actor, {
+    action: input.granted ? "xai_access.grant" : "xai_access.revoke",
+    targetType: "user",
+    targetId: input.user_id,
+    meta: {account_id: input.account_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}
+  }, at, {whenChanged: 1})]);
   if (d1ChangeCount(result[1]) !== 1) {
     await assertServiceAdmin(env, actor);
     throw conflict();

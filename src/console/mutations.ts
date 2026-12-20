@@ -15,7 +15,8 @@ import { readTokenResult } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { userRole, userStatus } from "../auth/principal";
-import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type CredentialKind, type OrganizationSurface } from "../auth/credential-defaults";
+import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type CredentialKind, type OrganizationSurface } from "../auth/credential-defaults";
+import { operatorActor } from "../control/mutation-audit";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
 import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
@@ -70,7 +71,7 @@ export async function routeDashboardUiMutation(
         delete body.review;
         const selected=runtimeToolNames(body);
         const domains=await readLarkOpenApiDomains();
-        const installation=await readRuntimeInstallation(env,credentialActor(operator),runtime[1]!);
+        const installation=await readRuntimeInstallation(env,operatorActor(operator),runtime[1]!);
         if(installation.profile!=="lark.doc"||installation.phase!=="ready"||!installation.feishu_tools
           ||installation.state==="unconfigured"||installation.state==="retired"||String(installation.revision)!==body.expectedRevision) {
           throw new HttpError(409,"Read current tool settings.","invalid_request_error","runtime_changed");
@@ -79,12 +80,12 @@ export async function routeDashboardUiMutation(
         const main=createElement(RuntimeToolsReview,{installation,domains,selected,operationId:crypto.randomUUID()});
         return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",nonce,main}),200,nonce);
       }
-      await mutateRuntimeInstallation(env,credentialActor(operator),runtime[1]!,body,operator.now);
+      await mutateRuntimeInstallation(env,operatorActor(operator),runtime[1]!,body,operator.now);
       flash={kind:"runtime_changed",return_url,message:"工具服务已更新。"};
     } catch(error) {
       if(body.action==="tools"&&error instanceof HttpError&&error.code==="runtime_changed") {
         // A browser can repeat a POST after losing the socket before the response headers.
-        const current=await readRuntimeInstallation(env,credentialActor(operator),runtime[1]!).catch(()=>null);
+        const current=await readRuntimeInstallation(env,operatorActor(operator),runtime[1]!).catch(()=>null);
         if(!current||current.operation_id===body.operationId) {
           return consoleUnknownOutcome(return_url,"这次工具变更结果尚未确认。请读取当前配置，核对开放的工具。","查看当前配置");
         }
@@ -110,7 +111,7 @@ export async function routeDashboardUiMutation(
     const accountId = retirementTask ? decodeURIComponent(retirementTask[2]!) : undefined;
     const surface = credentialDefault?.[1];
     const grant = surface ? `surface:${surface}` as OrganizationSurface : undefined;
-    const credentialActorValue = credentialActor(operator);
+    const credentialActorValue = operatorActor(operator);
     try {
       requireConfirmation(body, "Credential change");
       let flash: DashboardMutationFlash;
@@ -325,7 +326,7 @@ export async function routeDashboardUiMutation(
     const granted = action === "grant";
     const expectedRevision = requiredNonNegativeIntegerField(body, "expected_revision");
     try {
-      await setXaiAccess(env, credentialActor(operator), {user_id: userId, account_id: accountId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
+      await setXaiAccess(env, operatorActor(operator), {user_id: userId, account_id: accountId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
     } catch (error) {
       if (error instanceof HttpError && error.code === "xai_access_changed") {
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status, stringField(body, "person_return"));
@@ -390,7 +391,7 @@ export async function routeDashboardUiMutation(
   if (codexUiMatch?.[2] === "daily-usage") {
     const authId = decodeURIComponent(codexUiMatch[1]);
     const returnFields = mutationReturn(body);
-    const actor = credentialActor(operator);
+    const actor = operatorActor(operator);
     try {
       await saveDailyUsageSettings(env, deps.fetch, actor, authId, body, deps.now, request.signal);
     } catch (error) {
@@ -521,7 +522,7 @@ export async function routeDashboardUiMutation(
     const provider: CredentialKind = logoutMatch[1] === "codex-auths" ? "codex" : "grok";
     const accountId = decodeURIComponent(logoutMatch[2]!);
     let result: Awaited<ReturnType<typeof disconnectCredential>>;
-    try { result = await disconnectCredential(env,credentialActor(operator),{kind:provider,account_id:accountId},() => revokeStoredToken(env,provider,accountId),operator.now); }
+    try { result = await disconnectCredential(env,operatorActor(operator),{kind:provider,account_id:accountId},() => revokeStoredToken(env,provider,accountId),operator.now); }
     catch(error) {
       if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
       throw error;

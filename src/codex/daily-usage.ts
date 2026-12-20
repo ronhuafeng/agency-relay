@@ -1,9 +1,7 @@
-import type { CredentialActor } from "../auth/credential-defaults";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
 import { CODEX_SHARED_SQL } from "../auth/credential-policy";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
 import { readTokenResult } from "../auth/token-result";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
-import { generateId } from "../crypto";
 import { codexAuthNotFound, HttpError } from "../errors";
 import { d1ChangeCount } from "../records";
 import { getCodexAuth } from "./credential-store";
@@ -154,7 +152,7 @@ function submittedDate(value: unknown, today: string): string {
 export async function saveDailyUsageSettings(
   env: Env,
   upstreamFetch: typeof fetch,
-  actor: CredentialActor,
+  actor: OperatorActor,
   accountId: string,
   fields: Record<string, unknown>,
   clock: () => Date,
@@ -223,10 +221,12 @@ export async function saveDailyUsageSettings(
         AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(JSON.stringify(policy), accountId, currentRevision, account.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
-    env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT ?, ?, ?, ?, ?, ?, ?, 'credential.codex_daily_usage', 'credential', ?, 'ok', ?, ? WHERE changes() = 1`)
-      .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId, actor.role, accountId,
-        actor.requestId, JSON.stringify({ action, revision: currentRevision + 1, enabled: policy.enabled }))
+    operatorAuditStatement(env, actor, {
+      action: "credential.codex_daily_usage",
+      targetType: "credential",
+      targetId: accountId,
+      meta: { action, revision: currentRevision + 1, enabled: policy.enabled }
+    }, at, { whenChanged: 1 })
   ]);
   if (d1ChangeCount(write) === 1 && d1ChangeCount(audit) === 1) return;
   await assertServiceAdmin(env, actor);
