@@ -255,7 +255,9 @@ color is not an availability signal.
 
 The `dark-*` tokens replace the corresponding light roles under the system color
 scheme. They preserve the same meanings. Do not infer a dark value by dimming a
-light color. Runtime CSS uses the generated token names.
+light color. A frontmatter color and its runtime CSS custom property share the
+canonical token name: `card` and `dark-card` are both `--color-card`, switched by
+the color scheme.
 
 Success, warning and error colors must accompany a readable state or icon with an
 accessible name. A valid key, enabled member, usable upstream account and successful
