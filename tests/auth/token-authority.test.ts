@@ -232,6 +232,24 @@ describe("TokenAuthority", () => {
       expect(fixture.fetchMock).not.toHaveBeenCalled();
     });
 
+    it("creates no storage when revoking a name that never stored a record", async () => {
+      const fixture = makeTokenAuthorityFixture();
+
+      await fixture.authority.revoke(provider.source);
+
+      expect(fixture.storage.size).toBe(0);
+      expect(fixture.storage.alarmAt).toBeUndefined();
+    });
+
+    it("removes a stored record that can no longer be read", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      await fixture.storage.put(provider.key, await encryptJson("another-key", provider.record({ expires_at: FUTURE })));
+
+      await fixture.authority.revoke(provider.source);
+
+      await expect(fixture.storage.get(provider.key)).resolves.toBeUndefined();
+    });
+
     it("does not let an older refresh restore a revoked record or its alarm", async () => {
       const fixture = makeTokenAuthorityFixture();
       const gate = holdFetch(fixture);
@@ -569,6 +587,10 @@ function base64UrlJson(value: unknown): string {
 class FakeStorage {
   private readonly values = new Map<string, unknown>();
   alarmAt?: number;
+
+  get size(): number {
+    return this.values.size;
+  }
 
   async get<T>(key: string): Promise<T | undefined> {
     return this.values.get(key) as T | undefined;

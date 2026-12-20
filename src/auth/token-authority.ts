@@ -207,10 +207,12 @@ export class TokenAuthority extends DurableObject<Env> {
 
   /**
    * Keeps no token material: a readable record becomes its tombstone, which still
-   * answers "not active", and a record that cannot be read is deleted.
+   * answers "not active", and a record that cannot be read is deleted. A name that
+   * never stored a record is left untouched, so revoking it creates no storage.
    */
   async revoke(source: CapabilitySource): Promise<void> {
     const k = recordKind(source);
+    if (await this.ctx.storage.get(k.storageKey) === undefined) return;
     const stored = await this.load(k).catch(() => undefined);
     const ciphertext = stored && await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, k.tombstone(stored.record));
     await this.ctx.storage.transaction(async (txn) => {

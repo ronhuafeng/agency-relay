@@ -13,13 +13,13 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => { vi.useRealTimers(); });
   f.deps.now = () => new Date();
-  const vaults=new Map<string,TokenAuthority>();
+  const vaults=new Map<string,TokenAuthority>(), vaultStores=new Map<string,Map<string,unknown>>();
   Object.assign(f.env,{TOKEN_AUTHORITY:{idFromName:(x:string)=>x,get:(id:string)=>{
     let obj=vaults.get(id);
     if(!obj){
-      const kv=new Map<string,unknown>();
+      const kv=new Map<string,unknown>();vaultStores.set(id,kv);
       const storage={get:(k:string)=>Promise.resolve(kv.get(k)),put:(k:string,v:unknown)=>Promise.resolve(kv.set(k,v)),
-        delete:(k:string)=>Promise.resolve(kv.delete(k)),setAlarm:async()=>{}, deleteAlarm:async()=>{},
+        delete:(k:string)=>Promise.resolve(kv.delete(k)),deleteAll:async()=>kv.clear(),setAlarm:async()=>{}, deleteAlarm:async()=>{},
         transaction:<T>(fn:(tx:unknown)=>T)=>fn(storage)};
       obj=new TokenAuthority({storage} as unknown as DurableObjectState,f.env);vaults.set(id,obj);
     }
@@ -138,8 +138,12 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     const action=interfacePath+"/"+connection!.id+"/disconnect";
     expect((await web(cookies.admin!,action,{confirm:true})).status).toBe(404);
     const pending=await begin(owner,connection!.id);
+    const connected=await f.env.DB.prepare("SELECT vault_id FROM personal_codex_connections WHERE credential_id=?").bind(connection!.id).first<{vault_id:string}>();
+    expect(vaultStores.get("personal-codex:"+connected!.vault_id)?.size).toBeGreaterThan(0);
     expect((await web(cookies[owner]!,action,{confirm:true})).status).toBe(303);
     expect((await web(cookies[owner]!,action,{confirm:true})).status).toBe(303);
+    // A vault id is used once: the disconnected vault keeps nothing at all.
+    expect(vaultStores.get("personal-codex:"+connected!.vault_id)?.size).toBe(0);
     const events = await f.env.DB.prepare(`SELECT action, actor_user_id, actor_role, target_id, result, request_id
       FROM operator_mutation_audit WHERE target_type='personal_codex_connection' AND target_id=? ORDER BY rowid`)
       .bind(connection!.id).all();
