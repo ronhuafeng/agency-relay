@@ -52,3 +52,11 @@ authentication from this configuration.
 The Cloudflare plugin bundles its upstream MCP connection; account access needs
 separate host-local authentication. Keep credentials outside committed plugin
 configuration.
+
+## Vendored skills
+
+`.agents/skills/product-design-loop` and `.agents/skills/ui-audit` are copies of
+upstream skill directories. Update both together from one verified upstream
+commit. Compare each installed directory with its upstream Git tree, then verify
+[role setup](../skills/ui-audit/references/codex.md) and project skill discovery
+in a new session. Keep role files local.

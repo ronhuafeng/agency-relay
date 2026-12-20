@@ -16,7 +16,7 @@ An expired or unbound callback asks the browser to start a fresh login. A provid
 
 ## 2. Email-first identity
 
-Exchange the Feishu authorization code on the server, then read the mailbox from the user-info response. Prefer `enterprise_email` when its domain matches; otherwise use `email`. Missing, malformed, expired, or non-organization identity fails closed. An unsigned email header, request body, query parameter, cookie forged without a server session, or service token cannot identify a console user. Feishu `open_id` is not an account key. Do not store the Feishu access token or refresh token.
+Exchange the Feishu authorization code on the server, then read the mailbox from the user-info response. Prefer `enterprise_email` when its domain matches; otherwise use `email`. Missing, malformed, expired, or non-organization identity fails closed, and so does a profile that names no tenant. An unsigned email header, request body, query parameter, cookie forged without a server session, or service token cannot identify a console user. Feishu `open_id` is not an account key. Do not store the Feishu access token or refresh token.
 
 Normalize the trusted email with `trim().toLowerCase()`. This is the organization's application identity policy, not a universal claim about every email system. Do not strip plus tags, remove dots, merge aliases, infer a person from a name, or use `sub` to match an account. Email-domain matching must respect domain boundaries; a similar suffix is not an authorized domain.
 

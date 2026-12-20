@@ -40,7 +40,8 @@ exact values, component defaults and page overrides can change independently.
 
 Use existing standards instead of creating a private token schema, resolver,
 compiler or design platform. Generated artifacts are projections, not editable
-authorities. Do not infer a rendered defect from a class name, stylesheet size or
+authorities: do not hand-edit generated values, bypass tokens with page styling,
+or weaken a check to make a proposal pass. Do not infer a rendered defect from a class name, stylesheet size or
 first declaration; inspect the real cascade and geometry.
 
 ## Token boundary
