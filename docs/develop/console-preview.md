@@ -75,7 +75,7 @@ different confirmation states. Record the expected relationship, observed
 spread and disposition per group. A missing state or group limits the claim
 to the observed part of the page.
 
-For **Upstream connections**, open the team Codex connection in the long
+For **Credentials** (上游连接), open the team ChatGPT credential in the long
 scenario. At 857 × 820, compare both date labels and values, maintenance
 buttons and the blocked disconnect with its explanation. Open migration and
 verify the selection survives cancellation. Check the populated scenario for
