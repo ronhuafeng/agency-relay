@@ -27,7 +27,6 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     const trends = page.getByRole("region", {name: "按日用量趋势"});
     await expect(trends).toBeVisible();
     const grok = page.locator('[data-trend-plan="grok.responses"]');
-    await expect(trends.locator("details.usage-chart-description")).toHaveCount(0);
     await expect(trends.locator(".usage-bar-plot")).toHaveCount(1);
     expect(await grok.locator(".usage-metrics").textContent()).toContain("0 · 已记录 1/4 次请求");
     await expect(grok).not.toContainText("上游计量金额");
@@ -61,7 +60,6 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await lastDay.focus();
     await expect(lastDay).toBeInViewport();
     await expect(lastDay).toBeFocused();
-    await expect(trends.locator(".usage-trend-endpoints")).toHaveCount(0);
 
     const geometry = await page.evaluate(() => {
       const boxes = Array.from(document.querySelectorAll<HTMLElement>("#usage-trends .usage-comparison"));

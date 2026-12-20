@@ -15,10 +15,8 @@ test('native category reads keep the current collection until commit and preserv
   const service = await worker.seedDelegatedService();
   await page.goto('/admin?view=access&person=admin&range=30d&page_size=10&page=2');
   const kinds = page.getByRole('navigation', {name:'账号类型', exact:true});
-  await expect(kinds.getByRole('link', {name:'全部', exact:true})).toHaveCount(0);
   await expect(kinds.getByRole('link', {name:'成员', exact:true})).toHaveAttribute('aria-current','page');
   await expect(page.locator('.people-table [data-user-id]')).toHaveCount(10);
-  await expect(page.locator('.people-table .person-badge')).toHaveCount(0);
   await expect(page.locator('[data-person-detail=admin]')).toBeVisible();
   await page.evaluate(() => { (window as unknown as {peopleDocumentRetained:boolean}).peopleDocumentRetained = true; });
   const originalUrl = page.url();

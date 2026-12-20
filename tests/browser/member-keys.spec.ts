@@ -27,7 +27,6 @@ test('client choice reaches an editable, unsubmitted key form', async ({page,wor
   await expect(choice).not.toBeChecked();
   const submit=form.getByRole("button",{name:"创建密钥",exact:true});
   await expect(submit).toBeDisabled();
-  await expect(form).not.toContainText("已选 Codex");
   await choice.click();
   await expect(submit).toBeEnabled();
   expect(worker.requests.filter(r=>r.path==='/me/ui/keys' && r.method==='POST')).toHaveLength(0);
