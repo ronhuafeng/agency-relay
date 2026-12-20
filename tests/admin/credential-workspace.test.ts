@@ -125,8 +125,8 @@ describe("native credential task commit boundary", () => {
     const defaults = f.defaults();
     f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='new'");
     const response = await f.request("/admin/ui/credentials/old/migrate", [
-      ["replacement_credential_id", "new"], ["key_ids[]", "move"], ["key_ids[]", "keep"],
-      ["default_surfaces[]", "grok"], ["default_surfaces[]", "xai"], ["confirm", "1"]
+      ["replacement_credential_id", "new"], ["key_ids", "move"], ["key_ids", "keep"],
+      ["default_surfaces", "grok"], ["default_surfaces", "xai"], ["confirm", "1"]
     ]);
     expect(response.status).toBe(403);
     expect(new JSDOM(await response.text()).window.document.querySelector('[data-error-code="xai_access_denied"]')).not.toBeNull();
@@ -156,7 +156,7 @@ describe("native credential task commit boundary", () => {
   it("migrates explicit selections, then reports partial disconnect and explicit cleanup without restoring metadata", async () => {
     const f = await fixture();
     const before = f.bindings();
-    const migrate = [["replacement_credential_id", "new"], ["key_ids[]", "move"], ["default_surfaces[]", "grok"]] as [string, string][];
+    const migrate = [["replacement_credential_id", "new"], ["key_ids", "move"], ["default_surfaces", "grok"]] as [string, string][];
     expect((await f.request("/admin/ui/credentials/old/migrate", migrate)).status).toBe(400);
     expect(f.bindings()).toEqual(before); expect(f.status()).toEqual({status: "active"}); expect(f.audits()).toHaveLength(0);
     const migrated = await f.request("/admin/ui/credentials/old/migrate", [...migrate, ["confirm", "1"]]);
@@ -170,7 +170,7 @@ describe("native credential task commit boundary", () => {
     expect(f.defaults()).toEqual([{surface_grant: "surface:grok", credential_id: "new"}, {surface_grant: "surface:xai", credential_id: "old"}]);
     expect((await f.request("/admin/ui/credentials/old/logout", [["confirm", "1"]])).status).toBe(409);
     expect(f.status()).toEqual({status: "retiring"}); expect(f.cleanup).toEqual([]);
-    expect((await f.request("/admin/ui/credentials/old/migrate", [["replacement_credential_id", "new"], ["key_ids[]", "keep"], ["default_surfaces[]", "xai"], ["confirm", "1"]])).status).toBe(200);
+    expect((await f.request("/admin/ui/credentials/old/migrate", [["replacement_credential_id", "new"], ["key_ids", "keep"], ["default_surfaces", "xai"], ["confirm", "1"]])).status).toBe(200);
     const moved = f.bindings(); const defaults = f.defaults();
     f.failCleanup(true);
     expect((await f.request("/admin/ui/credentials/old/logout", [])).status).toBe(400);
@@ -234,7 +234,7 @@ describe("native credential task commit boundary", () => {
     for (const id of ["codex-old", "codex-new"]) seedCredential(f.db, {id, expires_at: "2026-09-01T00:00:00.000Z", at: NOW.toISOString()});
     seedKey(f.db, {id: "codex-key", user_id: "member", key_prefix: "display_codex", key_hash: "invalid-display-only-hash", at: NOW.toISOString(), bindings: {"surface:codex": "codex-old"}});
     setDefaultCredential(f.db, "surface:codex", "codex-old", NOW.toISOString());
-    const fields: [string,string][] = [["replacement_credential_id","codex-new"],["key_ids[]","codex-key"],["default_surfaces[]","codex"]];
+    const fields: [string,string][] = [["replacement_credential_id","codex-new"],["key_ids","codex-key"],["default_surfaces","codex"]];
     expect((await f.request("/admin/ui/credentials/codex-old/migrate",fields)).status).toBe(400);
     expect(f.audits()).toHaveLength(0);
     const migrated = await f.request("/admin/ui/credentials/codex-old/migrate",[...fields,["confirm","1"]]);

@@ -106,7 +106,7 @@ export async function routeDashboardUiMutation(
     }
     return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,status);
   }
-  const body = await readFormObject(request);
+  const body = await readFormObject(request, ["clients", "key_ids", "default_surfaces"]);
 
   const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
@@ -193,7 +193,7 @@ export async function routeDashboardUiMutation(
 
   const createKey = url.pathname === "/admin/ui/keys";
   if (createKey) {
-    const scopes = stringArrayField(body, "scopes") ?? formProductScopes(body);
+    const scopes = formProductScopes(body);
     const created = await issueApiKey(operator, {
       user_id: requiredTrimmedString(body, "user_id"),
       name: typeof body.name === "string" ? body.name : "",
@@ -220,7 +220,7 @@ export async function routeDashboardUiMutation(
     try {
       result = await issueReplacementApiKey(operator, keyId, dashboardKeyExpiry(body));
     } catch (error) {
-      if (!(error instanceof HttpError) || !["invalid_expires_at", "expiry_in_past", "expiry_too_far", "invalid_expires_at_utc", "ambiguous_expiry"].includes(error.code ?? "")) throw error;
+      if (!(error instanceof HttpError) || !["invalid_expires_at", "expiry_in_past", "expiry_too_far", "invalid_expires_at_utc"].includes(error.code ?? "")) throw error;
       const key = await getApiKeyById(env, keyId);
       if (!key) throw error;
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"key_replacement_error", key_id:keyId, user_id:key.user_id, ...consoleError(error.code)}, error.status, stringField(body, "key_return"));
@@ -573,14 +573,8 @@ async function dashboardAfterMutation(
   return status === 200 ? response : new Response(response.body, { status, headers: response.headers });
 }
 
-export function formProductScopes(body: JsonObject): string[] {
-  const raw = body.clients;
-  const clientIds = Array.isArray(raw)
-    ? raw.map(String)
-    : typeof raw === "string" && raw.trim()
-      ? [raw.trim()]
-      : [];
-  return clientIds.map((clientId) => {
+function formProductScopes(body: JsonObject): string[] {
+  return (stringArrayField(body, "clients") ?? []).map((clientId) => {
     const access = PRODUCT_ACCESS[clientId as keyof typeof PRODUCT_ACCESS];
     if (!access) {
       throw new HttpError(400, "Unknown client", "invalid_request_error", "invalid_clients");
@@ -606,11 +600,9 @@ function mutationReturn(body: JsonObject): [string | undefined, string | undefin
   return [stringField(body, "return_q"), stringField(body, "return_page")];
 }
 
+/** The form's UTC expiry: absent keeps the issuance default, empty means none chosen. */
 function dashboardKeyExpiry(body: JsonObject): string | null | undefined {
-  if (!("expires_at_utc" in body)) return nullableStringField(body, "expires_at");
-  if ("expires_at" in body) {
-    throw new HttpError(400, "Provide only one expiry date and time.", "invalid_request_error", "ambiguous_expiry");
-  }
+  if (!("expires_at_utc" in body)) return undefined;
   const invalid = () => new HttpError(400, "Choose a valid expiry date and time in UTC.", "invalid_request_error", "invalid_expires_at_utc");
   if (typeof body.expires_at_utc !== "string") throw invalid();
   const value = body.expires_at_utc.trim();

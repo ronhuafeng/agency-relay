@@ -93,8 +93,8 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     const migration = page.locator('[data-action="credential-migrate"]');
     if (script) await page.getByRole('button', {name:'迁移绑定与默认连接',exact:true}).click();
     await migration.getByRole('combobox', {name: '替代连接', exact: true}).selectOption('task-new');
-    await migration.locator('input[name="key_ids[]"][value="task-move"]').check();
-    await migration.locator('input[name="default_surfaces[]"][value="grok"]').check();
+    await migration.locator('input[name="key_ids"][value="task-move"]').check();
+    await migration.locator('input[name="default_surfaces"][value="grok"]').check();
     if (script) {
       await migration.getByRole('button',{name:'迁移所选项目'}).click();
       const dialog = page.getByRole('alertdialog');
@@ -122,8 +122,8 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await page.locator('[data-mutation-flash="credential_migrated"]').getByRole('link', {name: '查看当前连接', exact: true}).click();
     if (script) await page.getByRole('button', {name:'迁移绑定与默认连接',exact:true}).click();
     await migration.getByRole('combobox', {name: '替代连接', exact: true}).selectOption('task-new');
-    await migration.locator('input[name="key_ids[]"][value="task-keep"]').check();
-    await migration.locator('input[name="default_surfaces[]"][value="xai"]').check();
+    await migration.locator('input[name="key_ids"][value="task-keep"]').check();
+    await migration.locator('input[name="default_surfaces"][value="xai"]').check();
     await submit(page, migration, migration.getByRole('button', {name: '迁移所选项目', exact: true}), script, '迁移所选项目');
     await expect(page.locator('[data-mutation-flash="credential_migrated"]')).toBeVisible();
     expect(worker.credentialBindings().every(row => row.credential_id === 'task-new')).toBe(true);

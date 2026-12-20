@@ -1,8 +1,7 @@
 import {verification} from "../verification/service";
 import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
-import { formProductScopes } from "./mutations";
 import { wantsHtml, isAdminDashboardPage, isOwnConsolePath } from "./request";
-import { type JsonObject, nullableStringField } from "../control/input";
+import { type JsonObject, nullableStringField, readFormObject } from "../control/input";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { revokeRuntimeClient } from "../runtime/console";
 import { runtimeMemberHref } from "./runtime-location";
@@ -258,7 +257,7 @@ async function ownKeyResponse(
       rejectMemberCredentialChoice(body, Boolean(service));
       const canonical = JSON.stringify({ actor: principal.id, ...(service ? {service:service.id} : {}), action: url.pathname,
         name: typeof body.name === "string" ? body.name.trim() : body.name ?? null,
-        surfaces: memberStringList(body, "surfaces").concat(memberStringList(body, "scopes"), formProductScopes(body)).sort(),
+        surfaces: memberStringList(body, "surfaces").sort(),
         ...(typeof body.personal_codex_id==="string" && body.personal_codex_id ? {personal_codex_id:body.personal_codex_id} : {}),
         expires_at: typeof body.expires_at === "string" ? body.expires_at.trim() : null });
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
@@ -311,7 +310,7 @@ async function ownKeyOperation(request: Request, env: Env, url: URL, principal: 
     const issued = await issueMemberKey(env, actor, service?.id ?? principal.id, {
       name: body.name,
       ...(body.personal_codex_id ? {personal_codex_id:body.personal_codex_id as string} : {}),
-      surfaces: memberStringList(body, "surfaces").concat(memberStringList(body, "scopes"), formProductScopes(body)),
+      surfaces: memberStringList(body, "surfaces"),
       expires_at: nullableStringField(body, "expires_at")
     }, now, issuanceId, fingerprint);
     if (wantsHtml(request)) {
@@ -397,20 +396,10 @@ function rejectMemberCredentialChoice(body: JsonObject, delegated: boolean): voi
   }
 }
 
+/** A personal command body: the console form (where only `surfaces` is a list) or JSON. */
 async function readOwnBody(request: Request): Promise<JsonObject> {
   const contentType = request.headers.get("Content-Type") ?? "";
-  if (contentType.includes("application/x-www-form-urlencoded")) {
-    const params = new URLSearchParams(await request.text());
-    const body: JsonObject = {};
-    for (const [key, value] of params.entries()) {
-      const name = key.endsWith("[]") ? key.slice(0, -2) : key;
-      const existing = body[name];
-      if (existing === undefined) body[name] = key.endsWith("[]") ? [value] : value;
-      else if (Array.isArray(existing)) existing.push(value);
-      else body[name] = [existing, value];
-    }
-    return body;
-  }
+  if (contentType.includes("application/x-www-form-urlencoded")) return readFormObject(request, ["surfaces"]);
   if (!contentType.includes("json")) return {};
   const text = await request.text();
   if (!text.trim()) return {};
