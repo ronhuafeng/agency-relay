@@ -20,21 +20,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  select:
-    name: Select Live scope
-    runs-on: ubuntu-latest
-    outputs:
-      scope: ${{ steps.pick.outputs.scope }}
-    steps:
-      - id: pick
-        env:
-          REQUESTED: ${{ inputs.scope || 'Full' }}
-        run: echo "scope=$REQUESTED" >> "$GITHUB_OUTPUT"
-
   credit_reconciliation:
     name: Accounting · Credit reconciliation
-    needs: [select]
-    if: needs.select.outputs.scope == 'Credit-Reconciliation'
+    if: inputs.scope == 'Credit-Reconciliation'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,8 +45,7 @@ jobs:
 
   audio_diagnostic:
     name: xAI · STT
-    needs: [select]
-    if: needs.select.outputs.scope == 'xAI-Audio'
+    if: inputs.scope == 'xAI-Audio'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -71,8 +58,7 @@ jobs:
 
   reachability:
     name: Reachability · Production ingress
-    needs: [select]
-    if: needs.select.outputs.scope == 'Full'
+    if: (inputs.scope || 'Full') == 'Full'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -99,8 +85,8 @@ jobs:
 
   codex_catalog:
     name: Codex · Catalog
-    needs: [select, reachability]
-    if: ${{ !cancelled() && (needs.select.outputs.scope == 'Codex-API' || needs.reachability.result == 'success') }}
+    needs: [reachability]
+    if: ${{ !cancelled() && (inputs.scope == 'Codex-API' || needs.reachability.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -139,10 +125,10 @@ jobs:
 
   codex_realtime:
     name: Codex · Realtime
-    needs: [select, codex_responses]
-    if: ${{ !cancelled() && (needs.select.outputs.scope == 'Codex-Realtime' || needs.codex_responses.result == 'success') }}
+    needs: [codex_responses]
+    if: ${{ !cancelled() && (inputs.scope == 'Codex-Realtime' || needs.codex_responses.result == 'success') }}
     env:
-      LIVE_SINGLE_CALL: ${{ needs.select.outputs.scope == 'Full' && '1' || '0' }}
+      LIVE_SINGLE_CALL: ${{ (inputs.scope || 'Full') == 'Full' && '1' || '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -155,8 +141,7 @@ jobs:
 
   codex_media:
     name: Codex · Media
-    needs: [select]
-    if: needs.select.outputs.scope == 'Codex-Media' || needs.select.outputs.scope == 'Codex-API'
+    if: inputs.scope == 'Codex-Media' || inputs.scope == 'Codex-API'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -176,8 +161,7 @@ jobs:
 
   codex_video:
     name: Codex · Video
-    needs: [select]
-    if: needs.select.outputs.scope == 'Codex-Video' || needs.select.outputs.scope == 'Codex-API'
+    if: inputs.scope == 'Codex-Video' || inputs.scope == 'Codex-API'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -191,8 +175,7 @@ jobs:
 
   codex_diagnostics:
     name: Codex · Diagnostics
-    needs: [select]
-    if: needs.select.outputs.scope == 'Codex-Diagnostics'
+    if: inputs.scope == 'Codex-Diagnostics'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -207,8 +190,7 @@ jobs:
 
   codex_dot:
     name: Codex · Dot discovery and notifications
-    needs: [select]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.select.outputs.scope == 'Codex-Dot'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.scope == 'Codex-Dot'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -217,17 +199,11 @@ jobs:
       - name: Check Dot discovery, presence and subscriptions
         env:
           LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
-        run: |
-          if [[ -z "${LIVE_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
-            echo "Missing dedicated personal Relay test key"
-            exit 1
-          fi
-          pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts
 
   codex_services:
     name: Codex · Personal service queries
-    needs: [select]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.select.outputs.scope == 'Codex-Services'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.scope == 'Codex-Services'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -236,17 +212,11 @@ jobs:
       - name: Check personal service reads and protocol negotiation
         env:
           LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
-        run: |
-          if [[ -z "${LIVE_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
-            echo "Missing dedicated personal Relay test key"
-            exit 1
-          fi
-          pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts
 
   codex_personal:
     name: Codex · Personal subscription
-    needs: [select]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.select.outputs.scope == 'Codex-Personal'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.scope == 'Codex-Personal'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -257,19 +227,15 @@ jobs:
       - name: Check personal routes and exploratory APIs
         env:
           LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
+          # Realtime and Diagnostics run with the same personal key.
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
           LIVE_REAPPLY_VOICE: '1'
-        run: |
-          if [[ -z "${LIVE_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
-            echo "Missing dedicated personal Relay test key"
-            exit 1
-          fi
-          export LIVE_ONLY_CODEX_SURFACE_API_KEY="$LIVE_PERSONAL_CHATGPT_TEST_KEY"
-          pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
 
   codex_client:
-    if: needs.select.outputs.scope == 'Full'
+    if: (inputs.scope || 'Full') == 'Full'
     name: Clients · Codex
-    needs: [select, codex_responses]
+    needs: [codex_responses]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -469,8 +435,8 @@ jobs:
 
   billing:
     name: Accounting · Billing
-    needs: [select, codex_contract, codex_responses, codex_client, grok_responses, grok_images, grok_videos, grok_client_text, grok_client_image, grok_client_video, credits]
-    if: ${{ !cancelled() && needs.select.outputs.scope == 'Full' }}
+    needs: [codex_contract, codex_responses, codex_client, grok_responses, grok_images, grok_videos, grok_client_text, grok_client_image, grok_client_video, credits]
+    if: ${{ !cancelled() && (inputs.scope || 'Full') == 'Full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -6,10 +6,8 @@ import { HOST, call, env, expectJson, isRecord, type LiveResponse } from "../sup
 // Never substitute a team key. A personal key alone does not authorize an attachment destination.
 const personalKey = () => env("LIVE_PERSONAL_CHATGPT_TEST_KEY");
 const room = process.env.LIVE_PERSONAL_CHATGPT_TEST_ROOM?.trim();
-const enabled = Boolean(process.env.LIVE_PERSONAL_CHATGPT_TEST_KEY?.trim());
-const personal = it.runIf(enabled);
 
-it.runIf(enabled && process.env.LIVE_REAPPLY_VOICE === "1")("reapplies the current personal voice and reads it back", async () => {
+it.runIf(process.env.LIVE_REAPPLY_VOICE === "1")("reapplies the current personal voice and reads it back", async () => {
   const settings = HOST.codex + "/backend-api/settings/";
   const read = async () => {
     const data = expectJson(await call(settings + "voices?voice_mode=wingman&spoken_language=en", personalKey()));
@@ -24,7 +22,7 @@ it.runIf(enabled && process.env.LIVE_REAPPLY_VOICE === "1")("reapplies the curre
   expect(await read() === voice).toBe(true);
 });
 
-it.runIf(enabled && room)("uploads one private test attachment and reads its issued content path", async () => {
+it.runIf(Boolean(room))("uploads one private test attachment and reads its issued content path", async () => {
   if (!room || !/^[\w-]{1,200}$/.test(room)) throw new Error("Invalid test room");
   await uploadAndRead(personalKey(), room);
 });
@@ -37,7 +35,7 @@ function check(response: LiveResponse, operation: string) {
   throw new Error(operation + " HTTP " + response.status + (code ? " " + code : ""));
 }
 
-personal("issues a short-lived Realtime client secret without caching it", async () => {
+it("issues a short-lived Realtime client secret without caching it", async () => {
   const response = await call(HOST.codex + "/v1/realtime/client_secrets", personalKey(), {
     method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ expires_after: { anchor: "created_at", seconds: 60 },
@@ -62,7 +60,7 @@ for (const [operation, path] of [
   ["encrypted content", estuary + "public_content/enc/" + missing],
   ["video status", "/v1/videos/video_" + missing.replaceAll("-", "")]
 ]) {
-  personal("rejects an unknown resource for " + operation, async () => {
+  it("rejects an unknown resource for " + operation, async () => {
     const response = await call(HOST.codex + path, personalKey(), {
       ...(path === files ? { method: "POST", body: attachment() } : {}), redirect: "manual"
     });
