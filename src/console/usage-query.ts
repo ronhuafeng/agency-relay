@@ -17,7 +17,7 @@ interface UsageQueryFilters {
   q: string | null;
   limit: number;
 }
-interface ParsedUsageQuery {
+export interface ParsedUsageQuery {
   mode: "all" | "day" | "range";
   filters: UsageQueryFilters;
   byUpstream: boolean;

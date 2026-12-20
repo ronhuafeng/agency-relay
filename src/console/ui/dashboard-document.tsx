@@ -44,7 +44,7 @@ function Navigation({model}: {readonly model: DashboardChromeModel}) {
   return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>
     {sections.map(([group,title]) => <SidebarGroup key={group} id={`section-${group}`} className="console-nav-group" data-nav-group={group}>
     <SidebarGroupLabel>{title}</SidebarGroupLabel>
-    <SidebarMenu>{DASHBOARD_VIEW_DEFINITIONS.filter((item) => item.group === group).map((item) => <SidebarMenuItem key={item.key}><SidebarMenuButton isActive={item.key === model.view}><a href={viewHref(item.key, model.view === "overview" || model.view === "usage" ? model.range?.key : undefined)} data-dashboard-link="" aria-current={item.key === model.view ? "page" : undefined}><Icon name={item.key} /><span>{item.title}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
+    <SidebarMenu>{DASHBOARD_VIEW_DEFINITIONS.filter((item) => item.group === group).map((item) => <SidebarMenuItem key={item.key}><SidebarMenuButton isActive={item.key === model.view}><a href={viewHref(item.key, model.view === "overview" || model.view === "usage" ? model.range?.trend.key : undefined)} data-dashboard-link="" aria-current={item.key === model.view ? "page" : undefined}><Icon name={item.key} /><span>{item.title}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
 }
 export function renderDashboardDocument(model: DashboardChromeModel, nonce: string, content: ReactNode, revision?: string): string {
@@ -53,7 +53,7 @@ export function renderDashboardDocument(model: DashboardChromeModel, nonce: stri
     layout: "organization", title: model.documentTitle, heading: dashboardViewTitle(model.view), appEnabled: model.appEnabled,
     styles: ranged ? ["usage"] : model.view === "audit" ? ["requests"] : [],
     email: model.operatorLabel, nav: <Navigation model={model} />,
-    view: model.view, range: ranged ? model.range?.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,
+    view: model.view, range: ranged ? model.range?.trend.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,
     readUrl: revision ? model.canonicalUrl : undefined, dataRevision: revision,
     main: content, confirm: true, nonce
   });

@@ -1,7 +1,7 @@
 import { personLabel } from "./format";
 import {isRuntimeSection} from "./runtime-location";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
-import { parseUsageTrendRange, parseUsageQuery } from "./usage-query";
+import type { ParsedUsageQuery, UsageTrendRange } from "./usage-query";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import { readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
@@ -51,7 +51,6 @@ export const DASHBOARD_VIEW_DEFINITIONS = [
   { key: "control-audit", title: "管理记录", group: "investigation" }
 ] as const;
 
-export type DashboardRangeKey = "1d" | "7d" | "30d";
 export type DashboardViewKey = typeof DASHBOARD_VIEW_DEFINITIONS[number]["key"] | "search";
 
 export function dashboardViewTitle(view: DashboardViewKey): string {
@@ -123,14 +122,9 @@ export interface AdminDashboardInput {
 }
 
 export interface DashboardRange {
-  key: DashboardRangeKey;
-  title: string;
-  label: string;
+  trend: UsageTrendRange;
+  query: ParsedUsageQuery;
   emptyLabel: string;
-  mode: "all" | "day" | "range";
-  day: string | null;
-  from: string | null;
-  to: string | null;
   rawUsageUrl: string;
 }
 
@@ -279,7 +273,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       break;
     }
     case "overview": {
-    const trendRange = parseUsageTrendRange(input.url, input.now);
+    const trendRange = base.range.trend;
     const [attempts, counts, codexAuths, daily, accounts, requestRows] = await Promise.all([
       queryRequestAttemptState(input.env, trendRange),
       dashboardInventoryCounts(input.env),
@@ -313,7 +307,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "usage": {
-    const parsed = parseUsageQuery(new URL(base.range.rawUsageUrl, input.url), {allowUpstream: true});
+    const parsed = base.range.query;
     const usageQuery = { mode: parsed.mode, byUpstream: parsed.byUpstream, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
     const [account, usage, mediaUsage, daily, baseline] = await Promise.all([
       requestedPerson ? getUser(input.env, requestedPerson) : null,
@@ -326,7 +320,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       view,
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
-      trends: {range: parseUsageTrendRange(input.url, input.now), initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
+      trends: {range: base.range.trend, initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
         filterLabel: [requestedPerson ? `账号：${personLabel(account, requestedPerson)}` : "", usageQuery.plan_id ? `执行计划：${usageQuery.plan_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),

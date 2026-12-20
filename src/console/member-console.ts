@@ -93,15 +93,15 @@ export async function memberConsoleResponse(input: {
       ||(section!==null&&(!installation||!runtimeSection))))
     return html(404,input.requestId,createElement(MemberMissingPage),input.principal,null,input.service);
   let trend: UsageTrendRange | undefined;
+  let search = "";
   if (view === "usage") {
     try {
       if ([...input.url.searchParams.keys()].some(key => !["area", "view", "range", "user_id", "q"].includes(key))) throw new Error("Unsupported usage page parameter");
       trend = parseUsageTrendRange(input.url, input.now);
-      parseUsageSearch(input.url);
+      search = parseUsageSearch(input.url);
     }
     catch { return html(400, input.requestId, createElement(ReadError, {title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, view, input.service); }
   }
-  const search = trend ? parseUsageSearch(input.url) : "";
   const setupKey = view === "setup" ? input.url.searchParams.get("key") : null;
   if (setupKey !== null && (!setupKey.trim() || input.url.searchParams.getAll("key").length!==1)) throw new HttpError(400,"Invalid key selection.");
   const readUrl = view==="setup" || view==="keys"
@@ -110,7 +110,7 @@ export async function memberConsoleResponse(input: {
     : trend ? memberHref("usage",undefined,input.service?.id)+"&range="+trend.key+(search ? "&q="+encodeURIComponent(search) : "")
     : memberHref(view,undefined,input.service?.id);
   try {
-    const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
+    const {body, data} = await renderView(input, view, trend, search, runtimeSection ?? "configuration");
     if(setupKey !== null || view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertReadAuthority();
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
@@ -207,7 +207,7 @@ async function renderView(input: {
   principal: ConsolePrincipal;
   service?: ServiceContext;
   now: Date;
-}, view: MemberView, trend: UsageTrendRange | undefined, runtimeSection: RuntimeMemberSection): Promise<{body: ReactNode; data: unknown}> {
+}, view: MemberView, trend: UsageTrendRange | undefined, search: string, runtimeSection: RuntimeMemberSection): Promise<{body: ReactNode; data: unknown}> {
   if(view==="integrations") {
     const model=await readRuntimeMember(input.env,input.request);
     return {body:createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:input.url.searchParams.get("installation"),selectedConsent:input.url.searchParams.get("consent"),section:runtimeSection}),data:model};
@@ -261,7 +261,6 @@ async function renderView(input: {
   }
   if (view === "usage") {
     const range = trend!;
-    const search = parseUsageSearch(input.url);
     const searchUrl = `${memberHref("usage", undefined, input.service?.id)}&range=${range.key}${search ? `&q=${encodeURIComponent(search)}` : ""}`;
     const query = {mode: "range", from: range.from, to: range.to, user_id: input.service?.id ?? input.principal.id, q: search, limit: 101} as const;
     const [usage, media, daily, baseline, credits] = await Promise.all([

@@ -20,7 +20,6 @@ export interface HomeAccount {
 
 export interface HomeModel {
   readonly canonicalUrl: string;
-  readonly range: {from: string | null; to: string | null};
   readonly userCount: number;
   readonly keyCount: number;
   readonly attempts: readonly RequestAttemptStateRow[];
@@ -61,7 +60,7 @@ function historicalFailures(model: HomeModel): AttentionItem[] {
     tone: "bad",
     title: executionPlanPresentation(row.plan_id).usageLabel,
     detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
-    href: inventoryUrl(model.canonicalUrl, { view: "audit", range: null, audit_plan: row.plan_id, audit_result: "error", audit_from: model.range.from, audit_to: model.range.to }, "request-history"),
+    href: inventoryUrl(model.canonicalUrl, { view: "audit", range: null, audit_plan: row.plan_id, audit_result: "error", audit_from: model.requestTrend.range.from, audit_to: model.requestTrend.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,
   }));
 }
