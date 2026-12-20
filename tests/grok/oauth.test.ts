@@ -4,13 +4,9 @@ import type { SubscriptionCredential } from "../../src/auth/subscription-account
 import type { AppDependencies } from "../../src/types";
 
 describe("Grok OIDC refresh", () => {
-  it("discovers the same-origin token endpoint and rotates tokens", async () => {
+  it("sends the refresh grant to the xAI token endpoint and rotates tokens", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/.well-known/openid-configuration")) {
-        expect(init).toMatchObject({ method: "GET", redirect: "manual" });
-        return Response.json({ token_endpoint: "https://auth.x.ai/oauth/token" });
-      }
-      expect(String(input)).toBe("https://auth.x.ai/oauth/token");
+      expect(String(input)).toBe("https://auth.x.ai/oauth2/token");
       expect(init).toMatchObject({ method: "POST", redirect: "manual" });
       const body = new URLSearchParams(String(init?.body));
       expect(body.get("grant_type")).toBe("refresh_token");
@@ -29,7 +25,7 @@ describe("Grok OIDC refresh", () => {
       new Date("2026-07-26T00:00:00.000Z")
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(refreshed).toMatchObject({
       access_token: "new-access",
       refresh_token: "new-refresh",
@@ -80,23 +76,24 @@ describe("Grok OIDC refresh", () => {
     }
   });
 
-  it("never sends a refresh token to a cross-origin discovered endpoint", async () => {
+  it("never follows a redirect with the refresh token", async () => {
     const refreshSecret = "never-send-cross-origin";
-    const fetchMock = vi.fn(async () => Response.json({
-      token_endpoint: "https://attacker.example/token"
-    }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.redirect).toBe("manual");
+      return new Response(null, { status: 307, headers: { Location: "https://attacker.example/token" } });
+    });
 
     const failure = await refreshGrokOidcToken(
-      deps(fetchMock),
+      deps(fetchMock as unknown as typeof fetch),
       credential({ refresh_token: refreshSecret })
     ).catch((error: unknown) => error);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://auth.x.ai/oauth2/token");
     expect(failure).toMatchObject({
       status: 502,
       code: "grok_token_refresh_failed"
     });
-    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain(refreshSecret);
   });
 });
 
@@ -108,7 +105,6 @@ function credential(
     capability_source: "grok",
     access_token: "old-access",
     refresh_token: "old-refresh",
-    oidc_issuer: "https://auth.x.ai",
     oidc_client_id: "grok-client",
     expires_at: "2026-07-26T00:05:00.000Z",
     status: "active",
@@ -127,10 +123,5 @@ function successfulFetch(
   tokenBody: Record<string, unknown>,
   tokenStatus = 200
 ): typeof fetch {
-  return vi.fn(async (input: RequestInfo | URL) => {
-    if (String(input).endsWith("/.well-known/openid-configuration")) {
-      return Response.json({ token_endpoint: "https://auth.x.ai/oauth/token" });
-    }
-    return Response.json(tokenBody, { status: tokenStatus });
-  }) as unknown as typeof fetch;
+  return vi.fn(async () => Response.json(tokenBody, { status: tokenStatus })) as unknown as typeof fetch;
 }

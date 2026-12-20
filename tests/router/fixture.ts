@@ -40,8 +40,6 @@ export interface FixtureOptions {
 
 const fixtureEnvBindings = {
   EGRESS_PROXY_SECRET: "egress-secret",
-  CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
-  CODEX_CLIENT_ID: "client",
   TOKEN_ENCRYPTION_KEY_V1: "secret",
   API_KEY_HASH_PEPPER: "pepper",
   ADMIN_SECRET: "admin-secret",

@@ -22,9 +22,9 @@ describe("Grok credential import and refresh classification", () => {
     expect(grok).toMatchObject({
       access_token: "xai",
       refresh_token: "xai-refresh",
-      oidc_issuer: "https://auth.x.ai",
       oidc_client_id: "grok-build"
     });
+    expect(grok).not.toHaveProperty("oidc_issuer");
   });
 
   it("requires complete supported Grok OIDC refresh material", () => {
@@ -45,7 +45,6 @@ describe("Grok credential import and refresh classification", () => {
     expect(normalizeGrokImport({ access_token: "access-only" })).toEqual({
       access_token: "access-only",
       refresh_token: undefined,
-      oidc_issuer: undefined,
       oidc_client_id: undefined,
       expires_at: undefined,
       account_ref: undefined
@@ -177,9 +176,9 @@ describe("Subscription account admin APIs", () => {
     expect(JSON.stringify(body)).not.toMatch(/grok-access-secret|grok-refresh-secret|grok-public-client/);
     const stored = fixture.subscriptionByName.get(`subscription:${created.account.id}`)?.credential;
     expect(stored).toMatchObject({
-      oidc_issuer: "https://auth.x.ai",
       oidc_client_id: "grok-public-client"
     });
+    expect(stored).not.toHaveProperty("oidc_issuer");
   });
 
   it("exposes subscription admin APIs on the CLI admin hostname", async () => {
@@ -361,8 +360,6 @@ function makeSubscriptionFixture(options: { fetch?: typeof fetch } = {}) {
 
   const env = {
     EGRESS_PROXY_SECRET: "egress-secret",
-    CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
-    CODEX_CLIENT_ID: "client",
     TOKEN_ENCRYPTION_KEY_V1: "secret",
     API_KEY_HASH_PEPPER: "pepper",
     ADMIN_SECRET: "admin-secret",

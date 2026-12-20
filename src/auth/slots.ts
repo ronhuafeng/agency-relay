@@ -7,6 +7,7 @@ import { vault } from "../codex/personal-subscriptions";
 import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { getApiKeySurfaceCredential } from "./bindings";
 import { credentialServes } from "./credential-policy";
+import { CODEX_OAUTH } from "./oauth";
 import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
 import { getSubscriptionAccount } from "./subscription-accounts";
@@ -75,7 +76,7 @@ export async function resolveCredentialSlot(
         JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=p.owner_user_id
         JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=p.credential_id
         WHERE p.credential_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
-        .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,env.CODEX_CLIENT_ID).first<{vault_id:string;credential_generation:number}>();
+        .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,CODEX_OAUTH.clientId).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
       const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(physicalAccountId,owned.vault_id,input.apiKeyId,owned.credential_generation));
       return { accessToken: fresh.access_token, accountId: fresh.account_id, physicalAccountId, personalCredentialGeneration: owned.credential_generation };

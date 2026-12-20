@@ -1,6 +1,7 @@
 import { decryptJson, encryptJson, type TokenCiphertext } from "../crypto";
 import { HttpError } from "../errors";
 import { personalCodexIdentity, personalCodexTokenExpiry, refreshCodexToken } from "../codex/oauth";
+import { CODEX_OAUTH } from "./oauth";
 import type { CodexToken, FreshAccessToken } from "../codex/types";
 import type { AppDependencies } from "../types";
 
@@ -53,7 +54,7 @@ export class PersonalGrantVault {
       WHERE k.id=? AND b.surface_grant='surface:codex' AND k.status='active'
         AND julianday(k.expires_at)>julianday(?)
         AND c.vault_id=? AND pc.credential_id=? AND pc.credential_generation=? AND pc.client_id=?`)
-      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, this.env.CODEX_CLIENT_ID).first();
+      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, CODEX_OAUTH.clientId).first();
   }
 
   private async read(p: Pointer): Promise<PersonalGrantRecord | null> {
@@ -67,7 +68,7 @@ export class PersonalGrantVault {
   private async current(p: Pointer): Promise<PersonalGrantRecord> {
     const record = await this.read(p);
     if (!record) throw reauth();
-    if (record.clientId !== this.env.CODEX_CLIENT_ID || record.token.auth_id !== p.connection || !personalCodexIdentity(record.token)) throw stale();
+    if (record.clientId !== CODEX_OAUTH.clientId || record.token.auth_id !== p.connection || !personalCodexIdentity(record.token)) throw stale();
     return record;
   }
 
@@ -102,7 +103,7 @@ export class PersonalGrantVault {
       if (!record.token.refresh_token) throw reauth();
       const previous = personalCodexIdentity(record.token);
       const next = await refreshCodexToken(
-        this.env, this.deps, { ...record.token, expires_at: undefined }, this.deps.now(), "proactive_expiry"
+        this.deps, { ...record.token, expires_at: undefined }, this.deps.now(), "proactive_expiry"
       );
       const identity = personalCodexIdentity(next);
       if (!identity || identity.subject !== previous?.subject || identity.accountId !== previous?.accountId) throw reauth();

@@ -514,8 +514,6 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
     API_KEY_HASH_PEPPER: "pepper-secret",
     ADMIN_SECRET: prohibitedValues[6] ?? "admin-secret",
     EGRESS_PROXY_SECRET: prohibitedValues[7] ?? "egress-secret",
-    CODEX_OAUTH_TOKEN_URL: "https://auth.example.test",
-    CODEX_CLIENT_ID: "client",
     REQUEST_AUDIT_RETENTION_DAYS: "30",
     // Codex egress leaves only through the VPC binding; the same upstream double stands in.
     EGRESS_PROXY: { fetch: fetchImpl },

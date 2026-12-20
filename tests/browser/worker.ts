@@ -84,8 +84,6 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     ADMIN_SECRET: "browser-fixture-operator-not-for-production",
     EGRESS_PROXY_SECRET: "browser-fixture-egress-not-for-production",
-    CODEX_OAUTH_TOKEN_URL: "https://provider.invalid/token",
-    CODEX_CLIENT_ID: "synthetic-browser-client",
     FEISHU_APP_ID: "synthetic-browser-app",
     FEISHU_APP_SECRET: "synthetic-browser-secret",
     REQUEST_AUDIT_RETENTION_DAYS: "7",

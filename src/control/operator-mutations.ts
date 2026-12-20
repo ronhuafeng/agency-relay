@@ -28,16 +28,11 @@ import {
   codexTokenFromParsedSession,
   parseCodexSessionArtifact
 } from "../codex/session-import";
-import {
-  beginCodexOAuth,
-  completeCodexOAuth
-} from "../codex/oauth";
+import { completeCodexOAuth } from "../codex/oauth";
 import { nowIso } from "../crypto";
 import { readTokenResult } from "../auth/token-result";
-import {
-  beginGrokOAuth,
-  completeGrokOAuth
-} from "../grok/oauth";
+import { completeGrokOAuth } from "../grok/oauth";
+import { CODEX_OAUTH, GROK_OAUTH, beginOAuth } from "../auth/oauth";
 import {
   listApiKeySurfaceCredentials,
   replaceApiKeySurfaceCredential,
@@ -350,7 +345,7 @@ export async function beginCodexCredentialOAuth(
   redirectUri?: string | null
 ): Promise<{ session_id: string; authorize_url: string; redirect_uri: string; expires_at: string }> {
   await requireCodexAuth(ctx, authId);
-  const pending = await beginCodexOAuth(ctx.env, {
+  const pending = await beginOAuth(ctx.env, CODEX_OAUTH, {
     credential_account_id: authId,
     redirect_uri: redirectUri
   }, ctx.now);
@@ -660,7 +655,7 @@ export async function beginGrokCredentialOAuth(
   expires_at: string;
 }> {
   const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  const pending = await beginGrokOAuth(ctx.env, {
+  const pending = await beginOAuth(ctx.env, GROK_OAUTH, {
     credential_account_id: accountId,
     redirect_uri: redirectUri
   }, ctx.now);
@@ -724,7 +719,6 @@ async function storeGrokMaterial(
     access_token: string;
     refresh_token?: string;
     id_token?: string;
-    oidc_issuer?: string;
     oidc_client_id?: string;
     expires_at?: string;
     account_ref?: string;
@@ -740,7 +734,6 @@ async function storeGrokMaterial(
     access_token: material.access_token,
     ...(material.refresh_token ? { refresh_token: material.refresh_token } : {}),
     ...(material.id_token ? { id_token: material.id_token } : {}),
-    ...(material.oidc_issuer ? { oidc_issuer: material.oidc_issuer } : {}),
     ...(material.oidc_client_id ? { oidc_client_id: material.oidc_client_id } : {}),
     ...(material.expires_at ? { expires_at: material.expires_at } : {}),
     ...(material.account_ref ? { account_ref: material.account_ref } : {}),

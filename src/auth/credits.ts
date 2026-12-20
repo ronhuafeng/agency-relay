@@ -1,3 +1,4 @@
+import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { isOrganizationLoginUser, organizationDomain } from "./principal";
 import { generateId, nowIso } from "../crypto";
@@ -399,7 +400,7 @@ export async function consumeSurfaceCredits(
   const xai = input.surface_grant === XAI_SURFACE;
   const codex = input.surface_grant === "surface:codex";
   const generation = input.personal_credential_generation ?? null;
-  const client = generation === null ? null : env.CODEX_CLIENT_ID;
+  const client = generation === null ? null : CODEX_OAUTH.clientId;
   const bound = [input.key_id ?? null, input.account_id ?? null, ...(codex ? [generation, client] : [])];
   const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id

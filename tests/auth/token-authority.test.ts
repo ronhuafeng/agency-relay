@@ -291,10 +291,7 @@ describe("TokenAuthority", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
     const fixture = makeTokenAuthorityFixture({
-      fetch: async (input, init) => {
-        if (String(input).endsWith("/.well-known/openid-configuration")) {
-          return Response.json({ token_endpoint: "https://auth.x.ai/oauth/token" });
-        }
+      fetch: async (_input, init) => {
         expect(new URLSearchParams(String(init?.body)).get("refresh_token")).toBe("old-grok-refresh");
         return Response.json({
           access_token: "new-grok-access",
@@ -317,7 +314,7 @@ describe("TokenAuthority", () => {
       "new-grok-access",
       "new-grok-access"
     ]);
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(2);
+    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.subscriptionStatus).toBe(status);
     const encrypted = await fixture.storage.get<TokenCiphertext>("subscription_credential");
     const stored = await decryptJson<SubscriptionCredential>("secret", encrypted!);
@@ -339,10 +336,7 @@ describe("TokenAuthority", () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
       const fixture = makeTokenAuthorityFixture({
-        fetch: async (input) => {
-          if (String(input).endsWith("/.well-known/openid-configuration")) {
-            return Response.json({ token_endpoint: "https://auth.x.ai/oauth/token" });
-          }
+        fetch: async () => {
           return Response.json({ error: oauthError }, { status: 400 });
         }
       });
@@ -357,7 +351,7 @@ describe("TokenAuthority", () => {
       await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
         code: "reauth_required"
       });
-      expect(fixture.fetchMock).toHaveBeenCalledTimes(2);
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     }
   );
 
@@ -365,10 +359,7 @@ describe("TokenAuthority", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
     const fixture = makeTokenAuthorityFixture({
-      fetch: async (input) => {
-        if (String(input).endsWith("/.well-known/openid-configuration")) {
-          return Response.json({ token_endpoint: "https://auth.x.ai/oauth/token" });
-        }
+      fetch: async () => {
         return Response.json({ error: "temporarily_unavailable" }, { status: 503 });
       }
     });
@@ -390,7 +381,7 @@ describe("TokenAuthority", () => {
     await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
       code: "grok_token_refresh_failed"
     });
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(4);
+    expect(fixture.fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("requires one reimport for legacy Grok credentials missing OIDC metadata", async () => {
@@ -399,7 +390,6 @@ describe("TokenAuthority", () => {
     const fixture = makeTokenAuthorityFixture();
     await fixture.authority.saveSubscriptionCredential({
       ...grokCredential(),
-      oidc_issuer: undefined,
       oidc_client_id: undefined
     });
 
@@ -541,10 +531,7 @@ describe("TokenAuthority", () => {
     let entered: (() => void) | undefined;
     const enteredPromise = new Promise<void>((resolve) => { entered = resolve; });
     const fixture = makeTokenAuthorityFixture({
-      fetch: async (input) => {
-        if (String(input).endsWith("/.well-known/openid-configuration")) {
-          return Response.json({ token_endpoint: "https://auth.x.ai/oauth/token" });
-        }
+      fetch: async () => {
         entered?.();
         await new Promise<void>((resolve) => { release = resolve; });
         return Response.json({ access_token: "stale-grok", refresh_token: "stale-refresh", expires_in: 3600 });
@@ -594,8 +581,6 @@ function makeTokenAuthorityFixture(options: {
   }));
   const env: Env = {
     EGRESS_PROXY_SECRET: "",
-    CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
-    CODEX_CLIENT_ID: "client",
     TOKEN_ENCRYPTION_KEY_V1: "secret",
     API_KEY_HASH_PEPPER: "pepper",
     ADMIN_SECRET: "admin-secret",
@@ -677,7 +662,6 @@ function grokCredential(): SubscriptionCredential {
     capability_source: "grok",
     access_token: "old-grok-access",
     refresh_token: "old-grok-refresh",
-    oidc_issuer: "https://auth.x.ai",
     oidc_client_id: "grok-client",
     expires_at: "2026-07-26T00:05:00.000Z",
     status: "active"

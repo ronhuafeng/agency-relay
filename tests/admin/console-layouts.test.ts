@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -384,7 +385,7 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   const second='personal_22222222-2222-4222-8222-222222222222';
   function add(id:string){
     db.sqlite.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal','Work','active','t','t','chatgpt')").run(id);
-    db.sqlite.prepare("INSERT INTO personal_codex_connections VALUES (?,'member',0,'client',?,?,1,?)").run(id,id,id,id);
+    db.sqlite.prepare("INSERT INTO personal_codex_connections VALUES (?,'member',0,?,?,?,1,?)").run(id,CODEX_OAUTH.clientId,id,id,id);
   }
   const form='/admin?area=me&view=keys&client=codex';
   const page=(suffix='')=>open(form+suffix,'member');

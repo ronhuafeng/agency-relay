@@ -1906,8 +1906,6 @@ async function makeFixture(
     API_KEY_HASH_PEPPER: "pepper-secret",
     ADMIN_SECRET: "admin-secret",
     EGRESS_PROXY_SECRET: "codex-egress-secret",
-    CODEX_OAUTH_TOKEN_URL: "https://auth.example.test/token",
-    CODEX_CLIENT_ID: "client",
     REQUEST_AUDIT_RETENTION_DAYS: "30"
   } as unknown as Env;
   return {

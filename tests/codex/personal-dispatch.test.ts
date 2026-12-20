@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { issueMemberKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { makeFixture, type Fixture } from "../router/fixture";
@@ -28,7 +29,7 @@ async function memberKey(f: Fixture, owner: string) {
     f.env.DB.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal',?,'active',?,?,'chatgpt')")
       .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),
     f.env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
-      VALUES (?,?,?,?,?,0,1,?)`).bind(connection, owner, f.env.CODEX_CLIENT_ID, "subject_" + owner, "account_" + connection, "vault_" + connection)
+      VALUES (?,?,?,?,?,0,1,?)`).bind(connection, owner, CODEX_OAUTH.clientId, "subject_" + owner, "account_" + connection, "vault_" + connection)
   ]);
   const key = await issueMemberKey(f.env, {
     kind: "access", userId: owner, role: "user", email, subject: null, sessionEpoch: 0, requestId: null

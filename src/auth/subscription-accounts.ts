@@ -41,7 +41,6 @@ export interface SubscriptionCredential {
   access_token: string;
   refresh_token?: string;
   id_token?: string;
-  oidc_issuer?: string;
   oidc_client_id?: string;
   expires_at?: string;
   account_ref?: string;
@@ -59,7 +58,6 @@ export interface SubscriptionCredentialMaterial {
   access_token: string;
   refresh_token?: string;
   id_token?: string;
-  oidc_issuer?: string;
   oidc_client_id?: string;
   expires_at?: string;
   account_ref?: string;
@@ -225,7 +223,6 @@ export function normalizeGrokImport(input: Record<string, unknown>): Subscriptio
   return {
     access_token,
     refresh_token,
-    oidc_issuer,
     oidc_client_id,
     expires_at: optionalString(input, "expires_at"),
     account_ref: optionalString(input, "account_ref")
@@ -238,7 +235,6 @@ export function classifyGrokRefreshFailure(error: unknown): { permanent: boolean
     if (
       error.code === "reauth_required"
       || error.code === "missing_grok_oidc_metadata"
-      || error.code === "unsupported_grok_oidc_issuer"
       || error.code === "invalid_grant"
       || error.code === "invalid_client"
     ) {
