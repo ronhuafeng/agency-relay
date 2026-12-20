@@ -50,7 +50,8 @@ const choose=(id,value)=>{const option=[...document.querySelectorAll('input[name
 let viewport='fluid';
 let configurationQueue=Promise.resolve(),loadVersion=0,loading=false,frameTarget,pendingTarget;
 let snapshotAccountScoped=false,snapshotRoles=[],snapshotHistory;
-const pages={admin:[['people','成员与服务'],['overview','组织概览'],['credentials','上游连接'],['runtime','工具服务'],['setup','客户端配置'],['requests','请求记录'],['usage','用量报告'],['routes','服务路由'],['credit-policy','额度政策'],['control-audit','管理记录']],member:[['home','我的工作台'],['keys','我的密钥'],['credits','我的额度'],['usage','我的用量'],['setup','客户端配置'],['integrations','我的工具'],['credentials','我的订阅']]};
+// The server fills in the console's own page tables (workbench.ts).
+const pages=/*PAGES*/null;
 const params=new URLSearchParams(location.search);for(const id of ['role','theme'])choose(id,params.get(id));
 if([...$('scene').options].some(o=>o.value===params.get('scene')))$('scene').value=params.get('scene');
 const initialWidth=Number(params.get('width'));if(Number.isInteger(initialWidth)&&initialWidth>=320&&initialWidth<=2560)viewport=String(initialWidth);
