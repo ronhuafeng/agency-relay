@@ -19,7 +19,7 @@ import { userRole, userStatus } from "../auth/principal";
 import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertServiceAdmin } from "../auth/service-accounts";
@@ -340,20 +340,6 @@ export async function routeDashboardUiMutation(
       assertHtmlMutationError(error, request, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default_error",...consoleError(error.code)},error.status);
     }
-  }
-
-  const creditDefaultUi = /^\/admin\/ui\/credit-defaults\/(codex|grok|xai)$/.exec(url.pathname);
-  if (creditDefaultUi) {
-    if (wantsHtml(request)) return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "credit_default_error", message: "旧额度表单已停用，这次没有保存。请在当前设置中重新确认额度。"
-    }, 409);
-    requireConfirmation(body, "Default change");
-    const surface = creditDefaultUi[1] as CreditSurfaceId;
-    const result = await setOrganizationCreditDefault(operator, {
-      surface,
-      monthly_allowance: requiredNonNegativeIntegerField(body, "monthly_allowance")
-    });
-    return jsonResponse(result);
   }
 
   const xaiAccess = /^\/admin\/ui\/users\/([^/]+)\/xai-access\/([^/]+)$/.exec(url.pathname);

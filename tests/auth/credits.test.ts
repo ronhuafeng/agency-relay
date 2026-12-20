@@ -258,16 +258,19 @@ describe("member and operator allowance routes", () => {
       expect(body.credits.map((credit) => credit.surface).sort()).toEqual(["codex", "grok", "xai"]);
       expect(body.credits.every((credit) => credit.monthly_allowance === 0 && credit.source === "organization")).toBe(true);
       expect(JSON.stringify(body)).not.toContain(other.user.id);
-      const denied = await handleRequest(new Request("https://admin.example.test/admin/ui/credit-defaults/codex", {
+      const denied = await handleRequest(new Request("https://admin.example.test/admin/ui/credit-defaults", {
         method: "POST",
         headers: {
           Cookie: `__Host-agency-console=${await consoleCookie(fixture, "allowance-owner@example.com")}`,
-          "Content-Type": "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "text/html",
           Origin: "https://admin.example.test"
         },
-        body: JSON.stringify({ monthly_allowance: 9, confirm: true })
+        body: new URLSearchParams({ codex: "9", grok: "0", xai: "0", expected_codex: "0", expected_grok: "0", expected_xai: "0", confirm: "1" }).toString()
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(denied.status).toBe(403);
+      await expect(denied.json()).resolves.toMatchObject({ error: { code: "admin_required" } });
+      expect((await fixture.env.DB.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant = 'surface:codex'").first<{ monthly_allowance: number }>())?.monthly_allowance).toBe(0);
     }
 
     const issued = await admin(fixture, "https://api.trustedtunnel.app/admin/users/" + owner.user.id + "/keys", {
