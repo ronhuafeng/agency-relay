@@ -1,10 +1,11 @@
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json" with { type: "json" };
 import { HttpError } from "../errors";
-import type { UpstreamTarget } from "../plans/upstreams";
+import { upstreamEgress, type UpstreamTarget } from "../plans/upstreams";
 
 /**
- * How a request leaves the Worker. An Execution Plan declares its egress; this module is the
- * only place that knows what each one does, and callers never choose or fall back between them.
+ * How a request leaves the Worker. The upstream table's egress policy says which egress an upstream
+ * uses; this module is the only place that knows what each one does. Callers pass the plan and
+ * never choose or fall back between egresses.
  *
  * - direct: a fetch from the Worker to the upstream URL.
  * - proxy: the same request sent to the egress proxy over the `CODEX_EGRESS` Workers VPC binding.
@@ -26,9 +27,6 @@ export const EGRESS_CONTROL_HEADERS: readonly string[] = [
   egressProtocol.routeHeader,
   egressProtocol.transportTrace.header
 ];
-
-/** Origins the egress proxy forwards to. A plan may declare `proxy` only for one of these. */
-export const EGRESS_PROXY_ORIGINS: readonly string[] = egressProtocol.origins;
 
 /** The platform fixes the binding's destination; this reserved host only fills `Host`. */
 const EGRESS_PROXY_VPC_ORIGIN = "http://codex-egress.internal";
@@ -80,13 +78,13 @@ export function egressProxyTransport(env: EgressProxyEnv, route: string): Upstre
   };
 }
 
-/** The transport an upstream declaration names. */
+/** The transport the egress policy selects for a plan's upstream. */
 export function resolveUpstreamTransport(
   env: EgressProxyEnv,
   directFetch: typeof fetch,
-  upstream: Pick<UpstreamTarget, "egress" | "path">
+  plan: { readonly upstream: UpstreamTarget; readonly upgrade?: "websocket" }
 ): UpstreamTransport {
-  if (upstream.egress === "proxy") return egressProxyTransport(env, upstream.path);
+  if (upstreamEgress(plan.upstream.id, plan.upgrade) === "proxy") return egressProxyTransport(env, plan.upstream.path);
   return {
     fetch: (url, init) => directFetch(url.toString(), { ...init, headers: withoutControlHeaders(init.headers) })
   };

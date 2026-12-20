@@ -73,7 +73,7 @@ export async function executeCodexPlan(
     const attempt = await admitProviderAttempt({
       env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
     });
-    const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+    const transport = resolveUpstreamTransport(env, deps.fetch, plan);
     return await forwardModels(request, transport, codexFreshToken(attempt), upstreamUrl(plan, new URL(request.url)), {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
@@ -110,9 +110,9 @@ export async function executeCodexPlan(
       ? account => requireMediaOwner(env, auth, account, resource, deps.now())
       : undefined
   });
-  const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+  const transport = resolveUpstreamTransport(env, deps.fetch, plan);
   // ChatGPT backend HTTP keeps its Codex header projection and transport trace. Other origins and
-  // WebSockets are forwarded opaquely. The plan's egress applies to either and selects neither.
+  // WebSockets are forwarded opaquely. The egress policy applies to either and selects neither.
   if (plan.upstream.id !== "chatgpt" || plan.upgrade) {
     return forwardCodexOpaque(request, target, transport, deps, ctx, attempt, plan, serverToken);
   }
@@ -150,7 +150,7 @@ async function routeResponses(
         observation: outcome.observation
       });
     };
-    const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+    const transport = resolveUpstreamTransport(env, deps.fetch, plan);
     return await forwardResponses(request, transport, deps, requestContext, codexFreshToken(attempt), upstreamUrl(plan, new URL(request.url)), body, {
       onTerminal,
       upstreamClientIdentity: plan.upstreamClientIdentity,

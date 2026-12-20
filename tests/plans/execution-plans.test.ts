@@ -23,7 +23,7 @@ describe("Execution Plans", () => {
         surfaceGrant: "surface:xai:production",
         credentialSlot: "grok_production",
         protocol: "xai/api",
-        upstream: { id: "xai", egress: "direct" },
+        upstream: { id: "xai" },
         supportStatus: "active"
       });
       expect(plan.mode).toBe(plan.upgrade === "websocket"
@@ -363,7 +363,7 @@ describe("Execution Plans", () => {
       credentialSlot: "grok_production",
       surfaceGrant: "surface:grok:production",
       mode: "transparent",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: "/v1/images/generations"
     });
   });
@@ -384,7 +384,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "GET",
       mode: "transparent",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: pathname
     });
   });
@@ -404,7 +404,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "GET",
       mode: "transparent",
-      upstream: { id: "xai", egress: "direct" }
+      upstream: { id: "xai" }
     });
   });
 
@@ -435,7 +435,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "POST",
       mode: "transparent",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: "/v1/tokenize-text"
     });
   });
@@ -456,7 +456,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       method: "POST",
       mode: "transparent",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: pathname
     });
   });
@@ -488,7 +488,7 @@ describe("Execution Plans", () => {
       credentialSlot: "grok_production",
       surfaceGrant: "surface:grok:production",
       mode: "transparent",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: "/v1/images/edits"
     });
   });
@@ -507,7 +507,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       mode: "video_start",
       mediaCapability: "video_generation",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: "/v1/videos/generations"
     });
   });
@@ -529,7 +529,7 @@ describe("Execution Plans", () => {
       surfaceGrant: "surface:grok:production",
       mode: "video_start",
       mediaCapability,
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: pathname
     });
   });
@@ -543,7 +543,7 @@ describe("Execution Plans", () => {
       id: "grok.production.videos_poll",
       method: "GET",
       mode: "video_poll",
-      upstream: { id: "xai", egress: "direct" },
+      upstream: { id: "xai" },
       auditPath: "/v1/videos/{request_id}"
     });
     expect(matchExecutionPlan(new Request(

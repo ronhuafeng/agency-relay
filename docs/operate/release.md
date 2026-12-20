@@ -151,7 +151,8 @@ units active/enabled; unit definitions remain under `deploy/codex-egress-shim/`.
 Read the Tunnel readiness address from its service configuration. `.env` and
 `.tunnel-token` in the service directory are service-user-only. Worker and proxy
 `CODEX_EGRESS_SECRET` must agree. The proxy reads no upstream setting: the origins it
-forwards to are the `origins` of the released `egress-protocol.json`. Egress changes require `pnpm run egress:test` and
+forwards to are the `origins` of the released `egress-protocol.json`, which lists every
+declared upstream origin. Which origins actually use it is the Worker's egress policy. Egress changes require `pnpm run egress:test` and
 release-identified artifacts.
 
 For a `cloudflared` security update, follow the [official update guide](https://developers.cloudflare.com/tunnel/guides/update-cloudflared/)
@@ -212,8 +213,8 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
    side carries compatibility code for the other's previous version, so order the two
    deployments by what each side requires: a side that only starts sending what the
    other ignores goes first, and a side that starts requiring something goes after
-   its counterpart sends it. A new upstream origin is deployed to the proxy before the
-   Worker whose plans send to it.
+   its counterpart sends it. A new upstream origin is deployed to the proxy before a
+   Worker whose policy sends it through the proxy.
 7. To roll back, point `current` at the previous release directory, restart, and
    repeat step 5. Roll back in the reverse of the deployment order.
 

@@ -53,13 +53,12 @@ export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
 /** Path omitted: the upstream path is the plan's canonical path. */
 type UpstreamDeclaration = Omit<UpstreamTarget, "path"> & { readonly path?: string };
 
-const CHATGPT_PROXY: UpstreamDeclaration = { id: "chatgpt", egress: "proxy" };
-const CHATGPT_DIRECT: UpstreamDeclaration = { id: "chatgpt", egress: "direct" };
-const OPENAI_DIRECT: UpstreamDeclaration = { id: "openai", egress: "direct" };
-const CHATGPT_API_DIRECT: UpstreamDeclaration = { id: "chatgpt_api", egress: "direct" };
-const CODEX_CLOUD_DIRECT: UpstreamDeclaration = { id: "codex_cloud", egress: "direct" };
-const GROK_CLI_DIRECT: UpstreamDeclaration = { id: "grok_cli", egress: "direct" };
-const XAI_DIRECT: UpstreamDeclaration = { id: "xai", egress: "direct" };
+const CHATGPT: UpstreamDeclaration = { id: "chatgpt" };
+const OPENAI: UpstreamDeclaration = { id: "openai" };
+const CHATGPT_API: UpstreamDeclaration = { id: "chatgpt_api" };
+const CODEX_CLOUD: UpstreamDeclaration = { id: "codex_cloud" };
+const GROK_CLI: UpstreamDeclaration = { id: "grok_cli" };
+const XAI: UpstreamDeclaration = { id: "xai" };
 
 export interface ExecutionPlan {
   /** Stable plan id projected to audit/readiness/docs. */
@@ -299,7 +298,7 @@ function personalBackendPlans(): PlanOperation[] {
       throw new Error("Invalid Codex backend operation");
     }
     const aliases = PERSONAL_BACKEND_ALIASES[name];
-    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT_PROXY,
+    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT,
       { personalOnly: true, ...(aliases ? { aliases } : {}) });
   });
 }
@@ -316,7 +315,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 0,
       realTask: false,
       auditPath: "/backend-api/codex/models",
-      upstream: CHATGPT_PROXY,
+      upstream: CHATGPT,
       aliases: ["/v1/models"],
       supportStatus: "active",
       notes: "Codex models — ChatGPT backend /backend-api/codex/models through egress"
@@ -331,7 +330,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/codex/responses",
-      upstream: CHATGPT_PROXY,
+      upstream: CHATGPT,
       aliases: ["/v1/responses"],
       supportStatus: "active",
       notes: "Codex Responses — single-pass transparent ChatGPT backend. Compaction is a compaction_trigger input item on this path, not a separate route."
@@ -347,7 +346,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: false,
       auditPath: "/backend-api/codex/responses",
-      upstream: CHATGPT_DIRECT,
+      upstream: CHATGPT,
       aliases: ["/v1/responses"],
       supportStatus: "active",
       notes: "Codex Responses WebSocket handshake"
@@ -362,7 +361,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/transcribe",
-      upstream: CHATGPT_PROXY,
+      upstream: CHATGPT,
       aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"],
       supportStatus: "active",
       notes: "Codex transcriptions — opaque ChatGPT backend /backend-api/transcribe through egress. Not a /backend-api/codex path."
@@ -377,7 +376,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/codex/realtime/calls",
-      upstream: CHATGPT_PROXY,
+      upstream: CHATGPT,
       aliases: ["/v1/realtime/calls"],
       supportStatus: "active",
       notes: "Codex Realtime call create — opaque ChatGPT backend /realtime/calls through egress"
@@ -392,63 +391,63 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/codex/live",
-      upstream: CHATGPT_PROXY,
+      upstream: CHATGPT,
       aliases: ["/v1/live"],
       supportStatus: "active",
       notes: "Exploratory backend /live POST through egress. Frameless WebRTC uses realtime/calls."
     },
     codexTransportPlan("realtime_websocket", "/backend-api/codex/realtime", "WS",
-      { ...OPENAI_DIRECT, path: "/v1/realtime" }, { aliases: ["/v1/realtime"] }),
+      { ...OPENAI, path: "/v1/realtime" }, { aliases: ["/v1/realtime"] }),
     codexTransportPlan("live_websocket", "/backend-api/codex/live", "WS",
-      { ...OPENAI_DIRECT, path: "/v1/live" }, { aliases: ["/v1/live"] }),
+      { ...OPENAI, path: "/v1/live" }, { aliases: ["/v1/live"] }),
     codexTransportPlan("live_sideband", "/backend-api/codex/live/{call_id}", "WS",
-      { ...OPENAI_DIRECT, path: "/v1/live/{call_id}" }, { aliases: ["/v1/live/{call_id}"] }),
+      { ...OPENAI, path: "/v1/live/{call_id}" }, { aliases: ["/v1/live/{call_id}"] }),
     codexTransportPlan("audio_speech", "/backend-api/codex/audio/speech", "POST",
-      { ...OPENAI_DIRECT, path: "/v1/audio/speech" }, { realTask: true, aliases: ["/v1/audio/speech"] }),
-    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT_PROXY, { aliases: ["/v1/files"] }),
-    codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", CHATGPT_PROXY,
+      { ...OPENAI, path: "/v1/audio/speech" }, { realTask: true, aliases: ["/v1/audio/speech"] }),
+    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT, { aliases: ["/v1/files"] }),
+    codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"] }),
-    codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", CHATGPT_PROXY,
+    codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/images/generations"] }),
-    codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT_PROXY,
+    codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/images/edits"] }),
-    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT_PROXY),
-    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT_PROXY,
+    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT),
+    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT,
       { realTask: true, aliases: ["/v1/alpha/search"] }),
-    codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_catalog", "/backend-api/tbo", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_primary", "/backend-api/tbo/primary", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("content", "/backend-api/estuary/content", "GET", CHATGPT_PROXY,
+    codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_catalog", "/backend-api/tbo", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_primary", "/backend-api/tbo/primary", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("content", "/backend-api/estuary/content", "GET", CHATGPT,
       { personalOnly: true, aliases: ["/backend-api/estuary/content/"] }),
-    codexTransportPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", CHATGPT_PROXY, { personalOnly: true }),
-    codexTransportPlan("audio_translations", "/v1/audio/translations", "POST", OPENAI_DIRECT, { realTask: true }),
-    codexTransportPlan("image_variations", "/v1/images/variations", "POST", OPENAI_DIRECT, { realTask: true }),
-    codexTransportPlan("videos_create", "/v1/videos", "POST", OPENAI_DIRECT, { personalOnly: true }),
-    codexTransportPlan("video_status", "/v1/videos/{id}", "GET", OPENAI_DIRECT, { personalOnly: true }),
-    codexTransportPlan("client_secrets", "/v1/realtime/client_secrets", "POST", OPENAI_DIRECT, { personalOnly: true }),
+    codexTransportPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("audio_translations", "/v1/audio/translations", "POST", OPENAI, { realTask: true }),
+    codexTransportPlan("image_variations", "/v1/images/variations", "POST", OPENAI, { realTask: true }),
+    codexTransportPlan("videos_create", "/v1/videos", "POST", OPENAI, { personalOnly: true }),
+    codexTransportPlan("video_status", "/v1/videos/{id}", "GET", OPENAI, { personalOnly: true }),
+    codexTransportPlan("client_secrets", "/v1/realtime/client_secrets", "POST", OPENAI, { personalOnly: true }),
     ...personalBackendPlans(),
-    codexTransportPlan("remote_socket", "/backend-api/wham/remote/control/server", "WS", CHATGPT_DIRECT, { personalOnly: true }),
-    codexTransportPlan("organization_messages", "/v1/organization-messages", "GET", OPENAI_DIRECT, { personalOnly: true }),
-    codexTransportPlan("provider_usage", "/v1/usage/me", "GET", OPENAI_DIRECT, { personalOnly: true }),
-    codexTransportPlan("turn_costs", "/v1/analytics/codex/turn-costs", "POST", CHATGPT_API_DIRECT, { personalOnly: true }),
-    codexTransportPlan("cloud_models", "/v2/models", "GET", CODEX_CLOUD_DIRECT, { personalOnly: true }),
-    codexTransportPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST", OPENAI_DIRECT)
+    codexTransportPlan("remote_socket", "/backend-api/wham/remote/control/server", "WS", CHATGPT, { personalOnly: true }),
+    codexTransportPlan("organization_messages", "/v1/organization-messages", "GET", OPENAI, { personalOnly: true }),
+    codexTransportPlan("provider_usage", "/v1/usage/me", "GET", OPENAI, { personalOnly: true }),
+    codexTransportPlan("turn_costs", "/v1/analytics/codex/turn-costs", "POST", CHATGPT_API, { personalOnly: true }),
+    codexTransportPlan("cloud_models", "/v2/models", "GET", CODEX_CLOUD, { personalOnly: true }),
+    codexTransportPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST", OPENAI)
   ];
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.codex, operation));
 }
@@ -464,7 +463,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/models",
       mode: "transparent",
       upstreamClientIdentity: "grok_build",
-      upstream: GROK_CLI_DIRECT,
+      upstream: GROK_CLI,
       auditPath: "/v1/models",
       supportStatus: "active",
       notes: "Transparent Grok CLI gateway catalog"
@@ -478,7 +477,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/language-models",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/language-models",
       supportStatus: "active",
       notes: "Transparent xAI language-model catalog"
@@ -492,7 +491,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/image-generation-models",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/image-generation-models",
       supportStatus: "active",
       notes: "Transparent xAI image-model catalog"
@@ -506,7 +505,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/video-generation-models",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/video-generation-models",
       supportStatus: "active",
       notes: "Transparent xAI video-model catalog"
@@ -520,7 +519,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/tts/voices",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/tts/voices",
       supportStatus: "active",
       notes: "Transparent xAI TTS voice catalog"
@@ -534,7 +533,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/language-models/{model_id}",
       supportStatus: "active",
       notes: "Transparent xAI language-model detail"
@@ -548,7 +547,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/image-generation-models/{model_id}",
       supportStatus: "active",
       notes: "Transparent xAI image-model detail"
@@ -562,7 +561,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/video-generation-models/{model_id}",
       supportStatus: "active",
       notes: "Transparent xAI video-model detail"
@@ -576,7 +575,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/tts/voices/{voice_id}",
       supportStatus: "active",
       notes: "Transparent xAI TTS voice detail"
@@ -590,7 +589,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/tokenize-text",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/tokenize-text",
       supportStatus: "active",
       notes: "Opaque xAI text tokenization"
@@ -604,7 +603,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/chat/completions",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/chat/completions",
       supportStatus: "active",
       notes: "Single-pass transparent xAI Chat Completions"
@@ -618,7 +617,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/tts",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/tts",
       supportStatus: "active",
       notes: "Single-pass transparent xAI text to speech"
@@ -632,7 +631,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/stt",
       mode: "transparent",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/stt",
       supportStatus: "active",
       notes: "Single-pass transparent xAI speech to text"
@@ -647,7 +646,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "grok_build",
       usageObserver: "responses",
       responseHeaderPolicy: "complete_missing_sse_content_type",
-      upstream: GROK_CLI_DIRECT,
+      upstream: GROK_CLI,
       auditPath: "/v1/responses",
       supportStatus: "active",
       notes: "Single-pass transparent Grok CLI gateway"
@@ -661,7 +660,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "image",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/images/generations",
       supportStatus: "active",
       notes: "Single-pass transparent xAI image generation"
@@ -675,7 +674,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       mode: "transparent",
       upstreamClientIdentity: "none",
       usageObserver: "image",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/images/edits",
       supportStatus: "active",
       notes: "Single-pass transparent xAI image editing"
@@ -690,7 +689,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       usageObserver: "video",
       mediaCapability: "video_generation",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/videos/generations",
       supportStatus: "active",
       notes: "Opaque xAI video start with owner-bound control response"
@@ -705,7 +704,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       usageObserver: "video",
       mediaCapability: "video_edit",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/videos/edits",
       supportStatus: "active",
       notes: "Opaque xAI video edit start with owner-bound control response"
@@ -720,7 +719,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       upstreamClientIdentity: "none",
       usageObserver: "video",
       mediaCapability: "video_extension",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/videos/extensions",
       supportStatus: "active",
       notes: "Opaque xAI video extension start with owner-bound control response"
@@ -734,7 +733,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       mode: "video_poll",
       upstreamClientIdentity: "none",
       usageObserver: "video",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/videos/{request_id}",
       supportStatus: "active",
       notes: "Owner-bound xAI video status polling"
@@ -748,7 +747,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: "/v1/files",
       mode: "file_upload",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/files",
       supportStatus: "active",
       notes: "Opaque xAI file upload with owner-bound metadata response"
@@ -762,7 +761,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
       mode: "file_owner",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/files/{file_id}",
       supportStatus: "active",
       notes: "Owner-bound xAI file metadata"
@@ -776,7 +775,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}/content$`),
       mode: "file_owner",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/files/{file_id}/content",
       supportStatus: "active",
       notes: "Owner-bound streaming xAI file content"
@@ -790,7 +789,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       pathname: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
       mode: "file_owner",
       upstreamClientIdentity: "none",
-      upstream: XAI_DIRECT,
+      upstream: XAI,
       auditPath: "/v1/files/{file_id}",
       supportStatus: "active",
       notes: "Owner-bound xAI file deletion"
@@ -1247,7 +1246,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
     ...route,
     mode: route.mode ?? "transparent",
     upstreamClientIdentity: "none",
-    upstream: XAI_DIRECT,
+    upstream: XAI,
     supportStatus: "active",
     notes: `Single-pass transparent xAI API ${route.auditPath}`
   }));
@@ -1265,10 +1264,6 @@ if (PLAN_BY_ID.size !== EXECUTION_PLANS.length) {
   throw new Error("Execution Plan ids must be unique");
 }
 for (const plan of EXECUTION_PLANS) {
-  // The egress proxy carries HTTP only.
-  if (plan.upstream.egress === "proxy" && plan.upgrade) {
-    throw new Error(`Execution Plan ${plan.id} cannot send a WebSocket through the egress proxy`);
-  }
   // The Grok and xAI transports forward the canonical path unchanged.
   if (plan.protocol !== "openai/codex" && plan.upstream.path !== publicExecutionPlanPath(plan)) {
     throw new Error(`Execution Plan ${plan.id} must forward its canonical path`);

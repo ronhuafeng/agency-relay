@@ -71,7 +71,7 @@ describe("egress proxy transport", () => {
     const { binding, calls } = recordingBinding();
     const directFetch = vi.fn();
     const transport = resolveUpstreamTransport(
-      env({ CODEX_EGRESS: binding }), directFetch, { egress: "proxy", path: "/backend-api/tbo/{dot}" }
+      env({ CODEX_EGRESS: binding }), directFetch, { upstream: { id: "chatgpt", path: "/backend-api/tbo/{dot}" } }
     );
 
     await transport.fetch(new URL("https://chatgpt.com/backend-api/tbo/d~1?x=a%2Fb"), {
@@ -114,17 +114,28 @@ describe("egress proxy transport", () => {
     expect(proxied.get(TRACE)).toMatch(/^[0-9a-f-]{36}$/);
 
     const directFetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response("{}"));
-    await resolveUpstreamTransport(env({ CODEX_EGRESS: binding }), directFetch, { egress: "direct", path: "/v1/models" })
+    await resolveUpstreamTransport(env({ CODEX_EGRESS: binding }), directFetch, { upstream: { id: "openai", path: "/v1/models" } })
       .fetch(new URL("https://api.openai.com/v1/models?limit=1"), { method: "GET", headers: forged() });
     expect(binding.fetch).toHaveBeenCalledTimes(1);
     expect(directFetch.mock.calls[0]![0]).toBe("https://api.openai.com/v1/models?limit=1");
     expect(Object.fromEntries(new Headers(directFetch.mock.calls[0]![1]!.headers))).toEqual({ accept: "application/json" });
   });
 
+  it("sends a WebSocket directly whatever the upstream's policy", async () => {
+    const { binding } = recordingBinding();
+    const directFetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 426 }));
+    await resolveUpstreamTransport(
+      env({ CODEX_EGRESS: binding }), directFetch,
+      { upstream: { id: "chatgpt", path: "/backend-api/codex/responses" }, upgrade: "websocket" }
+    ).fetch(new URL("https://chatgpt.com/backend-api/codex/responses"), { method: "GET", headers: new Headers({ Upgrade: "websocket" }) });
+    expect(binding.fetch).not.toHaveBeenCalled();
+    expect(directFetch.mock.calls[0]![0]).toBe("https://chatgpt.com/backend-api/codex/responses");
+  });
+
   it("fails closed on a missing binding or secret before anything is sent", () => {
     const directFetch = vi.fn();
     for (const missing of [undefined, null, {}, { fetch: "not-a-function" }]) {
-      expect(() => resolveUpstreamTransport(env({ CODEX_EGRESS: missing }), directFetch, { egress: "proxy", path: "/x" }))
+      expect(() => resolveUpstreamTransport(env({ CODEX_EGRESS: missing }), directFetch, { upstream: { id: "chatgpt", path: "/x" } }))
         .toThrow(expect.objectContaining({ status: 500, code: "missing_codex_egress_binding" }));
     }
     const { binding } = recordingBinding();
@@ -185,7 +196,7 @@ describe("forwarders over the egress proxy", () => {
     }
   });
 
-  it("carries an opaque provider forward through the proxy when its plan declares it", async () => {
+  it("carries an opaque provider forward through the proxy when given that transport", async () => {
     const { binding, calls } = recordingBinding();
     const directFetch = vi.fn();
     const response = await forwardTransparentProxy(

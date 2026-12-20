@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
-import { UPSTREAMS } from "../../src/plans/upstreams";
+import { UPSTREAMS, upstreamEgress, type UpstreamId } from "../../src/plans/upstreams";
 import { listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
@@ -9,22 +9,20 @@ const CODEX = "api.trustedtunnel.app";
 const plans = listExecutionPlans();
 const plan = (id: string) => plans.find(candidate => candidate.id === id)!;
 
-it("sends through the egress proxy only HTTP to an origin the proxy forwards to", () => {
-  for (const candidate of plans) {
-    expect(Object.keys(UPSTREAMS)).toContain(candidate.upstream.id);
-    if (candidate.upstream.egress === "proxy") {
-      expect(egressProtocol.origins, candidate.id).toContain(UPSTREAMS[candidate.upstream.id].origin);
-      expect(candidate.upgrade, candidate.id).toBeUndefined();
-    }
+it("chooses the egress from the upstream policy table and never sends a WebSocket through the proxy", () => {
+  for (const [id, upstream] of Object.entries(UPSTREAMS)) {
+    expect(upstreamEgress(id as UpstreamId)).toBe(upstream.egress);
+    expect(upstreamEgress(id as UpstreamId, "websocket")).toBe("direct");
   }
-  // Every origin the proxy forwards to is a declared HTTPS upstream origin.
-  const declared = Object.values(UPSTREAMS).map(upstream => upstream.origin as string);
-  for (const origin of egressProtocol.origins) {
-    expect(declared).toContain(origin);
-    expect(new URL(origin).protocol).toBe("https:");
-  }
-  // The one ChatGPT WebSocket leaves the Worker directly.
-  expect(plan("codex.responses_websocket").upstream).toEqual({ id: "chatgpt", egress: "direct", path: "/backend-api/codex/responses" });
+  // The default policy: ChatGPT HTTP rejected requests originating from Cloudflare.
+  expect(Object.values(UPSTREAMS).filter(upstream => upstream.egress === "proxy").map(upstream => upstream.id)).toEqual(["chatgpt"]);
+  for (const candidate of plans) expect(Object.keys(UPSTREAMS)).toContain(candidate.upstream.id);
+  expect(plan("codex.responses_websocket").upstream).toEqual({ id: "chatgpt", path: "/backend-api/codex/responses" });
+});
+
+it("lets the proxy forward to exactly the declared upstream origins, so a policy change needs no proxy release", () => {
+  expect([...egressProtocol.origins].sort()).toEqual(Object.values(UPSTREAMS).map(upstream => upstream.origin as string).sort());
+  for (const origin of egressProtocol.origins) expect(new URL(origin).protocol).toBe("https:");
 });
 
 it("fills upstream path templates from the canonical path and keeps the query", () => {
@@ -74,9 +72,9 @@ it("states evidence for every Codex route", () => {
   expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
 });
 
-it("gives every proxied plan a route label the proxy accepts in place of its path", () => {
+it("gives every plan a route label the proxy accepts in place of its path", () => {
   // The proxy logs this label and never the request path, so it must carry no identifier.
-  for (const candidate of plans.filter(candidate => candidate.upstream.egress === "proxy")) {
+  for (const candidate of plans) {
     expect(candidate.upstream.path, candidate.id).toMatch(/^\/[A-Za-z0-9_.~{}\/-]{0,300}$/);
   }
 });
