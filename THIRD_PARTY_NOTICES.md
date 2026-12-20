@@ -1,6 +1,6 @@
 # Third-party notices
 
-Agency Relay is licensed under the root [MIT License](LICENSE). The notices below cover code in the generated console bundle. The installed packages retain their own licenses. Shared license texts are grouped without removing their copyright notices.
+Agency Relay is licensed under the root [MIT License](LICENSE). The notices below cover code in the generated console bundle. The installed packages retain their own licenses. `pnpm-lock.yaml` owns the resolved version of each package; this file names packages and does not repeat versions. Shared license texts are grouped without removing their copyright notices.
 
 The local UI primitives are adapted from shadcn/ui and have local style and runtime changes.
 
@@ -62,11 +62,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react@19.3.1 (LICENSE)
+## react (LICENSE)
 
-- react-dom@19.3.1 (LICENSE)
-- react@19.3.1 (LICENSE)
-- scheduler@0.28.0 (LICENSE)
+- react-dom (LICENSE)
+- react (LICENSE)
+- scheduler (LICENSE)
 
 ```text
 MIT License
@@ -92,9 +92,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## lucide-react@1.81.0 (LICENSE)
+## lucide-react (LICENSE)
 
-- lucide-react@1.81.0 (LICENSE)
+- lucide-react (LICENSE)
 
 ```text
 ISC License
@@ -142,9 +142,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## clsx@2.1.1 (license)
+## clsx (license)
 
-- clsx@2.1.1 (license)
+- clsx (license)
 
 ```text
 MIT License
@@ -158,9 +158,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## class-variance-authority@0.7.1 (LICENSE)
+## class-variance-authority (LICENSE)
 
-- class-variance-authority@0.7.1 (LICENSE)
+- class-variance-authority (LICENSE)
 
 ```text
 Apache License
@@ -355,9 +355,9 @@ Apache License
    limitations under the License.
 ```
 
-## tailwind-merge@3.7.1 (LICENSE.md)
+## tailwind-merge (LICENSE.md)
 
-- tailwind-merge@3.7.1 (LICENSE.md)
+- tailwind-merge (LICENSE.md)
 
 ```text
 MIT License
@@ -383,66 +383,66 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-compose-refs@1.1.5 (LICENSE)
+## @radix-ui/react-compose-refs (LICENSE)
 
-- @radix-ui/number@1.1.3 (LICENSE)
-- @radix-ui/primitive@1.2.0 (LICENSE)
-- @radix-ui/react-accessible-icon@1.2.0 (LICENSE)
-- @radix-ui/react-accordion@1.3.1 (LICENSE)
-- @radix-ui/react-alert-dialog@1.2.1 (LICENSE)
-- @radix-ui/react-arrow@1.1.17 (LICENSE)
-- @radix-ui/react-aspect-ratio@1.2.0 (LICENSE)
-- @radix-ui/react-avatar@1.3.1 (LICENSE)
-- @radix-ui/react-checkbox@1.4.1 (LICENSE)
-- @radix-ui/react-collapsible@1.2.1 (LICENSE)
-- @radix-ui/react-collection@1.2.0 (LICENSE)
-- @radix-ui/react-compose-refs@1.1.5 (LICENSE)
-- @radix-ui/react-context-menu@2.4.1 (LICENSE)
-- @radix-ui/react-context@1.3.0 (LICENSE)
-- @radix-ui/react-dialog@1.3.1 (LICENSE)
-- @radix-ui/react-direction@1.2.0 (LICENSE)
-- @radix-ui/react-dismissable-layer@1.2.1 (LICENSE)
-- @radix-ui/react-dropdown-menu@2.2.1 (LICENSE)
-- @radix-ui/react-focus-guards@1.2.0 (LICENSE)
-- @radix-ui/react-focus-scope@1.3.1 (LICENSE)
-- @radix-ui/react-form@0.3.0 (LICENSE)
-- @radix-ui/react-hover-card@1.2.1 (LICENSE)
-- @radix-ui/react-id@1.1.4 (LICENSE)
-- @radix-ui/react-label@2.1.17 (LICENSE)
-- @radix-ui/react-menu@2.2.1 (LICENSE)
-- @radix-ui/react-menubar@1.2.1 (LICENSE)
-- @radix-ui/react-navigation-menu@1.4.1 (LICENSE)
-- @radix-ui/react-one-time-password-field@0.2.1 (LICENSE)
-- @radix-ui/react-password-toggle-field@0.2.1 (LICENSE)
-- @radix-ui/react-popover@1.3.1 (LICENSE)
-- @radix-ui/react-popper@1.4.0 (LICENSE)
-- @radix-ui/react-portal@1.2.0 (LICENSE)
-- @radix-ui/react-presence@1.1.11 (LICENSE)
-- @radix-ui/react-primitive@2.2.0 (LICENSE)
-- @radix-ui/react-progress@1.2.1 (LICENSE)
-- @radix-ui/react-radio-group@1.5.1 (LICENSE)
-- @radix-ui/react-roving-focus@1.2.1 (LICENSE)
-- @radix-ui/react-scroll-area@1.4.0 (LICENSE)
-- @radix-ui/react-select@2.4.1 (LICENSE)
-- @radix-ui/react-separator@1.2.0 (LICENSE)
-- @radix-ui/react-slider@1.6.1 (LICENSE)
-- @radix-ui/react-slot@1.5.0 (LICENSE)
-- @radix-ui/react-switch@1.4.1 (LICENSE)
-- @radix-ui/react-tabs@1.2.1 (LICENSE)
-- @radix-ui/react-toast@1.3.1 (LICENSE)
-- @radix-ui/react-toggle-group@1.2.1 (LICENSE)
-- @radix-ui/react-toggle@1.2.1 (LICENSE)
-- @radix-ui/react-toolbar@1.2.1 (LICENSE)
-- @radix-ui/react-tooltip@1.4.1 (LICENSE)
-- @radix-ui/react-use-callback-ref@1.1.5 (LICENSE)
-- @radix-ui/react-use-controllable-state@1.3.0 (LICENSE)
-- @radix-ui/react-use-effect-event@0.0.5 (LICENSE)
-- @radix-ui/react-use-is-hydrated@0.1.3 (LICENSE)
-- @radix-ui/react-use-layout-effect@1.1.4 (LICENSE)
-- @radix-ui/react-use-previous@1.1.4 (LICENSE)
-- @radix-ui/react-use-size@1.1.5 (LICENSE)
-- @radix-ui/react-visually-hidden@1.2.13 (LICENSE)
-- radix-ui@1.8.1 (LICENSE)
+- @radix-ui/number (LICENSE)
+- @radix-ui/primitive (LICENSE)
+- @radix-ui/react-accessible-icon (LICENSE)
+- @radix-ui/react-accordion (LICENSE)
+- @radix-ui/react-alert-dialog (LICENSE)
+- @radix-ui/react-arrow (LICENSE)
+- @radix-ui/react-aspect-ratio (LICENSE)
+- @radix-ui/react-avatar (LICENSE)
+- @radix-ui/react-checkbox (LICENSE)
+- @radix-ui/react-collapsible (LICENSE)
+- @radix-ui/react-collection (LICENSE)
+- @radix-ui/react-compose-refs (LICENSE)
+- @radix-ui/react-context-menu (LICENSE)
+- @radix-ui/react-context (LICENSE)
+- @radix-ui/react-dialog (LICENSE)
+- @radix-ui/react-direction (LICENSE)
+- @radix-ui/react-dismissable-layer (LICENSE)
+- @radix-ui/react-dropdown-menu (LICENSE)
+- @radix-ui/react-focus-guards (LICENSE)
+- @radix-ui/react-focus-scope (LICENSE)
+- @radix-ui/react-form (LICENSE)
+- @radix-ui/react-hover-card (LICENSE)
+- @radix-ui/react-id (LICENSE)
+- @radix-ui/react-label (LICENSE)
+- @radix-ui/react-menu (LICENSE)
+- @radix-ui/react-menubar (LICENSE)
+- @radix-ui/react-navigation-menu (LICENSE)
+- @radix-ui/react-one-time-password-field (LICENSE)
+- @radix-ui/react-password-toggle-field (LICENSE)
+- @radix-ui/react-popover (LICENSE)
+- @radix-ui/react-popper (LICENSE)
+- @radix-ui/react-portal (LICENSE)
+- @radix-ui/react-presence (LICENSE)
+- @radix-ui/react-primitive (LICENSE)
+- @radix-ui/react-progress (LICENSE)
+- @radix-ui/react-radio-group (LICENSE)
+- @radix-ui/react-roving-focus (LICENSE)
+- @radix-ui/react-scroll-area (LICENSE)
+- @radix-ui/react-select (LICENSE)
+- @radix-ui/react-separator (LICENSE)
+- @radix-ui/react-slider (LICENSE)
+- @radix-ui/react-slot (LICENSE)
+- @radix-ui/react-switch (LICENSE)
+- @radix-ui/react-tabs (LICENSE)
+- @radix-ui/react-toast (LICENSE)
+- @radix-ui/react-toggle-group (LICENSE)
+- @radix-ui/react-toggle (LICENSE)
+- @radix-ui/react-toolbar (LICENSE)
+- @radix-ui/react-tooltip (LICENSE)
+- @radix-ui/react-use-callback-ref (LICENSE)
+- @radix-ui/react-use-controllable-state (LICENSE)
+- @radix-ui/react-use-effect-event (LICENSE)
+- @radix-ui/react-use-is-hydrated (LICENSE)
+- @radix-ui/react-use-layout-effect (LICENSE)
+- @radix-ui/react-use-previous (LICENSE)
+- @radix-ui/react-use-size (LICENSE)
+- @radix-ui/react-visually-hidden (LICENSE)
+- radix-ui (LICENSE)
 
 ```text
 MIT License
@@ -468,9 +468,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## tslib@2.8.1 (LICENSE.txt)
+## tslib (LICENSE.txt)
 
-- tslib@2.8.1 (LICENSE.txt)
+- tslib (LICENSE.txt)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -487,9 +487,9 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-## react-remove-scroll-bar@2.3.8 (upstream LICENSE)
+## react-remove-scroll-bar (upstream LICENSE)
 
-- react-remove-scroll-bar@2.3.8 (upstream LICENSE)
+- react-remove-scroll-bar (upstream LICENSE)
 
 ```text
 MIT License
@@ -515,13 +515,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## use-callback-ref@1.3.3 (LICENSE)
+## use-callback-ref (LICENSE)
 
-- aria-hidden@1.2.6 (LICENSE)
-- react-remove-scroll@2.7.2 (LICENSE)
-- react-style-singleton@2.2.3 (LICENSE)
-- use-callback-ref@1.3.3 (LICENSE)
-- use-sidecar@1.1.3 (LICENSE)
+- aria-hidden (LICENSE)
+- react-remove-scroll (LICENSE)
+- react-style-singleton (LICENSE)
+- use-callback-ref (LICENSE)
+- use-sidecar (LICENSE)
 
 ```text
 MIT License
@@ -547,9 +547,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## detect-node-es@1.1.0 (LICENSE)
+## detect-node-es (LICENSE)
 
-- detect-node-es@1.1.0 (LICENSE)
+- detect-node-es (LICENSE)
 
 ```text
 MIT License
@@ -575,9 +575,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## get-nonce@1.0.1 (LICENSE)
+## get-nonce (LICENSE)
 
-- get-nonce@1.0.1 (LICENSE)
+- get-nonce (LICENSE)
 
 ```text
 MIT License
@@ -603,12 +603,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @floating-ui/utils@0.2.12 (LICENSE)
+## @floating-ui/utils (LICENSE)
 
-- @floating-ui/core@1.8.0 (LICENSE)
-- @floating-ui/dom@1.8.0 (LICENSE)
-- @floating-ui/react-dom@2.1.9 (LICENSE)
-- @floating-ui/utils@0.2.12 (LICENSE)
+- @floating-ui/core (LICENSE)
+- @floating-ui/dom (LICENSE)
+- @floating-ui/react-dom (LICENSE)
+- @floating-ui/utils (LICENSE)
 
 ```text
 MIT License
