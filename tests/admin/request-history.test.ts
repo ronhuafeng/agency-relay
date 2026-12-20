@@ -279,8 +279,6 @@ it("shows service names across history, grouping and export without widening per
       VALUES ('usr_service_record', 'service', 'Daily builds', 'user', 'active', 0, 't', 't');
     INSERT INTO codex_auths (id, kind, label, status, created_at, updated_at)
       VALUES ('test-a', 'shared', 'Primary', 'active', 't', 't'), ('test-b', 'shared', 'Reserve', 'active', 't', 't');
-    INSERT INTO usage_daily (user_id, day, plan_id, response_model, requests, ok_requests, total_tokens, token_measurements, last_seen_at)
-      VALUES ('usr_service_record','2026-06-24','codex.responses','model-a',2,2,70,2,'t');
   `);
   for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
     f.seed(connection, {user_id:"usr_service_record", key_id:null, credential_id:connection, usage_observer:"responses", response_model:"model-a", total_tokens:tokens});

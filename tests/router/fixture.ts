@@ -534,7 +534,8 @@ export class RouterTestDatabase {
       this.sqlite.exec("DROP TABLE request_audit");
     }
     if (usageSchema === "missing" || dashboardReadFailure === "usage") {
-      this.sqlite.exec("DROP TABLE usage_daily; DROP TABLE media_usage_daily");
+      // An unavailable ledger takes its writers with it; the audit insert itself still commits.
+      this.sqlite.exec("DROP TRIGGER response_usage; DROP TRIGGER video_start_usage; DROP TRIGGER video_terminal_usage; DROP TABLE usage_daily; DROP TABLE media_usage_daily");
     }
     if (dashboardReadFailure === "auth") {
       this.sqlite.exec("DROP TABLE codex_auths");

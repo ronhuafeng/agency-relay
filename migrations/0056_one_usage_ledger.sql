@@ -38,7 +38,7 @@ CREATE TABLE usage_ledger (
   last_seen_at TEXT NOT NULL,
   PRIMARY KEY (day, user_id, plan_id, response_model, upstream_id),
   FOREIGN KEY (user_id) REFERENCES users(id)
-) WITHOUT ROWID;
+);
 
 INSERT INTO usage_ledger
   (day, user_id, plan_id, response_model, upstream_id,
@@ -102,7 +102,7 @@ CREATE TABLE media_ledger (
   last_seen_at TEXT NOT NULL,
   PRIMARY KEY (day, user_id, plan_id, capability, upstream_id),
   FOREIGN KEY (user_id) REFERENCES users(id)
-) WITHOUT ROWID;
+);
 
 INSERT INTO media_ledger
   (day, user_id, plan_id, capability, upstream_id,
