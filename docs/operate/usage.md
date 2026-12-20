@@ -1,6 +1,6 @@
 # Usage, provider metering and provisional billing
 
-Agency Relay reports observed provider measurements and request outcomes. It does not settle bills, generate invoices or infer missing measurements. The organization redesign changes who may read reporting, not the provider observation contract.
+Agency Relay reports observed provider measurements and request outcomes. It does not settle bills, generate invoices or infer missing measurements. [Organization access](../product/organization-access.md) decides who may read reporting; it does not change the provider observation contract.
 
 ## Query scope
 
@@ -41,7 +41,7 @@ displayed service account name is current. Stable user IDs still own usage and f
 
 ## Daily trends
 
-Usage pages offer only `range=1d`, `range=7d` and `range=30d`, inclusive of the current UTC day. `range=1d` is that single UTC day. Exact start/end dates and the unfinished current day appear on chart axes and daily rows; routine read timestamps are not displayed. Legacy `today`/`all` page ranges return a recoverable 400; the API modes above remain available. Overview uses the same three page ranges. Every other console page ignores `range`: it does not reject the page, and it does not copy `range` into the canonical address or a later link. Administrators use organization Usage or its exact `person`, `plan` and `model` URL filters; the model filter applies only to Responses, not media. These same filters reach summaries, daily SQL aggregates, detail rows and the export. Personal Usage, including an administrator's personal area, fixes the owner on the server and does not ship an organization aggregate.
+Usage pages offer only `range=1d`, `range=7d` and `range=30d`, inclusive of the current UTC day. `range=1d` is that single UTC day. Exact start/end dates and the unfinished current day appear on chart axes and daily rows; routine read timestamps are not displayed. The page ranges `today` and `all` return a recoverable 400; the API modes above remain available. Overview uses the same three page ranges. Every other console page ignores `range`: it does not reject the page, and it does not copy `range` into the canonical address or a later link. Administrators use organization Usage or its exact `person`, `plan` and `model` URL filters; the model filter applies only to Responses, not media. These same filters reach summaries, daily SQL aggregates, detail rows and the export. Personal Usage, including an administrator's personal area, fixes the owner on the server and does not ship an organization aggregate.
 
 Daily trends aggregate the complete matching ledgers in SQL, independently of the 100 personal / 250 administrator displayed groups. Exports default to 100 personal groups and 1000 administrator groups per ledger. A truncation note explains omitted detail groups; it does not imply truncated trend totals. The top search (`q`) filters the full report on the server before aggregation and row limits. Responses match current person email/name, owner ID or recorded model; media matches person identity because it has no model dimension. Matching is a case-insensitive literal substring, not a wildcard expression. The same search reaches trends, details and export; range changes, background reads and login recovery preserve it. Existing exact person/plan/model conditions remain additional constraints.
 
@@ -83,8 +83,8 @@ and incomplete responses. `confirmed_completions` requires a successful request,
 a 2xx upstream result and an observed completion without cancellation.
 `model_measurements` counts attempts with a reported response model.
 None of these implies a token measurement. Subtract terminal measurements from
-requests to find outcomes without a known end state. Pre-migration attempts have
-no terminal coverage. Never infer their completion from status, model or tokens.
+requests to find outcomes without a known end state. An attempt with no recorded terminal event has
+no terminal coverage. Never infer its completion from status, model or tokens.
 The request audit stores the normalized terminal state and observation error
 code. The allowlisted requested model remains in Worker diagnostics only.
 

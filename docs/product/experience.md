@@ -1,6 +1,6 @@
 # Agency Relay product experience
 
-This page owns console journeys, client-setup outcomes and operation meanings. [Console design](../../design.md) owns presentation, components and UI copy. Identity/key policy belongs to [organization access](organization-access.md), and provider authority to [surfaces](surfaces.md). Use current source and runtime evidence to establish implementation; this page is not a deployment record.
+This page owns console journeys, client-setup outcomes and operation meanings. [Console design](../../design.md) owns presentation, components and UI copy. Identity/key policy belongs to [organization access](organization-access.md), and provider authority to [surfaces](surfaces.md).
 
 ## Promise and vocabulary
 
@@ -60,7 +60,7 @@ Recent successful work is dated and attributed to the exact key and service. Mod
 
 ## My keys
 
-The inventory exposes safe key metadata and replacement relationships. An exact-key URL presents that key with an explicit return to its scoped collection; missing selection never substitutes another key. Legacy keys may have no name or expiry; show that truthfully. Name validation, expiry, family capacity and legacy compatibility are defined once in [API-key lifecycle](organization-access.md#5-api-key-lifecycle).
+The inventory exposes safe key metadata and replacement relationships. An exact-key URL presents that key with an explicit return to its scoped collection; missing selection never substitutes another key. A key may have no name; show its safe prefix. Name validation, expiry and family capacity are defined once in [API-key lifecycle](organization-access.md#5-api-key-lifecycle).
 
 The empty inventory has a visible **Create key** action. Other inventories keep creation and bulk revocation in the header. Enhanced management expands the selected row and retains its edit draft when collapsed. Open details defer background replacement. Native exact-key links and forms use the same scope and server authorization. Home and the key list open the same local configuration task. A single-service key preselects its client. A multi-service key leaves that choice open.
 
@@ -92,7 +92,7 @@ My usage remains own-only, including for an administrator in the personal area. 
 
 ## Administrator People and Quotas
 
-People uses canonical email as the visible member identity, with role and active/disabled state. JIT is normal onboarding; manually invented names with optional email are not the new identity model. Administrative provisioning, when used, requires a valid unique organization email and grants no implicit key or administrator role. The server generates the internal ID.
+People uses canonical email as the visible member identity, with role and active/disabled state. JIT is normal onboarding; a member is never identified by a manually invented name with an optional email. Administrative provisioning, when used, requires a valid unique organization email and grants no implicit key or administrator role. The server generates the internal ID.
 
 The inventory opens on Members. The organization overview links its account total to **All accounts**, which includes every account type and shows the role or type beside its stable account ID. Members, Administrators and Service accounts filter their own categories before server search and pagination. Category context replaces repeated role badges in rows; exact details still identify the target's role. People defaults to 20 rows, with explicit 10/20/40 choices retained in navigation. Resizing does not change the current page or size. Add member and Create service account open one inline form beside the inventory toolbar; switching or cancelling retains editable input in the current document. Native links open the same inline task without scripting.
 

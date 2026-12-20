@@ -20,9 +20,7 @@ Client -> Agency Relay API key -> active user + exact surface grant
 
 Feishu authenticates the browser. Agency Relay resolves the normalized organization mailbox to a stable internal `user.id`, then enforces the current D1 role and account status. A mailbox is not administrator authority. Feishu `open_id` is not an account key. Client API keys remain separate from browser sessions.
 
-**Implementation status:** these pages are the accepted contract, not a production cutover record. Source and the release issue own what is deployed.
-
-Start with the [organization access contract](docs/product/organization-access.md) and the [release and cutover runbook](docs/operate/release.md). GitHub Issues own implementation progress; source and deployed evidence own actual behavior.
+Start with the [documentation map](docs/README.md), the [organization access contract](docs/product/organization-access.md) and the [release runbook](docs/operate/release.md). GitHub Issues own implementation progress.
 
 ## Proxy boundary
 

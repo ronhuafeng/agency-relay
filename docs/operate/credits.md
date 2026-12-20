@@ -1,6 +1,6 @@
 # Surface Credit operations
 
-This page specifies the explicit organization credit contract implemented by [`src/auth/credits.ts`](../../src/auth/credits.ts). [Release operations](release.md) own cutover and rollback; deployed acceptance and its evidence limits are recorded in [#336](https://github.com/ronhuafeng/agency-relay/issues/336).
+This page specifies the explicit organization credit contract implemented by [`src/auth/credits.ts`](../../src/auth/credits.ts). [Release operations](release.md) own release and rollback; deployed acceptance and its evidence limits are recorded in [#336](https://github.com/ronhuafeng/agency-relay/issues/336).
 
 ## Meaning
 
@@ -21,7 +21,7 @@ effective policy
 
 `unlimited`, `limited(N)`, and `disabled` are distinct stored policies. A missing row, a very large integer, or a negative value is not Unlimited. Inheritance selects the organization default; it is not another spelling of Unlimited. A personal explicit policy wins over that default, so a personal Unlimited policy overrides an organization zero.
 
-Defaults are D1 state controlled by admins, not Worker constants or environment values. Initialize Codex, Grok and xAI defaults to zero. An operator then explicitly configures the intended organization access before cutover.
+Defaults are D1 state controlled by admins, not Worker constants or environment values. The schema seeds the Codex, Grok and xAI defaults at zero; an operator explicitly configures the intended organization access.
 
 Zero is a finite cap, not a missing override and not the same as disabled. A user's explicit zero wins over a positive default. A missing override inherits; removing an override means **Use organization default**, not Unlimited. If no personal policy and no organization default remain, admission fails closed.
 
@@ -39,7 +39,7 @@ A finite zero cap blocks positive-charge use without editing scopes or permanent
 
 ## Enforcement
 
-Every supported plan, including zero-charge catalog/poll/control plans, first needs enabled-surface authorization. Do not retain the old zero-charge early return before entitlement. When a positive allowance is exhausted, a supported zero-charge operation may still run; it does not refill or consume credit.
+Every supported plan, including zero-charge catalog/poll/control plans, first needs enabled-surface authorization. A zero charge never skips the entitlement check. When a positive allowance is exhausted, a supported zero-charge operation may still run; it does not refill or consume credit.
 
 For a positive charge, enforce the effective cap and increment usage atomically before provider dispatch. Missing defaults, malformed configuration and database failures must not select an Unlimited path. Two concurrent attempts competing for one remaining credit admit at most one.
 
@@ -70,7 +70,7 @@ The first fact-backed debit freezes the period's previous consumption as its
 Opening Credit Balance. New periods start at zero. A period without fact-backed
 admissions retains its existing consumption as an uncaptured historical balance.
 No request identity, terminal result or provider measurement is fabricated for
-that balance. Old writers that change a captured counter without a fact create
+that balance. A writer that changes a captured counter without a fact creates
 an explicit reconciliation difference; the reader does not absorb it into the
 opening balance.
 
@@ -91,9 +91,8 @@ request-audit retention. Provider usage remains a separate measurement.
 Existing credit reads expose source-qualified reconciliation totals, the opening
 balance capture flag and a signed balance difference. Database read failure
 remains unavailable, not a balanced zero. Historical consumption is visible but
-does not acquire request-level coverage. A schema-compatible older Worker may
-serve recovery traffic, but its unreceipted debits do not satisfy this model's
-forward reconciliation contract.
+does not acquire request-level coverage. A debit without a receipt, such as one made by a rolled-back Worker serving
+recovery traffic, does not satisfy the reconciliation contract.
 
 `charged_admissions` counts receipt records; `recorded_admission_credits` sums
 their frozen charges. `admitted_attempts` is the existing monthly counter and
@@ -133,7 +132,7 @@ Normal administration uses a Feishu-authenticated active admin in Quotas/People.
 
 Operator paths:
 
-| Path | Target meaning |
+| Path | Meaning |
 | --- | --- |
 | `GET /admin/users/:userId/credits` | All effective surface states, not only explicitly limited rows |
 | `PUT /admin/users/:userId/credits/:surface` | Set a personal policy: `{monthly_allowance}` for a finite cap, or `{mode:"unlimited"}` / `{mode:"disabled"}` with no allowance |

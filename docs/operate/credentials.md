@@ -1,6 +1,6 @@
 # Credential and key operations
 
-This runbook owns credential bindings, defaults and retirement operations. [Organization access](../product/organization-access.md) owns identity and key-lifecycle policy. Current source and bounded deployment evidence establish which operations are implemented; a documentation merge does not deploy them.
+This runbook owns credential bindings, defaults and retirement operations. [Organization access](../product/organization-access.md) owns identity and key-lifecycle policy.
 
 ## Separate identities
 
@@ -29,9 +29,8 @@ The plan owns the slot type; the stored binding selects one physical account. Cl
 ## Runtime installations
 
 Runtime deployment binds one MCP Custom Domain and sets its HTTPS origin in
-`RUNTIME_MCP_ORIGIN`. If that origin is absent, Runtime stays closed unless
-legacy exact `RUNTIME_INSTALLATIONS` are declared. Legacy declarations keep
-their fixed paths. Cloudflare owns the host and certificate. D1 owns the
+`RUNTIME_MCP_ORIGIN`. If that origin is absent, Runtime stays closed.
+Cloudflare owns the host and certificate. D1 owns the
 paths, enablement and access for Google Stitch and Feishu Docs on the configured
 MCP origin.
 
@@ -117,7 +116,7 @@ sign-in does not replay the rejected POST.
 | Reconcile a known operation | `GET /admin/runtime-installations/:id/operations/:operation_id` |
 
 `configure` takes `action` and optionally `path` and creates disabled metadata.
-Legacy exact installations take `action` alone. Other installation
+Other installation
 commands take `action`, `expectedRevision` from a fresh read and a new
 `operationId` (1–96 ASCII letters, digits, `_` or `-`). `rename` also takes `label`.
 `path` takes the proposed `path`. `supply` takes write-only `material`, an optional
@@ -149,8 +148,8 @@ Runtime encryption uses a domain-separated HMAC subkey from
 `TOKEN_ENCRYPTION_KEY_V1`, bound to the installation and immutable version, then
 AES-GCM. It does not change Provider encryption or TokenAuthority identities.
 Neither metadata nor operation receipts return material or encrypted blobs.
-The additive D1 schema and new DO binding follow the normal release procedure;
-Worker rollback does not remove them or restore retired authority.
+A Worker [rollback](release.md#rollback) does not remove the D1 schema or the
+Durable Object, and does not restore retired authority.
 
 ChatGPT connections are compatible with `surface:codex`. Grok connections are compatible with `surface:grok` and `surface:xai`. There is no separate official xAI API-key slot. Endpoint compatibility and upstream subscription authority remain exact-plan facts.
 
@@ -223,8 +222,7 @@ including during concurrent or already admitted work.
 
 Connections start with daily control disabled. This control uses the
 ChatGPT included allowance. Purchased workspace credits, Grok and xAI have
-no daily percentage setting. Deploy the additive D1 migration before enabling
-the updated Worker.
+no daily percentage setting.
 
 ## Pause one shared ChatGPT account
 
@@ -297,10 +295,9 @@ member revokes the upstream app grant in ChatGPT settings when needed.
 Already-admitted work may finish. Read connection state before retrying an
 uncertain result.
 
-Apply the additive D1 migrations before releasing the updated Worker. Isolated
-tests cover two-member ownership and usage attribution. Use one authorized
-ChatGPT account for a bounded provider check of model discovery, HTTP Responses,
-continuation and usage attribution before enabling production. See
+Isolated tests cover two-member ownership and usage attribution. A release that
+changes this boundary uses one authorized ChatGPT account for a bounded provider
+check of model discovery, HTTP Responses, continuation and usage attribution. See
 [Product surfaces](../product/surfaces.md#codex).
 
 ## Explicit rebinding and retirement (organization connections)
@@ -321,8 +318,6 @@ The blocked normal disconnection covers `DELETE /admin/codex-auths/:id`, `DELETE
 ## Replacement and revocation
 
 Replacement, rename, revocation, one-time plaintext, expiry, capacity and recovery from a lost response follow [API-key lifecycle](../product/organization-access.md#5-api-key-lifecycle). This runbook adds no key policy.
-
-Legacy keys keep existing secrets and bindings and may retain null names; every key has an expiry. Grandfathering never exempts them from active-user, exact-grant or current allowance checks. Replacement follows the new policy.
 
 ## Evidence hygiene
 

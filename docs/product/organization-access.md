@@ -2,9 +2,9 @@
 
 ## Status and authority
 
-This is the contract for the email-first organization console. Open GitHub Issues own remaining work. This page is not a second issue tracker or a release history.
+This is the contract for the email-first organization console. Open GitHub Issues own remaining work.
 
-[Experience](experience.md) owns user interaction, [surfaces](surfaces.md) owns provider authority, [credits](../operate/credits.md) owns credit operations, [credentials](../operate/credentials.md) owns upstream operations, and [release](../operate/release.md) owns cutover. The requirements below describe semantics; implementation issues select the narrowest mechanisms that prove them.
+[Experience](experience.md) owns user interaction, [surfaces](surfaces.md) owns provider authority, [credits](../operate/credits.md) owns credit operations, [credentials](../operate/credentials.md) owns upstream operations, and [release](../operate/release.md) owns release and rollback. The requirements below describe semantics; implementation issues select the narrowest mechanisms that prove them.
 
 ## 1. Scope
 
@@ -135,7 +135,9 @@ failed writes cannot leave partial effects or false success audit.
 
 A human principal contains the resolved internal user ID, canonical email, current role, and active status. Read current authorization at the operation boundary; do not preserve administrator privileges solely in an 8-hour browser token or stale UI state.
 
-`/me` always means the current principal, including when that principal is an admin. `/admin` is organization-wide management. All list, search, count, aggregate, export, setup, and mutation paths obey the same scope as their parent resource.
+`/me` always means the current principal, including when that principal is an admin. `/admin` is organization-wide management. All list, search, count, aggregate, export, setup, and mutation paths obey the same scope as their parent resource. [Console calls](../develop/console-api.md) lists the routes.
+
+Return only allowlisted public fields. Self-service responses may show safe status and labels for the member's own personal connections, never organization credential-account details, key hashes, or other users' counts, names, usage or credentials. API-host `/admin/*` bearer operations are protected operator bootstrap and recovery, never a console-session bypass.
 
 | Capability | User | Admin |
 | --- | --- | --- |
@@ -196,7 +198,7 @@ Users have at most five live logical key families. Rotation overlap belongs to t
 3. Show the new secret once; verify the new client configuration against that exact new key.
 4. Revoke the old key explicitly. Do not infer completion from a download or an older key's successful request.
 
-An unrevoked but expired source may conditionally receive a new secret under current issuance/family/binding policy; this does not revive the source. The additive `lifecycle` projection preserves raw `status`, expiry and owner facts, and `old_key_remains_active` is true only when the source satisfies the current key-authentication conditions. Stored ISO expiry representations remain compatible. Both personal and operator replacement responses compute the old-key fact from this lifecycle. Replacement requires a complete current sticky binding for every copied grant at the committing SQL boundary: shared production ChatGPT metadata must be active; production Grok metadata may be active or degraded. A personal ChatGPT binding requires the current interactive owner and an active authorization for that member and Relay login epoch. Organization and delegated operations cannot copy it. Reauthorization-required, pending, retired, missing or incompatible metadata blocks issuance with `replacement_bindings_unavailable` and without a new key, bindings or success audit. This is a denial result, not an issued key; consumers must keep the existing source and read current state before retrying. An elapsed provider-token expiry alone is not a rejection, because refreshability is a separate fact; replacement does not probe tokens or providers.
+An unrevoked but expired source may conditionally receive a new secret under current issuance/family/binding policy; this does not revive the source. The `lifecycle` projection preserves raw `status`, expiry and owner facts, and `old_key_remains_active` is true only when the source satisfies the current key-authentication conditions. Stored ISO expiry representations remain compatible. Both personal and operator replacement responses compute the old-key fact from this lifecycle. Replacement requires a complete current sticky binding for every copied grant at the committing SQL boundary: shared production ChatGPT metadata must be active; production Grok metadata may be active or degraded. A personal ChatGPT binding requires the current interactive owner and an active authorization for that member and Relay login epoch. Organization and delegated operations cannot copy it. Reauthorization-required, pending, retired, missing or incompatible metadata blocks issuance with `replacement_bindings_unavailable` and without a new key, bindings or success audit. This is a denial result, not an issued key; consumers must keep the existing source and read current state before retrying. An elapsed provider-token expiry alone is not a rejection, because refreshability is a separate fact; replacement does not probe tokens or providers.
 
 Replacing a key must not silently switch its upstream to today's organization default. A disabled copied surface or unusable copied credential blocks the replacement atomically; an owner may instead create a separate eligible key. Administrators can repair only organization bindings.
 
@@ -204,11 +206,11 @@ Repeated submissions must not create accidental duplicate logical keys or unboun
 
 ### Existing key metadata
 
-Keep existing secrets, IDs, hashes, scopes, bindings and legitimate historical data. Every key has an expiry. An existing key may retain a null name: show its safe prefix rather than inventing a name or mass-revoking it. If an owner already exceeds five live families, preserve those keys but disallow additional families until below the cap; bounded replacement of an existing family remains possible.
+Every key has an expiry. A key may have a null name: show its safe prefix rather than inventing a name or mass-revoking it. An owner who exceeds five live families keeps those keys but cannot add a family until below the cap; bounded replacement of an existing family remains possible.
 
-Grandfathering applies to key names and family counts, not to expiry, account status, new entitlement enforcement, or authorization bypasses. All newly issued or replacement secrets obey modern rules.
+These two exceptions cover key names and family counts only. They never exempt a key from expiry, account status, entitlement enforcement or authorization, and every newly issued or replacement secret obeys the rules above.
 
-Supported key writers explicitly store a nonempty `family_id`; replacement keeps the source family. External, operator or rollback tools that omit it are unsupported. Existing-key authentication and forwarding do not require a compatibility insert trigger.
+Supported key writers explicitly store a nonempty `family_id`; replacement keeps the source family. A writer that omits it is unsupported.
 
 ## 6. Default and sticky credentials
 
@@ -339,29 +341,6 @@ D1-owned success mutations and success audit should commit together. Rename ackn
 
 Role changes, last-admin protection, JIT uniqueness, family limits, entitlement admission, key plus binding creation, and credential migration must remain true under concurrent clients. Unknown database state fails closed. Provider usage observation remains separately non-interfering and must not be made blocking by control-plane audit work.
 
-## 9. Target HTTP surface
+## 9. Release boundary
 
-These are target interfaces, not a claim that the baseline exposes them:
-
-| Interface | Required scope |
-| --- | --- |
-| `GET /me` | Current active principal only |
-| `GET /me/keys`, `POST /me/keys` | Current user's metadata/issuance policy |
-| `PATCH /me/keys/:keyId`, `DELETE /me/keys/:keyId` | Own name update or permanent revoke |
-| `POST /me/keys/:keyId/replace` | Own bounded family replacement |
-| `GET /me/credits`, `GET /me/usage` | Own effective policy/reporting only |
-| `/me/subscriptions` | Current human manages their own personal ChatGPT connections only |
-| API-host `GET /admin/users/:id` | Protected operator only; exact-ID allowlisted identity; browser admins inspect People |
-| API-host `/admin/services` creation and `/admin/services/:id` inspection; `/:id/name` mutation | Protected operator; browser admins use `/admin/ui/services` forms; exact target; no human-to-service conversion |
-| `/admin/users/*` role/status/email/keys | Current active admin; exact target; last-admin safeguards |
-| `/admin/*` organization defaults, credentials, bindings, usage and audit | Current active admin |
-| Native `/me/ui/*`, `/admin/ui/*` actions | Same services, ownership and browser-mutation guard |
-| API-host `/admin/*` bearer operations | Protected operator bootstrap/recovery; never a console-session bypass |
-
-Return only allowlisted public fields. Self-service responses may show safe status and labels for the member's own personal connections, never organization credential-account details, key hashes, or other users' counts, names, usage or credentials. Keep `/me` scope invariant for admins too.
-
-## 10. Release boundary
-
-Deployments preserve the current email principal, explicit account kind, session epoch, JIT, RBAC, ownership, key lifecycle and fail-closed admission boundaries. A verified mailbox never grants administrator authority. Apply required database changes through the native migration path and verify their effects before enabling dependent code.
-
-Rollback must not restore old blanket administrator authority, silently restore Unlimited, or assume schema/secrets/TokenAuthority rolled back with Worker code. The operator-owned release issue records readiness, migration review, bounded acceptance evidence and the chosen security-preserving rollback. See [release.md](../operate/release.md).
+A verified mailbox never grants administrator authority. [Release operations](../operate/release.md) owns migrations, acceptance evidence and [rollback](../operate/release.md#rollback), including what a rollback must never restore.

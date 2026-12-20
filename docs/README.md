@@ -1,8 +1,8 @@
 # Documentation
 
-This is the sole documentation map. Documentation owns accepted contracts; current source and deployment evidence establish what is implemented. GitHub Issues own implementation progress, not a parallel Markdown roadmap.
+This is the sole documentation map. Documentation owns accepted contracts; current source and deployment evidence establish what is implemented and deployed, so a document is not a deployment or migration record. GitHub Issues own implementation progress, not a parallel Markdown roadmap.
 
-Use the row that matches the changed boundary. The product-design-loop owns the reusable procedure for resolving a task's execution environment and evidence; this map and current source own Agency Relay-specific answers. Frontend work starts with Console design and the local preview workflow; token, CSS, primitive or style-ownership changes also use the Design System Governance Loop. Read Product experience when action meanings or recovery change. Policy and reporting changes use their domain contract. A document is not a deployment or migration record. A Feishu mailbox alone never grants administrator authority.
+Use the row that matches the changed boundary. The product-design-loop owns the reusable procedure for resolving a task's execution environment and evidence; this map and current source own Agency Relay-specific answers. Frontend work starts with Console design and the local preview workflow; token, CSS, primitive or style-ownership changes also use the Design System Governance Loop. Read Product experience when action meanings or recovery change. Policy and reporting changes use their domain contract. A Feishu mailbox alone never grants administrator authority.
 
 | Question | Authority |
 | --- | --- |

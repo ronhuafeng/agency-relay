@@ -1,6 +1,6 @@
 # Release, organization cutover and rollback
 
-This page owns release operations. The [organization access contract](../product/organization-access.md) is accepted target behavior, not a deployed-state assertion. Do not change live data, secrets or traffic merely because the documentation or implementation issues exist.
+This page owns release operations. Do not change live data, secrets or traffic merely because documentation or an implementation issue exists.
 
 Use the current workflow and native CLI help for exact deployment commands; do not invent flags. Record real operation identities and results in the owning release issue/PR rather than a second local release ledger.
 
