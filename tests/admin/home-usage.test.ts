@@ -58,7 +58,7 @@ describe("organization Home usage projection", () => {
     fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "xai.responses", requests: 3});
     fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "codex.responses", requests: 2, ok_requests: 2, total_tokens: 50, token_measurements: 2, provider_cost_usd_ticks: 123, cost_measurements: 2});
     const media: MediaUsageSummaryRow = {user_id: "usage-owner", email: null, first_day: "2026-06-24", last_day: "2026-06-24", plan_id: "xai.videos_generations", capability: "video_generation", started_jobs: 3, completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, video_seconds: 1.5, output_measurements: 1, duration_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 1, last_seen_at: "2026-06-24T12:00:00.000Z"};
-    fixture.db.seedMediaUsageSummary(media, [media, {...media, plan_id: "xai.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, cost_measurements: 0}]);
+    fixture.db.seedMediaUsageSummary([media, {...media, plan_id: "xai.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, cost_measurements: 0}]);
 
     const home = await open(fixture, `view=overview&range=${range}`);
     const report = await open(fixture, `view=usage&range=${range}`);

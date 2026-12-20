@@ -8,7 +8,7 @@ import { seedIdentityVersions } from "../support/identity-version";
 import type { CodexToken, FreshAccessToken } from "../../src/codex/types";
 import type { CredentialKind } from "../../src/auth/credential-defaults";
 import type { AppDependencies } from "../../src/types";
-import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
+import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
@@ -25,10 +25,6 @@ export interface Fixture {
     headers: Headers;
     body: Record<string, unknown>;
     rawBody: Uint8Array;
-    sessionId: string | null;
-    threadId: string | null;
-    installationId: string | null;
-    windowId: string | null;
   }>;
   ctx: FakeExecutionContext;
   deps: AppDependencies;
@@ -101,22 +97,10 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
         authorization: headers.get("Authorization"),
         headers,
         body,
-        rawBody,
-        sessionId: headers.get("session-id"),
-        threadId: headers.get("thread-id"),
-        installationId: headers.get("x-codex-installation-id"),
-        windowId: headers.get("x-codex-window-id")
+        rawBody
       });
       if (new URL(url).pathname === "/healthz") {
         return new Response(null, { status: 200 });
-      }
-      if (new URL(url).pathname === "/v1internal:fetchAvailableModels") {
-        return Response.json({
-          models: {
-            "gemini-3-flash": { displayName: "Gemini 3 Flash" },
-            "claude-sonnet-4-6": { displayName: "Claude Sonnet 4.6" }
-          }
-        });
       }
       const accountResponse = accountResponses.get(new URL(url).pathname);
       if (accountResponse !== undefined) {
@@ -576,7 +560,6 @@ class FakeDurableObjectNamespace {
 export class RouterTestDatabase {
   readonly binding: D1Database;
   readonly preparedSql: string[] = [];
-  readonly preparedBindings: unknown[][] = [];
   apiKeyTouchBarrier?: Promise<void>;
   readonly sqlite: DatabaseSync;
   private readonly testDb: TestD1;
@@ -588,7 +571,6 @@ export class RouterTestDatabase {
   ) {
     this.testDb = createTestD1({
       onPrepare: (sql) => this.preparedSql.push(sql),
-      onBind: (_sql, values) => this.preparedBindings.push([...values]),
       beforeRun: async (sql) => {
         if (sql.replace(/\s+/g, " ").trim().startsWith("UPDATE api_keys SET last_used_at")) {
           await this.apiKeyTouchBarrier;
@@ -840,7 +822,7 @@ export class RouterTestDatabase {
     }
   }
 
-  seedUsageSummary(_totals: UsageSummaryTotals, rows: UsageSummaryRow[]): void {
+  seedUsageSummary(rows: UsageSummaryRow[]): void {
     this.sqlite.exec("DELETE FROM usage_daily");
     for (const row of rows) {
       if (row.first_day !== row.last_day) {
@@ -865,7 +847,7 @@ export class RouterTestDatabase {
     }
   }
 
-  seedMediaUsageSummary(_totals: MediaUsageSummaryTotals, rows: MediaUsageSummaryRow[]): void {
+  seedMediaUsageSummary(rows: MediaUsageSummaryRow[]): void {
     this.sqlite.exec("DELETE FROM media_usage_daily");
     for (const row of rows) {
       const userId = String(row.user_id);
