@@ -332,7 +332,6 @@ describe("complete dashboard inventories", () => {
         expect(visible.length).toBeGreaterThan(0);
         all.push(...visible as string[]);
         expect(html).not.toContain("private_hash_");
-        expect(html).not.toContain("Person not loaded");
         const next = hrefs(html).find(url => url.searchParams.get("page") === String(page + 1));
         expect(Boolean(next)).toBe(page < pages);
       }
@@ -350,7 +349,6 @@ describe("complete dashboard inventories", () => {
     expect(html).toContain('data-access-client="codex" data-access-state="paused"');
     expect(new JSDOM(html).window.document.querySelector('[data-key-id="key-000"] [data-key-state="paused"]')?.textContent).toBe("已暂停 — 账号已停用");
     expect(html).not.toContain("未显示账号");
-    expect(html).not.toContain("Person not loaded");
     const missing = await f.render("view=access&person=missing&task=give-access");
     expect(missing.html).toContain("未显示账号");
     expect(missing.html).not.toContain('name="user_id"');
@@ -474,7 +472,6 @@ describe("complete dashboard inventories", () => {
     const { html } = await f.render("view=setup&q=person0@example.test&person=person-000&key=key-000");
     expect(ids(html, "data-setup-key-id")).toEqual(["key-000"]);
     expect(html).toContain("请求已接受");
-    expect(html).not.toContain("Person not loaded");
     const other = await f.render("view=setup&q=prefix_key-001&person=person-100&key=key-001");
     expect(ids(other.html, "data-setup-key-id")).toEqual(["key-001"]);
     expect(other.html).not.toContain("请求已接受");

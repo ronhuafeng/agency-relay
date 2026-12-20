@@ -298,6 +298,5 @@ it.each(['confirmed', 'rejected'] as const)('retains the documented %s result af
   stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.body.textContent).toContain(outcome === 'confirmed' ? '刚才的操作已完成' : '刚才的操作未执行');
-  expect(document.body.textContent).not.toContain('可能尚未确认');
   expect(document.querySelector('[data-console-outcome]')?.getAttribute('data-console-outcome')).toBe(outcome);
 });

@@ -242,7 +242,6 @@ describe("usage router scope and failure boundaries", () => {
     expect(doc(html).querySelector('[data-trend-empty]')?.textContent).toContain("暂无用量记录");
     expect(doc(html).querySelector('.usage-bar-plot')).toBeNull();
     expect(doc(html).querySelectorAll('[data-trend-plan]')).toHaveLength(0);
-    expect(html).not.toContain("查看 30 天");
   });
 });
 

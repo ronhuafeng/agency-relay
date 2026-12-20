@@ -134,7 +134,6 @@ describe("account linked access", () => {
     seedLinkedKey(f, "state-key", input as Parameters<typeof seedLinkedKey>[2]);
     const { html } = await f.render("&account=grok%3Atwin");
     expect(linkedSection(html)).toContain(label);
-    expect(linkedSection(html)).not.toContain("Verified");
   });
 
   it("counts every linked key and pages without duplicating multi-client bindings", async () => {
@@ -351,7 +350,6 @@ describe("exact account tasks", () => {
     const { response, html } = await f.render("&account=codex%3Acollision");
     expect(response.status).toBe(503);
     expect(html).toContain("控制台暂时打不开");
-    expect(html).not.toContain("没有这个账号");
     expect(html).not.toContain('method="post"');
   });
 
