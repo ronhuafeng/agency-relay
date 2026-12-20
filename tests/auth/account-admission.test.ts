@@ -603,8 +603,8 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
     INSERT INTO credentials (id,kind,label,status,expires_at,created_at,updated_at,capability_source)
       VALUES ('account_a','shared','ChatGPT A','active','2099-01-01T00:00:00.000Z','t','t','chatgpt'),
         ('account_b','shared','ChatGPT B','active','2099-01-01T00:00:00.000Z','t','t','chatgpt');
-    INSERT INTO credentials (id,capability_source,label,status,refresh_available,created_at,updated_at)
-      VALUES ('grok_a','grok','Grok A','active',1,'t','t');
+    INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
+      VALUES ('grok_a','grok','Grok A','active','t','t');
     INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
       VALUES ('owner','${CODEX}','limited',40,'t','t');
     INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)

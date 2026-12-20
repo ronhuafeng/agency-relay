@@ -145,8 +145,8 @@ function fixture() {
   for (const [id, label] of [["sub_a", "Grok A"], ["sub_b", "Grok B"]]) {
     testDb.sqlite.prepare(
       `INSERT INTO credentials
-         (id, capability_source, label, status, refresh_available, created_at, updated_at)
-       VALUES (?, 'grok', ?, 'active', 1, ?, ?)`
+         (id, capability_source, label, status, created_at, updated_at)
+       VALUES (?, 'grok', ?, 'active', ?, ?)`
     ).run(id, label, timestamp, timestamp);
   }
   testDb.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_binding','sub_a','t'), ('user_binding','sub_b','t')");

@@ -101,8 +101,8 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
   ).run(NOW.toISOString(), NOW.toISOString());
   sqlite.prepare(
     `INSERT INTO credentials
-       (id, capability_source, label, status, refresh_available, created_at, updated_at)
-     VALUES ('sub_test', 'grok', 'Grok test', 'active', 1, ?, ?)`
+       (id, capability_source, label, status, created_at, updated_at)
+     VALUES ('sub_test', 'grok', 'Grok test', 'active', ?, ?)`
   ).run(NOW.toISOString(), NOW.toISOString());
   const env = {
     DB: testDb.binding,

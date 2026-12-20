@@ -74,7 +74,7 @@ it("imports the entire organization with real roles, service ownership and compl
     source.sqlite.prepare("INSERT INTO users (id,role,status,account_kind,display_name,created_at,updated_at) VALUES ('service','user','active','service','Synthetic automation',?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service','member',7,?)").run(stamp);
     source.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,upstream_account_id,created_at,updated_at,capability_source) VALUES ('auth','shared','Synthetic Codex','active','excluded-provider-id',?,?,'chatgpt')").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,provider_account_ref,created_at,updated_at) VALUES ('subscription','grok','Synthetic Grok','active','excluded-provider-reference',?,?)").run(stamp, stamp);
+    source.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,upstream_account_id,created_at,updated_at) VALUES ('subscription','grok','Synthetic Grok','active','excluded-provider-reference',?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','auth',?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:grok','subscription',?,?)").run(stamp, stamp);
     source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES ('member','surface:codex','limited',50,?,?)").run(stamp, stamp);
@@ -91,7 +91,7 @@ it("imports the entire organization with real roles, service ownership and compl
     for (const query of snapshotQueries(undefined, 5000)) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
     expect(snapshot.tables.users.map(row => row.id).sort()).toEqual(["admin", "member", "service"]);
     expect(snapshot.tables.service_account_owners).toEqual([{ service_user_id: "service", owner_user_id: "member", revision: 7, updated_at: stamp }]);
-    expect(snapshot.tables.credentials[0]).not.toHaveProperty("provider_account_ref");
+    for (const row of snapshot.tables.credentials) expect(row).not.toHaveProperty("upstream_account_id");
     for (const row of snapshot.tables.request_audit) {
       expect(row).not.toHaveProperty("request_id");
     }

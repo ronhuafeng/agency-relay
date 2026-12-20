@@ -248,15 +248,8 @@ describe("Grok credential authority path", () => {
       capability_source: "grok",
       label: "grok-prod",
       status: "active",
-      provider_account_ref: null,
       expires_at: "2099-01-01T00:00:00.000Z",
-      refresh_available: 1,
       last_refresh_at: null,
-      reauth_required_at: null,
-      last_success_at: null,
-      last_failure_at: null,
-      last_test_at: null,
-      last_test_status: null,
       created_at: "2026-07-24T00:00:00.000Z",
       updated_at: "2026-07-24T00:00:00.000Z"
     });
@@ -412,22 +405,15 @@ class SubscriptionTestDatabase {
   seedSubscriptionAccount(row: Record<string, unknown>): void {
     this.sqlite.prepare(
       `INSERT INTO credentials
-         (id, capability_source, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, capability_source, label, status, expires_at, last_refresh_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
       row.id,
       row.capability_source,
       row.label,
       row.status,
-      row.provider_account_ref,
       row.expires_at,
-      row.refresh_available,
       row.last_refresh_at,
-      row.reauth_required_at,
-      row.last_success_at,
-      row.last_failure_at,
-      row.last_test_at,
-      row.last_test_status,
       row.created_at,
       row.updated_at
     ));

@@ -14,8 +14,8 @@ function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[])
     UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
     INSERT INTO credentials (id,kind,label,status,expires_at,created_at,updated_at,capability_source)
       VALUES ('codex-account','shared','Synthetic','active','2020-01-01T00:00:00Z','t','t','chatgpt');
-    INSERT INTO credentials (id,capability_source,label,status,expires_at,refresh_available,created_at,updated_at)
-      VALUES ('grok-account','grok','Synthetic','active','2020-01-01T00:00:00Z',1,'t','t');
+    INSERT INTO credentials (id,capability_source,label,status,expires_at,created_at,updated_at)
+      VALUES ('grok-account','grok','Synthetic','active','2020-01-01T00:00:00Z','t','t');
     INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-account','t');`);
   db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
     VALUES ('source','owner','display-source','invalid-hash','active',?,'Work','family:source','2026-12-01T00:00:00Z','t')`)

@@ -628,8 +628,8 @@ export class RouterTestDatabase {
       && !this.subscriptionAccounts.has("sub_grok_test")) {
       this.sqlite.prepare(
         `INSERT INTO credentials
-           (id, capability_source, label, status, refresh_available, created_at, updated_at)
-         VALUES ('sub_grok_test', 'grok', 'Grok test', 'pending_credential', 0, ?, ?)`
+           (id, capability_source, label, status, created_at, updated_at)
+         VALUES ('sub_grok_test', 'grok', 'Grok test', 'pending_credential', ?, ?)`
       ).run("2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
     }
   }

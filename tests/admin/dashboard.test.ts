@@ -688,8 +688,6 @@ describe("Dashboard", () => {
     ["active", "2026-07-29T12:05:00.000Z", "即将过期", true],
     ["active", "2026-07-29T12:00:00.000Z", "访问已过期", true],
     ["active", "2026-07-29T09:00:00.000Z", "访问已过期", true],
-    ["degraded", null, "需要处理", true],
-    ["refresh_error", null, "需要处理", true],
     ["reauth_required", null, "需要重新连接", true]
   ] as const)("uses the Accounts recovery state on Home for %s / %s", async (status, expiresAt, label, needsAttention) => {
     const { env, db } = dashboardFixture();

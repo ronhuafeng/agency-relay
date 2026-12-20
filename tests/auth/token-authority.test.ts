@@ -634,8 +634,8 @@ class TokenAuthorityDatabase {
   seedSubscriptionAccount(id: string): void {
     this.sqlite.prepare(
       `INSERT INTO credentials
-         (id, capability_source, label, status, refresh_available, created_at, updated_at)
-       VALUES (?, 'grok', ?, 'active', 0, ?, ?)`
+         (id, capability_source, label, status, created_at, updated_at)
+       VALUES (?, 'grok', ?, 'active', ?, ?)`
     ).run(id, id, "2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
   }
 

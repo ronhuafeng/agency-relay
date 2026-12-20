@@ -37,8 +37,8 @@ async function fixture() {
     VALUES (?,?,?,'human',1,?,'active',?,?)`).run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", NOW.toISOString(), NOW.toISOString());
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100");
   for (const id of ["old", "new"]) db.sqlite.prepare(`INSERT INTO credentials
-    (id,capability_source,label,status,refresh_available,created_at,updated_at)
-    VALUES (?,'grok',?,'active',1,?,?)`).run(id, `Synthetic ${id}`, NOW.toISOString(), NOW.toISOString());
+    (id,capability_source,label,status,created_at,updated_at)
+    VALUES (?,'grok',?,'active',?,?)`).run(id, `Synthetic ${id}`, NOW.toISOString(), NOW.toISOString());
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
   for (const surface of ["grok", "xai"]) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
     (surface_grant,credential_id,created_at,updated_at) VALUES (?,'old',?,?)`).run(`surface:${surface}`, NOW.toISOString(), NOW.toISOString());
