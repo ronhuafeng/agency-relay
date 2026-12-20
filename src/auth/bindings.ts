@@ -130,11 +130,11 @@ export async function insertBoundApiKey(
                  AND json_extract(captured.value, '$.family_id') = ?)
              OR (SELECT COUNT(DISTINCT json_extract(captured.value, '$.family_id'))
                  FROM json_each(observed.payload) AS captured
-                 WHERE json_extract(captured.value, '$.live') = 1) < 5
+                 WHERE json_extract(captured.value, '$.live') = 1) < ${KEY_FAMILY_CAP}
            )
            AND (SELECT COUNT(*) FROM json_each(observed.payload) AS captured
                 WHERE json_extract(captured.value, '$.live') = 1
-                  AND json_extract(captured.value, '$.family_id') = ?) < 2
+                  AND json_extract(captured.value, '$.family_id') = ?) < ${FAMILY_LIVE_SECRET_CAP}
          )
          AND NOT EXISTS (
            SELECT 1 FROM json_each(?) AS surface
@@ -232,6 +232,22 @@ export async function assertCopiedBindingsUsable(env: Env, sourceId: string, sco
   }
 }
 
+/** An owner holds at most this many key families with a live secret. */
+export const KEY_FAMILY_CAP = 5;
+/** A family holds at most this many live secrets: the key and its pending replacement. */
+export const FAMILY_LIVE_SECRET_CAP = 2;
+
+/** The capacity rule that refuses one more live secret in `familyId` (null: a new
+ * key, which starts its own family), given the family of every live key the owner
+ * holds. The issuance statement above enforces the same limits atomically; this
+ * explains or previews its decision. */
+export function keyCapacityBlocker(liveFamilies: readonly string[], familyId: string | null): "key_family_overlap" | "key_family_cap" | null {
+  const sameFamily = familyId === null ? 0 : liveFamilies.filter(id => id === familyId).length;
+  if (sameFamily >= FAMILY_LIVE_SECRET_CAP) return "key_family_overlap";
+  if (sameFamily === 0 && new Set(liveFamilies).size >= KEY_FAMILY_CAP) return "key_family_cap";
+  return null;
+}
+
 interface KeyCapacityRow { id: string; family_id: string; expires_at: string }
 /** Use the authentication parser, not SQLite's narrower date parser. No secrets. */
 async function liveKeySnapshot(env: Env, userId: string, now: Date): Promise<Array<KeyCapacityRow & {live: boolean}>> {
@@ -259,11 +275,11 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
     catch (error) { return error instanceof Error ? error : new Error("Replacement bindings unavailable"); }
   }
   const live = (await liveKeySnapshot(env, row.user_id, new Date(row.created_at))).filter(key => key.live);
-  const sameFamily = live.filter(key => key.family_id === row.family_id).length;
-  if (sameFamily >= 2) {
+  const blocker = keyCapacityBlocker(live.map(key => key.family_id), row.family_id ?? null);
+  if (blocker === "key_family_overlap") {
     return new HttpError(409, "Finish or cancel the current replacement before starting another.", "invalid_request_error", "key_family_overlap");
   }
-  if (new Set(live.map(key => key.family_id)).size >= 5 && sameFamily === 0) {
+  if (blocker === "key_family_cap") {
     return new HttpError(409, "This credential already has five live key families.", "invalid_request_error", "key_family_cap");
   }
   try { await assertIssuanceEntitlement(env, row.user_id, JSON.parse(row.scopes) as string[], new Date(row.created_at)); }

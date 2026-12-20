@@ -243,21 +243,22 @@ async function renderView(input: {
   }
   if (view === "home" || view === "keys") {
     const ownHome = view === "home" && !input.service;
-    const [model, services, tools, subscriptions, personalAvailable] = await Promise.all([
-      readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now),
+    const subscriptions = view === "keys" && !input.service ? readPersonalSubscriptions(input.env, input.principal, input.now).catch(() => null) : Promise.resolve(null);
+    const activePersonal = subscriptions.then(value => value?.connections.filter(({status}) => status === "active").map(({id, label}) => ({id, label})) ?? []);
+    // Home asks only whether a usable personal connection exists; keys lists the active ones.
+    const personalAvailable = ownHome ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
+      .bind(input.principal.id,CODEX_OAUTH.clientId).first().then(Boolean) : activePersonal.then(rows => rows.length > 0);
+    const [model, services, tools, personalCodex] = await Promise.all([
+      readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now, personalAvailable),
       ownHome ? listDelegatedServices(input.env, input.principal).catch(() => null) : [],
       ownHome ? readRuntimeMemberInstallations(input.env, input.principal.id, input.now)
         .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch(() => null) : [],
-      view === "keys" && !input.service ? readPersonalSubscriptions(input.env, input.principal, input.now).catch(() => null) : null,
-      ownHome ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
-        .bind(input.principal.id,CODEX_OAUTH.clientId).first().then(Boolean).catch(()=>false) : false
+      activePersonal
     ]);
     const selectedId = input.url.searchParams.get("key");
     if (view === "home") {
-      return {body: createElement("div", null, createElement(MemberHomePage, { model, tools, personalAvailable }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools, personalAvailable}};
+      return {body: createElement("div", null, createElement(MemberHomePage, { model, tools }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools}};
     }
-    const personalCodex = subscriptions?.connections
-      .filter(({status}) => status === "active").map(({id, label}) => ({id, label})) ?? [];
     return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email, personalCodex, client, connection:input.url.searchParams.get("connection") }), data: {model, personalCodex, client}};
   }
   if (view === "usage") {
