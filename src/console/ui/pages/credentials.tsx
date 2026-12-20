@@ -166,12 +166,12 @@ function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPa
               {keys.length > 0 && <fieldset>
                 <legend>要迁移的密钥绑定</legend>
                 {keys.map(key => <Label key={key.id} className="credential-migration-choice">
-                  <input type="checkbox" name="key_ids[]" value={key.id}
+                  <input type="checkbox" name="key_ids" value={key.id}
                     data-migration-choice={`密钥 ${key.label} · ${key.id} · ${productAccessLabels(key.grants).join("、")}`}/>
                   <span><code>{presentText(key.label)}{disambiguation(key, keys)}</code> · {productAccessLabels(key.grants).join(" · ")}</span>
                 </Label>)}
               </fieldset>}
-              {retirement.default_surfaces.length ? <fieldset><legend>新密钥默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="credential-migration-choice"><input type="checkbox" name="default_surfaces[]" data-migration-choice={`新密钥默认连接 · ${productAccessLabels([surface])[0]}`} value={surface.split(":")[1]}/><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
+              {retirement.default_surfaces.length ? <fieldset><legend>新密钥默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="credential-migration-choice"><input type="checkbox" name="default_surfaces" data-migration-choice={`新密钥默认连接 · ${productAccessLabels([surface])[0]}`} value={surface.split(":")[1]}/><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
               <p>只迁移勾选的项目。迁移后需单独断开原连接。</p>
               <ConfirmationFallback message={migrationWarning.primary} details={"请核对上面已勾选的密钥和默认连接。" + migrationWarning.details}/>
               <Button type="submit">迁移所选项目</Button>

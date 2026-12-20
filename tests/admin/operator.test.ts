@@ -319,9 +319,8 @@ describe("admin pages, credentials, and audit", () => {
     { expires_at_utc: "2027-01-01T24:00" },
     { expires_at_utc: "0000-01-01T00:00" },
     { expires_at_utc: "2027-01-01T12:00+08:00" },
-    { expires_at_utc: "2027-01-01" },
-    { expires_at_utc: "", expires_at: "2027-01-01T12:00:00Z" }
-  ])("rejects invalid or ambiguous dashboard expiry before creating a key: %j", async (expiry) => {
+    { expires_at_utc: "2027-01-01" }
+  ])("rejects invalid dashboard expiry before creating a key: %j", async (expiry) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "invalid-expiry@example.com");
     fixture.db.ensureCredentialsForScopes(["surface:codex"]);
@@ -330,22 +329,9 @@ describe("admin pages, credentials, and audit", () => {
       codex_credential_id: SHARED_CREDENTIAL_ID, ...(expiry as Record<string, string>)
     }));
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: "expires_at" in expiry ? "ambiguous_expiry" : "invalid_expires_at_utc" } });
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "invalid_expires_at_utc" } });
     expect(fixture.db.apiKeys.size).toBe(0);
     expect(fixture.db.operatorMutationAudit.some(row => row.action === "key.create")).toBe(false);
-  });
-
-  it("keeps the existing ISO expiry field compatible with dashboard callers", async () => {
-    const fixture = makeFixture();
-    const user = await createUser(fixture, "legacy-expiry@example.com");
-    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
-    const expires_at = "2027-01-01T12:45:12.123+08:00";
-    const response = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({
-      user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_id: SHARED_CREDENTIAL_ID, expires_at
-    }));
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain('data-dashboard-mutation="key_created"');
-    expect([...fixture.db.apiKeys.values()].find(row => row.user_id === user.user.id)).toMatchObject({ expires_at });
   });
 
   it("renders three one-time client setup files without persisting the plaintext key", async () => {

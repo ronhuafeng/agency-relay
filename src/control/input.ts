@@ -84,26 +84,19 @@ export async function readJsonObject(request: Request): Promise<JsonObject> {
   return parsed as JsonObject;
 }
 
-/** The body of a console form post. `scopes`, `clients` and `name[]` fields are lists. */
-export async function readFormObject(request: Request): Promise<JsonObject> {
+/** The body of a console form post. The fields an endpoint declares as `lists` are
+ * arrays however often they occur; any other field is one value, and repeating it
+ * is rejected rather than resolved by position. */
+export async function readFormObject(request: Request, lists: readonly string[]): Promise<JsonObject> {
   if (headerMediaType(request.headers.get("Content-Type")) !== "application/x-www-form-urlencoded") {
     throw new HttpError(415, "Submit this form as application/x-www-form-urlencoded.", "invalid_request_error", "form_body_required");
   }
   const body: JsonObject = {};
   for (const [key, value] of new URLSearchParams(await request.text())) {
-    if (key === "scopes" || key === "clients" || key.endsWith("[]")) {
-      const name = key.replace(/\[\]$/, "");
-      const existing = body[name];
-      if (Array.isArray(existing)) {
-        existing.push(value);
-      } else if (typeof existing === "string") {
-        body[name] = [existing, value];
-      } else {
-        body[name] = [value];
-      }
-    } else {
-      body[key] = value;
-    }
+    const existing = body[key];
+    if (lists.includes(key)) body[key] = Array.isArray(existing) ? [...existing, value] : [value];
+    else if (existing !== undefined) throw new HttpError(400, "Submit each form field once.", "invalid_request_error", "repeated_form_field");
+    else body[key] = value;
   }
   return body;
 }
