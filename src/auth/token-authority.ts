@@ -264,7 +264,7 @@ export class TokenAuthority extends DurableObject<Env> {
       return refreshed;
     } catch (error) {
       if (error instanceof HttpError && error.code === "credential_lifecycle_changed") throw error;
-      if (!isPermanentOAuthFailure(error)) throw error;
+      if (!(error instanceof HttpError && error.code === "reauth_required")) throw error;
       if (!await this.commitCodexReauth(snapshot)) throw lifecycleChanged();
       throw codexReauthRequired();
     }
@@ -302,8 +302,7 @@ export class TokenAuthority extends DurableObject<Env> {
     } catch (error) {
       if (error instanceof HttpError && error.code === "credential_lifecycle_changed") throw error;
       const classified = classifyGrokRefreshFailure(error);
-      const permanent = classified.permanent || isPermanentOAuthFailure(error);
-      if (permanent) {
+      if (classified.permanent) {
         const marked = await this.commitSubscriptionReauth(snapshot);
         console.error(JSON.stringify({
           event: "subscription_refresh_failed",
@@ -637,18 +636,4 @@ function normalizeSubscriptionCredential(
     status: credential.status || "active",
     last_refresh_at: credential.last_refresh_at ?? nowIso(now)
   };
-}
-
-/** Permanent OAuth failures that require operator reauthorization. */
-function isPermanentOAuthFailure(error: unknown): boolean {
-  if (error instanceof HttpError) {
-    if (error.code === "reauth_required" || error.code === "invalid_grant") return true;
-    const message = error.message.toLowerCase();
-    if (message.includes("invalid_grant") || message.includes("refresh_token_reused")) return true;
-  }
-  if (error instanceof Error) {
-    const message = error.message.toLowerCase();
-    if (message.includes("invalid_grant") || message.includes("refresh_token_reused")) return true;
-  }
-  return false;
 }
