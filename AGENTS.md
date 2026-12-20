@@ -10,13 +10,8 @@ For Agency Relay UI/product-design work, use the in-repository
 [product-design-loop](.agents/skills/product-design-loop/SKILL.md) skill as the
 project-agnostic procedure. Resolve Agency Relay-specific execution answers from this
 repository's accepted authorities and current source rather than treating the skill
-as another source of stack configuration. For the current web console,
-[design.md](design.md) is the single agent-facing design context: its prose owns
-reviewed visual/interaction guidance and its generated token frontmatter is a
-projection, not a second machine source. The Design System Governance Loop owns
-shared style/token architecture and the canonical DTCG source; Console preview owns
-the real-UI review path; Verification gates owns proof selection and limits; relevant
-product documents keep task, permission, consequence and recovery meaning. Do not
+as another source of stack configuration; the [documentation map](docs/README.md)
+names the owner of each design, preview, verification and product question. Do not
 add a parallel product-design configuration or hand-maintained design mirror merely
 to restate those facts, and do not project the console's runtime, component system
 or evidence tooling onto another surface without that surface's authority.
@@ -62,15 +57,9 @@ local preview workflow. Keep accepted decisions in the owning document and
 keep design-tool exports, prompts and session history out of the checkout.
 
 Read [Design System Governance Loop](docs/develop/design-system.md) before frontend
-style work. Preserve one-way ownership: DTCG machine source → generated runtime
-theme / `design.md` → Agency Relay-owned primitives → task compositions → pages. Do not add
-a parallel token/theme authority or private compiler without an explicit reviewed
-architecture change.
-
-Run the relevant native local checks before commit/push and fix violations at their
-owner. Do not hand-edit generated values, bypass tokens with page styling, or weaken
-checks to make an agent proposal green. Preserve narrowly owned runtime geometry;
-zero inline styles is not the contract.
+style work. It owns token authority, generated values, style ownership and runtime
+geometry; [verification gates](docs/develop/gates.md#design-system-local-preflight-and-ci)
+owns the native local checks to run before commit/push.
 
 ## Proxy boundary
 
