@@ -248,14 +248,14 @@ for (const destination of ['用量报告', '上游连接', '成员与服务']) t
   const response = page.waitForResponse(response => response.request().isNavigationRequest()
     && response.request().frame() === page.mainFrame() && new URL(response.url()).pathname === '/admin');
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: destination, exact: true }).click();
-  expect((await response).status()).toBe(destination === '成员与服务' ? 404 : 200);
+  // An organization address names no member page: the demoted actor gets the member missing page.
+  expect((await response).status()).toBe(404);
   await expect(page.locator('[data-user-id],[data-person-detail],[data-credential-detail],form[action="/admin/ui/credit-defaults"]')).toHaveCount(0);
   await expect(page.getByRole('navigation', {name:'控制台页面'})).toHaveCount(0);
   await expect(page.getByRole('navigation', {name:'成员页面'})).toBeVisible();
   await expect(page.locator('[data-console-actor-id]')).toHaveAttribute('data-console-actor-id','admin');
   await expect(page.locator('[data-console-role]')).toHaveAttribute('data-console-role','user');
-  if (destination === '上游连接') await expect(page.locator('[data-member-view="credentials"]')).toBeVisible();
-  else await expect(page.getByRole('heading', {name:destination === '用量报告' ? '我的用量' : '没有这个页面',exact:true,level:1})).toBeVisible();
+  await expect(page.getByRole('heading', {name:'没有这个页面',exact:true,level:1})).toBeVisible();
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
   const path = testInfo.outputPath('safe-role-changed.png');
   await page.screenshot({ path, animations: 'disabled' });

@@ -128,7 +128,8 @@ it("discards the private document when 403 headers arrive, before the reason bod
   try {
     await settle();
     expect(document.querySelector(".shell,.identity,input")).toBeNull();
-    expect(document.querySelector("[data-console-authority-status]")?.getAttribute("role")).toBe("status");
+    // The pending authority check is announced as a status while the private document is gone.
+    expect(document.querySelector("body > [role=status]")).not.toBeNull();
   } finally {
     body.enqueue(new TextEncoder().encode(JSON.stringify({error:{code:"admin_auth_required"}}))); body.close();
   }

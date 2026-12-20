@@ -100,7 +100,7 @@ describe("administrator credential status metadata", () => {
     expect(refreshChanged.credentials[0]?.expiresAt).toBe(expiresAt);
     expect(refreshChanged.credentials[0]?.lastRefreshAt).toBe(lastRefreshAt);
     expect(refreshChanged.revision === expiryChanged.revision).toBe(false);
-    expect(Object.keys(refreshChanged.credentials[0]!).sort()).toEqual(["admissionState", "expiresAt", "hint", "key", "lastRefreshAt", "state", "statusLabel", "tone"]);
+    expect(Object.keys(refreshChanged.credentials[0]!).sort()).toEqual(["admissionState", "expiresAt", "hint", "key", "lastRefreshAt", "refreshable", "state", "statusLabel", "tone"]);
     expect(f.providerFetch.mock.calls.length).toBe(0);
     expect(f.authority.idFromName.mock.calls.length + f.authority.get.mock.calls.length).toBe(0);
   });
