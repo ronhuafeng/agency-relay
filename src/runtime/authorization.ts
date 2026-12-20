@@ -1,4 +1,3 @@
-import {plansForHostname} from "../plans/execution-plans";
 import {runtimeInstallations,runtimeResources,RUNTIME_SCOPE} from "./profiles";
 import {base64UrlEncode,runtimeOAuthMaterialHash} from "../crypto";
 import {runtimeBrowserSessionHash as browserSessionHash} from "./member";
@@ -22,7 +21,6 @@ class OAuthInputError extends Error {}
 export async function runtimeAuthorizationResponse(request:Request,env:Env):Promise<Response|null> {
   const url=new URL(request.url);
   const issuer=`https://${env.ADMIN_DASHBOARD_HOST}`;
-  if(plansForHostname(url.hostname))return null;
   try {
     const installations=runtimeInstallations(env);
     if(url.origin===issuer&&url.pathname==="/runtime/integrations"&&request.method==="GET"&&!url.search) {
@@ -130,7 +128,7 @@ function consentFailure(status:number,retryPath?:string,review?:CurrentClientRev
 /** Transport consumes this exact immutable admission. Never reads request body. */
 export async function admitRuntimeRequest(request:Request,env:Env):Promise<RuntimeAdmission|Response|null> {
   const url=new URL(request.url);
-  if(plansForHostname(url.hostname)||url.origin===`https://${env.ADMIN_DASHBOARD_HOST}`)return null;
+  if(url.origin===`https://${env.ADMIN_DASHBOARD_HOST}`)return null;
   try {
     const declarations=runtimeInstallations(env);
     if(!declarations.some(item=>new URL(item.resource).origin===url.origin))return null;
