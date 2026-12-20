@@ -181,7 +181,7 @@ describe("complete dashboard inventories", () => {
   it("omits an unread service choice without disabling a known provider in the creation task", async () => {
     const f = inventoryFixture();
     const at = "2026-09-12T12:00:00.000Z";
-    seedCredential(f.db, { id: "grok-known", capability_source: "grok", label: "Known Grok", refresh_available: 1, at });
+    seedCredential(f.db, { id: "grok-known", capability_source: "grok", label: "Known Grok", at });
     setAllowance(f.db, 50, { surface_grant: "surface:grok" });
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {

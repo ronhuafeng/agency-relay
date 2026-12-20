@@ -68,7 +68,7 @@ it("imports the entire organization with real roles, service ownership and compl
     seedUser(source, { id: "service", account_kind: "service", display_name: "Synthetic automation", at: stamp });
     source.sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service','member',7,?)").run(stamp);
     seedCredential(source, { id: "auth", label: "Synthetic Codex", upstream_account_id: "excluded-provider-id", at: stamp });
-    seedCredential(source, { id: "subscription", capability_source: "grok", label: "Synthetic Grok", provider_account_ref: "excluded-provider-reference", at: stamp });
+    seedCredential(source, { id: "subscription", capability_source: "grok", label: "Synthetic Grok", upstream_account_id: "excluded-provider-reference", at: stamp });
     setDefaultCredential(source, "surface:codex", "auth", stamp);
     setDefaultCredential(source, "surface:grok", "subscription", stamp);
     setAllowance(source, 50, { user_id: "member", surface_grant: "surface:codex", at: stamp });

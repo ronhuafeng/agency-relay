@@ -280,7 +280,6 @@ export async function makeGrokFixture(
     capability_source: "grok",
     label: "grok",
     expires_at: "2099-01-01T00:00:00.000Z",
-    refresh_available: 1,
     at
   });
   const grokSurfaces = scopes.filter((scope) => scope === "surface:grok" || scope === "surface:xai");

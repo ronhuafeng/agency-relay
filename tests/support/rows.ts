@@ -46,7 +46,7 @@ export type CredentialSeed = Row & Stamped & {
   capability_source?: "chatgpt" | "grok";
   kind?: "shared" | "personal";
   label?: string;
-  status?: string;
+  status?: "pending_credential" | "active" | "reauth_required" | "retiring" | "revoked";
 };
 
 /** A provider connection. Defaults: a shared, active ChatGPT connection labelled with its id. */

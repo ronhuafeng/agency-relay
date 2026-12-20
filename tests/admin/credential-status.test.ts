@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
-import { seedCredential, seedUser } from "../support/rows";
+import { seedCredential, seedUser, type CredentialSeed } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
@@ -42,7 +42,7 @@ async function fixture() {
     return handleRequest(new Request(`${input.host ?? origin}/admin/credential-status?actorId=spoofed`, { method: input.method ?? "GET", headers }),
       env, { waitUntil: () => {} }, { now: () => now, fetch: providerFetch });
   };
-  const seed = (id: string, status: string, expires: string | null = null, provider: "codex" | "grok" = "codex", lastRefresh: string | null = null) => {
+  const seed = (id: string, status: NonNullable<CredentialSeed["status"]>, expires: string | null = null, provider: "codex" | "grok" = "codex", lastRefresh: string | null = null) => {
     seedCredential(db, { id, capability_source: provider === "codex" ? "chatgpt" : "grok", label: "Private account label", status,
       expires_at: expires, last_refresh_at: lastRefresh, at: now.toISOString() });
   };
