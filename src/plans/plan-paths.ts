@@ -3,8 +3,8 @@
  * the upstream URL a plan sends to. Both read the plan's declarations; neither
  * parses bodies, chooses between upstreams or matches prefixes.
  */
+import { UPSTREAMS } from "./upstreams";
 import {
-  UPSTREAMS,
   listExecutionPlans,
   pathSegmentPattern,
   publicExecutionPlanPath,

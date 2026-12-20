@@ -50,7 +50,6 @@ export type CreditCharge = 0 | 1;
 export type ResponseHeaderPolicy = "complete_missing_sse_content_type";
 export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
 
-export { UPSTREAMS, type UpstreamEgress, type UpstreamId, type UpstreamTarget } from "./upstreams";
 
 /** Path omitted: the upstream path is the plan's canonical path. */
 type UpstreamDeclaration = Omit<UpstreamTarget, "path"> & { readonly path?: string };

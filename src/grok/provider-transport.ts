@@ -1,5 +1,6 @@
 import { asRecord } from "../records";
-import { UPSTREAMS, type ExecutionPlan } from "../plans/execution-plans";
+import type { ExecutionPlan } from "../plans/execution-plans";
+import { UPSTREAMS } from "../plans/upstreams";
 import { copyBytes } from "../proxy/byte-stream";
 import { assertProviderBaseUrl } from "../proxy/origin";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
