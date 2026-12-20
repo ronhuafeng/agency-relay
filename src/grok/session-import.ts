@@ -1,13 +1,13 @@
 /**
  * Parse Grok / xAI CLI-style session artifacts into storeable subscription material.
  */
-import { GROK_OIDC_ISSUER, GROK_OAUTH_DEFAULT_CLIENT_ID, assertSupportedGrokOidcIssuer } from "./oauth";
+import { GROK_OAUTH } from "../auth/oauth";
+import { assertSupportedGrokOidcIssuer } from "./oauth";
 import { asRecord, firstString, looksLikeJson } from "../records";
 import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
 import type { SubscriptionCredentialMaterial } from "../auth/subscription-accounts";
 
 export interface ParsedGrokSession extends SubscriptionCredentialMaterial {
-  oidc_issuer: string;
   oidc_client_id: string;
   import_source: "grok_session" | "access_token_only";
   warnings: string[];
@@ -19,8 +19,7 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
   if (!looksLikeJson(trimmed) && !trimmed.includes("\n")) {
     return {
       access_token: trimmed,
-      oidc_issuer: GROK_OIDC_ISSUER,
-      oidc_client_id: GROK_OAUTH_DEFAULT_CLIENT_ID,
+      oidc_client_id: GROK_OAUTH.clientId,
       import_source: "access_token_only",
       warnings: ["Imported as access token only; refresh needs refresh_token + OIDC client"]
     };
@@ -46,10 +45,10 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
     raw.clientId,
     raw.oidc_client_id,
     tokens.client_id
-  ) || GROK_OAUTH_DEFAULT_CLIENT_ID;
+  ) || GROK_OAUTH.clientId;
 
-  const oidc_issuer = firstString(raw.oidc_issuer, raw.issuer, raw.iss) || GROK_OIDC_ISSUER;
-  assertSupportedGrokOidcIssuer(oidc_issuer);
+  const issuer = firstString(raw.oidc_issuer, raw.issuer, raw.iss);
+  if (issuer) assertSupportedGrokOidcIssuer(issuer);
 
   let expires_at = sessionExpiry(raw, tokens);
   if (expires_at) rejectExpiredAccessToken(expires_at, now);
@@ -63,7 +62,6 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
     expires_at,
     email: firstString(raw.email) || undefined,
     account_ref: firstString(raw.account_ref, raw.sub, raw.team_id) || undefined,
-    oidc_issuer,
     oidc_client_id,
     import_source: "grok_session",
     warnings

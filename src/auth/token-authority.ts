@@ -259,7 +259,7 @@ export class TokenAuthority extends DurableObject<Env> {
 
   private async refreshOnce(snapshot: CodexSnapshot): Promise<CodexToken> {
     try {
-      const refreshed = await refreshCodexToken(this.env, this.deps, snapshot.token, this.deps.now());
+      const refreshed = await refreshCodexToken(this.deps, snapshot.token, this.deps.now());
       if (!await this.commitCodexCandidate(snapshot.generation, refreshed)) throw lifecycleChanged();
       return refreshed;
     } catch (error) {

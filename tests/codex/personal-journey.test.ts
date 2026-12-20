@@ -5,6 +5,7 @@ import { consoleCookie, makeFixture } from "../router/fixture";
 
 const origin="https://admin.example.test";
 const loopback="http://localhost:1455/auth/callback";
+const codexClient="app_EMoamEEZ73f0CkXaXp7hrann";
 
 it("two signed-in members connect, issue a key, continue a turn, read attributed usage and disconnect through the application", async()=>{
   const f=makeFixture();
@@ -28,12 +29,12 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   let refreshes = 0;
   f.deps.fetch = async (input, init = {}) => {
     const path = input instanceof Request ? input.url : String(input);
-    if (path === f.env.CODEX_OAUTH_TOKEN_URL) {
+    if (path === "https://auth.openai.com/oauth/token") {
       const contentType = new Headers(init.headers).get("Content-Type");
       if (contentType === "application/json") {
         expect(JSON.parse(String(init.body))).toEqual({
           grant_type: "refresh_token",
-          client_id: f.env.CODEX_CLIENT_ID,
+          client_id: codexClient,
           refresh_token: "fixture-refresh-plan-ada",
           refresh_reason: "proactive_expiry"
         });
@@ -47,9 +48,9 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       expect(contentType).toBe("application/x-www-form-urlencoded");
       const form = new URLSearchParams(String(init.body));
       expect(form.get("grant_type")).toBe("authorization_code");
-      expect(form.get("client_id")).toBe(f.env.CODEX_CLIENT_ID);
+      expect(form.get("client_id")).toBe(codexClient);
       expect(form.get("redirect_uri")).toBe(loopback);
-      expect(form.get("code_verifier")).toMatch(/^[0-9a-f]{128}$/);
+      expect(form.get("code_verifier")).toMatch(/^[A-Za-z0-9_-]{43}$/);
       const authorization = codes.get(form.get("code") ?? "");
       expect(authorization).toBeDefined();
       const { subject, account } = authorization!;

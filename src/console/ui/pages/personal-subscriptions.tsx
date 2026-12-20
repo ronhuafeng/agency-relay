@@ -12,9 +12,7 @@ const statusLabel = { active: "已连接", disconnected: "已断开", reauth_req
 
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
   const connect = <section className="subscription-entry"><div><h2>个人 ChatGPT 连接</h2><p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p></div>
-    {model.configured ?
-      <form method="post" action="/me/subscriptions/connect"><Button type="submit">连接 ChatGPT</Button></form> :
-      <p role="status">当前环境未开放 ChatGPT 订阅接入。</p>}</section>;
+    <form method="post" action="/me/subscriptions/connect"><Button type="submit">连接 ChatGPT</Button></form></section>;
   return <div className="view-stack">
     <header className="page-head"><h1>我的订阅</h1>
     </header>
@@ -30,7 +28,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
       return <Card key={connection.id}>
         <CardHeader><CardTitle><h2>{connection.label}</h2></CardTitle><Badge data-tone={connection.status === "active" ? "ok" : undefined}>{statusLabel[connection.status]}</Badge></CardHeader>
         <CardContent>
-          {model.configured && connection.status==="active" &&
+          {connection.status==="active" &&
             <Button asChild variant="outline"><a href={memberHref("keys")+"&client=codex&connection="+encodeURIComponent(connection.id)+"#member-key-form"}>创建 Codex 密钥</a></Button>}
           <h3>关联的有效密钥</h3>
           {connection.activeKeys.length ? <ul>{connection.activeKeys.map(key =>
@@ -49,7 +47,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
             <a href="https://chatgpt.com/" rel="noreferrer"> 打开 ChatGPT</a>
           </p> : null}
           <div className="person-form-actions">
-            {model.configured ? <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant="outline">重新授权</Button></form> : null}
+            <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant="outline">重新授权</Button></form>
             {!disconnected ? <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
               <input type="hidden" name="confirm" value="1" />
               <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />

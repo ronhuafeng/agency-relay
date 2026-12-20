@@ -10,7 +10,6 @@ import { consoleReturnTarget } from "../../src/console/return-target";
 describe("member personal subscriptions", () => {
   it("shows affected keys, observed-use coverage and a separate reconnect action", () => {
     document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {
-      configured: true,
       connections: [
         {id: "mine", label: "我的连接", status: "active",
           activeKeys: [{id: "affected", name: "开发", key_prefix: "relay_123"}],

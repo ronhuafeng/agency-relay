@@ -7,6 +7,7 @@ import { type PublicApiKey } from "../auth/api-keys";
 import { listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
 import { readPersonalSubscriptions } from "../codex/personal-subscriptions";
+import { CODEX_OAUTH } from "../auth/oauth";
 import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./ui/pages/personal-subscriptions";
 import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
@@ -248,15 +249,15 @@ async function renderView(input: {
       ownHome ? readRuntimeMemberInstallations(input.env, input.principal.id, input.now)
         .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch(() => null) : [],
       view === "keys" && !input.service ? readPersonalSubscriptions(input.env, input.principal, input.now).catch(() => null) : null,
-      ownHome && input.env.CODEX_CLIENT_ID ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
-        .bind(input.principal.id,input.env.CODEX_CLIENT_ID).first().then(Boolean).catch(()=>false) : false
+      ownHome ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
+        .bind(input.principal.id,CODEX_OAUTH.clientId).first().then(Boolean).catch(()=>false) : false
     ]);
     const selectedId = input.url.searchParams.get("key");
     if (view === "home") {
       return {body: createElement("div", null, createElement(MemberHomePage, { model, tools, personalAvailable }), !input.service && (services === null || services.length > 0) ? createElement(MemberDelegatedServices,{services}) : null), data: {model, services, tools, personalAvailable}};
     }
-    const personalCodex = subscriptions?.configured ? subscriptions.connections
-      .filter(({status}) => status === "active").map(({id, label}) => ({id, label})) : [];
+    const personalCodex = subscriptions?.connections
+      .filter(({status}) => status === "active").map(({id, label}) => ({id, label})) ?? [];
     return {body: createElement(MemberKeysPage, { model, now: input.now, selectedId, ownerEmail:input.principal.email, personalCodex, client, connection:input.url.searchParams.get("connection") }), data: {model, personalCodex, client}};
   }
   if (view === "usage") {

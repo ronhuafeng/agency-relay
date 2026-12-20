@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { GROK_OIDC_ISSUER, GROK_OAUTH_DEFAULT_CLIENT_ID } from "../../src/grok/oauth";
 import { parseGrokSessionArtifact } from "../../src/grok/session-import";
 import { HttpError } from "../../src/errors";
 
@@ -16,10 +15,10 @@ describe("parseGrokSessionArtifact", () => {
     expect(parsed).toMatchObject({
       access_token: "gat",
       refresh_token: "grt",
-      oidc_issuer: GROK_OIDC_ISSUER,
-      oidc_client_id: GROK_OAUTH_DEFAULT_CLIENT_ID,
+      oidc_client_id: "b1a00492-073a-47ea-816f-4c329264a828",
       import_source: "grok_session"
     });
+    expect(parsed).not.toHaveProperty("oidc_issuer");
   });
 
   it("rejects unsupported issuer", () => {

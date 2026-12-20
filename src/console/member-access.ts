@@ -4,6 +4,7 @@ import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, type OrganizationSurface } from "../auth/credential-defaults";
 import { credentialUsable, credentialUsableAs } from "../auth/credential-policy";
+import { CODEX_OAUTH } from "../auth/oauth";
 import { assertSlotAccountMetadata, type SlotAccountMetadata } from "../auth/slots";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
@@ -86,7 +87,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
           .bind(id, kind === "codex" ? "chatgpt" : "grok").first<AccountMetadata>();
         if (meta?.kind !== "personal") return meta;
         const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE credential_id=? AND owner_user_id=? AND client_id=?")
-          .bind(id,userId,env.CODEX_CLIENT_ID ?? null).first();
+          .bind(id,userId,CODEX_OAUTH.clientId).first();
         return usable ? meta : {...meta,status:"reauth_required"};
       });
       accounts.set(key, pending);

@@ -4,6 +4,7 @@
  */
 import { HttpError, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../errors";
 import { asRecord, firstString, looksLikeJson } from "../records";
+import { codexJwtClaims } from "./oauth";
 import type { CodexToken } from "./types";
 
 export interface ParsedCodexSession {
@@ -72,7 +73,7 @@ export function parseCodexSessionArtifact(content: string, now = new Date()): Pa
     asRecord(raw.account)?.id,
     asRecord(raw.account)?.account_id,
     asRecord(raw.account)?.chatgpt_account_id
-  ) || claimsAccountId(id_token) || undefined;
+  ) || codexJwtClaims(id_token).account_id || undefined;
 
   warnMissingSessionRefreshToken(warnings, refresh_token);
 
@@ -80,7 +81,7 @@ export function parseCodexSessionArtifact(content: string, now = new Date()): Pa
     access_token,
     refresh_token,
     id_token,
-    email: email || claimsEmail(id_token),
+    email: email || codexJwtClaims(id_token).email,
     account_id,
     expires_at,
     warnings,
@@ -109,40 +110,4 @@ export function codexTokenFromParsedSession(
 
 function invalidCodexSessionJson(): never {
   throw new HttpError(400, "Could not parse Codex session JSON", "invalid_request_error", "invalid_session_json");
-}
-
-function claimsEmail(idToken?: string): string | undefined {
-  const claims = parseJwtPayload(idToken);
-  return typeof claims?.email === "string" ? claims.email : undefined;
-}
-
-function claimsAccountId(idToken?: string): string | undefined {
-  const claims = parseJwtPayload(idToken);
-  if (!claims) {
-    return undefined;
-  }
-  if (typeof claims.account_id === "string") {
-    return claims.account_id;
-  }
-  const openaiAuth = asRecord(claims["https://api.openai.com/auth"]);
-  if (typeof openaiAuth?.chatgpt_account_id === "string") {
-    return openaiAuth.chatgpt_account_id;
-  }
-  return undefined;
-}
-
-function parseJwtPayload(idToken?: string): Record<string, unknown> | null {
-  if (!idToken) {
-    return null;
-  }
-  const parts = idToken.split(".");
-  if (parts.length < 2) {
-    return null;
-  }
-  try {
-    const json = atob(parts[1].replaceAll("-", "+").replaceAll("_", "/"));
-    return JSON.parse(json) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
