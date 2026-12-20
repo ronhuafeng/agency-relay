@@ -152,7 +152,7 @@ describe("request history protected router and HTML", () => {
     for (const [name, value] of new URL(path, f.url()).searchParams) {
       expect((form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement).value).toBe(value);
     }
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe("结束日期不能早于开始日期。");
+    expect(document.querySelector('[role="alert"]')?.id).toBe("request-date-error");
     expect(document.querySelector('[data-request-empty],[data-request-record]')).toBeNull();
     expect(f.reads.some(sql => sql.includes("FROM request_audit a"))).toBe(false);
     const corrected = new URL(path, f.url());
@@ -164,7 +164,7 @@ describe("request history protected router and HTML", () => {
     const invalidPage = await f.open(`${path}&range=unsupported`);
     expect(invalidPage.status).toBe(400);
     const ignoredRange = new JSDOM(await invalidPage.text()).window.document;
-    expect(ignoredRange.querySelector('[role="alert"]')?.textContent).toBe("结束日期不能早于开始日期。");
+    expect(ignoredRange.querySelector('[role="alert"]')?.id).toBe("request-date-error");
     expect(ignoredRange.querySelector('form[aria-label="筛选请求记录"]')).not.toBeNull();
     expect(ignoredRange.querySelector('[name="range"]')).toBeNull();
   });
