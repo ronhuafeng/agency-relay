@@ -266,7 +266,7 @@ export async function commitIssuedKey(
       scopes: grants.join(","),
       expires_at: input.expires_at,
       ...(input.meta ?? {})
-    }, now, false)
+    }, now, true)
   }, now);
   return { ...publicApiKey(row, now, "active"), token: plaintext, user_id: row.user_id, scopes: grants };
 }
@@ -351,9 +351,9 @@ async function ownedKey(env: Env, userId: string, keyId: string): Promise<ApiKey
 }
 
 /**
- * A change to an existing key is recorded only if the write before it changed a row, with the
- * role an access actor holds at commit. Issuance records unconditionally: its binding writes
- * chain on this row, and a key that was not inserted fails their foreign key and the batch.
+ * When gated, the row is written only if the write before it changed a row, with the role an
+ * access actor holds at commit. Issuance is gated: the statements after it chain on this row's
+ * change count, so an unconditional row would let a refused key's batch commit.
  */
 function auditStatement(
   env: Env,
