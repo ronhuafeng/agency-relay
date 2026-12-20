@@ -27,7 +27,7 @@ import {readRuntimeMember} from "../runtime/member";
 import {readRuntimeMemberInstallations} from "../runtime/installations";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {isRuntimeMemberSection,runtimeMemberHref,type RuntimeMemberSection} from "./runtime-location";
-import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./http";
+import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authority";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {
   MemberHomePage,

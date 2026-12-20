@@ -5,14 +5,14 @@ import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service
 import type { ParsedUsageQuery, UsageTrendRange } from "../usage/usage-query";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
-import { readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
+import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
 import { listXaiAccess } from "../auth/xai-access";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
-import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
+import { isOrganizationLoginUser } from "../auth/principal";
 import type { Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
@@ -31,7 +31,7 @@ import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, d
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./return-target";
-import { previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
+import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
 import {credentialUsableAs} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
@@ -164,10 +164,9 @@ export interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
 
 export interface AdminDashboardRoutesModel extends AdminDashboardPageModelBase {
   view: "routes";
-  routes: SurfaceRow[];
+  routes: RouteRow[];
 }
 
-export type SurfaceRow = RouteRow;
 
 export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelBase {
   view: "credentials";
@@ -397,7 +396,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       selectedUser && requestedKey !== null ? dashboardPersonKey(input.env, selectedUser.id, requestedKey) : null,
       selectedUser?.account_kind === "service" ? Promise.all([
         readServiceOwner(input.env, selectedUser.id).catch(() => null),
-        (async () => (await input.env.DB.prepare(`SELECT id, email FROM users WHERE account_kind = 'human' AND status = 'active' AND substr(email, instr(email, '@') + 1) = ? ORDER BY email`).bind(organizationDomain(input.env) ?? "").all<{id:string;email:string}>()).results)().catch(() => null),
+        listServiceOwnerCandidates(input.env).catch(() => null),
         listMemberKeys(input.env, selectedUser.id, input.now).catch(() => null)
       ]) : null,
       selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null,
@@ -479,10 +478,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
 
 async function readIssuanceDefaults(env: Env): Promise<AdminDashboardCredentialsModel["issuanceDefaults"]> {
   try {
-    const result = await env.DB.prepare(
-      `SELECT surface_grant, credential_id FROM organization_surface_credential_defaults`
-    ).all<{ surface_grant: string; credential_id: string }>();
-    return result.results ?? [];
+    return await listCredentialDefaults(env);
   } catch {
     return null;
   }

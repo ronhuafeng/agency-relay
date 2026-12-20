@@ -1,5 +1,5 @@
 import { PersonalGrantVault, type PersonalGrantRecord } from "./personal-grant-vault";
-import { CREDENTIAL_CONNECTED_SQL, credentialDisconnected, sharedCredentialSql } from "./credential-policy";
+import { CREDENTIAL_CONNECTED_SQL, TOKEN_REFRESH_LEAD_MS, credentialDisconnected, sharedCredentialSql } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
 import { HttpError } from "../errors";
@@ -14,7 +14,6 @@ import { tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "./credential-notifications";
 
 const LIFECYCLE_GENERATION_KEY = "lifecycle_generation";
-const REFRESH_LEAD_MS = 10 * 60 * 1000;
 const MIN_ALARM_DELAY_MS = 60 * 1000;
 const ALARM_JITTER_MS = 60 * 1000;
 
@@ -364,7 +363,7 @@ export class TokenAuthority extends DurableObject<Env> {
 
   private expiresWithinRefreshLead(expiresAt?: string | null): boolean {
     const expires = parseIsoMillis(expiresAt);
-    return expires !== undefined && expires - this.deps.now().getTime() <= REFRESH_LEAD_MS;
+    return expires !== undefined && expires - this.deps.now().getTime() <= TOKEN_REFRESH_LEAD_MS;
   }
 
   private async scheduleRefresh(record: LifecycleRecord): Promise<void> {
@@ -373,7 +372,7 @@ export class TokenAuthority extends DurableObject<Env> {
       await this.ctx.storage.deleteAlarm();
       return;
     }
-    const alarmAt = Math.max(this.deps.now().getTime() + MIN_ALARM_DELAY_MS, expiresAt - REFRESH_LEAD_MS + secureJitterMillis(ALARM_JITTER_MS));
+    const alarmAt = Math.max(this.deps.now().getTime() + MIN_ALARM_DELAY_MS, expiresAt - TOKEN_REFRESH_LEAD_MS + secureJitterMillis(ALARM_JITTER_MS));
     await this.ctx.storage.setAlarm(alarmAt);
   }
 }

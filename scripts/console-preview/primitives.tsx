@@ -36,8 +36,8 @@ export function renderPrimitiveGallery(): string {
             <p><Badge>neutral</Badge><Badge data-tone="ok">已启用</Badge><Badge data-tone="bad">已停用</Badge><Badge data-key-state="active">有效</Badge><Badge data-key-state="expired">已过期</Badge><Badge data-key-state="revoked">已撤销</Badge></p>
           </Specimen>
           <Specimen title="StatusSwitch">
-            <form className="inline-form"><StatusSwitch enabled label="lin@example.test" /></form>
-            <form className="inline-form"><StatusSwitch enabled={false} label="chen@example.test" /></form>
+            <form className="inline-form"><StatusSwitch enabled label="lin@example.test：启用账号" confirmLabel="停用账号" stateLabel="已启用" /></form>
+            <form className="inline-form"><StatusSwitch enabled={false} label="chen@example.test：启用账号" confirmLabel="启用账号" stateLabel="已停用" /></form>
           </Specimen>
           <Specimen title="InfoPopover">
             <InfoPopover id="gallery-help" label="说明"><p>帮助内容。</p></InfoPopover>

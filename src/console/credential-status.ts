@@ -3,7 +3,7 @@ import { consoleCookieToken } from "../auth/console-session";
 import { bytesToHex, hmacSha256Hex } from "../crypto";
 import { credentialEvents } from "../auth/credential-notifications";
 import type { CredentialStatus } from "../auth/credential-policy";
-import { operatorHintForState, projectStoredState, humanStatusLabel, statusToneForState } from "./auth-management";
+import { actionsForState, operatorHintForState, projectStoredState, humanStatusLabel, statusToneForState } from "./auth-management";
 
 export async function credentialStatusResponse(env: Env, actorId: string, now: Date): Promise<Response> {
   const result = await env.DB.prepare(`
@@ -14,7 +14,7 @@ export async function credentialStatusResponse(env: Env, actorId: string, now: D
   if (!result.success || result.results.length > 1000) throw new HttpError(503, "Credential status unavailable", "server_error", "credential_status_unavailable");
   const credentials = result.results.map(row => {
     const state = projectStoredState(row.status, row.expires_at, now.getTime());
-    return { key: row.key, state, admissionState: row.admission_state, statusLabel: humanStatusLabel(state), tone: statusToneForState(state), hint: operatorHintForState(state), expiresAt: row.expires_at, lastRefreshAt: row.last_refresh_at };
+    return { key: row.key, state, refreshable: actionsForState(state).primaryActions.includes("refresh"), admissionState: row.admission_state, statusLabel: humanStatusLabel(state), tone: statusToneForState(state), hint: operatorHintForState(state), expiresAt: row.expires_at, lastRefreshAt: row.last_refresh_at };
   });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(credentials)));
   const revision = bytesToHex(new Uint8Array(digest));

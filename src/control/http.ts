@@ -1,5 +1,6 @@
 import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
-import { authorizeConsole, assertConsoleReadAuthority } from "../console/http";
+import { authorizeConsole } from "../console/http";
+import { assertConsoleReadAuthority } from "../console/read-authority";
 import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";

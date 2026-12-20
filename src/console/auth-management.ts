@@ -5,20 +5,10 @@
  * Pure seam: one credential row + optional oauth-started flash
  * → one management state + allowed actions for render and tests.
  */
-import type { CapabilitySource, CredentialStatus } from "../auth/credential-policy";
+import { TOKEN_REFRESH_LEAD_MS, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
 
-/** Matches auto-refresh lead in TokenAuthority (near-expiry window). */
-export const AUTH_EXPIRING_LEAD_MS = 10 * 60 * 1000;
-
-export type AuthManagementState =
-  | "absent"
-  | "active"
-  | "expiring_soon"
-  | "expired"
-  | "retiring"
-  | "reauth_required"
-  | "revoked"
-  | "authorizing";
+export const AUTH_MANAGEMENT_STATES = ["absent", "active", "expiring_soon", "expired", "retiring", "reauth_required", "revoked", "authorizing"] as const;
+export type AuthManagementState = typeof AUTH_MANAGEMENT_STATES[number];
 
 /** Steady + authorizing operator actions (product language). */
 export type AuthManagementAction =
@@ -134,7 +124,7 @@ export function projectStoredState(
       const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
       if (Number.isFinite(expiry)) {
         if (expiry <= nowMs) return "expired";
-        if (expiry - nowMs <= AUTH_EXPIRING_LEAD_MS) return "expiring_soon";
+        if (expiry - nowMs <= TOKEN_REFRESH_LEAD_MS) return "expiring_soon";
       }
       return "active";
     }

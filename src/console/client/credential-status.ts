@@ -1,4 +1,4 @@
-import type { AuthManagementState, StatusTone } from "../auth-management";
+import { AUTH_MANAGEMENT_STATES, type AuthManagementState, type StatusTone } from "../auth-management";
 import { formatOperatorInstant } from "../format";
 import { consoleErrorCode } from "../ui/messages";
 import { consoleActorId, consoleDenialReason, type ConsoleDenial } from "./authority";
@@ -6,6 +6,8 @@ import { consoleActorId, consoleDenialReason, type ConsoleDenial } from "./autho
 interface CredentialStatus {
   key: string;
   state: AuthManagementState;
+  /** Whether the server offers a refresh for this state. */
+  refreshable: boolean;
   admissionState: "enabled" | "paused" | null;
   statusLabel: string;
   tone: StatusTone;
@@ -14,9 +16,8 @@ interface CredentialStatus {
   lastRefreshAt: string | null;
 }
 
-const states = new Set<AuthManagementState>(["absent", "active", "expiring_soon", "expired", "retiring", "reauth_required", "revoked", "authorizing"]);
+const states = new Set<string>(AUTH_MANAGEMENT_STATES);
 const tones = ["ok", "warn", "bad", "neutral"] as const;
-const refreshable = new Set<AuthManagementState>(["active", "expiring_soon", "expired", "retiring"]);
 const nullableText = (value: unknown, limit: number): boolean => value === null || typeof value === "string" && value.length <= limit;
 
 function readStatuses(value: unknown): Map<string, CredentialStatus> | null {
@@ -25,7 +26,7 @@ function readStatuses(value: unknown): Map<string, CredentialStatus> | null {
   const result = new Map<string, CredentialStatus>();
   for (const item of value.credentials) {
     if (!item || typeof item !== "object" || typeof item.key !== "string" || !/^(chatgpt|grok):[^\s]{1,200}$/.test(item.key)
-      || result.has(item.key) || !states.has(item.state) || !tones.includes(item.tone)
+      || result.has(item.key) || !states.has(item.state) || typeof item.refreshable !== "boolean" || !tones.includes(item.tone)
       || (item.key.startsWith("chatgpt:") ? !["enabled", "paused"].includes(item.admissionState) : item.admissionState !== null)
       || typeof item.statusLabel !== "string" || item.statusLabel.length > 200
       || !nullableText(item.hint, 1000) || !nullableText(item.expiresAt, 200) || !nullableText(item.lastRefreshAt, 200)) return null;
@@ -126,7 +127,7 @@ export function initializeCredentialStatus(): () => void {
     latest = credentials;
     document.querySelectorAll<HTMLElement>("[data-credential-key]").forEach(root => {
       const status = credentials.get(root.dataset.credentialKey ?? "");
-      restrictRefresh(root, !status || !refreshable.has(status.state));
+      restrictRefresh(root, !status?.refreshable);
       updateAdmission(root, status);
       if (!status) return;
       updateAttention(root, status);
@@ -262,8 +263,8 @@ export function initializeCredentialStatus(): () => void {
     }
     if (!(form instanceof HTMLFormElement) || !form.matches("[data-credential-refresh]")) return;
     const key = form.closest<HTMLElement>("[data-credential-key]")?.dataset.credentialKey;
-    const state = key ? latest.get(key)?.state : null;
-    if (form.dataset.credentialRefreshBlocked === "true" || state && !refreshable.has(state)) {
+    const status = key ? latest.get(key) : undefined;
+    if (form.dataset.credentialRefreshBlocked === "true" || status && !status.refreshable) {
       event.preventDefault(); event.stopImmediatePropagation();
     }
   }, {capture: true, signal: listeners.signal});

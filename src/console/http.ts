@@ -14,6 +14,7 @@ import { memberHref, memberReceiptsHref, memberSubmissionKeyId } from "./member-
 import { requireOperator, verifyConsoleAccess } from "../auth/authenticate";
 import { consoleActor, type Actor } from "../auth/actor";
 import { clearConsoleSessionCookie } from "../auth/console-session";
+import { assertConsoleReadAuthority } from "./read-authority";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
 import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type PublicApiKey } from "../auth/api-keys";
@@ -438,18 +439,6 @@ function memberKeyActionReturn(pathname: string): string | undefined {
   try {
     return memberHref("keys", action[2] ? decodeURIComponent(action[2]) : undefined, action[1] ? decodeURIComponent(action[1]) : undefined);
   } catch { return undefined; }
-}
-
-export function consoleAuthorityChanged(): HttpError {
-  return new HttpError(403, "Console authority changed", "authentication_error", "console_identity_changed");
-}
-
-export async function assertConsoleReadAuthority(request: Request, env: Env, id: string | null | undefined, email: string | null | undefined, role: string, epoch: number | undefined, currentTime: () => Date, read?: ConsoleRead): Promise<void> {
-  const verify = () => verifyConsoleAccess(request, env, currentTime());
-  const current = await (read ? read.readOnly("final_authority", verify) : verify());
-  if (!current || current.id !== id || current.email !== email || current.role !== role || current.sessionEpoch !== epoch) {
-    throw consoleAuthorityChanged();
-  }
 }
 
 function meCreditResponse(states: Awaited<ReturnType<typeof listSurfaceCreditStates>>): Response {
