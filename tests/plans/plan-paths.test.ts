@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
-import { PATH_SEGMENT_PATTERNS, UPSTREAMS, listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
+import { UPSTREAMS } from "../../src/plans/upstreams";
+import { PATH_SEGMENT_PATTERNS, listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
 import { CODEX_ACCOUNT_READ_PATHS } from "../../src/codex/adapter";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
