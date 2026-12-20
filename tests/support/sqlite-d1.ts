@@ -8,7 +8,8 @@ export interface TestD1 {
 }
 
 export function createTestD1(options: {
-  migrations?: "all" | "none" | readonly string[];
+  /** "none" opens an existing database file without building the schema. */
+  migrations?: "none";
   file?: string;
   timeout?: number;
   onPrepare?: (sql: string) => void;
@@ -21,10 +22,7 @@ export function createTestD1(options: {
   });
   if (options.file) sqlite.exec("PRAGMA journal_mode = WAL");
   if (options.migrations !== "none") {
-    const migrations = options.migrations === undefined || options.migrations === "all"
-      ? migrationNames()
-      : options.migrations;
-    for (const migration of migrations) {
+    for (const migration of migrationNames()) {
       sqlite.exec(readFileSync(new URL(`../../migrations/${migration}`, import.meta.url), "utf8"));
     }
   }
