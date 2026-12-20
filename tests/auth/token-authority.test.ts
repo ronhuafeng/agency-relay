@@ -324,22 +324,6 @@ describe("TokenAuthority", () => {
       await expect(stored(fixture, provider)).resolves.toMatchObject({ access_token: "fresh_access" });
     });
 
-    it("does not let an older refresh recreate a purged record", async () => {
-      const fixture = makeTokenAuthorityFixture();
-      const gate = holdFetch(fixture);
-      await save(fixture, provider);
-      const refresh = fixture.authority.refreshNow(provider.kind);
-      await gate.entered;
-      await expect(fixture.authority.purge(provider.kind)).resolves.toEqual({ cleared: true });
-      gate.release();
-
-      await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-      expect(await fixture.storage.get(provider.key)).toBeUndefined();
-      expect(await fixture.storage.get("lifecycle_generation")).toBeUndefined();
-      expect(fixture.storage.alarmAt).toBeUndefined();
-      expect(fixture.db.statusOf(provider.id)).toBe("active");
-      await expect(fixture.authority.purge(provider.kind)).resolves.toEqual({ cleared: false });
-    });
   });
 
   it("keeps ChatGPT row columns a new token does not report, and clears Grok ones a new credential lacks", async () => {

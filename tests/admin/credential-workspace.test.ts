@@ -17,7 +17,6 @@ const actor = {kind: "admin_secret" as const, userId: null, email: null, role: n
 async function fixture() {
   let failedCleanup = false;
   const cleanup: string[] = [];
-  const purged: string[] = [];
   const db = createTestD1();
   onTestFinished(() => db.close());
   const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
@@ -26,8 +25,7 @@ async function fixture() {
       fresh: async (kind: string) => kind === "grok"
         ? ({ok: true, value: {token: "invalid-synthetic-display-only"}})
         : ({ok: false, error: {status: 503, message: "Synthetic account evidence unavailable", type: "server_error", code: "account_unavailable"}}),
-      revoke: async () => { cleanup.push(id); if (failedCleanup) throw new Error("Synthetic cleanup unavailable"); },
-      purge: async () => { purged.push(id); return {cleared:true}; }
+      revoke: async () => { cleanup.push(id); if (failedCleanup) throw new Error("Synthetic cleanup unavailable"); }
     })
   } as unknown as Env["TOKEN_AUTHORITY"]}});
   for (const id of ["admin", "member"]) seedUser(db, {id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at: NOW.toISOString()});
@@ -55,7 +53,7 @@ async function fixture() {
   const defaults = () => db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults ORDER BY surface_grant").all();
   const status = () => db.sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get();
   const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY id").all();
-  return {db, env: runtime.env, request, api, bindings, defaults, status, audits, cleanup, purged,
+  return {db, env: runtime.env, request, api, bindings, defaults, status, audits, cleanup,
     failCleanup(value: boolean) { failedCleanup = value; }};
 }
 
@@ -66,24 +64,11 @@ describe("native credential task commit boundary", () => {
     const response = entrance === "form"
       ? await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]])
       : await f.api("DELETE","/admin/subscriptions/chatgpt-id");
-    // No Grok connection has this id. The admin API then treats it as stored material without a row.
-    expect(response.status).toBe(entrance === "form" ? 404 : 200);
-    if (entrance === "form") expect(await response.json()).toMatchObject({error:{code:"credential_account_not_found"}});
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({error:{code: entrance === "form" ? "credential_account_not_found" : "subscription_not_found"}});
     expect(f.db.sqlite.prepare("SELECT id,status FROM credentials ORDER BY id").all()).toEqual([{id:"chatgpt-id",status:"active"},{id:"new",status:"active"},{id:"old",status:"active"}]);
     expect(f.cleanup).toEqual([]);
-    expect(f.purged).toEqual(entrance === "form" ? [] : ["subscription:chatgpt-id"]);
-  });
-
-  it("keeps orphan cleanup on the admin API while the form task refuses an absent account", async () => {
-    const f = await fixture();
-    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new'; UPDATE organization_surface_credential_defaults SET credential_id='new'; DELETE FROM credentials WHERE id='old'");
-    expect((await f.request("/admin/ui/subscriptions/old/logout",[["confirm","1"]])).status).toBe(404);
-    expect(f.cleanup).toEqual([]); expect(f.purged).toEqual([]); expect(f.audits()).toEqual([]);
-    const response = await f.api("DELETE","/admin/subscriptions/old");
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({account_id:"old",revoked:true,d1:"absent",storage_cleared:true});
-    expect(f.cleanup).toEqual([]); expect(f.purged).toEqual(["subscription:old"]);
-    expect(f.audits()).toHaveLength(1); expect(f.audits()[0]).toMatchObject({action:"credential.storage_purge",result:"ok",meta:JSON.stringify({kind:"grok",d1:"absent",storage_cleared:true})});
+    expect(f.audits()).toEqual([]);
   });
 
   it("migrates and disconnects through the admin API", async () => {
@@ -288,7 +273,7 @@ describe("native credential task commit boundary", () => {
 });
 
 /** Real TokenAuthority objects over one in-memory storage per Durable Object name. */
-async function purgeFixture() {
+async function storageFixture() {
   const db = createTestD1();
   onTestFinished(() => db.close());
   const storages = new Map<string, MemoryStorage>();
@@ -340,45 +325,37 @@ class MemoryStorage {
   }
 }
 
-const PURGE_ROUTES = [
+const DISCONNECT_ROUTES = [
   {kind: "codex" as const, other: "grok" as const, path: "/admin/codex-auths", objectName: (id: string) => id},
   {kind: "grok" as const, other: "codex" as const, path: "/admin/subscriptions", objectName: (id: string) => `subscription:${id}`}
 ];
 
-describe("token storage left by a deleted connection row", () => {
-  it.each(PURGE_ROUTES)("clears every stored $kind value through DELETE $path and records one audit row", async ({kind, path, objectName}) => {
-    const f = await purgeFixture();
+describe("disconnect of an id with no connection of that provider", () => {
+  it.each(DISCONNECT_ROUTES)("refuses DELETE $path for a deleted row and keeps its stored tokens", async ({kind, path, objectName}) => {
+    const f = await storageFixture();
     await f.connect(kind, "orphan");
     f.db.sqlite.exec("DELETE FROM credentials WHERE id='orphan'");
-    expect(Object.keys(f.stored(objectName("orphan"))).sort()).toEqual(["alarm", "lifecycle_generation", kind === "codex" ? "token" : "subscription_credential"]);
+    const before = f.stored(objectName("orphan"));
 
     const response = await f.api("DELETE", `${path}/orphan`);
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({account_id: "orphan", revoked: true, d1: "absent", storage_cleared: true});
-    expect(f.stored(objectName("orphan"))).toEqual({});
-    expect(f.audits()).toEqual([{action: "credential.storage_purge", target_id: "orphan", result: "ok",
-      meta: JSON.stringify({kind, d1: "absent", storage_cleared: true})}]);
-
-    const again = await f.api("DELETE", `${path}/orphan`);
-    expect(await again.json()).toEqual({account_id: "orphan", revoked: true, d1: "absent", storage_cleared: false});
-    expect(f.stored(objectName("orphan"))).toEqual({});
+    expect(response.status).toBe(404);
+    expect(f.stored(objectName("orphan"))).toEqual(before);
+    expect(f.audits()).toEqual([]);
   });
 
-  it.each(PURGE_ROUTES)("leaves a connected connection of the other provider unchanged when DELETE $path names its id", async ({kind, other, path}) => {
-    const f = await purgeFixture();
+  it.each(DISCONNECT_ROUTES)("leaves a connected connection of the other provider unchanged when DELETE $path names its id", async ({other, path}) => {
+    const f = await storageFixture();
     await f.connect(other, "live");
-    const otherObject = PURGE_ROUTES.find(route => route.kind === other)!.objectName("live");
+    const otherObject = DISCONNECT_ROUTES.find(route => route.kind === other)!.objectName("live");
     const before = f.stored(otherObject);
     const rowBefore = f.row("live");
 
     const response = await f.api("DELETE", `${path}/live`);
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({account_id: "live", revoked: true, d1: "absent", storage_cleared: false});
+    expect(response.status).toBe(404);
     expect(f.stored(otherObject)).toEqual(before);
     expect(f.row("live")).toEqual(rowBefore);
-    expect(f.audits()).toEqual([{action: "credential.storage_purge", target_id: "live", result: "ok",
-      meta: JSON.stringify({kind, d1: "absent", storage_cleared: false})}]);
+    expect(f.audits()).toEqual([]);
   });
 });

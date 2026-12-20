@@ -167,7 +167,7 @@ The ChatGPT operator endpoints manage shared connections only.
 | Refresh | `POST /admin/codex-auths/:id/refresh` | `POST /admin/subscriptions/:id/refresh` |
 | Disconnect | `DELETE /admin/codex-auths/:id` | `DELETE /admin/subscriptions/:id` |
 
-A disconnect leaves only the stored token record's identity and `revoked` status. For an id with no connection row of that provider, the same `DELETE` clears any token storage left under that id and records `credential.storage_purge`.
+A disconnect leaves only the stored token record's identity and `revoked` status. An id with no connection of that provider is not found.
 
 ChatGPT and Grok creation each take only a safe label. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
 
