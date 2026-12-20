@@ -19,7 +19,7 @@ async function open(fault: (stage: Stage, db: TestD1) => void) {
       reportStarted = true;
       fault("report", db);
     }
-    if (/FROM console_sessions\b/i.test(sql)) fault(reportStarted ? "recheck" : "session", db);
+    if (/FROM console_sessions AS s\b/i.test(sql)) fault(reportStarted ? "recheck" : "session", db);
   }});
   onTestFinished(() => db.close());
   const f = makeFixture({env: {DB: db.binding}});

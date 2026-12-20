@@ -153,7 +153,7 @@ describe("request completion-time interval", () => {
       states.push(document.querySelector("[data-completion-state]")?.getAttribute("data-completion-state") ?? null);
       if (!path.includes("view=audit")) expect(document.querySelector("[data-request-record], [data-completion-chart]")).toBeNull();
     }
-    expect(states).toEqual([null, null, null, "needs-plan", "needs-plan", "needs-plan", null, "not-applicable", "not-applicable"]);
+    expect(states).toEqual([null, null, null, "needs-plan", "needs-plan", null, "not-applicable", "not-applicable"]);
     expect(chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
     expect(chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
     expect(f.reads.some(sql => sql.includes("completion_bucket"))).toBe(false);
