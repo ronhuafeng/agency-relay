@@ -170,11 +170,11 @@ test('native navigation supersedes a pending document and serves distinct unavai
       page.mouse.click(quotaTarget!.x + quotaTarget!.width / 2, quotaTarget!.y + quotaTarget!.height / 2)
     ]);
     expect((await nextRead).method()).toBe('GET');
-    await page.waitForURL(/view=credits/, {waitUntil:'load'});
+    await page.waitForURL(/view=credit-policy/, {waitUntil:'load'});
     await expect.poll(() => firstRequest.failure()).not.toBeNull();
   } finally { slow.release(); }
-  await expect(page).toHaveURL(/view=credits/);
-  await expect(page.locator('[data-view-role="credits"]')).toBeVisible();
+  await expect(page).toHaveURL(/view=credit-policy/);
+  await expect(page.locator('[data-view-role="credit-policy"]')).toBeVisible();
 
   worker.failRead('usage');
   const unavailableResponse = page.waitForResponse(response => response.request().isNavigationRequest()
@@ -183,7 +183,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   expect((await unavailableResponse).status()).toBe(503);
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
   await expect(page.locator('[data-dashboard-unavailable]').getByRole('link', { name: '重试' })).toBeVisible();
-  await expect(page.locator('[data-view-role="credits"],[data-trend-plan]')).toHaveCount(0);
+  await expect(page.locator('[data-view-role="credit-policy"],[data-trend-plan]')).toHaveCount(0);
   expect(worker.readFailures('usage')).toBeGreaterThan(0);
   worker.restoreRead('usage');
   worker.expireSessions();
@@ -216,7 +216,7 @@ test('pending admin write, Back and stop waiting never replay the committed oper
 });
 
 test('pending or unknown native Back can be dismissed or accepted without replaying the committed write', async ({page, worker}) => {
-  await page.goto('/admin?view=credits');
+  await page.goto('/admin?view=credit-policy');
   await ready(page);
   const previous = page.url();
   await page.goto('/admin?view=people&person=other');
@@ -275,14 +275,14 @@ test('pending or unknown native Back can be dismissed or accepted without replay
       await expect(page.getByRole('link', {name:'查看当前状态'})).toBeVisible();
     }
     await test.step('accept native Back', () => backWithConfirmation('accept'));
-    await test.step('accepted Back reaches previous document', () => page.waitForURL(/view=credits/, {waitUntil:'load', timeout:5000}));
+    await test.step('accepted Back reaches previous document', () => page.waitForURL(/view=credit-policy/, {waitUntil:'load', timeout:5000}));
     await expect.poll(() => page.evaluate(() => (window as unknown as {pageShowObserved?:boolean}).pageShowObserved === true)).toBe(true);
     if (await page.evaluate(() => (window as unknown as {restoredFromCache?:boolean}).restoredFromCache === true)) {
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
       await expect(page.locator('[data-slot="sidebar-wrapper"],[data-ui-props]')).toHaveCount(0);
       const url = new URL(previous);
       await expect(page.getByRole('link', {name:'查看当前页面',exact:true})).toHaveAttribute('href',url.pathname + url.search);
-    } else await expect(page.locator('[data-view-role="credits"]')).toBeVisible();
+    } else await expect(page.locator('[data-view-role="credit-policy"]')).toBeVisible();
   } finally { held.release(); }
   await test.step('Forward reads current authority without replay', async () => {
     await page.goForward({waitUntil:'load', timeout:5000});

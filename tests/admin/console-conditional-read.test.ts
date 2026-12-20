@@ -37,7 +37,7 @@ async function model(response: Response) {
   expect(revision).toMatch(/^[a-f0-9]{64}$/);
   return {revision, path: main.getAttribute("data-console-read-url")!, doc};
 }
-it.each([["/admin?view=credits", "admin-a"], ["/admin?area=me&view=credits", "member-a"]])("acknowledges unchanged authorized %s without a document payload", async (path, actor) => {
+it.each([["/admin?view=credit-policy", "admin-a"], ["/admin?area=me&view=credits", "member-a"]])("acknowledges unchanged authorized %s without a document payload", async (path, actor) => {
   const f = await fixture(); const initial = await model(await f.read(path!, actor));
   const response = await f.read(initial.path, actor, initial.revision);
   expect(response.status).toBe(204); expect(await response.text()).toBe("");
@@ -59,7 +59,7 @@ it.each([
   ["admin-a", "current"], ["admin-a", "stale"], ["admin-a", "none"],
   ["member-a", "current"], ["member-a", "stale"], ["member-a", "none"]
 ])("checks %s authority after reads with a %s revision before returning any private projection", async (actor, revision) => {
-  const f = await fixture(); const initial = await model(await f.read(actor === "admin-a" ? "/admin?view=credits" : "/admin?area=me&view=credits", actor));
+  const f = await fixture(); const initial = await model(await f.read(actor === "admin-a" ? "/admin?view=credit-policy" : "/admin?area=me&view=credits", actor));
   let betweenReads = false;
   f.duringRead(() => { betweenReads = true; f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(actor); });
   const response = await f.read(initial.path, actor, revision === "current" ? initial.revision : revision === "stale" ? "stale" : undefined);
@@ -92,7 +92,7 @@ it("does not acknowledge a former delegated owner or conflate distinct service s
   expect(denied.status).toBe(404); expect(await denied.json()).toMatchObject({error: {code: "service_not_found"}});
 });
 it("returns fresh HTML for a mismatched revision and required-read failure remains unavailable", async () => {
-  const f = await fixture(); const initial = await model(await f.read("/admin?view=credits"));
+  const f = await fixture(); const initial = await model(await f.read("/admin?view=credit-policy"));
   const fresh = await model(await f.read(initial.path, "admin-a", "not-the-current-revision")); expect(fresh.revision).toBe(initial.revision);
   const error = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => error.mockRestore());
   const failure = f.db.failReads("organization_surface_credit_defaults");

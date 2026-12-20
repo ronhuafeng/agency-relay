@@ -19,7 +19,7 @@ async function workbench() {
   await vi.waitFor(() => expect(requests).toHaveLength(1));
   requests[0]!.finish();
   const frame = window.document.querySelector<HTMLIFrameElement>("#preview")!;
-  await vi.waitFor(() => expect(frame.src).toContain("view=credits"));
+  await vi.waitFor(() => expect(frame.src).toContain("view=credit-policy"));
   frame.dispatchEvent(new window.Event("load"));
   const select = (id: string, value: string) => {
     const radio = window.document.querySelector<HTMLInputElement>(`input[name="${id}"][value="${value}"]`);
@@ -42,7 +42,7 @@ it("keeps the latest page while a previous configuration or frame is still loadi
   await vi.waitFor(() => expect(requests).toHaveLength(3));
   expect(requests[2]!.input.theme).toBe("dark");
   // The superseded result cannot navigate the iframe or change the selected page.
-  expect(frame.src).toContain("view=credits");
+  expect(frame.src).toContain("view=credit-policy");
   requests[2]!.finish();
   await vi.waitFor(() => expect(frame.src).toContain("view=routes"));
   frame.dispatchEvent(new window.Event("load"));
@@ -57,7 +57,7 @@ it("retains a failed configuration choice and lets the next load recover", async
   await vi.waitFor(() => expect(requests).toHaveLength(2));
   requests[1]!.finish(false);
   await vi.waitFor(() => expect(window.document.getElementById("status")!.textContent).toContain("加载失败"));
-  expect(frame.src).toContain("view=credits");
+  expect(frame.src).toContain("view=credit-policy");
   expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("control-audit");
   (window.document.getElementById("reload") as HTMLButtonElement).click();
   await vi.waitFor(() => expect(requests).toHaveLength(3));

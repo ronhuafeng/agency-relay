@@ -39,7 +39,7 @@ test("an unknown management result blocks other mounted forms until a fresh auth
 });
 
 for (const change of ["demotion", "expiry"] as const) test(`a rejected quota save discards private administration after ${change}`, async ({ page, worker }) => {
-  await page.goto("/admin?view=credits");
+  await page.goto("/admin?view=credit-policy");
   await expect(page.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
   const defaults = ["codex", "grok", "xai"].map(surface => worker.quotaDefault(surface));
   await page.locator('[data-quota-default="codex"]').getByRole("spinbutton").fill("321");
@@ -57,7 +57,7 @@ for (const change of ["demotion", "expiry"] as const) test(`a rejected quota sav
 
 test("discarding an organization draft allows the next changed quiet read", async ({ page, worker }) => {
   await page.clock.install({ time: new Date(NOW) });
-  await page.goto("/admin?view=credits");
+  await page.goto("/admin?view=credit-policy");
   const initial = String(worker.quotaDefault("codex"));
   await page.locator('[data-quota-default="codex"]').getByRole("spinbutton").fill("321");
   await page.locator("main#content").focus();

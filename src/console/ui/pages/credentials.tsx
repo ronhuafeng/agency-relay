@@ -394,11 +394,11 @@ function DefaultAccounts({model}: {readonly model: CredentialsPageModel}) {
       const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
       const formId = `default-${surface}`;
       const warning: Confirmation = {primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥需获准使用所选连接。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "请在「成员与服务」查看账号是否已获准使用新连接。" : ""}`};
-      return <div className="credential-default-row" key={surface} data-default-surface={surface === "codex" ? "chatgpt" : surface}><Label htmlFor={`${formId}-account`}>{name}<span className="sr-only"> 新密钥默认连接</span></Label>
+      return <div className="credential-default-row" key={surface} data-default-surface={surface === "codex" ? "chatgpt" : surface}><Label htmlFor={`${formId}-credential`}>{name}<span className="sr-only"> 新密钥默认连接</span></Label>
         <form id={formId} className="credential-default-form" method="post" action={`/admin/ui/credential-defaults/${surface}`} data-action="credential-default" {...confirmationAttributes(warning)} data-confirm-credential="">
           <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>
           <input type="hidden" name="confirm" value="1"/>
-          <NativeSelect id={`${formId}-account`} name="credential_id" defaultValue={current?.id ?? ""} required disabled={!options.some(credential=>credential.defaultEligible)}>
+          <NativeSelect id={`${formId}-credential`} name="credential_id" defaultValue={current?.id ?? ""} required disabled={!options.some(credential=>credential.defaultEligible)}>
             <NativeSelectOption value="" disabled>{row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接"}</NativeSelectOption>
             {options.map(credential => <NativeSelectOption key={credential.key} value={credential.id} disabled={!credential.defaultEligible}>{presentText(credential.label)} · {credential.projection.statusLabel}{credential.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(credential,options)}</NativeSelectOption>)}
           </NativeSelect>

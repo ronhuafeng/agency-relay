@@ -495,7 +495,7 @@ async function dashboardAfterMutation(
     ? "credentials"
     : flash.kind === "key_created" || flash.kind === "key_replacement_created"
       ? "setup"
-      : flash.kind === "credit_default" || flash.kind === "credit_default_error" ? "credits" : "people";
+      : flash.kind === "credit_default" || flash.kind === "credit_default_error" ? "credit-policy" : "people";
   const pageUrl = new URL(url.origin);
   pageUrl.pathname = "/admin";
   pageUrl.searchParams.set("view", view);

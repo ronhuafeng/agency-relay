@@ -29,7 +29,7 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
     details: "个人覆盖继续生效。调整上限会保留本月已用量。额度按 UTC 自然月重置。0 credits 只允许原本获准的零计次操作。"
   };
   return (
-    <section className="organization-policy-workspace" aria-label="组织默认额度" data-view-role="credits">
+    <section className="organization-policy-workspace" aria-label="组织默认额度" data-view-role="credit-policy">
       <header className="organization-policy-heading">
         <h2>组织默认额度</h2>
         <DashLink className="action-link" href="/admin?view=people">调整单个账号额度</DashLink>

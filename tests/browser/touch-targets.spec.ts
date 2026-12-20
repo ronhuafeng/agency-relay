@@ -172,7 +172,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       expect(worker.status('other')).toBe('active');
       if (width < 1000) await page.locator('label[for=console-navigation-toggle]').click();
       await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true }).click();
-      await expect(page.locator('[data-view-role="credits"]')).toBeVisible();
+      await expect(page.locator('[data-view-role="credit-policy"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-credits', width);
       await reachable(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name: '保存额度', exact: true }));
       await page.goto('/admin?view=credentials&task=add-credential');

@@ -39,7 +39,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | `setup` | Active key page, owners, exact key and target member access | Choose an exact client and key, compare task evidence and replacement eligibility. |
 | `credentials`, optional `credential={capability_source}:{id}` | `listCredentials`, issuance defaults or linked keys, retirement, selected credential usage and daily settings | Connect, inspect, configure defaults, migrate or retire. |
 | `runtime` | `readRuntimeAdmin` | Manage installation, members and Feishu tools under the current revision. |
-| `credits` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
+| `credit-policy` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
 | `requests` | `readRequestHistory`, `readCompletionTime` | Inspect filtered requests and the eligible duration sample. |
 | `usage` | Organization usage readers with shared credential breakdown | Compare by credential, user or model and export the same measurements. |
 | `routes` | `listExecutionPlans`, `queryRequestAttemptState` | Review supported routes and recent results. |

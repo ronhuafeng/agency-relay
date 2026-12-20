@@ -18,11 +18,11 @@ export const CONSOLE_RETURN_SECTIONS = [
   ...(Object.keys(UPSTREAMS) as UpstreamId[]).map(upstream => `#${routeUpstreamAnchor(upstream)}`)
 ] as const;
 const adminFields: Record<string, readonly string[]> = {
-  search: ["q"], overview: [], credentials: ['account', 'task', 'q', 'page'],
-  access: ['kind', 'person', 'key', 'task', 'q', 'page', 'page_size', 'key_q', 'key_page'],
+  search: ["q"], overview: [], credentials: ['credential', 'task', 'q', 'page'],
+  people: ['kind', 'person', 'key', 'task', 'q', 'page', 'page_size', 'key_q', 'key_page'],
   setup: ['person', 'key', 'task', 'q', 'page'], usage: ['person', 'plan', 'model', 'q', 'group'],
-  audit: ['record', 'audit_from', 'audit_to', 'audit_plan', 'audit_user', 'audit_result', 'audit_request', 'audit_request_type', 'audit_record_id', 'audit_cursor', 'audit_direction'],
-  surfaces: [], quotas: [], 'control-audit': ['person'],runtime:['installation','section','q','page']
+  requests: ['record', 'audit_from', 'audit_to', 'audit_plan', 'audit_user', 'audit_result', 'audit_request', 'audit_request_type', 'audit_record_id', 'audit_cursor', 'audit_direction'],
+  routes: [], 'credit-policy': [], 'control-audit': ['person'],runtime:['installation','section','q','page']
 };
 // Also used by the native request filter. HTML patterns use Unicode set syntax.
 export const PUBLIC_ID_PATTERN = /(?!(?:[Cc][Ff][Ww][Dd]_|[Ss][Kk]-|[Bb][Ee][Aa][Rr][Ee][Rr]))[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}/.source;
@@ -83,8 +83,8 @@ export function consoleReturnTarget(value: string): string | null {
   for (const field of ['q', 'key_q']) if ((query.get(field)?.length ?? 0) > 256) return null;
   for (const field of ['page', 'key_page']) if (query.has(field) && !isDashboardPageToken(query.get(field)!)) return null;
   if ((query.has('key_q') || query.has('key_page')) && !query.get('person')?.trim()) return null;
-  if (query.has('account') && (!/^(codex|grok):\S[^\u0000-\u001f\u007f]*$/.test(query.get('account')!) || query.has('task'))) return null;
-  if (view === 'credentials' && query.has('page') && !query.has('account')) return null;
+  if (query.has('credential') && (!/^(chatgpt|grok):\S[^\u0000-\u001f\u007f]*$/.test(query.get('credential')!) || query.has('task'))) return null;
+  if (view === 'credentials' && query.has('page') && !query.has('credential')) return null;
   if (query.has('key') && (!query.get('person')?.trim() || query.has('task'))) return null;
   if (view === 'setup' && query.has('person') && !query.has('key')) return null;
   if (query.has('task')) {
