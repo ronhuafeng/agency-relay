@@ -114,7 +114,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         refreshNow: async () => {
           if (codexRefreshFailure === "reauth_required") db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id = 'fixture-codex'");
           return codexRefreshFailure
-            ? { ok: false, error: { source: "provider", status: codexRefreshFailure === "reauth_required" ? 401 : 502, code: codexRefreshFailure } }
+            ? { ok: false, error: codexRefreshFailure === "reauth_required"
+              ? { status: 401, type: "authentication_error", code: codexRefreshFailure, message: "Synthetic refresh failure" }
+              : { status: 502, type: "upstream_error", code: codexRefreshFailure, message: "Synthetic refresh failure" } }
             : { ok: true, value: { refresh_available: true } };
         }
       })

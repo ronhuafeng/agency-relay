@@ -63,7 +63,7 @@ export async function refreshGrokOidcToken(
   if (fields.error === "invalid_grant" || fields.error === "invalid_client") {
     throw new HttpError(
       401,
-      "Grok credential requires reauthorization",
+      "Credential requires reauthorization",
       "authentication_error",
       fields.error
     );

@@ -289,7 +289,7 @@ async function storageFixture() {
     const material = {access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_at: "2099-01-01T00:00:00.000Z", status: "active" as const};
     const saved = source === "chatgpt"
       ? await tokenAuthority(runtime.env, "chatgpt", id).save({auth_id: id, ...material})
-      : await tokenAuthority(runtime.env, "grok", id).save({account_id: id, capability_source: "grok", ...material});
+      : await tokenAuthority(runtime.env, "grok", id).save({account_id: id, ...material});
     expect(saved).toEqual({ok: true, value: null});
   };
   const stored = (name: string) => storages.get(name)?.snapshot() ?? {};

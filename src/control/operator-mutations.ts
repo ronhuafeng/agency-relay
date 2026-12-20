@@ -559,14 +559,12 @@ async function storeGrokMaterial(
 ): Promise<void> {
   readTokenResult(await tokenAuthority(ctx.env, "grok", credentialId).save({
     account_id: credentialId,
-    capability_source: "grok",
     access_token: material.access_token,
     ...(material.refresh_token ? { refresh_token: material.refresh_token } : {}),
     ...(material.id_token ? { id_token: material.id_token } : {}),
     ...(material.oidc_client_id ? { oidc_client_id: material.oidc_client_id } : {}),
     ...(material.expires_at ? { expires_at: material.expires_at } : {}),
     ...(material.account_ref ? { account_ref: material.account_ref } : {}),
-    ...(material.email ? { email: material.email } : {}),
     status: "active",
     last_refresh_at: ctx.now.toISOString()
   }));

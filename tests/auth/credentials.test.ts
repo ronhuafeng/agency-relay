@@ -236,7 +236,6 @@ describe("Grok credential authority path", () => {
       fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok")
     ).save("grok", {
       account_id: "sub_grok",
-      capability_source: "grok",
       access_token: "do-access-token",
       refresh_token: "do-refresh",
       expires_at: "2099-01-01T00:00:00.000Z",

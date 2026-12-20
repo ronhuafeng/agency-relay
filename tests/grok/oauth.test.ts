@@ -102,7 +102,6 @@ function credential(
 ): GrokTokenRecord {
   return {
     account_id: "sub_grok",
-    capability_source: "grok",
     access_token: "old-access",
     refresh_token: "old-refresh",
     oidc_client_id: "grok-client",
