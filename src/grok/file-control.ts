@@ -43,7 +43,7 @@ export async function executeFileOwnerPlan(
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
 ): Promise<Response> {
-  const fileId = xaiFileIdFromPath(request);
+  const fileId = xaiFileIdFromPath(request, plan);
   const fileIdHash = await xaiFileIdHash(env, fileId);
   if (!await findXaiFileOwner(env, fileIdHash, auth.user.id)) {
     throw xaiFileNotFound();

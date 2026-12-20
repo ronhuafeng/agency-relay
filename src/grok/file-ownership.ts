@@ -2,7 +2,8 @@ import { parseJsonObject, unixSecondsToIso } from "./provider-transport";
 import { hmacSha256Hex } from "../crypto";
 import { bindXaiFileOwner } from "./media-store";
 import { HttpError } from "../errors";
-import { XAI_FILE_ID_PATTERN } from "../plans/execution-plans";
+import { XAI_FILE_ID_PATTERN, type ExecutionPlan } from "../plans/execution-plans";
+import { planPathValue } from "../plans/plan-paths";
 
 export const XAI_FILE_ID = new RegExp(`^${XAI_FILE_ID_PATTERN}$`);
 
@@ -10,10 +11,8 @@ export function xaiFileNotFound(): HttpError {
   return new HttpError(404, "xAI file not found", "invalid_request_error", "xai_file_not_found");
 }
 
-export function xaiFileIdFromPath(request: Request): string {
-  const pathname = new URL(request.url).pathname;
-  const suffix = pathname.endsWith("/content") ? "/content" : "";
-  const fileId = pathname.slice("/v1/files/".length, suffix ? -suffix.length : undefined);
+export function xaiFileIdFromPath(request: Request, plan: ExecutionPlan): string {
+  const fileId = planPathValue(plan, new URL(request.url).pathname, "file_id");
   if (!XAI_FILE_ID.test(fileId)) {
     throw xaiFileNotFound();
   }

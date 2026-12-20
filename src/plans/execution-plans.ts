@@ -3,12 +3,14 @@ import type { UpstreamTarget } from "./upstreams";
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
  * Product surfaces: Codex (ChatGPT), Grok, and admin-authorized xAI API.
- * Route selection is hostname+method+path only. Shared host, grant, protocol
- * and credential slot have one Provider profile declaration.
+ * Route selection is hostname+method+path only. Shared host, grant, protocol,
+ * credential slot, path-segment grammar and default terminal point have one
+ * Provider profile declaration.
  */
 export const CODEX_API_HOSTNAME = "api.trustedtunnel.app";
 export const XAI_API_HOSTNAME = "xai.trustedtunnel.app";
-const providerPathSegment = "(?![^/]*%2[fF])[^/]{1,200}";
+/** Any one provider path segment except an encoded slash. */
+const PROVIDER_PATH_SEGMENT = "(?![^/]*%2[fF])[^/]{1,200}";
 /** Shared with the Grok owner check. xAI file routes keep PROVIDER_PATH_SEGMENT. */
 export const XAI_OBJECT_ID = "[A-Za-z0-9_-]{1,200}";
 export const XAI_FILE_ID_PATTERN = `file_${XAI_OBJECT_ID}`;
@@ -30,14 +32,22 @@ export type ExecutionMode =
   | "video_start"
   | "video_poll";
 
-/** Provider wire dialect labels only. */
+/**
+ * Provider wire dialect. It selects the executor module (Codex, or Grok and xAI) and console
+ * labels; every behavioural difference between plans of one executor is a declared plan fact.
+ */
 export type IngressProtocol = "openai/codex" | "xai/grok" | "xai/api";
 
 export type VideoCapability = "video_generation" | "video_edit" | "video_extension";
 export type UsageObserver = "responses" | "image" | "video" | "none";
 export type CreditCharge = 0 | 1;
 export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
-
+/**
+ * When a plan's Provider Attempt records its terminal outcome.
+ * - headers: when the upstream response headers or WebSocket handshake arrive; the body stays opaque.
+ * - body: when the response body ends, after any response observer and plan-owned safety effect.
+ */
+export type AttemptTerminal = "headers" | "body";
 
 /** Path omitted: the upstream path is the plan's canonical path. */
 type UpstreamDeclaration = Omit<UpstreamTarget, "path"> & { readonly path?: string };
@@ -49,6 +59,11 @@ const CODEX_CLOUD: UpstreamDeclaration = { id: "codex_cloud" };
 const GROK_CLI: UpstreamDeclaration = { id: "grok_cli" };
 const XAI: UpstreamDeclaration = { id: "xai" };
 
+/** An owner-bound media resource a request names: a `{name}` segment of the plan path, or the `call_id` query. */
+export type OwnedResource =
+  | { readonly kind: "file" | "call"; readonly segment: string }
+  | { readonly kind: "call"; readonly query: "call_id" };
+
 export interface ExecutionPlan {
   /** Stable plan id projected to audit/readiness/docs. */
   id: string;
@@ -56,9 +71,9 @@ export interface ExecutionPlan {
   /** Exact surface grant required, e.g. surface:grok */
   surfaceGrant: `surface:${string}`;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** Canonical path. `{name}` marks a segment whose value the request supplies. */
+  /** Canonical path. `{name}` marks a segment whose value the request supplies, in its profile's grammar. */
   path: string;
-  /** Matches the request path of a plan whose `path` has `{name}` segments; without it the request path equals `path`. */
+  /** Generated from `path` when it has `{name}` segments; without it the request path equals `path`. */
   pattern?: RegExp;
   upgrade?: "websocket";
   protocol: IngressProtocol;
@@ -68,6 +83,8 @@ export interface ExecutionPlan {
   upstreamClientIdentity: UpstreamClientIdentity;
   /** Exact provider metadata observer; none preserves a fully opaque body. */
   usageObserver: UsageObserver;
+  /** When the Provider Attempt records its terminal outcome. */
+  terminalAt: AttemptTerminal;
   /** Relay-owned fixed Credit charged before this plan's Provider attempt. */
   creditCharge: CreditCharge;
   /** Selects task-related request observations; an ok status alone does not prove terminal task completion. */
@@ -80,10 +97,15 @@ export interface ExecutionPlan {
   upstreamCredential?: "remote_token";
   /** The only request this operation accepts. voice_setting: `feature=voice_name`, a value, no body. */
   requestGuard?: "voice_setting";
-  /** An owner-bound media resource the request names, by path segment or the `call_id` query. */
-  ownedResource?: { readonly kind: "file" | "call"; readonly from: -1 | -2 | "call_id" };
+  /** An owner-bound media resource the request names. */
+  ownedResource?: OwnedResource;
   /** An owner-bound media resource a successful response creates. */
   createdResource?: "file" | "call";
+  /**
+   * The xAI files a successful response outputs are bound to the caller before the response
+   * closes; a failed binding fails the response. Grok only: xAI API authority is shared-team.
+   */
+  bindsOutputFiles?: true;
   /** Records an admission receipt the caller can look up by its client request id. */
   admissionReceipt?: true;
   /** The one upstream operation this plan performs. */
@@ -91,6 +113,9 @@ export interface ExecutionPlan {
   /** Other ingress paths on the same host that clients call and that are rewritten onto this plan's canonical path. */
   aliases?: readonly string[];
 }
+
+/** Grammar of each `{name}` path segment a profile's plans use; `default` serves any other name. */
+type SegmentGrammar = Readonly<Record<string, string>>;
 
 /** One writable declaration of the facts shared by every operation on a surface. */
 export interface ProviderRelayProfile {
@@ -100,64 +125,16 @@ export interface ProviderRelayProfile {
   readonly protocol: IngressProtocol;
   readonly credentialSlot: CredentialSlotId;
   readonly clientLabel: "Codex" | "Grok" | "xAI API";
-}
-
-export const PROVIDER_RELAY_PROFILES = {
-  codex: {
-    id: "codex",
-    hostname: CODEX_API_HOSTNAME,
-    surfaceGrant: "surface:codex",
-    protocol: "openai/codex",
-    credentialSlot: "chatgpt",
-    clientLabel: "Codex"
-  },
-  grok: {
-    id: "grok",
-    hostname: "grok.trustedtunnel.app",
-    surfaceGrant: "surface:grok",
-    protocol: "xai/grok",
-    credentialSlot: "grok",
-    clientLabel: "Grok"
-  },
-  xai: {
-    id: "xai",
-    hostname: XAI_API_HOSTNAME,
-    surfaceGrant: "surface:xai",
-    protocol: "xai/api",
-    credentialSlot: "grok",
-    clientLabel: "xAI API"
-  }
-} as const satisfies Record<ProviderRelayProfile["id"], ProviderRelayProfile>;
-
-type PlanOperation = Omit<ExecutionPlan, "hostname" | "surfaceGrant" | "protocol" | "credentialSlot" | "upstream"> & {
-  upstream: UpstreamDeclaration;
-};
-
-function bindProfile(profile: ProviderRelayProfile, operation: PlanOperation): ExecutionPlan {
-  return {
-    ...operation,
-    upstream: { ...operation.upstream, path: operation.upstream.path ?? operation.path },
-    hostname: profile.hostname,
-    surfaceGrant: profile.surfaceGrant,
-    protocol: profile.protocol,
-    credentialSlot: profile.credentialSlot
-  };
-}
-
-const PROFILE_BY_GRANT = new Map<string, ProviderRelayProfile>(
-  Object.values(PROVIDER_RELAY_PROFILES).map(profile => [profile.surfaceGrant, profile])
-);
-
-/** Read projection of the one profile declaration. Unknown grants stay unknown. */
-export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | undefined {
-  return PROFILE_BY_GRANT.get(grant);
+  /** The terminal point of every plan that declares none. */
+  readonly terminalAt: AttemptTerminal;
+  readonly segments: SegmentGrammar;
 }
 
 /**
- * Grammar of a `{name}` path segment. Dot and message ids may be composite (`~`);
+ * Codex segment grammar. Dot and message ids may be composite (`~`);
  * plugin, skill and remote-control ids may also contain dots.
  */
-const PATH_SEGMENT_PATTERNS = {
+const CODEX_SEGMENTS = {
   default: "[A-Za-z0-9_-]{1,200}",
   dot: "[A-Za-z0-9_~-]{1,200}",
   message: "[A-Za-z0-9_~-]{1,200}",
@@ -169,36 +146,147 @@ const PATH_SEGMENT_PATTERNS = {
   client_id: "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"
 } as const;
 
-export function pathSegmentPattern(name: string): string {
-  return Object.hasOwn(PATH_SEGMENT_PATTERNS, name) && name !== "default"
-    ? PATH_SEGMENT_PATTERNS[name as keyof typeof PATH_SEGMENT_PATTERNS]
-    : PATH_SEGMENT_PATTERNS.default;
+export const PROVIDER_RELAY_PROFILES = {
+  codex: {
+    id: "codex",
+    hostname: CODEX_API_HOSTNAME,
+    surfaceGrant: "surface:codex",
+    protocol: "openai/codex",
+    credentialSlot: "chatgpt",
+    clientLabel: "Codex",
+    terminalAt: "headers",
+    segments: CODEX_SEGMENTS
+  },
+  grok: {
+    id: "grok",
+    hostname: "grok.trustedtunnel.app",
+    surfaceGrant: "surface:grok",
+    protocol: "xai/grok",
+    credentialSlot: "grok",
+    clientLabel: "Grok",
+    terminalAt: "body",
+    // Owner-bound Files and video jobs accept only the provider's own id shapes.
+    segments: {
+      model_id: PROVIDER_PATH_SEGMENT,
+      voice_id: PROVIDER_PATH_SEGMENT,
+      file_id: XAI_FILE_ID_PATTERN,
+      request_id: XAI_OBJECT_ID
+    }
+  },
+  xai: {
+    id: "xai",
+    hostname: XAI_API_HOSTNAME,
+    surfaceGrant: "surface:xai",
+    protocol: "xai/api",
+    credentialSlot: "grok",
+    clientLabel: "xAI API",
+    terminalAt: "headers",
+    segments: { default: PROVIDER_PATH_SEGMENT }
+  }
+} as const satisfies Record<ProviderRelayProfile["id"], ProviderRelayProfile>;
+
+const PROFILE_BY_GRANT = new Map<string, ProviderRelayProfile>(
+  Object.values(PROVIDER_RELAY_PROFILES).map(profile => [profile.surfaceGrant, profile])
+);
+
+/** Read projection of the one profile declaration. Unknown grants stay unknown. */
+export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | undefined {
+  return PROFILE_BY_GRANT.get(grant);
 }
 
-function codexTransportPlan(
-  name: string,
-  path: string,
-  transport: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS",
-  upstream: UpstreamDeclaration,
-  options: { realTask?: boolean; creditCharge?: CreditCharge } &
-    Pick<ExecutionPlan, "personalOnly" | "aliases" | "upstreamCredential" | "requestGuard" | "ownedResource" | "createdResource"> = {}
-): PlanOperation {
+const PARAMETER = /^\{([a-z_]+)\}$/;
+
+/**
+ * The matcher of a `{name}` path template on the surface of `plan`, or null for a template
+ * without segments. Literal text matches exactly; each segment takes its profile grammar.
+ */
+export function pathTemplatePattern(plan: Pick<ExecutionPlan, "surfaceGrant">, template: string): RegExp | null {
+  const segments: SegmentGrammar = profileForSurfaceGrant(plan.surfaceGrant)?.segments ?? {};
+  const pieces = template.split(/(\{[a-z_]+\})/);
+  if (pieces.length === 1) return null;
+  return new RegExp(`^${pieces.map(piece => {
+    const name = PARAMETER.exec(piece)?.[1];
+    if (name === undefined) return piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const grammar = Object.hasOwn(segments, name) ? segments[name] : segments.default;
+    if (grammar === undefined) throw new Error(`Path template ${template} names {${name}} without a grammar`);
+    return grammar;
+  }).join("")}$`);
+}
+
+/** `METHOD /path`, or `WS /path` for the WebSocket relay of a GET. */
+type Route = `${ExecutionPlan["method"] | "WS"} /${string}`;
+
+/** The facts an operation declares; omitted facts take the defaults of `operation`. */
+type OperationFacts = Partial<Pick<ExecutionPlan,
+  | "mode"
+  | "upstreamClientIdentity"
+  | "usageObserver"
+  | "terminalAt"
+  | "creditCharge"
+  | "realTask"
+  | "mediaCapability"
+  | "personalOnly"
+  | "upstreamCredential"
+  | "requestGuard"
+  | "ownedResource"
+  | "createdResource"
+  | "bindsOutputFiles"
+  | "admissionReceipt"
+  | "aliases"
+>>;
+
+/** One operation of a surface, before its profile binds host, grant, protocol and slot. */
+interface PlanOperation extends Omit<ExecutionPlan,
+  "id" | "hostname" | "surfaceGrant" | "protocol" | "credentialSlot" | "upstream" | "pattern" | "terminalAt"> {
+  name: string;
+  terminalAt?: AttemptTerminal;
+  upstream: UpstreamDeclaration;
+}
+
+/**
+ * The one way to declare an operation. Defaults: transparent, no client identity, no observer,
+ * one Credit, not a real task, the profile's terminal point.
+ */
+function operation(name: string, route: Route, upstream: UpstreamDeclaration, facts: OperationFacts = {}): PlanOperation {
+  const [transport, path] = route.split(" ") as [ExecutionPlan["method"] | "WS", string];
   const socket = transport === "WS";
-  const pattern = path.replace(/\{([a-z_]+)\}/g, (_, name: string) => pathSegmentPattern(name));
   return {
-    id: `codex.${name}`,
-    path,
-    ...(pattern === path ? {} : { pattern: new RegExp(`^${pattern}$`) }),
-    method: socket ? "GET" : transport,
-    ...(socket ? { upgrade: "websocket" as const } : {}),
     mode: "transparent",
     upstreamClientIdentity: "none",
     usageObserver: "none",
-    ...options,
-    creditCharge: options.creditCharge ?? 1,
-    realTask: options.realTask ?? false,
-    upstream,
+    creditCharge: 1,
+    realTask: false,
+    ...facts,
+    name,
+    path,
+    method: socket ? "GET" : transport,
+    ...(socket ? { upgrade: "websocket" as const } : {}),
+    upstream
   };
+}
+
+function bindProfile(profile: ProviderRelayProfile, { name, ...operation }: PlanOperation): ExecutionPlan {
+  const plan: ExecutionPlan = {
+    ...operation,
+    id: `${profile.id}.${name}`,
+    terminalAt: operation.terminalAt ?? profile.terminalAt,
+    upstream: { ...operation.upstream, path: operation.upstream.path ?? operation.path },
+    hostname: profile.hostname,
+    surfaceGrant: profile.surfaceGrant,
+    protocol: profile.protocol,
+    credentialSlot: profile.credentialSlot
+  };
+  const pattern = pathTemplatePattern(plan, plan.path);
+  if (pattern) plan.pattern = pattern;
+  // A headers-time terminal never reads the body, so it cannot carry an observer or a control mode.
+  if (plan.terminalAt === "headers" && (plan.usageObserver !== "none" || plan.mode !== "transparent" || plan.bindsOutputFiles)) {
+    throw new Error(`Execution Plan ${plan.id} settles at headers but observes its response`);
+  }
+  const owned = plan.ownedResource;
+  if (owned && "segment" in owned && !plan.path.split("/").includes(`{${owned.segment}}`)) {
+    throw new Error(`Execution Plan ${plan.id} owns a resource its path does not name`);
+  }
+  return plan;
 }
 
 /** Other ingress paths of generated personal backend plans, on the Codex host. */
@@ -273,13 +361,13 @@ const PERSONAL_BACKEND_OPERATIONS: Readonly<Record<string, string>> = {
 const REMOTE_TOKEN_OPERATIONS: ReadonlySet<string> = new Set(["remote_pair", "remote_pair_status"]);
 
 function personalBackendPlans(): PlanOperation[] {
-  return Object.entries(PERSONAL_BACKEND_OPERATIONS).map(([name, operation]) => {
-    const [method, path] = operation.split(" ");
+  return Object.entries(PERSONAL_BACKEND_OPERATIONS).map(([name, declaration]) => {
+    const [method, path] = declaration.split(" ");
     if (!path?.startsWith("/") || !(method === "GET" || method === "POST" || method === "PUT" || method === "DELETE")) {
       throw new Error("Invalid Codex backend operation");
     }
     const aliases = PERSONAL_BACKEND_ALIASES[name];
-    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT, {
+    return operation("personal_" + name, `${method} /backend-api${path}` as Route, CHATGPT, {
       personalOnly: true,
       ...(aliases ? { aliases } : {}),
       ...(REMOTE_TOKEN_OPERATIONS.has(name) ? { upstreamCredential: "remote_token" as const } : {})
@@ -289,840 +377,169 @@ function personalBackendPlans(): PlanOperation[] {
 
 function codexPlans(): ExecutionPlan[] {
   const plans: PlanOperation[] = [
-    {
-      id: "codex.models",
-      method: "GET",
-      path: "/backend-api/codex/models",
-      mode: "transparent",
-      upstreamClientIdentity: "codex_cli",
-      usageObserver: "none",
-      creditCharge: 0,
-      realTask: false,
-      upstream: CHATGPT,
-      aliases: ["/v1/models"],
-    },
-    {
-      id: "codex.responses",
-      method: "POST",
-      path: "/backend-api/codex/responses",
-      mode: "transparent",
-      upstreamClientIdentity: "codex_cli",
-      usageObserver: "responses",
-      creditCharge: 1,
-      realTask: true,
-      admissionReceipt: true,
-      upstream: CHATGPT,
-      aliases: ["/v1/responses"],
-    },
-    {
-      id: "codex.responses_websocket",
-      method: "GET",
-      path: "/backend-api/codex/responses",
-      upgrade: "websocket",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      usageObserver: "none",
-      creditCharge: 1,
-      realTask: false,
-      upstream: CHATGPT,
-      aliases: ["/v1/responses"],
-    },
-    {
-      id: "codex.audio_transcriptions",
-      method: "POST",
-      path: "/backend-api/transcribe",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      usageObserver: "none",
-      creditCharge: 1,
-      realTask: true,
-      upstream: CHATGPT,
-      aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"],
-    },
-    {
-      id: "codex.realtime_calls",
-      method: "POST",
-      path: "/backend-api/codex/realtime/calls",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      usageObserver: "none",
-      creditCharge: 1,
-      realTask: true,
-      createdResource: "call",
-      upstream: CHATGPT,
-      aliases: ["/v1/realtime/calls"],
-    },
-    {
-      id: "codex.live",
-      method: "POST",
-      path: "/backend-api/codex/live",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      usageObserver: "none",
-      creditCharge: 1,
-      realTask: true,
-      createdResource: "call",
-      upstream: CHATGPT,
-      aliases: ["/v1/live"],
-    },
-    codexTransportPlan("realtime_websocket", "/backend-api/codex/realtime", "WS",
-      { ...OPENAI, path: "/v1/realtime" }, { aliases: ["/v1/realtime"], ownedResource: { kind: "call", from: "call_id" } }),
-    codexTransportPlan("live_websocket", "/backend-api/codex/live", "WS",
-      { ...OPENAI, path: "/v1/live" }, { aliases: ["/v1/live"] }),
-    codexTransportPlan("live_sideband", "/backend-api/codex/live/{call_id}", "WS",
-      { ...OPENAI, path: "/v1/live/{call_id}" }, { aliases: ["/v1/live/{call_id}"], ownedResource: { kind: "call", from: -1 } }),
-    codexTransportPlan("audio_speech", "/backend-api/codex/audio/speech", "POST",
-      { ...OPENAI, path: "/v1/audio/speech" }, { realTask: true, aliases: ["/v1/audio/speech"] }),
-    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT, { aliases: ["/v1/files"], createdResource: "file" }),
-    codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", CHATGPT,
-      { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"], ownedResource: { kind: "file", from: -2 } }),
-    codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", CHATGPT,
+    operation("models", "GET /backend-api/codex/models", CHATGPT,
+      { upstreamClientIdentity: "codex_cli", creditCharge: 0, aliases: ["/v1/models"] }),
+    operation("responses", "POST /backend-api/codex/responses", CHATGPT, {
+      upstreamClientIdentity: "codex_cli", usageObserver: "responses", terminalAt: "body",
+      realTask: true, admissionReceipt: true, aliases: ["/v1/responses"]
+    }),
+    operation("responses_websocket", "WS /backend-api/codex/responses", CHATGPT, { aliases: ["/v1/responses"] }),
+    operation("audio_transcriptions", "POST /backend-api/transcribe", CHATGPT,
+      { realTask: true, aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"] }),
+    operation("realtime_calls", "POST /backend-api/codex/realtime/calls", CHATGPT,
+      { realTask: true, createdResource: "call", aliases: ["/v1/realtime/calls"] }),
+    operation("live", "POST /backend-api/codex/live", CHATGPT,
+      { realTask: true, createdResource: "call", aliases: ["/v1/live"] }),
+    operation("realtime_websocket", "WS /backend-api/codex/realtime", { ...OPENAI, path: "/v1/realtime" },
+      { aliases: ["/v1/realtime"], ownedResource: { kind: "call", query: "call_id" } }),
+    operation("live_websocket", "WS /backend-api/codex/live", { ...OPENAI, path: "/v1/live" }, { aliases: ["/v1/live"] }),
+    operation("live_sideband", "WS /backend-api/codex/live/{call_id}", { ...OPENAI, path: "/v1/live/{call_id}" },
+      { aliases: ["/v1/live/{call_id}"], ownedResource: { kind: "call", segment: "call_id" } }),
+    operation("audio_speech", "POST /backend-api/codex/audio/speech", { ...OPENAI, path: "/v1/audio/speech" },
+      { realTask: true, aliases: ["/v1/audio/speech"] }),
+    operation("files_create", "POST /backend-api/files", CHATGPT, { aliases: ["/v1/files"], createdResource: "file" }),
+    operation("files_uploaded", "POST /backend-api/files/{file_id}/uploaded", CHATGPT,
+      { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"], ownedResource: { kind: "file", segment: "file_id" } }),
+    operation("images_generations", "POST /backend-api/codex/images/generations", CHATGPT,
       { realTask: true, aliases: ["/v1/images/generations"] }),
-    codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT,
+    operation("images_edits", "POST /backend-api/codex/images/edits", CHATGPT,
       { realTask: true, aliases: ["/v1/images/edits"] }),
-    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT, { creditCharge: 0 }),
-    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT,
+    operation("voices", "GET /backend-api/settings/voices", CHATGPT, { creditCharge: 0 }),
+    operation("set_voice", "PATCH /backend-api/settings/account_user_setting", CHATGPT,
       { personalOnly: true, requestGuard: "voice_setting" }),
-    codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT,
+    operation("search", "POST /backend-api/codex/alpha/search", CHATGPT,
       { realTask: true, aliases: ["/v1/alpha/search"] }),
-    codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_catalog", "/backend-api/tbo", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_primary", "/backend-api/tbo/primary", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("content", "/backend-api/estuary/content", "GET", CHATGPT,
+    operation("dot_accounts", "GET /backend-api/wham/accounts/check", CHATGPT, { personalOnly: true }),
+    operation("dot_catalog", "GET /backend-api/tbo", CHATGPT, { personalOnly: true }),
+    operation("dot_primary", "GET /backend-api/tbo/primary", CHATGPT, { personalOnly: true }),
+    operation("dot_detail", "GET /backend-api/tbo/{dot}", CHATGPT, { personalOnly: true }),
+    operation("dot_automations", "GET /backend-api/tbo/{dot}/automations", CHATGPT, { personalOnly: true }),
+    operation("dot_dm", "POST /backend-api/messaging/dots/{dot}/dm", CHATGPT, { personalOnly: true }),
+    operation("dot_room", "GET /backend-api/messaging/rooms/{room}", CHATGPT, { personalOnly: true }),
+    operation("dot_messages", "GET /backend-api/messaging/rooms/{room}/messages", CHATGPT, { personalOnly: true }),
+    operation("dot_send", "POST /backend-api/messaging/rooms/{room}/messages", CHATGPT, { personalOnly: true }),
+    operation("dot_read", "POST /backend-api/messaging/rooms/{room}/read", CHATGPT, { personalOnly: true }),
+    operation("dot_typing", "POST /backend-api/messaging/rooms/{room}/responding_heartbeat", CHATGPT, { personalOnly: true }),
+    operation("dot_react", "POST /backend-api/messaging/rooms/{room}/messages/{message}/reactions", CHATGPT, { personalOnly: true }),
+    operation("dot_unreact", "DELETE /backend-api/messaging/rooms/{room}/messages/{message}/reactions", CHATGPT, { personalOnly: true }),
+    operation("dot_presence", "POST /backend-api/messaging/rooms/{room}/live", CHATGPT, { personalOnly: true }),
+    operation("dot_socket", "GET /backend-api/celsius/ws/user", CHATGPT, { personalOnly: true }),
+    operation("room_upload", "POST /backend-api/messaging/rooms/{room}/files", CHATGPT, { personalOnly: true }),
+    operation("room_file", "GET /backend-api/messaging/rooms/{room}/files/{file_id}", CHATGPT, { personalOnly: true }),
+    operation("content", "GET /backend-api/estuary/content", CHATGPT,
       { personalOnly: true, aliases: ["/backend-api/estuary/content/"] }),
-    codexTransportPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", CHATGPT, { personalOnly: true }),
-    codexTransportPlan("audio_translations", "/v1/audio/translations", "POST", OPENAI, { realTask: true }),
-    codexTransportPlan("image_variations", "/v1/images/variations", "POST", OPENAI, { realTask: true }),
-    codexTransportPlan("videos_create", "/v1/videos", "POST", OPENAI, { personalOnly: true }),
-    codexTransportPlan("video_status", "/v1/videos/{id}", "GET", OPENAI, { personalOnly: true }),
-    codexTransportPlan("client_secrets", "/v1/realtime/client_secrets", "POST", OPENAI, { personalOnly: true }),
+    operation("decryption_proxy", "GET /backend-api/estuary/decryption_proxy", CHATGPT, { personalOnly: true }),
+    operation("encrypted_content", "GET /backend-api/estuary/public_content/enc/{id}", CHATGPT, { personalOnly: true }),
+    operation("audio_translations", "POST /v1/audio/translations", OPENAI, { realTask: true }),
+    operation("image_variations", "POST /v1/images/variations", OPENAI, { realTask: true }),
+    operation("videos_create", "POST /v1/videos", OPENAI, { personalOnly: true }),
+    operation("video_status", "GET /v1/videos/{id}", OPENAI, { personalOnly: true }),
+    operation("client_secrets", "POST /v1/realtime/client_secrets", OPENAI, { personalOnly: true }),
     ...personalBackendPlans(),
-    codexTransportPlan("remote_socket", "/backend-api/wham/remote/control/server", "WS", CHATGPT,
+    operation("remote_socket", "WS /backend-api/wham/remote/control/server", CHATGPT,
       { personalOnly: true, upstreamCredential: "remote_token" }),
-    codexTransportPlan("organization_messages", "/v1/organization-messages", "GET", OPENAI, { personalOnly: true }),
-    codexTransportPlan("provider_usage", "/v1/usage/me", "GET", OPENAI, { personalOnly: true }),
-    codexTransportPlan("turn_costs", "/v1/analytics/codex/turn-costs", "POST", CHATGPT_API, { personalOnly: true }),
-    codexTransportPlan("cloud_models", "/v2/models", "GET", CODEX_CLOUD, { personalOnly: true }),
-    codexTransportPlan("hangup", "/v1/realtime/calls/{call_id}/hangup", "POST", OPENAI,
-      { ownedResource: { kind: "call", from: -2 } })
+    operation("organization_messages", "GET /v1/organization-messages", OPENAI, { personalOnly: true }),
+    operation("provider_usage", "GET /v1/usage/me", OPENAI, { personalOnly: true }),
+    operation("turn_costs", "POST /v1/analytics/codex/turn-costs", CHATGPT_API, { personalOnly: true }),
+    operation("cloud_models", "GET /v2/models", CODEX_CLOUD, { personalOnly: true }),
+    operation("hangup", "POST /v1/realtime/calls/{call_id}/hangup", OPENAI,
+      { ownedResource: { kind: "call", segment: "call_id" } })
   ];
-  return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.codex, operation));
+  return plans.map(declared => bindProfile(PROVIDER_RELAY_PROFILES.codex, declared));
+}
+
+/** xAI API catalog reads and direct tasks that the Grok and xAI API surfaces declare identically. */
+function xaiCatalogAndDirectTasks(): PlanOperation[] {
+  return [
+    operation("language_models", "GET /v1/language-models", XAI, { creditCharge: 0 }),
+    operation("image_generation_models", "GET /v1/image-generation-models", XAI, { creditCharge: 0 }),
+    operation("video_generation_models", "GET /v1/video-generation-models", XAI, { creditCharge: 0 }),
+    operation("tts_voices", "GET /v1/tts/voices", XAI, { creditCharge: 0 }),
+    operation("language_model", "GET /v1/language-models/{model_id}", XAI, { creditCharge: 0 }),
+    operation("image_generation_model", "GET /v1/image-generation-models/{model_id}", XAI, { creditCharge: 0 }),
+    operation("video_generation_model", "GET /v1/video-generation-models/{model_id}", XAI, { creditCharge: 0 }),
+    operation("tts_voice", "GET /v1/tts/voices/{voice_id}", XAI, { creditCharge: 0 }),
+    operation("chat_completions", "POST /v1/chat/completions", XAI, { realTask: true }),
+    operation("tts", "POST /v1/tts", XAI, { realTask: true }),
+    operation("stt", "POST /v1/stt", XAI, { realTask: true })
+  ];
 }
 
 function grokPlans(): ExecutionPlan[] {
   const plans: PlanOperation[] = [
-    {
-      id: "grok.models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/models",
-      mode: "transparent",
-      upstreamClientIdentity: "grok_build",
-      upstream: GROK_CLI
-    },
-    {
-      id: "grok.language_models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/language-models",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.image_generation_models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/image-generation-models",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.video_generation_models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/video-generation-models",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.tts_voices",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/tts/voices",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.language_model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/language-models/{model_id}"
-    },
-    {
-      id: "grok.image_generation_model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/image-generation-models/{model_id}"
-    },
-    {
-      id: "grok.video_generation_model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/video-generation-models/{model_id}"
-    },
-    {
-      id: "grok.tts_voice",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/tts/voices/{voice_id}"
-    },
-    {
-      id: "grok.tokenize_text",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      path: "/v1/tokenize-text",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.chat_completions",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/chat/completions",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.tts",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/tts",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.stt",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/stt",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.responses",
-      creditCharge: 1,
-      realTask: true,
-      method: "POST",
-      path: "/v1/responses",
-      mode: "transparent",
-      upstreamClientIdentity: "grok_build",
-      usageObserver: "responses",
-      upstream: GROK_CLI
-    },
-    {
-      id: "grok.images_generations",
-      creditCharge: 1,
-      realTask: true,
-      method: "POST",
-      path: "/v1/images/generations",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      usageObserver: "image",
-      upstream: XAI
-    },
-    {
-      id: "grok.images_edits",
-      creditCharge: 1,
-      realTask: true,
-      method: "POST",
-      path: "/v1/images/edits",
-      mode: "transparent",
-      upstreamClientIdentity: "none",
-      usageObserver: "image",
-      upstream: XAI
-    },
-    {
-      id: "grok.videos_generations",
-      creditCharge: 1,
-      realTask: true,
-      method: "POST",
-      path: "/v1/videos/generations",
-      mode: "video_start",
-      upstreamClientIdentity: "none",
-      usageObserver: "video",
-      mediaCapability: "video_generation",
-      upstream: XAI
-    },
-    {
-      id: "grok.videos_edits",
-      creditCharge: 1,
-      realTask: true,
-      method: "POST",
-      path: "/v1/videos/edits",
-      mode: "video_start",
-      upstreamClientIdentity: "none",
-      usageObserver: "video",
-      mediaCapability: "video_edit",
-      upstream: XAI
-    },
-    {
-      id: "grok.videos_extensions",
-      creditCharge: 1,
-      realTask: true,
-      method: "POST",
-      path: "/v1/videos/extensions",
-      mode: "video_start",
-      upstreamClientIdentity: "none",
-      usageObserver: "video",
-      mediaCapability: "video_extension",
-      upstream: XAI
-    },
-    {
-      id: "grok.videos_poll",
-      creditCharge: 1,
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/videos/${XAI_OBJECT_ID}$`),
-      mode: "video_poll",
-      upstreamClientIdentity: "none",
-      usageObserver: "video",
-      upstream: XAI,
-      path: "/v1/videos/{request_id}"
-    },
-    {
-      id: "grok.files_upload",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      path: "/v1/files",
-      mode: "file_upload",
-      upstreamClientIdentity: "none",
-      upstream: XAI
-    },
-    {
-      id: "grok.files_metadata",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
-      mode: "file_owner",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/files/{file_id}"
-    },
-    {
-      id: "grok.files_content",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}/content$`),
-      mode: "file_owner",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/files/{file_id}/content"
-    },
-    {
-      id: "grok.files_delete",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "DELETE",
-      pattern: new RegExp(`^/v1/files/${XAI_FILE_ID_PATTERN}$`),
-      mode: "file_owner",
-      upstreamClientIdentity: "none",
-      upstream: XAI,
-      path: "/v1/files/{file_id}"
-    }
+    operation("models", "GET /v1/models", GROK_CLI, { upstreamClientIdentity: "grok_build", creditCharge: 0 }),
+    ...xaiCatalogAndDirectTasks(),
+    operation("tokenize_text", "POST /v1/tokenize-text", XAI),
+    operation("responses", "POST /v1/responses", GROK_CLI,
+      { upstreamClientIdentity: "grok_build", usageObserver: "responses", realTask: true }),
+    operation("images_generations", "POST /v1/images/generations", XAI,
+      { usageObserver: "image", realTask: true, bindsOutputFiles: true }),
+    operation("images_edits", "POST /v1/images/edits", XAI,
+      { usageObserver: "image", realTask: true, bindsOutputFiles: true }),
+    operation("videos_generations", "POST /v1/videos/generations", XAI,
+      { mode: "video_start", usageObserver: "video", realTask: true, mediaCapability: "video_generation" }),
+    operation("videos_edits", "POST /v1/videos/edits", XAI,
+      { mode: "video_start", usageObserver: "video", realTask: true, mediaCapability: "video_edit" }),
+    operation("videos_extensions", "POST /v1/videos/extensions", XAI,
+      { mode: "video_start", usageObserver: "video", realTask: true, mediaCapability: "video_extension" }),
+    operation("videos_poll", "GET /v1/videos/{request_id}", XAI, { mode: "video_poll", usageObserver: "video" }),
+    operation("files_upload", "POST /v1/files", XAI, { mode: "file_upload" }),
+    operation("files_metadata", "GET /v1/files/{file_id}", XAI, { mode: "file_owner" }),
+    operation("files_content", "GET /v1/files/{file_id}/content", XAI, { mode: "file_owner" }),
+    operation("files_delete", "DELETE /v1/files/{file_id}", XAI, { mode: "file_owner" })
   ];
-  return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.grok, operation));
+  return plans.map(declared => bindProfile(PROVIDER_RELAY_PROFILES.grok, declared));
 }
 
+/**
+ * The xAI API surface. Unobserved operations settle at response headers (the profile default);
+ * an observed operation settles when its response body ends.
+ */
 function xaiPlans(): ExecutionPlan[] {
-  type XaiRoute = Pick<ExecutionPlan,
-    | "id"
-    | "method"
-    | "path"
-    | "pattern"
-    | "upgrade"
-    | "mediaCapability"
-    | "creditCharge"
-    | "usageObserver"
-    | "realTask"
-  >;
-  const routes: ReadonlyArray<XaiRoute> = [
-    {
-      id: "xai.models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/models"
-    },
-    {
-      id: "xai.model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/models/${providerPathSegment}$`),
-      path: "/v1/models/{model_id}"
-    },
-    {
-      id: "xai.language_models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/language-models"
-    },
-    {
-      id: "xai.image_generation_models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/image-generation-models"
-    },
-    {
-      id: "xai.video_generation_models",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/video-generation-models"
-    },
-    {
-      id: "xai.tts_voices",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/tts/voices"
-    },
-    {
-      id: "xai.language_model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/language-models/${providerPathSegment}$`),
-      path: "/v1/language-models/{model_id}"
-    },
-    {
-      id: "xai.image_generation_model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/image-generation-models/${providerPathSegment}$`),
-      path: "/v1/image-generation-models/{model_id}"
-    },
-    {
-      id: "xai.video_generation_model",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/video-generation-models/${providerPathSegment}$`),
-      path: "/v1/video-generation-models/{model_id}"
-    },
-    {
-      id: "xai.tts_voice",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/tts/voices/${providerPathSegment}$`),
-      path: "/v1/tts/voices/{voice_id}"
-    },
-    {
-      id: "xai.tokenize_text",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/tokenize-text"
-    },
-    {
-      id: "xai.chat_completions",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/chat/completions"
-    },
-    {
-      id: "xai.chat_deferred_completion",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/chat/deferred-completion/${providerPathSegment}$`),
-      path: "/v1/chat/deferred-completion/{request_id}"
-    },
-    {
-      id: "xai.tts",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/tts"
-    },
-    {
-      id: "xai.stt",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/stt"
-    },
-    {
-      id: "xai.responses",
-      creditCharge: 1,
-      usageObserver: "responses",
-      realTask: true,
-      method: "POST",
-      path: "/v1/responses"
-    },
-    {
-      id: "xai.responses_compact",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      path: "/v1/responses/compact"
-    },
-    {
-      id: "xai.response",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/responses/${providerPathSegment}$`),
-      path: "/v1/responses/{response_id}"
-    },
-    {
-      id: "xai.response_delete",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "DELETE",
-      pattern: new RegExp(`^/v1/responses/${providerPathSegment}$`),
-      path: "/v1/responses/{response_id}"
-    },
-    {
-      id: "xai.images_generations",
-      creditCharge: 1,
-      usageObserver: "image",
-      realTask: true,
-      method: "POST",
-      path: "/v1/images/generations"
-    },
-    {
-      id: "xai.images_edits",
-      creditCharge: 1,
-      usageObserver: "image",
-      realTask: true,
-      method: "POST",
-      path: "/v1/images/edits"
-    },
-    {
-      id: "xai.videos_generations",
-      creditCharge: 1,
-      usageObserver: "video",
-      realTask: true,
-      method: "POST",
-      path: "/v1/videos/generations",
-      mediaCapability: "video_generation"
-    },
-    {
-      id: "xai.videos_edits",
-      creditCharge: 1,
-      usageObserver: "video",
-      realTask: true,
-      method: "POST",
-      path: "/v1/videos/edits",
-      mediaCapability: "video_edit"
-    },
-    {
-      id: "xai.videos_extensions",
-      creditCharge: 1,
-      usageObserver: "video",
-      realTask: true,
-      method: "POST",
-      path: "/v1/videos/extensions",
-      mediaCapability: "video_extension"
-    },
-    {
-      id: "xai.video",
-      creditCharge: 1,
-      usageObserver: "video",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/videos/${providerPathSegment}$`),
-      path: "/v1/videos/{request_id}"
-    },
-    {
-      id: "xai.files_upload",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: true,
-      method: "POST",
-      path: "/v1/files"
-    },
-    {
-      id: "xai.files_list",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/files"
-    },
-    {
-      id: "xai.file",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/files/${providerPathSegment}$`),
-      path: "/v1/files/{file_id}"
-    },
-    {
-      id: "xai.file_content",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/files/${providerPathSegment}/content$`),
-      path: "/v1/files/{file_id}/content"
-    },
-    {
-      id: "xai.file_delete",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "DELETE",
-      pattern: new RegExp(`^/v1/files/${providerPathSegment}$`),
-      path: "/v1/files/{file_id}"
-    },
-    {
-      id: "xai.custom_voices",
-      creditCharge: 0,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/custom-voices"
-    },
-    {
-      id: "xai.batches",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/batches"
-    },
-    {
-      id: "xai.batches_create",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      path: "/v1/batches"
-    },
-    {
-      id: "xai.batch",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/batches/${providerPathSegment}$`),
-      path: "/v1/batches/{batch_id}"
-    },
-    {
-      id: "xai.batch_requests",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/batches/${providerPathSegment}/requests$`),
-      path: "/v1/batches/{batch_id}/requests"
-    },
-    {
-      id: "xai.batch_requests_add",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      pattern: new RegExp(`^/v1/batches/${providerPathSegment}/requests$`),
-      path: "/v1/batches/{batch_id}/requests"
-    },
-    {
-      id: "xai.batch_results",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      pattern: new RegExp(`^/v1/batches/${providerPathSegment}/results$`),
-      path: "/v1/batches/{batch_id}/results"
-    },
-    {
-      id: "xai.batch_cancel",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      pattern: new RegExp(`^/v1/batches/${providerPathSegment}:cancel$`),
-      path: "/v1/batches/{batch_id}:cancel"
-    },
-    {
-      id: "xai.file_public_url",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      pattern: new RegExp(`^/v1/files/${providerPathSegment}/public-url$`),
-      path: "/v1/files/{file_id}/public-url"
-    },
-    {
-      id: "xai.file_public_url_revoke",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      pattern: new RegExp(`^/v1/files/${providerPathSegment}/public-url/revoke$`),
-      path: "/v1/files/{file_id}/public-url/revoke"
-    },
-    {
-      id: "xai.documents_search",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      path: "/v1/documents/search"
-    },
-    {
-      id: "xai.realtime_client_secrets",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "POST",
-      path: "/v1/realtime/client_secrets"
-    },
-    {
-      id: "xai.responses_websocket",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/responses",
-      upgrade: "websocket"
-    },
-    {
-      id: "xai.tts_websocket",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/tts",
-      upgrade: "websocket"
-    },
-    {
-      id: "xai.stt_websocket",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/stt",
-      upgrade: "websocket"
-    },
-    {
-      id: "xai.realtime_websocket",
-      creditCharge: 1,
-      usageObserver: "none",
-      realTask: false,
-      method: "GET",
-      path: "/v1/realtime",
-      upgrade: "websocket"
-    }
+  const plans: PlanOperation[] = [
+    operation("models", "GET /v1/models", XAI, { creditCharge: 0 }),
+    operation("model", "GET /v1/models/{model_id}", XAI, { creditCharge: 0 }),
+    ...xaiCatalogAndDirectTasks(),
+    operation("tokenize_text", "POST /v1/tokenize-text", XAI, { realTask: true }),
+    operation("chat_deferred_completion", "GET /v1/chat/deferred-completion/{request_id}", XAI),
+    operation("responses", "POST /v1/responses", XAI, { usageObserver: "responses", terminalAt: "body", realTask: true }),
+    operation("responses_compact", "POST /v1/responses/compact", XAI),
+    operation("response", "GET /v1/responses/{response_id}", XAI),
+    operation("response_delete", "DELETE /v1/responses/{response_id}", XAI),
+    operation("images_generations", "POST /v1/images/generations", XAI, { usageObserver: "image", terminalAt: "body", realTask: true }),
+    operation("images_edits", "POST /v1/images/edits", XAI, { usageObserver: "image", terminalAt: "body", realTask: true }),
+    operation("videos_generations", "POST /v1/videos/generations", XAI,
+      { usageObserver: "video", terminalAt: "body", realTask: true, mediaCapability: "video_generation" }),
+    operation("videos_edits", "POST /v1/videos/edits", XAI,
+      { usageObserver: "video", terminalAt: "body", realTask: true, mediaCapability: "video_edit" }),
+    operation("videos_extensions", "POST /v1/videos/extensions", XAI,
+      { usageObserver: "video", terminalAt: "body", realTask: true, mediaCapability: "video_extension" }),
+    operation("video", "GET /v1/videos/{request_id}", XAI, { usageObserver: "video", terminalAt: "body" }),
+    operation("files_upload", "POST /v1/files", XAI, { realTask: true }),
+    operation("files_list", "GET /v1/files", XAI),
+    operation("file", "GET /v1/files/{file_id}", XAI),
+    operation("file_content", "GET /v1/files/{file_id}/content", XAI),
+    operation("file_delete", "DELETE /v1/files/{file_id}", XAI),
+    operation("custom_voices", "GET /v1/custom-voices", XAI, { creditCharge: 0 }),
+    operation("batches", "GET /v1/batches", XAI),
+    operation("batches_create", "POST /v1/batches", XAI),
+    operation("batch", "GET /v1/batches/{batch_id}", XAI),
+    operation("batch_requests", "GET /v1/batches/{batch_id}/requests", XAI),
+    operation("batch_requests_add", "POST /v1/batches/{batch_id}/requests", XAI),
+    operation("batch_results", "GET /v1/batches/{batch_id}/results", XAI),
+    operation("batch_cancel", "POST /v1/batches/{batch_id}:cancel", XAI),
+    operation("file_public_url", "POST /v1/files/{file_id}/public-url", XAI),
+    operation("file_public_url_revoke", "POST /v1/files/{file_id}/public-url/revoke", XAI),
+    operation("documents_search", "POST /v1/documents/search", XAI),
+    operation("realtime_client_secrets", "POST /v1/realtime/client_secrets", XAI),
+    operation("responses_websocket", "WS /v1/responses", XAI),
+    operation("tts_websocket", "WS /v1/tts", XAI),
+    operation("stt_websocket", "WS /v1/stt", XAI),
+    operation("realtime_websocket", "WS /v1/realtime", XAI)
   ];
-
-  return routes.map((route) => bindProfile(PROVIDER_RELAY_PROFILES.xai, {
-    ...route,
-    mode: "transparent",
-    upstreamClientIdentity: "none",
-    upstream: XAI,
-  }));
+  return plans.map(declared => bindProfile(PROVIDER_RELAY_PROFILES.xai, declared));
 }
 
-/** Single source of route identity. */
 export const EXECUTION_PLANS: readonly ExecutionPlan[] = [
   ...codexPlans(),
   ...grokPlans(),
@@ -1204,10 +621,6 @@ for (const plan of EXECUTION_PLANS) {
 
 export function listExecutionPlans(): readonly ExecutionPlan[] {
   return EXECUTION_PLANS;
-}
-
-export function listHostnames(): string[] {
-  return [...BY_HOST.keys()];
 }
 
 /** Host has accepted plans (for auth-before-policy). */

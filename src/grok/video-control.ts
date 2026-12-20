@@ -5,6 +5,7 @@ import { asRecord, nonNegativeIntegerOrNull } from "../records";
 import { createVideoJob, findVideoJobForUser, observeVideoJob, recordUntrackedVideoStart } from "./media-store";
 import { HttpError } from "../errors";
 import { XAI_OBJECT_ID, type ExecutionPlan } from "../plans/execution-plans";
+import { planPathValue } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
 import { ProxyUpstreamError } from "../proxy/adapter";
 import { type AuthenticatedUser } from "../auth/types";
@@ -89,7 +90,7 @@ export async function executeVideoPollPlan(
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
 ): Promise<Response> {
-  const requestId = videoRequestIdFromPath(request);
+  const requestId = videoRequestIdFromPath(request, plan);
   const requestIdHash = await videoRequestIdHash(env, requestId);
   const job = await findVideoJobForUser(env, requestIdHash, auth.user.id);
   if (!job) {
@@ -216,8 +217,8 @@ function videoJobNotFound(): HttpError {
   return new HttpError(404, "Video job not found", "invalid_request_error", "video_job_not_found");
 }
 
-function videoRequestIdFromPath(request: Request): string {
-  const requestId = new URL(request.url).pathname.slice("/v1/videos/".length);
+function videoRequestIdFromPath(request: Request, plan: ExecutionPlan): string {
+  const requestId = planPathValue(plan, new URL(request.url).pathname, "request_id");
   if (!VIDEO_REQUEST_ID.test(requestId)) {
     throw videoJobNotFound();
   }
@@ -327,7 +328,7 @@ async function observeTransparentVideoLifecycle(
     return;
   }
 
-  const requestIdHash = await videoRequestIdHash(env, videoRequestIdFromPath(request));
+  const requestIdHash = await videoRequestIdHash(env, videoRequestIdFromPath(request, plan));
   if (!await findVideoJobForUser(env, requestIdHash, userId)) {
     return;
   }
