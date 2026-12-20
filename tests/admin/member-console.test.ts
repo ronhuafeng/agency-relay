@@ -136,7 +136,7 @@ describe("role-aware console", () => {
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(created.status).toBe(200);
-    const quota = new JSDOM(await (await open("/admin?view=credit-policy")).text()).window.document;
+    const quota = new JSDOM(await (await open("/admin?view=credits")).text()).window.document;
     expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
     const codex = quota.querySelector('[data-surface="codex"]')!;
     expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
@@ -183,7 +183,7 @@ describe("role-aware console", () => {
     expect(blocked.status).toBe(404);
     expect(await blocked.text()).not.toContain("shared_default");
 
-    const quota = await open("/admin?view=credit-policy");
+    const quota = await open("/admin?view=credits");
     const quotaHtml = await quota.text();
     expect(quotaHtml).toContain('data-member-quota="true"');
     expect(quotaHtml).toContain("codex");

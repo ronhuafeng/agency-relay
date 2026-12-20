@@ -7,7 +7,7 @@ let dom: JSDOM | undefined;
 afterEach(() => {dom?.window.close(); dom = undefined;});
 
 async function workbench() {
-  dom = new JSDOM(html, {url:"http://localhost/__preview?role=admin&scene=populated&page=credits&width=768&theme=light", runScripts:"outside-only"});
+  dom = new JSDOM(html, {url:"http://localhost/__preview?role=admin&scene=populated&page=credit-policy&width=768&theme=light", runScripts:"outside-only"});
   const window = dom.window;
   const requests: {input: Record<string, unknown>; finish: (ok?: boolean) => void}[] = [];
   window.setInterval = (() => 1) as typeof window.setInterval;
