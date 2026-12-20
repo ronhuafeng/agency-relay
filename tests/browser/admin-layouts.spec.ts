@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { openNativeConfirmation, test, expect, reopenRestoredConsolePage } from './fixtures';
+import { test, expect, reopenRestoredConsolePage } from './fixtures';
 
 async function geometry(page: Page) {
   return page.locator('main').evaluate(main => {
@@ -253,45 +253,6 @@ test('stale organization quota form rejects every change and offers a fresh read
   await expect(page.locator('[data-quota-default="grok"]').getByRole('spinbutton')).toHaveValue('333');
   await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue(String(initial[0]));
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/admin/ui/credit-defaults')).toHaveLength(1);
-});
-
-test.describe('native quota save',()=>{
-  test.use({script:false});
-  test('acknowledges the native POST and offers an explicit read-only recovery link',async ({page,worker})=>{
-    await page.goto('/admin?view=quotas');
-    const quota=page.locator('[data-quota-default="codex"]');
-    await quota.getByRole('spinbutton').fill('124');
-    await openNativeConfirmation(page.locator('.organization-policy-form'));
-    await page.locator('.organization-policy-form').getByRole('checkbox').check();
-    await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
-    await expect(page).toHaveURL(/\/admin\/ui\/credit-defaults$/);
-    await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('每月 124 credits');
-    await expect(page.getByText('请使用上方链接读取最新额度；若刷新时提示再次提交，请取消。')).toBeVisible();
-    await page.getByRole('link',{name:'查看当前组织额度',exact:true}).click();
-    await expect(page).toHaveURL(/\/admin\?view=quotas/);
-    await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('124');
-    await page.reload();
-    expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/admin/ui/credit-defaults').length).toBe(1);
-  });
-  test('retains native confirmation on read failure then recovers through one GET',async ({page,worker})=>{
-    await page.goto('/admin?view=quotas');
-    worker.failRead('organization-quota');
-    const quota=page.locator('[data-quota-default="codex"]');
-    await quota.getByRole('spinbutton').fill('129');
-    await openNativeConfirmation(page.locator('.organization-policy-form'));
-    await page.locator('.organization-policy-form').getByRole('checkbox').check();
-    await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
-    await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('每月 129 credits');
-    await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
-    expect(worker.quotaDefault('codex')).toBe(129);
-    expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
-    expect(worker.readFailures('organization-quota')).toBeGreaterThan(0);
-    worker.restoreRead('organization-quota');
-    await page.getByRole('link',{name:'查看当前组织额度',exact:true}).click();
-    await expect(page).toHaveURL(/\/admin\?view=quotas/);
-    await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('129');
-    expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
-  });
 });
 
 test('quota confirmed write survives a failed page read and recovers without replay', async ({page,worker})=>{

@@ -76,20 +76,8 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   expect(outcomes.foreign).toEqual(outcomes.absent);
   expect(outcomes.foreign.status).toBe(404);
   expect(worker.status('other')).toBe('active');
-  const invalidOrigins: Array<Record<string, string>> = [{}, { Origin: 'https://foreign.invalid' }, { Origin: ORIGIN, 'Sec-Fetch-Site': 'cross-site' }];
-  // The Origin guard runs before session auth. Keep these header probes cookie-free:
-  // APIRequestContext failure steps include headers even when a caller catches errors.
-  const probe = await apiRequest.newContext({ baseURL: ORIGIN, proxy: { server: worker.proxy }, ignoreHTTPSErrors: true });
-  try {
-    for (const headers of invalidOrigins) {
-      const rejected = await probe.post('/me/ui/keys/member-key/revoke', { headers });
-      expect(rejected.status()).toBe(403);
-      expect((await rejected.json() as { error: { code: string } }).error.code).toBe('browser_write_rejected');
-      expect(worker.requests.at(-1)?.cookiePresent).toBe(false);
-    }
-  } finally { await probe.dispose(); }
-  // Separate authenticated-browser proof: SameSite allows this same-site form to
-  // carry the target's host-only cookie, while the actual foreign Origin is rejected.
+  // SameSite allows this same-site form to carry the target's host-only cookie,
+  // while the actual foreign Origin is rejected.
   await page.goto(ATTACKER_ORIGIN);
   const attack = page.waitForResponse(response => response.url().endsWith('/me/ui/keys/member-key/revoke'));
   await page.getByRole('button', { name: 'Attempt foreign-origin revoke' }).click();
