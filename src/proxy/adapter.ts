@@ -1,4 +1,5 @@
 import { HttpError } from "../errors";
+import { EGRESS_CONTROL_HEADERS } from "../egress/fetch";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import { assertProviderBaseUrl } from "./origin";
 import {
@@ -13,7 +14,7 @@ import type { CodexTransportObservation } from "../codex/types";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
 import {cancelUnreadBody, clientDrivenStream} from "./byte-stream";
 
-/** Mini-owned provider credentials (Grok opaque path). */
+/** Mini-owned provider credentials for a transparent forward. */
 export interface ProxyUpstreamCredentials {
   baseUrl: string;
   accessToken: string;
@@ -110,11 +111,20 @@ const REQUEST_HEADER_DENYLIST = new Set([
   "x-real-ip",
   "true-client-ip",
   "via",
-  "x-codex-egress-secret",
+  ...EGRESS_CONTROL_HEADERS,
   "chatgpt-account-id",
   "cf-access-client-id",
   "cf-access-client-secret"
 ]);
+
+/**
+ * The caller headers any forwarder may send upstream. Caller credentials, provider identity,
+ * network identity and Agency Relay's own control headers never leave with a request, whatever
+ * the upstream; the forwarder then attaches the credential it owns.
+ */
+export function forwardableRequestHeaders(incoming: Headers): Headers {
+  return filteredHeaders(incoming, REQUEST_HEADER_DENYLIST, true);
+}
 
 const RESPONSE_HEADER_DENYLIST = new Set([
   ...HOP_BY_HOP_HEADERS,
@@ -124,7 +134,7 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   "set-cookie",
   "content-length",
   "via",
-  "x-codex-egress-secret",
+  ...EGRESS_CONTROL_HEADERS,
   "chatgpt-account-id",
   "cf-access-client-id",
   "cf-access-client-secret"

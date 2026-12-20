@@ -1,5 +1,5 @@
 import { HttpError } from "../errors";
-import { connectionHeaderNames } from "../proxy/adapter";
+import { connectionHeaderNames, forwardableRequestHeaders } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
 import { EGRESS_CONTROL_HEADERS, TRANSPORT_TRACE_HEADER, egressFetch } from "../egress/fetch";
@@ -52,26 +52,6 @@ const HOP_BY_HOP_HEADERS = new Set([
   "trailer",
   "transfer-encoding",
   "upgrade"
-]);
-
-const BACKEND_REQUEST_HEADER_DENYLIST = new Set([
-  ...HOP_BY_HOP_HEADERS,
-  "authorization",
-  "x-agency-remote-token",
-  "chatgpt-account-id",
-  // Codex hosted-actor credential. Other X-OpenAI-* names are protocol metadata and remain forwarded.
-  "x-openai-actor-authorization",
-  "content-length",
-  "cookie",
-  "forwarded",
-  "host",
-  "true-client-ip",
-  "via",
-  ...EGRESS_CONTROL_HEADERS,
-  "x-forwarded-for",
-  "x-forwarded-host",
-  "x-forwarded-proto",
-  "x-real-ip"
 ]);
 
 const BACKEND_RESPONSE_HEADER_DENYLIST = new Set([
@@ -291,7 +271,11 @@ async function finishResponseObservation(
   }
 }
 
-export async function forwardCodexChatGptBackend(
+/**
+ * Any Codex HTTP operation without a response observer, to whichever upstream its plan names:
+ * replace the credential, forward the request and body unchanged, report one terminal outcome.
+ */
+export async function forwardCodexBackend(
   request: Request,
   deps: AppDependencies,
   requestContext: RequestContext,
@@ -599,7 +583,7 @@ function traced(headers: Headers, observation: CodexTransportObservation): Heade
 }
 
 function backendRequestHeaders(incoming: Headers, freshToken: FreshAccessToken): Headers {
-  const headers = copyUnownedHeaders(incoming, BACKEND_REQUEST_HEADER_DENYLIST, "cf-");
+  const headers = forwardableRequestHeaders(incoming);
   headers.set("Authorization", `Bearer ${freshToken.access_token}`);
   if (freshToken.account_id) {
     headers.set("Chatgpt-Account-Id", freshToken.account_id);
@@ -608,15 +592,11 @@ function backendRequestHeaders(incoming: Headers, freshToken: FreshAccessToken):
 }
 
 function backendResponseHeaders(upstream: Headers): Headers {
-  return copyUnownedHeaders(upstream, BACKEND_RESPONSE_HEADER_DENYLIST);
-}
-
-function copyUnownedHeaders(source: Headers, deny: ReadonlySet<string>, denyPrefix?: string): Headers {
   const headers = new Headers();
-  const connectionOwnedNames = connectionHeaderNames(source.get("connection"));
-  source.forEach((value, name) => {
+  const connectionOwnedNames = connectionHeaderNames(upstream.get("connection"));
+  upstream.forEach((value, name) => {
     const lowerName = name.toLowerCase();
-    if (!deny.has(lowerName) && !connectionOwnedNames.has(lowerName) && !(denyPrefix && lowerName.startsWith(denyPrefix))) {
+    if (!BACKEND_RESPONSE_HEADER_DENYLIST.has(lowerName) && !connectionOwnedNames.has(lowerName)) {
       headers.set(name, value);
     }
   });

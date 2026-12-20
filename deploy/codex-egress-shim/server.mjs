@@ -46,7 +46,7 @@ const RESPONSE_HEADER_DENYLIST = new Set([
 const TRANSPORT_TRACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // Diagnostics never carry a path. The Worker may label a request with a path template such as
 // `/backend-api/tbo/{dot}`; a request without a usable label is logged as UNLABELED_ROUTE.
-const ROUTE_LABEL_PATTERN = /^\/[A-Za-z0-9_.~{}\/-]{0,300}$/;
+const ROUTE_LABEL_PATTERN = /^\/[A-Za-z0-9_.~{}:\/-]{0,300}$/;
 const UNLABELED_ROUTE = "-";
 // Upstreams are https. Tests reach a plain-HTTP loopback upstream only when this is set.
 const ALLOW_LOOPBACK_UPSTREAM = process.env.CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM === "1";
