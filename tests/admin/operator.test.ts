@@ -1910,7 +1910,6 @@ describe("admin pages, accounts, and audit", () => {
 
       expect(fixture.db.usageDaily.get(`${user.user.id}:2026-06-24:codex.responses:gpt-5.4`)).toMatchObject({
         requests: 2,
-        first_seen_at: "2026-06-24T10:00:00.000Z",
         last_seen_at: "2026-06-24T10:01:00.000Z"
       });
     } finally {

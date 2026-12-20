@@ -174,7 +174,7 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
 
 it("keeps delegated 7/30-day trend navigation, exports and invalid-range recovery bound to the service", async () => {
   const f=await fixture();try {
-    const insert=f.db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,first_seen_at,last_seen_at) VALUES (?,?, 'codex.responses',?,?,?,0,0,0,0,0,'t','t')`);
+    const insert=f.db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,?, 'codex.responses',?,?,?,0,0,0,0,0,'t')`);
     insert.run(f.service.id,"2026-06-24","service-current-model",7,7);
     insert.run(f.service.id,"2026-05-30","service-older-model",11,11);
     insert.run(f.owner.id,"2026-06-24","human-private-model",100,100);

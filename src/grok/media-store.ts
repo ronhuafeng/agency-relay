@@ -185,9 +185,8 @@ export async function recordImageMediaUsage(env: Env, input: ImageStart, now = n
   await recordMediaStart(env, input, now);
 }
 
-/** Record a single image outcome or a video start with no pollable ID. Both
- * projections share exactly the same facts and commit together. Tracked
- * videos go through the job triggers instead. */
+/** Record a single image outcome or a video start with no pollable ID.
+ * Tracked videos reach the ledger through the job triggers instead. */
 async function recordMediaStart(
   env: Env,
   input: ImageStart | (MediaStart & { capability: VideoJobRow["capability"] }),
@@ -196,10 +195,19 @@ async function recordMediaStart(
   const timestamp = nowIso(now);
   const image = "status" in input ? input : null;
   await env.DB.prepare(
-    `INSERT INTO observed_media_starts
-       (user_id, day, plan_id, capability, upstream_id, completed_jobs, failed_jobs,
+    `INSERT INTO media_usage_daily
+       (user_id, day, plan_id, capability, upstream_id, started_jobs, completed_jobs, failed_jobs,
         outputs, output_measurements, provider_cost_usd_ticks, cost_measurements, last_seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT DO UPDATE SET
+       started_jobs = started_jobs + 1,
+       completed_jobs = completed_jobs + excluded.completed_jobs,
+       failed_jobs = failed_jobs + excluded.failed_jobs,
+       outputs = outputs + excluded.outputs,
+       output_measurements = output_measurements + excluded.output_measurements,
+       provider_cost_usd_ticks = provider_cost_usd_ticks + excluded.provider_cost_usd_ticks,
+       cost_measurements = cost_measurements + excluded.cost_measurements,
+       last_seen_at = max(last_seen_at, excluded.last_seen_at)`
   ).bind(
     input.user_id, utcDay(now), input.plan_id, input.capability, input.upstream_id,
     image?.status === "ok" ? 1 : 0, image?.status === "error" ? 1 : 0,

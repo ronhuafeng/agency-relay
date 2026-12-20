@@ -28,13 +28,11 @@ aggregate API stays unchanged. Personal and delegated exports reject this parame
 
 The additional dimension identifies the shared Relay connection used at execution.
 A current display label can change. It does not establish a provider billing identity.
-For Responses, retain per-connection daily facts from the observed request. Attribute a
-day, owner, plan and model only when the split matches the original ledger on counts,
-coverage, tokens and amounts. Use the same reconciliation for media by capability.
-Record images at observation and videos against the start connection, including the
-first terminal observation on another day. Historical media without start evidence,
-unreconciled history, private and unrecognized connections have null public identifiers.
-Never infer ownership from a current default or binding.
+Each ledger row carries the connection observed for that request, so the breakdown is a
+grouping of the same rows the totals sum. Record images at observation and videos against
+the start connection, including the first terminal observation on another day. Usage
+recorded without a connection, and private or unrecognized connections, have null public
+identifiers. Never infer ownership from a current default or binding.
 
 The console defaults to `group=upstream`. `group=user` and `group=model` rearrange the
 same split rows. Subtotals cover the listed rows and identify truncation. Full-range
@@ -59,8 +57,8 @@ Visible Usage pages read their current scoped Agency Relay ledgers in the backgr
 
 | Ledger | Grouping | Meaning |
 | --- | --- | --- |
-| `usage_daily` | User + UTC day + Execution Plan + response model | Responses outcomes, tokens, separate provider / API-equivalent USD ticks and coverage |
-| `media_usage_daily` | User + UTC day + Execution Plan + capability | Image/video outcomes, outputs, duration, cost ticks and coverage |
+| `usage_daily` | UTC day + user + Execution Plan + response model + upstream connection | Responses outcomes, tokens, separate provider / API-equivalent USD ticks and coverage |
+| `media_usage_daily` | UTC day + user + Execution Plan + capability + upstream connection | Image/video outcomes, outputs, duration, cost ticks and coverage |
 | Surface Credit usage | User + surface + UTC month | Agency Relay admission units; not provider measurement |
 | `operator_mutation_audit` | Actor + operation + target + time | Canonical control-plane changes; not a usage ledger |
 

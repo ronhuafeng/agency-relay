@@ -719,9 +719,9 @@ export class RouterTestDatabase {
          (user_id, day, plan_id, response_model, requests, ok_requests,
           error_requests, input_tokens, cached_input_tokens, output_tokens,
           reasoning_tokens, total_tokens, token_measurements,
-          provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at,
+          provider_cost_usd_ticks, cost_measurements, last_seen_at,
           api_equivalent_usd_ticks, api_equivalent_measurements)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
       userId,
       row.day,
@@ -738,7 +738,6 @@ export class RouterTestDatabase {
       row.token_measurements ?? 0,
       row.provider_cost_usd_ticks ?? 0,
       row.cost_measurements ?? 0,
-      row.first_seen_at ?? row.last_seen_at ?? `${String(row.day)}T00:00:00.000Z`,
       row.last_seen_at ?? `${String(row.day)}T00:00:00.000Z`,
       row.api_equivalent_usd_ticks ?? 0,
       row.api_equivalent_measurements ?? 0
@@ -778,11 +777,10 @@ export class RouterTestDatabase {
           token_measurements: 0,
           provider_cost_usd_ticks: 0,
           cost_measurements: 0,
-          first_seen_at: `${row.first_day}T00:00:00.000Z`,
           last_seen_at: `${row.first_day}T00:00:00.000Z`
         });
       }
-      this.seedUsage({ ...row, day: row.last_day, first_seen_at: row.last_seen_at });
+      this.seedUsage({ ...row, day: row.last_day });
     }
   }
 
@@ -796,8 +794,8 @@ export class RouterTestDatabase {
            (user_id, day, plan_id, capability, started_jobs,
             completed_jobs, failed_jobs, expired_jobs, outputs, video_seconds,
             output_measurements, duration_measurements, provider_cost_usd_ticks,
-            cost_measurements, first_seen_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            cost_measurements, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(...sqliteValues(
         userId,
         row.last_day,
@@ -813,7 +811,6 @@ export class RouterTestDatabase {
         row.duration_measurements,
         row.provider_cost_usd_ticks,
         row.cost_measurements,
-        `${row.first_day}T00:00:00.000Z`,
         row.last_seen_at
       ));
     }

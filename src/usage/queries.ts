@@ -86,7 +86,7 @@ export async function queryMediaUsageSummary(
   input: MediaUsageSummaryQuery
 ): Promise<MediaUsageSummaryResult> {
   const { where, bindings } = mediaUsageSummaryWhere(input);
-  const detail = detailSource("mu", where, input.byUpstream);
+  const detail = detailSource("mu", input.byUpstream);
   const [totalsRow, rowsResult] = await Promise.all([env.DB.prepare(
     `SELECT
        COALESCE(SUM(mu.started_jobs), 0) AS started_jobs,
@@ -102,7 +102,7 @@ export async function queryMediaUsageSummary(
      FROM media_usage_daily AS mu
      ${where}`
   ).bind(...bindings).first<MediaUsageSummaryTotals>(), env.DB.prepare(
-    `${detail.cte} SELECT
+    `SELECT
        MIN(mu.day) AS first_day,
        MAX(mu.day) AS last_day,
        mu.user_id AS user_id,
@@ -120,10 +120,10 @@ export async function queryMediaUsageSummary(
        SUM(mu.provider_cost_usd_ticks) AS provider_cost_usd_ticks,
        SUM(mu.cost_measurements) AS cost_measurements,
        MAX(mu.last_seen_at) AS last_seen_at
-     FROM ${detail.source} AS mu
+     FROM media_usage_daily AS mu
      LEFT JOIN users ON users.id = mu.user_id
      ${detail.joins}
-     ${detail.where}
+     ${where}
      GROUP BY mu.user_id, users.email, mu.plan_id, mu.capability${detail.grouping}
      ORDER BY provider_cost_usd_ticks DESC, started_jobs DESC, mu.user_id, mu.plan_id, mu.capability${detail.grouping}
      LIMIT ?`
@@ -297,9 +297,9 @@ async function queryUsageSummaryRows(
   limit: number,
   byUpstream?: boolean
 ): Promise<UsageSummaryRow[]> {
-  const detail = detailSource("ud", where, byUpstream);
+  const detail = detailSource("ud", byUpstream);
   const rowsResult = await env.DB.prepare(
-    `${detail.cte} SELECT
+    `SELECT
        MIN(ud.day) AS first_day,
        MAX(ud.day) AS last_day,
        ud.user_id AS user_id,
@@ -320,10 +320,10 @@ async function queryUsageSummaryRows(
        SUM(ud.api_equivalent_usd_ticks) AS api_equivalent_usd_ticks,
        SUM(ud.api_equivalent_measurements) AS api_equivalent_measurements,
        MAX(ud.last_seen_at) AS last_seen_at
-     FROM ${detail.source} AS ud
+     FROM usage_daily AS ud
      LEFT JOIN users ON users.id = ud.user_id
      ${detail.joins}
-     ${detail.where}
+     ${where}
      GROUP BY ud.user_id, users.email, ud.plan_id, ud.response_model${detail.grouping}
      ORDER BY total_tokens DESC, requests DESC, ud.user_id, ud.plan_id, ud.response_model${detail.grouping}
      LIMIT ?`
