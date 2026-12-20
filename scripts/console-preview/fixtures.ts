@@ -106,12 +106,12 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
       VALUES ('preview-xai','grok','共享团队连接','active',?,?)`).run(stamp,stamp);
     db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at)
-      VALUES ('surface:xai:production','preview-xai',?,?)`).run(stamp,stamp);
-    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','preview-codex',?,?)`).run(stamp, stamp);
-    db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex:production'");
+      VALUES ('surface:xai','preview-xai',?,?)`).run(stamp,stamp);
+    db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','preview-codex',?,?)`).run(stamp, stamp);
+    db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex'");
     for (const id of ["member", "person-01", "person-02", "service-build"]) {
-      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','active','["surface:codex:production"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
-      db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex:production','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
+      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','active','["surface:codex"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
+      db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
     }
     if (scenario === "long") {
       // Exercise date comparison, admission and a migration destination in the same detail.
@@ -136,7 +136,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }
     db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at)
-      VALUES ('member',?,'grok.production.responses','grok-4.6',3,3,800,2,5944000,2,?)`).run(stamp.slice(0,10),stamp);
+      VALUES ('member',?,'grok.responses','grok-4.6',3,3,800,2,5944000,2,?)`).run(stamp.slice(0,10),stamp);
   }
   const cookies = new Map<string, string>();
   for (const id of ["admin", "member"]) cookies.set(id, `${CONSOLE_COOKIE}=${await createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now)}`);

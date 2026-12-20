@@ -160,11 +160,11 @@ Neither metadata nor operation receipts return material or encrypted blobs.
 The additive D1 schema and new DO binding follow the normal release procedure;
 Worker rollback does not remove them or restore retired authority.
 
-ChatGPT production accounts are compatible with `surface:codex:production` / `chatgpt_production`. Production Grok accounts are compatible with `surface:grok:production` and `surface:xai:production` / `grok_production`. There is no separate official xAI API-key slot. Endpoint compatibility and upstream subscription authority remain exact-plan facts.
+ChatGPT connections are compatible with `surface:codex`. Grok connections are compatible with `surface:grok` and `surface:xai`. There is no separate official xAI API-key slot. Endpoint compatibility and upstream subscription authority remain exact-plan facts.
 
 ## Existing operator account endpoints
 
-The ChatGPT operator endpoints manage shared production connections only.
+The ChatGPT operator endpoints manage shared connections only.
 
 | Action | ChatGPT | Grok |
 | --- | --- | --- |
@@ -176,7 +176,7 @@ The ChatGPT operator endpoints manage shared production connections only.
 | Refresh | `POST /admin/codex-auths/:id/refresh` | `POST /admin/subscriptions/:id/refresh` |
 | Disconnect | `DELETE /admin/codex-auths/:id` | `DELETE /admin/subscriptions/:id` |
 
-ChatGPT creation takes a safe label; Grok creation also specifies `capability_source=grok` and `environment=production`. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
+ChatGPT creation takes a safe label; Grok creation also specifies `capability_source=grok`. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
 
 An expired access token with refresh capability is not automatically a revoked account. Conversely, a compatible database row is not enough to prove usability. New default selection and issuance must consider the current credential state and fresh-token path, without claiming a prior test guarantees future availability.
 

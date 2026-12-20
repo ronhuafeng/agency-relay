@@ -23,7 +23,7 @@ it("fills upstream path templates from the canonical path and keeps the query", 
     .toBe("https://api.openai.com/v1/live/rtc_1?x=1");
   expect(upstreamUrl(plan("codex.room_file"), new URL(`https://${CODEX}/backend-api/messaging/rooms/r1/files/f1`)).href)
     .toBe("https://chatgpt.com/backend-api/messaging/rooms/r1/files/f1");
-  expect(upstreamUrl(plan("grok.production.language_model"), new URL("https://grok.trustedtunnel.app/v1/language-models/grok-4.1")).href)
+  expect(upstreamUrl(plan("grok.language_model"), new URL("https://grok.trustedtunnel.app/v1/language-models/grok-4.1")).href)
     .toBe("https://api.x.ai/v1/language-models/grok-4.1");
   expect(() => upstreamUrl(plan("codex.live_sideband"), new URL(`https://${CODEX}/backend-api/codex/live`))).toThrow();
 });

@@ -65,10 +65,10 @@ export function MemberHomePage({model,tools,personalAvailable=false}: {
   const recentFrom = Date.parse(model.asOf) - 7*86400000;
   const bindingLabel = {paused:"连接已暂停",unavailable:"连接不可用","not-granted":"未授权","personal-reauth":"需重新授权",missing:"未绑定",unknown:"状态未知",ready:"已绑定"};
   const services = model.surfaces.map(fact=>{
-    const keys = active.filter(item=>item.key.scopes.includes(`surface:${fact.id}:production`));
+    const keys = active.filter(item=>item.key.scopes.includes(`surface:${fact.id}`));
     const observed = keys.length ? keys : model.keys.known ? model.keys.value : [];
     const latest = latestRequest(observed, fact.id);
-    const unknownTasks = !model.keys.known || observed.some(item=>item.key.scopes.includes(`surface:${fact.id}:production`) && !item.tasks.known);
+    const unknownTasks = !model.keys.known || observed.some(item=>item.key.scopes.includes(`surface:${fact.id}`) && !item.tasks.known);
     const ready = keys.filter(item=>item.bindings.some(binding=>binding.surface===fact.id && binding.state==="ready"));
     const personalStart=fact.id==="codex" && canUsePersonal && !keys.length;
     const canStart = personalStart || model.canCreate && scope.service?.status!=="disabled" && (fact.reason==="no-key" || fact.reason==="expired" ||

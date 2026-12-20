@@ -10,8 +10,8 @@ import {
 describe("client setup projection", () => {
   it("projects human product access without exposing grant syntax", () => {
     const scopes = [
-      "surface:codex:production",
-      "surface:unknown:production"
+      "surface:codex",
+      "surface:unknown"
     ];
     expect(productAccessFromScopes(scopes)).toEqual({
       codex: true,
@@ -25,10 +25,10 @@ describe("client setup projection", () => {
     const files = buildClientSetupFiles({
       token: "cfwd_example",
       scopes: [
-        "surface:codex:production",
-        "surface:grok:production",
-        "surface:xai:production",
-        "surface:unknown:production"
+        "surface:codex",
+        "surface:grok",
+        "surface:xai",
+        "surface:unknown"
       ]
     });
 
@@ -84,7 +84,7 @@ describe("client setup projection", () => {
   it("accepts a current catalog model without changing the service address", () => {
     const files = buildClientSetupFiles({
       token: "cfwd_example",
-      scopes: ["surface:codex:production", "surface:grok:production"],
+      scopes: ["surface:codex", "surface:grok"],
       models: { codex: "gpt-5.6-sol", grok: "grok-4.6" }
     });
     expect(files.find((file) => file.client === "codex")?.content).toContain('model = "gpt-5.6-sol"');
@@ -93,7 +93,7 @@ describe("client setup projection", () => {
     expect(files.find((file) => file.client === "grok")?.content).toContain('base_url = "https://grok.trustedtunnel.app/v1"');
     expect(() => buildClientSetupFiles({
       token: "cfwd_example",
-      scopes: ["surface:codex:production"],
+      scopes: ["surface:codex"],
       models: { codex: "gpt-5.6-sol\nmodel_provider" }
     })).toThrow("Invalid client setup model");
   });
@@ -101,7 +101,7 @@ describe("client setup projection", () => {
   it("does not invent setup files for ungranted clients", () => {
     const files = buildClientSetupFiles({
       token: "cfwd_grok_only",
-      scopes: ["surface:grok:production"]
+      scopes: ["surface:grok"]
     });
     expect(files.map((file) => file.client)).toEqual(["grok"]);
   });

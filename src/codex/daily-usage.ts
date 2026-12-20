@@ -1,5 +1,5 @@
 import type { CredentialActor } from "../auth/credential-defaults";
-import { CODEX_SHARED_PRODUCTION_SQL } from "../auth/credential-policy";
+import { CODEX_SHARED_SQL } from "../auth/credential-policy";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
 import { readTokenResult } from "../auth/token-result";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
@@ -220,7 +220,7 @@ export async function saveDailyUsageSettings(
       WHERE id = ? AND daily_usage_revision = ? AND upstream_account_id IS ?
         AND NOT EXISTS (SELECT 1 FROM codex_daily_usage_observations
           WHERE credential_id = credentials.id AND reset_at = ? AND window_seconds = ? AND high_bps > ?)
-        AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
+        AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(JSON.stringify(policy), accountId, currentRevision, account.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
@@ -298,7 +298,7 @@ export async function enforceCodexDailyUsage(
         observed_at = MAX(observed_at, excluded.observed_at)`)
       .bind(accountId, day, window.resetsAt, window.seconds, window.usedBps, observedAt.toISOString()),
     observationQuery(env, accountId, day, window),
-    env.DB.prepare(`SELECT daily_usage_policy FROM credentials WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
+    env.DB.prepare(`SELECT daily_usage_policy FROM credentials WHERE id = ? AND ${CODEX_SHARED_SQL}
       AND status IN ('active','retiring') AND admission_state = 'enabled'`).bind(accountId)
   ]);
   const current = results[3]?.results?.[0] as Pick<CodexAuthRow, "daily_usage_policy"> | undefined;

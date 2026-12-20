@@ -3,8 +3,6 @@ import type { UpstreamTarget } from "./upstreams";
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
  * Product surfaces: Codex (ChatGPT), Grok, and admin-authorized xAI API.
- * Staging hostnames/grants/slots are not product surfaces; environment remains a
- * data-model field for subscription metadata only.
  * Route selection is hostname+method+path only. Shared host, grant, protocol
  * and credential slot have one Provider profile declaration.
  */
@@ -16,12 +14,8 @@ const providerPathSegment = "(?![^/]*%2[fF])[^/]{1,200}";
 export const XAI_OBJECT_ID = "[A-Za-z0-9_-]{1,200}";
 export const XAI_FILE_ID_PATTERN = `file_${XAI_OBJECT_ID}`;
 
-type PlanEnvironment = "production";
-export type CredentialSlotId = "chatgpt_production" | "grok_production";
-
-export function isChatgptProductionSlot(slot: string): boolean {
-  return slot === "chatgpt_production";
-}
+/** The provider whose connection serves a plan. */
+export type CredentialSlotId = "chatgpt" | "grok";
 
 /**
  * Execution modes (M7: do not add convert/normalize/chat_completions modes).
@@ -62,9 +56,8 @@ export interface ExecutionPlan {
   /** Stable plan id projected to audit/readiness/docs. */
   id: string;
   hostname: string;
-  environment: PlanEnvironment;
-  /** Exact surface grant required, e.g. surface:grok:production */
-  surfaceGrant: `surface:${string}:${PlanEnvironment}`;
+  /** Exact surface grant required, e.g. surface:grok */
+  surfaceGrant: `surface:${string}`;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   pathname: string | RegExp;
   upgrade?: "websocket";
@@ -116,8 +109,7 @@ export function publicExecutionPlanPath(plan: ExecutionPlan): string {
 export interface ProviderRelayProfile {
   readonly id: "codex" | "grok" | "xai";
   readonly hostname: string;
-  readonly environment: PlanEnvironment;
-  readonly surfaceGrant: `surface:${string}:${PlanEnvironment}`;
+  readonly surfaceGrant: `surface:${string}`;
   readonly protocol: IngressProtocol;
   readonly credentialSlot: CredentialSlotId;
   readonly clientLabel: "Codex" | "Grok" | "xAI API";
@@ -127,33 +119,30 @@ export const PROVIDER_RELAY_PROFILES = {
   codex: {
     id: "codex",
     hostname: CODEX_API_HOSTNAME,
-    environment: "production",
-    surfaceGrant: "surface:codex:production",
+    surfaceGrant: "surface:codex",
     protocol: "openai/codex",
-    credentialSlot: "chatgpt_production",
+    credentialSlot: "chatgpt",
     clientLabel: "Codex"
   },
   grok: {
     id: "grok",
     hostname: "grok.trustedtunnel.app",
-    environment: "production",
-    surfaceGrant: "surface:grok:production",
+    surfaceGrant: "surface:grok",
     protocol: "xai/grok",
-    credentialSlot: "grok_production",
+    credentialSlot: "grok",
     clientLabel: "Grok"
   },
   xai: {
     id: "xai",
     hostname: XAI_API_HOSTNAME,
-    environment: "production",
-    surfaceGrant: "surface:xai:production",
+    surfaceGrant: "surface:xai",
     protocol: "xai/api",
-    credentialSlot: "grok_production",
+    credentialSlot: "grok",
     clientLabel: "xAI API"
   }
 } as const satisfies Record<ProviderRelayProfile["id"], ProviderRelayProfile>;
 
-type PlanOperation = Omit<ExecutionPlan, "hostname" | "environment" | "surfaceGrant" | "protocol" | "credentialSlot" | "upstream"> & {
+type PlanOperation = Omit<ExecutionPlan, "hostname" | "surfaceGrant" | "protocol" | "credentialSlot" | "upstream"> & {
   upstream: UpstreamDeclaration;
 };
 
@@ -164,7 +153,6 @@ function bindProfile(profile: ProviderRelayProfile, operation: PlanOperation): E
     ...operation,
     upstream: { ...operation.upstream, path: operation.upstream.path ?? canonical },
     hostname: profile.hostname,
-    environment: profile.environment,
     surfaceGrant: profile.surfaceGrant,
     protocol: profile.protocol,
     credentialSlot: profile.credentialSlot
@@ -315,7 +303,7 @@ function personalBackendPlans(): PlanOperation[] {
   });
 }
 
-function codexProductionPlans(): ExecutionPlan[] {
+function codexPlans(): ExecutionPlan[] {
   const plans: PlanOperation[] = [
     {
       id: "codex.models",
@@ -464,10 +452,10 @@ function codexProductionPlans(): ExecutionPlan[] {
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.codex, operation));
 }
 
-function grokProductionPlans(): ExecutionPlan[] {
+function grokPlans(): ExecutionPlan[] {
   const plans: PlanOperation[] = [
     {
-      id: "grok.production.models",
+      id: "grok.models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -480,7 +468,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent Grok CLI gateway catalog"
     },
     {
-      id: "grok.production.language_models",
+      id: "grok.language_models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -493,7 +481,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI language-model catalog"
     },
     {
-      id: "grok.production.image_generation_models",
+      id: "grok.image_generation_models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -506,7 +494,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI image-model catalog"
     },
     {
-      id: "grok.production.video_generation_models",
+      id: "grok.video_generation_models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -519,7 +507,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI video-model catalog"
     },
     {
-      id: "grok.production.tts_voices",
+      id: "grok.tts_voices",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -532,7 +520,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI TTS voice catalog"
     },
     {
-      id: "grok.production.language_model",
+      id: "grok.language_model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -545,7 +533,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI language-model detail"
     },
     {
-      id: "grok.production.image_generation_model",
+      id: "grok.image_generation_model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -558,7 +546,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI image-model detail"
     },
     {
-      id: "grok.production.video_generation_model",
+      id: "grok.video_generation_model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -571,7 +559,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI video-model detail"
     },
     {
-      id: "grok.production.tts_voice",
+      id: "grok.tts_voice",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -584,7 +572,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Transparent xAI TTS voice detail"
     },
     {
-      id: "grok.production.tokenize_text",
+      id: "grok.tokenize_text",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -597,7 +585,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Opaque xAI text tokenization"
     },
     {
-      id: "grok.production.chat_completions",
+      id: "grok.chat_completions",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -610,7 +598,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Single-pass transparent xAI Chat Completions"
     },
     {
-      id: "grok.production.tts",
+      id: "grok.tts",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -623,7 +611,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Single-pass transparent xAI text to speech"
     },
     {
-      id: "grok.production.stt",
+      id: "grok.stt",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -636,7 +624,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Single-pass transparent xAI speech to text"
     },
     {
-      id: "grok.production.responses",
+      id: "grok.responses",
       creditCharge: 1,
       realTask: true,
       method: "POST",
@@ -650,7 +638,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Single-pass transparent Grok CLI gateway"
     },
     {
-      id: "grok.production.images_generations",
+      id: "grok.images_generations",
       creditCharge: 1,
       realTask: true,
       method: "POST",
@@ -663,7 +651,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Single-pass transparent xAI image generation"
     },
     {
-      id: "grok.production.images_edits",
+      id: "grok.images_edits",
       creditCharge: 1,
       realTask: true,
       method: "POST",
@@ -676,7 +664,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Single-pass transparent xAI image editing"
     },
     {
-      id: "grok.production.videos_generations",
+      id: "grok.videos_generations",
       creditCharge: 1,
       realTask: true,
       method: "POST",
@@ -690,7 +678,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Opaque xAI video start with owner-bound control response"
     },
     {
-      id: "grok.production.videos_edits",
+      id: "grok.videos_edits",
       creditCharge: 1,
       realTask: true,
       method: "POST",
@@ -704,7 +692,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Opaque xAI video edit start with owner-bound control response"
     },
     {
-      id: "grok.production.videos_extensions",
+      id: "grok.videos_extensions",
       creditCharge: 1,
       realTask: true,
       method: "POST",
@@ -718,7 +706,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Opaque xAI video extension start with owner-bound control response"
     },
     {
-      id: "grok.production.videos_poll",
+      id: "grok.videos_poll",
       creditCharge: 1,
       realTask: false,
       method: "GET",
@@ -731,7 +719,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Owner-bound xAI video status polling"
     },
     {
-      id: "grok.production.files_upload",
+      id: "grok.files_upload",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -744,7 +732,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Opaque xAI file upload with owner-bound metadata response"
     },
     {
-      id: "grok.production.files_metadata",
+      id: "grok.files_metadata",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -757,7 +745,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Owner-bound xAI file metadata"
     },
     {
-      id: "grok.production.files_content",
+      id: "grok.files_content",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -770,7 +758,7 @@ function grokProductionPlans(): ExecutionPlan[] {
       notes: "Owner-bound streaming xAI file content"
     },
     {
-      id: "grok.production.files_delete",
+      id: "grok.files_delete",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -786,7 +774,7 @@ function grokProductionPlans(): ExecutionPlan[] {
   return plans.map(operation => bindProfile(PROVIDER_RELAY_PROFILES.grok, operation));
 }
 
-function xaiProductionPlans(): ExecutionPlan[] {
+function xaiPlans(): ExecutionPlan[] {
   type XaiRoute = Pick<ExecutionPlan,
     | "id"
     | "method"
@@ -803,7 +791,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
   };
   const routes: ReadonlyArray<XaiRoute> = [
     {
-      id: "xai.production.models",
+      id: "xai.models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -812,7 +800,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/models"
     },
     {
-      id: "xai.production.model",
+      id: "xai.model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -821,7 +809,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/models/{model_id}"
     },
     {
-      id: "xai.production.language_models",
+      id: "xai.language_models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -830,7 +818,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/language-models"
     },
     {
-      id: "xai.production.image_generation_models",
+      id: "xai.image_generation_models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -839,7 +827,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/image-generation-models"
     },
     {
-      id: "xai.production.video_generation_models",
+      id: "xai.video_generation_models",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -848,7 +836,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/video-generation-models"
     },
     {
-      id: "xai.production.tts_voices",
+      id: "xai.tts_voices",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -857,7 +845,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/tts/voices"
     },
     {
-      id: "xai.production.language_model",
+      id: "xai.language_model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -866,7 +854,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/language-models/{model_id}"
     },
     {
-      id: "xai.production.image_generation_model",
+      id: "xai.image_generation_model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -875,7 +863,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/image-generation-models/{model_id}"
     },
     {
-      id: "xai.production.video_generation_model",
+      id: "xai.video_generation_model",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -884,7 +872,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/video-generation-models/{model_id}"
     },
     {
-      id: "xai.production.tts_voice",
+      id: "xai.tts_voice",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -893,7 +881,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/tts/voices/{voice_id}"
     },
     {
-      id: "xai.production.tokenize_text",
+      id: "xai.tokenize_text",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -902,7 +890,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/tokenize-text"
     },
     {
-      id: "xai.production.chat_completions",
+      id: "xai.chat_completions",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -911,7 +899,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/chat/completions"
     },
     {
-      id: "xai.production.chat_deferred_completion",
+      id: "xai.chat_deferred_completion",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -920,7 +908,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/chat/deferred-completion/{request_id}"
     },
     {
-      id: "xai.production.tts",
+      id: "xai.tts",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -929,7 +917,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/tts"
     },
     {
-      id: "xai.production.stt",
+      id: "xai.stt",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -938,7 +926,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/stt"
     },
     {
-      id: "xai.production.responses",
+      id: "xai.responses",
       creditCharge: 1,
       usageObserver: "responses",
       responseHeaderPolicy: "complete_missing_sse_content_type",
@@ -948,7 +936,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/responses"
     },
     {
-      id: "xai.production.responses_compact",
+      id: "xai.responses_compact",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -957,7 +945,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/responses/compact"
     },
     {
-      id: "xai.production.response",
+      id: "xai.response",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -966,7 +954,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/responses/{response_id}"
     },
     {
-      id: "xai.production.response_delete",
+      id: "xai.response_delete",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -975,7 +963,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/responses/{response_id}"
     },
     {
-      id: "xai.production.images_generations",
+      id: "xai.images_generations",
       creditCharge: 1,
       usageObserver: "image",
       realTask: true,
@@ -984,7 +972,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/images/generations"
     },
     {
-      id: "xai.production.images_edits",
+      id: "xai.images_edits",
       creditCharge: 1,
       usageObserver: "image",
       realTask: true,
@@ -993,7 +981,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/images/edits"
     },
     {
-      id: "xai.production.videos_generations",
+      id: "xai.videos_generations",
       creditCharge: 1,
       usageObserver: "video",
       realTask: true,
@@ -1003,7 +991,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       mediaCapability: "video_generation"
     },
     {
-      id: "xai.production.videos_edits",
+      id: "xai.videos_edits",
       creditCharge: 1,
       usageObserver: "video",
       realTask: true,
@@ -1013,7 +1001,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       mediaCapability: "video_edit"
     },
     {
-      id: "xai.production.videos_extensions",
+      id: "xai.videos_extensions",
       creditCharge: 1,
       usageObserver: "video",
       realTask: true,
@@ -1023,7 +1011,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       mediaCapability: "video_extension"
     },
     {
-      id: "xai.production.video",
+      id: "xai.video",
       creditCharge: 1,
       usageObserver: "video",
       realTask: false,
@@ -1032,7 +1020,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/videos/{request_id}"
     },
     {
-      id: "xai.production.files_upload",
+      id: "xai.files_upload",
       creditCharge: 1,
       usageObserver: "none",
       realTask: true,
@@ -1041,7 +1029,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files"
     },
     {
-      id: "xai.production.files_list",
+      id: "xai.files_list",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1050,7 +1038,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files"
     },
     {
-      id: "xai.production.file",
+      id: "xai.file",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1059,7 +1047,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files/{file_id}"
     },
     {
-      id: "xai.production.file_content",
+      id: "xai.file_content",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1068,7 +1056,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files/{file_id}/content"
     },
     {
-      id: "xai.production.file_delete",
+      id: "xai.file_delete",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1077,7 +1065,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files/{file_id}"
     },
     {
-      id: "xai.production.custom_voices",
+      id: "xai.custom_voices",
       creditCharge: 0,
       usageObserver: "none",
       realTask: false,
@@ -1086,7 +1074,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/custom-voices"
     },
     {
-      id: "xai.production.batches",
+      id: "xai.batches",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1095,7 +1083,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches"
     },
     {
-      id: "xai.production.batches_create",
+      id: "xai.batches_create",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1104,7 +1092,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches"
     },
     {
-      id: "xai.production.batch",
+      id: "xai.batch",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1113,7 +1101,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches/{batch_id}"
     },
     {
-      id: "xai.production.batch_requests",
+      id: "xai.batch_requests",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1122,7 +1110,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches/{batch_id}/requests"
     },
     {
-      id: "xai.production.batch_requests_add",
+      id: "xai.batch_requests_add",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1131,7 +1119,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches/{batch_id}/requests"
     },
     {
-      id: "xai.production.batch_results",
+      id: "xai.batch_results",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1140,7 +1128,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches/{batch_id}/results"
     },
     {
-      id: "xai.production.batch_cancel",
+      id: "xai.batch_cancel",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1149,7 +1137,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/batches/{batch_id}:cancel"
     },
     {
-      id: "xai.production.file_public_url",
+      id: "xai.file_public_url",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1158,7 +1146,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files/{file_id}/public-url"
     },
     {
-      id: "xai.production.file_public_url_revoke",
+      id: "xai.file_public_url_revoke",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1167,7 +1155,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/files/{file_id}/public-url/revoke"
     },
     {
-      id: "xai.production.documents_search",
+      id: "xai.documents_search",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1176,7 +1164,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/documents/search"
     },
     {
-      id: "xai.production.realtime_client_secrets",
+      id: "xai.realtime_client_secrets",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1185,7 +1173,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       auditPath: "/v1/realtime/client_secrets"
     },
     {
-      id: "xai.production.responses_websocket",
+      id: "xai.responses_websocket",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1196,7 +1184,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       mode: "websocket_transparent"
     },
     {
-      id: "xai.production.tts_websocket",
+      id: "xai.tts_websocket",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1207,7 +1195,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       mode: "websocket_transparent"
     },
     {
-      id: "xai.production.stt_websocket",
+      id: "xai.stt_websocket",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1218,7 +1206,7 @@ function xaiProductionPlans(): ExecutionPlan[] {
       mode: "websocket_transparent"
     },
     {
-      id: "xai.production.realtime_websocket",
+      id: "xai.realtime_websocket",
       creditCharge: 1,
       usageObserver: "none",
       realTask: false,
@@ -1239,11 +1227,11 @@ function xaiProductionPlans(): ExecutionPlan[] {
   }));
 }
 
-/** Single source of route identity — production hostnames only. */
+/** Single source of route identity. */
 export const EXECUTION_PLANS: readonly ExecutionPlan[] = [
-  ...codexProductionPlans(),
-  ...grokProductionPlans(),
-  ...xaiProductionPlans()
+  ...codexPlans(),
+  ...grokPlans(),
+  ...xaiPlans()
 ] as const;
 
 const PLAN_BY_ID = new Map(EXECUTION_PLANS.map((plan) => [plan.id, plan]));
@@ -1314,7 +1302,7 @@ export function executionPlanPresentation(planId: string): ExecutionPlanPresenta
     clientLabel,
     usageLabel,
     usageObserver: plan.usageObserver,
-    costBasis: plan.credentialSlot === "grok_production" ? "provider_reported" : "none"
+    costBasis: plan.credentialSlot === "grok" ? "provider_reported" : "none"
   };
 }
 
@@ -1359,16 +1347,6 @@ export function matchExecutionPlan(request: Request, plans: readonly ExecutionPl
     && plan.method === request.method
     && pathnameMatches(plan.pathname, url.pathname)
   ) ?? null;
-}
-
-export function slotSourceEnvironment(slot: CredentialSlotId): {
-  source: "chatgpt" | "grok";
-  environment: PlanEnvironment;
-} {
-  if (isChatgptProductionSlot(slot)) {
-    return { source: "chatgpt", environment: "production" };
-  }
-  return { source: "grok", environment: "production" };
 }
 
 /** Documented surface grants issuable to new API keys. Each grant maps to at least one plan. */

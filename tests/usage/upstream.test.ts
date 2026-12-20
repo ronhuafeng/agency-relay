@@ -17,9 +17,9 @@ function database() {
     INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source) VALUES
       ('conn-1', 'shared', 'Work', 'active', 't', 't', 'chatgpt'), ('conn-2', 'shared', 'Work', 'active', 't', 't', 'chatgpt'),
       ('personal-id', 'personal', 'Private label', 'active', 't', 't', 'chatgpt');
-    INSERT INTO credentials (id, capability_source, environment, label, status, created_at, updated_at)
-      VALUES ('sub-1', 'grok', 'production', 'Studio A', 'active', 't', 't'),
-             ('sub-2', 'grok', 'production', 'Studio B', 'active', 't', 't');
+    INSERT INTO credentials (id, capability_source, label, status, created_at, updated_at)
+      VALUES ('sub-1', 'grok', 'Studio A', 'active', 't', 't'),
+             ('sub-2', 'grok', 'Studio B', 'active', 't', 't');
   `);
   return { sqlite, env: { DB: binding } as Env };
 }
@@ -61,10 +61,10 @@ it("splits a service's daily model by execution identity without changing the or
 
 it("keeps image outcomes separate and attributes each video terminal once to its start connection across UTC days", async () => {
   const { env } = database();
-  const image = {user_id: "user-a", plan_id: "xai.production.images_generations", capability: "image_generation"} as const;
+  const image = {user_id: "user-a", plan_id: "xai.images_generations", capability: "image_generation"} as const;
   await recordImageMediaUsage(env, {...image, upstream_id: "sub-1", status: "ok", outputs: 3, provider_cost_usd_ticks: 17}, date);
   await recordImageMediaUsage(env, {...image, upstream_id: "sub-2", status: "error", outputs: null, provider_cost_usd_ticks: null}, date);
-  const video = {user_id: "user-a", plan_id: "grok.production.videos_generations", capability: "video_generation"} as const;
+  const video = {user_id: "user-a", plan_id: "grok.videos_generations", capability: "video_generation"} as const;
   await createVideoJob(env, {...video, upstream_id: "sub-2", request_id_hash: "v1"}, date);
   await recordUntrackedVideoStart(env, {...video, upstream_id: "sub-1"}, date);
   const observed = {user_id: "user-a", request_id_hash: "v1", status: "done", outputs: 1, video_seconds: 2.5, provider_cost_usd_ticks: 7} as const;

@@ -81,7 +81,7 @@ describe("role-aware console", () => {
     const at = fixture.deps.now().toISOString();
     const insertKey = db.sqlite.prepare(`INSERT INTO api_keys
       (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-      VALUES (?,?,?,?,'active','["surface:codex:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
+      VALUES (?,?,?,?,'active','["surface:codex"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
     for (const id of ['selected-key','other-key']) insertKey.run(id,owner.user.id,`display-${id}`,`invalid-${id}`,id,`family:${id}`,at);
     const insertTask = db.sqlite.prepare(`INSERT INTO request_audit
       (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
@@ -122,11 +122,11 @@ describe("role-aware console", () => {
   it("lets an exhausted member create a key without refilling their allowance", async () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "exhausted-member@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     await fixture.tokenAuthority.saveToken({auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {method: "PUT", body: {credential_account_id: "shared_default"}})).status).toBe(200);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {method: "PUT", body: {monthly_allowance: 1}})).status).toBe(200);
-    fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex:production", {consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
+    fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex", {consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
     const cookie = await consoleCookie(fixture, "exhausted-member@example.com");
     const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const home = new JSDOM(await (await open("/admin")).text()).window.document;
@@ -156,13 +156,13 @@ describe("role-aware console", () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "member@example.com");
     const other = await createUser(fixture, "hidden-person@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${other.user.id}/keys`, {
       method: "POST",
       body: {
         name: "Hidden key",
-        scopes: ["surface:codex:production"],
-        credential_bindings: [{ surface_grant: "surface:codex:production", credential_account_id: "shared_default" }]
+        scopes: ["surface:codex"],
+        credential_bindings: [{ surface_grant: "surface:codex", credential_account_id: "shared_default" }]
       }
     })).status).toBe(201);
     const open = async (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {

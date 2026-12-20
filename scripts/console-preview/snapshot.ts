@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 // Only display metadata. Never export session material, hashes, provider IDs or payloads.
 export const snapshotColumns: Record<string, string[]> = {
   users: "id,email,status,created_at,updated_at,role,canonical_email,login_capable,account_kind,display_name".split(","),
-  credentials: "id,capability_source,kind,label,environment,status,admission_state,expires_at,refresh_available,last_refresh_at,reauth_required_at,last_success_at,last_failure_at,last_test_at,last_test_status,created_at,updated_at".split(","),
+  credentials: "id,capability_source,kind,label,status,admission_state,expires_at,refresh_available,last_refresh_at,reauth_required_at,last_success_at,last_failure_at,last_test_at,last_test_status,created_at,updated_at".split(","),
   personal_codex_connections: ["credential_id","owner_user_id","display_state"],
   api_keys: "id,user_id,status,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
   api_key_surface_credentials: "api_key_id,surface_grant,credential_id,created_at,updated_at".split(","),
@@ -86,8 +86,8 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
         continue;
       }
       if (table === "xai_connection_access" && rows === undefined) {
-        if (snapshot.tables.api_key_surface_credentials?.some(binding => binding.surface_grant === "surface:xai:production")
-          || snapshot.tables.organization_surface_credential_defaults?.some(binding => binding.surface_grant === "surface:xai:production")) {
+        if (snapshot.tables.api_key_surface_credentials?.some(binding => binding.surface_grant === "surface:xai")
+          || snapshot.tables.organization_surface_credential_defaults?.some(binding => binding.surface_grant === "surface:xai")) {
           throw new Error("Refresh the preview snapshot to include xAI connection permissions");
         }
         continue;
@@ -100,7 +100,7 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
       rows.forEach((row,index) => {
         // A stored binding survives a subsequent revoke. Replay that sequence inside this
         // isolated import transaction so its final access is exactly the captured grant set.
-        const historicXai = table === "api_key_surface_credentials" && row.surface_grant === "surface:xai:production";
+        const historicXai = table === "api_key_surface_credentials" && row.surface_grant === "surface:xai";
         const provisional = historicXai && sqlite.prepare(`INSERT INTO xai_connection_access (user_id,credential_id,updated_at)
           SELECT user_id, ?, ? FROM api_keys WHERE id = ? ON CONFLICT DO NOTHING`).run(row.credential_id!, snapshot.capturedAt, row.api_key_id!);
         const personal=table==="credentials" && row.kind==="personal";

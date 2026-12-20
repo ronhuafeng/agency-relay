@@ -68,7 +68,7 @@ describe("retained request SQL projection", () => {
 
   it("shows only a receipt with the same attempt, principal, key and plan, and preserves endpoint evidence on receipt failure", async () => {
     const f = setup();
-    const receipt = f.db.sqlite.prepare("INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at) VALUES (?,?,?,'surface:codex:production','2026-06-01',?,3,?)");
+    const receipt = f.db.sqlite.prepare("INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at) VALUES (?,?,?,'surface:codex','2026-06-01',?,3,?)");
     const facts = async(id: string) => {
       const response = await f.open('/admin?view=audit&record=' + id);
       expect(response.status).toBe(200);

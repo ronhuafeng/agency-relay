@@ -7,9 +7,9 @@ export function credentialDisconnected(status: string | null): boolean {
   return status === "revoked" || status === "disabled";
 }
 
-export const CODEX_SHARED_PRODUCTION_SQL = "capability_source = 'chatgpt' AND kind = 'shared' AND environment = 'production'";
+export const CODEX_SHARED_SQL = "capability_source = 'chatgpt' AND kind = 'shared'";
 
-export const GROK_PRODUCTION_SQL = "capability_source = 'grok' AND environment = 'production'";
+export const GROK_SQL = "capability_source = 'grok'";
 
 export function isAdministrativeTerminal(status: string | null): boolean {
   return credentialDisconnected(status) || status === "retiring";

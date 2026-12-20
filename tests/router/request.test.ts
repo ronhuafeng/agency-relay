@@ -29,9 +29,9 @@ describe("router admission", () => {
   it("authorizes the Codex profile with its exact grant and rejects wildcard or cross-profile grants", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "request-plan@example.com");
-    const exact = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const exact = await createKey(fixture, user.user.id, ["surface:codex"]);
     const wildcard = await createKeyWithStoredGrants(fixture, user.user.id, ["*"]);
-    const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok:production"]);
+    const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok"]);
     await importSharedAuth(fixture);
 
     const exactResponse = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
@@ -62,7 +62,7 @@ describe("router admission", () => {
   it("rejects exhausted Surface Credit before the provider attempt", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "credit-exhausted@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const policy = await admin(
       fixture,
@@ -70,7 +70,7 @@ describe("router admission", () => {
       { method: "PUT", body: { monthly_allowance: 1 } }
     );
     expect(policy.status).toBe(200);
-    fixture.db.seedSurfaceCreditUsage(user.user.id, "surface:codex:production", {
+    fixture.db.seedSurfaceCreditUsage(user.user.id, "surface:codex", {
       consumed_credits: 1,
       admitted_attempts: 1,
       last_seen_at: "2026-06-24T00:00:00.000Z"
@@ -95,7 +95,7 @@ describe("router admission", () => {
   it("rejects an unknown host before provider work", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "unknown-host@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const response = await handleRequest(new Request("https://unknown.example/v1/models", {
       headers: { Authorization: `Bearer ${key.api_key}` }
     }), fixture.env, fixture.ctx, fixture.deps);
@@ -108,7 +108,7 @@ describe("router admission", () => {
     const models = await createKeyWithStoredGrants(fixture, user.user.id, ["models"]);
     const responses = await createKeyWithStoredGrants(fixture, user.user.id, ["responses"]);
     const wildcard = await createKeyWithStoredGrants(fixture, user.user.id, ["*"]);
-    const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok:production"]);
+    const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok"]);
 
     const routes = [
       { url: "https://api.trustedtunnel.app/backend-api/codex/models", method: "GET", websocket: false },
@@ -152,7 +152,7 @@ describe("router admission", () => {
   it("performs one joined key/user lookup for every Codex profile operation", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "profile-lookup@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const cases = [
       new Request("https://api.trustedtunnel.app/v1/models", {
@@ -182,24 +182,24 @@ describe("router admission", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "issuance@example.com");
     fixture.db.ensureCredentialAccountsForScopes([
-      "surface:codex:production",
-      "surface:grok:production"
+      "surface:codex",
+      "surface:grok"
     ]);
 
     const defaultKey = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
       method: "POST",
       body: {
         name: "Request key",
-        scopes: ["surface:codex:production"],
+        scopes: ["surface:codex"],
         credential_bindings: [{
-          surface_grant: "surface:codex:production",
+          surface_grant: "surface:codex",
           credential_account_id: SHARED_CODEX_AUTH_ID
         }]
       }
     });
     expect(defaultKey.status).toBe(201);
     await expect(defaultKey.json()).resolves.toMatchObject({
-      key: { scopes: JSON.stringify(["surface:codex:production"]) }
+      key: { scopes: JSON.stringify(["surface:codex"]) }
     });
 
     const multiProfileKey = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
@@ -207,12 +207,12 @@ describe("router admission", () => {
       body: {
         name: "Request key",
         scopes: [
-          "surface:codex:production",
-          "surface:grok:production"
+          "surface:codex",
+          "surface:grok"
         ],
         credential_bindings: [
-          { surface_grant: "surface:codex:production", credential_account_id: SHARED_CODEX_AUTH_ID },
-          { surface_grant: "surface:grok:production", credential_account_id: "sub_grok_test" }
+          { surface_grant: "surface:codex", credential_account_id: SHARED_CODEX_AUTH_ID },
+          { surface_grant: "surface:grok", credential_account_id: "sub_grok_test" }
         ]
       }
     });
@@ -220,13 +220,13 @@ describe("router admission", () => {
     await expect(multiProfileKey.json()).resolves.toMatchObject({
       key: {
         scopes: JSON.stringify([
-          "surface:codex:production",
-          "surface:grok:production"
+          "surface:codex",
+          "surface:grok"
         ])
       }
     });
 
-    for (const scopes of [["not-a-surface-grant"], ["surface:codex:staging"], []]) {
+    for (const scopes of [["not-a-surface-grant"], ["surface:codex:production"], []]) {
       const rejected = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
         method: "POST",
         body: { scopes }
@@ -267,7 +267,7 @@ describe("router admission", () => {
       }
     });
     const created = await createUser(fixture, "alice@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
       method: "POST",
       body: {
@@ -321,7 +321,7 @@ describe("router admission", () => {
   it("does not admit Surface Credit when the Codex fallback version is missing", async () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "missing-identity@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     fixture.db.forgetIdentityVersions();
     let tokenReads = 0;
@@ -355,7 +355,7 @@ describe("router admission", () => {
 });
 
 async function createKeyWithStoredGrants(fixture: Fixture, userId: string, scopes: string[]): Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }> {
-  const key = await createKey(fixture, userId, ["surface:codex:production"]);
+  const key = await createKey(fixture, userId, ["surface:codex"]);
   fixture.db.updateApiKeyScopes(key.key.id, scopes);
   return key;
 }

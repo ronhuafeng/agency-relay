@@ -26,6 +26,6 @@ describe("Execution Plan protocol", () => {
 
   it("issues only grants of the surface catalog", () => {
     expect(() => assertIssuableSurfaceGrants(["not-a-surface-grant"])).toThrow();
-    expect(() => assertIssuableSurfaceGrants(["surface:codex:production"])).not.toThrow();
+    expect(() => assertIssuableSurfaceGrants(["surface:codex"])).not.toThrow();
   });
 });

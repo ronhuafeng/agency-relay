@@ -93,11 +93,11 @@ export function sqlSurfaceEntitled(surfaceExpression: string): string {
   ) = 1)`;
 }
 
-export function surfaceGrantForCreditId(surfaceId: string): `surface:${CreditSurfaceId}:production` {
+export function surfaceGrantForCreditId(surfaceId: string): `surface:${CreditSurfaceId}` {
   if (!CREDIT_SURFACE_IDS.includes(surfaceId as CreditSurfaceId)) {
     throw new HttpError(400, "Surface must be codex, grok, or xai", "invalid_request_error", "invalid_surface");
   }
-  const grant = `surface:${surfaceId}:production` as `surface:${CreditSurfaceId}:production`;
+  const grant = `surface:${surfaceId}` as `surface:${CreditSurfaceId}`;
   if (!ISSUABLE_SURFACE_GRANTS.has(grant)) {
     throw new HttpError(400, "Surface is not issuable", "invalid_request_error", "invalid_surface");
   }
@@ -126,7 +126,7 @@ export async function listSurfaceCreditStates(
   const resetAt = monthlyResetAt(now);
   const result = await env.DB.prepare(
     `WITH surfaces(surface_grant) AS (
-       VALUES ('surface:codex:production'), ('surface:grok:production'), ('surface:xai:production')
+       VALUES ('surface:codex'), ('surface:grok'), ('surface:xai')
      ), admissions AS (
        SELECT surface_grant, SUM(credit_charge) AS credits,
          SUM(CASE WHEN terminal_confirmed = 1 THEN credit_charge ELSE 0 END) AS confirmed_credits,
@@ -408,7 +408,7 @@ export async function consumeSurfaceCredits(
   // Recheck both the grant and the captured key binding at the admission
   // snapshot. A concurrent rebind must never spend against the former team.
   const xai = input.surface_grant === XAI_SURFACE;
-  const codex = input.surface_grant === "surface:codex:production";
+  const codex = input.surface_grant === "surface:codex";
   const generation = input.personal_credential_generation ?? null;
   const client = generation === null ? null : env.CODEX_CLIENT_ID;
   const bound = [input.key_id ?? null, input.account_id ?? null, ...(codex ? [generation, client] : [])];
@@ -424,7 +424,7 @@ export async function consumeSurfaceCredits(
     JOIN credentials a ON a.id = b.credential_id
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
       AND b.surface_grant = ?2 AND a.id = ${account}
-      AND ((${generation} IS NULL AND a.kind = 'shared' AND a.environment = 'production')
+      AND ((${generation} IS NULL AND a.kind = 'shared')
         OR ${personalCodexUsableSql("a.id", "k.user_id", client, generation)})
   )`;
   // Only the execution-plan path has a captured binding and can dispatch.
@@ -627,7 +627,7 @@ function requireState(states: SurfaceCreditState[], surfaceGrant: SurfaceGrant):
 }
 
 function withXaiAuthority<T extends { surface_grant: SurfaceGrant }>(value: T): T & { shared_provider_authority?: string } {
-  return value.surface_grant === "surface:xai:production"
+  return value.surface_grant === "surface:xai"
     ? { ...value, shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY }
     : value;
 }

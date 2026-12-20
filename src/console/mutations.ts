@@ -27,7 +27,7 @@ import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex
 import { getUser, getApiKeyById } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
-import { getSubscriptionAccount, publicSubscriptionAccount, type CapabilitySource, type SubscriptionEnvironment } from "../auth/subscription-accounts";
+import { getSubscriptionAccount, publicSubscriptionAccount, type CapabilitySource } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 
@@ -110,7 +110,7 @@ export async function routeDashboardUiMutation(
     const provider = retirementTask ? retirementTask[1] === "codex-auths" ? "codex" : "grok" : undefined;
     const accountId = retirementTask ? decodeURIComponent(retirementTask[2]!) : undefined;
     const surface = credentialDefault?.[1];
-    const grant = surface ? `surface:${surface}:production` as OrganizationSurface : undefined;
+    const grant = surface ? `surface:${surface}` as OrganizationSurface : undefined;
     const credentialActorValue = credentialActor(operator);
     try {
       requireConfirmation(body, "Credential change");
@@ -124,7 +124,7 @@ export async function routeDashboardUiMutation(
       } else if (retirementTask![3] === "migrate") {
         const defaults = (stringArrayField(body,"default_surfaces") ?? []).map(value => {
           if (!["codex","grok","xai"].includes(value)) throw new HttpError(400,"Invalid surface","invalid_request_error","invalid_surface");
-          return `surface:${value}:production` as OrganizationSurface;
+          return `surface:${value}` as OrganizationSurface;
         });
         const migration = await migrateCredentialBindings(env, credentialActorValue, {kind:provider!,account_id:accountId!,replacement_account_id:requiredTrimmedString(body,"replacement_account_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
         result = migration;
@@ -256,7 +256,7 @@ export async function routeDashboardUiMutation(
     const surface = bindingMatch[2];
     const result = await setApiKeyCredentialBinding(operator, {
       api_key_id: keyId,
-      surface_grant: `surface:${surface}:production` as SurfaceCredentialSelection["surface_grant"],
+      surface_grant: `surface:${surface}` as SurfaceCredentialSelection["surface_grant"],
       credential_account_id: requiredTrimmedString(body, "credential_account_id")
     });
     if (wantsHtml(request)) {
@@ -426,7 +426,6 @@ export async function routeDashboardUiMutation(
   if (url.pathname === "/admin/ui/subscriptions") {
     const account = await createGrokSubscription(operator, {
       capability_source: requiredTrimmedString(body, "capability_source") as CapabilitySource,
-      environment: requiredTrimmedString(body, "environment") as SubscriptionEnvironment,
       label: requiredTrimmedString(body, "label"),
       provider_account_ref: null
     });
@@ -766,7 +765,7 @@ export function formProductScopes(body: JsonObject): string[] {
 
 function formCredentialBindings(body: JsonObject, scopes: readonly string[]): SurfaceCredentialSelection[] {
   return scopes.map((scope) => {
-    const surface = /^surface:(codex|grok|xai):production$/.exec(scope)?.[1];
+    const surface = /^surface:(codex|grok|xai)$/.exec(scope)?.[1];
     if (!surface) {
       throw new HttpError(400, "Unknown Surface Grant", "invalid_request_error", "invalid_surface_grant");
     }

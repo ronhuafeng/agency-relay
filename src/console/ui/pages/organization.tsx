@@ -133,7 +133,7 @@ function recordTargetLabel(row: ControlAuditRow): string {
   if (row.target_label) return row.target_label;
   if (row.target_type === "runtime_installation" && row.target_id) return `工具服务 · ${row.target_id}`;
   if (row.target_type === "surface_credit") {
-    const surface = CREDIT_SURFACE_IDS.find(id => row.target_id === `surface:${id}:production`);
+    const surface = CREDIT_SURFACE_IDS.find(id => row.target_id === `surface:${id}`);
     if (surface) return `${surfaceTitle(surface)} 额度`;
   }
   return targetTypeLabel(row);

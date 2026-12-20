@@ -88,7 +88,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   await credit.getByRole('button', { name: '保存', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="credit_policy"]')).toContainText('Codex 额度已更新');
-  expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex:production', monthly_allowance: 12 }]);
+  expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex', monthly_allowance: 12 }]);
   await page.getByRole('link',{name:'收起账号详情'}).click();
   await expect(page.locator('[data-person-detail]')).toHaveCount(0);
   await expect(page.getByRole('searchbox',{name:'搜索邮箱、名称或 ID'})).toHaveValue('Nightly');

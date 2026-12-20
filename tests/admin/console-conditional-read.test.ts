@@ -51,7 +51,7 @@ it("returns changed server data as HTML, and binds the acknowledgement to actor 
   expect(other.revision).not.toBe(initial.revision);
   const otherView = await model(await f.read("/admin?area=me&view=setup", "member-a", initial.revision));
   expect(otherView.revision).not.toBe(initial.revision);
-  f.db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=123 WHERE surface_grant='surface:codex:production'").run();
+  f.db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=123 WHERE surface_grant='surface:codex'").run();
   const changed = await model(await f.read(initial.path, "member-a", initial.revision));
   expect(changed.revision).not.toBe(initial.revision); expect(changed.doc.body.textContent).toContain("123");
 });
@@ -114,7 +114,7 @@ it("does not acknowledge an administrator page as unchanged once a displayed key
   const f = await fixture();
   const expiry = new Date(now.getTime() + 60_000);
   f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-    VALUES ('expiring-key','member-a','display-expiring','invalid-expiring','active','["surface:codex:production"]','Expiring','family:expiring',?,?)`).run(now.toISOString(), expiry.toISOString());
+    VALUES ('expiring-key','member-a','display-expiring','invalid-expiring','active','["surface:codex"]','Expiring','family:expiring',?,?)`).run(now.toISOString(), expiry.toISOString());
   const path = "/admin?view=access&person=member-a";
   const initial = await model(await f.read(path));
   const stillValid = await f.read(initial.path, "admin-a", initial.revision, new Date(expiry.getTime() - 1_000));

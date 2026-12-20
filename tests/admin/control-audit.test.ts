@@ -15,8 +15,8 @@ function fixture() {
   const db = createTestD1(); fixtures.push(db);
   const at = '2026-06-24T12:00:00.000Z';
   db.sqlite.prepare(`INSERT INTO users (id,email,account_kind,role,status,created_at,updated_at) VALUES ('person','current@example.test','human','user','active',?,?)`).run(at,at);
-  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('shared-id','shared','ChatGPT same label','production','active',?,?,'chatgpt')`).run(at,at);
-  db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES ('grok-id','grok','Grok same label','production','active',?,?)`).run(at,at);
+  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('shared-id','shared','ChatGPT same label','active',?,?,'chatgpt')`).run(at,at);
+  db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('grok-id','grok','Grok same label','active',?,?)`).run(at,at);
   const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'access','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
   return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result); }, env: { DB: db.binding } as Env };
 }
@@ -70,7 +70,7 @@ describe('bounded human control audit', () => {
     const f = fixture();
     const actor = {kind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
     const at = new Date('2026-06-25T12:00:00.000Z');
-    const insert = f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,environment,status,created_at,updated_at) VALUES (?,'grok','同名连接','production','active',?,?)");
+    const insert = f.db.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES (?,'grok','同名连接','active',?,?)");
     for (const id of ['conn-A','conn-B']) {
       insert.run(id,at.toISOString(),at.toISOString());
       await setXaiAccess(f.env, actor, {user_id:'person',account_id:id,granted:true,expected_granted:false,expected_revision:0}, at);

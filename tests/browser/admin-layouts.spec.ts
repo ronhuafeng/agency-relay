@@ -79,7 +79,7 @@ test('desktop route inspection follows the selected path and filter using local 
   await row.locator('.route-inspect-path').press('Enter');
   await expect(row.locator('.route-inspect-path')).toHaveAttribute('aria-pressed','true');
   await expect(inspector).toContainText('WebSocket /backend-api/codex/responses');
-  await expect(inspector).toContainText('surface:codex:production');
+  await expect(inspector).toContainText('surface:codex');
   const remote = host.locator('[data-route-id="codex.remote_socket"]');
   await remote.locator('.route-inspect-path').click();
   await expect(inspector).toBeInViewport();

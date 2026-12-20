@@ -2,7 +2,6 @@ export interface CodexAuthRow {
   id: string;
   kind: "shared";
   label: string;
-  environment: "production";
   upstream_email: string | null;
   upstream_account_id: string | null;
   status: string;

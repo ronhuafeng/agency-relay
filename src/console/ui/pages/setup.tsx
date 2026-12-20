@@ -82,7 +82,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unconfigured:"未配置", unknown:"未知"};
   const checks = model.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
-  const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai:production");
+  const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai");
   const preflight = [
     {label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
     {label:"服务额度政策", value:checks?.map(item => `${checkNames[item.surface]}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},

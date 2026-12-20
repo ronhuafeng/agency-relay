@@ -19,12 +19,12 @@ describe('organization quota response negotiation',()=>{
   it('keeps JSON clients on the existing response contract',async()=>{
     const {response}=await write('application/json','navigate','42',false);
     expect(response.status).toBe(200); expect(response.headers.get('content-type')).toContain('application/json');
-    expect(await response.json()).toMatchObject({surface_grant:'surface:codex:production',monthly_allowance:42});
+    expect(await response.json()).toMatchObject({surface_grant:'surface:codex',monthly_allowance:42});
   });
   it.each(['cors','navigate'])('rejects an obsolete HTML form without writing (%s)',async mode=>{
     const {fixture,response}=await write('text/html',mode,'42',false);
     expect(response.status).toBe(409);
-    const row=await fixture.env.DB.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant = 'surface:codex:production'").first<{monthly_allowance:number}>();
+    const row=await fixture.env.DB.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant = 'surface:codex'").first<{monthly_allowance:number}>();
     expect(row?.monthly_allowance).toBe(1000000);
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-mutation-input-error]')?.textContent).toContain('这次没有保存');

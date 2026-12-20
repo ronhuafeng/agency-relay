@@ -150,6 +150,6 @@ test('administrator service switches stage only the reviewed new-key grants', as
   }
   const created = keys.find(key=>key.name==='Reviewed workstation');
   expect(typeof created?.id).toBe('string');
-  expect(worker.keyGrants(String(created!.id))).toEqual(['surface:codex:production']);
+  expect(worker.keyGrants(String(created!.id))).toEqual(['surface:codex']);
   expect(worker.requests.filter(request=>request.method==='POST' && request.path==='/admin/ui/keys')).toHaveLength(1);
 });

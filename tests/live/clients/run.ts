@@ -114,7 +114,7 @@ export async function selectGrokModel(): Promise<string> {
   return grokGatewayModel(expectJson(response));
 }
 
-const CLIENT_SCOPES = ["surface:codex:production", "surface:grok:production", "surface:xai:production"] as const;
+const CLIENT_SCOPES = ["surface:codex", "surface:grok", "surface:xai"] as const;
 
 function setupContent(client: "codex" | "grok" | "xai", key: string, models?: { codex?: string; grok?: string }): string {
   const file = buildClientSetupFiles({ token: key, scopes: CLIENT_SCOPES, models }).find((item) => item.client === client);

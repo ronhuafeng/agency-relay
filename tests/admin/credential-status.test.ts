@@ -52,11 +52,11 @@ async function fixture() {
   };
   const seed = (id: string, status: string, expires: string | null = null, provider: "codex" | "grok" = "codex", lastRefresh: string | null = null) => {
     if (provider === "codex") db.sqlite.prepare(`INSERT INTO credentials
-      (id,kind,label,environment,status,expires_at,last_refresh_at,created_at,updated_at,capability_source)
-      VALUES (?,'shared','Private account label','production',?,?,?,?,?,'chatgpt')`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
+      (id,kind,label,status,expires_at,last_refresh_at,created_at,updated_at,capability_source)
+      VALUES (?,'shared','Private account label',?,?,?,?,?,'chatgpt')`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
     else db.sqlite.prepare(`INSERT INTO credentials
-      (id,capability_source,environment,label,status,expires_at,last_refresh_at,created_at,updated_at)
-      VALUES (?,'grok','production','Private account label',?,?,?,?,?)`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
+      (id,capability_source,label,status,expires_at,last_refresh_at,created_at,updated_at)
+      VALUES (?,'grok','Private account label',?,?,?,?,?)`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
   };
   return { db, env, admin, member, read, seed, providerFetch, authority,
     failMetadata: () => { metadataFailure = true; },

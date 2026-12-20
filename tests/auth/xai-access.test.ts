@@ -17,7 +17,7 @@ async function setup() {
   f.db.updateSubscriptionAccount(source, "active", "2099-01-01T00:00:00Z");
   f.tokenAuthority.currentName = "subscription:" + source;
   await f.tokenAuthority.saveSubscriptionCredential({access_token: "synthetic"});
-  await f.env.DB.prepare("INSERT INTO credentials (id,capability_source,environment,label,status,created_at,updated_at) VALUES ('destination','grok','production','Other connection','active','t','t')").run();
+  await f.env.DB.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('destination','grok','Other connection','active','t','t')").run();
   const access = (user: string, granted: boolean, account = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + account, {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
   });
@@ -170,7 +170,7 @@ describe("connection-specific xAI access", () => {
     for (const request of [
       {...selected, replacement_account_id: source},
       {...selected, key_ids: [key.id, "no-longer-here"]},
-      {...selected, default_surfaces: [XAI_SURFACE, "surface:grok:production"] as const}
+      {...selected, default_surfaces: [XAI_SURFACE, "surface:grok"] as const}
     ]) await expect(migrateCredentialBindings(f.env, operator, request)).rejects.toMatchObject({code: "retirement_unchanged"});
     expect(await f.env.DB.prepare("SELECT status FROM credentials WHERE id=?").bind(source).first()).toEqual({status: "active"});
     expect(await f.env.DB.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id=?").bind(key.id).first()).toEqual({credential_id: source});

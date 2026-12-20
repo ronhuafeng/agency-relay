@@ -48,7 +48,7 @@ describe("request completion-time interval", () => {
     for (const latency of [1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 9000]) f.seed(`measured-${latency}`, { latency_ms: latency, output_tokens: 10 });
     for (const latency of [100, 200, 300, 400]) f.seed(`short-${latency}`, { latency_ms: latency, output_tokens: 500 });
     f.seed("other-person", { id: "other-person", user_id: "admin", latency_ms: 50, output_tokens: 10 });
-    f.seed("other-plan", { id: "other-plan", plan_id: "grok.production.responses", latency_ms: 50, output_tokens: 10 });
+    f.seed("other-plan", { id: "other-plan", plan_id: "grok.responses", latency_ms: 50, output_tokens: 10 });
     f.seed("failed", { id: "failed", status: "error", latency_ms: 50, output_tokens: 10 });
     f.seed("outside", { id: "outside", created_at: "2026-06-23T23:00:00.000Z", latency_ms: 50, output_tokens: 10 });
     f.seed("unmeasured", { id: "unmeasured", output_tokens: null, reasoning_tokens: null, latency_ms: 50 });
@@ -157,7 +157,7 @@ describe("request completion-time interval", () => {
     expect(chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
     expect(chart(await (await f.open("/admin?view=audit&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
     expect(f.reads.some(sql => sql.includes("completion_bucket"))).toBe(false);
-    const queried = await f.open("/admin?view=audit&audit_plan=grok.production.responses&audit_from=2026-06-24&audit_to=2026-06-24");
+    const queried = await f.open("/admin?view=audit&audit_plan=grok.responses&audit_from=2026-06-24&audit_to=2026-06-24");
     expect(chart(await queried.text()).querySelector("[data-completion-state]")?.getAttribute("data-completion-state")).toBe("ready");
     expect(f.reads.some(sql => sql.includes("completion_bucket") && sql.includes("created_at >=") && sql.includes("created_at <"))).toBe(true);
   });

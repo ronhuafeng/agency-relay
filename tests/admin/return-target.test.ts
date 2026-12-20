@@ -37,7 +37,7 @@ it.each([
   '/admin?view=access&task=add-service', '/admin?view=credentials&account=codex%3Atest&page=2',
   ...['10','20','40'].map(size => `/admin?view=access&kind=admin&q=operator&page=2&page_size=${size}#people-list`),
   '/admin?view=setup&person=member&key=key-one#content', '/admin?view=setup&key=key-one',
-  '/admin?view=usage&person=service&plan=codex.production.responses&model=test&range=30d',
+  '/admin?view=usage&person=service&plan=codex.responses&model=test&range=30d',
   '/admin?view=audit&audit_from=2026-10-01&audit_to=2026-10-03&audit_result=error&record=audit-one',
   ...['home', 'keys', 'quota', 'usage', 'setup'].map(view => `/me/service-accounts/svc_one?view=${view}`),
   '/me/service-accounts/svc%3Aone?view=keys&key=key-one#keys',

@@ -57,7 +57,7 @@ export function publicService(user: NonNullable<Awaited<ReturnType<typeof getUse
 }
 
 export function publicCreditState(state: Awaited<ReturnType<typeof listSurfaceCreditStates>>[number]) {
-  return state.surface_grant === "surface:xai:production"
+  return state.surface_grant === "surface:xai"
     ? { ...state, shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY }
     : state;
 }
@@ -91,7 +91,6 @@ export function publicCodexAuth(row: CodexAuthRow | null) {
     id: row.id,
     kind: row.kind,
     label: row.label,
-    environment: row.environment,
     upstream_email: row.upstream_email,
     upstream_account_id: row.upstream_account_id,
     status: row.status,
@@ -173,9 +172,9 @@ export function credentialBindingsField(body: JsonObject): SurfaceCredentialSele
     }
     const object = item as JsonObject;
     const surfaceGrant = requiredTrimmedString(object, "surface_grant");
-    if (surfaceGrant !== "surface:codex:production"
-      && surfaceGrant !== "surface:grok:production"
-      && surfaceGrant !== "surface:xai:production") {
+    if (surfaceGrant !== "surface:codex"
+      && surfaceGrant !== "surface:grok"
+      && surfaceGrant !== "surface:xai") {
       throw new HttpError(400, "credential_bindings contains an invalid Surface Grant", "invalid_request_error", "invalid_credential_bindings");
     }
     return {

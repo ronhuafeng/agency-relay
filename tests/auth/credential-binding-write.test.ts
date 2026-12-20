@@ -4,8 +4,8 @@ import { setApiKeyCredentialBinding, type OperatorMutationContext } from "../../
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-06T00:00:00.000Z");
-const GRANTS = ["surface:codex:production", "surface:grok:production", "surface:xai:production"];
-const change = { api_key_id: "key-bound", surface_grant: "surface:xai:production", credential_account_id: "grok-new" } as const;
+const GRANTS = ["surface:codex", "surface:grok", "surface:xai"];
+const change = { api_key_id: "key-bound", surface_grant: "surface:xai", credential_account_id: "grok-new" } as const;
 
 function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   let injected = false;
@@ -23,11 +23,11 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   db.sqlite.prepare(`INSERT INTO api_keys
     (id,user_id,key_prefix,key_hash,name,status,scopes,expires_at,created_at)
     VALUES ('key-bound','owner','display_bound','synthetic-hash','Work','active',?,'2099-01-01T00:00:00.000Z',?)`).run(JSON.stringify(GRANTS), at);
-  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source)
-    VALUES ('codex-current','shared','Current Codex','production','active',?,?,'chatgpt')`).run(at, at);
+  db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source)
+    VALUES ('codex-current','shared','Current Codex','active',?,?,'chatgpt')`).run(at, at);
   for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO credentials
-    (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
-    VALUES (?,'grok','production',?,'active',1,?,?)`).run(id, id, at, at);
+    (id,capability_source,label,status,refresh_available,created_at,updated_at)
+    VALUES (?,'grok',?,'active',1,?,?)`).run(id, id, at, at);
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
   for (const surface of GRANTS) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
     (api_key_id,surface_grant,credential_id,created_at,updated_at)
@@ -79,8 +79,7 @@ describe("credential binding SQL commit", () => {
   it.each([
     ["key revoked", "UPDATE api_keys SET status='revoked' WHERE id='key-bound'"],
     ["surface removed", `UPDATE api_keys SET scopes='["${GRANTS[0]}","${GRANTS[1]}"]' WHERE id='key-bound'`],
-    ["account retirement", "UPDATE credentials SET status='retiring' WHERE id='grok-new'"],
-    ["account environment", "UPDATE credentials SET environment='staging' WHERE id='grok-new'"]
+    ["account retirement", "UPDATE credentials SET status='retiring' WHERE id='grok-new'"]
   ])("rejects %s between the initial read and SQL commit", async (_label, drift) => {
     const f = fixture(sqlite => sqlite.exec(drift));
     const before = f.bindings();

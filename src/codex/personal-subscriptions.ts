@@ -120,8 +120,8 @@ export async function completePersonalSignIn(
       .bind(principal.sessionEpoch,vaultId,id,principal.id,pending.target_generation,...currentSession),
     env.DB.prepare("UPDATE credentials SET status='active',updated_at=? WHERE id=? AND changes()=1").bind(at,id)
   ]:[
-    env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,status,environment,created_at,updated_at)
-      SELECT ?,'chatgpt','personal',?,'active','production',?,? WHERE ${liveSession}
+    env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,status,created_at,updated_at)
+      SELECT ?,'chatgpt','personal',?,'active',?,? WHERE ${liveSession}
         AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE client_id=? AND subject=? AND upstream_account_id=?)`)
       .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,env.CODEX_CLIENT_ID,identity.subject,identity.accountId),
     env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)

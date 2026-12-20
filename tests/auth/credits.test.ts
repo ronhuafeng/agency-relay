@@ -18,14 +18,14 @@ import { handleRequest } from "../../src/router";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 const LATER = new Date("2026-08-10T12:05:00.000Z");
-const GRANT = "surface:grok:production" as const;
+const GRANT = "surface:grok" as const;
 
 describe("inherited surface allowances", () => {
   it("captures historical consumption once and exposes any later unreceipted debit", async () => {
     const { env, sqlite } = fixture();
     await assign(env, { mode: "limited", monthly_allowance: 10 });
     sqlite.exec(`INSERT INTO user_surface_credit_usage VALUES
-      ('sop-plus', 'surface:grok:production', '2026-08-01', 4, 3, '2026-08-01', NULL)`);
+      ('sop-plus', 'surface:grok', '2026-08-01', 4, 3, '2026-08-01', NULL)`);
     const read = async () => (await listSurfaceCreditStates(env, NOW, "sop-plus"))
       .find(({ surface_grant }) => surface_grant === GRANT)!.reconciliation;
     expect(await read()).toMatchObject({ opening_credits: 4, opening_balance_captured: false, recorded_admission_credits: 0 });
@@ -62,7 +62,7 @@ describe("inherited surface allowances", () => {
     });
     await expect(consume(env, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM user_surface_credit_usage").get()).toEqual({ count: 0 });
-    expect(zero.find((state) => state.surface_grant === "surface:codex:production")).toMatchObject({
+    expect(zero.find((state) => state.surface_grant === "surface:codex")).toMatchObject({
       monthly_allowance: 0,
       source: "organization"
     });
@@ -108,7 +108,7 @@ describe("inherited surface allowances", () => {
     await consumeSurfaceCredits(env, {
       user_id: "sop-plus",
       surface_grant: GRANT,
-      plan_id: "grok.production.models",
+      plan_id: "grok.models",
       credit_charge: 0
     }, LATER);
     expect(sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").get()).toEqual({ consumed_credits: 1 });
@@ -117,7 +117,7 @@ describe("inherited surface allowances", () => {
     await expect(consumeSurfaceCredits(env, {
       user_id: "sop-plus",
       surface_grant: GRANT,
-      plan_id: "grok.production.models",
+      plan_id: "grok.models",
       credit_charge: 0
     }, LATER)).rejects.toMatchObject({ code: "surface_disabled", status: 403 });
     const denied = await consume(env, LATER).catch((error: unknown) => error);
@@ -129,7 +129,7 @@ describe("inherited surface allowances", () => {
     const { env, sqlite } = fixture();
     sqlite.prepare(
       `INSERT INTO usage_daily (user_id, day, plan_id, response_model, requests, last_seen_at)
-       VALUES ('sop-plus', '2026-08-10', 'grok.production.responses', 'grok', 9, ?)`
+       VALUES ('sop-plus', '2026-08-10', 'grok.responses', 'grok', 9, ?)`
     ).run(NOW.toISOString());
     const state = (await listSurfaceCreditStates(env, NOW, "sop-plus"))
       .find((candidate) => candidate.surface_grant === GRANT);
@@ -148,21 +148,21 @@ describe("inherited surface allowances", () => {
     await expect(consumeSurfaceCredits(broken, {
       user_id: "sop-plus",
       surface_grant: GRANT,
-      plan_id: "grok.production.responses",
+      plan_id: "grok.responses",
       credit_charge: 1
     }, NOW)).rejects.toThrow("d1 unavailable");
   });
 
   it("requires every requested surface to be enabled and does not drop the others", async () => {
     const { env, sqlite } = fixture();
-    sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 3 WHERE surface_grant = 'surface:codex:production'").run();
+    sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 3 WHERE surface_grant = 'surface:codex'").run();
     await expect(assertIssuanceEntitlement(env, "sop-plus", [
-      "surface:codex:production",
-      "surface:grok:production"
+      "surface:codex",
+      "surface:grok"
     ], NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
     sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 3").run();
-    await assertIssuanceEntitlement(env, "sop-plus", ["surface:codex:production", "surface:xai:production"], NOW);
+    await assertIssuanceEntitlement(env, "sop-plus", ["surface:codex", "surface:xai"], NOW);
   });
 
   it("admits at most one of two competing inherited requests", async () => {
@@ -213,18 +213,18 @@ describe("inherited surface allowances", () => {
   it("admits a zero charge under a finite zero cap and rejects one when the surface is disabled", async () => {
     const { env, sqlite } = fixture();
     await assign(env, { mode: "limited", monthly_allowance: 0 });
-    await consumeSurfaceCredits(env, { user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.production.responses", credit_charge: 0 }, NOW);
+    await consumeSurfaceCredits(env, { user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0 }, NOW);
     await expect(consume(env, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
     await assign(env, { mode: "disabled", monthly_allowance: null });
     await expect(consumeSurfaceCredits(env, {
-      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.production.responses", credit_charge: 0
+      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0
     }, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
     expect(sqlite.prepare("SELECT mode, monthly_allowance FROM user_surface_credit_policies WHERE user_id = 'sop-plus'").all())
       .toEqual([{ mode: "disabled", monthly_allowance: null }]);
     sqlite.prepare("DELETE FROM organization_surface_credit_defaults").run();
     sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE mode <> 'limited'").run();
     await expect(consumeSurfaceCredits(env, {
-      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.production.responses", credit_charge: 0
+      user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 0
     }, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
   });
 
@@ -272,7 +272,7 @@ describe("member and operator allowance routes", () => {
 
     const issued = await admin(fixture, "https://api.trustedtunnel.app/admin/users/" + owner.user.id + "/keys", {
       method: "POST",
-      body: { name: "Denied", scopes: ["surface:codex:production"], credential_bindings: [] }
+      body: { name: "Denied", scopes: ["surface:codex"], credential_bindings: [] }
     });
     expect(issued.status).toBe(403);
     expect(fixture.db.apiKeys.size).toBe(0);
@@ -281,15 +281,15 @@ describe("member and operator allowance routes", () => {
       body: { monthly_allowance: 6 }
     });
     expect(updated.status).toBe(200);
-    await expect(updated.json()).resolves.toMatchObject({ surface_grant: "surface:codex:production", monthly_allowance: 6 });
+    await expect(updated.json()).resolves.toMatchObject({ surface_grant: "surface:codex", monthly_allowance: 6 });
     const xai = await admin(fixture, "https://api.trustedtunnel.app/admin/credit-defaults/xai", {
       method: "PUT",
       body: { monthly_allowance: 2 }
     });
     const xaiBody = await xai.json() as { shared_provider_authority?: string };
     expect(xaiBody.shared_provider_authority).toContain("provider team");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
-    const key = await createKey(fixture, owner.user.id, ["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    const key = await createKey(fixture, owner.user.id, ["surface:codex"]);
     const scopesBefore = fixture.db.apiKeys.get(key.key.id)?.scopes;
     await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {
       method: "PUT",
@@ -331,7 +331,7 @@ async function consume(env: Env, now: Date): Promise<void> {
   await consumeSurfaceCredits(env, {
     user_id: "sop-plus",
     surface_grant: GRANT,
-    plan_id: "grok.production.responses",
+    plan_id: "grok.responses",
     credit_charge: 1
   }, now);
 }

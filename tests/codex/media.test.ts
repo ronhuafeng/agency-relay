@@ -6,7 +6,7 @@ async function mediaFixture() {
   const f = makeFixture();
   const user = await createUser(f, "media@example.com");
   const other = await createUser(f, "other@example.com");
-  const issue = async (id: string) => (await createKey(f, id, ["surface:codex:production"])).api_key;
+  const issue = async (id: string) => (await createKey(f, id, ["surface:codex"])).api_key;
   const owner = await issue(user.user.id);
   const second = await issue(user.user.id);
   const foreign = await issue(other.user.id);

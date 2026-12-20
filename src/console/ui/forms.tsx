@@ -97,7 +97,6 @@ export function AddAccountView({ control }: { readonly control: AddAccountContro
         {!enhanced ? <h3>Grok</h3> : null}
         <ReturnFields query={control.query} page={control.page} />
         <input type="hidden" name="capability_source" value="grok" />
-        <input type="hidden" name="environment" value="production" />
         <Label>名称 <Input name="label" required autoComplete="off" placeholder="团队或负责人" /></Label>
         <Button type="submit">添加上游连接</Button>
       </form>

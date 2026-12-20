@@ -88,8 +88,8 @@ class DashboardTestDatabase {
     const createdAt = "2026-01-01T00:00:00.000Z";
     this.testDb.sqlite.prepare(
       `INSERT INTO credentials
-         (id, kind, label, environment, status, expires_at, created_at, updated_at, capability_source)
-       VALUES (?, 'shared', 'Dashboard ChatGPT', 'production', ?, ?, ?, ?, 'chatgpt')`
+         (id, kind, label, status, expires_at, created_at, updated_at, capability_source)
+       VALUES (?, 'shared', 'Dashboard ChatGPT', ?, ?, ?, ?, 'chatgpt')`
     ).run(id, status, expiresAt, createdAt, createdAt);
   }
 
@@ -97,8 +97,8 @@ class DashboardTestDatabase {
     const createdAt = "2026-01-01T00:00:00.000Z";
     this.testDb.sqlite.prepare(
       `INSERT INTO credentials
-         (id, capability_source, environment, label, status, expires_at, created_at, updated_at)
-       VALUES ('home-grok', 'grok', 'production', 'Dashboard Grok', ?, ?, ?, ?)`
+         (id, capability_source, label, status, expires_at, created_at, updated_at)
+       VALUES ('home-grok', 'grok', 'Dashboard Grok', ?, ?, ?, ?)`
     ).run(status, expiresAt, createdAt, createdAt);
   }
 
@@ -260,7 +260,7 @@ describe("Dashboard", () => {
     const {env, db} = dashboardFixture();
     db.seedUser({id:"Alex", email:"alex@example.com", account_kind:"human"});
     db.seedUser({id:"Sam"});
-    db.seedApiKeys({id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex:production"], created_at:"2026-07-01T00:00:00.000Z"});
+    db.seedApiKeys({id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex"], created_at:"2026-07-01T00:00:00.000Z"});
     const response = await adminDashboardResponse({
       env, url:new URL(`https://admin.example.test/admin?${query}`),
       identity:{kind:"console", email:"op@example.com", subject:"sub"},
@@ -283,7 +283,7 @@ describe("Dashboard", () => {
       env, url: new URL("https://admin.example.test/admin?view=access"),
       identity: { kind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "binding-outcome",
-      mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", surface_grant: `surface:${surface}:production` } : { kind, account_id: "grok-one" },
+      mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", surface_grant: `surface:${surface}` } : { kind, account_id: "grok-one" },
       loadCodexAccount: async () => softFailAccount
     })).text();
     const binding = await render("credential_binding");
@@ -304,7 +304,7 @@ describe("Dashboard", () => {
   ])("shows effective key expiry for %s", async (expires_at, expired) => {
     const { env, db } = dashboardFixture();
     db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
-    db.seedApiKeys({ id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex:production"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
+    db.seedApiKeys({ id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
     for (const view of ["access", "setup"]) {
       const response = await adminDashboardResponse({
         env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "access" ? "&person=Alex" : ""}`),
@@ -340,8 +340,8 @@ describe("Dashboard", () => {
       { id: "alex-expired", user_id: "Alex", expires_at: "2026-07-01T00:00:00.000Z" },
       { id: "alex-valid", user_id: "Alex" },
       { id: "morgan-valid", user_id: "Morgan" },
-      { id: "morgan-revoked", user_id: "Morgan", status: "revoked", scopes: ["surface:grok:production"] }
-    ].map((key) => ({ key_prefix: key.id, scopes: ["surface:codex:production"], created_at: "2026-07-01T00:00:00.000Z", ...key })));
+      { id: "morgan-revoked", user_id: "Morgan", status: "revoked", scopes: ["surface:grok"] }
+    ].map((key) => ({ key_prefix: key.id, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z", ...key })));
     db.seedAudits({ user_id: "Morgan", key_id: "morgan-valid", plan: "codex.responses", status: "ok", upstream: 200, at: "2026-07-28T10:00:00.000Z" });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
@@ -375,11 +375,11 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     const person = "张 & Morgan / Ops ".repeat(7).trim();
     db.seedCodexAuth("fresh-default");
-    await env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12 WHERE surface_grant='surface:codex:production'").run();
-    await env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','fresh-default','t','t')").run();
+    await env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12 WHERE surface_grant='surface:codex'").run();
+    await env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','fresh-default','t','t')").run();
     db.seedUser({ id: person });
     db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
-    db.seedApiKeys({ id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex:production"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
+    db.seedApiKeys({ id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
     const render = async (url: string) => (await adminDashboardResponse({
       env, url: new URL(url), identity: { kind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
@@ -401,7 +401,7 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     for (const id of ["Alex", "Morgan"]) {
       db.seedUser({ id, email:`${id.toLowerCase()}@example.com`, account_kind: "human" });
-      db.seedApiKeys({ id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex:production"], created_at: "2026-07-01T00:00:00.000Z" });
+      db.seedApiKeys({ id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z" });
     }
     const render = async (query = "") => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=access${query}`),
@@ -527,7 +527,7 @@ describe("Dashboard", () => {
       identity: { kind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-after-create",
       loadCodexAccount: async () => softFailAccount,
-      mutationFlash: { kind: "key_created", token: "cfwd_test_only", key_id: "key-test", key_prefix: "cfwd_test", user_id: "Alex", scopes: ["surface:codex:production"] }
+      mutationFlash: { kind: "key_created", token: "cfwd_test_only", key_id: "key-test", key_prefix: "cfwd_test", user_id: "Alex", scopes: ["surface:codex"] }
     });
     expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -547,7 +547,7 @@ describe("Dashboard", () => {
     db.seedUser({ id: "Alex" });
     db.seedApiKeys(...["old-key", "new-key"].map((id) => ({
       id, user_id: "Alex", key_prefix: id,
-      scopes: ["surface:codex:production", "surface:grok:production"],
+      scopes: ["surface:codex", "surface:grok"],
       created_at: "2026-07-28T00:00:00.000Z"
     })));
     db.seedAudits(
@@ -555,7 +555,7 @@ describe("Dashboard", () => {
       { user_id: "Alex", plan: "codex.responses", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 },
       { user_id: "Morgan", key_id: "new-key", plan: "codex.responses", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 },
       { user_id: "Alex", key_id: "new-key", plan: "codex.models", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 },
-      { user_id: "Alex", key_id: "new-key", plan: "grok.production.models", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 }
+      { user_id: "Alex", key_id: "new-key", plan: "grok.models", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 }
     );
     const render = async (key: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=setup&person=Alex&key=${key}`),
@@ -572,8 +572,8 @@ describe("Dashboard", () => {
     db.seedAudits(
       { user_id: "Alex", key_id: "new-key", plan: "codex.responses", status: "error", at: "2026-07-28T11:05:00.000Z", upstream: 500 },
       { user_id: "Alex", key_id: "new-key", plan: "codex.responses", status: "ok", at: "2026-07-28T11:10:00.000Z", upstream: 200 },
-      { user_id: "Alex", key_id: "new-key", plan: "grok.production.responses", status: "ok", at: "2026-07-28T11:10:00.000Z", upstream: 200 },
-      { user_id: "Alex", key_id: "new-key", plan: "grok.production.responses", status: "error", at: "2026-07-28T11:15:00.000Z", upstream: 500 }
+      { user_id: "Alex", key_id: "new-key", plan: "grok.responses", status: "ok", at: "2026-07-28T11:10:00.000Z", upstream: 200 },
+      { user_id: "Alex", key_id: "new-key", plan: "grok.responses", status: "error", at: "2026-07-28T11:15:00.000Z", upstream: 500 }
     );
     const verified = await render("new-key");
     expect(verified).toContain('data-client-verification="codex" data-result="not-verified"');
@@ -624,9 +624,9 @@ describe("Dashboard", () => {
   it("links only unresolved request failures from Home to exact request filters", async () => {
     const { env, db } = dashboardFixture();
     db.seedAudits(
-      { plan: "grok.production.responses", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 },
-      { plan: "grok.production.responses", status: "ok", at: "2026-07-29T10:30:00.000Z", upstream: 200 },
-      { plan: "grok.production.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 },
+      { plan: "grok.responses", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 },
+      { plan: "grok.responses", status: "ok", at: "2026-07-29T10:30:00.000Z", upstream: 200 },
+      { plan: "grok.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 },
       { plan: "codex.responses", status: "error", at: "2026-07-22T23:59:59.999Z", upstream: 500 },
       { plan: "codex.responses", status: "error", at: "2026-07-27T00:00:00.000Z", upstream: 500 },
       { plan: "codex.responses", status: "error", at: "2026-07-28T23:59:59.999Z", upstream: 500 },
@@ -663,7 +663,7 @@ describe("Dashboard", () => {
     db.seedAudits(
       { plan: "codex.responses", status: "ok", at: "2026-07-29T09:00:00.000Z", upstream: 200 },
       { plan: "codex.models", status: "error", at: "2026-07-29T11:00:00.000Z", upstream: 500 },
-      { plan: "grok.production.models", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 }
+      { plan: "grok.models", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 }
     );
     const render = async () => (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
@@ -676,11 +676,11 @@ describe("Dashboard", () => {
     expect(first.querySelector('[data-home-account="chatgpt"]')?.textContent).toContain("已断开");
     expect(failurePlans(first)).toEqual(["codex.models"]);
     db.seedAudits(
-      { plan: "grok.production.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 }
+      { plan: "grok.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 }
     );
     const second = new JSDOM(await render()).window.document;
     expect(second.querySelector('[data-home-account="chatgpt"]')?.textContent).toContain("已断开");
-    expect(failurePlans(second)).toEqual(["codex.models", "grok.production.responses"]);
+    expect(failurePlans(second)).toEqual(["codex.models", "grok.responses"]);
   });
 
   it.each([
@@ -795,7 +795,7 @@ describe("Dashboard", () => {
         day: "2026-07-24",
         user_id: "usr_1",
         email: "a@example.com",
-        plan_id: "grok.production.responses",
+        plan_id: "grok.responses",
         response_model: "grok-4.5-build",
         requests: 1,
         ok_requests: 1,
@@ -814,7 +814,7 @@ describe("Dashboard", () => {
         day: "2026-07-22",
         user_id: "usr_unmeasured",
         email: "unmeasured@example.com",
-        plan_id: "xai.production.responses",
+        plan_id: "xai.responses",
         response_model: "gpt-5.6-sol",
         requests: 3,
         ok_requests: 3,
@@ -853,7 +853,7 @@ describe("Dashboard", () => {
       day: "2026-07-24",
       user_id: "usr_1",
       email: "a@example.com",
-      plan_id: "xai.production.images_generations",
+      plan_id: "xai.images_generations",
       capability: "image_generation",
       started_jobs: 1,
       completed_jobs: 1,
@@ -883,13 +883,13 @@ describe("Dashboard", () => {
     expect(records).toHaveLength(5);
     const record = (plan: string) => records.find(item => item.getAttribute("data-usage-plan") === plan);
     expect(record("codex.responses")?.getAttribute("data-subscription-authority")).toBe("chatgpt");
-    expect(record("grok.production.responses")?.getAttribute("data-subscription-authority")).toBe("grok");
-    expect(record("xai.production.images_generations")?.getAttribute("data-subscription-authority")).toBe("xai");
+    expect(record("grok.responses")?.getAttribute("data-subscription-authority")).toBe("grok");
+    expect(record("xai.images_generations")?.getAttribute("data-subscription-authority")).toBe("xai");
     expect(record("codex.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("150");
     expect(record("codex.responses")?.querySelector('[data-cost-basis="api_equivalent"]')).not.toBeNull();
-    expect(record("grok.production.responses")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0006");
-    expect(record("xai.production.images_generations")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0500");
-    expect(record("xai.production.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
+    expect(record("grok.responses")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0006");
+    expect(record("xai.images_generations")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0500");
+    expect(record("xai.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
     expect(record("retired.plan")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
     expect(record("retired.plan")?.getAttribute("data-subscription-authority")).toBe("unattributed");
     expect(html).not.toContain("123,456"); expect(html).not.toContain("987,654");
@@ -970,26 +970,26 @@ describe("Dashboard", () => {
     expect(codex.querySelector('[popover]')?.getAttribute('popover')).toBe('auto');
     expect([...codex.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['最近失败', '最近 HTTP 接受', '需要的授权', '上游连接类型', '上游路径', '出口', '验证状态', '也接受']);
     expect(codex.querySelector('[popover]')?.textContent).toContain('ChatGPT');
-    expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex:production');
+    expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex');
     expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
     expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('proxy');
 
     // Grouped by the upstream that serves each route, not by the Relay host it arrives on.
     const group = (upstream: string) => [...catalog.querySelectorAll(`[data-route-upstream="${upstream}"] [data-route-id]`)]
       .map(row => row.getAttribute('data-route-id'));
-    expect(group('grok_cli').sort()).toEqual(['grok.production.models', 'grok.production.responses']);
+    expect(group('grok_cli').sort()).toEqual(['grok.models', 'grok.responses']);
     expect(group('chatgpt')).toEqual(expect.arrayContaining(['codex.responses', 'codex.responses_websocket', 'codex.audio_transcriptions']));
     expect(group('chatgpt')).not.toContain('codex.realtime_websocket');
     expect(group('openai')).toEqual(expect.arrayContaining(['codex.realtime_websocket', 'codex.live_sideband', 'codex.audio_translations']));
-    expect(group('xai')).toEqual(expect.arrayContaining(['grok.production.language_models', 'xai.production.language_models']));
+    expect(group('xai')).toEqual(expect.arrayContaining(['grok.language_models', 'xai.language_models']));
     const sockets = catalog.querySelector('[data-route-upstream="openai"] [data-route-id="codex.realtime_websocket"]')!;
     expect(sockets.querySelector('[popover] [data-route-upstream-path]')?.parentElement?.textContent).toBe('/v1/realtime' + 'https://api.openai.com');
     expect(sockets.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('direct');
 
     // A WebSocket is not presented as an HTTP GET beside the same path's other methods.
     expect(catalog.querySelector('[data-route-id="codex.responses_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
-    expect(catalog.querySelector('[data-route-id="xai.production.tts_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
-    expect(catalog.querySelector('[data-route-id="xai.production.tts"] .route-method')?.textContent).toBe('POST');
+    expect(catalog.querySelector('[data-route-id="xai.tts_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
+    expect(catalog.querySelector('[data-route-id="xai.tts"] .route-method')?.textContent).toBe('POST');
 
     // Personal-only routes say so; shared-connection routes do not.
     expect(catalog.querySelector('[data-route-id="codex.set_voice"] [data-route-personal-only]')).not.toBeNull();
@@ -1007,7 +1007,7 @@ describe("Dashboard", () => {
       // Only routes without tested evidence are flagged in the table itself.
       expect(catalog.querySelector(`[data-route-id="${id}"] td:nth-child(2) [data-route-evidence]`)?.getAttribute('data-route-evidence') ?? 'tested', id).toBe(evidence);
     }
-    expect(catalog.querySelector('[data-route-id="grok.production.responses"] [data-route-evidence]')).toBeNull();
+    expect(catalog.querySelector('[data-route-id="grok.responses"] [data-route-evidence]')).toBeNull();
     expect(catalog.textContent).not.toContain('当前没有经验证的业务完成结果');
 
     const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
@@ -1056,7 +1056,7 @@ describe("Dashboard", () => {
     expect(xai.getAttribute("data-access-level")).toBe("selected");
     expect(xai.textContent).toContain("指定访问");
     expect(xai.textContent).toContain("可使用上游团队的共享资源");
-    expect(new JSDOM(html).window.document.querySelector('[data-action="give-access"]')?.textContent).not.toContain("surface:xai:production");
+    expect(new JSDOM(html).window.document.querySelector('[data-action="give-access"]')?.textContent).not.toContain("surface:xai");
   });
 
   it("reveals one complete read-only surface comparison without disturbing the access choice", async () => {
@@ -1099,7 +1099,6 @@ describe("Dashboard", () => {
     expect(new JSDOM(html).window.document.querySelector("#console-setup-config")).toBeNull();
     expect(html.match(/name="clients"/g)).toHaveLength(3);
     expect(html).not.toContain("sourcePlanId");
-    expect(html).not.toContain("grok_production");
     expect(html).not.toContain("api.x.ai");
     expect(html).not.toContain("^\\/v1");
   });
@@ -1112,7 +1111,7 @@ describe("Dashboard", () => {
         id: "key_old",
         user_id: "usr_a",
         key_prefix: "mp_old",
-        scopes: ["surface:codex:production"],
+        scopes: ["surface:codex"],
         last_used_at: "2026-07-01T00:00:00.000Z",
         created_at: "2026-01-02T00:00:00.000Z"
       },
@@ -1120,7 +1119,7 @@ describe("Dashboard", () => {
         id: "key_new",
         user_id: "usr_a",
         key_prefix: "mp_new",
-        scopes: ["surface:codex:production", "surface:grok:production"],
+        scopes: ["surface:codex", "surface:grok"],
         last_used_at: "2026-07-20T00:00:00.000Z",
         created_at: "2026-01-03T00:00:00.000Z"
       },

@@ -19,7 +19,6 @@ import type { AppDependencies } from "../types";
  * Issuable subscription credentials: Grok only.
  */
 export type CapabilitySource = "chatgpt" | "grok";
-export type SubscriptionEnvironment = "staging" | "production";
 export type SubscriptionAccountStatus =
   | "pending_credential"
   | "active"
@@ -32,7 +31,6 @@ export type SubscriptionAccountStatus =
 export interface SubscriptionAccountRow {
   id: string;
   capability_source: CapabilitySource;
-  environment: SubscriptionEnvironment;
   label: string;
   status: SubscriptionAccountStatus;
   provider_account_ref: string | null;
@@ -97,7 +95,6 @@ export function publicSubscriptionAccount(row: SubscriptionAccountRow) {
   return {
     id: row.id,
     capability_source: row.capability_source,
-    environment: row.environment,
     label: row.label,
     status: row.status,
     provider_account_ref: row.provider_account_ref,
@@ -115,14 +112,14 @@ export function publicSubscriptionAccount(row: SubscriptionAccountRow) {
 }
 
 /** The columns of `credentials` that describe a Grok subscription account. */
-const SUBSCRIPTION_ACCOUNT_COLUMNS = "id, capability_source, environment, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at";
+const SUBSCRIPTION_ACCOUNT_COLUMNS = "id, capability_source, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at";
 
 // This module owns the Grok rows of `credentials`; ChatGPT rows belong to the Codex credential store.
 const GROK = "capability_source = 'grok'";
 
 export async function listSubscriptionAccounts(env: Env): Promise<SubscriptionAccountRow[]> {
   const result = await env.DB.prepare(
-    `SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE ${GROK} ORDER BY environment ASC, created_at ASC`
+    `SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE ${GROK} ORDER BY created_at ASC`
   ).all<SubscriptionAccountRow>();
   return result.results ?? [];
 }
@@ -138,26 +135,23 @@ export async function createSubscriptionAccount(
   env: Env,
   input: {
     capability_source: CapabilitySource;
-    environment: SubscriptionEnvironment;
     label: string;
     provider_account_ref?: string | null;
   },
   now = new Date()
 ): Promise<SubscriptionAccountRow> {
   assertCapabilitySource(input.capability_source);
-  assertEnvironment(input.environment);
   // Create without encrypted material as pending — not usable for model traffic until import.
   const id = generateId("sub");
   const ts = nowIso(now);
   await env.DB.prepare(
     `INSERT INTO credentials
-       (id, capability_source, environment, label, status, provider_account_ref, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'pending_credential', ?, ?, ?)`
+       (id, capability_source, label, status, provider_account_ref, created_at, updated_at)
+     VALUES (?, ?, ?, 'pending_credential', ?, ?, ?)`
   ).bind(
     id,
     input.capability_source,
-    input.environment,
-    input.label.trim() || `${input.capability_source}-${input.environment}`,
+    input.label.trim() || input.capability_source,
     input.provider_account_ref ?? null,
     ts,
     ts
@@ -366,12 +360,6 @@ function assertCapabilitySource(value: string): asserts value is CapabilitySourc
       "invalid_request_error",
       "invalid_capability_source"
     );
-  }
-}
-
-function assertEnvironment(value: string): asserts value is SubscriptionEnvironment {
-  if (value !== "staging" && value !== "production") {
-    throw new HttpError(400, "environment must be staging or production", "invalid_request_error", "invalid_environment");
   }
 }
 

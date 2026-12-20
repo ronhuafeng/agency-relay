@@ -202,7 +202,7 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
   expect(fixture.db.operatorMutationAudit.some((row) => row.result === "ok" && String(row.action).startsWith("user."))).toBe(false);
 
   const created = await createUser(fixture, "key-owner@example.com");
-  const key = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+  const key = await createKey(fixture, created.user.id, ["surface:codex"]);
   for (const url of [`${DASHBOARD}/me`, `${DASHBOARD}/admin`, "https://api.trustedtunnel.app/admin/usage?scope=all&limit=1"]) {
     const response = await consoleCall(fixture, url, { bearer: key.api_key, session: "none" });
     expect(response.status, url).toBe(403);
@@ -311,7 +311,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
   expect(JSON.stringify(demoted)).not.toContain("key_hash");
 
   const owner = await createUser(fixture, "rename-owner@example.com");
-  const kept = await createKey(fixture, owner.user.id, ["surface:codex:production"]);
+  const kept = await createKey(fixture, owner.user.id, ["surface:codex"]);
   await importSharedAuth(fixture);
   const allowance = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {
     method: "PUT",
@@ -329,7 +329,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
     previous_email: "rename-owner@example.com"
   });
   expect(fixture.db.apiKeys.get(kept.key.id)?.user_id).toBe(owner.user.id);
-  expect(fixture.db.surfaceCreditPolicies.get(`${owner.user.id}:surface:codex:production`)?.monthly_allowance).toBe(7);
+  expect(fixture.db.surfaceCreditPolicies.get(`${owner.user.id}:surface:codex`)?.monthly_allowance).toBe(7);
   const collision = await admin(fixture, "https://api.trustedtunnel.app/admin/users/life_other/email", {
     method: "POST",
     body: { email: "renamed@example.com" }

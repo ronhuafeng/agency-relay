@@ -67,13 +67,13 @@ describe("console browser writes", () => {
     const person = [...fixture.db.users.values()].find(user => user.email === "browser@example.com")!;
     expect(person.id).toMatch(/^usr_/);
 
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const jsonKey = await admin(fixture, `${dashboard}/admin/ui/keys`, {
       method: "POST",
       body: {
         user_id: String(person.id),
         name: "Browser key",
-        scopes: ["surface:codex:production"],
+        scopes: ["surface:codex"],
         codex_credential_account_id: SHARED_CODEX_AUTH_ID
       }
     });

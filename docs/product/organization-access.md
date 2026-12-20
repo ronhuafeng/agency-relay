@@ -224,7 +224,7 @@ Supported key writers explicitly store a nonempty `family_id`; replacement keeps
 
 ## 6. Default and sticky credentials
 
-An administrator configures one default physical credential per surface. The Codex default selects a compatible shared ChatGPT production account, never a personal account. Grok and xAI each independently select a compatible Grok production account; their default values may be equal. No official xAI API-key slot is introduced.
+An administrator configures one default physical credential per surface. The Codex default selects a compatible shared ChatGPT connection, never a personal one. Grok and xAI each independently select a compatible Grok connection; their default values may be equal. No official xAI API-key slot is introduced.
 
 A self-service request contains name, requested surfaces and expiry. An active human may explicitly choose their own personal ChatGPT connection for the Codex surface. Other selections use organization defaults; self-service cannot select organization account IDs. Validate the compatibility and usability of every selected connection and commit key, all bindings, family state and success audit together. Missing, incompatible or unusable selections fail the entire creation; no partial key is returned. Compatibility alone is not readiness, and an expired-but-refreshable token is not automatically a disconnected account.
 

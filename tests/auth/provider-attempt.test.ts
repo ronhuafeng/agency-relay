@@ -14,7 +14,7 @@ describe("Provider Attempt gate", () => {
     const attempt = await admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
       requestContext: { requestId: "month_boundary", startedAt: Date.parse("2026-07-31T23:59:59.000Z") },
       auth: { user: { id: "user_provider_attempt" }, apiKey: { id: "key_provider_attempt" } } as never,
-      plan: listExecutionPlans().find(({ id }) => id === "grok.production.responses")! });
+      plan: listExecutionPlans().find(({ id }) => id === "grok.responses")! });
     await attempt.complete(OK);
     expect(sqlite.prepare("SELECT period_start, admitted_at FROM credit_admissions").get())
       .toEqual({ period_start: "2026-08-01", admitted_at: COMPLETED_AT.toISOString() });
@@ -25,7 +25,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture();
     sqlite.exec(`
       INSERT INTO user_surface_credit_usage VALUES
-        ('user_provider_attempt', 'surface:grok:production', '2026-08-01', 1, 1, '2026-08-01', NULL);
+        ('user_provider_attempt', 'surface:grok', '2026-08-01', 1, 1, '2026-08-01', NULL);
       CREATE TRIGGER reject_admission BEFORE INSERT ON credit_admissions
       BEGIN SELECT RAISE(ABORT, 'synthetic_fact_failure'); END;
     `);
@@ -46,7 +46,7 @@ describe("Provider Attempt gate", () => {
     expect(sqlite.prepare("SELECT count(*) AS count FROM request_audit").get()).toEqual({ count: 0 });
     expect((await listSurfaceCreditStates(env, COMPLETED_AT, "user_provider_attempt"))[1]?.reconciliation)
       .toMatchObject({ recorded_admission_credits: 1, terminal_confirmed_credits: 0, terminal_unconfirmed_credits: 1, balance_difference: 0 });
-    expect(errorSpy).toHaveBeenCalledWith('{"event":"request_accounting_failed","plan_id":"grok.production.responses"}');
+    expect(errorSpy).toHaveBeenCalledWith('{"event":"request_accounting_failed","plan_id":"grok.responses"}');
   });
 
   it("keeps confirmation after audit retention and rejects a mismatched terminal identity", async () => {
@@ -81,7 +81,7 @@ describe("Provider Attempt gate", () => {
   it("rejects a duplicate admission identity without committing a second debit", async () => {
     const { env, sqlite } = fixture();
     const input = { user_id: "user_provider_attempt", key_id: "key_provider_attempt",
-      surface_grant: "surface:grok:production" as const, plan_id: "grok.production.responses",
+      surface_grant: "surface:grok" as const, plan_id: "grok.responses",
       credit_charge: 1, attempt_id: "same_attempt" };
     await consumeSurfaceCredits(env, input, STARTED_AT);
     await expect(consumeSurfaceCredits(env, input, STARTED_AT)).rejects.toThrow();
@@ -91,7 +91,7 @@ describe("Provider Attempt gate", () => {
 
   it("reports request-local admission phase timings without durable fields", async () => {
     const { env } = fixture();
-    const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
+    const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
     const ticks = [100, 350, 500].map((offset) => new Date(STARTED_AT.getTime() + offset));
 
     const attempt = await admitProviderAttempt({ fetch,
@@ -121,7 +121,7 @@ describe("Provider Attempt gate", () => {
   it("admits one charge and commits one terminal audit and Responses aggregate", async () => {
     const { env, sqlite } = fixture();
     const waits: Promise<unknown>[] = [];
-    const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses");
+    const plan = listExecutionPlans().find(({ id }) => id === "grok.responses");
     expect(plan).toBeDefined();
     const attempt = await admitProviderAttempt({ fetch,
       env,
@@ -139,7 +139,7 @@ describe("Provider Attempt gate", () => {
     });
     expect(attempt.credential).toEqual({
       accessToken: "grok-access-token",
-      physicalAccountId: "grok_production"
+      physicalAccountId: "grok_connection"
     });
     expect(sqlite.prepare(`
       SELECT consumed_credits, admitted_attempts
@@ -200,7 +200,7 @@ describe("Provider Attempt gate", () => {
              reasoning_tokens, total_tokens, provider_cost_usd_ticks
       FROM request_audit
     `).get()).toEqual({
-      plan_id: "grok.production.responses",
+      plan_id: "grok.responses",
       status: "error",
       upstream_status: 200,
       error_code: "relay_postprocess_failed",
@@ -227,7 +227,7 @@ describe("Provider Attempt gate", () => {
     });
     expect(sqlite.prepare(`
       SELECT last_success_at, last_failure_at
-      FROM credentials WHERE id = 'grok_production'
+      FROM credentials WHERE id = 'grok_connection'
     `).get()).toEqual({
       last_success_at: COMPLETED_AT.toISOString(),
       last_failure_at: null
@@ -238,7 +238,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture();
     const waits: Promise<unknown>[] = [];
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const plan = listExecutionPlans().find(({ id }) => id === "grok.production.models")!;
+    const plan = listExecutionPlans().find(({ id }) => id === "grok.models")!;
     const attempt = await admitProviderAttempt({ fetch,
       env,
       ctx: { waitUntil: (promise) => waits.push(promise) },
@@ -272,13 +272,13 @@ describe("Provider Attempt gate", () => {
         .toEqual({ count: 0 });
       expect(sqlite.prepare(`
         SELECT last_success_at, last_failure_at
-        FROM credentials WHERE id = 'grok_production'
+        FROM credentials WHERE id = 'grok_connection'
       `).get()).toEqual({
         last_success_at: null,
         last_failure_at: COMPLETED_AT.toISOString()
       });
       expect(errorSpy).toHaveBeenCalledWith(
-        '{"event":"provider_attempt_conflict","plan_id":"grok.production.models"}'
+        '{"event":"provider_attempt_conflict","plan_id":"grok.models"}'
       );
     } finally {
       errorSpy.mockRestore();
@@ -287,7 +287,7 @@ describe("Provider Attempt gate", () => {
 
   it("does not consume Credit when Credential Slot resolution fails", async () => {
     const { env, sqlite } = fixture({ credentialFailure: true });
-    const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
+    const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
 
     await expect(admitProviderAttempt({ fetch,
       env,
@@ -309,7 +309,7 @@ describe("Provider Attempt gate", () => {
 
   it("fails closed before Credit when the key has no binding for the Surface", async () => {
     const { env, sqlite } = fixture({ omitBinding: true });
-    const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
+    const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
 
     await expect(admitProviderAttempt({ fetch,
       env,
@@ -329,7 +329,7 @@ describe("Provider Attempt gate", () => {
 
   it("rejects exhausted Credit before creating a Provider Attempt", async () => {
     const { env, sqlite } = fixture({ allowance: 0 });
-    const plan = listExecutionPlans().find(({ id }) => id === "grok.production.responses")!;
+    const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
 
     await expect(admitProviderAttempt({ fetch,
       env,
@@ -355,7 +355,7 @@ function admit(env: Env) {
   return admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
     requestContext: { requestId: "repeatable_caller_id", startedAt: STARTED_AT.getTime() },
     auth: { user: { id: "user_provider_attempt" }, apiKey: { id: "key_provider_attempt" } } as never,
-    plan: listExecutionPlans().find(({ id }) => id === "grok.production.responses")! });
+    plan: listExecutionPlans().find(({ id }) => id === "grok.responses")! });
 }
 
 function fixture(options: {
@@ -377,9 +377,9 @@ function fixture(options: {
   );
   sqlite.prepare(
     `INSERT INTO credentials
-     (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
-     VALUES (?, 'grok', 'production', 'Grok', 'active', 1, ?, ?)`
-  ).run("grok_production", STARTED_AT.toISOString(), STARTED_AT.toISOString());
+     (id, capability_source, label, status, refresh_available, created_at, updated_at)
+     VALUES (?, 'grok', 'Grok', 'active', 1, ?, ?)`
+  ).run("grok_connection", STARTED_AT.toISOString(), STARTED_AT.toISOString());
   sqlite.prepare(
     `INSERT INTO api_keys
        (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
@@ -389,17 +389,17 @@ function fixture(options: {
     "user_provider_attempt",
     "cfwd_test_provider",
     "hash",
-    '["surface:grok:production"]',
+    '["surface:grok"]',
     STARTED_AT.toISOString()
   );
   if (!options.omitBinding) {
     sqlite.prepare(
     `INSERT INTO api_key_surface_credentials
        (api_key_id, surface_grant, credential_id, created_at, updated_at)
-     VALUES (?, 'surface:grok:production', ?, ?, ?)`
+     VALUES (?, 'surface:grok', ?, ?, ?)`
     ).run(
       "key_provider_attempt",
-      "grok_production",
+      "grok_connection",
       STARTED_AT.toISOString(),
       STARTED_AT.toISOString()
     );
@@ -410,7 +410,7 @@ function fixture(options: {
      VALUES (?, ?, 'limited', ?, ?, ?)`
   ).run(
     "user_provider_attempt",
-    "surface:grok:production",
+    "surface:grok",
     options.allowance ?? 2,
     STARTED_AT.toISOString(),
     STARTED_AT.toISOString()

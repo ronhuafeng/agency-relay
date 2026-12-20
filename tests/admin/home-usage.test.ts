@@ -49,22 +49,22 @@ describe("organization Home usage projection", () => {
   it.each(["7d", "30d"])("reuses the report's complete %s ledger projection and measurement coverage", async range => {
     const fixture = makeFixture();
     for (let index = 0; index < 251; index++) {
-      fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "grok.production.responses", response_model: `model-${index}`, requests: 2, ok_requests: 1, error_requests: 1, token_measurements: 1, cost_measurements: 1});
+      fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "grok.responses", response_model: `model-${index}`, requests: 2, ok_requests: 1, error_requests: 1, token_measurements: 1, cost_measurements: 1});
     }
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-23", plan_id: "grok.production.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-01", plan_id: "grok.production.responses", response_model: "older", requests: 8, ok_requests: 8});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", plan_id: "grok.production.responses", response_model: "outside", requests: 999});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "xai.production.responses", requests: 3});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-23", plan_id: "grok.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-01", plan_id: "grok.responses", response_model: "older", requests: 8, ok_requests: 8});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", plan_id: "grok.responses", response_model: "outside", requests: 999});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "xai.responses", requests: 3});
     fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "codex.responses", requests: 2, ok_requests: 2, total_tokens: 50, token_measurements: 2, provider_cost_usd_ticks: 123, cost_measurements: 2});
-    const media: MediaUsageSummaryRow = {user_id: "usage-owner", email: null, first_day: "2026-06-24", last_day: "2026-06-24", plan_id: "xai.production.videos_generations", capability: "video_generation", started_jobs: 3, completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, video_seconds: 1.5, output_measurements: 1, duration_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 1, last_seen_at: "2026-06-24T12:00:00.000Z"};
-    fixture.db.seedMediaUsageSummary(media, [media, {...media, plan_id: "xai.production.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, cost_measurements: 0}]);
+    const media: MediaUsageSummaryRow = {user_id: "usage-owner", email: null, first_day: "2026-06-24", last_day: "2026-06-24", plan_id: "xai.videos_generations", capability: "video_generation", started_jobs: 3, completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, video_seconds: 1.5, output_measurements: 1, duration_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 1, last_seen_at: "2026-06-24T12:00:00.000Z"};
+    fixture.db.seedMediaUsageSummary(media, [media, {...media, plan_id: "xai.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, cost_measurements: 0}]);
 
     const home = await open(fixture, `view=overview&range=${range}`);
     const report = await open(fixture, `view=usage&range=${range}`);
     expect(home.response.status).toBe(200);
     expect(report.response.status).toBe(200);
     expect(projection(home.document)).toEqual(projection(report.document));
-    const grok = home.document.querySelector('[data-trend-plan="grok.production.responses"]')!;
+    const grok = home.document.querySelector('[data-trend-plan="grok.responses"]')!;
     const requests = range === "7d" ? "503" : "511";
     expect(metric(grok, "请求")).toBe(requests);
     expect(metric(grok, "失败")).toBe("251");
@@ -75,7 +75,7 @@ describe("organization Home usage projection", () => {
     expect(home.document.querySelector(".usage-trend-endpoints")).toBeNull();
     expect(home.document.body.textContent).not.toContain("OpenAI Standard");
     expect(home.document.body.textContent).not.toContain("不是结算账单");
-    expect(metric(home.document.querySelector('[data-trend-plan="xai.production.responses"]')!, "令牌")).toBe("未记录 · 覆盖 0/3");
+    expect(metric(home.document.querySelector('[data-trend-plan="xai.responses"]')!, "令牌")).toBe("未记录 · 覆盖 0/3");
     const video = home.document.querySelector('[data-trend-capability="video_generation"]')!;
     expect(metric(video, "输出")).toBe("0 · 已记录 1/3 次终态");
     expect(metric(video, "时长")).toBe("1.5 秒 · 已记录 1/3 次终态");
@@ -89,7 +89,7 @@ describe("organization Home usage projection", () => {
 
   it("shows no series or numerical usage metrics when the range has no observed ledger rows", async () => {
     const fixture = makeFixture();
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", plan_id: "grok.production.responses", requests: 999});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", plan_id: "grok.responses", requests: 999});
     const {response, document} = await open(fixture, "view=overview&range=7d");
     expect(response.status).toBe(200);
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();

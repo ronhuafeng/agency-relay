@@ -3,7 +3,7 @@ import { test, expect, expectAccountRole } from "./fixtures";
 
 async function expectTokenEvidence(chart: Locator) {
   const point = (day: string, plan: string) => chart.locator(`[data-chart-day="${day}"] [data-daily-plan="${plan}"]`).getByRole("img");
-  const measured = point("2026-06-24", "grok.production.responses");
+  const measured = point("2026-06-24", "grok.responses");
   await expect(measured).toHaveAccessibleName(/已记录令牌：0 · 已记录 1\/4/);
   expect((await measured.boundingBox())!.height).toBeGreaterThan(0);
   await expect(measured).not.toHaveCSS("fill", "rgba(0, 0, 0, 0)");
@@ -13,7 +13,7 @@ async function expectTokenEvidence(chart: Locator) {
   await expect(missing).not.toHaveCSS("stroke", "none");
   await expect(missing).not.toHaveCSS("stroke-dasharray", "none");
 
-  const empty = point("2026-06-21", "grok.production.responses");
+  const empty = point("2026-06-21", "grok.responses");
   await expect(empty).toHaveAccessibleName(/没有请求记录/);
   await expect(empty).toHaveCSS("stroke", "none");
   await expect(empty).toHaveCSS("fill", "rgba(0, 0, 0, 0)");
@@ -26,7 +26,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await page.goto("/admin?view=overview&range=7d");
     const trends = page.getByRole("region", {name: "按日用量趋势"});
     await expect(trends).toBeVisible();
-    const grok = page.locator('[data-trend-plan="grok.production.responses"]');
+    const grok = page.locator('[data-trend-plan="grok.responses"]');
     await expect(trends.locator("details.usage-chart-description")).toHaveCount(0);
     await expect(trends.locator(".usage-bar-plot")).toHaveCount(1);
     expect(await grok.locator(".usage-metrics").textContent()).toContain("0 · 已记录 1/4 次请求");

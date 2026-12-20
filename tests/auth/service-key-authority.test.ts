@@ -24,14 +24,14 @@ for (const action of ["issue", "rename", "revoke"] as const) {
     try {
       db.sqlite.prepare("INSERT INTO users (id,email,canonical_email,role,status,login_capable,account_kind,created_at,updated_at) VALUES ('manager','manager@example.com','manager@example.com','admin','active',1,'human',?,?)").run(at, at);
       const service = await commitServiceAccount(env, operator, "Build automation", now);
-      db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex:production'").run(service.id);
-      db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex:production','limited',12,?,?)").run(service.id, at, at);
-      db.sqlite.prepare("INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('synthetic-account','shared','Synthetic','production','active',?,?,'chatgpt')").run(at, at);
-      db.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES ('existing',?,'display-only','not-a-working-hash','active','[\"surface:codex:production\"]','Before','family:existing','2026-12-01T00:00:00.000Z',?)").run(service.id, at);
+      db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex'").run(service.id);
+      db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex','limited',12,?,?)").run(service.id, at, at);
+      db.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('synthetic-account','shared','Synthetic','active',?,?,'chatgpt')").run(at, at);
+      db.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES ('existing',?,'display-only','not-a-working-hash','active','[\"surface:codex\"]','Before','family:existing','2026-12-01T00:00:00.000Z',?)").run(service.id, at);
       const existing = (await getApiKeyById(env, "existing"))!;
       armed = true;
       const outcome = await (action === "issue"
-        ? commitIssuedKey(env, manager, { user_id: service.id, name: "New key", scopes: ["surface:codex:production"], expires_at: "2026-12-01T00:00:00.000Z", selections: [{ surface_grant: "surface:codex:production", credential_account_id: "synthetic-account" }], action: "key.create" }, now)
+        ? commitIssuedKey(env, manager, { user_id: service.id, name: "New key", scopes: ["surface:codex"], expires_at: "2026-12-01T00:00:00.000Z", selections: [{ surface_grant: "surface:codex", credential_account_id: "synthetic-account" }], action: "key.create" }, now)
         : action === "rename" ? renameMemberKey(env, manager, service.id, existing.id, "After", now)
           : revokeKey(env, manager, existing, now)).then(() => "changed", error => error.code as string);
       expect(outcome).toBe(drift === "none" ? "changed" : "console_identity_changed");

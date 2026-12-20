@@ -22,11 +22,11 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const service=await commitServiceAccount(f.env,operator,"Nightly automation",now);
   const foreign=await commitServiceAccount(f.env,operator,"Unrelated project",now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:owner.id,expected_revision:0},now);
-  db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id=? AND surface_grant='surface:codex:production'").run(service.id);
-  db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex:production','limited',12,'t','t')").run(service.id);
+  db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id=? AND surface_grant='surface:codex'").run(service.id);
+  db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex','limited',12,'t','t')").run(service.id);
   db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('private-upstream-id','shared','Private upstream label','production','active','t','t','chatgpt');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','private-upstream-id','t','t');`);
+    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('private-upstream-id','shared','Private upstream label','active','t','t','chatgpt');
+    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','private-upstream-id','t','t');`);
   await f.tokenAuthority.saveToken({auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const call=(path:string,options:{person?:string;method?:string;body?:Record<string,unknown>;html?:boolean;origin?:string|null}={})=>{
     const method=options.method??"GET";const headers=new Headers({Cookie:`__Host-agency-console=${tokens[options.person??owner.id]}`,Accept:options.html?"text/html":"application/json"});
@@ -253,7 +253,7 @@ it("human disable preserves the exact service and copied bearer until a separate
   const f=await fixture();try {
     const key=await f.create();
     const request=new Request('https://api.trustedtunnel.app/v1/models',{headers:{Authorization:`Bearer ${key.api_key}`}});
-    const authenticate=()=>authenticateEndUser(request,f.f.env,f.f.ctx,{requiredSurfaceGrant:'surface:codex:production'},f.now);
+    const authenticate=()=>authenticateEndUser(request,f.f.env,f.f.ctx,{requiredSurfaceGrant:'surface:codex'},f.now);
     expect((await authenticate()).user.id===f.service.id).toBe(true);
     const rows=()=>JSON.stringify([
       f.db.sqlite.prepare("SELECT * FROM users WHERE id=?").get(f.service.id),
@@ -293,7 +293,7 @@ it("bounds the administrator impact projection and distinguishes truncation from
       const service=await commitServiceAccount(f.f.env,operator,`Service ${i.toString().padStart(2,'0')}`,f.now);
       await commitServiceOwner(f.f.env,operator,service.id,{owner_user_id:f.owner.id,expected_revision:0},f.now);
     }
-    for(let i=0;i<11;i++)f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at) VALUES (?,?,?,'display-only-not-a-hash','active','["surface:codex:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(`display-${i}`,f.service.id,`display_${i}`,`Build ${i}`,`family-${i}`,f.now.toISOString());
+    for(let i=0;i<11;i++)f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at) VALUES (?,?,?,'display-only-not-a-hash','active','["surface:codex"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(`display-${i}`,f.service.id,`display_${i}`,`Build ${i}`,`family-${i}`,f.now.toISOString());
     const impact=await readAssignedServiceImpact(f.f.env,f.owner.id);
     expect(impact.known).toBe(true);if(!impact.known)throw new Error('Expected known impact');
     expect(impact.services).toHaveLength(20);expect(impact.moreServices).toBe(true);
@@ -382,7 +382,7 @@ it("paginates same-time admissions and expires only their lookup index after sev
     const hash = new URL(path, origin).searchParams.get("receipts")!;
     const insert = f.db.sqlite.prepare(`INSERT INTO credit_admissions
       (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
-      VALUES (?,?,?,'surface:codex:production',?,'codex.responses',1,?)`);
+      VALUES (?,?,?,'surface:codex',?,'codex.responses',1,?)`);
     const index = f.db.sqlite.prepare("INSERT INTO credit_admission_lookups VALUES (?,?,?)");
     const boundary = f.now.getTime() - 7 * 86400000;
     function seed(id: string, when: number) {

@@ -5,7 +5,7 @@ import { commitCredentialDefault, disconnectCredential, migrateCredentialBinding
 import { consumeSurfaceCredits } from "../../src/auth/credits";
 import { createTestD1 } from "../support/sqlite-d1";
 
-const CODEX = "surface:codex:production";
+const CODEX = "surface:codex";
 const NOW = new Date("2026-10-25T00:00:00Z");
 const member = (id: string): KeyActor => ({ kind: "access", userId: id, email: id + "@example.test", role: id === "admin" ? "admin" : "user", sessionEpoch: 0, requestId: null, subject: null });
 const operator: KeyActor = {kind:"admin_secret", userId:null, email:null, subject:null, role:null, requestId:null};

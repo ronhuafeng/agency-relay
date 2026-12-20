@@ -78,7 +78,6 @@ describe("Subscription credential drivers", () => {
     const publicRow = publicSubscriptionAccount({
       id: "sub_1",
       capability_source: "grok",
-      environment: "staging",
       label: "grok-stg",
       status: "active",
       provider_account_ref: null,
@@ -106,7 +105,6 @@ describe("Subscription account admin APIs", () => {
       method: "POST",
       body: {
         capability_source: "grok",
-        environment: "staging",
         label: "grok-staging"
       }
     });
@@ -146,13 +144,12 @@ describe("Subscription account admin APIs", () => {
     ]);
   });
 
-  it("allows multiple accounts for the same source and environment", async () => {
+  it("allows multiple accounts for the same source", async () => {
     const fixture = makeSubscriptionFixture();
     const first = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
         capability_source: "grok",
-        environment: "production",
         label: "grok-prod"
       }
     });
@@ -161,15 +158,14 @@ describe("Subscription account admin APIs", () => {
       method: "POST",
       body: {
         capability_source: "grok",
-        environment: "production",
         label: "grok-prod-2"
       }
     });
     expect(second.status).toBe(201);
     const listed = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", { method: "GET" });
-    const body = await listed.json() as { accounts: Array<{ environment: string; capability_source: string }> };
+    const body = await listed.json() as { accounts: Array<{ capability_source: string }> };
     expect(body.accounts.filter((account) =>
-      account.environment === "production" && account.capability_source === "grok"
+      account.capability_source === "grok"
     )).toHaveLength(2);
   });
 
@@ -179,7 +175,6 @@ describe("Subscription account admin APIs", () => {
       method: "POST",
       body: {
         capability_source: "grok",
-        environment: "production",
         label: "grok-prod"
       }
     });
@@ -241,7 +236,7 @@ describe("Grok credential authority path", () => {
       key_prefix: keyPrefix(plaintext),
       key_hash: hash,
       status: "active",
-      scopes: JSON.stringify(["surface:grok:production"]),
+      scopes: JSON.stringify(["surface:grok"]),
       expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       created_at: "2026-07-24T00:00:00.000Z",
@@ -285,7 +280,7 @@ describe("Grok credential authority path", () => {
       key_prefix: keyPrefix(plaintext),
       key_hash: hash,
       status: "active",
-      scopes: JSON.stringify(["surface:grok:production"]),
+      scopes: JSON.stringify(["surface:grok"]),
       expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       created_at: "2026-07-24T00:00:00.000Z",
@@ -294,7 +289,6 @@ describe("Grok credential authority path", () => {
     fixture.db.seedSubscriptionAccount({
       id: "sub_grok",
       capability_source: "grok",
-      environment: "production",
       label: "grok-prod",
       status: "active",
       provider_account_ref: null,
@@ -309,7 +303,7 @@ describe("Grok credential authority path", () => {
       created_at: "2026-07-24T00:00:00.000Z",
       updated_at: "2026-07-24T00:00:00.000Z"
     });
-    fixture.db.seedCredentialBinding("key_1", "surface:grok:production", "sub_grok");
+    fixture.db.seedCredentialBinding("key_1", "surface:grok", "sub_grok");
     await fixture.env.TOKEN_AUTHORITY.get(
       fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok")
     ).saveSubscriptionCredential({
@@ -473,15 +467,11 @@ class SubscriptionTestDatabase {
   seedSubscriptionAccount(row: Record<string, unknown>): void {
     this.sqlite.prepare(
       `INSERT INTO credentials
-         (id, capability_source, environment, label, status, provider_account_ref,
-          expires_at, refresh_available, last_refresh_at, reauth_required_at,
-          last_success_at, last_failure_at, last_test_at, last_test_status,
-          created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, capability_source, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
       row.id,
       row.capability_source,
-      row.environment,
       row.label,
       row.status,
       row.provider_account_ref,

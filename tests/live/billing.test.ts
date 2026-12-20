@@ -129,8 +129,8 @@ async function usageCounts(): Promise<UsageCounts> {
   };
   return {
     codexResponses: await totals("codex.responses", "rows", "requests"),
-    grokResponses: await totals("grok.production.responses", "rows", "requests"),
-    grokImages: await totals("grok.production.images_generations", "media_rows", "started_jobs"),
-    grokVideos: await totals("grok.production.videos_generations", "media_rows", "started_jobs")
+    grokResponses: await totals("grok.responses", "rows", "requests"),
+    grokImages: await totals("grok.images_generations", "media_rows", "started_jobs"),
+    grokVideos: await totals("grok.videos_generations", "media_rows", "started_jobs")
   };
 }

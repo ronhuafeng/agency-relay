@@ -50,7 +50,7 @@ export async function readKeyReceipts(env: Env, owner: string, key: string, now:
   return {
     keyLabel: ownedKey.name || ownedKey.key_prefix,
     keyPrefix: ownedKey.key_prefix,
-    includesCodex: parseApiKeyScopes(ownedKey.scopes).includes("surface:codex:production"),
+    includesCodex: parseApiKeyScopes(ownedKey.scopes).includes("surface:codex"),
     rows: results.slice(0, pageSize),
     next: results.length > pageSize ? results[pageSize - 1]!.attempt_id : null
   };

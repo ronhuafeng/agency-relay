@@ -8,11 +8,11 @@ const actor: KeyActor = { kind: "admin_secret", userId: null, email: null, subje
 function seed(db: ReturnType<typeof createTestD1>) {
   db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at,account_kind) VALUES ('owner','active','t','t','human');
     UPDATE organization_surface_credit_defaults SET monthly_allowance = 100;
-    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','production','active','t','t','chatgpt');
+    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','active','t','t','chatgpt');
     INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
-      VALUES ('source','owner','synthetic','synthetic-hash','active','["surface:codex:production"]','Before','family:source','2026-12-01T00:00:00.000Z','2026-09-01T00:00:00.000Z');
+      VALUES ('source','owner','synthetic','synthetic-hash','active','["surface:codex"]','Before','family:source','2026-12-01T00:00:00.000Z','2026-09-01T00:00:00.000Z');
     INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      VALUES ('source','surface:codex:production','account','t','t');`);
+      VALUES ('source','surface:codex','account','t','t');`);
 }
 
 it("confirms a committed rename when concurrent key use advances last_used_at", async () => {
@@ -66,8 +66,8 @@ it("does not add a success-change audit or claim a new revoke for a stale alread
 it.each(["2026-10-02T02:00:00+03:00", "2026-10-02T02:00:00+0300", "October 1, 2026 00:00:00 GMT"])("counts accepted expiry %s with the authentication parser",async expiry=>{
   const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);expect(resolveKeyExpiry(expiry,new Date("2026-09-01T00:00:00Z"))).toBe(expiry);db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='source'").run(expiry);db.sqlite.exec(`
-    INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('current','owner','display','another-hash','active','["surface:codex:production"]','family:source','2026-12-01T00:00:00Z','t');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('current','surface:codex:production','account','t','t');`);
+    INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('current','owner','display','another-hash','active','["surface:codex"]','family:source','2026-12-01T00:00:00Z','t');
+    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('current','surface:codex','account','t','t');`);
     const result=await replaceMemberKey(env,actor,"owner","source",null,now);
     expect(result.old_key_remains_active).toBe(false);expect(result.previous.lifecycle.state).toBe("expired");
     expect(result.previous.expires_at).toBe(expiry);
@@ -103,7 +103,7 @@ for (const operation of ["rename", "revoke", "replace"] as const) {
 
 
 it("rejects an active-key phantom after capacity observation without a false issuance audit",async()=>{
-  let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;db.sqlite.exec(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('phantom','owner','display-phantom','invalid-phantom','active','["surface:codex:production"]','family:phantom','2099-01-01T00:00:00.000Z','t')`);}}});
+  let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;db.sqlite.exec(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('phantom','owner','display-phantom','invalid-phantom','active','["surface:codex"]','family:phantom','2099-01-01T00:00:00.000Z','t')`);}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);insert=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe("key_inventory_changed");expect(db.sqlite.prepare("SELECT id FROM api_keys ORDER BY id").all()).toEqual([{id:"phantom"},{id:"source"}]);

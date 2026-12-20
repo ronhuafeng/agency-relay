@@ -17,7 +17,7 @@ export function accountChoices(model: AdminDashboardAccessModel, client: Client)
   })) ?? null;
   if (client === "xai" && model.xaiAccess === null) return null;
   const permitted = client === "xai" ? new Set(model.xaiAccess?.filter(row => row.granted).map(row => row.account_id)) : null;
-  return model.subscriptionAccounts?.filter(account => account.capability_source === "grok" && account.environment === "production").map(account => {
+  return model.subscriptionAccounts?.filter(account => account.capability_source === "grok").map(account => {
     const hasPermission = permitted === null || permitted.has(account.id);
     return {id: account.id, label: account.label, status: hasPermission ? projectGrokIdentity({account, nowMs}).statusLabel : "未授权",
       disabled: !hasPermission || isAdministrativeTerminal(account.status)};

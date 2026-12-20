@@ -182,8 +182,8 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "按该服务自己的协议创建模型响应。",
         cells: {
           codex: tested("已包含", ["codex.responses"], "已实测图片、录音和音频文件引用。可用输入类型取决于模型。"),
-          grok: capability("included", "Grok CLI 协议", ["grok.production.responses"]),
-          xai: capability("team_access", "xAI 协议", ["xai.production.responses"])
+          grok: capability("included", "Grok CLI 协议", ["grok.responses"]),
+          xai: capability("team_access", "xAI 协议", ["xai.responses"])
         }
       },
       {
@@ -193,7 +193,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: capability("included", "Codex CLI"),
           grok: capability("in_client", "在 Grok Build 中"),
-          xai: capability("team_access", "远程", ["xai.production.responses_compact"])
+          xai: capability("team_access", "远程", ["xai.responses_compact"])
         }
       },
       {
@@ -202,10 +202,10 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "服务商的对话调用。支持的服务可以稍后取回延迟结果。",
         cells: {
           codex: unavailable(),
-          grok: capability("included", "已包含", ["grok.production.chat_completions"]),
+          grok: capability("included", "已包含", ["grok.chat_completions"]),
           xai: capability("team_access", "已包含", [
-            "xai.production.chat_completions",
-            "xai.production.chat_deferred_completion"
+            "xai.chat_completions",
+            "xai.chat_deferred_completion"
           ])
         }
       },
@@ -217,8 +217,8 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           codex: unavailable(),
           grok: unavailable(),
           xai: capability("team_access", "读取与删除", [
-            "xai.production.response",
-            "xai.production.response_delete"
+            "xai.response",
+            "xai.response_delete"
           ])
         }
       }
@@ -234,8 +234,8 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "按服务商支持的提示和选项生成图像。",
         cells: {
           codex: tested("已实测", ["codex.images_generations"]),
-          grok: capability("included", "已包含", ["grok.production.images_generations"]),
-          xai: capability("team_access", "团队访问", ["xai.production.images_generations"])
+          grok: capability("included", "已包含", ["grok.images_generations"]),
+          xai: capability("team_access", "团队访问", ["xai.images_generations"])
         }
       },
       codexCapability("image_variations", "图片变体", "以原图为基础生成不同版本。", exploratory(["codex.image_variations"])),
@@ -246,8 +246,8 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "按服务商的图像协议编辑图像。",
         cells: {
           codex: tested("已实测", ["codex.images_edits"]),
-          grok: capability("included", "已包含", ["grok.production.images_edits"]),
-          xai: capability("team_access", "团队访问", ["xai.production.images_edits"])
+          grok: capability("included", "已包含", ["grok.images_edits"]),
+          xai: capability("team_access", "团队访问", ["xai.images_edits"])
         }
       },
       {
@@ -257,16 +257,16 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: exploratory(["codex.videos_create", "codex.video_status"], "仅创建和查询，未接入编辑或延长。"),
           grok: capability("owner_bound", "绑定所有者", [
-            "grok.production.videos_generations",
-            "grok.production.videos_edits",
-            "grok.production.videos_extensions",
-            "grok.production.videos_poll"
+            "grok.videos_generations",
+            "grok.videos_edits",
+            "grok.videos_extensions",
+            "grok.videos_poll"
           ]),
           xai: capability("team_access", "团队访问", [
-            "xai.production.videos_generations",
-            "xai.production.videos_edits",
-            "xai.production.videos_extensions",
-            "xai.production.video"
+            "xai.videos_generations",
+            "xai.videos_edits",
+            "xai.videos_extensions",
+            "xai.video"
           ])
         }
       }
@@ -282,10 +282,10 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "通过 HTTP 生成语音。支持的服务也可以使用 WebSocket。",
         cells: {
           codex: exploratory(["codex.audio_speech"], "测试订阅未开通独立合成计费。实时通话可输出语音。"),
-          grok: capability("included", "HTTP", ["grok.production.tts"]),
+          grok: capability("included", "HTTP", ["grok.tts"]),
           xai: capability("team_access", "HTTP 与 WebSocket", [
-            "xai.production.tts",
-            "xai.production.tts_websocket"
+            "xai.tts",
+            "xai.tts_websocket"
           ])
         }
       },
@@ -295,10 +295,10 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "通过 HTTP 转写语音。支持的服务也可以使用 WebSocket。",
         cells: {
           codex: tested("已实测", ["codex.audio_transcriptions"]),
-          grok: capability("included", "HTTP", ["grok.production.stt"]),
+          grok: capability("included", "HTTP", ["grok.stt"]),
           xai: capability("team_access", "HTTP 与 WebSocket", [
-            "xai.production.stt",
-            "xai.production.stt_websocket"
+            "xai.stt",
+            "xai.stt_websocket"
           ])
         }
       },
@@ -311,12 +311,12 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: tested("已实测", ["codex.voices"], "试听使用音色目录返回的地址。"),
           grok: capability("included", "已包含", [
-            "grok.production.tts_voices",
-            "grok.production.tts_voice"
+            "grok.tts_voices",
+            "grok.tts_voice"
           ]),
           xai: capability("team_access", "团队访问", [
-            "xai.production.tts_voices",
-            "xai.production.tts_voice"
+            "xai.tts_voices",
+            "xai.tts_voice"
           ])
         }
       },
@@ -327,7 +327,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: unavailable(),
           grok: unavailable(),
-          xai: capability("list_only", "仅列出", ["xai.production.custom_voices"])
+          xai: capability("list_only", "仅列出", ["xai.custom_voices"])
         }
       },
       {
@@ -337,7 +337,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: tested("双向语音", ["codex.realtime_calls"], "可在回复时插话。可传输实时视频，尚未验证画面识别。"),
           grok: unavailable(),
-          xai: capability("team_access", "WebSocket", ["xai.production.realtime_websocket"])
+          xai: capability("team_access", "WebSocket", ["xai.realtime_websocket"])
         }
       }
     ]
@@ -353,23 +353,23 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: tested("Codex 目录", ["codex.models"]),
           grok: capability("included", "Grok 与媒体目录", [
-            "grok.production.models",
-            "grok.production.language_models",
-            "grok.production.language_model",
-            "grok.production.image_generation_models",
-            "grok.production.image_generation_model",
-            "grok.production.video_generation_models",
-            "grok.production.video_generation_model"
+            "grok.models",
+            "grok.language_models",
+            "grok.language_model",
+            "grok.image_generation_models",
+            "grok.image_generation_model",
+            "grok.video_generation_models",
+            "grok.video_generation_model"
           ]),
           xai: capability("team_access", "xAI 目录", [
-            "xai.production.models",
-            "xai.production.model",
-            "xai.production.language_models",
-            "xai.production.language_model",
-            "xai.production.image_generation_models",
-            "xai.production.image_generation_model",
-            "xai.production.video_generation_models",
-            "xai.production.video_generation_model"
+            "xai.models",
+            "xai.model",
+            "xai.language_models",
+            "xai.language_model",
+            "xai.image_generation_models",
+            "xai.image_generation_model",
+            "xai.video_generation_models",
+            "xai.video_generation_model"
           ])
         }
       },
@@ -379,8 +379,8 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         description: "按已接受的服务商协议，请 xAI 对文本分词。",
         cells: {
           codex: unavailable(),
-          grok: capability("included", "已包含", ["grok.production.tokenize_text"]),
-          xai: capability("team_access", "团队访问", ["xai.production.tokenize_text"])
+          grok: capability("included", "已包含", ["grok.tokenize_text"]),
+          xai: capability("team_access", "团队访问", ["xai.tokenize_text"])
         }
       },
       {
@@ -390,16 +390,16 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: tested("上传和下载已实测", ["codex.files_create", "codex.files_uploaded"], "使用签名地址传输文件。可按文件 ID 识别录音，未接入删除。"),
           grok: capability("owner_bound", "绑定所有者", [
-            "grok.production.files_upload",
-            "grok.production.files_metadata",
-            "grok.production.files_content",
-            "grok.production.files_delete"
+            "grok.files_upload",
+            "grok.files_metadata",
+            "grok.files_content",
+            "grok.files_delete"
           ]),
           xai: capability("team_access", "团队访问", [
-            "xai.production.files_upload",
-            "xai.production.file",
-            "xai.production.file_content",
-            "xai.production.file_delete"
+            "xai.files_upload",
+            "xai.file",
+            "xai.file_content",
+            "xai.file_delete"
           ])
         }
       },
@@ -471,9 +471,9 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           codex: unavailable(),
           grok: unavailable(),
           xai: capability("team_access", "团队访问", [
-            "xai.production.files_list",
-            "xai.production.file_public_url",
-            "xai.production.file_public_url_revoke"
+            "xai.files_list",
+            "xai.file_public_url",
+            "xai.file_public_url_revoke"
           ])
         }
       },
@@ -484,7 +484,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: unavailable(),
           grok: unavailable(),
-          xai: capability("team_access", "团队访问", ["xai.production.documents_search"])
+          xai: capability("team_access", "团队访问", ["xai.documents_search"])
         }
       },
       {
@@ -495,13 +495,13 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
           codex: unavailable(),
           grok: unavailable(),
           xai: capability("team_access", "团队访问", [
-            "xai.production.batches",
-            "xai.production.batches_create",
-            "xai.production.batch",
-            "xai.production.batch_requests",
-            "xai.production.batch_requests_add",
-            "xai.production.batch_results",
-            "xai.production.batch_cancel"
+            "xai.batches",
+            "xai.batches_create",
+            "xai.batch",
+            "xai.batch_requests",
+            "xai.batch_requests_add",
+            "xai.batch_results",
+            "xai.batch_cancel"
           ])
         }
       }
@@ -518,7 +518,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: tested("已实测", ["codex.responses_websocket"]),
           grok: unavailable(),
-          xai: capability("team_access", "已包含", ["xai.production.responses_websocket"])
+          xai: capability("team_access", "已包含", ["xai.responses_websocket"])
         }
       },
       codexCapability("realtime_control", "实时语音控制", "可独立通话，也可用同一密钥和通话 ID 加入已有会话。", tested("已实测", ["codex.realtime_websocket"])),
@@ -532,7 +532,7 @@ const GROUP_DEFINITIONS: readonly CapabilityGroupDefinition[] = [
         cells: {
           codex: exploratory(["codex.client_secrets"], "签发后，短期凭据可在中继之外使用。"),
           grok: unavailable(),
-          xai: capability("team_access", "指定权限", ["xai.production.realtime_client_secrets"])
+          xai: capability("team_access", "指定权限", ["xai.realtime_client_secrets"])
         }
       }
     ]
