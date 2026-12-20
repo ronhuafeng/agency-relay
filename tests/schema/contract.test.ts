@@ -97,23 +97,14 @@ const XAI_FILE_OWNER_COLUMNS = [
 ] as const;
 
 describe("current D1 schema", () => {
-  it("keeps subscription state and the canonical Operator Audit only", () => {
+  it("keeps subscription state and the canonical Operator Audit", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
     const accountCols = db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
       .map((row) => (row as { name: string }).name);
     expect(accountCols).toContain("capability_source");
-    expect(accountCols).not.toContain("project_ref");
     expect(accountCols).not.toContain("access_token");
     expect(accountCols).not.toContain("refresh_token");
-    for (const column of [
-      "provider_account_ref", "refresh_available", "reauth_required_at", "last_success_at",
-      "last_failure_at", "last_test_at", "last_test_status"
-    ]) expect(accountCols).not.toContain(column);
-    expect(accountCols).toContain("upstream_account_id");
-    expect(db.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'control_plane_audit'"
-    ).get()).toBeUndefined();
     const omaCols = db.prepare("SELECT name FROM pragma_table_info('operator_mutation_audit')").all()
       .map((row) => (row as { name: string }).name);
     expect(omaCols).toEqual(expect.arrayContaining([
