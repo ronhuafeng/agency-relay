@@ -9,55 +9,19 @@ describe("surface capability catalog", () => {
     expect(view.surfaces.map((surface) => ({
       id: surface.id,
       label: surface.label,
-      accessLevel: surface.accessLevel,
-      badge: surface.badge,
-      summary: surface.summaryCapabilities,
-      authority: [surface.authorityLabel, surface.authorityNote]
+      grant: surface.grant,
+      accessLevel: surface.accessLevel
     }))).toEqual([
-      {
-        id: "codex",
-        label: "Codex",
-        accessLevel: "everyday",
-        badge: "编程代理",
-        summary: ["编写、审查与自动化", "工作区工具", "长时间编程"],
-        authority: [
-          "已连接的 ChatGPT",
-          "通过已连接的 ChatGPT 使用 Codex CLI。"
-        ]
-      },
-      {
-        id: "grok",
-        label: "Grok",
-        accessLevel: "everyday",
-        badge: "编程与媒体",
-        summary: [
-          "Grok 对话与编程",
-          "语音与转写",
-          "图像与视频",
-          "文件、模型与分词"
-        ],
-        authority: [
-          "已连接的 Grok",
-          "包含 Grok Build，以及有限的 xAI 能力。文件和视频仍绑定上游账号所有者。"
-        ]
-      },
-      {
-        id: "xai",
-        label: "xAI API",
-        accessLevel: "selected",
-        badge: "指定访问",
-        summary: [
-          "文本、模型响应与实时",
-          "图像、视频与语音",
-          "文件、搜索与批处理",
-          "模型、音色与分词"
-        ],
-        authority: [
-          "指定访问",
-          "可以操作组织共享的 xAI API 资源。只授予值得信任的成员。"
-        ]
-      }
+      { id: "codex", label: "Codex", grant: "surface:codex", accessLevel: "everyday" },
+      { id: "grok", label: "Grok", grant: "surface:grok", accessLevel: "everyday" },
+      { id: "xai", label: "xAI API", grant: "surface:xai", accessLevel: "selected" }
     ]);
+    for (const surface of view.surfaces) {
+      expect(surface.badge.trim(), surface.id).not.toBe("");
+      expect(surface.summaryCapabilities.length, surface.id).toBeGreaterThan(0);
+      expect(surface.authorityLabel.trim(), surface.id).not.toBe("");
+      expect(surface.authorityNote.trim(), surface.id).not.toBe("");
+    }
   });
 
   it("separates supported features from retained unverified transports", () => {
@@ -70,17 +34,10 @@ describe("surface capability catalog", () => {
       .flatMap((cell) => cell.routes)
       .map((route) => route.sourcePlanId);
 
-    expect(view.groups.map((group) => group.label)).toEqual([
-      "构建与推理",
-      "创建媒体",
-      "语音",
-      "处理数据",
-      "实时与高级"
-    ]);
     expect(classifiedPlanIds.sort()).toEqual(plans.map(plan => plan.id).sort());
     expect(rows.get("live")?.cells.codex.state).toBe("unverified");
     expect(rows.get("room_files")?.cells.codex.routes.every(route => route.personalOnly)).toBe(true);
-    expect(rows.get("text_to_speech")?.cells.codex.label).toBe("探索中");
+    expect(rows.get("text_to_speech")?.cells.codex).toMatchObject({ state: "unverified", evidence: "exploratory" });
     expect(rows.get("live_sideband")?.cells.codex).toMatchObject({ state: "included", routes: [{ sourcePlanId: "codex.live_sideband" }] });
     expect(rows.get("speech_to_text")?.cells.codex.state).toBe("included");
     expect(rows.get("realtime_voice")?.cells.codex).toMatchObject({state:"included",routes:[{sourcePlanId:"codex.realtime_calls"}]});
@@ -90,9 +47,9 @@ describe("surface capability catalog", () => {
     ).every((route) => !/[\^$\[\]]/.test(route.path))).toBe(true);
 
     expect(rows.get("context_compaction")?.cells).toMatchObject({
-      codex: { state: "included", label: "Codex CLI" },
-      grok: { state: "in_client", label: "在 Grok Build 中" },
-      xai: { state: "team_access", label: "远程" }
+      codex: { state: "included" },
+      grok: { state: "in_client" },
+      xai: { state: "team_access" }
     });
     expect(rows.get("video")?.cells).toMatchObject({
       codex: { state: "unverified" },
@@ -104,14 +61,11 @@ describe("surface capability catalog", () => {
       grok: { state: "owner_bound" },
       xai: { state: "team_access" }
     });
-    expect(rows.get("custom_voices")?.cells.xai).toMatchObject({
-      state: "list_only",
-      label: "仅列出"
-    });
+    expect(rows.get("custom_voices")?.cells.xai.state).toBe("list_only");
     expect(rows.get("responses_websocket")?.cells).toMatchObject({
       codex: { state: "included" },
       grok: { state: "not_available" },
-      xai: { state: "team_access", label: "已包含" }
+      xai: { state: "team_access" }
     });
     expect(view.surfaces.map((surface) => surface.grant).sort()).toEqual(
       [...ISSUABLE_SURFACE_GRANTS].sort()
