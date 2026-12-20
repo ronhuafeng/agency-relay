@@ -131,11 +131,12 @@ test.describe('native failed usage recovery',()=>{
   for(const delegated of [false,true]) test(`a failed 30-day read retries the same HTML scope (delegated=${delegated})`,async({page,worker})=>{
     const service=delegated?await worker.seedDelegatedService():null;
     const target=`${service?`/me/service-accounts/${service}?view=usage`:'/admin?area=me&view=usage'}&range=30d`;
-    worker.failMemberRead('usage'); const response=await page.goto(target); expect(response?.status()).toBe(503);
+    worker.failRead('usage'); const response=await page.goto(target); expect(response?.status()).toBe(503);
+    expect(worker.readFailures('usage')).toBeGreaterThan(0);
     const unavailable=page.locator('[data-read-state="unavailable"]');
     await expect(unavailable.getByRole('link',{name:'再试一次',exact:true})).toHaveAttribute('href',target);
     expect(await page.locator('[data-trend-empty],[data-trend-plan]').count()).toBe(0);
-    worker.failMemberRead(null); await unavailable.getByRole('link',{name:'再试一次',exact:true}).click();
+    worker.restoreRead('usage'); await unavailable.getByRole('link',{name:'再试一次',exact:true}).click();
     await expect(page).toHaveURL(new URL(target,page.url()).href);
     await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label','2026-05-26 至 2026-06-24 UTC');
     if(service) await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',service);

@@ -275,7 +275,7 @@ test.describe('native quota save',()=>{
   });
   test('retains native confirmation on read failure then recovers through one GET',async ({page,worker})=>{
     await page.goto('/admin?view=quotas');
-    worker.failQuotaLayoutRead(0);
+    worker.failRead('organization-quota');
     const quota=page.locator('[data-quota-default="codex"]');
     await quota.getByRole('spinbutton').fill('129');
     await openNativeConfirmation(page.locator('.organization-policy-form'));
@@ -285,7 +285,8 @@ test.describe('native quota save',()=>{
     await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
     expect(worker.quotaDefault('codex')).toBe(129);
     expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
-    worker.failQuotaLayoutRead(null);
+    expect(worker.readFailures('organization-quota')).toBeGreaterThan(0);
+    worker.restoreRead('organization-quota');
     await page.getByRole('link',{name:'查看当前组织额度',exact:true}).click();
     await expect(page).toHaveURL(/\/admin\?view=quotas/);
     await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('129');
@@ -296,7 +297,7 @@ test.describe('native quota save',()=>{
 test('quota confirmed write survives a failed page read and recovers without replay', async ({page,worker})=>{
   await page.goto('/admin?view=quotas');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
-  worker.failQuotaLayoutRead(0); // The bulk command commits before the following layout read.
+  worker.failRead('organization-quota'); // The bulk command commits before the following layout read.
   const quota=page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('126');
   await page.locator('.organization-policy-form').getByRole('button',{name:'保存额度',exact:true}).click();
@@ -305,7 +306,8 @@ test('quota confirmed write survives a failed page read and recovers without rep
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
   expect(worker.quotaDefault('codex')).toBe(126);
   await expect(page.locator('[data-dashboard-notice]')).not.toContainText('尚未确认');
-  worker.failQuotaLayoutRead(null);
+  expect(worker.readFailures('organization-quota')).toBeGreaterThan(0);
+  worker.restoreRead('organization-quota');
   await page.getByRole('link',{name:'重试',exact:true}).click();
   await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('126');
   expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);

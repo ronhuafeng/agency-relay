@@ -202,7 +202,7 @@ for (const scenario of [
     await page.goBack({waitUntil:'load'});
     await reopenRestoredConsolePage(page, sevenDayUrl);
     await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-06-18 至 2026-06-24 UTC');
-    worker.failMemberRead('usage');
+    worker.failRead('usage');
     const failed = page.waitForResponse(response => response.request().isNavigationRequest()
       && new URL(response.url()).searchParams.get('range') === '30d');
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
@@ -211,7 +211,8 @@ for (const scenario of [
     const unavailable = page.locator(scenario.identity === 'member' ? '[data-read-state="unavailable"]' : '[data-dashboard-unavailable]');
     await expect(unavailable).toBeVisible();
     await expect(page.locator('[data-usage-range-label],[data-trend-plan],[data-trend-empty]')).toHaveCount(0);
-    worker.failMemberRead(null);
+    expect(worker.readFailures('usage')).toBeGreaterThan(0);
+    worker.restoreRead('usage');
     await unavailable.getByRole('link', {name:scenario.identity === 'member' ? '再试一次' : '重试',exact:true}).click();
     await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
     expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
@@ -239,8 +240,9 @@ test.describe('personal native empty and unavailable usage', () => {
     await expect(page.getByRole('searchbox')).toHaveValue('');
     expect(new URL(page.url()).searchParams.get('area')).toBe('me');
     expect(new URL(page.url()).searchParams.get('range')).toBe('30d');
-    worker.failMemberRead('usage');
+    worker.failRead('usage');
     await page.reload();
+    expect(worker.readFailures('usage')).toBeGreaterThan(0);
     expect(await page.locator('[data-trend-empty]').count()).toBe(0);
     expect((await page.locator('main').textContent())?.includes('暂时')).toBe(true);
   });
