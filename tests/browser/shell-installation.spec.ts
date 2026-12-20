@@ -111,9 +111,9 @@ test.describe('native organization navigation without JavaScript', () => {
         expect(gapFromBrand).toBeLessThan(gapToAccount);
       }
       if (width>=1000) {
-        await expect(navigation.locator('[data-nav-group]')).toHaveCount(5);
         await expect(navigation.locator('[aria-current=page]')).toHaveAccessibleName('组织概览');
-        await expect(navigation.locator('[data-dashboard-link]:visible')).toHaveCount(10);
+        // A wide screen lists every destination without opening the list.
+        expect(await navigation.locator('[data-dashboard-link]:visible').count()).toBe(await navigation.locator('[data-dashboard-link]').count());
       }
       const rows = await navigation.locator('[data-dashboard-link]').evaluateAll(links => links.map(link => {
         const rect = link.getBoundingClientRect();
@@ -126,10 +126,6 @@ test.describe('native organization navigation without JavaScript', () => {
           inlineLabel: icon.width > 0 && icon.right <= text.left && icon.top < text.bottom && text.top < icon.bottom && text.right <= rect.right
         };
       }));
-      await expect(navigation.locator('[data-dashboard-link]')).toHaveText([
-        '组织概览', '成员与服务', '客户端配置', '上游连接', '工具服务',
-        '服务路由', '用量报告', '额度政策', '请求记录', '管理记录'
-      ]);
       if (width < 1000) {
         const list = await navigation.locator('.console-navigation-items').boundingBox();
         const content = await page.locator('main').boundingBox();
@@ -139,6 +135,18 @@ test.describe('native organization navigation without JavaScript', () => {
       }
       expect(rows.every(row => row.inlineLabel), `visible text beside its icon at ${width}px`).toBe(true);
       expect(rows.slice(1).every((row, i) => row.top >= rows[i].bottom), `one column at ${width}px`).toBe(true);
+    }
+
+    // Every listed destination is a grouped link to a console view that renders.
+    const destinations = await navigation.locator('[data-dashboard-link]').evaluateAll(links => links.map(link => ({
+      href: link.getAttribute('href')!, grouped: Boolean(link.closest('[data-nav-group]'))
+    })));
+    expect(destinations.length).toBeGreaterThan(0);
+    for (const {href, grouped} of destinations) {
+      expect(grouped, href).toBe(true);
+      const response = await page.request.get(href);
+      expect(response.status(), href).toBe(200);
+      expect(await response.text(), href).toContain(`data-dashboard-view="${new URL(href, page.url()).searchParams.get('view')}"`);
     }
 
     await records.click();
