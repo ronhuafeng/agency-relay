@@ -1,9 +1,8 @@
 import type { OperatorActor } from "../../src/control/mutation-audit";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { Worker } from "node:worker_threads";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   assertIssuanceEntitlement,
@@ -12,6 +11,7 @@ import {
   consumeSurfaceCredits,
   listSurfaceCreditStates
 } from "../../src/auth/credits";
+import { race, startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
@@ -177,14 +177,13 @@ describe("inherited surface allowances", () => {
         "UPDATE organization_surface_credit_defaults SET monthly_allowance = 1 WHERE surface_grant = ?"
       ).run(GRANT);
       db.close();
-      const hold = join(root, "hold");
-      const slow = race({ file, delayMs: 4_000, holdFile: hold });
-      await waitFor(hold);
-      const fast = race({ file, delayMs: 0, holdFile: join(root, "unused") });
-      const results = await Promise.all([slow, fast]);
+      const worker = new URL("./credit-race-worker.ts", import.meta.url);
+      const results = await race(
+        startRaceWorker<CreditRaceResult>(worker, { file }, { holdAt: "INSERT INTO user_surface_credit_usage" }),
+        () => startRaceWorker<CreditRaceResult>(worker, { file })
+      );
       expect(results.filter((result) => result.ok)).toHaveLength(1);
       expect(results.some((result) => result.code === "surface_credit_exhausted")).toBe(true);
-      expect(Math.min(...results.map((result) => result.elapsed))).toBeGreaterThan(200);
       const read = createTestD1({ file, migrations: "none" });
       expect(read.sqlite.prepare("SELECT consumed_credits, admitted_attempts FROM user_surface_credit_usage").all())
         .toEqual([{ consumed_credits: 1, admitted_attempts: 1 }]);
@@ -349,35 +348,7 @@ function fixture(options: { onBatch?: () => void } = {}): { env: Env; sqlite: Da
   return { sqlite: testDb.sqlite, env: { DB: testDb.binding } as Env };
 }
 
-function race(workerData: { file: string; delayMs: number; holdFile: string }): Promise<{ ok: boolean; elapsed: number; code?: string }> {
-  const worker = new Worker(new URL("./credit-race-worker.ts", import.meta.url), {
-    execArgv: ["--import", "tsx"],
-    workerData
-  });
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    worker.once("message", (message) => {
-      settled = true;
-      worker.once("exit", () => resolve(message));
-    });
-    worker.once("error", (error) => {
-      if (!settled) reject(error);
-    });
-    worker.once("exit", (code) => {
-      if (!settled) reject(new Error(`credit worker exited ${code}`));
-    });
-  });
-}
-
-async function waitFor(path: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  while (Date.now() < deadline) {
-    try {
-      statSync(path);
-      return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  }
-  throw new Error(`Timed out waiting for ${path}`);
+interface CreditRaceResult {
+  ok: boolean;
+  code?: string;
 }

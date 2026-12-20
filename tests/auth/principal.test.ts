@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
 import { expect, it } from "vitest";
 import { HttpError, errorResponse } from "../../src/errors";
 import { handleRequest } from "../../src/router";
+import { race, startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import {
   admin,
@@ -391,14 +391,13 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
          ('admin_b', 'b@example.com', 'b@example.com', 'admin', 'active', 1, 'human', 't', 't')`
     ).run();
     roleDb.close();
-    const roleHold = join(root, "role-hold");
-    const slowRole = race({ file: roleFile, mode: "status", delayMs: 4_000, holdFile: roleHold, targetId: "admin_a" });
-    await waitFor(roleHold);
-    const fastRole = race({ file: roleFile, mode: "role", delayMs: 0, holdFile: join(root, "unused-role"), targetId: "admin_b" });
-    const roleResults = await Promise.all([slowRole, fastRole]);
+    const worker = new URL("./principal-race-worker.ts", import.meta.url);
+    const roleResults = await race(
+      startRaceWorker<RaceResult>(worker, { file: roleFile, mode: "status", targetId: "admin_a" }, { holdAt: "UPDATE users" }),
+      () => startRaceWorker<RaceResult>(worker, { file: roleFile, mode: "role", targetId: "admin_b" })
+    );
     expect(roleResults.filter((result) => result.ok)).toHaveLength(1);
     expect(roleResults.some((result) => result.code === "last_active_admin")).toBe(true);
-    expect(Math.min(...roleResults.map((result) => result.elapsed))).toBeGreaterThan(200);
     const roleRead = createTestD1({ file: roleFile, migrations: "none" });
     const admins = roleRead.sqlite.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
     expect(admins).toHaveLength(1);
@@ -407,14 +406,12 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
     const jitFile = join(root, "jit.sqlite");
     const jitDb = createTestD1({ file: jitFile });
     jitDb.close();
-    const jitHold = join(root, "jit-hold");
-    const slowJit = race({ file: jitFile, mode: "jit", delayMs: 4_000, holdFile: jitHold, email: "  First@Example.com " });
-    await waitFor(jitHold);
-    const fastJit = race({ file: jitFile, mode: "jit", delayMs: 0, holdFile: join(root, "unused-jit"), email: "first@example.com" });
-    const jitResults = await Promise.all([slowJit, fastJit]);
+    const jitResults = await race(
+      startRaceWorker<RaceResult>(worker, { file: jitFile, mode: "jit", email: "  First@Example.com ", subject: "sub-holder" }, { holdAt: "INSERT INTO users" }),
+      () => startRaceWorker<RaceResult>(worker, { file: jitFile, mode: "jit", email: "first@example.com", subject: "sub-contender" })
+    );
     expect(jitResults.every((result) => result.ok)).toBe(true);
     expect(new Set(jitResults.map((result) => result.id)).size).toBe(1);
-    expect(Math.min(...jitResults.map((result) => result.elapsed))).toBeGreaterThan(200);
     const jitRead = createTestD1({ file: jitFile, migrations: "none" });
     const users = jitRead.sqlite.prepare(
       "SELECT id, role, status, login_capable FROM users WHERE canonical_email = 'first@example.com'"
@@ -430,49 +427,8 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
 
 interface RaceResult {
   ok: boolean;
-  elapsed: number;
   id?: string;
   role?: string;
   status?: number;
   code?: string;
-}
-
-function race(workerData: {
-  file: string;
-  mode: "role" | "status" | "jit";
-  delayMs: number;
-  holdFile: string;
-  targetId?: string;
-  email?: string;
-}): Promise<RaceResult> {
-  const worker = new Worker(new URL("./principal-race-worker.ts", import.meta.url), {
-    execArgv: ["--import", "tsx"],
-    workerData
-  });
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    worker.once("message", (message: RaceResult) => {
-      settled = true;
-      worker.once("exit", () => resolve(message));
-    });
-    worker.once("error", (error) => {
-      if (!settled) reject(error);
-    });
-    worker.once("exit", (code) => {
-      if (!settled) reject(new Error(`Race worker exited ${code} before reporting a result`));
-    });
-  });
-}
-
-async function waitFor(path: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  while (Date.now() < deadline) {
-    try {
-      statSync(path);
-      return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  }
-  throw new Error(`Timed out waiting for ${path}`);
 }
