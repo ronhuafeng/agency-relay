@@ -489,7 +489,7 @@ export async function routeDashboardUiMutation(
       session_id: nullableStringField(body, "session_id"),
       state: nullableStringField(body, "state"),
       code: nullableStringField(body, "code"),
-      callback_url: nullableStringField(body, "callback_url") ?? stringField(body, "callback") ?? null
+      callback_url: nullableStringField(body, "callback_url")
     }, authId);
     if (wantsHtml(request)) {
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
@@ -570,7 +570,7 @@ export async function routeDashboardUiMutation(
         session_id: nullableStringField(body, "session_id"),
         state: nullableStringField(body, "state"),
         code: nullableStringField(body, "code"),
-        callback_url: nullableStringField(body, "callback_url") ?? stringField(body, "callback") ?? null
+        callback_url: nullableStringField(body, "callback_url")
       }
     );
     if (wantsHtml(request)) {
