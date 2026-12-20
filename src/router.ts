@@ -15,8 +15,7 @@ import {
   listExecutionPlans,
   matchExecutionPlan,
   planPathMatches,
-  plansForHostname,
-  type ExecutionPlan
+  plansForHostname
 } from "./plans/execution-plans";
 import {
   hasReservedCredentialQuery,
@@ -45,8 +44,6 @@ export async function handleRequest(
   };
   // Everything below fetches the real upstream URL; the egress policy applies beneath it.
   deps = { ...deps, fetch: egressFetch(env, deps.fetch) };
-  let plan: ExecutionPlan | undefined;
-  let surfaceProbe: ExecutionPlan | undefined;
 
   try {
     request = canonicalIngressRequest(request);
@@ -67,40 +64,42 @@ export async function handleRequest(
       return jsonResponse({ ok: true, service: "agency-relay", kind: "liveness" });
     }
 
-    const runtimeResponse=await runtimeAuthorizationResponse(request,env);
-    if(runtimeResponse)return runtimeResponse;
-    const runtimeRelay=await relayRuntimeRequest(request,env,ctx,deps);
-    if(runtimeRelay)return runtimeRelay;
+    const hostPlans = plansForHostname(url.hostname);
+    if (!hostPlans) {
+      // Runtime never shares a host with an Execution Plan; its routes are tried before the console's.
+      const runtime = await runtimeAuthorizationResponse(request, env)
+        ?? await relayRuntimeRequest(request, env, ctx, deps);
+      if (runtime) return runtime;
+    }
 
     if (isAdminSurface(request, url, env)) {
       return await routeAdmin(request, env, url, deps, requestContext);
     }
 
-    // Current invariant: host → auth → exact plan match; unknown hosts fail before auth.
-    const hostPlans = plansForHostname(url.hostname);
+    // Unknown hosts fail before authentication; a plan host authenticates, then matches one exact plan.
     if (!hostPlans) {
       throw routeNotFound();
     }
-    surfaceProbe = hostPlans[0]!;
+    const surfaceProbe = hostPlans[0]!;
     const auth = await authenticateEndUser(request, env, ctx, {
       requiredSurfaceGrant: surfaceProbe.surfaceGrant
     }, deps.now());
     requestContext.authCompletedAt = deps.now().getTime();
 
-    const matched = matchExecutionPlan(request, hostPlans);
-    if (!matched) {
-      const pathKnown = hostPlans.some((plan) => planPathMatches(plan, url.pathname));
+    const plan = matchExecutionPlan(request, hostPlans);
+    if (!plan) {
+      const pathPlans = hostPlans.filter((candidate) => planPathMatches(candidate, url.pathname));
+      const pathKnown = pathPlans.length > 0;
       const response = await planPolicyRejection(
         request,
         auth,
         { id: surfaceProbe.id },
         pathKnown ? "method_not_allowed" : "path_not_allowed",
         pathKnown ? 405 : 404,
-        pathKnown ? [...new Set(hostPlans.filter((plan) => planPathMatches(plan, url.pathname)).map((plan) => plan.method))].join(", ") : undefined
+        pathKnown ? [...new Set(pathPlans.map((candidate) => candidate.method))].join(", ") : undefined
       );
       return recordLocalResponsesRejection(requestContext, response);
     }
-    plan = matched;
 
     // Reserved credential query names are rejected on every surface after auth+grant.
     if (hasReservedCredentialQuery(url)) {
