@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { assertDeployment, assertVersion, assertMigrations, productionConfig, releaseConfigScope } from "../../scripts/release-control";
+import { assertDeployment, assertReadiness, assertVersion, assertMigrations, consoleAssets, productionConfig, releaseConfigScope } from "../../scripts/release-control";
 
 it("adds only production deployment values to the verified local configuration", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
@@ -106,4 +106,26 @@ it("stops configuration, migration or egress changes unless an operator approved
   expect(() => releaseConfigScope(deployed, changed, false, false)).toThrow("operator review");
   expect(() => releaseConfigScope(deployed, deployed, true, false)).toThrow("operator review");
   expect(releaseConfigScope(deployed, changed, true, true)).toBe("approved");
+});
+
+it("accepts operator readiness only when every production dependency reports ready", () => {
+  const ready = {kind:"readiness",database:"available",token_authority_binding:"available",egress_proxy:"configured"};
+  expect(() => assertReadiness(ready)).not.toThrow();
+  // An HTTP 200 body that is not the readiness contract, or names one dependency unready, fails the smoke.
+  for (const broken of [null, "ok", [], {}, {...ready, kind:"health"}, {...ready, database:"unavailable"},
+    {...ready, token_authority_binding:"missing"}, {...ready, egress_proxy:"missing"}, {...ready, egress_proxy:undefined}]) {
+    expect(() => assertReadiness(broken)).toThrow("readiness contract");
+  }
+});
+
+it("expects each served Console asset by the digest of the candidate's exact bytes", () => {
+  // Independent oracle: published SHA-256 of the UTF-8 bytes "a" and "中".
+  const a = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb";
+  const cjk = "a567bdaa11367f260f0708391f4d10766b5962f565d9e432f17981a3584fe1e2";
+  const assets = consoleAssets({consoleClientDigest:"client", consoleChunks:{"/admin/console-part-1.js":"a"}},
+    {consoleStylesDigest:"styles", consolePageStyles:{"/admin/console-page-1.css":"中"}});
+  expect(new Map(assets)).toEqual(new Map([
+    ["/admin/console-client.js","client"], ["/admin/console-styles.css","styles"],
+    ["/admin/console-part-1.js",a], ["/admin/console-page-1.css",cjk]
+  ]));
 });

@@ -15,7 +15,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -74,38 +73,7 @@ jobs:
       - name: Production reachability and operator readiness
         env:
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
-        run: |
-          node --input-type=module <<'JS'
-          const config = JSON.parse((await import("node:fs")).readFileSync(process.env.WRANGLER_CONFIG_PATH, "utf8"));
-          const {CODEX_API_HOSTNAME} = await import("./src/plans/execution-plans.ts");
-          const privateFetch = (url, options) => fetch(url, options).catch(() => { throw Error("Production endpoint request failed"); });
-          for (const origin of config.routes.filter(route => !route.custom_domain).map(route => "https://" + route.pattern.slice(0,-2))) {
-            const response = await privateFetch(origin + "/healthz", {redirect:"error", signal:AbortSignal.timeout(30000)});
-            if (!response.ok) throw Error("Production health failed (HTTP " + response.status + ")");
-            if ((await response.json().catch(() => null))?.ok !== true) throw Error("Worker health failed");
-          }
-          console.log("Production health: PASS");
-          if (!process.env.ADMIN_SECRET) throw Error("Missing operator readiness credential");
-          const response = await privateFetch("https://" + CODEX_API_HOSTNAME + "/admin/readiness", {headers:{Authorization:"Bearer " + process.env.ADMIN_SECRET}, redirect:"error", signal:AbortSignal.timeout(30000)});
-          if (!response.ok) throw Error("Operator readiness HTTP " + response.status);
-          const readiness = await response.json().catch(() => null);
-          if (readiness?.kind !== "readiness" || readiness.database !== "available" || readiness.token_authority_binding !== "available" || readiness.egress_proxy !== "configured") throw Error("Operator readiness contract failed");
-          console.log("Operator readiness: HTTP 200; provider task not exercised");
-          const {createHash} = await import("node:crypto");
-          const {consoleClientDigest, consoleChunks} = await import("./src/console/generated/console-client.ts");
-          const {consoleStylesDigest, consolePageStyles} = await import("./src/console/generated/console-styles.ts");
-          const assets = [
-            ["/admin/console-" + consoleClientDigest + ".js", consoleClientDigest],
-            ["/admin/console-" + consoleStylesDigest + ".css", consoleStylesDigest],
-            ...Object.entries({...consoleChunks, ...consolePageStyles}).map(([path, source]) =>
-              [path, createHash("sha256").update(source).digest("hex")])
-          ];
-          for (const [path, digest] of assets) {
-            const asset = await privateFetch("https://" + config.vars.ADMIN_DASHBOARD_HOST + path, {redirect:"error",signal:AbortSignal.timeout(30000)});
-            if (!asset.ok || createHash("sha256").update(Buffer.from(await asset.arrayBuffer())).digest("hex") !== digest) throw Error("Deployed Console asset differs from verified candidate");
-            console.log("Deployed Console " + path + ": candidate bytes PASS");
-          }
-          JS
+        run: pnpm exec tsx scripts/release-control.ts smoke
       - name: Remove private release files
         if: always()
         run: rm -f "$WRANGLER_CONFIG_PATH" "$RUNNER_TEMP/wrangler-upload.log" "$RUNNER_TEMP/wrangler-deploy.log" tmp/wrangler-upload.jsonl
