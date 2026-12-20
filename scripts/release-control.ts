@@ -104,11 +104,12 @@ export function releaseConfigScope(
 export function assertDeployment(deployment: Deployment, version: string): void {
   if (deployment.versions.length !== 1 || deployment.versions[0].version_id !== version || deployment.versions[0].percentage !== 100) throw new Error("Deployment is not the expected version at 100%");
 }
+/** The D1 ledger must name exactly the repository's migration files: none pending, none unknown. */
 export function assertMigrations(expected: string[], applied: string[]): void {
-  const latest = Math.max(...expected.map(name => Number(name.split("_")[0])));
-  if (!expected.length || expected.some(name => !applied.includes(name)) ||
-      applied.some(name => !/^\d+_.+\.sql$/.test(name) || Number(name.split("_")[0]) > latest)) {
-    throw new Error("D1 has pending or newer migrations; operator review required");
+  const files = [...expected].sort();
+  const ledger = [...applied].sort();
+  if (!files.length || files.length !== ledger.length || files.some((name, index) => name !== ledger[index])) {
+    throw new Error("D1 migration ledger differs from the repository migrations; operator review required");
   }
 }
 async function run(mode: string): Promise<void> {
