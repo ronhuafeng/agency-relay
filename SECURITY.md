@@ -210,7 +210,7 @@ Disabling a user rejects subsequent Agency Relay authorization/admission only. [
 
 ## Secret and evidence handling
 
-Store Worker secrets in secret bindings, never source. Production operator values may live in ignored root `.env`; local-only Worker secrets belong in ignored `.dev.vars` and must not copy production values. Never make `.env`, `.dev.vars`, `.wrangler`, `auth.json`, local `.codex` state, `worker-secret.json`, `local-secrets`, private keys or tunnel tokens Git-visible. The only `.codex` exception is `.codex/config.toml`, which maps credential headers to host-local environment variables and contains no credential values. Never commit development or production credentials. Use the existing `pnpm run scan:git-artifacts` for relevant artifact work.
+Store Worker secrets in secret bindings, never source. Production operator values may live in ignored root `.env`; local-only Worker secrets belong in ignored `.dev.vars` and must not copy production values. Never make `.env`, `.dev.vars`, `.wrangler`, `auth.json`, local `.codex` state, `worker-secret.json`, `local-secrets`, private keys or tunnel tokens Git-visible. The only `.codex` exception is `.codex/config.toml`, which holds plugin enablement and the Relay MCP URL and contains no credential values. Never commit development or production credentials. Use the existing `pnpm run scan:git-artifacts` for relevant artifact work.
 
 Canonical mutation audit records only allowlisted metadata, actor identity/role snapshots, targets and results. No keys, key hashes, tokens, passwords, prompt/output content, raw SSE, media, whole bodies or OAuth callbacks. Success audit and D1-owned state should commit together; rejected conditional writes must not leave false success records.
 

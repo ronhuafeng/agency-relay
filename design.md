@@ -172,15 +172,9 @@ identify the current object, assess its facts and take the next action without
 reading a report first. Related facts and controls form one workspace. Content
 density comes from useful comparison and grouping, not smaller text.
 
-Apply proximity, contrast, repetition and alignment to every viewport. Group each
-label, field, feedback and action by task; keep related gaps smaller than gaps
-between tasks. Reuse control sizes and alignment edges while preserving readable
-differences between primary actions, secondary actions and supporting text.
-
-Every visible wrapper must clarify a task group, interaction or responsive layout.
-Remove nested surfaces, borders, headings and padding that repeat the parent's
-purpose. Retain structural or semantic elements needed for forms, focus, tables
-and reflow; a lower element count alone is not a design outcome.
+General layout, wording and adaptation principles belong to the
+[product-design-loop design principles](.agents/skills/product-design-loop/references/design-principles.md).
+This document records only the decisions specific to this console.
 
 Start with the [console calls](docs/develop/console-api.md). Establish the actor,
 the evidence available to that actor and what they can do next. A page address
@@ -206,18 +200,13 @@ in the content area. Keep the same type and color roles across themes. Use
 a visible task title, then place actions with the object they affect. Prefer
 a direct link over a new control panel duplicating the same choice.
 
-Design in this order: user intent, operation meaning, information and controls,
-layout, then observed results. For each main action, identify its exact object,
-constraints, permitted effect, commit point and recovery before selecting a
-component. Review the complete chain from control wording through code behavior
-to state change and feedback. Opening an editor is not saving; generating a file
-is not configuring a running client; stopping a browser wait is not cancelling a
-server operation. State and chart meaning must remain readable without color.
-
-[Intent by Discovery](https://jakobnielsenphd.substack.com/p/intent-ux) informs this
-focus on outcomes, constraints, authority and easy result inspection. Its AI
-interaction proposals do not add chat, agents, approvals or automation to this
-console. Use only capabilities established by the product authorities and source.
+For each main action, identify its exact object, constraints, permitted effect,
+commit point and recovery before selecting a component. Opening an editor is not
+saving; generating a file is not configuring a running client; stopping a browser
+wait is not cancelling a server operation. State and chart meaning must remain
+readable without color. The console has no chat, agent,
+approval or automation interaction. Use only capabilities established by the
+product authorities and source.
 
 New screens are designed from Agency Relay's actual read models and API operations.
 Generated counts, controls, roles, code examples and success claims are not product facts.
@@ -237,11 +226,12 @@ the business contract intact.
 
 Exact reusable values in the frontmatter are generated from
 `tokens/console.resolver.json`. Change the shared palette, typography, spacing,
-radius, shadows and control decisions there, then run `pnpm run console:build`.
-The Markdown body remains reviewed guidance. Component and page geometry that is
-still owned outside the shared theme is separate from this generated contract.
-`design.md` is the only repository file path; “DESIGN.md” refers to the external
-format/specification, not a second file.
+radius, shadows and control decisions there, then run `pnpm run design:update`
+to rewrite the frontmatter; `pnpm run design:check` fails on drift. The
+[Design System Governance Loop](docs/develop/design-system.md) owns that
+pipeline. The Markdown body remains reviewed guidance. Component and page
+geometry that is still owned outside the shared theme is separate from this
+generated contract.
 
 Numeric component heights are minimum targets; content may grow. Current
 implementation choices are not a ban on better controls. Do not use document
@@ -454,8 +444,6 @@ same consequence beside their required acknowledgement. Enhanced forms explain
 consequences in the confirmation dialog; do not add a separate help button for the
 same text, and do not retain a second instruction panel when the confirmation
 dialog already owns that decision.
-Help gives short, actionable installation or recovery steps, not internal design
-rules or an inventory of everything that might fail.
 
 Write each consequential confirmation in two parts. Primary (`data-confirmation`,
 about 40 characters at most): what happens to which object, now. Details
@@ -588,17 +576,14 @@ state near its affected task; routine success does not demand another banner.
 - Choose a component for its behavior, then apply Agency Relay's theme.
 - Keep paths, the selected target and consequential impact directly visible.
 - Use shared primitives and compositions. Change canonical tokens and the authored
-  rationale at their owners, then run `pnpm run console:build`.
+  rationale at their owners, then run `pnpm run design:update`.
 - Do not add ornamental controls or copy unsupported
   reference-screen features.
-- Do not shrink text or controls to compensate for weak information organization.
-- Do not treat every noun as a heading, every fact as a card or every action as a
-  toolbar button.
 - Do not hide required task content in folding containers or secondary help.
 - Do not mistake a screenshot, test count or download for design approval or
   completed client work.
-- Do not create a second token authority, hand-edit generated design values or
-  disable a native check to make an agent proposal appear compliant.
+- Token authority, generated values and native checks follow the
+  [Design System Governance Loop](docs/develop/design-system.md).
 
 Review normal, empty, long-name, filtered, denied, stale, expired-login,
 unavailable and uncertain-result states in the [local preview](docs/develop/console-preview.md).

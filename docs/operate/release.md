@@ -174,8 +174,11 @@ A proxy release is the four runtime files built from one commit, stored in
 the active release, and `egress-proxy.service` runs `current/server.mjs`.
 
 1. On a clean checkout of the commit to deploy, run `pnpm install --frozen-lockfile`,
-   `pnpm run egress:build` and `pnpm run egress:test`. The build must leave
-   `git status` clean, because the committed `.mjs` files are what get deployed.
+   `pnpm run egress:build` and `pnpm run egress:test`. `server.mjs` and
+   `egress-protocol.json` are committed; the build generates
+   `node-transport-adapter.mjs` and `transport-lifecycle.mjs` from their
+   TypeScript sources, and Git ignores those two. The build must leave
+   `git status` clean.
 2. Read back the node: `readlink ~/egress-proxy/current` (this is the rollback
    target), both units active, and `curl -s 127.0.0.1:8789/healthz` returning `ok`.
 3. Create `releases/<SHA>/` and copy `server.mjs`, `node-transport-adapter.mjs`,
