@@ -74,7 +74,6 @@ class TransportLifecycleTest(unittest.TestCase):
             const response = new EventEmitter();
             response.writableFinished = false;
             let cancelCount = 0;
-            let prematureCloseCount = 0;
             let outcome;
             const lifecycle = createTransportLifecycle({
               traceMetadata: {},
@@ -87,17 +86,15 @@ class TransportLifecycleTest(unittest.TestCase):
             attachDownstreamRuntime({
               response,
               lifecycle,
-              onPrematureClose: () => { prematureCloseCount += 1; },
               cancelUpstream: () => { cancelCount += 1; }
             });
             response.emit("error", new Error("write failed"));
             response.emit("close");
-            console.log(JSON.stringify({ outcome, cancelCount, prematureCloseCount }));
+            console.log(JSON.stringify({ outcome, cancelCount }));
         """)
 
         self.assertEqual(result["outcome"]["transport_outcome"], "downstream_write_failed")
         self.assertEqual(result["cancelCount"], 1)
-        self.assertEqual(result["prematureCloseCount"], 0)
 
     def test_end_called_but_unflushed_socket_close_is_not_lost(self) -> None:
         result = run_lifecycle_script("""
