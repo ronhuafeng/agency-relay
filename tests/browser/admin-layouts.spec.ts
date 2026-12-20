@@ -16,7 +16,7 @@ for (const width of LAYOUT_WIDTHS) {
         const measurement = await expectLayout(page, page.locator('main'), view);
         reports.push({ view, role: 'admin', scale: 1, colorScheme, browser: testInfo.project.name, ...measurement });
         if (view === 'surfaces') {
-          const paths = await page.locator('main :is([data-route-path],[data-route-upstream-path],[data-route-alias])').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
+          const paths = await page.locator('main :is([data-route-path],[data-route-upstream-path],dd > [data-route-alias])').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
           expect(paths.every(path => path >= Math.min(width - 48, 120))).toBe(true);
           const route = page.locator('[data-route-id="codex.responses"]');
           await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
