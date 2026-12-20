@@ -3,20 +3,21 @@ from __future__ import annotations
 import http.server
 import json
 import os
-import pathlib
 import select
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, PROXY_DIR, TRACE_HEADER, manifest_value, protected_headers, target_lines
+from egress_test_support import (
+    MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, TRACE_HEADER, manifest_value, open_log, protected_headers,
+    read_request_body, start_proxy, stop_proxy, target_lines,
+)
 
 CREATED = b'event: response.created\ndata: {"type":"response.created"}\n\n'
 DELTA = b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"early"}\n\n'
@@ -28,24 +29,6 @@ class QuietResetServer(http.server.ThreadingHTTPServer):
         if isinstance(sys.exc_info()[1], ConnectionResetError):
             return
         super().handle_error(request, client_address)
-
-
-def read_request_body(handler: http.server.BaseHTTPRequestHandler) -> bytes:
-    if handler.headers.get("Transfer-Encoding", "").lower() == "chunked":
-        received = bytearray()
-        while True:
-            size_line = handler.rfile.readline()
-            if not size_line:
-                break
-            chunk_size = int(size_line.strip().split(b";", 1)[0], 16)
-            if chunk_size == 0:
-                handler.rfile.readline()
-                break
-            received.extend(handler.rfile.read(chunk_size))
-            handler.rfile.read(2)
-        return bytes(received)
-    body_size = int(handler.headers.get("Content-Length", "0"))
-    return handler.rfile.read(body_size)
 
 
 class DelayedEventUpstream(http.server.BaseHTTPRequestHandler):
@@ -234,45 +217,6 @@ class PausedRequestUpstream(http.server.BaseHTTPRequestHandler):
         return
 
 
-def unused_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-def start_proxy(upstream_port: int, secret: str, stderr: object,
-               drain_timeout_ms: int = 25_000) -> tuple[subprocess.Popen[str], int]:
-    proxy_port = unused_port()
-    proxy = subprocess.Popen(
-        ["node", str(PROXY_DIR / "server.mjs")],
-        env={
-            **os.environ,
-            "BIND_HOST": "127.0.0.1",
-            "PORT": str(proxy_port),
-            "EGRESS_PROXY_DRAIN_TIMEOUT_MS": str(drain_timeout_ms),
-            "EGRESS_PROXY_SECRET": secret,
-            "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
-        },
-        stdout=subprocess.DEVNULL,
-        stderr=stderr,
-        text=True,
-    )
-    wait_until_healthy(proxy_port)
-    return proxy, proxy_port
-
-
-def wait_until_healthy(port: int) -> None:
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=0.2) as response:
-                if response.status == 200:
-                    return
-        except Exception:
-            time.sleep(0.02)
-    raise AssertionError("egress proxy did not become healthy")
-
-
 class DrainUpstream(http.server.BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         read_request_body(self)
@@ -307,7 +251,7 @@ class EgressDrainTest(unittest.TestCase):
         self.addCleanup(self.upstream.release.set)
 
     def stream_while_stopping(self, deadline_ms: int) -> tuple[subprocess.Popen[str], socket.socket, bytes]:
-        process, port = start_proxy(self.upstream.server_port, "drain-fixture", subprocess.PIPE, deadline_ms)
+        process, port = start_proxy("drain-fixture", stderr=subprocess.PIPE, drain_timeout_ms=deadline_ms)
         def stop() -> None:
             if process.poll() is None:
                 process.kill()
@@ -377,7 +321,7 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "streaming-fixture-secret"
-        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(secret, stderr=subprocess.PIPE)
 
         try:
             request = urllib.request.Request(
@@ -413,7 +357,7 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "request-streaming-secret"
-        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(secret, stderr=subprocess.PIPE)
         body = bytes(range(256)) * 512
         first = body[:1024]
         remainder = body[1024:]
@@ -468,7 +412,7 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "cancel-upload-secret"
-        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(secret, stderr=subprocess.PIPE)
         declared_size = 8 * 1024 * 1024
         private_marker = b"private-upload-marker-"
         uploaded = (private_marker * (64 * 1024 // len(private_marker) + 1))[:64 * 1024]
@@ -550,7 +494,7 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "concurrent-cancel-secret"
-        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(secret, stderr=subprocess.PIPE)
         clients: list[socket.socket] = []
         trace_ids: list[str] = []
         stderr = ""
@@ -606,16 +550,12 @@ class EgressStreamingMatrixTest(unittest.TestCase):
         cls.upstream_thread = threading.Thread(target=cls.upstream.serve_forever, daemon=True)
         cls.upstream_thread.start()
         cls.secret = "matrix-fixture-secret"
-        stderr_file = tempfile.NamedTemporaryFile(prefix="egress-streaming-", suffix=".log", delete=False)
-        cls.stderr_path = pathlib.Path(stderr_file.name)
-        stderr_file.close()
-        cls.stderr_writer = cls.stderr_path.open("w")
-        cls.proxy, cls.proxy_port = start_proxy(cls.upstream.server_port, cls.secret, cls.stderr_writer)
+        cls.stderr_path, cls.stderr_writer = open_log("egress-streaming-")
+        cls.proxy, cls.proxy_port = start_proxy(cls.secret, stderr=cls.stderr_writer)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.proxy.terminate()
-        cls.proxy.wait(timeout=5)
+        stop_proxy(cls.proxy)
         cls.stderr_writer.close()
         cls.stderr_path.unlink(missing_ok=True)
         cls.upstream.shutdown()

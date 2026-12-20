@@ -3,18 +3,13 @@ from __future__ import annotations
 import http.client
 import http.server
 import json
-import os
-import pathlib
 import socket
-import subprocess
-import tempfile
 import threading
-import time
 import unittest
 
-
 from egress_test_support import (
-    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, PROXY_DIR, TRACE_HEADER, target_headers,
+    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, TRACE_HEADER, open_log, start_proxy, stop_proxy,
+    target_headers,
 )
 
 
@@ -39,29 +34,6 @@ class HeaderCaptureUpstream(http.server.BaseHTTPRequestHandler):
         return
 
 
-def unused_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-def wait_until_healthy(port: int) -> None:
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=0.2)
-            connection.request("GET", "/healthz")
-            response = connection.getresponse()
-            ready = response.status == 200
-            response.read()
-            connection.close()
-            if ready:
-                return
-        except OSError:
-            time.sleep(0.02)
-    raise AssertionError("egress proxy did not become healthy")
-
-
 class ManifestIsolationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -70,29 +42,12 @@ class ManifestIsolationTest(unittest.TestCase):
         cls.upstream_thread = threading.Thread(target=cls.upstream.serve_forever, daemon=True)
         cls.upstream_thread.start()
         cls.secret = "manifest-fixture-secret"
-        cls.proxy_port = unused_port()
-        stderr_file = tempfile.NamedTemporaryFile(prefix="egress-manifest-", suffix=".log", delete=False)
-        cls.stderr_path = pathlib.Path(stderr_file.name)
-        stderr_file.close()
-        cls.stderr_writer = cls.stderr_path.open("w")
-        cls.proxy = subprocess.Popen(
-            ["node", str(PROXY_DIR / "server.mjs")],
-            env={
-                **os.environ,
-                "BIND_HOST": "127.0.0.1",
-                "PORT": str(cls.proxy_port),
-                "EGRESS_PROXY_SECRET": cls.secret,
-                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
-            },
-            stdout=subprocess.DEVNULL,
-            stderr=cls.stderr_writer,
-        )
-        wait_until_healthy(cls.proxy_port)
+        cls.stderr_path, cls.stderr_writer = open_log("egress-manifest-")
+        cls.proxy, cls.proxy_port = start_proxy(cls.secret, stderr=cls.stderr_writer)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.proxy.terminate()
-        cls.proxy.wait(timeout=5)
+        stop_proxy(cls.proxy)
         cls.stderr_writer.close()
         cls.stderr_path.unlink(missing_ok=True)
         cls.upstream.shutdown()

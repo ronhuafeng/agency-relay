@@ -3,37 +3,17 @@ from __future__ import annotations
 import http.client
 import http.server
 import json
-import os
 import pathlib
 import socket
 import struct
 import subprocess
-import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import PROTOCOL, PROXY_DIR, TRACE_HEADER, protected_headers
-
-
-def unused_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-def wait_until_healthy(port: int) -> None:
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=0.2) as response:
-                if response.status == 200:
-                    return
-        except Exception:
-            time.sleep(0.02)
-    raise AssertionError("egress proxy did not become healthy")
+from egress_test_support import PROTOCOL, TRACE_HEADER, open_log, protected_headers, start_proxy, stop_proxy, unused_port
 
 
 class QuietThreadingHttpServer(http.server.ThreadingHTTPServer):
@@ -124,25 +104,8 @@ class EgressTransportFailureTest(unittest.TestCase):
         self,
         upstream_port: int,
     ) -> tuple[subprocess.Popen[str], int, pathlib.Path, object]:
-        proxy_port = unused_port()
-        stderr_file = tempfile.NamedTemporaryFile(prefix="egress-failure-", suffix=".log", delete=False)
-        stderr_path = pathlib.Path(stderr_file.name)
-        stderr_file.close()
-        stderr_writer = stderr_path.open("w")
-        proxy = subprocess.Popen(
-            ["node", str(PROXY_DIR / "server.mjs")],
-            env={
-                **os.environ,
-                "BIND_HOST": "127.0.0.1",
-                "PORT": str(proxy_port),
-                "EGRESS_PROXY_SECRET": "transport-failure-secret",
-                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
-            },
-            stdout=subprocess.DEVNULL,
-            stderr=stderr_writer,
-            text=True,
-        )
-        wait_until_healthy(proxy_port)
+        stderr_path, stderr_writer = open_log("egress-failure-")
+        proxy, proxy_port = start_proxy("transport-failure-secret", stderr=stderr_writer)
         return proxy, proxy_port, stderr_path, stderr_writer
 
     def _stop_proxy(
@@ -151,8 +114,7 @@ class EgressTransportFailureTest(unittest.TestCase):
         stderr_path: pathlib.Path,
         stderr_writer: object,
     ) -> None:
-        proxy.terminate()
-        proxy.wait(timeout=5)
+        stop_proxy(proxy)
         stderr_writer.close()  # type: ignore[attr-defined]
         stderr_path.unlink(missing_ok=True)
 

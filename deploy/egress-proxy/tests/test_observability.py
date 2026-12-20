@@ -2,17 +2,15 @@ from __future__ import annotations
 
 import http.server
 import json
-import os
 import pathlib
-import socket
-import subprocess
-import tempfile
 import threading
 import time
 import unittest
 import urllib.request
 
-from egress_test_support import PROTOCOL, PROXY_DIR, TRACE_HEADER, loopback_origin, protected_headers
+from egress_test_support import (
+    PROTOCOL, TRACE_HEADER, loopback_origin, open_log, protected_headers, read_request_body, start_proxy, stop_proxy,
+)
 
 
 EVENTS = [
@@ -20,21 +18,6 @@ EVENTS = [
     b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"ok"}\n\n',
     b'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_test"}}\n\n',
 ]
-
-
-def read_request_body(handler: http.server.BaseHTTPRequestHandler) -> bytes:
-    if handler.headers.get("Transfer-Encoding", "").lower() == "chunked":
-        received = bytearray()
-        while True:
-            chunk_size = int(handler.rfile.readline().strip().split(b";", 1)[0], 16)
-            if chunk_size == 0:
-                handler.rfile.readline()
-                break
-            received.extend(handler.rfile.read(chunk_size))
-            handler.rfile.read(2)
-        return bytes(received)
-    body_size = int(handler.headers.get("Content-Length", "0"))
-    return handler.rfile.read(body_size)
 
 
 class DelayedUpstream(http.server.BaseHTTPRequestHandler):
@@ -58,44 +41,19 @@ class DelayedUpstream(http.server.BaseHTTPRequestHandler):
 
 
 
-def unused_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
 class EgressObservabilityTest(unittest.TestCase):
     def test_records_correlated_transport_trace_without_exposing_body_or_secret(self) -> None:
         upstream = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DelayedUpstream)
         upstream.received_trace_ids = []  # type: ignore[attr-defined]
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
-        proxy_port = unused_port()
         secret = "fixture-egress-secret"
         trace_id = "11111111-1111-4111-8111-111111111111"
-        server_path = PROXY_DIR / "server.mjs"
-        environment = {
-            **os.environ,
-            "BIND_HOST": "127.0.0.1",
-            "PORT": str(proxy_port),
-            "EGRESS_PROXY_SECRET": secret,
-            "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
-        }
-        stderr_file = tempfile.NamedTemporaryFile(prefix="egress-observability-", suffix=".log", delete=False)
-        stderr_path = pathlib.Path(stderr_file.name)
-        stderr_file.close()
-        stderr_writer = stderr_path.open("w")
-        proxy = subprocess.Popen(
-            ["node", str(server_path)],
-            env=environment,
-            stdout=subprocess.DEVNULL,
-            stderr=stderr_writer,
-            text=True,
-        )
+        stderr_path, stderr_writer = open_log("egress-observability-")
+        proxy, proxy_port = start_proxy(secret, stderr=stderr_writer)
         stderr = ""
 
         try:
-            self._wait_until_healthy(proxy_port)
             request = urllib.request.Request(
                 f"http://127.0.0.1:{proxy_port}/backend-api/codex/responses",
                 data=b'{"model":"fixture","input":"fixture-prompt"}',
@@ -134,8 +92,7 @@ class EgressObservabilityTest(unittest.TestCase):
                     self.assertEqual(response.read(), b"".join(EVENTS))
             self._wait_for_outcome_count(stderr_path, stderr_writer, 3)
         finally:
-            proxy.terminate()
-            proxy.wait(timeout=5)
+            stop_proxy(proxy)
             stderr_writer.close()
             stderr = stderr_path.read_text()
             stderr_path.unlink(missing_ok=True)
@@ -247,14 +204,6 @@ class EgressObservabilityTest(unittest.TestCase):
         self.assertIn("connection", response_event["removed_names"])
         self.assertIn("x-upstream-hop", response_event["removed_names"])
 
-    def _wait_until_healthy(self, port: int) -> None:
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            if self._health_is_ready(port):
-                return
-            time.sleep(0.02)
-        self.fail("egress proxy did not become healthy")
-
     def _wait_for_outcome_count(
         self,
         stderr_path: pathlib.Path,
@@ -275,13 +224,6 @@ class EgressObservabilityTest(unittest.TestCase):
                 return
             time.sleep(0.02)
         self.fail(f"expected {expected} egress outcomes, got {count}")
-
-    def _health_is_ready(self, port: int) -> bool:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=0.2) as response:
-                return response.status == 200
-        except Exception:
-            return False
 
 
 if __name__ == "__main__":
