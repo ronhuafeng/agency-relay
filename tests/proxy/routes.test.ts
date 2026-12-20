@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { hmacSha256Hex } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
 import { TEST_IDENTITY_VERSION } from "../support/identity-version";

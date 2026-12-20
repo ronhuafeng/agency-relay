@@ -282,6 +282,10 @@ export async function makeGrokFixture(
     expires_at: "2099-01-01T00:00:00.000Z",
     at
   });
+  // The database admits an xAI binding only for a member already granted the connection.
+  if (scopes.includes("surface:xai")) {
+    fixture.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id, credential_id, updated_at) VALUES ('user_grok', 'sub_grok_prod', ?)").run(at);
+  }
   const grokSurfaces = scopes.filter((scope) => scope === "surface:grok" || scope === "surface:xai");
   seedKey(fixture.db, {
     id: "key_grok",
@@ -293,9 +297,6 @@ export async function makeGrokFixture(
     at,
     bindings: Object.fromEntries(grokSurfaces.map((scope) => [scope, "sub_grok_prod"]))
   });
-  if (scopes.includes("surface:xai")) {
-    fixture.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id, credential_id, updated_at) VALUES ('user_grok', 'sub_grok_prod', ?)").run(at);
-  }
   fixture.tokenAuthority.currentName = "subscription:sub_grok_prod";
   await fixture.tokenAuthority.save("grok", {
     account_id: "sub_grok_prod",
