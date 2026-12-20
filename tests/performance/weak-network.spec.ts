@@ -12,7 +12,7 @@ declare global { interface Window { weakNetworkLab: { shifts: Shift[]; lcp: numb
 // Five cold/warm pairs and ordinary navigations have a bounded six-minute window.
 test.setTimeout(360_000);
 const source = '/admin?view=people';
-const target = '/admin?view=credits';
+const target = '/admin?view=credit-policy';
 const repetitions = 5;
 const profile = { latencyMs: 150, downloadBytesPerSecond: 125_000, uploadBytesPerSecond: 125_000, cpuRate: 1 };
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');

@@ -70,7 +70,7 @@ test.describe("native xAI grant for a service account", () => {
   test("inherited allowance and the manager's own grant leave service access independent", async ({page, worker, context}) => {
     worker.seedCredentialTasks();
     const serviceId = await worker.seedDelegatedService();
-    await page.goto("/admin?view=credits");
+    await page.goto("/admin?view=credit-policy");
     const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
     await quotas.locator('input[name="xai"]').fill("90");
     await quotas.locator("[data-confirmation-fallback] input").check();
@@ -112,7 +112,7 @@ test.describe("native xAI grant for a service account", () => {
 
 test("an organization allowance and an admin grant reach the exact member key and its next provider call", async ({page, worker, context}) => {
   worker.seedCredentialTasks();
-  await page.goto("/admin?view=credits");
+  await page.goto("/admin?view=credit-policy");
   const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
   await quotas.locator('input[name="xai"]').fill("7");
   await expect(quotas.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);

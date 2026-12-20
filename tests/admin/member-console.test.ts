@@ -136,7 +136,7 @@ describe("role-aware console", () => {
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(created.status).toBe(200);
-    const quota = new JSDOM(await (await open("/admin?view=credits")).text()).window.document;
+    const quota = new JSDOM(await (await open("/admin?view=credit-policy")).text()).window.document;
     expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
     const codex = quota.querySelector('[data-surface="codex"]')!;
     expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
@@ -183,7 +183,7 @@ describe("role-aware console", () => {
     expect(blocked.status).toBe(404);
     expect(await blocked.text()).not.toContain("shared_default");
 
-    const quota = await open("/admin?view=credits");
+    const quota = await open("/admin?view=credit-policy");
     const quotaHtml = await quota.text();
     expect(quotaHtml).toContain('data-member-quota="true"');
     expect(quotaHtml).toContain("codex");
@@ -296,10 +296,10 @@ describe("role-aware console", () => {
 
   it("lets an administrator open quotas and the control-plane audit without treating activity as audit", async () => {
     const fixture = makeFixture();
-    const quotas = await admin(fixture, "https://admin.example.test/admin?view=credits", { method: "GET" });
+    const quotas = await admin(fixture, "https://admin.example.test/admin?view=credit-policy", { method: "GET" });
     expect(quotas.status).toBe(200);
     const quotasHtml = await quotas.text();
-    expect(quotasHtml).toContain('data-view-role="credits"');
+    expect(quotasHtml).toContain('data-view-role="credit-policy"');
     const quotaDoc = new JSDOM(quotasHtml).window.document;
     const amount = quotaDoc.querySelector('[data-quota-default="codex"] input[name="codex"]');
     expect(amount?.getAttribute("min")).toBe("0");

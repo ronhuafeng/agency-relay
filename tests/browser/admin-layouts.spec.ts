@@ -112,7 +112,7 @@ test('route filtering, exact provider selection and Back retain context', async 
 });
 
 test('quota cancellation preserves the draft until native document departure and never writes', async ({ page, worker }) => {
-  await page.goto('/admin?view=credits');
+  await page.goto('/admin?view=credit-policy');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const quota = page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('123');
@@ -208,7 +208,7 @@ test.describe('enlarged administrator workspace', () => {
 });
 
 test('one quota save commits all three confirmed values in the enhanced workspace', async ({ page, worker }) => {
-  await page.goto('/admin?view=credits');
+  await page.goto('/admin?view=credit-policy');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const quota=page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('123');
@@ -224,13 +224,13 @@ test('one quota save commits all three confirmed values in the enhanced workspac
   await review.getByRole('button',{name:'保存额度',exact:true}).click();
   await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('组织额度已更新');
   await expect(quota.getByRole('spinbutton')).toHaveValue('123');
-  await expect(page).toHaveURL(/\/admin\?view=credits/);
+  await expect(page).toHaveURL(/\/admin\?view=credit-policy/);
   expect(['codex','grok','xai'].map(surface => worker.quotaDefault(surface))).toEqual([123,456,0]);
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/admin/ui/credit-defaults')).toHaveLength(1);
 });
 
 test('stale organization quota form rejects every change and offers a fresh read', async ({page,worker}) => {
-  await page.goto('/admin?view=credits');
+  await page.goto('/admin?view=credit-policy');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const initial = ['codex','grok','xai'].map(surface => worker.quotaDefault(surface));
   await page.locator('[data-quota-default="codex"]').getByRole('spinbutton').fill('321');
@@ -246,7 +246,7 @@ test('stale organization quota form rejects every change and offers a fresh read
 });
 
 test('quota confirmed write survives a failed page read and recovers without replay', async ({page,worker})=>{
-  await page.goto('/admin?view=credits');
+  await page.goto('/admin?view=credit-policy');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   worker.failRead('organization-quota'); // The bulk command commits before the following layout read.
   const quota=page.locator('[data-quota-default="codex"]');
@@ -265,7 +265,7 @@ test('quota confirmed write survives a failed page read and recovers without rep
 });
 
 test('quota pending actions and stop-waiting reconcile the committed value once', async ({page,worker})=>{
-  await page.goto('/admin?view=credits');
+  await page.goto('/admin?view=credit-policy');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const hold=worker.hold({method:'POST',path:'/admin/ui/credit-defaults'});
   const quota=page.locator('[data-quota-default="codex"]');

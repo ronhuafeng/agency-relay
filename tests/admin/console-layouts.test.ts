@@ -302,11 +302,11 @@ describe('task-oriented console layouts',()=>{
     setAllowance(f.db,'disabled',{user_id:'admin',surface_grant:'surface:codex',at});
     setAllowance(f.db,'unlimited',{user_id:'member',surface_grant:'surface:grok',at});
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
-    const doc=await f.open('/admin?view=credits');
+    const doc=await f.open('/admin?view=credit-policy');
     const fact=(service:string)=>doc.querySelector(`[data-quota-default="${service}"] .organization-policy-impact strong`)?.textContent;
     expect(fact('codex')).toBe('继承 0 · 个人覆盖 2');expect(fact('grok')).toBe('继承 1 · 个人覆盖 1');expect(fact('xai')).toBe('继承 2 · 个人覆盖 0');
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
-    const partial=await f.open('/admin?view=credits');
+    const partial=await f.open('/admin?view=credit-policy');
     expect(partial.querySelector('.organization-policy-workspace [role=alert]')?.textContent).toContain('暂时无法读取');
     expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
   });

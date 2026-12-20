@@ -63,7 +63,7 @@ describe("admin pages, credentials, and audit", () => {
     const workspace = [...document.querySelectorAll('[data-nav-group="workspace"] a')].map(link => new URL(link.getAttribute('href') ?? '', 'https://admin.example.test').searchParams.get('view'));
     expect(workspace).toEqual(['people', 'setup']);
     expect([...document.querySelectorAll('[data-nav-group="observation"] a')].map(link => link.textContent)).toEqual(['组织概览']);
-    expect(document.querySelector('[data-nav-group="analysis"] a[href*="view=credits"]')?.textContent).toBe('额度政策');
+    expect(document.querySelector('[data-nav-group="analysis"] a[href*="view=credit-policy"]')?.textContent).toBe('额度政策');
     expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=requests"]')?.textContent).toBe('请求记录');
     expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=control-audit"]')?.textContent).toBe('管理记录');
     expect(body).toContain('data-dashboard-nav="grouped"');

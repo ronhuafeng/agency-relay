@@ -47,7 +47,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"] [data-credential-status]')).toHaveText("已连接");
     await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).not.toContainText("已暂停");
     await page.getByRole("link", {name:"新密钥默认连接",exact:true}).click();
-    const currentDefault = page.locator('#default-chatgpt-credential option[value="fixture-codex"]');
+    const currentDefault = page.locator('#default-codex-credential option[value="fixture-codex"]');
     await expect(currentDefault).toHaveJSProperty("selected", true);
     await expect(currentDefault).toBeDisabled();
     await page.goto(target);

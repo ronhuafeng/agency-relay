@@ -89,7 +89,7 @@ export const LAYOUT_ROUTES = {
     routes: '/admin?view=routes',
     credentials: '/admin?view=credentials',
     'credential-detail': '/admin?view=credentials&credential=grok%3Afixture-grok',
-    credits: '/admin?view=credits',
+    credits: '/admin?view=credit-policy',
     'control-audit': '/admin?view=control-audit',
     setup: '/admin?view=setup',
     'setup-key': '/admin?view=setup&person=member&key=member-key',

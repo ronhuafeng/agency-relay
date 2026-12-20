@@ -1,7 +1,7 @@
 import { test, expect, REVIEW_WIDTHS, expectAccountRole } from "./fixtures";
 
 test("one search finds accounts, connections and request records without selecting an inventory", async ({page})=>{
-  await page.goto("/admin?view=credits");
+  await page.goto("/admin?view=credit-policy");
   await page.getByRole("button",{name:"快速查找"}).click();
   const form=page.getByRole("search",{name:"跨类型查找"});
   await form.getByRole("searchbox").fill("member");
@@ -37,7 +37,7 @@ for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh serve
     // for native navigation, so observe the uncommitted destination directly.
     expect(page.url()).toBe(originalUrl);
   } finally { held.release(); }
-  await page.waitForURL(/view=credits/, {waitUntil: "load"});
+  await page.waitForURL(/view=credit-policy/, {waitUntil: "load"});
   await expect(page.locator('main[data-dashboard-view="credits"]')).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
   if (width < 1000) {

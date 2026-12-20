@@ -382,7 +382,7 @@ describe("ChatGPT admission presentation", () => {
     expect(task.querySelector('[data-admission-impact]')?.textContent).toContain("1 个未撤销密钥、1 项绑定");
     expect(task.querySelector('[data-admission-impact]')?.textContent).toContain("当前默认连接保留");
     const defaults = new JSDOM((await f.render()).html).window.document;
-    const option = defaults.querySelector<HTMLOptionElement>('#default-chatgpt-credential option[value="collision"]')!;
+    const option = defaults.querySelector<HTMLOptionElement>('#default-codex-credential option[value="collision"]')!;
     expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.textContent).toContain("已暂停");
     expect(document.querySelector('[data-credential-key="grok:twin"]')?.textContent).not.toContain("已暂停");
     expect(f.load).not.toHaveBeenCalled();

@@ -550,7 +550,7 @@ describe("complete dashboard inventories", () => {
     expect(all.some(id => id >= "person-001" && id <= "person-015")).toBe(false);
   });
 
-  it.each(["view=people&page_size=0", "view=people&page_size=15", "view=people&page_size=10.0", "view=people&page_size=20&page_size=40", "view=setup&page_size=20", "view=credits&page_size=10", "view=people&page_size="])("rejects an invalid or cross-route people page size: %s", async query => {
+  it.each(["view=people&page_size=0", "view=people&page_size=15", "view=people&page_size=10.0", "view=people&page_size=20&page_size=40", "view=setup&page_size=20", "view=credit-policy&page_size=10", "view=people&page_size="])("rejects an invalid or cross-route people page size: %s", async query => {
     expect((await inventoryFixture(false).render(query)).status).toBe(400);
   });
 

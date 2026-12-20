@@ -45,7 +45,7 @@ it.each([
   '/admin?area=me&view=integrations&installation=lark-doc&section=members',
   '/admin?view=people&kind=unknown', '/admin?view=people&kind=all', '/admin?view=usage&kind=human', '//evil.invalid/', '/admin/../admin', '/me/service-accounts/../admin', '/me/service-accounts/svc%2Fkeys',
   ...['0','15','10.0','', '9999999'].map(size => `/admin?view=people&page_size=${size}`),
-  '/admin?view=people&page_size=10&page_size=20', '/admin?view=setup&page_size=20', '/admin?view=credits&page_size=20',
+  '/admin?view=people&page_size=10&page_size=20', '/admin?view=setup&page_size=20', '/admin?view=credit-policy&page_size=20',
   '/me/service-accounts/svc%252Fkeys', '/me/service-accounts/%FF', '/me/service-accounts/%',
   '/me/service-accounts', '/me/service-accounts/svc_one/', '/me/service-accounts/svc_one/usage',
   '/me/service-accounts/svc_one/setup', '/me/service-accounts/svc_one/ui/keys', '/me/service-accounts/svc_one/keys',

@@ -196,7 +196,7 @@ const softFailAccount: CodexAccountSnapshot = {
 
 describe("Dashboard", () => {
   it.each([
-    "view=credits", "view=credentials&task=add-credential", "view=people&task=add-person",
+    "view=credit-policy", "view=credentials&task=add-credential", "view=people&task=add-person",
     "view=people&person=Alex&task=give-access", "view=people&person=Alex&key=key-Alex",
     "view=people&person=Sam", "view=setup&person=Alex&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
@@ -300,9 +300,9 @@ describe("Dashboard", () => {
     expect(paused?.querySelector('[data-enabled="false"]')?.getAttribute("data-slot")).toBe("badge");
     expect(paused?.querySelector('[data-access-state="paused"] .sr-only')?.textContent).toBe("：账号已停用");
     expect([...paused!.querySelectorAll('[data-access-state]')].map(badge=>badge.firstChild?.textContent)).toEqual(["Codex"]);
-    const activeDetail = await render("access&person=Alex");
+    const activeDetail = await render("people&person=Alex");
     expect(activeDetail).toContain('data-access-client="codex" data-access-state="granted"');
-    const pausedDetail = await render("access&person=Morgan");
+    const pausedDetail = await render("people&person=Morgan");
     expect(pausedDetail).toContain('data-access-client="codex" data-access-state="paused"');
     expect(pausedDetail).toContain('data-access-client="grok" data-access-state="none"');
     expect(pausedDetail).toContain('data-access-client="xai" data-access-state="none"');
@@ -544,7 +544,7 @@ describe("Dashboard", () => {
     const document = new JSDOM(html).window.document;
     const navigation = document.querySelector('[role="navigation"].nav-rail');
     expect(navigation?.querySelector('a[href="/admin?area=me&view=home"]')?.textContent).toBe("我的空间");
-    expect(navigation?.querySelector('a[href*="view=credits"]')?.textContent).toBe("额度政策");
+    expect(navigation?.querySelector('a[href*="view=credit-policy"]')?.textContent).toBe("额度政策");
     expect(navigation?.querySelector('a[href*="view=control-audit"]')?.textContent).toBe("管理记录");
     expect(document.querySelector('.site-header [data-dashboard-refresh]')).toBeNull();
     expect(document.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?view=overview&range=7d');

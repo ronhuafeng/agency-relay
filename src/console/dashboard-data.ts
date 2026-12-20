@@ -46,7 +46,7 @@ export const DASHBOARD_VIEW_DEFINITIONS = [
   { key: "runtime", title: "工具服务", group: "resources" },
   { key: "requests", title: "请求记录", group: "investigation" },
   { key: "usage", title: "用量报告", group: "analysis" },
-  { key: "credits", title: "额度政策", group: "analysis" },
+  { key: "credit-policy", title: "额度政策", group: "analysis" },
   { key: "routes", title: "服务路由", group: "resources" },
   { key: "control-audit", title: "管理记录", group: "investigation" }
 ] as const;
@@ -224,7 +224,7 @@ export interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase
 }
 
 export interface AdminDashboardCreditsModel extends AdminDashboardPageModelBase {
-  view: "credits";
+  view: "credit-policy";
   impact: Awaited<ReturnType<typeof dashboardCreditImpact>> | null;
   defaults: Array<{ surface_grant: string; monthly_allowance: number; shared_provider_authority?: string }>;
 }
@@ -461,7 +461,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     model = { ...base, view, history, completion, ...(detail ? { documentTitle: "请求记录详情 · Agency Relay 控制台" } : {}) };
     break;
     }
-    case "credits": {
+    case "credit-policy": {
     const [defaults, impact] = await Promise.all([listOrganizationCreditDefaults(input.env), dashboardCreditImpact(input.env).catch(() => null)]);
     model = { ...base, view, defaults, impact, documentTitle: "额度政策 · Agency Relay 控制台" };
     break;
