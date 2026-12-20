@@ -304,6 +304,26 @@ it("retains token and replay authority across a real storage restart",async()=>{
   } finally {await f?.dispose();await rm(directory,{recursive:true,force:true});}
 },20000);
 
+// Accept a stored Feishu tool selection that survives the storage upgrade; reject
+// a migration that drops it (the selected consent would then be denied) or that
+// invents one for a consent that had none. The storage layout itself is not the oracle.
+it("keeps each consent's Feishu tool selection when an object from before the consent column restarts",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"relay-oauth-upgrade-"));
+  let f:Awaited<ReturnType<typeof oauthFixture>>|undefined;
+  try {
+    f=await oauthFixture(directory);
+    const selected=await authorizedTokens(f,OTHER_RESOURCE),unselected=await authorizedTokens(f,OTHER_RESOURCE),stitch=await authorizedTokens(f);
+    expect((await f.expire("legacy-feishu-consent",unselected.clientId)).status).toBe(200);
+    expect((await f.expire("pre-column-consents")).status).toBe(200);
+    await f.dispose();f=await oauthFixture(directory);
+    expect((await resourceRequest(f,selected.tokens.access_token,OTHER_RESOURCE)).status).toBe(200);
+    expect((await resourceRequest(f,unselected.tokens.access_token,OTHER_RESOURCE)).status).toBe(403);
+    expect((await resourceRequest(f,stitch.tokens.access_token)).status).toBe(200);
+    const fresh=await authorizedTokens(f,OTHER_RESOURCE);
+    expect((await resourceRequest(f,fresh.tokens.access_token,OTHER_RESOURCE)).status).toBe(200);
+  } finally {await f?.dispose();await rm(directory,{recursive:true,force:true});}
+},20000);
+
 it("keeps Deny, console role and alternate credential domains distinct from Runtime consent",async()=>{
   const f=await oauthFixture();try {
     const pending=await pendingConsent(f);

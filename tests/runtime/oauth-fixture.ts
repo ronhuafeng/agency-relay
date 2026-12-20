@@ -40,7 +40,7 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
         globalThis.clearTimeout=id=>timers.delete(id);
       }
       import {RuntimeOAuth} from './src/runtime/oauth';
-      import {hmacSha256Hex} from './src/crypto';
+      import {runtimeOAuthMaterialHash} from './src/crypto';
       export class RuntimeOAuthFixture extends RuntimeOAuth {
         terminalHold;terminalRelease;terminalEntered=false;
         holdTerminal(){this.terminalHold=new Promise(resolve=>{this.terminalRelease=resolve;});return true;}
@@ -71,14 +71,20 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
             '(SELECT count(*) FROM access_tokens WHERE consent=?) AS access',family,family,family,family).one();
         }
         async expire(kind,value){
-          const hash=await hmacSha256Hex(this.env.API_KEY_HASH_PEPPER,'runtime-oauth\\0'+value);
+          const hash=await runtimeOAuthMaterialHash(this.env.API_KEY_HASH_PEPPER,value);
           if(kind==='access')this.ctx.storage.sql.exec('UPDATE access_tokens SET expires=0 WHERE hash=?',hash);
           if(kind==='code')this.ctx.storage.sql.exec('UPDATE codes SET expires=0 WHERE hash=?',hash);
           if(kind==='refresh')this.ctx.storage.sql.exec('UPDATE refresh_tokens SET expires=0 WHERE hash=?',hash);
           if(kind==='pending')this.ctx.storage.sql.exec('UPDATE pending SET expires=0 WHERE id=?',value);
           if(kind==='family')this.ctx.storage.sql.exec('UPDATE consents SET deadline=0 WHERE client=?',value);
           if(kind==='scope')this.ctx.storage.sql.exec("UPDATE consents SET scope='' WHERE client=?",value);
-          if(kind==='legacy-feishu-consent')this.ctx.storage.sql.exec("DELETE FROM lark_tool_consents WHERE id IN (SELECT id FROM consents WHERE client=?)",value);
+          if(kind==='legacy-feishu-consent')this.ctx.storage.sql.exec("UPDATE consents SET feishu_tools=NULL WHERE client=?",value);
+          // Rebuild the storage layout of an object created before feishu_tools was a consents column.
+          if(kind==='pre-column-consents')this.ctx.storage.transactionSync(()=>this.ctx.storage.sql.exec(
+            'CREATE TABLE lark_tool_consents (id TEXT PRIMARY KEY, tools TEXT NOT NULL);'+
+            'INSERT INTO lark_tool_consents SELECT id,feishu_tools FROM consents WHERE feishu_tools IS NOT NULL;'+
+            'ALTER TABLE consents DROP COLUMN feishu_tools;'+
+            'CREATE TRIGGER lark_tool_consent_cleanup AFTER DELETE ON consents BEGIN DELETE FROM lark_tool_consents WHERE id=OLD.id; END;'));
           if(kind==='time')fixtureTime=Number(value);
           if(kind==='tick'){
             fixtureTime+=Number(value);

@@ -25,22 +25,25 @@ type Grant = {
   ciphertext:string;
 };
 
+/** Schema of the grant tables. The owning object creates them before any request. */
+export function createLarkUserGrantTables(sql:SqlStorage):void {
+  sql.exec(`CREATE TABLE IF NOT EXISTS lark_user_flows (
+    subject TEXT PRIMARY KEY, state_hash TEXT NOT NULL, session_hash TEXT NOT NULL, fingerprint TEXT NOT NULL,
+    app_revision INTEGER NOT NULL, expires INTEGER NOT NULL, exchanging INTEGER NOT NULL DEFAULT 0
+  ); CREATE TABLE IF NOT EXISTS lark_user_grants (
+    subject TEXT PRIMARY KEY, generation TEXT NOT NULL, fingerprint TEXT NOT NULL, app_revision INTEGER NOT NULL,
+    access_expires INTEGER NOT NULL, refresh_expires INTEGER NOT NULL, refreshing INTEGER NOT NULL DEFAULT 0,
+    iv TEXT NOT NULL, ciphertext TEXT NOT NULL
+  );`);
+}
+
 /** Stored with the installation owner. The refresh fence survives instance eviction. */
 export class LarkUserGrants {
   private readonly pending = new Map<string,Promise<LarkUserAccess|null>>();
 
   constructor(private readonly storage:DurableObjectStorage, private readonly key:string,
     private readonly loadApp:(authority:LarkUserAuthority)=>Promise<LarkAppCredential|null>,
-    private readonly send:(request:Request)=>Promise<Response>) {
-    storage.sql.exec(`CREATE TABLE IF NOT EXISTS lark_user_flows (
-      subject TEXT PRIMARY KEY, state_hash TEXT NOT NULL, session_hash TEXT NOT NULL, fingerprint TEXT NOT NULL,
-      app_revision INTEGER NOT NULL, expires INTEGER NOT NULL, exchanging INTEGER NOT NULL DEFAULT 0
-    ); CREATE TABLE IF NOT EXISTS lark_user_grants (
-      subject TEXT PRIMARY KEY, generation TEXT NOT NULL, fingerprint TEXT NOT NULL, app_revision INTEGER NOT NULL,
-      access_expires INTEGER NOT NULL, refresh_expires INTEGER NOT NULL, refreshing INTEGER NOT NULL DEFAULT 0,
-      iv TEXT NOT NULL, ciphertext TEXT NOT NULL
-    );`);
-  }
+    private readonly send:(request:Request)=>Promise<Response>) {}
 
   async begin(authority:LarkUserAuthority,browser:Browser,callback:string,scopes:readonly string[]):Promise<string|null> {
     const app=await this.loadApp(authority);
