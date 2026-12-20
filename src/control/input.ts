@@ -236,7 +236,3 @@ export function operatorMutationContext(
 export function hasQueryParams(url: URL): boolean {
   return Array.from(url.searchParams.keys()).length > 0;
 }
-
-export function codexTokenAuthority(env: Env, authId: string) {
-  return env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(authId));
-}

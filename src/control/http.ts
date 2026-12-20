@@ -2,7 +2,8 @@ import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
 import { authorizeConsole, assertConsoleReadAuthority } from "../console/http";
 import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
-import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams, codexTokenAuthority } from "./input";
+import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
+import { tokenAuthority } from "../auth/token-authority-stub";
 import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../console/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
 import { readServiceOwner } from "../auth/service-delegation";
@@ -87,7 +88,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       requestId: requestContext.requestId,
       loadCodexAccount: async (authId) => {
         try {
-          const freshToken = readTokenResult(await codexTokenAuthority(env, authId).getFreshAccessToken());
+          const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).getFreshAccessToken());
           return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
         } catch {
           return unavailableCodexAccountSnapshot();

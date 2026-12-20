@@ -5,7 +5,8 @@ import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
 import {readRuntimeInstallation} from "../runtime/installations";
 import {runtimeAdminHref} from "./runtime-location";
 import { setXaiAccess } from "../auth/xai-access";
-import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, codexTokenAuthority } from "../control/input";
+import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext } from "../control/input";
+import { revokeStoredTokens, tokenAuthority } from "../auth/token-authority-stub";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
 import {runtimeInstallations} from "../runtime/profiles";
@@ -126,7 +127,7 @@ export async function routeDashboardUiMutation(
         const migration = await migrateCredentialBindings(env, credentialActorValue, {kind:provider!,account_id:accountId!,replacement_account_id:requiredTrimmedString(body,"replacement_account_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
         flash = {kind:"credential_migrated",provider:provider!,account_id:accountId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
       } else {
-        const completion = await retryCredentialCleanup(env,credentialActorValue,{kind:provider!,account_id:accountId!},() => revokeStoredToken(env,provider!,accountId!),operator.now);
+        const completion = await retryCredentialCleanup(env,credentialActorValue,{kind:provider!,account_id:accountId!},() => revokeStoredTokens(env,provider!,accountId!),operator.now);
         flash = {kind:"credential_cleanup",provider:provider!,account_id:accountId!,token_cleanup:completion.token_cleanup};
       }
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,200,undefined,...mutationReturn(body));
@@ -519,7 +520,7 @@ export async function routeDashboardUiMutation(
     const provider: CredentialKind = logoutMatch[1] === "codex-auths" ? "codex" : "grok";
     const accountId = decodeURIComponent(logoutMatch[2]!);
     let result: Awaited<ReturnType<typeof disconnectCredential>>;
-    try { result = await disconnectCredential(env,operatorActor(operator),{kind:provider,account_id:accountId},() => revokeStoredToken(env,provider,accountId),operator.now); }
+    try { result = await disconnectCredential(env,operatorActor(operator),{kind:provider,account_id:accountId},() => revokeStoredTokens(env,provider,accountId),operator.now); }
     catch(error) {
       if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
       throw error;
@@ -614,7 +615,7 @@ async function dashboardAfterMutation(
       // Rendering a known refresh failure must not retry the provider operation.
       if (flash.kind === "codex_refresh_error" || flash.kind === "codex_admission") return unavailableCodexAccountSnapshot();
       try {
-        const freshToken = readTokenResult(await codexTokenAuthority(env, authId).getFreshAccessToken());
+        const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).getFreshAccessToken());
         return await readCodexAccountSnapshot(upstreamFetch, freshToken);
       } catch {
         return unavailableCodexAccountSnapshot();
@@ -622,11 +623,6 @@ async function dashboardAfterMutation(
     }
   });
   return status === 200 ? response : new Response(response.body, { status, headers: response.headers });
-}
-
-function revokeStoredToken(env: Env, provider: CredentialKind, accountId: string): Promise<void> {
-  return provider === "codex" ? codexTokenAuthority(env, accountId).revoke()
-    : env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).revokeSubscription();
 }
 
 export function formProductScopes(body: JsonObject): string[] {

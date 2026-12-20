@@ -2,6 +2,7 @@ import { operatorAuditStatement, type OperatorActor } from "../control/mutation-
 import { CODEX_SHARED_SQL } from "../auth/credential-policy";
 import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
 import { readTokenResult } from "../auth/token-result";
+import { tokenAuthority } from "../auth/token-authority-stub";
 import { codexAuthNotFound, HttpError } from "../errors";
 import { d1ChangeCount } from "../records";
 import { getCodexAuth } from "./credential-store";
@@ -194,7 +195,7 @@ export async function saveDailyUsageSettings(
   if (policy.enabled) {
     let credential: FreshAccessToken;
     try {
-      credential = readTokenResult(await env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(accountId)).getFreshAccessToken());
+      credential = readTokenResult(await tokenAuthority(env, "codex", accountId).getFreshAccessToken());
     } catch {
       throw allowanceUnavailable();
     }

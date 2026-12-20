@@ -11,7 +11,7 @@ import { CODEX_OAUTH } from "./oauth";
 import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
 import { getSubscriptionAccount } from "./subscription-accounts";
-import type { TokenAuthority } from "./token-authority";
+import { tokenAuthority } from "./token-authority-stub";
 import { readTokenResult } from "./token-result";
 import {
   type CredentialSlotId
@@ -85,9 +85,7 @@ export async function resolveCredentialSlot(
       throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
     }
     assertSlotAccountMetadata(slot, account);
-    const fresh = readTokenResult(await env.TOKEN_AUTHORITY
-      .get(env.TOKEN_AUTHORITY.idFromName(physicalAccountId))
-      .getFreshAccessToken());
+    const fresh = readTokenResult(await tokenAuthority(env, "codex", physicalAccountId).getFreshAccessToken());
     return {
       accessToken: fresh.access_token,
       ...(fresh.account_id ? { accountId: fresh.account_id } : {}),
@@ -100,7 +98,7 @@ export async function resolveCredentialSlot(
   assertSlotAccountMetadata(slot, account);
 
   try {
-    const fresh = readTokenResult(await subscriptionTokenAuthority(env, account.id).getFreshSubscriptionCredential());
+    const fresh = readTokenResult(await tokenAuthority(env, "grok", account.id).getFreshSubscriptionCredential());
     return {
       accessToken: fresh.access_token,
       physicalAccountId,
@@ -117,8 +115,4 @@ export async function resolveCredentialSlot(
     }
     throw error;
   }
-}
-
-function subscriptionTokenAuthority(env: Env, accountId: string): DurableObjectStub<TokenAuthority> {
-  return env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`));
 }
