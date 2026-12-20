@@ -241,7 +241,7 @@ export async function forwardNpeWithAudit(
   };
   try {
     let closeRejected = false;
-    const auditOnHeaders = plan.protocol === "xai/api" && plan.usageObserver === "none";
+    const auditOnHeaders = plan.terminalAt === "headers";
     const forwardOptions: ProxyForwardOptions = auditOnHeaders ? {} : {
       observeUsage: observeResponseUsage,
       onResponseChunk: responseObserver?.onChunk,

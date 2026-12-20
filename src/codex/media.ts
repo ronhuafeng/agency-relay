@@ -4,23 +4,24 @@ import type { AuthenticatedUser } from "../auth/types";
 import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
 import { forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
+import { planPathValue } from "../plans/plan-paths";
 import type { AppDependencies } from "../types";
 import type { FreshAccessToken } from "../auth/token-records";
 
 type Resource = { kind: "file" | "call"; id: string };
 const validId = /^[a-zA-Z0-9_-]{1,200}$/;
 
-/** The owner-bound resource a request names. Only a plan that declares `call_id` may carry that query. */
+/** The owner-bound resource a request names. Only a plan that declares the `call_id` query may carry it. */
 export function requestedResource(url: URL, plan: ExecutionPlan): Resource | undefined {
   const owned = plan.ownedResource;
   const calls = [...url.searchParams].filter(([key]) => key.toLowerCase() === "call_id");
   if (calls.length) {
     const [key, id] = calls[0]!;
-    if (owned?.from !== "call_id" || calls.length !== 1 || key !== "call_id" || !validId.test(id)) throw routeNotFound();
+    if (!owned || !("query" in owned) || calls.length !== 1 || key !== "call_id" || !validId.test(id)) throw routeNotFound();
     return { kind: "call", id };
   }
-  if (!owned || owned.from === "call_id") return undefined;
-  return { kind: owned.kind, id: url.pathname.split("/").at(owned.from)! };
+  if (!owned || "query" in owned) return undefined;
+  return { kind: owned.kind, id: planPathValue(plan, url.pathname, owned.segment) };
 }
 
 async function binding(env: Env, auth: AuthenticatedUser, account: string, resource: Resource) {

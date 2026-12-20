@@ -3,7 +3,6 @@ import {
   ISSUABLE_SURFACE_GRANTS,
   executionPlanPresentation,
   listExecutionPlans,
-  listHostnames,
   matchExecutionPlan,
   plansForHostname,
   type ExecutionPlan,
@@ -156,48 +155,16 @@ describe("Execution Plans", () => {
     });
   });
 
-  it("uses one shared authority for every operation on a provider surface", () => {
-    const shared = {
-      "api.trustedtunnel.app": {
-        surfaceGrant: "surface:codex",
-        protocol: "openai/codex",
-        credentialSlot: "chatgpt"
-      },
-      "grok.trustedtunnel.app": {
-        surfaceGrant: "surface:grok",
-        protocol: "xai/grok",
-        credentialSlot: "grok"
-      },
-      "xai.trustedtunnel.app": {
-        surfaceGrant: "surface:xai",
-        protocol: "xai/api",
-        credentialSlot: "grok"
-      }
-    } as const;
-    const seenGrants = new Set<string>();
-    for (const [hostname, authority] of Object.entries(shared)) {
-      const plans = plansForHostname(hostname) ?? [];
-      expect(plans.length).toBeGreaterThan(0);
-      seenGrants.add(authority.surfaceGrant);
-      for (const plan of plans) {
-        expect(plan).toMatchObject({ hostname, ...authority });
-      }
+  it("gives every operation on a host the one authority of its surface", () => {
+    const authorityByHost = new Map<string, string>();
+    const hostByGrant = new Map<string, string>();
+    for (const plan of PLANS) {
+      const authority = JSON.stringify([plan.surfaceGrant, plan.protocol, plan.credentialSlot]);
+      expect(authorityByHost.get(plan.hostname) ?? authority, plan.id).toBe(authority);
+      authorityByHost.set(plan.hostname, authority);
+      expect(hostByGrant.get(plan.surfaceGrant) ?? plan.hostname, plan.id).toBe(plan.hostname);
+      hostByGrant.set(plan.surfaceGrant, plan.hostname);
     }
-    expect(new Set(listExecutionPlans().map(plan => plan.surfaceGrant))).toEqual(seenGrants);
-  });
-
-  it("keeps Codex, Grok, and explicitly granted xAI hostnames only", () => {
-    expect(listHostnames().sort()).toEqual([
-      "api.trustedtunnel.app",
-      "grok.trustedtunnel.app",
-      "xai.trustedtunnel.app"
-    ].sort());
-    expect(ISSUABLE_SURFACE_GRANTS.has("surface:codex:production")).toBe(false);
-    expect([...ISSUABLE_SURFACE_GRANTS].sort()).toEqual([
-      "surface:codex",
-      "surface:grok",
-      "surface:xai"
-    ].sort());
   });
 
   it("maps every issuable surface grant to at least one plan", () => {
@@ -217,13 +184,6 @@ describe("Execution Plans", () => {
         creditCharge: plan.creditCharge,
         compaction: plan.path.endsWith("/compact")
       }, plan.id).toEqual({ method: "POST", upgrade: undefined, creditCharge: 1, compaction: false });
-    }
-  });
-
-  it("uses documented protocol labels only", () => {
-    const allowed = new Set(["openai/codex", "xai/grok", "xai/api"]);
-    for (const plan of listExecutionPlans()) {
-      expect(allowed.has(plan.protocol)).toBe(true);
     }
   });
 

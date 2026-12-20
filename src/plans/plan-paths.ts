@@ -1,12 +1,12 @@
 /**
- * Path projections of the Execution Plan catalog: ingress aliases and
- * the upstream URL a plan sends to. Both read the plan's declarations; neither
- * parses bodies, chooses between upstreams or matches prefixes.
+ * Path projections of the Execution Plan catalog: ingress aliases, the upstream URL a plan sends
+ * to and the segment values a request supplies. All read the plan's declarations; none parses
+ * bodies, chooses between upstreams or matches prefixes.
  */
 import { UPSTREAMS } from "./upstreams";
 import {
   listExecutionPlans,
-  pathSegmentPattern,
+  pathTemplatePattern,
   type ExecutionPlan
 } from "./execution-plans";
 
@@ -24,6 +24,16 @@ function templateValues(template: string, pathname: string): Map<string, string>
     else if (part !== actual[index]) return null;
   }
   return values;
+}
+
+/**
+ * The value of the `{name}` segment of `plan.path` in a request path already matched to `plan`.
+ * The plan's generated matcher has validated it against the segment grammar.
+ */
+export function planPathValue(plan: Pick<ExecutionPlan, "id" | "path">, pathname: string, name: string): string {
+  const value = templateValues(plan.path, pathname)?.get(name);
+  if (value === undefined) throw new Error(`Request path does not supply {${name}} of Execution Plan ${plan.id}`);
+  return value;
 }
 
 function fillTemplate(template: string, values: ReadonlyMap<string, string>): string {
@@ -73,17 +83,7 @@ function aliasRules(plans: readonly ExecutionPlan[]): ReadonlyMap<string, readon
         }
         continue;
       }
-      const parameterized = alias.split("/").some(part => PARAMETER.test(part));
-      rules.push({
-        alias,
-        canonical,
-        pattern: parameterized
-          ? new RegExp(`^${alias.split("/").map(part => {
-              const name = PARAMETER.exec(part)?.[1];
-              return name === undefined ? part : pathSegmentPattern(name);
-            }).join("/")}$`)
-          : null
-      });
+      rules.push({ alias, canonical, pattern: pathTemplatePattern(plan, alias) });
       byHost.set(plan.hostname, rules);
     }
   }

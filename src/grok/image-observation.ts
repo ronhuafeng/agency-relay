@@ -22,7 +22,7 @@ export function createImagePlanObserver(
     onChunk(chunk) {
       metadata.push(chunk);
     },
-    beforeClose: plan.protocol !== "xai/api" ? async (outcome) => {
+    beforeClose: plan.bindsOutputFiles ? async (outcome) => {
       observation = metadata.finish();
       if (outcome.kind === "completed" && isSuccess(outcome.upstreamStatus)) {
         bindingFailed = await bindImageOutputs(env, userId, plan, now, observation);

@@ -66,7 +66,8 @@ async function executeTransparentGrokPlan(
   const imageObserver = isImagePlan(plan)
     ? createImagePlanObserver(env, auth.user.id, plan, deps.now, attempt.credential.credentialId)
     : undefined;
-  const videoObserver = plan.protocol === "xai/api" && plan.usageObserver === "video"
+  // Owner-bound Grok video plans use the video control modes; a transparent video plan is observed.
+  const videoObserver = plan.usageObserver === "video"
     ? createTransparentVideoPlanObserver(env, ctx, auth.user.id, plan, request, deps.now, attempt.credential.credentialId)
     : undefined;
   let response: Response;
