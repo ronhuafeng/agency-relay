@@ -209,13 +209,13 @@ async function syntheticMcp(request:Request):Promise<Response> {
 }
 
 export type OAuthFixture=Awaited<ReturnType<typeof oauthFixture>>;
-export async function pendingConsent(f:OAuthFixture,resource=RESOURCE,clientId?:string,member:string|null="member") {
+export async function pendingConsent(f:OAuthFixture,resource=RESOURCE,clientId?:string,member:string|null="member",redirectUri="http://127.0.0.1:1234/callback") {
   if(!clientId) {
     const registered=await f.runtime.dispatchFetch(`${f.issuer}/runtime/register`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_name:"Synthetic client",redirect_uris:["http://127.0.0.1:9/callback"],token_endpoint_auth_method:"none"})});
     const data=await registered.json() as {client_id:string};clientId=data.client_id;
   }
   const verifier="v".repeat(43);
-  const query=new URLSearchParams({response_type:"code",client_id:clientId,redirect_uri:"http://127.0.0.1:1234/callback",resource,scope:"runtime.use",state:"synthetic-state",code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"});
+  const query=new URLSearchParams({response_type:"code",client_id:clientId,redirect_uri:redirectUri,resource,scope:"runtime.use",state:"synthetic-state",code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"});
   const begun=await f.runtime.dispatchFetch(`${f.issuer}/runtime/authorize?${query}`,{headers:member?{Cookie:f.cookies.get(member)!}:{},redirect:"manual"});
   await begun.body?.cancel();
   if(begun.status!==303||!begun.headers.has("Set-Cookie"))throw new Error("Synthetic consent setup failed");
