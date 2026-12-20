@@ -27,7 +27,6 @@ import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex
 import { getUser, getApiKeyById } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, methodNotAllowed, requiredTrimmedString } from "../errors";
-import { type CapabilitySource } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 
@@ -377,9 +376,7 @@ export async function routeDashboardUiMutation(
 
   if (url.pathname === "/admin/ui/subscriptions") {
     const account = await createGrokSubscription(operator, {
-      capability_source: requiredTrimmedString(body, "capability_source") as CapabilitySource,
-      label: requiredTrimmedString(body, "label"),
-      provider_account_ref: null
+      label: requiredTrimmedString(body, "label")
     });
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "grok_created",

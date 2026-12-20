@@ -1,5 +1,5 @@
 /**
- * Current Subscription Account metadata and credential drivers.
+ * Grok connection metadata.
  * D1 holds non-secret current state only; Durable Objects hold encrypted tokens.
  */
 import { generateId, nowIso } from "../crypto";
@@ -7,11 +7,7 @@ import { firstString } from "../records";
 import { CREDENTIAL_CONNECTED_SQL, GROK_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { HttpError, requiredTrimmedString, subscriptionNotFound } from "../errors";
-import {
-  assertSupportedGrokOidcIssuer,
-  refreshGrokOidcToken
-} from "../grok/oauth";
-import type { AppDependencies } from "../types";
+import { assertSupportedGrokOidcIssuer } from "../grok/oauth";
 
 /**
  * Product + D1 capability sources.
@@ -64,18 +60,6 @@ export interface FreshSubscriptionCredential {
   account_ref?: string;
 }
 
-export interface SubscriptionCredentialDriver {
-  source: CapabilitySource;
-  normalizeImport(input: Record<string, unknown>): SubscriptionCredentialMaterial;
-  refresh(
-    env: Env,
-    deps: AppDependencies,
-    credential: SubscriptionCredential,
-    now: Date
-  ): Promise<SubscriptionCredential>;
-  classifyRefreshFailure(error: unknown): { permanent: boolean; code: string };
-}
-
 export interface SubscriptionCredentialMaterial {
   access_token: string;
   refresh_token?: string;
@@ -119,34 +103,30 @@ export async function listSubscriptionAccounts(env: Env): Promise<SubscriptionAc
   return result.results ?? [];
 }
 
-/** Reads a Grok connection. An id that names a ChatGPT connection is a wrong address, not an absent account. */
+/** Reads a Grok connection. A ChatGPT connection's id names no Grok connection. */
 export async function getSubscriptionAccount(env: Env, id: string): Promise<SubscriptionAccountRow | null> {
-  const row = await env.DB.prepare(`SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE id = ?`).bind(id).first<SubscriptionAccountRow>();
-  if (row) assertCapabilitySource(row.capability_source);
-  return row;
+  return env.DB.prepare(`SELECT ${SUBSCRIPTION_ACCOUNT_COLUMNS} FROM credentials WHERE id = ? AND ${GROK_SQL}`)
+    .bind(id).first<SubscriptionAccountRow>();
 }
 
 export async function createSubscriptionAccount(
   env: Env,
   input: {
-    capability_source: CapabilitySource;
     label: string;
     provider_account_ref?: string | null;
   },
   now = new Date()
 ): Promise<SubscriptionAccountRow> {
-  assertCapabilitySource(input.capability_source);
   // Create without encrypted material as pending — not usable for model traffic until import.
   const id = generateId("sub");
   const ts = nowIso(now);
   await env.DB.prepare(
     `INSERT INTO credentials
        (id, capability_source, label, status, provider_account_ref, created_at, updated_at)
-     VALUES (?, ?, ?, 'pending_credential', ?, ?, ?)`
+     VALUES (?, 'grok', ?, 'pending_credential', ?, ?, ?)`
   ).bind(
     id,
-    input.capability_source,
-    input.label.trim() || input.capability_source,
+    input.label.trim() || "grok",
     input.provider_account_ref ?? null,
     ts,
     ts
@@ -286,76 +266,49 @@ export async function stampSubscriptionProviderAttempt(
   ).bind(timestamp, timestamp, timestamp, timestamp, id).run();
 }
 
-/** Subscription DO drivers — Grok only. */
-export function driverFor(source: CapabilitySource): SubscriptionCredentialDriver {
-  if (source === "grok") {
-    return grokDriver;
-  }
-  throw new HttpError(
-    400,
-    "Subscription credentials support grok only; use /admin/codex-auths for Official ChatGPT",
-    "invalid_request_error",
-    "invalid_capability_source"
-  );
-}
-
-const grokDriver: SubscriptionCredentialDriver = {
-  source: "grok",
-  normalizeImport(input) {
-    const access_token = requiredTrimmedString(input, "access_token");
-    const refresh_token = optionalString(input, "refresh_token");
-    const oidc_issuer = optionalString(input, "oidc_issuer");
-    const oidc_client_id = optionalString(input, "oidc_client_id");
-    const hasAnyRefreshMaterial = Boolean(refresh_token || oidc_issuer || oidc_client_id);
-    const hasCompleteRefreshMaterial = Boolean(refresh_token && oidc_issuer && oidc_client_id);
-    if (hasAnyRefreshMaterial && !hasCompleteRefreshMaterial) {
-      throw new HttpError(
-        400,
-        "Grok OIDC refresh requires refresh_token, oidc_issuer, and oidc_client_id",
-        "invalid_request_error",
-        "incomplete_grok_oidc_refresh_material"
-      );
-    }
-    if (oidc_issuer) {
-      assertSupportedGrokOidcIssuer(oidc_issuer);
-    }
-    return {
-      access_token,
-      refresh_token,
-      oidc_issuer,
-      oidc_client_id,
-      expires_at: optionalString(input, "expires_at"),
-      account_ref: optionalString(input, "account_ref")
-    };
-  },
-  async refresh(_env, deps, credential, now) {
-    return refreshGrokOidcToken(deps, credential, now);
-  },
-  classifyRefreshFailure(error) {
-    if (error instanceof HttpError) {
-      if (
-        error.code === "reauth_required"
-        || error.code === "missing_grok_oidc_metadata"
-        || error.code === "unsupported_grok_oidc_issuer"
-        || error.code === "invalid_grant"
-        || error.code === "invalid_client"
-      ) {
-        return { permanent: true, code: error.code };
-      }
-    }
-    return { permanent: false, code: "grok_token_refresh_failed" };
-  }
-};
-
-function assertCapabilitySource(value: string): asserts value is CapabilitySource {
-  if (value !== "grok") {
+/** Validates operator-supplied Grok token fields. Refresh material is all or nothing. */
+export function normalizeGrokImport(input: Record<string, unknown>): SubscriptionCredentialMaterial {
+  const access_token = requiredTrimmedString(input, "access_token");
+  const refresh_token = optionalString(input, "refresh_token");
+  const oidc_issuer = optionalString(input, "oidc_issuer");
+  const oidc_client_id = optionalString(input, "oidc_client_id");
+  const hasAnyRefreshMaterial = Boolean(refresh_token || oidc_issuer || oidc_client_id);
+  const hasCompleteRefreshMaterial = Boolean(refresh_token && oidc_issuer && oidc_client_id);
+  if (hasAnyRefreshMaterial && !hasCompleteRefreshMaterial) {
     throw new HttpError(
       400,
-      "capability_source must be grok (ChatGPT uses /admin/codex-auths)",
+      "Grok OIDC refresh requires refresh_token, oidc_issuer, and oidc_client_id",
       "invalid_request_error",
-      "invalid_capability_source"
+      "incomplete_grok_oidc_refresh_material"
     );
   }
+  if (oidc_issuer) {
+    assertSupportedGrokOidcIssuer(oidc_issuer);
+  }
+  return {
+    access_token,
+    refresh_token,
+    oidc_issuer,
+    oidc_client_id,
+    expires_at: optionalString(input, "expires_at"),
+    account_ref: optionalString(input, "account_ref")
+  };
+}
+
+/** Whether a failed Grok refresh can succeed later without a new sign-in. */
+export function classifyGrokRefreshFailure(error: unknown): { permanent: boolean; code: string } {
+  if (error instanceof HttpError) {
+    if (
+      error.code === "reauth_required"
+      || error.code === "missing_grok_oidc_metadata"
+      || error.code === "unsupported_grok_oidc_issuer"
+      || error.code === "invalid_grant"
+      || error.code === "invalid_client"
+    ) {
+      return { permanent: true, code: error.code };
+    }
+  }
+  return { permanent: false, code: "grok_token_refresh_failed" };
 }
 
 function optionalString(input: Record<string, unknown>, field: string): string | undefined {

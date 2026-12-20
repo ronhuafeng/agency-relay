@@ -50,10 +50,9 @@ import { HttpError, codexAuthNotFound, keyNotActive, keyNotFound, subscriptionNo
 import { parseGrokSessionArtifact } from "../grok/session-import";
 import {
   createSubscriptionAccount as insertSubscriptionAccount,
-  driverFor,
+  normalizeGrokImport,
   getSubscriptionAccount,
   updateSubscriptionAccountMetadata,
-  type CapabilitySource,
   type SubscriptionAccountRow
 } from "../auth/subscription-accounts";
 import type { AppDependencies } from "../types";
@@ -569,7 +568,6 @@ export async function logoutCodexCredential(
 export async function createGrokSubscription(
   ctx: OperatorMutationContext,
   input: {
-    capability_source: CapabilitySource;
     label: string;
     provider_account_ref?: string | null;
   }
@@ -624,7 +622,7 @@ export async function importGrokCredential(
     importSource = parsed.import_source;
     warnings = parsed.warnings;
   } else {
-    material = driverFor(account.capability_source).normalizeImport({
+    material = normalizeGrokImport({
       access_token: input.access_token,
       refresh_token: input.refresh_token,
       id_token: input.id_token,
@@ -638,7 +636,6 @@ export async function importGrokCredential(
   await storeGrokMaterial(
     ctx,
     accountId,
-    account.capability_source,
     material,
     "credential.grok_import",
     importSource,
@@ -703,7 +700,7 @@ export async function completeGrokCredentialOAuth(
 }> {
   const account = await requireGrokSubscriptionAccount(ctx, accountId);
   const material = await completeGrokOAuth(ctx.env, ctx.deps, input, accountId, ctx.now);
-  await storeGrokMaterial(ctx, accountId, account.capability_source, material, "credential.grok_oauth_complete", "oauth", []);
+  await storeGrokMaterial(ctx, accountId, material, "credential.grok_oauth_complete", "oauth", []);
   const updated = (await getSubscriptionAccount(ctx.env, accountId)) ?? account;
   return {
     account_id: accountId,
@@ -727,7 +724,6 @@ async function requireGrokSubscriptionAccount(
 async function storeGrokMaterial(
   ctx: OperatorMutationContext,
   accountId: string,
-  capabilitySource: string,
   material: {
     access_token: string;
     refresh_token?: string;
@@ -761,7 +757,7 @@ async function storeGrokMaterial(
     targetType: "credential",
     targetId: accountId,
     meta: {
-      capability_source: capabilitySource,
+      capability_source: "grok",
       refresh_available: Boolean(material.refresh_token),
       import_source: importSource,
       warning_count: warnings.length

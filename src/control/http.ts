@@ -23,7 +23,7 @@ import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from ".
 import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
-import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount, type CapabilitySource } from "../auth/subscription-accounts";
+import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
@@ -403,7 +403,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   if (url.pathname === "/admin/subscriptions" && request.method === "POST") {
     const body = await readJsonObject(request);
     const account = await createGrokSubscription(operator, {
-      capability_source: requiredTrimmedString(body, "capability_source") as CapabilitySource,
       label: requiredTrimmedString(body, "label"),
       provider_account_ref: nullableStringField(body, "provider_account_ref") ?? null
     });

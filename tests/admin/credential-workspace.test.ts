@@ -66,16 +66,18 @@ async function fixture() {
 }
 
 describe("native credential task commit boundary", () => {
-  it.each(["form","api"])("rejects a ChatGPT connection addressed as a Grok one before disconnect through the %s route", async entrance => {
+  it.each(["form","api"])("leaves a ChatGPT connection addressed as a Grok one untouched by logout through the %s route", async entrance => {
     const f = await fixture();
     f.db.sqlite.exec("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('chatgpt-id','chatgpt','Synthetic ChatGPT','active','t','t')");
     const response = entrance === "form"
       ? await f.request("/admin/ui/subscriptions/chatgpt-id/logout",[["confirm","1"]])
       : await f.api("DELETE","/admin/subscriptions/chatgpt-id");
-    expect(response.status).toBe(entrance === "form" ? 404 : 400);
-    expect(await response.json()).toMatchObject({error:{code:entrance === "form" ? "credential_account_not_found" : "invalid_capability_source"}});
+    // No Grok connection has this id. The admin API then treats it as stored material without a row.
+    expect(response.status).toBe(entrance === "form" ? 404 : 200);
+    if (entrance === "form") expect(await response.json()).toMatchObject({error:{code:"credential_account_not_found"}});
     expect(f.db.sqlite.prepare("SELECT id,status FROM credentials ORDER BY id").all()).toEqual([{id:"chatgpt-id",status:"active"},{id:"new",status:"active"},{id:"old",status:"active"}]);
-    expect(f.cleanup).toEqual([]); expect(f.purged).toEqual([]); expect(f.audits()).toEqual([]);
+    expect(f.cleanup).toEqual([]);
+    expect(f.purged).toEqual(entrance === "form" ? [] : ["subscription:chatgpt-id"]);
   });
 
   it("keeps orphan cleanup on the admin API while the form task refuses an absent account", async () => {

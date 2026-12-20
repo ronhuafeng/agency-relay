@@ -95,7 +95,7 @@ export async function resolveCredentialSlot(
     };
   }
 
-  const account = await getSubscriptionAccount(env, physicalAccountId).catch(() => null);
+  const account = await getSubscriptionAccount(env, physicalAccountId);
   assertSlotAccountMetadata(slot, account);
 
   try {
