@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../../src/errors";
 import type { AppDependencies } from "../../src/types";
-import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 
 const mocks = vi.hoisted(() => ({
   commitProviderAttemptAccounting: vi.fn(async () => undefined),
@@ -161,7 +160,12 @@ describe("router transport observability", () => {
       expect(forwardedTraceId).not.toBe(prohibitedValues[8]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
       expect(Object.keys(outcome).sort()).toEqual([
-        ...egressProtocol.transportTrace.eventFields.workerOutcome, "ingress_at_ms", "upstream_error"
+        "event", "schema_version", "transport_trace_id", "request_id", "route", "user_id", "key_id",
+        "codex_auth_id", "status", "upstream_status", "error_code", "session_id", "thread_id", "latency_ms",
+        "usage_captured", "upstream_headers_ms", "first_sse_chunk_ms", "first_sse_event_ms",
+        "stream_duration_ms", "stream_bytes", "stream_chunks", "terminal_event", "client_aborted", "transport",
+        "observation_status", "observation_error_code", "observation_stage", "content_encoding",
+        "ingress_at_ms", "upstream_error"
       ].sort());
       const rendered = JSON.stringify(outcome);
       expect(rendered).not.toContain(prompt);
