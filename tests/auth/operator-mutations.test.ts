@@ -96,7 +96,7 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
   const { sqlite } = testDb;
   setAllowance(sqlite, 1000000);
   seedCredential(sqlite, { id: "auth_test", label: "ChatGPT test", at: NOW.toISOString() });
-  seedCredential(sqlite, { id: "sub_test", capability_source: "grok", label: "Grok test", refresh_available: 1, at: NOW.toISOString() });
+  seedCredential(sqlite, { id: "sub_test", capability_source: "grok", label: "Grok test", at: NOW.toISOString() });
   const env = {
     DB: testDb.binding,
     CONSOLE_EMAIL_DOMAIN: "example.test",

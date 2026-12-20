@@ -20,7 +20,7 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at });
   seedUser(db, { id: "owner", email: "owner@example.test", login_capable: true, at });
   seedCredential(db, { id: "codex-current", label: "Current Codex", at });
-  for (const id of ["grok-current", "grok-new"]) seedCredential(db, { id, capability_source: "grok", refresh_available: 1, at });
+  for (const id of ["grok-current", "grok-new"]) seedCredential(db, { id, capability_source: "grok", at });
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
   seedKey(db, { id: "key-bound", user_id: "owner", key_prefix: "display_bound", key_hash: "synthetic-hash", name: "Work", at,
     bindings: Object.fromEntries(GRANTS.map(surface => [surface, surface === GRANTS[0] ? "codex-current" : "grok-current"])) });

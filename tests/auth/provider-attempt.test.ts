@@ -355,7 +355,7 @@ function fixture(options: {
   const { sqlite } = testDb;
   const at = STARTED_AT.toISOString();
   seedUser(sqlite, { id: "user_provider_attempt", email: "provider-attempt@example.test", at });
-  seedCredential(sqlite, { id: "grok_connection", capability_source: "grok", label: "Grok", refresh_available: 1, at });
+  seedCredential(sqlite, { id: "grok_connection", capability_source: "grok", label: "Grok", at });
   seedKey(sqlite, {
     id: "key_provider_attempt", user_id: "user_provider_attempt", key_prefix: "cfwd_test_provider", key_hash: "hash",
     scopes: ["surface:grok"], at, bindings: options.omitBinding ? {} : { "surface:grok": "grok_connection" }

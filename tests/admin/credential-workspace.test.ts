@@ -32,7 +32,7 @@ async function fixture() {
   } as unknown as Env["TOKEN_AUTHORITY"]}});
   for (const id of ["admin", "member"]) seedUser(db, {id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at: NOW.toISOString()});
   setAllowance(db, 100);
-  for (const id of ["old", "new"]) seedCredential(db, {id, capability_source: "grok", label: `Synthetic ${id}`, refresh_available: 1, at: NOW.toISOString()});
+  for (const id of ["old", "new"]) seedCredential(db, {id, capability_source: "grok", label: `Synthetic ${id}`, at: NOW.toISOString()});
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
   for (const surface of ["grok", "xai"]) setDefaultCredential(db, `surface:${surface}`, "old", NOW.toISOString());
   for (const id of ["move", "keep"]) {

@@ -134,7 +134,7 @@ function fixture() {
     seedCredential(testDb, { id, label, at: timestamp });
   }
   for (const [id, label] of [["sub_a", "Grok A"], ["sub_b", "Grok B"]]) {
-    seedCredential(testDb, { id, capability_source: "grok", label, refresh_available: 1, at: timestamp });
+    seedCredential(testDb, { id, capability_source: "grok", label, at: timestamp });
   }
   testDb.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_binding','sub_a','t'), ('user_binding','sub_b','t')");
   return { env: { DB: testDb.binding, API_KEY_HASH_PEPPER: "binding-test-pepper" } as Env, sqlite: testDb.sqlite };

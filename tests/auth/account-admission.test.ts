@@ -602,7 +602,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   setAllowance(db, 100);
   seedCredential(db, { id: "account_a", label: "ChatGPT A", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });
   seedCredential(db, { id: "account_b", label: "ChatGPT B", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });
-  seedCredential(db, { id: "grok_a", capability_source: "grok", label: "Grok A", refresh_available: 1, at: "t" });
+  seedCredential(db, { id: "grok_a", capability_source: "grok", label: "Grok A", at: "t" });
   setAllowance(db, 40, { user_id: "owner", surface_grant: CODEX, at: "t" });
   seedCreditUsage(db, { user_id: "owner", surface_grant: CODEX, period_start: "2026-09-01", consumed_credits: 7, admitted_attempts: 7, last_seen_at: "2026-09-05T00:00:00.000Z" });
   db.sqlite.exec(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
