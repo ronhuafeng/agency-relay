@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { HOST, assertJsonShape, call, catalogModel, env, expectJson, grokGatewayModel, isRecord, parseJson } from "../support";
 import { assertCompletedSse, assertResponseHasText, assertTokenization } from "../oracles";
-import { expectTerminal, requireEnv, send } from "../runtime";
+import { expectTerminal, requireEnv } from "../runtime";
 
 it("completes one Grok production response", async () => {
   const key = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
   const model = grokGatewayModel(expectJson(await call(`${HOST.grok}/v1/models`, key)));
-  const response = await send(`${HOST.grok}/v1/responses`, key, {
+  const response = await call(`${HOST.grok}/v1/responses`, key, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, input: "Reply exactly OK.", stream: false })

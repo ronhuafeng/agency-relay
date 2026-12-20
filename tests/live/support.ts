@@ -1,16 +1,16 @@
 import { pixels } from "./media";
-import { request as httpsRequest } from "node:https";
 import { expect } from "vitest";
 import {
-  assertNoSecret,
   assertJsonShape,
+  call,
   fetchLive,
   isRecord,
   newestModel,
   parseJson,
   providerUrl,
   requireEnv,
-  sleep
+  sleep,
+  type LiveResponse
 } from "./runtime";
 
 const MODEL_ID = /^[A-Za-z0-9._~-]{1,200}$/;
@@ -21,13 +21,17 @@ export const HOST = {
   xai: "https://xai.trustedtunnel.app"
 } as const;
 
-export interface LiveResponse {
-  status: number;
-  contentType: string;
-  text: string;
-  bytes: Buffer;
-  headers: Headers;
+/** The two surfaces that serve the same xAI capabilities under different hosts and keys. */
+export interface Surface {
+  label: string;
+  origin: string;
+  keyName: string;
 }
+
+export const SURFACE = {
+  grok: { label: "Grok", origin: HOST.grok, keyName: "LIVE_ONLY_GROK_SURFACE_API_KEY" },
+  xai: { label: "xAI", origin: HOST.xai, keyName: "LIVE_ONLY_XAI_SURFACE_API_KEY" }
+} as const satisfies Record<string, Surface>;
 
 export interface Price {
   id: string;
@@ -37,35 +41,6 @@ export interface Price {
 
 export function env(name: string): string {
   return requireEnv(name);
-}
-
-export async function call(
-  url: string,
-  apiKey: string | undefined,
-  init: RequestInit = {},
-  timeoutMs = 60_000
-): Promise<LiveResponse> {
-  const headers = new Headers(init.headers);
-  if (apiKey) {
-    headers.set("Authorization", `Bearer ${apiKey}`);
-  }
-  const response = await fetchLive(url, {
-    ...init,
-    headers,
-    signal: AbortSignal.timeout(timeoutMs)
-  });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const text = bytes.toString("utf8");
-  if (apiKey) {
-    assertNoSecret(text, apiKey);
-  }
-  return {
-    status: response.status,
-    contentType: response.headers.get("content-type") ?? "",
-    text,
-    bytes,
-    headers: response.headers
-  };
 }
 
 export function expectJson(response: LiveResponse, status = 200): unknown {
@@ -80,21 +55,6 @@ export function expectErrorCode(body: unknown, code: string): void {
 
 export function assertModelId(id: string): void {
   expect(MODEL_ID.test(id)).toBe(true);
-}
-
-export function assertNotClosed(response: LiveResponse): void {
-  if (response.status !== 404) {
-    return;
-  }
-  let body: unknown;
-  try {
-    body = parseJson(response.text);
-  } catch {
-    return;
-  }
-  if (isRecord(body) && isRecord(body.error) && body.error.message === "Route not found") {
-    throw new Error("relay path still closed");
-  }
 }
 
 export async function standardPrices(): Promise<Price[]> {
@@ -247,27 +207,6 @@ export function grokGatewayModel(body: unknown): string {
   return selected;
 }
 
-export function realtimeCallBody(session: unknown): string {
-  return [
-    "--codex-realtime-call-boundary",
-    "Content-Disposition: form-data; name=\"sdp\"",
-    "Content-Type: application/sdp",
-    "",
-    "v=0",
-    "o=- 0 0 IN IP4 127.0.0.1",
-    "s=-",
-    "t=0 0",
-    "",
-    "--codex-realtime-call-boundary",
-    "Content-Disposition: form-data; name=\"session\"",
-    "Content-Type: application/json",
-    "",
-    JSON.stringify(session),
-    "--codex-realtime-call-boundary--",
-    ""
-  ].join("\r\n");
-}
-
 export function bytesToHex(bytes: Uint8Array, start = 0, end = bytes.length): string {
   let hex = "";
   for (const byte of bytes.subarray(start, end)) {
@@ -332,80 +271,6 @@ export function assertVideo(bytes: Buffer): void {
   expect(bytes.length).toBeGreaterThanOrEqual(32);
   expect(bytesToAscii(bytes, 4, 8)).toBe("ftyp");
   pixels(bytes, true);
-}
-
-export function wavProbe(): Buffer {
-  const data = Buffer.alloc(800 * 2);
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + data.length, 4);
-  header.write("WAVE", 8);
-  header.write("fmt ", 12);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(8000, 24);
-  header.writeUInt32LE(16000, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(data.length, 40);
-  return Buffer.concat([header, data]);
-}
-
-export function upgrade(
-  url: string,
-  apiKey: string,
-  extra: Record<string, string> = {},
-  timeoutMs = 20_000
-): Promise<LiveResponse> {
-  const target = new URL(url);
-  return new Promise((resolve, reject) => {
-    const req = httpsRequest({
-      method: "GET",
-      hostname: target.hostname,
-      path: `${target.pathname}${target.search}`,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        Upgrade: "websocket",
-        Connection: "Upgrade",
-        "Sec-WebSocket-Version": "13",
-        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-        ...extra
-      },
-      timeout: timeoutMs
-    }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (chunk: Buffer) => chunks.push(chunk));
-      res.on("end", () => {
-        const bytes = Buffer.concat(chunks);
-        const text = bytes.toString("utf8");
-        assertNoSecret(text, apiKey);
-        resolve({
-          status: res.statusCode ?? 0,
-          contentType: String(res.headers["content-type"] ?? ""),
-          text,
-          bytes,
-          headers: headersFrom(res.headers)
-        });
-      });
-    });
-    req.on("error", reject);
-    req.on("timeout", () => {
-      req.destroy(new Error("timeout"));
-    });
-    req.end();
-  });
-}
-
-export async function optionalUpgrade(url: string, apiKey: string, extra: Record<string, string> = {}): Promise<void> {
-  try {
-    assertNotClosed(await upgrade(url, apiKey, extra));
-  } catch (error) {
-    if (error instanceof Error && error.message === "relay path still closed") {
-      throw error;
-    }
-  }
 }
 
 export async function pollVideo(origin: string, apiKey: string, jobId: string): Promise<unknown> {
@@ -473,16 +338,4 @@ export async function generatedImage(response: LiveResponse): Promise<Buffer> {
   return bytes;
 }
 
-function headersFrom(source: NodeJS.Dict<string | string[] | undefined>): Headers {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(source)) {
-    if (typeof value === "string") {
-      headers.set(name, value);
-    } else if (Array.isArray(value)) {
-      headers.set(name, value.join(", "));
-    }
-  }
-  return headers;
-}
-
-export { assertJsonShape, isRecord, parseJson };
+export { assertJsonShape, call, isRecord, parseJson, type LiveResponse };

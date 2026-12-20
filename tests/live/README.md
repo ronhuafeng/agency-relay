@@ -7,7 +7,7 @@ All files under this directory use actual Agency Relay API keys and deployed Pro
 Use a scoped Relay test key in `LIVE_ONLY_CODEX_SURFACE_API_KEY`. Never pass ChatGPT tokens to these examples. They spend real credits. For a CLI-free run choose **Codex-API** in [Live](../../.github/workflows/live.yml), or run the explicit files below with the pinned Node and pnpm versions. An unfiltered Live run includes external clients.
 
 ```sh
-pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/catalog.test.ts tests/live/codex/contract.test.ts tests/live/codex/core.test.ts tests/live/codex/realtime.test.ts tests/live/codex/media.test.ts tests/live/codex/video.test.ts
+pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/catalog.test.ts tests/live/codex/contract.test.ts tests/live/codex/core.test.ts tests/live/codex/realtime.test.ts tests/live/codex/media.test.ts tests/live/codex/video.test.ts
 ```
 
 | Scope | Executable examples and evidence |
@@ -22,7 +22,7 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 
 ## Personal service queries
 
-Run `pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts --no-file-parallelism`
+Run `pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts`
 with `LIVE_PERSONAL_CHATGPT_TEST_KEY`. The examples use synthetic threads, a synthetic
 trace and a seven-day report window. Each admission uses Relay credit and the summary
 request can consume model quota. Override `LIVE_MEMORY_MODEL` for another available model.
@@ -44,7 +44,7 @@ Keep OAuth tokens, key files and real room IDs outside the checkout.
 
 ```sh
 export LIVE_ONLY_CODEX_SURFACE_API_KEY="$LIVE_PERSONAL_CHATGPT_TEST_KEY"
-LIVE_REAPPLY_VOICE=1 pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
+LIVE_REAPPLY_VOICE=1 pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
 ```
 
 The manual `Codex-Personal` workflow on `main` requires a separately provisioned
@@ -59,7 +59,6 @@ Only dispatch it for an authorized test subscription.
 | Realtime client credential | Request a 60-second credential, check value, expiry and no-store handling in memory. Issuance does not establish a downstream connection. |
 | Room attachment | Locally set `LIVE_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and fetch Estuary content via Relay or use the issued HTTPS storage URL without credentials. Reject redirects. Local attachment checks require FFmpeg to compare decoded pixels. |
 | Content variants | The issuer can select `content`, `decryption_proxy` or `public_content/enc/{id}`. Never construct alternate signed URLs. A successful download covers only the issued variant. |
-| Video job | Attempt one four-second request and read back a returned job ID. The [Sora API is discontinued](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation). The route remains available for diagnostics. |
 | Rejections | Random missing IDs exercise upload, metadata, three content routes and video status separately. These checks do not count as successful resource use. |
 
 Do not retry uncertain creates. Keep media, credentials, SDP, signed links, transcripts and provider bodies out of logs and uploaded artifacts.
@@ -72,7 +71,7 @@ history, automation listing, SSE and the provider-issued notification socket. It
 presence but never sends messages or changes read receipts. Use a dedicated personal test key.
 
 ```sh
-pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts --no-file-parallelism
+pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts
 ```
 
 For a separately authorized local write, set `LIVE_DOT_WRITE=1`. This selects the primary
@@ -94,12 +93,12 @@ See the [Live system card](https://deploymentsafety.openai.com/gpt-live-1-2)
 and [conversation guide](https://developers.openai.com/api/docs/guides/live-prompting).
 
 ```sh
-pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/video.test.ts
+pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.ts
 ```
 
 ## Selection and ownership
 
-`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. The manual personal scope groups the three API files above. Focused STT reuses one test in the WebSocket file. There is no matrix. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
+`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. The manual personal scope groups the three API files above. Focused STT reuses one test in the WebSocket file. Jobs that wait for the same parent, and that no other job waits for, are legs of one matrix: Grok Audio and Files, and the seven xAI capabilities after Responses. Each leg is still a separate job with its own file and timeout, and a failed leg does not cancel the others. [The Live configuration](../../vitest.live.config.ts) runs files one at a time. `.github/actions/setup-live/action.yml` only prepares the pinned Node/pnpm environment; it does not select or wrap tests.
 
 `needs` follows a result dependency, not a directory:
 
@@ -110,7 +109,7 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 - Authority · Access waits only for Reachability. Authority · Credits waits only for Reachability; it creates its own user.
 - Accounting · Billing waits until every Job that can write the Codex Responses, Grok Responses, Grok Images or Grok Videos ledgers has finished. It still runs when one of those Jobs failed, and it does not run after cancellation. Its own calls must be the only new rows in that window.
 
-Schedules and manual Full runs use the normal graph. Codex Media, Video, Diagnostics and Personal are manual only. One scope runs at a time. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
+Schedules and manual Full runs use the normal graph. Codex Media, Video, Diagnostics and Personal are manual only. One scope runs at a time. A failed parent skips its children. Each file runs once. A new Live file needs its own Job, or its own leg in a matrix whose parent it shares, and an explicit `needs` edge. Do not add it by widening a directory glob.
 
 Credit-Reconciliation runs only
 the fixed Credit reconciliation Job: three successful Responses invocations,

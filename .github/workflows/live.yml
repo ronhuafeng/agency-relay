@@ -38,11 +38,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Prepare Live tooling
+      - &tooling
+        name: Prepare Live tooling
         uses: ./.github/actions/setup-live
       - name: Verify bounded Credit reconciliation
         env:
@@ -51,7 +53,7 @@ jobs:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
           LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credit-reconciliation.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credit-reconciliation.test.ts
 
   audio_diagnostic:
     name: xAI · STT
@@ -60,16 +62,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify spoken input over WebSocket
         env:
           LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/websocket.test.ts -t "completes xAI STT over a real WebSocket" --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/websocket.test.ts -t "completes xAI STT over a real WebSocket"
 
   reachability:
     name: Reachability · Production ingress
@@ -78,14 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Reachability · Production ingress
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/smoke.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/smoke.test.ts
 
   access:
     name: Authority · Access
@@ -93,19 +87,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Authority · Access
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
           LIVE_ONLY_GROK_SURFACE_CONTROL_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_CONTROL_API_KEY }}
           LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/access.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/access.test.ts
 
   codex_catalog:
     name: Codex · Catalog
@@ -114,16 +104,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Codex · Catalog
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/catalog.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/catalog.test.ts
 
   codex_contract:
     name: Codex · Contract
@@ -131,16 +117,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Codex · Contract
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/contract.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/contract.test.ts
 
   codex_responses:
     name: Codex · Responses
@@ -148,16 +130,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Codex · Responses
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/core.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/core.test.ts
 
   codex_realtime:
     name: Codex · Realtime
@@ -168,16 +146,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Codex · Realtime
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/realtime.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/realtime.test.ts
 
   codex_media:
     name: Codex · Media
@@ -186,12 +160,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - &media_decoder
         name: Prepare media decoder
         run: |
@@ -202,7 +172,7 @@ jobs:
       - name: Verify Codex · Media
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/media.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/media.test.ts
 
   codex_video:
     name: Codex · Video
@@ -211,17 +181,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - run: pnpm exec playwright install --with-deps chromium
       - name: Verify Codex · Video
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.ts
 
   codex_diagnostics:
     name: Codex · Diagnostics
@@ -230,18 +196,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - *media_decoder
       - run: pnpm exec playwright install --with-deps chromium
       - name: Verify Codex · Diagnostics
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/diagnostics.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/diagnostics.test.ts
 
   codex_dot:
     name: Codex · Dot discovery and notifications
@@ -250,12 +212,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Check Dot discovery, presence and subscriptions
         env:
           LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
@@ -264,7 +222,7 @@ jobs:
             echo "Missing dedicated personal Relay test key"
             exit 1
           fi
-          pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/dot.test.ts
+          pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/dot.test.ts
 
   codex_services:
     name: Codex · Personal service queries
@@ -273,12 +231,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Check personal service reads and protocol negotiation
         env:
           LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
@@ -287,7 +241,7 @@ jobs:
             echo "Missing dedicated personal Relay test key"
             exit 1
           fi
-          pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/services.test.ts
+          pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts
 
   codex_personal:
     name: Codex · Personal subscription
@@ -296,12 +250,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - *media_decoder
       - run: pnpm exec playwright install --with-deps chromium
       - name: Check personal routes and exploratory APIs
@@ -314,7 +264,7 @@ jobs:
             exit 1
           fi
           export LIVE_ONLY_CODEX_SURFACE_API_KEY="$LIVE_PERSONAL_CHATGPT_TEST_KEY"
-          pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
+          pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
 
   codex_client:
     if: needs.select.outputs.scope == 'Full'
@@ -323,16 +273,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Clients · Codex
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/codex.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/codex.test.ts
 
   grok_catalog:
     name: Grok · Catalog
@@ -340,16 +286,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Grok · Catalog
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/catalog.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/catalog.test.ts
 
   grok_responses:
     name: Grok · Responses
@@ -357,50 +299,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Grok · Responses
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/core.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/core.test.ts
 
-  grok_audio:
-    name: Grok · Audio
+  # Images, Videos and the text client stay separate jobs because other jobs wait for each of them.
+  grok_capability:
+    name: Grok · ${{ matrix.name }}
     needs: [grok_responses]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Audio, file: tests/live/grok/audio.test.ts }
+          - { name: Files, file: tests/live/grok/files.test.ts }
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify Grok · Audio
+      - *checkout
+      - *tooling
+      - name: Verify Grok · ${{ matrix.name }}
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/audio.test.ts --no-file-parallelism
-
-  grok_files:
-    name: Grok · Files
-    needs: [grok_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify Grok · Files
-        env:
-          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/files.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts ${{ matrix.file }}
 
   grok_images:
     name: Grok · Images
@@ -408,17 +332,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - *media_decoder
       - name: Verify Grok · Images
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/images.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/images.test.ts
 
   grok_videos:
     name: Grok · Videos
@@ -426,18 +346,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - *media_decoder
       - name: Verify Grok · Videos
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
           LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/videos.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/videos.test.ts
 
   grok_client_text:
     name: Clients · Grok text
@@ -445,16 +361,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Clients · Grok text
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-text.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-text.test.ts
 
   grok_client_image:
     name: Clients · Grok image
@@ -462,17 +374,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - *media_decoder
       - name: Verify Clients · Grok image
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-image.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-image.test.ts
 
   grok_client_video:
     name: Clients · Grok video
@@ -480,17 +388,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - *media_decoder
       - name: Verify Clients · Grok video
         env:
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-video.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-video.test.ts
 
   xai_catalog:
     name: xAI · Catalog
@@ -498,16 +402,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify xAI · Catalog
         env:
           LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/catalog.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/catalog.test.ts
 
   xai_responses:
     name: xAI · Responses
@@ -515,138 +415,44 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify xAI · Responses
         env:
           LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/core.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/core.test.ts
 
-  xai_audio:
-    name: xAI · Audio
+  xai_capability:
+    name: xAI · ${{ matrix.name }}
     needs: [xai_responses]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Audio, file: tests/live/xai/audio.test.ts, timeout: 30 }
+          - { name: Files, file: tests/live/xai/files.test.ts, timeout: 30 }
+          - { name: Images, file: tests/live/xai/images.test.ts, timeout: 30, media_decoder: true }
+          - { name: Videos, file: tests/live/xai/videos.test.ts, timeout: 45, media_decoder: true }
+          - { name: WebSocket, file: tests/live/xai/websocket.test.ts, timeout: 30 }
+          - { name: Resources, file: tests/live/xai/resources.test.ts, timeout: 30 }
+          - { name: Public URL, file: tests/live/xai/public-url.test.ts, timeout: 20 }
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify xAI · Audio
+      - *checkout
+      - *tooling
+      - name: Prepare media decoder
+        if: matrix.media_decoder
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Verify xAI · ${{ matrix.name }}
         env:
           LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/audio.test.ts --no-file-parallelism
-
-  xai_files:
-    name: xAI · Files
-    needs: [xai_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify xAI · Files
-        env:
-          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/files.test.ts --no-file-parallelism
-
-  xai_images:
-    name: xAI · Images
-    needs: [xai_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - *media_decoder
-      - name: Verify xAI · Images
-        env:
-          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/images.test.ts --no-file-parallelism
-
-  xai_videos:
-    name: xAI · Videos
-    needs: [xai_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - *media_decoder
-      - name: Verify xAI · Videos
-        env:
-          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/videos.test.ts --no-file-parallelism
-
-  xai_websocket:
-    name: xAI · WebSocket
-    needs: [xai_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify xAI · WebSocket
-        env:
-          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/websocket.test.ts --no-file-parallelism
-
-  xai_resources:
-    name: xAI · Resources
-    needs: [xai_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify xAI · Resources
-        env:
-          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/resources.test.ts --no-file-parallelism
-
-  xai_public_url:
-    name: xAI · Public URL
-    needs: [xai_responses]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
-      - name: Verify xAI · Public URL
-        env:
-          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/public-url.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts ${{ matrix.file }}
 
   credits:
     name: Authority · Credits
@@ -654,16 +460,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Authority · Credits
         env:
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credits.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credits.test.ts
 
   billing:
     name: Accounting · Billing
@@ -672,15 +474,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Prepare Live tooling
-        uses: ./.github/actions/setup-live
+      - *checkout
+      - *tooling
       - name: Verify Accounting · Billing
         env:
           LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
           LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
-        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/billing.test.ts --no-file-parallelism
+        run: pnpm exec vitest run --config vitest.live.config.ts tests/live/billing.test.ts

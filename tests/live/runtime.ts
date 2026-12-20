@@ -51,25 +51,40 @@ export async function withCleanup(task: () => Promise<void>, cleanups: readonly 
   if (failures.length) throw new AggregateError(failures, "live task or owned cleanup failed");
 }
 
-export async function send(
+export interface LiveResponse {
+  status: number;
+  contentType: string;
+  text: string;
+  bytes: Buffer;
+  headers: Headers;
+}
+
+export async function call(
   url: string,
-  key: string,
+  apiKey: string | undefined,
   init: RequestInit = {},
   timeoutMs = 60_000
-): Promise<{ status: number; contentType: string; text: string }> {
+): Promise<LiveResponse> {
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${key}`);
+  if (apiKey) {
+    headers.set("Authorization", `Bearer ${apiKey}`);
+  }
   const response = await fetchLive(url, {
     ...init,
     headers,
     signal: AbortSignal.timeout(timeoutMs)
   });
-  const text = await response.text();
-  assertNoSecret(text, key);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const text = bytes.toString("utf8");
+  if (apiKey) {
+    assertNoSecret(text, apiKey);
+  }
   return {
     status: response.status,
     contentType: response.headers.get("content-type") ?? "",
-    text
+    text,
+    bytes,
+    headers: response.headers
   };
 }
 
@@ -121,7 +136,7 @@ export async function admin(
 }
 
 export async function languageModel(origin: string, key: string): Promise<string> {
-  const catalog = await send(`${origin}/v1/language-models`, key);
+  const catalog = await call(`${origin}/v1/language-models`, key);
   expect(catalog.status).toBe(200);
   expect(catalog.contentType.toLowerCase()).toContain("application/json");
   return newestModel(parseJson(catalog.text), /voice|imagine|embedding/i);

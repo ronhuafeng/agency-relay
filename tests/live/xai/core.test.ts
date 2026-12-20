@@ -1,17 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { expect, it } from "vitest";
 import { HOST, assertJsonShape, call, catalogModel, env, expectJson, isRecord, parseJson } from "../support";
-import { languageModel, requireEnv, send } from "../runtime";
+import { languageModel, requireEnv } from "../runtime";
 import { assertResponseHasText, assertTokenization, compactOutput, responseText } from "../oracles";
 
 it("completes an xAI HTTP response and enforces surface isolation", async () => {
   const key = requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY");
   const control = requireEnv("LIVE_ONLY_GROK_SURFACE_API_KEY");
   const model = await languageModel(HOST.xai, key);
-  const models = await send(`${HOST.xai}/v1/models`, key);
+  const models = await call(`${HOST.xai}/v1/models`, key);
   expect(models.status).toBe(200);
   expect(models.contentType.toLowerCase()).toContain("application/json");
-  const response = await send(`${HOST.xai}/v1/responses`, key, {
+  const response = await call(`${HOST.xai}/v1/responses`, key, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, input: "Reply exactly OK.", stream: false })
@@ -19,10 +19,10 @@ it("completes an xAI HTTP response and enforces surface isolation", async () => 
   expect(response.status).toBe(200);
   assertJsonShape(parseJson(response.text), { status: "completed" });
   assertResponseHasText(parseJson(response.text));
-  const denied = await send(`${HOST.xai}/v1/models`, control);
+  const denied = await call(`${HOST.xai}/v1/models`, control);
   expect(denied.status).toBe(403);
   assertJsonShape(parseJson(denied.text), { error: { code: "scope_denied" } });
-  const missing = await send(`${HOST.xai}/v1/not-a-mini-plan`, key);
+  const missing = await call(`${HOST.xai}/v1/not-a-mini-plan`, key);
   expect(missing.status).toBe(404);
   assertJsonShape(parseJson(missing.text), { error: { code: "not_found" } });
 }, 600_000);

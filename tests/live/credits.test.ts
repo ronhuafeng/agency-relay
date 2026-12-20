@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { assertCompletedSse } from "./oracles";
 import { withCreditCleanup, type OwnedCreditKey } from "./credit-cleanup";
-import { admin, assertJsonShape, expectTerminal, isRecord, languageModel, parseJson, send } from "./runtime";
+import { admin, assertJsonShape, call, expectTerminal, isRecord, languageModel, parseJson } from "./runtime";
 
 it("admits Codex and Grok surface credits independently", async () => {
   const accounts = await activeAccounts();
@@ -29,7 +29,7 @@ it("admits Codex and Grok surface credits independently", async () => {
       store: false,
       stream: true
     });
-    const admitted = await send("https://api.trustedtunnel.app/v1/responses", first.token, {
+    const admitted = await call("https://api.trustedtunnel.app/v1/responses", first.token, {
       method: "POST",
       headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
       body: codexBody
@@ -37,7 +37,7 @@ it("admits Codex and Grok surface credits independently", async () => {
     expect(admitted.status).toBe(200);
     expect(admitted.contentType.toLowerCase()).toContain("text/event-stream");
     assertCompletedSse(admitted.text);
-    const denied = await send("https://api.trustedtunnel.app/v1/responses", second.token, {
+    const denied = await call("https://api.trustedtunnel.app/v1/responses", second.token, {
       method: "POST",
       headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
       body: codexBody
@@ -45,7 +45,7 @@ it("admits Codex and Grok surface credits independently", async () => {
     expect(denied.status).toBe(429);
     assertJsonShape(parseJson(denied.text), { error: { code: "surface_credit_exhausted" } });
     const grokModel = await languageModel("https://grok.trustedtunnel.app", second.token);
-    expectTerminal(await send("https://grok.trustedtunnel.app/v1/responses", second.token, {
+    expectTerminal(await call("https://grok.trustedtunnel.app/v1/responses", second.token, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: grokModel, input: "Reply exactly OK.", stream: false })
@@ -96,7 +96,7 @@ async function issue(userId: string, scopes: string[], bindings: Array<{ surface
 }
 
 async function codexModelId(key: string): Promise<string> {
-  const catalog = await send("https://api.trustedtunnel.app/v1/models", key);
+  const catalog = await call("https://api.trustedtunnel.app/v1/models", key);
   expect(catalog.status).toBe(200);
   const body = parseJson(catalog.text);
   assertJsonShape(body, { models: expect.any(Array) });

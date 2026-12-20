@@ -18,7 +18,7 @@ it("attempts every owned cleanup and preserves the primary failure when revocati
           { surface_grant: "surface:grok", source: "unconfigured" }
         ] } };
       },
-      send: async () => ({ status: 401, contentType: "application/json", text: '{"error":{"code":"invalid_api_key"}}' })
+      call: async () => ({ status: 401, contentType: "application/json", text: '{"error":{"code":"invalid_api_key"}}' })
     });
   } catch (error) {
     caught = error;
@@ -47,7 +47,7 @@ it("accepts verified revocation and inherited policy sources without removing re
         { surface_grant: "surface:grok", source: "unconfigured", consumed_credits: 1 }
       ] } };
     },
-    send: async (url, token, init) => {
+    call: async (url, token, init) => {
       expect(url).toBe("https://api.trustedtunnel.app/backend-api/codex/responses");
       expect(token).toBe("synthetic-token");
       expect(init?.method ?? "GET").toBe("GET");
@@ -70,7 +70,7 @@ it("rejects successful mutation responses when key or credit readback does not c
         { surface_grant: "surface:codex", source: "organization" },
         { surface_grant: "surface:grok", source: "personal" }
       ] } }),
-      send: async () => ({ status: 405, contentType: "application/json", text: '{"error":{"code":"method_not_allowed"}}' })
+      call: async () => ({ status: 405, contentType: "application/json", text: '{"error":{"code":"method_not_allowed"}}' })
     });
   } catch (error) { caught = error; }
   expect(caught).toBeInstanceOf(AggregateError);
@@ -90,7 +90,7 @@ it("continues after a credit removal failure and reports missing policy readback
         if (path.endsWith("/codex")) throw new Error("private upstream body");
         return { status: 200, json: { states: [] } };
       },
-      send: async () => { throw new Error("no owned key expected"); }
+      call: async () => { throw new Error("no owned key expected"); }
     });
   } catch (error) { caught = error; }
   expect(deletes).toContain("/admin/users/owned-user/credits/grok");

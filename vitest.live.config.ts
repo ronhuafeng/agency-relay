@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/live/**/*.test.ts"],
-    fileParallelism: true,
+    fileParallelism: false,
     sequence: {
       concurrent: false
     },
