@@ -29,12 +29,9 @@ export class PersonalGrantVault {
     });
   }
 
+  /** A vault id is used once, so a discarded vault erases its whole object, alarm included. */
   async discard() {
-    await this.storage.transaction(async tx => {
-      await tx.delete(secretKey);
-      await tx.delete(pointerKey);
-      await tx.deleteAlarm();
-    });
+    await this.storage.deleteAll();
   }
 
   async alarm(): Promise<boolean> {
