@@ -2,7 +2,7 @@ import { test, expect, authenticate, openMemberCreate } from './fixtures';
 import { NOW } from './worker';
 
 test('service admission is confirmed and enabling requires a reviewed policy', async ({page, worker}) => {
-  await page.goto('/admin?view=access&person=member');
+  await page.goto('/admin?view=people&person=member');
   const row = page.locator('[data-credit-user=member][data-credit-surface=codex]');
   const admission = row.locator('[role=switch]');
   await expect(admission).toBeChecked();
@@ -36,7 +36,7 @@ test('service admission is confirmed and enabling requires a reviewed policy', a
 
 test('a changed read waits for an open policy editor even without a changed field', async ({page, worker}) => {
   await page.clock.install({time:new Date(NOW)});
-  await page.goto('/admin?view=access&person=member');
+  await page.goto('/admin?view=people&person=member');
   await page.getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
   const editor=page.locator('#credit-policy-member-codex-editor');
   await page.locator('main#content').focus();
@@ -51,7 +51,7 @@ test('a changed read waits for an open policy editor even without a changed fiel
 
 test('upstream tabs retain exact hash, independent filters and keyboard selection', async ({page, worker}) => {
   worker.seedAdminLayouts();
-  await page.goto('/admin?view=surfaces#route-upstream-grok_cli');
+  await page.goto('/admin?view=routes#route-upstream-grok_cli');
   await expect(page.getByRole('tab',{name:'Grok',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(page.locator('[data-route-upstream="chatgpt"]')).toBeHidden();
   await page.getByRole('tab',{name:'ChatGPT',exact:true}).click();
@@ -88,7 +88,7 @@ test('member creation opens on demand and cancel preserves its safe draft', asyn
 // Wrong: the draft is dropped with a "form options changed" notice although nothing changed,
 // or the service switch shows off while the form still submits that service.
 test('a staged new-key draft returns with the switch showing what the form submits', async ({page, worker}) => {
-  await page.goto('/admin?view=access&person=member&task=give-access');
+  await page.goto('/admin?view=people&person=member&task=give-access');
   const form = page.locator('form[data-dashboard-draft=access]');
   const submitted = () => form.evaluate(node=>new FormData(node as HTMLFormElement).getAll('clients'));
   await form.getByRole('switch', {name:'新密钥包含 Codex',exact:true}).click();
@@ -114,7 +114,7 @@ test('a staged new-key draft returns with the switch showing what the form submi
 });
 
 test('administrator service switches stage only the reviewed new-key grants', async ({page, worker}) => {
-  await page.goto('/admin?view=access&person=member&task=give-access');
+  await page.goto('/admin?view=people&person=member&task=give-access');
   const form = page.locator('form[data-dashboard-draft=access]');
   const codex = form.getByRole('switch', {name:'新密钥包含 Codex',exact:true});
   const grok = form.getByRole('switch', {name:'新密钥包含 Grok',exact:true});

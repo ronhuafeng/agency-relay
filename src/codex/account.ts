@@ -2,7 +2,7 @@ import { fetchCodexAccountResource } from "./adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { asRecord, stringOrNull as stringValue } from "../records";
 import type { CodexAccountReadPath } from "./adapter";
-import type { FreshAccessToken } from "./types";
+import type { FreshAccessToken } from "../auth/token-records";
 
 // Protocol baseline: openai/codex@1bbdb32789e1f79932df44941236ea3658f6e965.
 // Sources: backend-client/src/client.rs, backend-client/src/client/rate_limit_resets.rs,

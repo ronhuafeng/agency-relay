@@ -129,12 +129,12 @@ describe("credential invalidation handler SQL authority", () => {
     const f = fixture();
     const sender = await f.subscribe("current-admin");
     const observer = await f.subscribe("other-admin");
-    seedCredential(f.db, { id: "protected-account", status: "reauth_required", label: "ChatGPT", at: now.toISOString() });
-    await Reflect.apply(f.events.webSocketMessage, f.events, [sender.socket.webSocket, JSON.stringify({ type, account: "protected-account" })]);
+    seedCredential(f.db, { id: "protected-credential", status: "reauth_required", label: "ChatGPT", at: now.toISOString() });
+    await Reflect.apply(f.events.webSocketMessage, f.events, [sender.socket.webSocket, JSON.stringify({ type, credential_id: "protected-credential" })]);
     expect(sender.socket.closes).toEqual([1008]);
     expect(sender.socket.messages).toEqual([]);
     expect(observer.socket.messages).toEqual([]);
-    expect(f.db.sqlite.prepare("SELECT id,status FROM credentials").all()).toEqual([{ id: "protected-account", status: "reauth_required" }]);
+    expect(f.db.sqlite.prepare("SELECT id,status FROM credentials").all()).toEqual([{ id: "protected-credential", status: "reauth_required" }]);
     expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
     expect(f.providerFetch.mock.calls.length).toBe(0);
     expect(f.authority.idFromName.mock.calls.length + f.authority.get.mock.calls.length).toBe(0);

@@ -7,15 +7,15 @@ import {
   PROVIDER_RESOURCE_BOUNDARY,
   readAdminCredentialDefaults,
   readServiceAvailability,
-  retryCredentialCleanup,
-  type CredentialKind
+  retryCredentialCleanup
 } from "../auth/credential-defaults";
+import { sharedCredentialSource } from "../auth/credentials";
 import { surfaceGrantForCreditId } from "../auth/credits";
 import { operatorActor } from "./mutation-audit";
 import type { OperatorMutationContext } from "./operator-mutations";
 import { readJsonObject, stringArrayField } from "./input";
 import { revokeStoredTokens } from "../auth/token-authority-stub";
-import { jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
+import { credentialNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
 
 export async function credentialControlResponse(
   request: Request,
@@ -33,40 +33,41 @@ export async function credentialControlResponse(
     const body = await readJsonObject(request);
     await commitCredentialDefault(env, operatorActor(operator), {
       surface_grant: surfaceGrantForCreditId(setDefault[1]!),
-      credential_account_id: requiredTrimmedString(body, "credential_account_id")
+      credential_id: requiredTrimmedString(body, "credential_id")
     }, operator.now);
     return jsonResponse({
       surface_grant: surfaceGrantForCreditId(setDefault[1]!),
       provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
     });
   }
-  const retirement = /^\/admin\/(codex-auths|subscriptions)\/([^/]+)\/(retirement|migrate|force-disconnect|cleanup)$/.exec(url.pathname);
+  const retirement = /^\/admin\/credentials\/([^/]+)\/(retirement|migrate|force-disconnect|cleanup)$/.exec(url.pathname);
   if (!retirement) return null;
-  const kind: CredentialKind = retirement[1] === "codex-auths" ? "codex" : "grok";
-  const accountId = decodeURIComponent(retirement[2]!);
-  const action = retirement[3]!;
+  const credentialId = decodeURIComponent(retirement[1]!);
+  const action = retirement[2]!;
+  const source = await sharedCredentialSource(env, credentialId);
+  if (!source) throw credentialNotFound();
   if (action === "retirement" && request.method === "GET") {
-    return jsonResponse(await previewCredentialRetirement(env, kind, accountId), { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse(await previewCredentialRetirement(env, source, credentialId), { headers: { "Cache-Control": "no-store" } });
   }
   if (request.method !== "POST") {
     throw methodNotAllowed();
   }
   const actor = operatorActor(operator);
-  const cleanup = () => revokeStoredTokens(env, kind, accountId);
+  const cleanup = () => revokeStoredTokens(env, source, credentialId);
   if (action === "migrate") {
     const body = await readJsonObject(request);
     return jsonResponse(await migrateCredentialBindings(env, actor, {
-      kind,
-      account_id: accountId,
-      replacement_account_id: requiredTrimmedString(body, "replacement_account_id"),
+      capability_source: source,
+      credential_id: credentialId,
+      replacement_credential_id: requiredTrimmedString(body, "replacement_credential_id"),
       key_ids: stringArrayField(body, "key_ids") ?? [],
       default_surfaces: (stringArrayField(body, "default_surfaces") ?? []).map(surfaceGrantForCreditId)
     }, operator.now));
   }
   if (action === "force-disconnect") {
-    return jsonResponse(await disconnectCredential(env, actor, { kind, account_id: accountId, force: true }, cleanup, operator.now));
+    return jsonResponse(await disconnectCredential(env, actor, { capability_source: source, credential_id: credentialId, force: true }, cleanup, operator.now));
   }
-  return jsonResponse(await retryCredentialCleanup(env, actor, { kind, account_id: accountId }, cleanup, operator.now));
+  return jsonResponse(await retryCredentialCleanup(env, actor, { capability_source: source, credential_id: credentialId }, cleanup, operator.now));
 }
 
 export async function serviceAvailabilityResponse(env: Env, now: Date): Promise<Response> {

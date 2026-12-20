@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
+import { SHARED_CREDENTIAL_ID } from "../router/fixture";
 import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
 import { handleRequest } from "../../src/router";
 import {
   admin,
   createKey,
   createUser,
-  importSharedAuth,
+  importSharedCredential,
   makeFixture
 } from "../router/fixture";
 
@@ -15,7 +15,7 @@ describe("Codex forwarding", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "auth-hot-path@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const preparedBefore = fixture.db.preparedSql.length;
     let releaseTouch: (() => void) | undefined;
     fixture.db.apiKeyTouchBarrier = new Promise<void>((resolve) => {
@@ -44,7 +44,7 @@ describe("Codex forwarding", () => {
     expect(fixture.db.preparedSql.filter((sql) => sql.startsWith("UPDATE api_keys SET last_used_at"))).toHaveLength(touchCount);
   });
 
-  it("uses one shared_default Codex auth for multiple users and records per-key audit", async () => {
+  it("uses one shared ChatGPT credential for multiple users and records per-key audit", async () => {
     const fixture = makeFixture();
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -55,53 +55,54 @@ describe("Codex forwarding", () => {
       const aliceKey = await createKey(fixture, alice.user.id, ["surface:codex"]);
       const bobKey = await createKey(fixture, bob.user.id, ["surface:codex"]);
 
-      const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
+      const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/import", {
         method: "POST",
         body: {
           access_token: "shared_access",
           refresh_token: "shared_refresh",
           expires_at: "2026-06-24T12:00:00.000Z",
-          account_id: "acct_shared",
+          upstream_account_id: "acct_shared",
           email: "admin@example.com"
         }
       });
       expect(importResponse.status).toBe(201);
       const importBody = await importResponse.json();
       expect(importBody).toMatchObject({
-        auth: {
-          id: SHARED_CODEX_AUTH_ID,
+        credential: {
+          id: SHARED_CREDENTIAL_ID,
+          capability_source: "chatgpt",
           kind: "shared",
           status: "active"
         },
         diagnostics: {
-          auth_id: SHARED_CODEX_AUTH_ID,
           expires_at_defaulted: false,
-          refresh_available: true
+          refresh_available: true,
+          secrets_echoed: false
         }
       });
-      expectPublicCodexAuthShape((importBody as { auth: unknown }).auth);
+      expectPublicChatGptCredentialShape((importBody as { credential: unknown }).credential);
       expect(fixture.tokenAuthority.savedToken?.access_token).toBe("shared_access");
 
-      const getSharedAuth = await admin(fixture, "https://admin.example.test/admin/codex-auths/shared_default", { method: "GET" });
-      expect(getSharedAuth.status).toBe(200);
-      const sharedAuthBody = await getSharedAuth.json();
-      expect(sharedAuthBody).toMatchObject({
-        auth: {
-          id: SHARED_CODEX_AUTH_ID,
+      const getSharedCredential = await admin(fixture, "https://admin.example.test/admin/credentials/shared_default", { method: "GET" });
+      expect(getSharedCredential.status).toBe(200);
+      const sharedCredentialBody = await getSharedCredential.json();
+      expect(sharedCredentialBody).toMatchObject({
+        credential: {
+          id: SHARED_CREDENTIAL_ID,
           kind: "shared",
           status: "active"
         }
       });
-      expectPublicCodexAuthShape((sharedAuthBody as { auth: unknown }).auth);
-      expect(JSON.stringify(sharedAuthBody)).not.toContain("shared_access");
-      expect(JSON.stringify(sharedAuthBody)).not.toContain("shared_refresh");
+      expectPublicChatGptCredentialShape((sharedCredentialBody as { credential: unknown }).credential);
+      expect(JSON.stringify(sharedCredentialBody)).not.toContain("shared_access");
+      expect(JSON.stringify(sharedCredentialBody)).not.toContain("shared_refresh");
 
-      const refreshSharedAuth = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/refresh", { method: "POST" });
-      expect(refreshSharedAuth.status).toBe(200);
-      const refreshBody = await refreshSharedAuth.json();
+      const refreshSharedCredential = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/refresh", { method: "POST" });
+      expect(refreshSharedCredential.status).toBe(200);
+      const refreshBody = await refreshSharedCredential.json();
       expect(refreshBody).toMatchObject({
-        auth: {
-          id: SHARED_CODEX_AUTH_ID,
+        credential: {
+          id: SHARED_CREDENTIAL_ID,
           kind: "shared",
           status: "active",
           upstream_account_id: "acct_shared",
@@ -110,14 +111,13 @@ describe("Codex forwarding", () => {
           last_refresh_at: "2026-06-24T00:00:00.000Z"
         },
         diagnostics: {
-          auth_id: SHARED_CODEX_AUTH_ID,
           refreshed: true,
           refresh_available: true,
           previous_expires_at: "2026-06-24T12:00:00.000Z",
           expires_at_changed: true
         }
       });
-      expectPublicCodexAuthShape((refreshBody as { auth: unknown }).auth);
+      expectPublicChatGptCredentialShape((refreshBody as { credential: unknown }).credential);
       expect(fixture.tokenAuthority.refreshCalls).toBe(1);
       expect(JSON.stringify(refreshBody)).not.toContain("shared_access");
       expect(JSON.stringify(refreshBody)).not.toContain("shared_refresh");
@@ -162,15 +162,15 @@ describe("Codex forwarding", () => {
 
       await fixture.ctx.flush();
       expect(fixture.tokenAuthority.names).toEqual([
-        SHARED_CODEX_AUTH_ID,
-        SHARED_CODEX_AUTH_ID,
-        SHARED_CODEX_AUTH_ID,
-        SHARED_CODEX_AUTH_ID
+        SHARED_CREDENTIAL_ID,
+        SHARED_CREDENTIAL_ID,
+        SHARED_CREDENTIAL_ID,
+        SHARED_CREDENTIAL_ID
       ]);
       expect(fixture.fetchCalls.every((call) => call.authorization === "Bearer refreshed_access")).toBe(true);
       expect(fixture.db.audit).toHaveLength(2);
       expect(new Set(fixture.db.audit.map((row) => row.user_id))).toEqual(new Set([alice.user.id, bob.user.id]));
-      expect(new Set(fixture.db.audit.map((row) => row.credential_id))).toEqual(new Set([SHARED_CODEX_AUTH_ID]));
+      expect(new Set(fixture.db.audit.map((row) => row.credential_id))).toEqual(new Set([SHARED_CREDENTIAL_ID]));
       expect(fixture.db.audit.every((row) => typeof row.request_id === "string")).toBe(true);
       expect(fixture.db.audit.every((row) => row.status === "ok" && row.error_code === null)).toBe(true);
 
@@ -182,10 +182,10 @@ describe("Codex forwarding", () => {
         expect(rendered).not.toContain(bobKey.api_key);
       }
 
-      const blockedDelete = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default", { method: "DELETE" });
+      const blockedDelete = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default", { method: "DELETE" });
       expect(blockedDelete.status).toBe(409);
-      expect(fixture.db.codexAuths.get("shared_default")?.status).not.toBe("revoked");
-      const deleteShared = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/force-disconnect", { method: "POST" });
+      expect(fixture.db.chatgptCredentials.get("shared_default")?.status).not.toBe("revoked");
+      const deleteShared = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/force-disconnect", { method: "POST" });
       expect(deleteShared.status).toBe(200);
 
       const afterDelete = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -199,7 +199,7 @@ describe("Codex forwarding", () => {
       // #63: Slot authority rejects deleted/revoked ChatGPT credentials (no parallel D1 gate).
       expect(afterDelete.status).toBe(401);
       await expect(afterDelete.json()).resolves.toMatchObject({
-        error: { code: expect.stringMatching(/credential_inactive|codex_auth_inactive|missing_codex_auth|reauth_required/) }
+        error: { code: expect.stringMatching(/credential_inactive|missing_credential_token|reauth_required/) }
       });
     } finally {
       logSpy.mockRestore();
@@ -211,7 +211,7 @@ describe("Codex forwarding", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "opaque@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const requestBytes = new TextEncoder().encode(
       '{ "model": "future-model", "stream": false, "future_field": { "kept": true } }'
     );
@@ -238,7 +238,7 @@ describe("Codex forwarding", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "streaming-upload@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     let releaseUploadRemainder!: () => void;
     const uploadRemainder = new Promise<void>((resolve) => { releaseUploadRemainder = resolve; });
     let fetches = 0;
@@ -315,7 +315,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "cancel-upload@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       const abortController = new AbortController();
       let pullCount = 0;
       let fetchAttempts = 0;
@@ -394,7 +394,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "hostile@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       const requestBytes = new Uint8Array([0xff, 0x00, 0x7b, 0x22, 0x6d, 0x6f, 0x64]);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -426,7 +426,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "oversized-observer@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       const requestBytes = new TextEncoder().encode(JSON.stringify({
         model: "not-observed-after-limit",
         input: "with-usage",
@@ -465,12 +465,12 @@ describe("Codex forwarding", () => {
       const user = await createUser(fixture, "carol@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
 
-      const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
+      const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/import", {
         method: "POST",
         body: {
           access_token: "shared_access",
           expires_at: "2026-06-24T12:00:00.000Z",
-          account_id: "acct_shared"
+          upstream_account_id: "acct_shared"
         }
       });
       expect(importResponse.status).toBe(201);
@@ -498,7 +498,7 @@ describe("Codex forwarding", () => {
       expect(fixture.db.audit[0]).toMatchObject({
         user_id: user.user.id,
         key_id: key.key.id,
-        credential_id: SHARED_CODEX_AUTH_ID,
+        credential_id: SHARED_CREDENTIAL_ID,
         status: "ok",
         upstream_status: 200,
         error_code: null
@@ -514,7 +514,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "erin@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const withUsage = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -627,7 +627,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "model-stats@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const first = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -686,8 +686,8 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "token-failure@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
-      await fixture.tokenAuthority.revoke("codex");
+      await importSharedCredential(fixture);
+      await fixture.tokenAuthority.revoke("chatgpt");
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -716,7 +716,7 @@ describe("Codex forwarding", () => {
     try {
       const {user} = await createUser(fixture, "metering@example.com");
       const key = await createKey(fixture, user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       const provider = fixture.deps.fetch;
       const replies = [
         'data: {"type":"response.completed","response":{"id":"a","model":"gpt-5.4","usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"total_tokens":17}}}\n\n',
@@ -771,7 +771,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "response-model@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -807,7 +807,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "response-model-only@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       for (const requestedModel of ["alias-a", "alias-b"]) {
         const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -842,7 +842,7 @@ describe("Codex forwarding", () => {
     try {
       const user = await createUser(fixture, "codex-redirect@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       const originalFetch = fixture.deps.fetch;
       fixture.deps.fetch = async (input, init) => {
         if (String(input).endsWith("/responses")) {
@@ -892,9 +892,10 @@ describe("Codex forwarding", () => {
   });
 });
 
-function expectPublicCodexAuthShape(auth: unknown): void {
-  expect(Object.keys(auth as Record<string, unknown>).sort()).toEqual([
+function expectPublicChatGptCredentialShape(credential: unknown): void {
+  expect(Object.keys(credential as Record<string, unknown>).sort()).toEqual([
     "admission_state",
+    "capability_source",
     "created_at",
     "expires_at",
     "id",

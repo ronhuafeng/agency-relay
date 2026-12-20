@@ -23,9 +23,9 @@ describe("typed console controls", () => {
   it("preserves native link behavior and focus through a composed button", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement));
     const activate = vi.fn((event: {preventDefault(): void}) => event.preventDefault()); const ref = {current: null};
-    await act(() => {root?.render(createElement(Button, {asChild: true}, createElement(DashLink, {href: "/admin?view=access", ref, onClick: activate, "aria-label": "打开人员"}, "人员")));});
+    await act(() => {root?.render(createElement(Button, {asChild: true}, createElement(DashLink, {href: "/admin?view=people", ref, onClick: activate, "aria-label": "打开人员"}, "人员")));});
     const link = element("a", HTMLAnchorElement);
-    expect(ref.current).toBe(link); expect(link.getAttribute("href")).toBe("/admin?view=access");
+    expect(ref.current).toBe(link); expect(link.getAttribute("href")).toBe("/admin?view=people");
     expect(link.getAttribute("data-slot")).toBe("button"); expect(link.getAttribute("aria-label")).toBe("打开人员");
     link.focus(); expect(document.activeElement).toBe(link); await act(() => link.click()); expect(activate).toHaveBeenCalledOnce();
   });
@@ -40,8 +40,8 @@ describe("typed console controls", () => {
     expect(document.body.innerHTML).not.toContain('name="return_range"');
     expect(chatgpt.querySelector('h3')?.textContent).toBe("ChatGPT");
     expect(grok.querySelector('h3')?.textContent).toBe("Grok");
-    expect(chatgpt.getAttribute('action')).toBe("/admin/ui/codex-auths");
-    expect(grok.getAttribute('action')).toBe("/admin/ui/subscriptions");
+    expect(chatgpt.getAttribute('action')).toBe("/admin/ui/credentials");
+    expect(grok.getAttribute('action')).toBe("/admin/ui/credentials");
   });
   it("enhances the checkbox with an accessible Radix control and submits one value", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement)); await act(() => {root?.render(createElement(MemberKeyForm, {model}));});

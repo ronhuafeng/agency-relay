@@ -120,12 +120,12 @@ export async function issueMemberKey(
   if (personal != null && (!personal || !grants.includes("surface:codex"))) {
     throw new HttpError(400, "Select Codex to use a personal ChatGPT connection.", "invalid_request_error", "invalid_personal_codex_selection");
   }
-  if (personal != null && (actor.kind !== "access" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
+  if (personal != null && (actor.actorKind !== "access" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
     throw personalCodexUnavailable();
   }
   const defaults = personal == null ? grants : grants.filter(surface => surface !== "surface:codex");
   const selections = defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), now, userId) : [];
-  if (personal != null) selections.push({ surface_grant: "surface:codex", credential_account_id: personal });
+  if (personal != null) selections.push({ surface_grant: "surface:codex", credential_id: personal });
   return commitIssuedKey(env, actor, {
     user_id: userId,
     name: normalizeKeyName(input.name),

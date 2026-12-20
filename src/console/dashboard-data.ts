@@ -17,23 +17,21 @@ import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnaps
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
 import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryRouteRecentOutcomes, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
-import { listCodexAuths } from "../codex/credential-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
-import type { CodexAuthRow } from "../codex/types";
+import { listCredentials, type CapabilitySource, type CredentialRow } from "../auth/credentials";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS, originEgress } from "../plans/upstreams";
 import { listExecutionPlans, profileForSurfaceGrant } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../plans/capabilities";
 import type { RouteRow } from "./ui/pages/routes";
-import { projectCodexIdentity, projectGrokIdentity, type AuthManagementProjection } from "./auth-management";
-import { listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/subscription-accounts";
-import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardAccountKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
+import { projectCredential, type AuthManagementProjection } from "./auth-management";
+import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./return-target";
-import { ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
+import { previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 import {operatorActor} from "../control/mutation-audit";
-import {credentialUsable} from "../auth/credential-policy";
+import {credentialUsableAs} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 
 const LEDGER_QUERY_LIMIT = 251;
@@ -41,14 +39,14 @@ const LEDGER_DISPLAY_LIMIT = 250;
 /** Product pages first, followed by operational pages. */
 export const DASHBOARD_VIEW_DEFINITIONS = [
   { key: "overview", title: "组织概览", group: "observation" },
-  { key: "access", title: "成员与服务", group: "workspace" },
+  { key: "people", title: "成员与服务", group: "workspace" },
   { key: "setup", title: "客户端配置", group: "workspace" },
   { key: "credentials", title: "上游连接", group: "resources" },
   { key: "runtime", title: "工具服务", group: "resources" },
-  { key: "audit", title: "请求记录", group: "investigation" },
+  { key: "requests", title: "请求记录", group: "investigation" },
   { key: "usage", title: "用量报告", group: "analysis" },
-  { key: "quotas", title: "额度政策", group: "analysis" },
-  { key: "surfaces", title: "服务路由", group: "resources" },
+  { key: "credits", title: "额度政策", group: "analysis" },
+  { key: "routes", title: "服务路由", group: "resources" },
   { key: "control-audit", title: "管理记录", group: "investigation" }
 ] as const;
 
@@ -88,27 +86,20 @@ export type DashboardMutationFlash =
   | { kind: "service_changed"; user_id: string; action: "create" | "rename"; display_name: string }
   | { kind: "service_error"; user_id?: string; action: string; display_name: string; message: string; error_code?: string }
   | { kind: "user_create_error"; email: string; message: string; error_code?: string }
-  | { kind: "xai_access"; user_id: string; account_id: string; granted: boolean }
+  | { kind: "xai_access"; user_id: string; credential_id: string; granted: boolean }
   | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
   | { kind: "credit_policy"; user_id: string; email?: string | null; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" | "unconfigured" }
-  | { kind: "codex_created"; auth_id: string }
-  | { kind: "codex_imported"; auth_id: string }
-  | { kind: "codex_refreshed"; auth_id: string }
-  | { kind: "codex_admission"; auth_id: string; admission_state: "enabled" | "paused" }
-  | { kind: "codex_daily_usage"; auth_id: string }
-  | { kind: "codex_refresh_error"; auth_id: string; message: string; error_code?: string }
-  | { kind: "codex_oauth_started"; auth_id: string; session_id: string; authorize_url: string; redirect_uri: string }
-  | { kind: "grok_created"; account_id: string }
-  | { kind: "grok_imported"; account_id: string }
-  | { kind: "grok_refreshed"; account_id: string }
-  | { kind: "grok_oauth_started"; account_id: string; session_id: string; authorize_url: string; redirect_uri: string }
-  | { kind: "credential_default"; surface_grant: string; account_id: string }
-  | { kind: "credential_migrated"; provider: "codex" | "grok"; account_id: string; bindings: number; defaults: number }
-  | { kind: "credential_disconnected"; provider: "codex" | "grok"; account_id: string; token_cleanup: "cleared" | "failed" }
-  | { kind: "credential_cleanup"; provider: "codex" | "grok"; account_id: string; token_cleanup: "cleared" | "failed" }
-  | { kind: "credential_task_error"; provider?: "codex" | "grok"; account_id?: string; surface_grant?: string; section?: "daily-usage"; message: string; error_code?: string }
+  | { kind: "credential_created" | "credential_imported" | "credential_refreshed"; capability_source: CapabilitySource; credential_id: string }
+  | { kind: "credential_admission"; capability_source: "chatgpt"; credential_id: string; admission_state: "enabled" | "paused" }
+  | { kind: "credential_daily_usage"; capability_source: "chatgpt"; credential_id: string }
+  | { kind: "credential_refresh_error"; capability_source: CapabilitySource; credential_id: string; message: string; error_code?: string }
+  | { kind: "credential_oauth_started"; capability_source: CapabilitySource; credential_id: string; session_id: string; authorize_url: string; redirect_uri: string }
+  | { kind: "credential_default"; surface_grant: string; credential_id: string }
+  | { kind: "credential_migrated"; capability_source: CapabilitySource; credential_id: string; bindings: number; defaults: number }
+  | { kind: "credential_disconnected" | "credential_cleanup"; capability_source: CapabilitySource; credential_id: string; token_cleanup: "cleared" | "failed" }
+  | { kind: "credential_task_error"; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "daily-usage"; message: string; error_code?: string }
   | { kind: "credential_binding"; key_id: string; surface_grant: string };
 
 export interface AdminDashboardInput {
@@ -118,7 +109,7 @@ export interface AdminDashboardInput {
   identity: AdminIdentity;
   now: Date;
   requestId: string;
-  loadCodexAccount: (authId: string) => Promise<CodexAccountSnapshot>;
+  loadCodexAccount: (credentialId: string) => Promise<CodexAccountSnapshot>;
   mutationFlash?: DashboardMutationFlash | null;
 }
 
@@ -153,7 +144,7 @@ export interface AdminDashboardOverviewModel extends AdminDashboardPageModelBase
   keyCount: number;
   attempts: RequestAttemptStateRow[];
   requestTrend: { range: UsageTrendsModel["range"]; rows: DailyRequestObservation[] | null };
-  accounts: Array<{ key: string; label: string; client: "Codex" | "Grok"; projection: AuthManagementProjection }>;
+  credentials: Array<{ key: string; label: string; capability_source: CapabilitySource; projection: AuthManagementProjection }>;
   trends: UsageTrendsModel | null;
 }
 
@@ -169,8 +160,8 @@ export interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
   mediaRowsTruncated: boolean;
 }
 
-export interface AdminDashboardSurfacesModel extends AdminDashboardPageModelBase {
-  view: "surfaces";
+export interface AdminDashboardRoutesModel extends AdminDashboardPageModelBase {
+  view: "routes";
   routes: SurfaceRow[];
 }
 
@@ -178,17 +169,17 @@ export type SurfaceRow = RouteRow;
 
 export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelBase {
   view: "credentials";
-  accounts: Array<{ key: string; id: string; provider: "codex" | "grok"; label: string; defaultEligible: boolean; projection: AuthManagementProjection }>;
-  selectedAccountKey: string | null;
+  credentials: Array<{ key: string; id: string; capability_source: CapabilitySource; label: string; defaultEligible: boolean; projection: AuthManagementProjection }>;
+  selectedCredentialKey: string | null;
   snapshot: CodexAccountSnapshot | null;
-  linkedKeys: Awaited<ReturnType<typeof dashboardAccountKeys>> | null;
-  issuanceDefaults: Array<{ surface_grant: string; account_id: string | null }> | null;
+  linkedKeys: Awaited<ReturnType<typeof dashboardCredentialKeys>> | null;
+  issuanceDefaults: Array<{ surface_grant: string; credential_id: string | null }> | null;
   retirement: RetirementPreview | null;
   dailyUsage?: { allowance: CodexLongAllowance | null; settings: DailyUsageSettings | null };
 }
 
-export interface AdminDashboardAccessModel extends AdminDashboardPageModelBase {
-  view: "access";
+export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase {
+  view: "people";
   selectedPersonId?: string | null;
   addingPerson?: boolean;
   addingService?: boolean;
@@ -200,15 +191,14 @@ export interface AdminDashboardAccessModel extends AdminDashboardPageModelBase {
   selectedUser: Awaited<ReturnType<typeof getUser>>;
   selectedKeyId: string | null;
   selectedKey: DashboardKey | null;
-  peoplePage: DashboardPage<AdminDashboardAccessModel["users"][number]>;
+  peoplePage: DashboardPage<AdminDashboardPeopleModel["users"][number]>;
   keyPage: DashboardPage<DashboardKey> | null;
   accessKeys: DashboardAccessKey[];
   users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service"; display_name?: string | null; status: string; created_at: string }>;
   keys: DashboardKey[];
   creditStates: SurfaceCreditState[] | null;
   xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
-  codexAuths: CodexAuthRow[] | null;
-  subscriptionAccounts: ReturnType<typeof publicSubscriptionAccount>[] | null;
+  credentials: CredentialRow[] | null;
   credentialBindings: ApiKeySurfaceCredentialRow[];
 }
 
@@ -217,8 +207,8 @@ export interface AdminDashboardSetupModel extends AdminDashboardPageModelBase {
   selectedPersonId: string | null;
   selectedKeyId: string | null;
   selectedKey: DashboardKey | null;
-  users: AdminDashboardAccessModel["users"];
-  keys: AdminDashboardAccessModel["keys"];
+  users: AdminDashboardPeopleModel["users"];
+  keys: AdminDashboardPeopleModel["keys"];
   keyPage: DashboardPage<DashboardKey>;
   verifications: KeyClientVerificationRow[] | null;
   replacement: MemberKeyFact["replacement"] | null;
@@ -226,14 +216,14 @@ export interface AdminDashboardSetupModel extends AdminDashboardPageModelBase {
   canCreate: boolean;
 }
 
-export interface AdminDashboardAuditModel extends AdminDashboardPageModelBase {
-  view: "audit";
+export interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase {
+  view: "requests";
   history: RequestHistoryModel;
   completion: CompletionTimeModel;
 }
 
-export interface AdminDashboardQuotasModel extends AdminDashboardPageModelBase {
-  view: "quotas";
+export interface AdminDashboardCreditsModel extends AdminDashboardPageModelBase {
+  view: "credits";
   impact: Awaited<ReturnType<typeof dashboardCreditImpact>> | null;
   defaults: Array<{ surface_grant: string; monthly_allowance: number; shared_provider_authority?: string }>;
 }
@@ -250,18 +240,18 @@ export type AdminDashboardPageModel =
   | (AdminDashboardPageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
   | AdminDashboardOverviewModel
   | AdminDashboardUsageModel
-  | AdminDashboardSurfacesModel
+  | AdminDashboardRoutesModel
   | AdminDashboardCredentialsModel
-  | AdminDashboardAccessModel
+  | AdminDashboardPeopleModel
   | AdminDashboardSetupModel
-  | AdminDashboardAuditModel
-  | AdminDashboardQuotasModel
+  | AdminDashboardRequestsModel
+  | AdminDashboardCreditsModel
   | AdminDashboardControlAuditModel;
 
 
-export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, selection: {person: string | null; key: string | null; account: string | null; task: string | null; inventory: URLSearchParams}): Promise<AdminDashboardPageModel> {
+export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, selection: {person: string | null; key: string | null; credential: string | null; task: string | null; inventory: URLSearchParams}): Promise<AdminDashboardPageModel> {
   const view = base.view;
-  const {person: requestedPerson, key: requestedKey, account: requestedAccount, task, inventory: inventoryQuery} = selection;
+  const {person: requestedPerson, key: requestedKey, credential: requestedCredential, task, inventory: inventoryQuery} = selection;
   let model: AdminDashboardPageModel;
   switch (view) {
     case "search": {
@@ -275,12 +265,11 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "overview": {
     const trendRange = base.range.trend;
-    const [attempts, counts, codexAuths, daily, accounts, requestRows] = await Promise.all([
+    const [attempts, counts, credentials, daily, requestRows] = await Promise.all([
       queryRequestAttemptState(input.env, trendRange),
       dashboardInventoryCounts(input.env),
-      listCodexAuths(input.env),
+      listCredentials(input.env),
       queryUsageDaily(input.env, { mode: "range", from: trendRange.from, to: trendRange.to, limit: LEDGER_QUERY_LIMIT }).catch(() => null),
-      listSubscriptionAccounts(input.env),
       queryDailyRequestObservations(input.env, trendRange).catch(() => null)
     ]);
     model = {
@@ -290,26 +279,18 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       requestTrend: {range: trendRange, rows: requestRows},
       attempts,
       trends: daily ? {range: trendRange, daily, scopeLabel: "组织用量", navigationUrl: base.canonicalUrl} : null,
-      accounts: [
-      ...codexAuths.map((auth) => ({
-        key: `codex:${auth.id}`,
-        label: auth.label,
-        client: "Codex" as const,
-        projection: projectCodexIdentity({ auth, nowMs: base.nowMs })
-      })),
-      ...accounts.filter((account) => account.capability_source === "grok").map((account) => ({
-        key: `grok:${account.id}`,
-        label: account.label,
-        client: "Grok" as const,
-        projection: projectGrokIdentity({ account, nowMs: base.nowMs })
+      credentials: credentials.map((credential) => ({
+        key: `${credential.capability_source}:${credential.id}`,
+        label: credential.label,
+        capability_source: credential.capability_source,
+        projection: projectCredential({ credential, nowMs: base.nowMs })
       }))
-      ]
     };
     break;
     }
     case "usage": {
     const parsed = base.range.query;
-    const usageQuery = { mode: parsed.mode, byUpstream: parsed.byUpstream, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
+    const usageQuery = { mode: parsed.mode, byCredential: parsed.byCredential, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
     const [account, usage, mediaUsage, daily, baseline] = await Promise.all([
       requestedPerson ? getUser(input.env, requestedPerson) : null,
       queryUsageSummary(input.env, usageQuery),
@@ -330,7 +311,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     };
     break;
     }
-    case "surfaces": {
+    case "routes": {
     const plans = listExecutionPlans();
     const outcomes = new Map((await queryRouteRecentOutcomes(input.env, plans.map(plan => plan.id))).map(row => [row.plan_id, row]));
     const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
@@ -363,35 +344,31 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "credentials": {
-    const [subscriptions, auths] = await Promise.all([listSubscriptionAccounts(input.env), listCodexAuths(input.env)]);
-    const codexPending = input.mutationFlash?.kind === "codex_oauth_started" ? input.mutationFlash : null;
-    const grokPending = input.mutationFlash?.kind === "grok_oauth_started" ? input.mutationFlash : null;
-    const accounts: AdminDashboardCredentialsModel["accounts"] = [
-      ...auths.map(auth => ({ key: `codex:${auth.id}`, id: auth.id, provider: "codex" as const, label: auth.label,
-      defaultEligible: auth.kind === "shared" && auth.admission_state !== "paused" && credentialUsable(auth.status),
-      projection: projectCodexIdentity({ auth, nowMs: base.nowMs, oauthPending: codexPending?.auth_id === auth.id ? codexPending : null }) })),
-      ...subscriptions.filter(account => account.capability_source === "grok").map(account => ({ key: `grok:${account.id}`, id: account.id, provider: "grok" as const, label: account.label,
-      defaultEligible: credentialUsable(account.status),
-      projection: projectGrokIdentity({ account, nowMs: base.nowMs, oauthPending: grokPending?.account_id === account.id ? grokPending : null }) }))
-    ];
-    const selected = accounts.find(account => account.key === requestedAccount);
-    const selectedCodex = selected?.provider === "codex" ? auths.find(auth => auth.id === selected.id) : undefined;
+    const rows = await listCredentials(input.env);
+    const pending = input.mutationFlash?.kind === "credential_oauth_started" ? input.mutationFlash : null;
+    const credentials: AdminDashboardCredentialsModel["credentials"] = rows.map(credential => ({
+      key: `${credential.capability_source}:${credential.id}`, id: credential.id, capability_source: credential.capability_source, label: credential.label,
+      defaultEligible: credentialUsableAs(credential.capability_source, credential),
+      projection: projectCredential({ credential, nowMs: base.nowMs, oauthPending: pending?.credential_id === credential.id ? pending : null })
+    }));
+    const selected = credentials.find(credential => credential.key === requestedCredential);
+    const selectedChatGpt = selected?.capability_source === "chatgpt" ? rows.find(row => row.id === selected.id) : undefined;
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
     const [linkedKeys, issuanceDefaults, retirement, snapshot] = await Promise.all([
-      selected ? dashboardAccountKeys(input.env, selected.provider, selected.id, Number(inventoryQuery.get("page") ?? 1)) : null,
-      requestedAccount === null && !task ? readIssuanceDefaults(input.env) : null,
-      selected ? readRetirement(input.env, selected.provider, selected.id) : null,
-      selected?.provider === "codex" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "codex_admission" ? input.loadCodexAccount(selected.id) : null
+      selected ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(inventoryQuery.get("page") ?? 1)) : null,
+      requestedCredential === null && !task ? readIssuanceDefaults(input.env) : null,
+      selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
+      selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null
     ]);
     const allowance = snapshot?.usage.status === "available" ? readCodexLongAllowance(snapshot.usage.data, input.now) : null;
-    const dailyUsage = selectedCodex ? {
-      allowance, settings: await readDailyUsageSettings(input.env, selectedCodex, input.now, allowance).catch(() => null)
+    const dailyUsage = selectedChatGpt ? {
+      allowance, settings: await readDailyUsageSettings(input.env, selectedChatGpt, input.now, allowance).catch(() => null)
     } : undefined;
     model = {
       ...base,
       view,
-      accounts,
-      selectedAccountKey: requestedAccount,
+      credentials,
+      selectedCredentialKey: requestedCredential,
       linkedKeys,
       snapshot,
       dailyUsage,
@@ -400,7 +377,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     };
     break;
     }
-    case "access": {
+    case "people": {
     const [peoplePage, selectedUser] = await Promise.all([
       dashboardPeoplePage(input.env, inventoryQuery.get("q") ?? "", Number(inventoryQuery.get("page") ?? 1), inventoryQuery.get("kind") ?? "human", Number(inventoryQuery.get("page_size") ?? DASHBOARD_PEOPLE_PAGE_SIZE)),
       requestedPerson === null ? null : getUser(input.env, requestedPerson)
@@ -422,11 +399,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null,
       selectedUser ? listXaiAccess(input.env, selectedUser.id).catch(() => null) : []
     ]);
-    const needsAccounts = Boolean(selectedKey || selectedUser && task === "give-access");
-    const [credentialBindings, codexAuths, subscriptionAccounts] = await Promise.all([
+    const needsCredentials = Boolean(selectedKey || selectedUser && task === "give-access");
+    const [credentialBindings, credentials] = await Promise.all([
       selectedKey ? dashboardKeyBindings(input.env, [selectedKey.id]) : [],
-      needsAccounts ? listCodexAuths(input.env).catch(() => null) : [],
-      needsAccounts ? listSubscriptionAccounts(input.env).catch(() => null) : []
+      needsCredentials ? listCredentials(input.env).catch(() => null) : []
     ]);
     model = {
       ...base,
@@ -449,8 +425,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       keys: keyPage?.rows ?? [],
       creditStates,
       xaiAccess,
-      codexAuths,
-      subscriptionAccounts: subscriptionAccounts?.map(publicSubscriptionAccount) ?? null,
+      credentials,
       credentialBindings
     };
     break;
@@ -472,7 +447,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       canCreate: access?.canCreate ?? false, selectedKey, selectedKeyId: requestedKey, selectedPersonId: requestedPerson };
     break;
     }
-    case "audit": {
+    case "requests": {
     const detail = input.url.searchParams.has("record");
     // Use the same validated address as the document and its history entry.
     // Native GET forms can send empty fields and a different query order.
@@ -485,7 +460,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     model = { ...base, view, history, completion, ...(detail ? { documentTitle: "请求记录详情 · Agency Relay 控制台" } : {}) };
     break;
     }
-    case "quotas": {
+    case "credits": {
     const [defaults, impact] = await Promise.all([listOrganizationCreditDefaults(input.env), dashboardCreditImpact(input.env).catch(() => null)]);
     model = { ...base, view, defaults, impact, documentTitle: "额度政策 · Agency Relay 控制台" };
     break;
@@ -501,21 +476,17 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
 async function readIssuanceDefaults(env: Env): Promise<AdminDashboardCredentialsModel["issuanceDefaults"]> {
   try {
     const result = await env.DB.prepare(
-      `SELECT ${ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS}
-       FROM organization_surface_credential_defaults`
+      `SELECT surface_grant, credential_id FROM organization_surface_credential_defaults`
     ).all<{ surface_grant: string; credential_id: string }>();
-    return (result.results ?? []).map((row) => ({
-      surface_grant: row.surface_grant,
-      account_id: row.credential_id
-    }));
+    return result.results ?? [];
   } catch {
     return null;
   }
 }
 
-async function readRetirement(env: Env, provider: "codex" | "grok", accountId: string): Promise<AdminDashboardCredentialsModel["retirement"]> {
+async function readRetirement(env: Env, source: CapabilitySource, credentialId: string): Promise<AdminDashboardCredentialsModel["retirement"]> {
   try {
-    return await previewCredentialRetirement(env, provider, accountId);
+    return await previewCredentialRetirement(env, source, credentialId);
   } catch {
     return null;
   }
@@ -524,18 +495,17 @@ async function readRetirement(env: Env, provider: "codex" | "grok", accountId: s
 /** Project short, independently recoverable result sets. Never imply an empty
  * collection when a provider or the request history could not be read. */
 async function findObjects(env: Env, q: string) {
-  const requestUrl = new URL("https://console.invalid/admin?view=audit");
+  const requestUrl = new URL("https://console.invalid/admin?view=requests");
   requestUrl.searchParams.set("audit_request",q);
-  const [people, codex, grok, requests] = await Promise.all([
+  const [people, credentialRows, requests] = await Promise.all([
     dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({
       id:user.id, title:user.email || user.display_name || user.id
     }))).catch(()=>null),
-    listCodexAuths(env).then(rows=>rows.map(row=>({key:"codex:"+row.id,title:row.label}))).catch(()=>null),
-    listSubscriptionAccounts(env).then(rows=>rows.filter(row=>row.capability_source==="grok").map(row=>({key:"grok:"+row.id,title:row.label}))).catch(()=>null),
+    listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,title:row.label}))).catch(()=>null),
     isSafePublicId(q) ? readRequestHistory(env,requestUrl).then(history=>history.rows.slice(0,5).map(row=>({
       href:row.href, title:row.service, at:row.at, status:row.status
     }))).catch(()=>null) : []
   ]);
-  const accounts = [...(codex??[]),...(grok??[])].filter(item=>item.title.toLowerCase().includes(q.toLowerCase())).slice(0,5);
-  return {q,people,accounts,partial:!codex||!grok,requests,requestUrl:isSafePublicId(q) ? requestUrl.pathname+requestUrl.search : null};
+  const credentials = (credentialRows??[]).filter(item=>item.title.toLowerCase().includes(q.toLowerCase())).slice(0,5);
+  return {q,people,credentials,partial:!credentialRows,requests,requestUrl:isSafePublicId(q) ? requestUrl.pathname+requestUrl.search : null};
 }

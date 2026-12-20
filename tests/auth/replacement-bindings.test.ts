@@ -7,7 +7,7 @@ import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
-const actor: KeyActor = {kind:"access",userId:"owner",email:"owner@example.com",role:"user",sessionEpoch:0,subject:null,requestId:"replacement-binding"};
+const actor: KeyActor = {actorKind:"access",userId:"owner",email:"owner@example.com",role:"user",sessionEpoch:0,subject:null,requestId:"replacement-binding"};
 type Surface = "codex" | "grok" | "xai";
 function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[]) {
   seedUser(db,{id:"owner",email:"owner@example.com",login_capable:true,at:"t"});

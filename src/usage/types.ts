@@ -4,8 +4,8 @@ interface UsageIdentity {
   account_kind?: AccountKind;
   display_name?: string | null;
   /** Present only on an organization breakdown. Never identifies a personal connection. */
-  upstream_id?: string | null;
-  upstream_label?: string | null;
+  credential_id?: string | null;
+  credential_label?: string | null;
 }
 
 export interface UsageSummaryTotals {

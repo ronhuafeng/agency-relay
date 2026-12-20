@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { test, expect, expectLayout, LAYOUT_ROUTES, LAYOUT_WIDTHS, layoutColorScheme, REVIEW_WIDTHS, reopenRestoredConsolePage } from './fixtures';
 
-const TASK_ROUTES = ['surfaces', 'credentials', 'credential-detail', 'quotas', 'control-audit', 'setup', 'setup-key'] as const;
+const TASK_ROUTES = ['routes', 'credentials', 'credential-detail', 'credits', 'control-audit', 'setup', 'setup-key'] as const;
 
 for (const width of LAYOUT_WIDTHS) {
   test.describe(`admin task layouts ${width}px`, () => {
@@ -15,7 +15,7 @@ for (const width of LAYOUT_WIDTHS) {
         await expect(page.locator('[data-one-time-key],[data-created-token],[data-authorizing]')).toHaveCount(0);
         const measurement = await expectLayout(page, page.locator('main'), view);
         reports.push({ view, role: 'admin', scale: 1, colorScheme, browser: testInfo.project.name, ...measurement });
-        if (view === 'surfaces') {
+        if (view === 'routes') {
           const paths = await page.locator('main :is([data-route-path],[data-route-upstream-path],dd > [data-route-alias])').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
           expect(paths.every(path => path >= Math.min(width - 48, 120))).toBe(true);
           const route = page.locator('[data-route-id="codex.responses"]');
@@ -32,7 +32,7 @@ for (const width of LAYOUT_WIDTHS) {
           await expect(records.first().getByText('对象标识')).toBeVisible();
           await page.keyboard.press('Escape');
         }
-        if (view === 'quotas') {
+        if (view === 'credits') {
           const form = page.locator('form[action="/admin/ui/credit-defaults"]');
           await expect(form.getByRole('button', {name:'保存额度',exact:true})).toHaveCount(1);
 
@@ -45,7 +45,7 @@ for (const width of LAYOUT_WIDTHS) {
           await page.evaluate(() => scrollTo(0,0));
           const name = `safe-admin-${view}-${width}-${colorScheme}.png`;
           const path = testInfo.outputPath(name);
-          await page.screenshot({ path, animations: 'disabled', fullPage: view !== 'surfaces' && view !== 'control-audit' && view !== 'credentials' });
+          await page.screenshot({ path, animations: 'disabled', fullPage: view !== 'routes' && view !== 'control-audit' && view !== 'credentials' });
           await testInfo.attach(name,{ path, contentType:'image/png' });
         }
       }
@@ -59,7 +59,7 @@ for (const width of LAYOUT_WIDTHS) {
 test('desktop route inspection follows the selected path and filter using local read-only facts', async ({page,worker}) => {
   worker.seedAdminLayouts();
   await page.setViewportSize({width:1440,height:900});
-  await page.goto('/admin?view=surfaces');
+  await page.goto('/admin?view=routes');
   const host=page.locator('[data-route-upstream="chatgpt"]');
   const inspector=host.getByRole('complementary',{name:'所选路由详情'});
   await expect(inspector).toBeVisible();
@@ -88,7 +88,7 @@ test('desktop route inspection follows the selected path and filter using local 
 
 test('route filtering, exact provider selection and Back retain context', async ({ page, worker }) => {
   worker.seedAdminLayouts();
-  await page.goto('/admin?view=surfaces');
+  await page.goto('/admin?view=routes');
   const host = page.locator('[data-route-upstream="chatgpt"]');
   await expect(host.locator('[data-visible-row-filter-ready=true]')).toBeAttached();
   await host.getByRole('searchbox').fill('最近失败');
@@ -103,16 +103,16 @@ test('route filtering, exact provider selection and Back retain context', async 
   await expect(routeDetail).toContainText('api.trustedtunnel.app');
   await page.keyboard.press('Escape');
   await page.goto('/admin?view=credentials&q=shared');
-  await page.locator('[data-account-key="grok:fixture-grok"] a').click();
-  await expect(page.locator('[data-account-detail="grok:fixture-grok"] h2').first()).toContainText('Synthetic Grok shared identifier');
+  await page.locator('[data-credential-key="grok:fixture-grok"] a').click();
+  await expect(page.locator('[data-credential-detail="grok:fixture-grok"] h2').first()).toContainText('Synthetic Grok shared identifier');
   await expect(page).toHaveURL(/q=shared/);
   await page.goBack();
   await expect(page.getByRole('searchbox', { name:'搜索连接' })).toHaveValue('shared');
-  await expect(page.locator('[data-account-key="grok:fixture-grok"] a')).toBeFocused();
+  await expect(page.locator('[data-credential-key="grok:fixture-grok"] a')).toBeFocused();
 });
 
 test('quota cancellation preserves the draft until native document departure and never writes', async ({ page, worker }) => {
-  await page.goto('/admin?view=quotas');
+  await page.goto('/admin?view=credits');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const quota = page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('123');
@@ -166,7 +166,7 @@ test.describe('native narrow administrator details', () => {
   test.use({ script:false, viewport:{width:390,height:900}, colorScheme:'light' });
   test('disclosures and exact parent links work without scripting', async ({ page, worker }) => {
     worker.seedAdminLayouts();
-    await page.goto('/admin?view=surfaces');
+    await page.goto('/admin?view=routes');
     for (const filter of await page.getByRole('searchbox').all()) await expect(filter).toBeDisabled();
     // Without tabs, every upstream's routes stay on the page.
     expect(await page.locator('[data-route-upstream]').count()).toBeGreaterThan(1);
@@ -174,7 +174,7 @@ test.describe('native narrow administrator details', () => {
     const route=page.locator('[data-route-id="codex.responses"]');
     await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
     await expect(route.getByText('ChatGPT',{exact:true})).toBeVisible();
-    await page.goto('/admin?view=credentials&account=grok%3Afixture-grok&q=shared');
+    await page.goto('/admin?view=credentials&credential=grok%3Afixture-grok&q=shared');
     await page.getByRole('link',{name:'收起连接详情',exact:true}).click();
     await expect(page.getByRole('searchbox',{name:'搜索连接'})).toHaveValue('shared');
     await page.goto('/admin?view=setup&person=member&key=member-key');
@@ -189,7 +189,7 @@ test.describe('enlarged administrator workspace', () => {
   test.use({ viewport:{width:1440,height:1000},colorScheme:'dark' });
   test('200 percent CSS magnification preserves tasks and keyboard disclosure',async ({ page,worker },testInfo) => {
     worker.seedAdminLayouts();
-    await page.goto('/admin?view=surfaces');
+    await page.goto('/admin?view=routes');
     await expect(page.getByRole('tab', {name:'ChatGPT',exact:true})).toHaveAttribute('aria-selected','true');
     // CSS zoom tests 2x layout magnification. This is not browser-chrome or device zoom evidence.
     await page.evaluate(() => { document.documentElement.style.zoom='2'; });
@@ -208,7 +208,7 @@ test.describe('enlarged administrator workspace', () => {
 });
 
 test('one quota save commits all three confirmed values in the enhanced workspace', async ({ page, worker }) => {
-  await page.goto('/admin?view=quotas');
+  await page.goto('/admin?view=credits');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const quota=page.locator('[data-quota-default="codex"]');
   await quota.getByRole('spinbutton').fill('123');
@@ -224,13 +224,13 @@ test('one quota save commits all three confirmed values in the enhanced workspac
   await review.getByRole('button',{name:'保存额度',exact:true}).click();
   await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('组织额度已更新');
   await expect(quota.getByRole('spinbutton')).toHaveValue('123');
-  await expect(page).toHaveURL(/\/admin\?view=quotas/);
+  await expect(page).toHaveURL(/\/admin\?view=credits/);
   expect(['codex','grok','xai'].map(surface => worker.quotaDefault(surface))).toEqual([123,456,0]);
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/admin/ui/credit-defaults')).toHaveLength(1);
 });
 
 test('stale organization quota form rejects every change and offers a fresh read', async ({page,worker}) => {
-  await page.goto('/admin?view=quotas');
+  await page.goto('/admin?view=credits');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const initial = ['codex','grok','xai'].map(surface => worker.quotaDefault(surface));
   await page.locator('[data-quota-default="codex"]').getByRole('spinbutton').fill('321');
@@ -246,7 +246,7 @@ test('stale organization quota form rejects every change and offers a fresh read
 });
 
 test('quota confirmed write survives a failed page read and recovers without replay', async ({page,worker})=>{
-  await page.goto('/admin?view=quotas');
+  await page.goto('/admin?view=credits');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   worker.failRead('organization-quota'); // The bulk command commits before the following layout read.
   const quota=page.locator('[data-quota-default="codex"]');
@@ -265,7 +265,7 @@ test('quota confirmed write survives a failed page read and recovers without rep
 });
 
 test('quota pending actions and stop-waiting reconcile the committed value once', async ({page,worker})=>{
-  await page.goto('/admin?view=quotas');
+  await page.goto('/admin?view=credits');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const hold=worker.hold({method:'POST',path:'/admin/ui/credit-defaults'});
   const quota=page.locator('[data-quota-default="codex"]');
@@ -286,7 +286,7 @@ test('quota pending actions and stop-waiting reconcile the committed value once'
 });
 
 test('member rows keep the whole action inside their collection at intermediate widths', async ({page}) => {
-  await page.goto('/admin?view=access');
+  await page.goto('/admin?view=people');
   const arrows = page.getByRole('link', {name:/^查看 .+ 的访问管理$/});
   await expect(arrows.first()).toBeVisible();
   for (const width of [565,624,1000,1280]) {

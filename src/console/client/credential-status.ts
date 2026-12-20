@@ -14,19 +14,19 @@ interface CredentialStatus {
   lastRefreshAt: string | null;
 }
 
-const states = new Set<AuthManagementState>(["absent", "active", "expiring_soon", "expired", "retiring", "degraded", "reauth_required", "revoked", "authorizing"]);
+const states = new Set<AuthManagementState>(["absent", "active", "expiring_soon", "expired", "retiring", "reauth_required", "revoked", "authorizing"]);
 const tones = ["ok", "warn", "bad", "neutral"] as const;
-const refreshable = new Set<AuthManagementState>(["active", "expiring_soon", "expired", "retiring", "degraded"]);
+const refreshable = new Set<AuthManagementState>(["active", "expiring_soon", "expired", "retiring"]);
 const nullableText = (value: unknown, limit: number): boolean => value === null || typeof value === "string" && value.length <= limit;
 
 function readStatuses(value: unknown): Map<string, CredentialStatus> | null {
   if (!value || typeof value !== "object" || !("revision" in value) || typeof value.revision !== "string" || value.revision.length > 256
-    || !("accounts" in value) || !Array.isArray(value.accounts) || value.accounts.length > 1000) return null;
+    || !("credentials" in value) || !Array.isArray(value.credentials) || value.credentials.length > 1000) return null;
   const result = new Map<string, CredentialStatus>();
-  for (const item of value.accounts) {
-    if (!item || typeof item !== "object" || typeof item.key !== "string" || !/^(codex|grok):[^\s]{1,200}$/.test(item.key)
+  for (const item of value.credentials) {
+    if (!item || typeof item !== "object" || typeof item.key !== "string" || !/^(chatgpt|grok):[^\s]{1,200}$/.test(item.key)
       || result.has(item.key) || !states.has(item.state) || !tones.includes(item.tone)
-      || (item.key.startsWith("codex:") ? !["enabled", "paused"].includes(item.admissionState) : item.admissionState !== null)
+      || (item.key.startsWith("chatgpt:") ? !["enabled", "paused"].includes(item.admissionState) : item.admissionState !== null)
       || typeof item.statusLabel !== "string" || item.statusLabel.length > 200
       || !nullableText(item.hint, 1000) || !nullableText(item.expiresAt, 200) || !nullableText(item.lastRefreshAt, 200)) return null;
     result.set(item.key, item as CredentialStatus);
@@ -83,11 +83,11 @@ export function initializeCredentialStatus(): () => void {
     root.querySelectorAll<HTMLElement>("[data-credential-read-current]").forEach(link => { link.hidden = !blocked && !missingRefresh; });
   };
   const updateAttention = (root: HTMLElement, status: CredentialStatus): void => {
-    if (!root.hasAttribute("data-home-account")) return;
+    if (!root.hasAttribute("data-home-credential")) return;
     const queue = root.closest(".home-operations")?.querySelector<HTMLElement>("[data-attention-queue]");
     if (!queue) return;
-    let item = Array.from(queue.querySelectorAll<HTMLElement>("[data-attention-account]"))
-      .find(candidate => candidate.dataset.attentionAccount === status.key);
+    let item = Array.from(queue.querySelectorAll<HTMLElement>("[data-attention-credential]"))
+      .find(candidate => candidate.dataset.attentionCredential === status.key);
     if (status.tone !== "warn" && status.tone !== "bad") {
       if (item?.contains(document.activeElement)) document.querySelector<HTMLAnchorElement>(".home-resource-summary a[href*='view=credentials']")?.focus({preventScroll: true});
       item?.remove();
@@ -122,10 +122,10 @@ export function initializeCredentialStatus(): () => void {
       }
     });
   };
-  const apply = (accounts: Map<string, CredentialStatus>): void => {
-    latest = accounts;
+  const apply = (credentials: Map<string, CredentialStatus>): void => {
+    latest = credentials;
     document.querySelectorAll<HTMLElement>("[data-credential-key]").forEach(root => {
-      const status = accounts.get(root.dataset.credentialKey ?? "");
+      const status = credentials.get(root.dataset.credentialKey ?? "");
       restrictRefresh(root, !status || !refreshable.has(status.state));
       updateAdmission(root, status);
       if (!status) return;
@@ -152,7 +152,7 @@ export function initializeCredentialStatus(): () => void {
       root.querySelectorAll<HTMLElement>("[data-credential-hint]").forEach(hint => {
         let message = status.hint ?? "";
         if (authorizing) {
-          if (["reauth_required", "revoked", "degraded"].includes(status.state)) {
+          if (["reauth_required", "revoked"].includes(status.state)) {
             if (!pendingHints.has(hint)) pendingHints.set(hint, hint.textContent ?? "");
             message = `当前连接：${status.statusLabel}。${message}`;
           } else if (pendingHints.has(hint)) {
@@ -204,11 +204,11 @@ export function initializeCredentialStatus(): () => void {
       if (!current()) return;
       if (!value || typeof value !== "object" || !("actorId" in value) || typeof value.actorId !== "string") return;
       if (value.actorId !== actor) { authorityChanged("authority", true); return; }
-      const accounts = readStatuses(value);
-      if (accounts) apply(accounts);
+      const credentials = readStatuses(value);
+      if (credentials) apply(credentials);
     } catch {
       // Retain last confirmed facts. A later notification, poll or reconnect reads
-      // again; a transport failure is not a disconnected provider account.
+      // again; a transport failure is not a disconnected credential.
     } finally {
       clearTimeout(timeout); controller.abort();
       if (request === controller) { request = null; if (queued && ready()) void read(); }

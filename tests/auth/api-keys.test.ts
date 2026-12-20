@@ -17,8 +17,8 @@ describe("own API key families", () => {
       method: "POST",
       body: { role: "admin" }
     });
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.save("codex", {
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
+    await fixture.tokenAuthority.save("chatgpt", {
       auth_id: "shared_default",
       access_token: "shared_access",
       expires_at: "2020-01-01T00:00:00.000Z",
@@ -26,7 +26,7 @@ describe("own API key families", () => {
     });
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {
       method: "PUT",
-      body: { credential_account_id: "shared_default" }
+      body: { credential_id: "shared_default" }
     })).status).toBe(200);
     const call = async (email: string, path: string, method = "GET", body?: unknown) => handleRequest(new Request(`https://admin.example.test${path}`, {
       method,
@@ -41,7 +41,7 @@ describe("own API key families", () => {
     const forbidden = await call("owner@example.com", "/me/keys", "POST", {
       name: "First",
       surfaces: ["codex"],
-      credential_account_id: "shared_default"
+      credential_id: "shared_default"
     });
     expect(forbidden.status).toBe(400);
 
@@ -65,7 +65,7 @@ describe("own API key families", () => {
       body: {
         name: "Other key",
         scopes: ["surface:codex"],
-        credential_bindings: [{ surface_grant: "surface:codex", credential_account_id: "shared_default" }]
+        credential_bindings: [{ surface_grant: "surface:codex", credential_id: "shared_default" }]
       }
     })).status).toBe(201);
 
@@ -76,7 +76,7 @@ describe("own API key families", () => {
     expect(JSON.stringify(listedBody)).not.toContain("shared_default");
     expect(JSON.stringify(listedBody)).not.toContain("key_hash");
 
-    fixture.db.seedCodexAuth({
+    fixture.db.seedChatGptCredential({
       id: "codex_other",
       kind: "shared",
       upstream_email: null,
@@ -87,7 +87,7 @@ describe("own API key families", () => {
       created_at: "2026-06-24T00:00:00.000Z",
       updated_at: "2026-06-24T00:00:00.000Z"
     });
-    await fixture.tokenAuthority.save("codex", {
+    await fixture.tokenAuthority.save("chatgpt", {
       auth_id: "codex_other",
       access_token: "other_access",
       expires_at: "2026-07-01T00:00:00.000Z",
@@ -95,7 +95,7 @@ describe("own API key families", () => {
     });
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {
       method: "PUT",
-      body: { credential_account_id: "codex_other" }
+      body: { credential_id: "codex_other" }
     })).status).toBe(200);
     const replaced = await call("owner@example.com", `/me/keys/${createdBody.key.id}/replace`, "POST", {});
     expect(replaced.status).toBe(201);
@@ -146,7 +146,7 @@ describe("own API key families", () => {
   it("keeps a grandfathered family replaceable without opening a sixth family", async () => {
     const { env, sqlite } = database();
     seedCredential(sqlite, { id: "codex_keys", label: "Codex", at: NOW.toISOString() });
-    const actor = { kind: "admin_secret" as const, email: null, subject: null, userId: null, role: null, requestId: "req" };
+    const actor = { actorKind: "admin_secret" as const, email: null, subject: null, userId: null, role: null, requestId: "req" };
     // Grandfathered keys still need a complete usable sticky binding to renew.
     for (let index = 0; index < 6; index += 1) {
       seedKey(sqlite, {
@@ -160,7 +160,7 @@ describe("own API key families", () => {
       name: "New family",
       scopes: ["surface:codex"],
       expires_at: resolveKeyExpiry(undefined, NOW),
-      selections: [{ surface_grant: "surface:codex", credential_account_id: "codex_keys" }],
+      selections: [{ surface_grant: "surface:codex", credential_id: "codex_keys" }],
       action: "key.create"
     }, NOW)).rejects.toMatchObject({ code: "key_family_cap" });
     const legacy = await env.DB.prepare("SELECT * FROM api_keys WHERE id = 'legacy_0'").first<Record<string, string>>();

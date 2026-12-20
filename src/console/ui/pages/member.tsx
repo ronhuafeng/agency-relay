@@ -136,7 +136,7 @@ export function MemberHomePage({model,tools,personalAvailable=false}: {
                 </li>;
               })}</ul> : showHistory ? <a href={memberHref("keys")}>查看历史密钥</a> : null}
             {canStart ? <Button asChild><a href={memberHref("keys")+"&client="+fact.id+"#member-key-form"} aria-label={`接入 ${client}，创建密钥`}>接入 {client}<Icon name="arrow"/></a></Button>
-              : retry ? <a href={memberHref("home")}>重新读取</a> : !blocked && (fact.reason==="exhausted" || fact.reason==="zero") ? <a href={memberHref("quota")}>查看额度</a>
+              : retry ? <a href={memberHref("home")}>重新读取</a> : !blocked && (fact.reason==="exhausted" || fact.reason==="zero") ? <a href={memberHref("credits")}>查看额度</a>
               : fact.reason==="capacity" ? <a href={memberHref("keys")}>查看密钥</a> : null}
           </footer>
         </article></Fragment>;
@@ -165,7 +165,7 @@ function remainingLabel(state:SurfaceCreditState) {
 export function MemberQuotaPage({states,embedded=false}: {states:ReadFact<SurfaceCreditState[]>;embedded?:boolean}) {
   const scope = useMemberScope(); const memberHref = scope.href;
   return <>{!embedded && <header className="page-head"><h1>{scope.label("额度")}</h1><Button asChild variant="outline"><a href={memberHref("usage")}>查看用量</a></Button></header>}
-    {!states.known ? <p role="alert" data-read-state="unknown">额度暂时无法读取。<a href={memberHref("quota")}>重新读取</a></p> : <section className="member-quota-board" aria-label="额度">
+    {!states.known ? <p role="alert" data-read-state="unknown">额度暂时无法读取。<a href={memberHref("credits")}>重新读取</a></p> : <section className="member-quota-board" aria-label="额度">
       <Table className="member-quota-table" data-member-quota="true" aria-label="各服务的额度政策">
         <TableHeader><TableRow><TableHead>服务</TableHead><TableHead>剩余（credits）</TableHead><TableHead>重置（UTC）</TableHead><TableHead>已用 / 上限</TableHead></TableRow></TableHeader>
         <TableBody>{states.value.map(state => {
@@ -246,12 +246,12 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
         const permission=check?.entitlement==="eligible" ? "服务已开放" : check?.entitlement==="zero" ? "额度为 0" :
           !check || check.entitlement==="unknown" ? "服务权限未知" : "服务未开放";
         return <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined}>
-          <strong>{label(binding.surface)}</strong> · {permission} · {{"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("subscriptions")}>在我的订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:"已绑定连接"}[binding.state]}
+          <strong>{label(binding.surface)}</strong> · {permission} · {{"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("credentials")}>在我的订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:"已绑定连接"}[binding.state]}
           {binding.state==="ready" && check?.entitlement==="eligible" && key.lifecycle.state==="active" && !serviceDisabled &&
             <a className="action-link" href={keySetupHref(memberHref("setup"),key,binding.surface)}>核对客户端配置<Icon name="arrow"/></a>}
         </div>;
       })}
-      <p className="caption">绑定状态不能证明调用成功。<a href={memberHref("quota")}>核对本月剩余额度</a></p>
+      <p className="caption">绑定状态不能证明调用成功。<a href={memberHref("credits")}>核对本月剩余额度</a></p>
     </section>
     <div className="key-edit-actions">
       <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",action:`${scope.prefix}/ui/keys/${encodeURIComponent(key.id)}/rename`,submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name ?? "",required:true,maxLength:64}],hidden}}/>
@@ -290,7 +290,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
           <Button asChild><a href="#member-key-form" data-member-create-toggle aria-controls="member-key-create-row" aria-expanded="true" aria-label="创建密钥"><Icon name="plus"/>创建密钥</a></Button>
         </div>
       </header>
-      {staleConnection && <p role="alert">此连接已失效或无法读取。<a href={memberHref("subscriptions")}>重新选择个人订阅</a></p>}
+      {staleConnection && <p role="alert">此连接已失效或无法读取。<a href={memberHref("credentials")}>重新选择个人订阅</a></p>}
       <Table className="member-keys-table" aria-label="密钥"><TableHeader><TableRow><TableHead>名称 / 前缀</TableHead><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>到期</TableHead><TableHead>最近使用</TableHead><TableHead className="member-key-actions-head">操作</TableHead></TableRow></TableHeader><TableBody>
         {!selectedId && createRow}
         {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。请创建第一个密钥。" : "还没有密钥。当前不能新建，请展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=><Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>

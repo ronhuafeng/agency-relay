@@ -17,7 +17,7 @@ describe("one-time setup downloads", () => {
       const response = await adminDashboardResponse({
         env: { DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test" } as Env,
         url: new URL("https://admin.example.test/admin?view=setup"),
-        identity: { kind: "console", email: "operator@example.test", subject: "test" },
+        identity: { actorKind: "console", email: "operator@example.test", subject: "test" },
         now: new Date("2026-09-12T09:00:00Z"), requestId: "download-integrity",
         loadCodexAccount: async () => { throw new Error("No provider read expected"); },
         mutationFlash: { kind: "key_created", token, key_id: "new-key", key_prefix: "cfwd_test", user_id: "Alex", scopes }

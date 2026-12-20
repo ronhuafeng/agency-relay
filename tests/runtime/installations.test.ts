@@ -7,7 +7,7 @@ import { credentialFixture } from "./credential-fixture";
 import {commitUserStatus} from "../../src/auth/principal";
 
 const now = new Date("2026-10-13T04:00:00Z");
-const operator: OperatorActor = {kind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"runtime-fixture"};
+const operator: OperatorActor = {actorKind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"runtime-fixture"};
 const origin = "https://mcp.example.test";
 
 function setup(options:Parameters<typeof createTestD1>[0]={}) {
@@ -179,7 +179,7 @@ it.each(["role","epoch","mailbox"])("rejects an administrator %s change at commi
     if(!armed)return;armed=false;
     db.sqlite.exec(kind==="role"?"UPDATE users SET role='user' WHERE id='admin'":kind==="epoch"?"UPDATE users SET console_session_epoch=1 WHERE id='admin'":"UPDATE users SET canonical_email='changed@example.test' WHERE id='admin'");
   }});
-  const actor:OperatorActor={...operator,kind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
+  const actor:OperatorActor={...operator,actorKind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
   try {
     await configureRuntimeInstallation(env,actor,"google-stitch",now);
     armed=true;

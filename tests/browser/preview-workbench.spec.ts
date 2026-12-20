@@ -54,7 +54,7 @@ test("refreshes the selected object after overlapping theme changes and a failed
   let held: Route | undefined;
   const configurations: string[] = [];
   const unexpected: string[] = [];
-  const object = "/?view=credentials&range=7d&account=codex%3Asynthetic&q=team#account-detail";
+  const object = "/?view=credentials&range=7d&credential=chatgpt%3Asynthetic&q=team#credential-detail";
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== "http://preview.test") {unexpected.push(url.origin); await route.abort(); return;}

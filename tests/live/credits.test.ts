@@ -4,7 +4,7 @@ import { withCreditCleanup, type OwnedCreditKey } from "./credit-cleanup";
 import { admin, assertJsonShape, call, expectTerminal, isRecord, languageModel, parseJson } from "./runtime";
 
 it("admits Codex and Grok surface credits independently", async () => {
-  const accounts = await activeAccounts();
+  const credentials = await activeCredentials();
   const displayName = `Live Credits ${process.env.GITHUB_RUN_ID ?? "manual"}`;
   const created = await admin("POST", "/admin/services", { display_name: displayName });
   expect(created.status).toBe(201);
@@ -16,10 +16,10 @@ it("admits Codex and Grok surface credits independently", async () => {
       const credited = await admin("PUT", `/admin/users/${userId}/credits/${surface}`, { monthly_allowance: 1 });
       expect(credited.status).toBe(200);
     }
-    const first = await issue(userId, ["surface:codex"], [{ surface_grant: "surface:codex", credential_account_id: accounts.codex }], keys);
+    const first = await issue(userId, ["surface:codex"], [{ surface_grant: "surface:codex", credential_id: credentials.codex }], keys);
     const second = await issue(userId, ["surface:codex", "surface:grok"], [
-      { surface_grant: "surface:codex", credential_account_id: accounts.codex },
-      { surface_grant: "surface:grok", credential_account_id: accounts.grok }
+      { surface_grant: "surface:codex", credential_id: credentials.codex },
+      { surface_grant: "surface:grok", credential_id: credentials.grok }
     ], keys);
     const codexModel = await codexModelId(first.token);
     const codexBody = JSON.stringify({
@@ -61,25 +61,20 @@ it("admits Codex and Grok surface credits independently", async () => {
   });
 }, 600_000);
 
-async function activeAccounts(): Promise<{ codex: string; grok: string }> {
-  const codex = await admin("GET", "/admin/codex-auths");
-  const grok = await admin("GET", "/admin/subscriptions");
-  expect(codex.status).toBe(200);
-  expect(grok.status).toBe(200);
-  assertJsonShape(codex.json, { auths: expect.any(Array) });
-  assertJsonShape(grok.json, { accounts: expect.any(Array) });
-  const codexAccount = isRecord(codex.json) && Array.isArray(codex.json.auths)
-    ? codex.json.auths.filter(isRecord).find((row) => row.status === "active")
-    : undefined;
-  const grokAccount = isRecord(grok.json) && Array.isArray(grok.json.accounts)
-    ? grok.json.accounts.filter(isRecord).find((row) => row.capability_source === "grok" && row.status === "active")
-    : undefined;
-  assertJsonShape(codexAccount, { id: expect.any(String) });
-  assertJsonShape(grokAccount, { id: expect.any(String) });
-  return { codex: (codexAccount as { id: string }).id, grok: (grokAccount as { id: string }).id };
+async function activeCredentials(): Promise<{ codex: string; grok: string }> {
+  const listed = await admin("GET", "/admin/credentials");
+  expect(listed.status).toBe(200);
+  assertJsonShape(listed.json, { credentials: expect.any(Array) });
+  const credentials = isRecord(listed.json) && Array.isArray(listed.json.credentials) ? listed.json.credentials.filter(isRecord) : [];
+  const active = (source: string) => credentials.find((row) => row.capability_source === source && row.status === "active");
+  const chatgpt = active("chatgpt");
+  const grok = active("grok");
+  assertJsonShape(chatgpt, { id: expect.any(String) });
+  assertJsonShape(grok, { id: expect.any(String) });
+  return { codex: (chatgpt as { id: string }).id, grok: (grok as { id: string }).id };
 }
 
-async function issue(userId: string, scopes: string[], bindings: Array<{ surface_grant: string; credential_account_id: string }>, keys: OwnedCreditKey[]): Promise<{ id: string; token: string }> {
+async function issue(userId: string, scopes: string[], bindings: Array<{ surface_grant: string; credential_id: string }>, keys: OwnedCreditKey[]): Promise<{ id: string; token: string }> {
   const issued = await admin("POST", `/admin/users/${userId}/keys`, {
     name: "Live key",
     scopes,

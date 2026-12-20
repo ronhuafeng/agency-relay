@@ -4,11 +4,11 @@ import { createTaskController, type TaskController } from "../../src/console/cli
 import { initializeRecovery } from "../../src/console/client/recovery";
 import { createDrafts } from "../../src/console/client/drafts";
 import { browserLayout, dashboardHtml as pageHtml, element, submit } from "../support/browser-dom";
-function dashboardHtml(view = "access", body = ""): string {
+function dashboardHtml(view = "people", body = ""): string {
   return pageHtml(view, `${body}<a id="task-account-link" data-dashboard-link data-task-link href="/admin?view=credentials">Open account task</a><a id="task-usage-link" data-dashboard-link data-task-link href="/admin?view=usage">Open related task</a>`);
 }
 let navigation: TaskController | null = null;
-beforeEach(() => { history.replaceState(null, "", "/admin?view=access"); document.documentElement.innerHTML = new DOMParser().parseFromString(dashboardHtml(), "text/html").documentElement.innerHTML; browserLayout(); });
+beforeEach(() => { history.replaceState(null, "", "/admin?view=people"); document.documentElement.innerHTML = new DOMParser().parseFromString(dashboardHtml(), "text/html").documentElement.innerHTML; browserLayout(); });
 afterEach(() => { navigation?.dispose(); navigation = null; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function deferred() {
   let complete: ((response: Response) => void) | undefined;
@@ -34,11 +34,11 @@ describe("fresh in-document task navigation", () => {
   it("keeps previous data on network failure and offers a retry", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network"))); start(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error"));
-    expect(document.querySelector("main")?.dataset.dashboardView).toBe("access"); expect(document.body.textContent).toContain("仍显示上次的数据");
+    expect(document.querySelector("main")?.dataset.dashboardView).toBe("people"); expect(document.body.textContent).toContain("仍显示上次的数据");
     expect(element("[data-dashboard-notice] a", HTMLAnchorElement).textContent).toBe("重试");
   });
   it("discards unverified state and reopens the exact failed read without replaying writes", async () => {
-    const target = "/admin?view=audit&audit_from=2026-10-01&audit_to=2026-10-06#request-history";
+    const target = "/admin?view=requests&audit_from=2026-10-01&audit_to=2026-10-06#request-history";
     const id = "fa717770-9962-4454-9c4a-a5d6edfd873c";
     const fetch = vi.fn().mockResolvedValue(new Response("", {status: 503, headers: {
       "X-Console-Authority": "unverified", "X-Request-Id": id
@@ -65,13 +65,13 @@ describe("fresh in-document task navigation", () => {
     start();
     element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).textContent).toContain(id));
-    expect(element("main", HTMLElement).dataset.dashboardView).toBe("access");
+    expect(element("main", HTMLElement).dataset.dashboardView).toBe("people");
     expect(element("[data-dashboard-notice] a", HTMLAnchorElement).search).toBe("?view=credentials");
   });
   it("clears private content on confirmed session expiry and offers login recovery", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "admin_auth_required"}}), {status: 403}))); start(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(document.body.textContent).toContain("登录状态无法验证"));
-    expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/login"); expect(location.search).toBe("?view=access");
+    expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/login"); expect(location.search).toBe("?view=people");
     expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined();
     expect(document.querySelector(".nav-rail")).toBeNull();
   });
@@ -135,7 +135,7 @@ describe("fresh in-document task navigation", () => {
   it("keeps unrelated private content for an object-specific denial", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "object_denied"}}), {status: 403}))); start(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(document.body.textContent).toContain("没有这个页面的访问权限"));
-    expect(document.querySelector("main")?.dataset.dashboardView).toBe("access");
+    expect(document.querySelector("main")?.dataset.dashboardView).toBe("people");
   });
   it("clears private content when Back confirms that the session expired", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(dashboardHtml("credentials")))
@@ -158,11 +158,11 @@ describe("fresh in-document task navigation", () => {
     current.setMutationPending(false); expect(element("#task-account-link", HTMLAnchorElement).getAttribute("aria-disabled")).toBeNull();
   });
   it("Back loads fresh HTML and restores the source link focus", async () => {
-    const access = dashboardHtml("access", '<a id="person-account" data-dashboard-link data-task-link href="/admin?view=credentials">管理账号</a>');
+    const access = dashboardHtml("people", '<a id="person-account" data-dashboard-link data-task-link href="/admin?view=credentials">管理账号</a>');
     document.body.innerHTML = new DOMParser().parseFromString(access, "text/html").body.innerHTML;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(dashboardHtml("credentials"))).mockResolvedValueOnce(new Response(access))); start(); element("#person-account", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(location.search).toBe("?view=credentials")); history.back();
-    await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBe("access")); expect(document.activeElement?.id).toBe("person-account");
+    await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBe("people")); expect(document.activeElement?.id).toBe("person-account");
   });
 });
 
@@ -184,10 +184,10 @@ describe("native page navigation", () => {
     document.addEventListener("click", event => { prevented = event.defaultPrevented; event.preventDefault(); }, {once: true});
     element("#account-link", HTMLAnchorElement).click();
     expect(prevented).toBe(false); expect(fetch).not.toHaveBeenCalled();
-    expect(document.querySelector("main")?.dataset.dashboardView).toBe("access");
+    expect(document.querySelector("main")?.dataset.dashboardView).toBe("people");
   });
   it("leaves GET search submission native but blocks page links and forms during a write", () => {
-    document.querySelector("main")!.insertAdjacentHTML("beforeend", '<form method="get" action="/admin#people-list" data-dashboard-search><input name="view" value="access"><input name="q" value="person"><button type="submit">Search</button></form>');
+    document.querySelector("main")!.insertAdjacentHTML("beforeend", '<form method="get" action="/admin#people-list" data-dashboard-search><input name="view" value="people"><input name="q" value="person"><button type="submit">Search</button></form>');
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch); const current = start();
     const form = element("form", HTMLFormElement);
     expect(submit(form).defaultPrevented).toBe(false);

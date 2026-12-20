@@ -10,7 +10,7 @@ import { upstreamUrl } from "../plans/plan-paths";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
 import type { TransportObservation } from "../proxy/observation";
-import type { FreshAccessToken } from "./types";
+import type { FreshAccessToken } from "../auth/token-records";
 import type { AppDependencies, RequestContext } from "../types";
 import { requireFallbackIdentityVersion } from "../plans/identity-version";
 
@@ -84,7 +84,7 @@ export async function executeCodexPlan(
       ? { access_token: remoteToken }
       : {
         access_token: attempt.credential.accessToken,
-        ...(attempt.credential.accountId ? { account_id: attempt.credential.accountId } : {})
+        ...(attempt.credential.upstreamAccountId ? { upstream_account_id: attempt.credential.upstreamAccountId } : {})
       };
     // A WebSocket is a different transport: a handshake, then a frame relay.
     if (plan.upgrade) return await forwardCodexWebSocket(request, target, deps, ctx, attempt, plan, token);
@@ -100,7 +100,7 @@ export async function executeCodexPlan(
     const forward = plan.usageObserver === "responses" ? forwardResponses : forwardCodexBackend;
     const response = await forward(request, deps, requestContext, token, target, body, options);
     if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
-    return await bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.createdResource, response, deps.now());
+    return await bindCreatedMedia(env, auth, attempt.credential.credentialId, plan.createdResource, response, deps.now());
   } catch (error) {
     void body?.cancel().catch(() => undefined);
     if (request.signal.aborted && !(error instanceof HttpError)) {
@@ -133,7 +133,7 @@ function settleCodexTerminal(
       deps,
       requestContext,
       auth,
-      attempt.credential.physicalAccountId,
+      attempt.credential.credentialId,
       outcome.requestStatus,
       outcome.upstreamStatus,
       route,
@@ -153,7 +153,7 @@ const WORKER_OUTCOME_FIELDS = [
   "route",
   "user_id",
   "key_id",
-  "codex_auth_id",
+  "credential_id",
   "status",
   "upstream_status",
   "error_code",
@@ -180,7 +180,7 @@ function logOutcome(
   deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
-  canonicalCodexAuthId: string | null,
+  credentialId: string | null,
   status: "ok" | "error",
   upstreamStatus: number | null,
   route: string,
@@ -207,7 +207,7 @@ function logOutcome(
     route,
     user_id: auth.user.id,
     key_id: auth.apiKey.id,
-    codex_auth_id: canonicalCodexAuthId,
+    credential_id: credentialId,
     status,
     upstream_status: upstreamStatus,
     error_code: errorCode ?? null,

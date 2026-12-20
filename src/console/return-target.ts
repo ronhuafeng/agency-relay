@@ -12,8 +12,8 @@ export function routeUpstreamAnchor(upstream: UpstreamId): string {
   return `route-upstream-${upstream}`;
 }
 export const CONSOLE_RETURN_SECTIONS = [
-  '#content', '#top', '#keys', '#credits', '#xai-access', '#connection-management', '#daily-usage', '#account-keys', '#upstream-usage', '#issuance-defaults', '#people-list', '#accounts-list', '#setup-list', '#request-history', '#add-person', '#give-access', '#capabilities', '#add-chatgpt', '#add-grok',
-  '#person-detail', '#key-detail', '#account-detail', '#setup-detail', '#sync-configuration', '#request-detail', '#person-status', '#identity', '#assigned-services', '#member-key-form', '#member-key-inventory', '#usage-filter', '#usage-trends', '#usage-details',
+  '#content', '#top', '#keys', '#credits', '#xai-access', '#connection-management', '#daily-usage', '#credential-keys', '#upstream-usage', '#issuance-defaults', '#people-list', '#credentials-list', '#setup-list', '#request-history', '#add-person', '#give-access', '#capabilities', '#add-chatgpt', '#add-grok',
+  '#person-detail', '#key-detail', '#credential-detail', '#setup-detail', '#sync-configuration', '#request-detail', '#person-status', '#identity', '#assigned-services', '#member-key-form', '#member-key-inventory', '#usage-filter', '#usage-trends', '#usage-details',
   // Exact upstream tab headings of the route catalog, verified against rendered links.
   ...(Object.keys(UPSTREAMS) as UpstreamId[]).map(upstream => `#${routeUpstreamAnchor(upstream)}`)
 ] as const;
@@ -56,7 +56,7 @@ export function consoleReturnTarget(value: string): string | null {
   // An unqualified member view is retained for existing member links. Ambiguous
   // setup/usage addresses use the union of their actual owning HTML grammars.
   const personal = (): boolean => isMemberView(view)
-    && !(service && ['integrations', 'subscriptions'].includes(view))
+    && !(service && ['integrations', 'credentials'].includes(view))
     && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup' || (view==='keys' && !query.has('key') && !query.has('receipts')) ? ['client']:[]), ...(view==='keys'?['receipts','before','connection']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section','consent']:[])].includes(field))
     && (!query.has('receipts') || isSafePublicId(query.get('key') ?? '') && /^(?:recent|[0-9a-f]{64})$/.test(query.get('receipts')!))
     && (!query.has('before') || query.has('receipts') && isSafePublicId(query.get('before')!))
@@ -67,12 +67,12 @@ export function consoleReturnTarget(value: string): string | null {
     && (!query.has('section') || query.has('installation') && isRuntimeMemberSection(query.get('section')!))
     && (!query.has('key') || Boolean(query.get('key')?.trim()))
     && (!query.has('range') || ['1d', '7d', '30d'].includes(query.get('range')!));
-  if (service || query.has('area') || ['home', 'keys', 'quota'].includes(view)) return personal() ? value : null;
+  if (service || query.has('area') || ['home', 'keys', 'credits'].includes(view)) return personal() ? value : null;
   if (personal()) return value;
   const fields = Object.hasOwn(adminFields, view) ? adminFields[view] : undefined;
   if (view === "search" && (!query.get("q")?.trim() || query.has("range"))) return null;
   if (!fields || [...query.keys()].some(field => !['view', 'range', ...fields].includes(field))) return null;
-  if (query.has('group') && !['upstream', 'user', 'model'].includes(query.get('group')!)) return null;
+  if (query.has('group') && !['credential', 'user', 'model'].includes(query.get('group')!)) return null;
   if (query.has('kind') && !['everyone', 'human', 'admin', 'service'].includes(query.get('kind')!)) return null;
   if(query.has('installation')&&!/^[a-z][a-z0-9-]{0,63}$/.test(query.get('installation')!))return null;
   if(view==='runtime'&&(query.has('q')||query.has('page')||query.has('section'))&&!query.has('installation'))return null;
@@ -89,12 +89,12 @@ export function consoleReturnTarget(value: string): string | null {
   if (view === 'setup' && query.has('person') && !query.has('key')) return null;
   if (query.has('task')) {
     const task = query.get('task');
-    if (view === 'access' ? !['add-person', 'add-service', 'give-access'].includes(task!) || task === 'give-access' && !query.get('person')?.trim()
+    if (view === 'people' ? !['add-person', 'add-service', 'give-access'].includes(task!) || task === 'give-access' && !query.get('person')?.trim()
       : view === 'credentials' ? task !== 'add-account' || query.has('person')
       : view !== 'setup' || task !== 'sync-configuration' || query.has('person')) return null;
   }
   if (view === 'control-audit' && query.has('person') && (query.get('person')!.length > 256 || /[\u0000-\u001f\u007f]/.test(query.get('person')!))) return null;
-  if (view === 'audit') {
+  if (view === 'requests') {
     if (!['','correlation'].includes(query.get('audit_request_type') ?? '')) return null;
     for (const field of ['record', 'audit_plan', 'audit_request', 'audit_record_id']) if (query.get(field) && !isSafePublicId(query.get(field)!.trim())) return null;
     for (const field of ['audit_from', 'audit_to']) if (query.get(field) && !isUtcDay(query.get(field)!.trim())) return null;

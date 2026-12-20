@@ -18,7 +18,7 @@ import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import type { ProviderResult } from "../auth/provider-attempt";
 import type { AppDependencies, RequestContext } from "../types";
 import type { CapturedResponseUsage } from "../usage/types";
-import type { FreshAccessToken } from "./types";
+import type { FreshAccessToken } from "../auth/token-records";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
 
 interface ForwardOptions {
@@ -430,8 +430,8 @@ function traced(headers: Headers, observation: TransportObservation): Headers {
 function backendRequestHeaders(incoming: Headers, freshToken: FreshAccessToken): Headers {
   const headers = forwardableRequestHeaders(incoming);
   headers.set("Authorization", `Bearer ${freshToken.access_token}`);
-  if (freshToken.account_id) {
-    headers.set("Chatgpt-Account-Id", freshToken.account_id);
+  if (freshToken.upstream_account_id) {
+    headers.set("Chatgpt-Account-Id", freshToken.upstream_account_id);
   }
   return headers;
 }

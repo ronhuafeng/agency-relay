@@ -1,7 +1,7 @@
 import type { OperatorActor } from "../../src/control/mutation-audit";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { commitCodexAdmission } from "../../src/auth/account-admission";
+import { commitCredentialAdmission } from "../../src/auth/credential-admission";
 import { commitIssuedKey, replaceMemberKey } from "../../src/auth/api-keys";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
@@ -12,7 +12,7 @@ import {
 import { resolveCredentialSlot } from "../../src/auth/slots";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { readTokenResult } from "../../src/auth/token-result";
-import { getCodexAuth } from "../../src/codex/credential-store";
+import { getCredential, type CapabilitySource } from "../../src/auth/credentials";
 import { readDailyUsageSettings, saveDailyUsageSettings } from "../../src/codex/daily-usage";
 import { decryptJson, hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
@@ -27,37 +27,37 @@ const CODEX = "surface:codex";
 const GROK = "surface:grok";
 const XAI = "surface:xai";
 const ACTOR: OperatorActor = {
-  kind: "access", userId: "admin", email: "admin@example.test", subject: "synthetic-admin",
-  role: "admin", sessionEpoch: 0, requestId: "account-admission"
+  actorKind: "access", userId: "admin", email: "admin@example.test", subject: "synthetic-admin",
+  role: "admin", sessionEpoch: 0, requestId: "credential-admission"
 };
-const OPERATOR: OperatorActor = { ...ACTOR, kind: "admin_secret", userId: null, email: null, subject: null, role: null };
+const OPERATOR: OperatorActor = { ...ACTOR, actorKind: "admin_secret", userId: null, email: null, subject: null, role: null };
 
-// Accept a state-only pause of exactly A; reject logout, shared-account fallback,
+// Accept a state-only pause of exactly A; reject logout, shared-credential fallback,
 // stale-authority writes or a refresh that restores admission. SQL shape and
 // helper organization may change without changing these persisted outcomes.
-describe("ChatGPT account admission", () => {
+describe("ChatGPT credential admission", () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   it("repeated pause/resume preserves credentials, keys, defaults, allowances and historical usage", async () => {
     const f = fixture();
     const { authority, storage } = tokenAuthority(f.env);
-    readTokenResult(await authority.save("codex", {
+    readTokenResult(await authority.save("chatgpt", {
       auth_id: "account_a", access_token: "synthetic-access", refresh_token: "synthetic-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
     const ciphertext = structuredClone(await storage.get("token"));
     const before = preserved(f.db.sqlite);
-    const metadata = await getCodexAuth(f.env, "account_a");
+    const metadata = await getCredential(f.env, "chatgpt", "account_a");
     for (const state of ["paused", "paused", "enabled", "enabled"] as const) {
-      expect(await commitCodexAdmission(f.env, ACTOR, "account_a", state, NOW))
+      expect(await commitCredentialAdmission(f.env, ACTOR, "account_a", state, NOW))
         .toEqual({ ...metadata, admission_state: state });
-      expect(await getCodexAuth(f.env, "account_a")).toEqual({ ...metadata, admission_state: state });
+      expect(await getCredential(f.env, "chatgpt", "account_a")).toEqual({ ...metadata, admission_state: state });
       expect(preserved(f.db.sqlite)).toEqual(before);
       expect(await storage.get("token")).toEqual(ciphertext);
     }
     expect(f.tokenReads).toEqual([]);
     expect(audits(f.db.sqlite)).toEqual(["paused", "paused", "enabled", "enabled"].map(state => ({
-      action: state === "paused" ? "credential.codex_pause" : "credential.codex_resume",
+      action: state === "paused" ? "credential.chatgpt_pause" : "credential.chatgpt_resume",
       target_type: "credential", target_id: "account_a", actor_user_id: "admin", actor_role: "admin",
       result: "ok", meta: JSON.stringify({ admission_state: state })
     })));
@@ -70,21 +70,21 @@ describe("ChatGPT account admission", () => {
   ] as const)("rejects %s without a state change or success audit", async (_name, change, race) => {
     const f = fixture(race ? { onBatch: () => f.db.sqlite.exec(change) } : {});
     if (!race) f.db.sqlite.exec(change);
-    const before = await getCodexAuth(f.env, "account_a");
-    await expect(commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW))
+    const before = await getCredential(f.env, "chatgpt", "account_a");
+    await expect(commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW))
       .rejects.toMatchObject({ status: 403, code: "admin_required" });
-    expect(await getCodexAuth(f.env, "account_a")).toEqual(before);
+    expect(await getCredential(f.env, "chatgpt", "account_a")).toEqual(before);
     expect(audits(f.db.sqlite)).toEqual([]);
   });
 
   it("rolls back the state if its success audit fails, and never audits a missing target", async () => {
     const f = fixture();
-    await expect(commitCodexAdmission(f.env, ACTOR, "missing", "paused", NOW))
-      .rejects.toMatchObject({ status: 404, code: "codex_auth_not_found" });
+    await expect(commitCredentialAdmission(f.env, ACTOR, "missing", "paused", NOW))
+      .rejects.toMatchObject({ status: 404, code: "credential_not_found" });
     f.db.sqlite.exec(`CREATE TRIGGER reject_admission_audit BEFORE INSERT ON operator_mutation_audit
-      WHEN NEW.action='credential.codex_pause' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
-    await expect(commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW)).rejects.toThrow("synthetic audit failure");
-    expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "enabled", status: "active" });
+      WHEN NEW.action='credential.chatgpt_pause' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
+    await expect(commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW)).rejects.toThrow("synthetic audit failure");
+    expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "enabled", status: "active" });
     expect(audits(f.db.sqlite)).toEqual([]);
   });
 
@@ -105,7 +105,7 @@ describe("ChatGPT account admission", () => {
         headers.set("Cookie", `__Host-agency-console=${sessions.get(kind)}`);
         headers.set("Origin", `https://${host}`);
       } else headers.set("Authorization", `Bearer ${f.env.ADMIN_SECRET}`);
-      return handleRequest(new Request(`https://${host}/admin/${browser ? "ui/" : ""}codex-auths/account_a/${action}`, {
+      return handleRequest(new Request(`https://${host}/admin/${browser ? "ui/" : ""}credentials/account_a/${action}`, {
         method: "POST", headers,
         body: browser ? new URLSearchParams(confirm === undefined ? {} : { confirm: String(confirm) }) : JSON.stringify({ confirm })
       }), f.env, { waitUntil() {} }, { now: () => NOW, fetch: async () => { throw new Error("No provider operation expected"); } });
@@ -114,18 +114,18 @@ describe("ChatGPT account admission", () => {
     expect(unconfirmed.status).toBe(400);
     expect(await unconfirmed.json()).toMatchObject({ error: { code: "confirm_required" } });
     expect((await send("owner", "pause", 1)).status).toBe(403);
-    expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "enabled" });
+    expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "enabled" });
     expect(audits(f.db.sqlite)).toEqual([]);
     for (const [kind, action, state] of [["operator", "pause", "paused"], ["admin", "resume", "enabled"]] as const) {
       const response = await send(kind, action, 1);
       expect(response.status).toBe(200);
-      if (kind === "operator") expect(await response.json()).toMatchObject({ auth: { id: "account_a", status: "active", admission_state: state } });
-      expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: state });
+      if (kind === "operator") expect(await response.json()).toMatchObject({ credential: { id: "account_a", status: "active", admission_state: state } });
+      expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: state });
     }
     expect(audits(f.db.sqlite)).toEqual([
-      { action: "credential.codex_pause", target_type: "credential", target_id: "account_a", actor_user_id: null,
+      { action: "credential.chatgpt_pause", target_type: "credential", target_id: "account_a", actor_user_id: null,
         actor_role: null, result: "ok", meta: JSON.stringify({ admission_state: "paused" }) },
-      { action: "credential.codex_resume", target_type: "credential", target_id: "account_a", actor_user_id: "admin",
+      { action: "credential.chatgpt_resume", target_type: "credential", target_id: "account_a", actor_user_id: "admin",
         actor_role: "admin", result: "ok", meta: JSON.stringify({ admission_state: "enabled" }) }
     ]);
     expect(f.tokenReads).toEqual([]);
@@ -151,7 +151,7 @@ describe("ChatGPT account admission", () => {
       fetch: upstream
     });
     try {
-      await commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW);
+      await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
       const before = preserved(f.db.sqlite);
       const denied = await request("key_a", "api.trustedtunnel.app");
       expect(denied.status).toBe(503);
@@ -168,7 +168,7 @@ describe("ChatGPT account admission", () => {
       }
       expect([...new Set(f.tokenReads)].sort()).toEqual(["account_b", "subscription:grok_a"]);
       expect(forwarded).toHaveLength(3);
-      await commitCodexAdmission(f.env, ACTOR, "account_a", "enabled", NOW);
+      await commitCredentialAdmission(f.env, ACTOR, "account_a", "enabled", NOW);
       expect((await request("key_a", "api.trustedtunnel.app")).status).toBe(200);
       expect(f.tokenReads.at(-1)).toBe("account_a");
       expect(forwarded).toHaveLength(4);
@@ -180,16 +180,16 @@ describe("ChatGPT account admission", () => {
     const f = fixture();
     f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='account_a' WHERE api_key_id='key_b'");
     const old = tokenAuthority(f.env).authority;
-    readTokenResult(await old.save("codex", {auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
+    readTokenResult(await old.save("chatgpt", {auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
     const used: string[] = [];
     const previous = f.env.TOKEN_AUTHORITY;
     f.env.TOKEN_AUTHORITY = {idFromName:(id:string)=>id,get:(id:DurableObjectId)=>{
       used.push(String(id)); return String(id) === 'account_a' ? old : previous.get(id);
     }} as unknown as Env["TOKEN_AUTHORITY"];
     vi.stubGlobal("fetch", async () => Response.json({access_token:'synthetic-next',refresh_token:'synthetic-r2',expires_in:3600}));
-    await migrateCredentialBindings(f.env, OPERATOR, {kind:'codex',account_id:'account_a',replacement_account_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
-    readTokenResult(await old.refreshNow("codex"));
-    expect(await getCodexAuth(f.env, 'account_a')).toMatchObject({status:'retiring'});
+    await migrateCredentialBindings(f.env, OPERATOR, {capability_source:"chatgpt",credential_id:"account_a",replacement_credential_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
+    readTokenResult(await old.refreshNow("chatgpt"));
+    expect(await getCredential(f.env, "chatgpt", 'account_a')).toMatchObject({status:'retiring'});
     await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{},NOW)).rejects.toMatchObject({code:'credential_default_unavailable'});
     const waits: Promise<unknown>[] = [];
     const upstream = vi.fn(async () => Response.json({data:[]}));
@@ -211,18 +211,18 @@ describe("ChatGPT account admission", () => {
 
   it("resume removes only admission and cannot revive revoked or reauthorization-required credentials", async () => {
     const f = fixture();
-    await commitCodexAdmission(f.env, OPERATOR, "account_a", "paused", NOW);
+    await commitCredentialAdmission(f.env, OPERATOR, "account_a", "paused", NOW);
     for (const [status, code] of [["revoked", "credential_inactive"], ["reauth_required", "reauth_required"]]) {
       f.db.sqlite.prepare("UPDATE credentials SET status=? WHERE id='account_a'").run(status!);
-      await commitCodexAdmission(f.env, OPERATOR, "account_a", "enabled", NOW);
+      await commitCredentialAdmission(f.env, OPERATOR, "account_a", "enabled", NOW);
       await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "key_a", surfaceGrant: CODEX }))
         .rejects.toMatchObject({ code });
-      expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "enabled", status });
+      expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "enabled", status });
     }
     expect(f.tokenReads).toEqual([]);
   });
 
-  it("allows a request past account metadata admission to finish, then blocks the next request before token access", async () => {
+  it("allows a request past credential metadata admission to finish, then blocks the next request before token access", async () => {
     const f = fixture();
     const token = "cfwd_admitted_synthetic_request";
     f.db.sqlite.prepare("UPDATE api_keys SET key_prefix=?,key_hash=? WHERE id='key_a'")
@@ -253,8 +253,8 @@ describe("ChatGPT account admission", () => {
       expect(await Promise.race([reached.then(() => true), admitted.then(() => false)])).toBe(true);
       expect(f.tokenReads).toEqual(["account_a"]);
       expect(forwarded).toEqual([]);
-      await commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW);
-      expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "paused" });
+      await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
+      expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "paused" });
       release();
       const completed = await admitted;
       await completed.arrayBuffer();
@@ -285,7 +285,7 @@ describe("ChatGPT account admission", () => {
     vi.useFakeTimers(); vi.setSystemTime(NOW);
     const f = fixture();
     const { authority, storage } = tokenAuthority(f.env);
-    readTokenResult(await authority.save("codex", {
+    readTokenResult(await authority.save("chatgpt", {
       auth_id: "account_a", access_token: "synthetic-old", refresh_token: "synthetic-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
@@ -295,32 +295,32 @@ describe("ChatGPT account admission", () => {
     vi.stubGlobal("fetch", async () => { entered(); await held; return Response.json({
       access_token: "synthetic-refreshed", refresh_token: "synthetic-next-refresh", expires_in: 3600
     }); });
-    const refresh = authority.refreshNow("codex");
+    const refresh = authority.refreshNow("chatgpt");
     try {
       expect(await Promise.race([reached.then(() => true), refresh.then(() => false)])).toBe(true);
-      await commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW);
+      await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
     } finally { release(); await refresh; }
     readTokenResult(await refresh);
-    expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
+    expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
     const refreshed = await decryptJson<{ access_token: string }>(f.env.TOKEN_ENCRYPTION_KEY_V1, (await storage.get<TokenCiphertext>("token"))!);
     expect(refreshed.access_token === "synthetic-refreshed").toBe(true);
     // OAuth completion/import share save's encrypted-save and metadata path.
-    readTokenResult(await authority.save("codex", {
+    readTokenResult(await authority.save("chatgpt", {
       auth_id: "account_a", access_token: "synthetic-reauthorized", refresh_token: "synthetic-new-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
     await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "key_a", surfaceGrant: CODEX }))
       .rejects.toMatchObject({ code: "credential_paused" });
     expect(f.tokenReads).toEqual([]);
-    expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
+    expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
   });
 
   it("keeps a paused default in place but excludes it from new selection and replacement", async () => {
     const f = fixture();
-    await commitCodexAdmission(f.env, ACTOR, "account_a", "paused", NOW);
+    await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
     const before = preserved(f.db.sqlite);
     const probed: string[] = [];
-    const probe = async (_env: Env, kind: "codex" | "grok", id: string) => { probed.push(`${kind}:${id}`); };
+    const probe = async (_env: Env, source: CapabilitySource, id: string) => { probed.push(`${source}:${id}`); };
     expect(await readServiceAvailability(f.env, probe, NOW)).toEqual([
       { surface: "codex", available: false }, { surface: "grok", available: true }, { surface: "xai", available: true }
     ]);
@@ -343,14 +343,14 @@ describe("ChatGPT account admission", () => {
     inject = true;
     const pending = operation === "issue" ? commitIssuedKey(f.env, OPERATOR, {
       user_id: "owner", name: "New", scopes: [CODEX], expires_at: "2026-11-01T00:00:00.000Z",
-      selections: [{ surface_grant: CODEX, credential_account_id: "account_a" }], action: "key.create"
+      selections: [{ surface_grant: CODEX, credential_id: "account_a" }], action: "key.create"
     }, NOW) : operation === "replace" ? replaceMemberKey(f.env, OPERATOR, "owner", "key_a", null, NOW)
       : operation === "rebind" ? replaceApiKeySurfaceCredential(f.env, {
-        api_key_id: "key_b", surface_grant: CODEX, credential_account_id: "account_a"
+        api_key_id: "key_b", surface_grant: CODEX, credential_id: "account_a"
       }, OPERATOR, NOW) : operation === "default" ? commitCredentialDefault(f.env, OPERATOR, {
-        surface_grant: CODEX, credential_account_id: "account_a"
+        surface_grant: CODEX, credential_id: "account_a"
       }, NOW) : migrateCredentialBindings(f.env, OPERATOR, {
-        kind: "codex", account_id: "account_b", replacement_account_id: "account_a",
+        capability_source: "chatgpt", credential_id: "account_b", replacement_credential_id: "account_a",
         key_ids: ["key_b"], default_surfaces: [CODEX]
       }, NOW);
     const codes = {
@@ -361,7 +361,7 @@ describe("ChatGPT account admission", () => {
     expect(inject).toBe(false);
     expect(preserved(f.db.sqlite)).toEqual(before);
     expect(audits(f.db.sqlite)).toEqual([]);
-    expect(await getCodexAuth(f.env, "account_b")).toMatchObject({ status: "active", admission_state: "enabled" });
+    expect(await getCredential(f.env, "chatgpt", "account_b")).toMatchObject({ status: "active", admission_state: "enabled" });
   });
 });
 
@@ -377,7 +377,7 @@ describe("ChatGPT daily subscription usage", () => {
     await expect(save(schedule)).rejects.toMatchObject({
       code: "daily_usage_plan_exceeds_allowance", plannedPercent: 70, remainingPercent: 30
     });
-    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
+    expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
     expect(audits(db.sqlite)).toEqual([]);
 
     const fits = { ...schedule, default_percent: "10", tue: "", wed: "" };
@@ -397,7 +397,7 @@ describe("ChatGPT daily subscription usage", () => {
       (credential_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
       VALUES ('account_a','2026-10-06',?,604800,7000,7000,?)`).run(Date.parse(resetAt) / 1000, NOW.toISOString());
     await save({ ...fits, revision: "2" });
-    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 3 });
+    expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 3 });
 
     // A delayed 75% sample must respect the 80% already recorded by admission.
     db.sqlite.exec("UPDATE codex_daily_usage_observations SET high_bps = 8000 WHERE credential_id = 'account_a'");
@@ -406,7 +406,7 @@ describe("ChatGPT daily subscription usage", () => {
 
     env.EGRESS_PROXY = { fetch: async () => new Response(null, { status: 503 }) } as unknown as Fetcher;
     await expect(save({ ...fits, revision: "3" })).rejects.toMatchObject({ code: "daily_usage_allowance_unavailable" });
-    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 3 });
+    expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 3 });
     await save({ ...fits, revision: "3", enabled: "0" });
     expect(audits(db.sqlite)).toHaveLength(4);
   });
@@ -422,7 +422,7 @@ describe("ChatGPT daily subscription usage", () => {
     await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", {
       action: "schedule", revision: "0", enabled: "1", default_percent: "0", wed: "13", thu: "12"
     }, () => NOW)).rejects.toMatchObject({ status: 409 });
-    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
+    expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
     expect(audits(db.sqlite)).toEqual([]);
   });
 
@@ -467,7 +467,7 @@ describe("ChatGPT daily subscription usage", () => {
     };
 
     async function settings() {
-      return readDailyUsageSettings(env, (await getCodexAuth(env, "account_a"))!, clock);
+      return readDailyUsageSettings(env, (await getCredential(env, "chatgpt", "account_a"))!, clock);
     }
 
     const count = () => db.sqlite.prepare("SELECT COUNT(*) AS n FROM credit_admissions").get()?.n;
@@ -548,7 +548,7 @@ describe("ChatGPT daily subscription usage", () => {
       return outcome === "unavailable" ? new Response(null, { status: 503 })
         : sample(outcome === "fits" ? 30 : 99, "2026-10-07T20:00:00Z");
     } } as unknown as Fetcher;
-    const response = await handleRequest(new Request("https://admin.example.test/admin/ui/codex-auths/account_a/daily-usage", {
+    const response = await handleRequest(new Request("https://admin.example.test/admin/ui/credentials/account_a/daily-usage", {
       method: "POST", headers: { Accept: "text/html", Origin: "https://admin.example.test", Cookie: `__Host-agency-console=${session}` },
       body: new URLSearchParams({ action: "schedule", enabled: "1", revision: "0", default_percent: "10" })
     }), env, { waitUntil() {} }, { now: () => NOW, fetch: async () => { throw new Error("Unexpected dispatch"); } });
@@ -556,7 +556,7 @@ describe("ChatGPT daily subscription usage", () => {
     const html = await response.text();
     expect(html.includes("ChatGPT A")).toBe(false);
     expect(html.includes("data-linked-key=")).toBe(false);
-    expect(await getCodexAuth(env, "account_a")).toMatchObject({ daily_usage_revision: 0 });
+    expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 0 });
     expect(audits(db.sqlite)).toEqual([]);
   });
 
@@ -570,16 +570,16 @@ describe("ChatGPT daily subscription usage", () => {
     await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", { ...schedule, default_percent: "101" }, clock))
       .rejects.toMatchObject({ code: "invalid_daily_usage_settings" });
     await saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", schedule, clock);
-    const saved = (await getCodexAuth(env, "account_a"))!;
+    const saved = (await getCredential(env, "chatgpt", "account_a"))!;
     expect(await readDailyUsageSettings(env, saved, NOW)).toMatchObject({ limit: { percent: 0, source: "weekday" }, revision: 1 });
     await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", schedule, clock))
       .rejects.toMatchObject({ code: "daily_usage_settings_changed" });
     db.sqlite.exec(`CREATE TRIGGER reject_daily_usage_audit BEFORE INSERT ON operator_mutation_audit
-      WHEN NEW.action='credential.codex_daily_usage' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
+      WHEN NEW.action='credential.chatgpt_daily_usage' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
     await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", { ...schedule, revision: "1", enabled: "0" }, clock))
       .rejects.toThrow("synthetic audit failure");
-    expect(await getCodexAuth(env, "account_a")).toEqual(saved);
-    expect(audits(db.sqlite)).toMatchObject([{ target_id: "account_a", action: "credential.codex_daily_usage" }]);
+    expect(await getCredential(env, "chatgpt", "account_a")).toEqual(saved);
+    expect(audits(db.sqlite)).toMatchObject([{ target_id: "account_a", action: "credential.chatgpt_daily_usage" }]);
   });
 });
 
@@ -627,7 +627,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
       get: (id: string) => ({
         fresh: async (kind: string) => {
           tokenReads.push(id);
-          return { ok: true, value: { access_token: kind === "codex" ? "synthetic-codex" : "synthetic-grok" } };
+          return { ok: true, value: { access_token: kind === "chatgpt" ? "synthetic-codex" : "synthetic-grok" } };
         }
       })
     }

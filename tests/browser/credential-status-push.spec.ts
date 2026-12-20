@@ -5,32 +5,32 @@ test("a credential notification updates the open exact detail while retaining it
   worker.seedAdminLayouts();
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex&range=30d&q=Synthetic");
-  const detail = page.locator('[data-account-detail="codex:fixture-codex"] [data-credential-key="codex:fixture-codex"]');
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic");
+  const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-key="chatgpt:fixture-codex"]');
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.locator('#accounts-list input[name="q"]'); await draft.fill("unfinished search"); await draft.focus();
+  const draft = page.locator('#credentials-list input[name="q"]'); await draft.fill("unfinished search"); await draft.focus();
   await page.evaluate(() => {
     (window as unknown as {credentialTask: unknown}).credentialTask = {
-      main: document.querySelector("main#content"), detail: document.querySelector('[data-account-detail="codex:fixture-codex"]'),
-      field: document.querySelector('#accounts-list input[name="q"]')
+      main: document.querySelector("main#content"), detail: document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]'),
+      field: document.querySelector('#credentials-list input[name="q"]')
     };
   });
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
   worker.setBoundCredentialStatus("reauth_required"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(detail.locator("[data-credential-status]")).toHaveText("需要重新连接");
-  await expect(page.locator('[data-account-key="codex:fixture-codex"] [data-credential-status]')).toHaveText("需要重新连接");
+  await expect(page.locator('[data-credential-key="chatgpt:fixture-codex"] [data-credential-status]')).toHaveText("需要重新连接");
   await expect(detail.locator("[data-credential-hint]")).toContainText("请重新登录");
   await expect(detail.getByRole("button", {name: "刷新连接", exact: true})).toBeDisabled();
   await expect(detail.getByRole("button", {name: "重新连接", exact: true})).toBeVisible();
   const current = detail.locator("[data-credential-read-current]"); await expect(current).toBeVisible();
   const readUrl = new URL((await current.getAttribute("href"))!, worker.origin);
-  expect(readUrl.searchParams.get("account")).toBe("codex:fixture-codex"); expect(readUrl.searchParams.get("q")).toBe("Synthetic"); expect(readUrl.searchParams.get("range")).toBeNull();
+  expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex"); expect(readUrl.searchParams.get("q")).toBe("Synthetic"); expect(readUrl.searchParams.get("range")).toBeNull();
   await expect(draft).toHaveValue("unfinished search"); await expect(draft).toBeFocused();
   expect(await page.evaluate(() => {
     const task = (window as unknown as {credentialTask: {main: Element; detail: Element; field: Element}}).credentialTask;
-    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-account-detail="codex:fixture-codex"]') && task.field === document.querySelector('#accounts-list input[name="q"]');
+    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector('#credentials-list input[name="q"]');
   })).toBe(true);
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
@@ -41,8 +41,8 @@ test("refreshed expiry and refresh time stay consistent with a changed connectio
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
   worker.setBoundCredentialTimes("2026-06-23T12:00:00Z", "2026-06-22T12:00:00Z");
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex");
-  const detail = page.locator('[data-account-detail="codex:fixture-codex"] [data-credential-key="codex:fixture-codex"]');
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
+  const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-key="chatgpt:fixture-codex"]');
   await expect(detail.locator("[data-credential-status]")).toHaveText("访问已过期");
   await expect(detail.locator("[data-credential-expiry] dt")).toHaveText("已过期");
   await expect.poll(() => Boolean(channel)).toBe(true);
@@ -61,12 +61,12 @@ test("Home keeps connection status and recovery actions consistent as an account
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
   await page.goto("/admin?view=overview");
-  const account = page.locator('[data-home-account="chatgpt"][data-credential-key="codex:fixture-codex"]');
+  const account = page.locator('[data-home-credential="chatgpt"][data-credential-key="chatgpt:fixture-codex"]');
   await expect(account.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => Boolean(channel)).toBe(true);
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
   await expect(page.locator('[data-panel="attention"]')).toBeHidden();
-  const attention = page.locator('[data-attention="account"][data-attention-account="codex:fixture-codex"]');
+  const attention = page.locator('[data-attention="credential"][data-attention-credential="chatgpt:fixture-codex"]');
   worker.setBoundCredentialStatus("reauth_required"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(account.locator("[data-credential-status]")).toHaveText("需要重新连接");
   await expect(attention).toBeVisible();
@@ -86,26 +86,26 @@ test("a restored connection offers a current exact GET for newly available contr
   worker.setBoundCredentialStatus("reauth_required");
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&account=codex%3Afixture-codex&range=30d&q=Synthetic");
-  const detail = page.locator('[data-account-detail="codex:fixture-codex"] [data-credential-key="codex:fixture-codex"]');
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic");
+  const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-key="chatgpt:fixture-codex"]');
   await expect(detail.locator("[data-credential-status]")).toHaveText("需要重新连接");
   await expect(detail.locator("[data-credential-refresh]")).toHaveCount(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.locator('#accounts-list input[name="q"]'); await draft.fill("unfinished search");
+  const draft = page.locator('#credentials-list input[name="q"]'); await draft.fill("unfinished search");
   worker.setBoundCredentialStatus("active"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect(detail.locator("[data-credential-refresh]")).toHaveCount(0); await expect(draft).toHaveValue("unfinished search");
   await expect(detail.locator("[data-credential-read-current]")).toBeVisible();
   await detail.locator("[data-credential-read-current]").click();
   await expect(page.locator("[data-credential-refresh] button")).toBeEnabled();
-  const current = new URL(page.url()); expect(current.searchParams.get("account")).toBe("codex:fixture-codex"); expect(current.searchParams.get("range")).toBeNull(); expect(current.searchParams.get("q")).toBe("Synthetic");
+  const current = new URL(page.url()); expect(current.searchParams.get("credential")).toBe("chatgpt:fixture-codex"); expect(current.searchParams.get("range")).toBeNull(); expect(current.searchParams.get("q")).toBe("Synthetic");
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
 });
 
 async function openObservedCredential(page: Page): Promise<void> {
   await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === "/admin/credential-status" && r.status() === 200),
-    page.goto("/admin?view=credentials&account=codex%3Afixture-codex")
+    page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex")
   ]);
   await expect(page.locator("[data-credential-refresh] button")).toBeVisible();
 }

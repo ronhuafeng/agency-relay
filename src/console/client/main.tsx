@@ -91,7 +91,7 @@ function ConfirmDialog() {
         message: (form.dataset.confirmation ?? "")
           + (form.hasAttribute("data-confirm-email") ? ` 新邮箱：${new FormData(form).get("email") ?? ""}` : "")
           + (form.hasAttribute("data-confirm-service-owner") ? ` 新的管理人：${form.querySelector<HTMLSelectElement>('select[name="owner_selection"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : "")
-          + (form.hasAttribute("data-confirm-credential") ? ` 选择的连接：${form.querySelector<HTMLSelectElement>('select[name="credential_account_id"],select[name="replacement_account_id"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : ""),
+          + (form.hasAttribute("data-confirm-credential") ? ` 选择的连接：${form.querySelector<HTMLSelectElement>('select[name="credential_id"],select[name="replacement_credential_id"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : ""),
         details: form.dataset.confirmationDetails ?? "",
         counts: Array.from(form.querySelectorAll<HTMLElement>("[data-approval-summary] [data-review-label]"), item => ({
           label:item.dataset.reviewLabel!,value:item.dataset.reviewValue!

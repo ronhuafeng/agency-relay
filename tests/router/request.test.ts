@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
-import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
+import { SHARED_CREDENTIAL_ID } from "../router/fixture";
 import { handleRequest } from "../../src/router";
 import { TEST_CODEX_USER_AGENT, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import {
   admin,
   createKey,
   createUser,
-  importSharedAuth,
+  importSharedCredential,
   makeFixture,
   type Fixture
 } from "./fixture";
@@ -33,7 +33,7 @@ describe("router admission", () => {
     const exact = await createKey(fixture, user.user.id, ["surface:codex"]);
     const wildcard = await createKeyWithStoredGrants(fixture, user.user.id, ["*"]);
     const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
 
     const exactResponse = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
       headers: { Authorization: `Bearer ${exact.api_key}` }
@@ -64,7 +64,7 @@ describe("router admission", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "credit-exhausted@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const policy = await admin(
       fixture,
       `https://api.trustedtunnel.app/admin/users/${user.user.id}/credits/codex`,
@@ -153,7 +153,7 @@ describe("router admission", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "profile-lookup@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const cases = [
       new Request("https://api.trustedtunnel.app/v1/models", {
         headers: { Authorization: `Bearer ${key.api_key}` }
@@ -181,7 +181,7 @@ describe("router admission", () => {
   it("issues only exact surface grants", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "issuance@example.com");
-    fixture.db.ensureCredentialAccountsForScopes([
+    fixture.db.ensureCredentialsForScopes([
       "surface:codex",
       "surface:grok"
     ]);
@@ -193,7 +193,7 @@ describe("router admission", () => {
         scopes: ["surface:codex"],
         credential_bindings: [{
           surface_grant: "surface:codex",
-          credential_account_id: SHARED_CODEX_AUTH_ID
+          credential_id: SHARED_CREDENTIAL_ID
         }]
       }
     });
@@ -211,8 +211,8 @@ describe("router admission", () => {
           "surface:grok"
         ],
         credential_bindings: [
-          { surface_grant: "surface:codex", credential_account_id: SHARED_CODEX_AUTH_ID },
-          { surface_grant: "surface:grok", credential_account_id: "sub_grok_test" }
+          { surface_grant: "surface:codex", credential_id: SHARED_CREDENTIAL_ID },
+          { surface_grant: "surface:grok", credential_id: "sub_grok_test" }
         ]
       }
     });
@@ -268,12 +268,12 @@ describe("router admission", () => {
     });
     const created = await createUser(fixture, "alice@example.com");
     const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
-    const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
+    const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/import", {
       method: "POST",
       body: {
         access_token: "shared_access",
         expires_at: "2026-06-24T12:00:00.000Z",
-        account_id: "acct_shared"
+        upstream_account_id: "acct_shared"
       }
     });
     expect(imported.status).toBe(201);
@@ -322,7 +322,7 @@ describe("router admission", () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "missing-identity@example.com");
     const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     fixture.db.forgetIdentityVersions();
     let tokenReads = 0;
     const readToken = fixture.tokenAuthority.fresh.bind(fixture.tokenAuthority);

@@ -16,7 +16,7 @@ function personalFixture() {
       expect(vaultId).toBe("vault_" + connection);
       expect(generation).toBe(1);
       reads.push(keyId);
-      return { ok: true, value: { access_token: "fixture_" + connection, account_id: "account_" + connection } };
+      return { ok: true, value: { access_token: "fixture_" + connection, upstream_account_id: "account_" + connection } };
     }
   });
   return { f, reads };
@@ -30,7 +30,7 @@ async function memberKey(f: Fixture, owner: string) {
   seedCredential(f.db, { id: connection, kind: "personal", label: owner, at });
   seedPersonalConnection(f.db, { credential_id: connection, owner_user_id: owner, client_id: CODEX_OAUTH.clientId, subject: "subject_" + owner });
   const key = await issueMemberKey(f.env, {
-    kind: "access", userId: owner, role: "user", email, subject: null, sessionEpoch: 0, requestId: null
+    actorKind: "access", userId: owner, role: "user", email, subject: null, sessionEpoch: 0, requestId: null
   }, owner, { name: owner + " key", personal_codex_id: connection, surfaces: ["codex"] }, f.deps.now());
   return { token: key.token, id: key.id, owner, connection };
 }

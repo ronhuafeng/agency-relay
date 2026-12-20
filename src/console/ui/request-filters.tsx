@@ -65,7 +65,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
     return () => current.removeEventListener("console:restore", restore);
   }, []);
   return <form ref={form} id="request-history" tabIndex={-1} method="get" action={`${control.action}#request-history`} data-dashboard-search="" className="board-form request-filters" aria-label="筛选请求记录" onInput={event=>readDates(event.currentTarget)}>
-    <input type="hidden" name="view" value="audit" />
+    <input type="hidden" name="view" value="requests" />
     <div className="request-filter-content" data-request-filters-enhanced={String(enhanced)} data-exact-expanded={String(expanded)}>
       <div className="request-filter-primary">
         <Field><FieldLabel htmlFor="request-from">开始日期（UTC）</FieldLabel><Input id="request-from" type="date" name="audit_from" defaultValue={q.from} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} /></Field>
@@ -88,7 +88,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
         <Button type="submit">筛选请求</Button>
         <Button type="button" variant="outline" hidden={!enhanced} aria-controls="request-exact-filters" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>精确定位{exactCount ? ` · ${exactCount}` : ""}<ChevronDown className="ui-icon" aria-hidden="true" /></Button>
         <details ref={disclosure} hidden={enhanced} className="request-exact-disclosure" open={expanded} onToggle={event=>{if (!enhanced) setExpanded(event.currentTarget.open);}}><Button asChild variant="outline"><summary role="button" aria-controls="request-exact-filters">精确定位{exactCount ? ` · ${exactCount}` : ""}<ChevronDown className="ui-icon" aria-hidden="true" /></summary></Button></details>
-        {filtered ? <Button asChild variant="ghost"><a data-dashboard-link="" href="?view=audit#request-history">清除筛选</a></Button> : null}
+        {filtered ? <Button asChild variant="ghost"><a data-dashboard-link="" href="?view=requests#request-history">清除筛选</a></Button> : null}
         <RequestScope retentionDays={control.retentionDays}/>
       </div>
       <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>

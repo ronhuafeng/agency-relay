@@ -16,7 +16,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
         notRestored.splice(0, notRestored.length, ...event.notRestoredExplanations.slice(0, 16).map(({type, reason}) => ({type, reason})));
       });
     }
-    const target = identity === 'admin' ? '/admin?view=access&person=other' : '/admin?area=me&view=keys&key=member-key';
+    const target = identity === 'admin' ? '/admin?view=people&person=other' : '/admin?area=me&view=keys&key=member-key';
     await page.goto(target);
     await expect(page.locator(identity === 'admin' ? '[data-person-detail]' : '[data-member-view=keys]')).toBeVisible();
     await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
@@ -66,7 +66,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
     expect(targetReads).toBeGreaterThan(0);
     // A fresh denied response can use the current member shell. It must contain
     // none of the former administrator detail or selected-key private content.
-    expect(await page.evaluate(() => !document.querySelector('[data-person-detail],[data-created-token],[data-one-time-key],[data-dashboard-view="access"],[data-key-detail="member-key"]'))).toBe(true);
+    expect(await page.evaluate(() => !document.querySelector('[data-person-detail],[data-created-token],[data-one-time-key],[data-dashboard-view="people"],[data-key-detail="member-key"]'))).toBe(true);
     if (identity === 'admin') {
       expect(targetStatus).toBe(404);
       await expect(page).toHaveURL(ORIGIN + target);

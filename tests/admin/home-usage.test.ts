@@ -11,7 +11,7 @@ async function open(fixture: ReturnType<typeof makeFixture>, query: string, at =
   const response = await adminDashboardResponse({
     env: fixture.env,
     url: new URL(`https://admin.example.test/admin?${query}`),
-    identity: {kind: "console", email: "op@example.com", subject: "operator"},
+    identity: {actorKind: "console", email: "op@example.com", subject: "operator"},
     now: at,
     requestId: "home-usage",
     loadCodexAccount: async () => { throw new Error("Home does not request provider observations"); }

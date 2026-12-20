@@ -1,16 +1,15 @@
 import { PersonalGrantVault, type PersonalGrantRecord } from "./personal-grant-vault";
-import { CREDENTIAL_CONNECTED_SQL, credentialDisconnected, credentialKindSql } from "./credential-policy";
+import { CREDENTIAL_CONNECTED_SQL, credentialDisconnected, sharedCredentialSql } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
 import { HttpError } from "../errors";
 import { d1ChangeCount, nonNegativeIntegerOrNull } from "../records";
 import { refreshCodexToken } from "../codex/oauth";
-import type { SubscriptionCredential } from "./subscription-accounts";
 import { refreshGrokOidcToken } from "../grok/oauth";
 import type { AppDependencies } from "../types";
-import type { CodexToken, FreshAccessToken } from "../codex/types";
+import type { ChatGptTokenRecord, FreshAccessToken, GrokTokenRecord } from "./token-records";
 import type { TokenCiphertext } from "../crypto";
-import type { CredentialKind } from "./credential-defaults";
+import type { CapabilitySource } from "./credentials";
 import { tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "../control/credential-notifications";
 
@@ -19,13 +18,13 @@ const REFRESH_LEAD_MS = 10 * 60 * 1000;
 const MIN_ALARM_DELAY_MS = 60 * 1000;
 const ALARM_JITTER_MS = 60 * 1000;
 
-/** The record each kind of connection stores, in the shape it has always been stored in. */
+/** The record each provider's credential stores. */
 export interface TokenRecords {
-  codex: CodexToken;
-  grok: SubscriptionCredential;
+  chatgpt: ChatGptTokenRecord;
+  grok: GrokTokenRecord;
 }
 
-type TokenRecord = TokenRecords[CredentialKind];
+type TokenRecord = TokenRecords[CapabilitySource];
 
 /** What the lifecycle reads from either record. */
 interface LifecycleRecord {
@@ -35,7 +34,7 @@ interface LifecycleRecord {
   status: string;
 }
 
-/** Columns of the connection's `credentials` row. Undefined keeps the stored value; null clears it. */
+/** Columns of the credential's `credentials` row. Undefined keeps the stored value; null clears it. */
 interface CredentialProjection {
   status?: string;
   upstream_email?: string | null;
@@ -46,9 +45,9 @@ interface CredentialProjection {
 
 const PROJECTED_COLUMNS = ["upstream_email", "upstream_account_id", "expires_at", "last_refresh_at"] as const;
 
-/** How one kind of connection stores, refreshes and projects its record. */
+/** How one provider's credential stores, refreshes and projects its record. */
 interface RecordKind<R extends LifecycleRecord> {
-  kind: CredentialKind;
+  source: CapabilitySource;
   storageKey: string;
   missingCode: string;
   inactiveCode: string;
@@ -64,21 +63,21 @@ interface RecordKind<R extends LifecycleRecord> {
   projection(record: R): CredentialProjection;
 }
 
-const CODEX: RecordKind<CodexToken> = {
-  kind: "codex",
+const CHATGPT: RecordKind<ChatGptTokenRecord> = {
+  source: "chatgpt",
   storageKey: "token",
-  missingCode: "missing_codex_auth",
-  inactiveCode: "codex_auth_inactive",
+  missingCode: "missing_credential_token",
+  inactiveCode: "credential_inactive",
   id: (token) => token.auth_id,
   normalize(token, now) {
     if (!token.auth_id) {
-      throw new HttpError(400, "auth_id is required", "invalid_request_error", "missing_auth_id");
+      throw new HttpError(400, "The credential id is required", "invalid_request_error", "missing_credential_id");
     }
     if (!token.access_token) throw missingAccessToken();
     return { ...token, last_refresh_at: token.last_refresh_at ?? nowIso(now) };
   },
   tombstone: (token) => ({ auth_id: token.auth_id, access_token: "", status: "revoked" }),
-  fresh: (token) => ({ access_token: token.access_token, account_id: token.account_id }),
+  fresh: (token) => ({ access_token: token.access_token, upstream_account_id: token.account_id }),
   refresh: (deps, token, now) => refreshCodexToken(deps, token, now),
   // A 401 or a terminal OAuth error code from the token endpoint.
   permanentFailures: new Set(["reauth_required"]),
@@ -91,15 +90,15 @@ const CODEX: RecordKind<CodexToken> = {
   })
 };
 
-const GROK: RecordKind<SubscriptionCredential> = {
-  kind: "grok",
+const GROK: RecordKind<GrokTokenRecord> = {
+  source: "grok",
   storageKey: "subscription_credential",
-  missingCode: "missing_subscription_credential",
-  inactiveCode: "subscription_inactive",
+  missingCode: "missing_credential_token",
+  inactiveCode: "credential_inactive",
   id: (credential) => credential.account_id,
   normalize(credential, now) {
     if (!credential.account_id) {
-      throw new HttpError(400, "account_id is required", "invalid_request_error", "missing_account_id");
+      throw new HttpError(400, "The credential id is required", "invalid_request_error", "missing_credential_id");
     }
     if (!credential.access_token) throw missingAccessToken();
     if (credential.capability_source !== "chatgpt" && credential.capability_source !== "grok") {
@@ -119,7 +118,7 @@ const GROK: RecordKind<SubscriptionCredential> = {
   }),
   fresh: (credential) => ({
     access_token: credential.access_token,
-    ...(credential.account_ref ? { account_id: credential.account_ref } : {})
+    ...(credential.account_ref ? { upstream_account_id: credential.account_ref } : {})
   }),
   refresh: (deps, credential, now) => refreshGrokOidcToken(deps, credential, now),
   permanentFailures: new Set(["invalid_grant", "invalid_client", "missing_grok_oidc_metadata"]),
@@ -131,11 +130,11 @@ const GROK: RecordKind<SubscriptionCredential> = {
   })
 };
 
-const KINDS = { codex: CODEX, grok: GROK };
+const SOURCES = { chatgpt: CHATGPT, grok: GROK };
 
-function recordKind(kind: CredentialKind): RecordKind<LifecycleRecord> {
-  const described = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
-  if (!described) throw new Error("Unknown credential kind");
+function recordKind(source: CapabilitySource): RecordKind<LifecycleRecord> {
+  const described = Object.hasOwn(SOURCES, source) ? SOURCES[source] : undefined;
+  if (!described) throw new Error("Unknown capability source");
   return described as unknown as RecordKind<LifecycleRecord>;
 }
 
@@ -171,34 +170,34 @@ export class TokenAuthority extends DurableObject<Env> {
   }
   async discardPersonalGrant() { await this.personalVault.discard(); }
 
-  async save(kind: CredentialKind, record: TokenRecord): Promise<TokenResult<null>> {
+  async save(source: CapabilitySource, record: TokenRecord): Promise<TokenResult<null>> {
     return this.asResult(async () => {
-      const k = recordKind(kind);
+      const k = recordKind(source);
       const normalized = k.normalize(record, this.deps.now());
       const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, normalized);
       await this.ctx.storage.transaction(async (txn) => {
         await txn.put(k.storageKey, ciphertext);
         await bumpLifecycleGeneration(txn);
       });
-      await projectCredential(this.env, k.kind, k.id(normalized), k.projection(normalized), this.deps.now(), false);
+      await projectCredential(this.env, k.source, k.id(normalized), k.projection(normalized), this.deps.now(), false);
       this.notifyChange();
       await this.scheduleRefresh(normalized);
       return null;
     });
   }
 
-  async fresh(kind: CredentialKind): Promise<TokenResult<FreshAccessToken>> {
+  async fresh(source: CapabilitySource): Promise<TokenResult<FreshAccessToken>> {
     return this.asResult(async () => {
-      const k = recordKind(kind);
+      const k = recordKind(source);
       const snapshot = await this.load(k);
       assertUsable(k, snapshot.record);
       return k.fresh(await this.ensureFresh(k, snapshot));
     });
   }
 
-  async refreshNow(kind: CredentialKind): Promise<TokenResult<{ refresh_available: boolean }>> {
+  async refreshNow(source: CapabilitySource): Promise<TokenResult<{ refresh_available: boolean }>> {
     return this.asResult(async () => {
-      const k = recordKind(kind);
+      const k = recordKind(source);
       const snapshot = await this.load(k);
       assertUsable(k, snapshot.record);
       const refreshed = await this.refreshShared(k, snapshot);
@@ -210,8 +209,8 @@ export class TokenAuthority extends DurableObject<Env> {
    * Keeps no token material: a readable record becomes its tombstone, which still
    * answers "not active", and a record that cannot be read is deleted.
    */
-  async revoke(kind: CredentialKind): Promise<void> {
-    const k = recordKind(kind);
+  async revoke(source: CapabilitySource): Promise<void> {
+    const k = recordKind(source);
     const stored = await this.load(k).catch(() => undefined);
     const ciphertext = stored && await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, k.tombstone(stored.record));
     await this.ctx.storage.transaction(async (txn) => {
@@ -225,7 +224,7 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     if(await this.personalVault.alarm()) return;
-    for (const k of [recordKind("grok"), recordKind("codex")]) {
+    for (const k of [recordKind("grok"), recordKind("chatgpt")]) {
       const snapshot = await this.load(k).catch(() => undefined);
       if (!snapshot) continue;
       if (snapshot.record.status !== "active") break;
@@ -282,7 +281,7 @@ export class TokenAuthority extends DurableObject<Env> {
       const marked = permanent && await this.commitReauth(k, snapshot);
       console.error(JSON.stringify({
         event: "credential_refresh_failed",
-        kind: k.kind,
+        capability_source: k.source,
         credential_id: k.id(snapshot.record),
         failure_code: permanent ? (marked ? "reauth_required" : "credential_lifecycle_changed") : code ?? "unclassified",
         permanent
@@ -300,9 +299,9 @@ export class TokenAuthority extends DurableObject<Env> {
     if (!await this.storeIfCurrent(k.storageKey, generation, ciphertext)) return false;
     let projected = false;
     try {
-      projected = await projectCredential(this.env, k.kind, id, k.projection(refreshed), this.deps.now(), true);
+      projected = await projectCredential(this.env, k.source, id, k.projection(refreshed), this.deps.now(), true);
     } catch {
-      console.error(JSON.stringify({ event: "credential_projection_failed", kind: k.kind, credential_id: id }));
+      console.error(JSON.stringify({ event: "credential_projection_failed", capability_source: k.source, credential_id: id }));
       projected = !await this.terminal(k, id);
     }
     if (!projected || await this.currentGeneration() !== generation || await this.terminal(k, id)) {
@@ -323,7 +322,7 @@ export class TokenAuthority extends DurableObject<Env> {
     if (await this.currentGeneration() !== snapshot.generation || await this.terminal(k, id)) return false;
     const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...snapshot.record, status: "reauth_required" });
     if (!await this.storeIfCurrent(k.storageKey, snapshot.generation, ciphertext)) return false;
-    const marked = await markReauthRequired(this.env, k.kind, id, this.deps.now());
+    const marked = await markReauthRequired(this.env, k.source, id, this.deps.now());
     if (!marked || await this.terminal(k, id)) {
       await this.revokeIfCurrent(k, snapshot.generation, snapshot.record);
       return false;
@@ -367,7 +366,7 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   private async terminal(k: RecordKind<LifecycleRecord>, id: string): Promise<boolean> {
-    return credentialDisconnected(await readCredentialStatus(this.env, k.kind, id));
+    return credentialDisconnected(await readCredentialStatus(this.env, k.source, id));
   }
 
   private notifyChange(): void {
@@ -405,7 +404,7 @@ function assertUsable(k: RecordKind<LifecycleRecord>, record: LifecycleRecord): 
  * With `ifConnected`, a disconnected row is authoritative and is not rewritten.
  */
 async function projectCredential(
-  env: Env, kind: CredentialKind, id: string, projection: CredentialProjection, now: Date, ifConnected: boolean
+  env: Env, source: CapabilitySource, id: string, projection: CredentialProjection, now: Date, ifConnected: boolean
 ): Promise<boolean> {
   const columns = PROJECTED_COLUMNS.filter((column) => projection[column] !== undefined);
   const assignments = [
@@ -415,21 +414,21 @@ async function projectCredential(
   ];
   const result = await env.DB.prepare(
     `UPDATE credentials SET ${assignments.join(", ")}
-     WHERE id = ? AND ${credentialKindSql(kind)}${ifConnected ? ` AND ${CREDENTIAL_CONNECTED_SQL}` : ""}`
+     WHERE id = ? AND ${sharedCredentialSql(source)}${ifConnected ? ` AND ${CREDENTIAL_CONNECTED_SQL}` : ""}`
   ).bind(projection.status ?? null, ...columns.map((column) => projection[column]), nowIso(now), id).run();
   return d1ChangeCount(result) > 0;
 }
 
-async function markReauthRequired(env: Env, kind: CredentialKind, id: string, now: Date): Promise<boolean> {
+async function markReauthRequired(env: Env, source: CapabilitySource, id: string, now: Date): Promise<boolean> {
   const result = await env.DB.prepare(
     `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
-     WHERE id = ? AND ${credentialKindSql(kind)} AND ${CREDENTIAL_CONNECTED_SQL}`
+     WHERE id = ? AND ${sharedCredentialSql(source)} AND ${CREDENTIAL_CONNECTED_SQL}`
   ).bind(nowIso(now), id).run();
   return d1ChangeCount(result) > 0;
 }
 
-async function readCredentialStatus(env: Env, kind: CredentialKind, id: string): Promise<string | null> {
-  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${credentialKindSql(kind)}`)
+async function readCredentialStatus(env: Env, source: CapabilitySource, id: string): Promise<string | null> {
+  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${sharedCredentialSql(source)}`)
     .bind(id).first<{ status: string }>();
   return row?.status ?? null;
 }

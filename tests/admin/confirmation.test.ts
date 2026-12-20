@@ -36,7 +36,7 @@ describe("shadcn Radix action confirmation", () => {
     await act(() => {submit(form);});
     expect(element("[role=alertdialog]", HTMLElement).textContent).toContain("新的管理人：移除分配，保持管理员管理");
   });
-  it.each(["credential_account_id", "replacement_account_id"])("names the exact selected credential for %s", async name => {
+  it.each(["credential_id", "replacement_credential_id"])("names the exact selected credential for %s", async name => {
     const form = page(); form.setAttribute("data-confirm-credential", "");
     form.insertAdjacentHTML("afterbegin", `<select name="${name}"><option value="first">Codex · First</option><option value="second" selected>Codex · Second (second)</option></select>`);
     await mount(); await act(() => {submit(form);});

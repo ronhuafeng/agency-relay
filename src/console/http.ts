@@ -62,8 +62,8 @@ export async function authorizeConsole(
         }
       });
     }
-    if (wantsHtml(request) && request.method === "POST" && url.pathname.startsWith("/me/subscriptions/")) {
-      return consoleLifecycleOutcome({rejected:true,href:"/login",returnTarget:memberHref("subscriptions"),
+    if (wantsHtml(request) && request.method === "POST" && url.pathname.startsWith("/me/credentials/")) {
+      return consoleLifecycleOutcome({rejected:true,href:"/login",returnTarget:memberHref("credentials"),
         label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，请重新打开我的订阅。"});
     }
     if (wantsHtml(request) && request.method === "POST" && /^\/me(?:\/service-accounts\/[^/]+)?\/ui\/keys/.test(url.pathname)) {
@@ -92,14 +92,14 @@ export async function authorizeConsole(
     await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime, read);
     return response;
   };
-  if (url.pathname.startsWith("/me/subscriptions") && isOwnConsolePath(url.pathname, request.method)) {
+  if (url.pathname.startsWith("/me/credentials") && isOwnConsolePath(url.pathname, request.method)) {
     const deps = { fetch: fetcher, now: currentTime };
     const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-    const done = () => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("subscriptions") } });
-    if (url.pathname === "/me/subscriptions") {
+    const done = () => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") } });
+    if (url.pathname === "/me/credentials") {
       return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
     }
-    if (url.pathname === "/me/subscriptions/complete") {
+    if (url.pathname === "/me/credentials/complete") {
       try {
         const body = await readOwnBody(request);
         const callbackUrl = nullableStringField(body, "callback_url");
@@ -111,12 +111,12 @@ export async function authorizeConsole(
         return personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { error });
       }
     }
-    if (url.pathname === "/me/subscriptions/cancel") {
+    if (url.pathname === "/me/credentials/cancel") {
       const state = nullableStringField(await readOwnBody(request), "state");
       if (state) await cancelPersonalSignIn(env, principal, request, state, currentTime());
       return done();
     }
-    const id = /^\/me\/subscriptions\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1] ?? null;
+    const id = /^\/me\/credentials\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1] ?? null;
     if (id && url.pathname.endsWith("/disconnect")) {
       const body = await readOwnBody(request);
       if (body.confirm !== "1" && body.confirm !== true) {
@@ -212,7 +212,7 @@ export async function authorizeConsole(
     throw adminRequired();
   }
   return {
-    kind: "console",
+    actorKind: "console",
     email: principal.email,
     subject: null,
     userId: principal.id,
@@ -233,7 +233,7 @@ async function ownKeyResponse(
   service?: ServiceContext
 ): Promise<Response> {
   const actor = {
-    kind: "access" as const,
+    actorKind: "access" as const,
     ...(service ? {delegatedServiceId: service.id} : {}),
     email: principal.email,
     subject: audit.subject,
@@ -300,7 +300,7 @@ async function ownKeyResponse(
 async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, requestId: string, keyId: string, fingerprint: string, service?: ServiceContext): Promise<Response | null> {
   const key = await getApiKeyById(env, keyId);
   if (!key) return null;
-  await assertKeyActorAuthority(env, {kind:"access",userId:principal.id,email:principal.email,sessionEpoch:principal.sessionEpoch,role:principal.role,subject:null,requestId, ...(service ? {delegatedServiceId:service.id} : {})}, service?.id ?? principal.id);
+  await assertKeyActorAuthority(env, {actorKind:"access",userId:principal.id,email:principal.email,sessionEpoch:principal.sessionEpoch,role:principal.role,subject:null,requestId, ...(service ? {delegatedServiceId:service.id} : {})}, service?.id ?? principal.id);
   const audit = await env.DB.prepare(`SELECT a.meta, u.status, u.console_session_epoch, u.canonical_email, u.login_capable FROM operator_mutation_audit AS a JOIN users AS u ON u.id = a.actor_user_id
     WHERE target_type = 'api_key' AND target_id = ? AND actor_user_id = ?
       AND action IN ('key.create','key.replace.create') LIMIT 1`).bind(keyId, principal.id).first<{meta: string; status: string; console_session_epoch: number; canonical_email: string; login_capable: number}>();
@@ -401,10 +401,10 @@ function rejectMemberCredentialChoice(body: JsonObject, delegated: boolean): voi
   // API rejects target overrides rather than silently retargeting the operation.
   const forbidden = Object.keys(body).some((key) =>
     (key==="personal_codex_id" && (delegated || typeof body[key]!=="string" || (body[key]!=="" && !/^personal_[a-f0-9-]{36}$/.test(body[key] as string)))) ||
-    (delegated && ["user_id", "owner_user_id", "service_id"].includes(key)) || key === "credential_bindings" || key === "credential_account_id" || key.endsWith("_credential_account_id")
+    (delegated && ["user_id", "owner_user_id", "service_id"].includes(key)) || key === "credential_bindings" || key === "credential_id" || key.endsWith("_credential_id")
   );
   if (forbidden) {
-    throw new HttpError(400, "Members cannot choose a credential account.", "invalid_request_error", "credential_selection_forbidden");
+    throw new HttpError(400, "Members cannot choose a credential.", "invalid_request_error", "credential_selection_forbidden");
   }
 }
 

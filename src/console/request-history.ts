@@ -31,7 +31,7 @@ export class RequestHistoryDateRangeError extends Error {
 /** Called before any read, including the enclosing dashboard's canonical URL. */
 export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
   for (const field of REQUEST_HISTORY_FIELDS) {
-    if (url.searchParams.getAll(field).length > 1 || url.searchParams.has(field) && url.searchParams.get("view") !== "audit") throw new Error("invalid request history query");
+    if (url.searchParams.getAll(field).length > 1 || url.searchParams.has(field) && url.searchParams.get("view") !== "requests") throw new Error("invalid request history query");
   }
   const get = (field: string) => url.searchParams.get(field)?.trim() ?? "";
   const from = get("audit_from"), to = get("audit_to"), plan = get("audit_plan"), user = get("audit_user"), result = get("audit_result"), request = get("audit_request"), record = get("record");
@@ -87,8 +87,8 @@ const reasons: Record<string, { reason: string; check: "key" | "person" | "diagn
   surface_credit_exhausted: { reason: "Relay 记录了额度不足", check: "person" },
   missing_credential_binding: { reason: "Relay 记录了缺少固定的上游连接绑定", check: "key" },
   invalid_credential_binding: { reason: "Relay 记录了固定的上游连接绑定不可用", check: "key" },
-  missing_credential_account: { reason: "Relay 记录了绑定的上游连接不可用", check: "key" },
-  missing_subscription_credential: { reason: "Relay 记录了上游连接凭据缺失", check: "key" },
+  missing_credential: { reason: "Relay 记录了绑定的上游连接不可用", check: "key" },
+  missing_credential_token: { reason: "Relay 记录了上游连接凭据缺失", check: "key" },
   reauth_required: { reason: "Relay 记录了上游连接需要重新授权", check: "key" },
   upstream_transport_failed: { reason: "记录了上游传输失败；未确证根因", check: "diagnosis" },
   codex_upstream_transport_error: { reason: "记录了 Codex 传输失败；未确证根因", check: "diagnosis" },
@@ -109,7 +109,7 @@ export interface RequestHistoryRecord {
   id: string; href: string; at: string; requestId: string | null; plan: string | null;
   service: string; path: string | null; catalogMethod: string | null;
   userId: string | null; currentEmail: string | null; serviceName: string | null; keyId: string | null; currentKeyName: string | null;
-  connectionKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
+  credentialKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
   errorCode: string | null; unrecognizedError: boolean; latencyMs: number | null;
   tokens: number | null; inputTokens: number | null; cachedTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; costTicks: number | null;
   reason: string; check: { href: string; label: string };
@@ -120,7 +120,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
   const credentialId = safeId(row.credential_id);
   const catalog = plans.find(candidate => candidate.id === plan);
   const recognized = row.error_code ? reasons[row.error_code] : undefined;
-  const personUrl = userId ? `/admin?view=access&person=${encodeURIComponent(userId)}` : null;
+  const personUrl = userId ? `/admin?view=people&person=${encodeURIComponent(userId)}` : null;
   const check = recognized?.check === "key" && personUrl && keyId
     ? { href: `${personUrl}&key=${encodeURIComponent(keyId)}`, label: "核对当前密钥状态" }
     : recognized?.check === "person" && personUrl
@@ -133,7 +133,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     path: catalog ? catalog.path : null,
     catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email, serviceName: row.service_name,
     keyId, currentKeyName: row.current_key_name,
-    connectionKey: credentialId && plan?.startsWith("codex.") ? `codex:${credentialId}`
+    credentialKey: credentialId && plan?.startsWith("codex.") ? `chatgpt:${credentialId}`
       : credentialId && plan?.startsWith("grok.") ? `grok:${credentialId}` : null,
     credentialId,
     status: row.status === "ok" || row.status === "error" ? row.status : "unknown",

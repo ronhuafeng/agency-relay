@@ -43,12 +43,8 @@ export function keyNotFound(): HttpError {
   return new HttpError(404, "API key not found", "invalid_request_error", "key_not_found");
 }
 
-export function subscriptionNotFound(): HttpError {
-  return new HttpError(404, "Subscription Account not found", "invalid_request_error", "subscription_not_found");
-}
-
-export function codexAuthNotFound(): HttpError {
-  return new HttpError(404, "ChatGPT Credential Account not found", "invalid_request_error", "codex_auth_not_found");
+export function credentialNotFound(): HttpError {
+  return new HttpError(404, "Credential not found", "invalid_request_error", "credential_not_found");
 }
 
 export function adminRouteNotFound(): HttpError {

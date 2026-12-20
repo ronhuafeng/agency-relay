@@ -13,7 +13,7 @@ function workerFixture(fetcher: (request: unknown) => Promise<Response>) {
   return (overrides: Partial<{ method: string; mode: string; url: string }> = {}) => {
     let result: Promise<Response> | undefined;
     const request = {
-      method: "GET", mode: "navigate", url: "https://admin.example.test/?view=access",
+      method: "GET", mode: "navigate", url: "https://admin.example.test/?view=people",
       ...overrides
     };
     listeners.get("fetch")!({ request, respondWith: (response: Promise<Response>) => { result = response; } });
@@ -74,7 +74,7 @@ describe("dashboard application resources", () => {
 
   it("uses a generic recovery page only on navigation transport failure", async () => {
     const dispatch = workerFixture(async () => { throw new TypeError("network failure"); });
-    const { result } = dispatch({ url: "https://admin.example.test/admin/?view=access&private-value=fixture-private" });
+    const { result } = dispatch({ url: "https://admin.example.test/admin/?view=people&private-value=fixture-private" });
     const response = (await result)!;
     expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");

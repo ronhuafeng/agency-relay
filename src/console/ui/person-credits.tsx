@@ -1,10 +1,10 @@
-import type { AdminDashboardAccessModel } from "../dashboard-data";
+import type { AdminDashboardPeopleModel } from "../dashboard-data";
 import { CREDIT_SURFACE_IDS } from "../../auth/credits";
 import { personLabel } from "../format";
 import { PRODUCT_ACCESS } from "../client-setup";
 import { clientAccess } from "./person-access";
 import { CreditTableIsland } from "./islands";
-export function PersonCredits({model,personId,personReturn}: {readonly model: AdminDashboardAccessModel; readonly personId: string; readonly personReturn: string}) {
+export function PersonCredits({model,personId,personReturn}: {readonly model: AdminDashboardPeopleModel; readonly personId: string; readonly personReturn: string}) {
   const named = model.selectedUser?.id === personId ? model.selectedUser : model.users.find(user=>user.id===personId);
   return <>{model.creditStates === null ? <p role="alert">无法读取这个账号的额度。<a href={model.canonicalUrl}>重新读取额度</a></p> : null}<CreditTableIsland rows={CREDIT_SURFACE_IDS.map(surface=>{
     const state = model.creditStates?.find(state=>state.user_id===personId && state.surface_grant===`surface:${surface}`) ?? null;

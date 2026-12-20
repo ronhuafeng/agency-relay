@@ -51,7 +51,7 @@ export async function readRuntimeInstallation(env:Env,actor:OperatorActor,id:str
   const declared=requireRuntimeInstallation(env,id); const row=await rowFor(env,id);
   await assertAdmin(env,actor);
   return {id,resource:row?.resource??declared.resource,profile:declared.profile,label:row?.label??declared.label,
-    editable_path:true,credential_header:row?.credential_header??RUNTIME_PROFILES[declared.profile].credentialHeader,
+    credential_header:row?.credential_header??RUNTIME_PROFILES[declared.profile].credentialHeader,
     ...(declared.profile==="lark.doc"?{feishu_tools:larkToolSelection(row?.feishu_tools??null)}:{}),
     state:row?.state??("unconfigured" as const),revision:row?.revision??0,authority_revision:row?.authority_revision??0,
     credential_ready:Boolean(row?.credential_ref && row.phase==="ready"),phase:row?.phase??"ready",operation_id:row?.operation_id??null};

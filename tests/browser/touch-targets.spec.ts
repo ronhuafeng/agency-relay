@@ -54,7 +54,7 @@ for (const viewport of [{width:390,height:300}, {width:320,height:300}]) test.de
   test.use({viewport});
   test('a long account identity stays inside the dialog and both actions remain reachable', async ({page,worker}) => {
     worker.seedRemainingLayouts();
-    await page.goto('/admin?view=access&person=layout-long');
+    await page.goto('/admin?view=people&person=layout-long');
     const trigger = page.getByRole('switch',{name:/启用账号/});
     await trigger.click();
     const dialog = page.getByRole('alertdialog');
@@ -149,7 +149,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await expect(page.getByRole('button', { name: '更换', exact: true })).toBeFocused();
 
       await authenticate(context, worker, 'admin');
-      await page.goto('/admin?view=access');
+      await page.goto('/admin?view=people');
       await inspect(page, testInfo, 'admin-people', width);
       await reachable(page.getByRole('button', { name: '搜索邮箱、名称或 ID', exact: true }));
 
@@ -172,12 +172,12 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       expect(worker.status('other')).toBe('active');
       if (width < 1000) await page.locator('label[for=console-navigation-toggle]').click();
       await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true }).click();
-      await expect(page.locator('[data-view-role="quotas"]')).toBeVisible();
-      await inspect(page, testInfo, 'admin-quotas', width);
+      await expect(page.locator('[data-view-role="credits"]')).toBeVisible();
+      await inspect(page, testInfo, 'admin-credits', width);
       await reachable(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name: '保存额度', exact: true }));
-      await page.goto('/admin?view=credentials&task=add-account');
+      await page.goto('/admin?view=credentials&task=add-credential');
       await expect(page.getByRole('radio', { name: 'ChatGPT', exact: true })).toBeVisible();
-      await inspect(page, testInfo, 'admin-add-account', width);
+      await inspect(page, testInfo, 'admin-add-credential', width);
       await page.locator('label[for="add-grok"]').click({ position: { x: 4, y: 4 } });
       await expect(page.getByRole('radio', { name: 'Grok', exact: true })).toBeChecked();
       await reachable(page.getByRole('button', { name: '添加上游连接', exact: true }));
@@ -206,7 +206,7 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
       await confirmation.getByRole('checkbox').press('Space');
       await expect(confirmation.getByRole('checkbox')).not.toBeChecked();
       await authenticate(context, worker, 'admin');
-      await page.goto('/admin?view=access&person=other');
+      await page.goto('/admin?view=people&person=other');
       await inspect(page, testInfo, 'native-admin-person', scenario.width);
       const statusSwitch = page.getByRole('switch', { name: /启用账号/ });
       await statusSwitch.scrollIntoViewIfNeeded();
@@ -271,7 +271,7 @@ test.describe('enlarged content', () => {
 for (const width of [390, 1280]) test.describe(`native confirmation prompt ${width}px`, () => {
   test.use({ viewport: { width, height: 900 }, script: false });
   test('keeps the acknowledgement and its consequence help on one line inside the viewport', async ({ page }) => {
-    for (const url of ['/admin?view=access&person=member', '/admin?view=access&person=member&key=member-key', '/admin?view=credentials&account=codex%3Afixture-codex', '/admin?view=setup&person=member&key=member-key']) {
+    for (const url of ['/admin?view=people&person=member', '/admin?view=people&person=member&key=member-key', '/admin?view=credentials&credential=chatgpt%3Afixture-codex', '/admin?view=setup&person=member&key=member-key']) {
       await page.goto(url);
       const boxes = await page.locator('main [data-confirmation-prompt]').evaluateAll(prompts => prompts.filter(prompt => prompt.checkVisibility()).map(prompt => {
         const check = prompt.querySelector('input[type=checkbox]')!.getBoundingClientRect();

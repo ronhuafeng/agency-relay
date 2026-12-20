@@ -41,8 +41,8 @@ export async function assertServiceAdmin(env: Env, actor: OperatorActor): Promis
 }
 
 export function serviceAdminAuthorityBindings(env: Env, actor: OperatorActor): unknown[] {
-  if (actor.kind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, { account_kind: "human", canonical_email: actor.email, login_capable: 1 }))) throw adminRequired();
-  return [actor.kind === "admin_secret" ? null : actor.userId, actor.userId, actor.email, actor.sessionEpoch ?? 0, organizationDomain(env) ?? ""];
+  if (actor.actorKind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, { account_kind: "human", canonical_email: actor.email, login_capable: 1 }))) throw adminRequired();
+  return [actor.actorKind === "admin_secret" ? null : actor.userId, actor.userId, actor.email, actor.sessionEpoch ?? 0, organizationDomain(env) ?? ""];
 }
 function audit(env: Env, actor: OperatorActor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
   return operatorAuditStatement(env, actor, { action, targetType: "user", targetId: id, meta }, at, { whenChanged: changes });

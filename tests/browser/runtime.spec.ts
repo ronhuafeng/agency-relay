@@ -302,7 +302,7 @@ test("retirement ends setup and preserves the member's own consent and transport
   await expect(page.getByText("codex mcp login google-stitch",{exact:true})).toHaveCount(0);
   await page.getByRole("link",{name:"客户端授权",exact:true}).click();
   const consents=page.getByRole("list",{name:"已记录的客户端授权"});
-  await expect(consents).toContainText("服务已退役，此授权无法调用服务");
+  await expect(consents.locator('[data-consent-warning="retired"]').first()).toBeVisible();
   await consents.locator("summary").click();
   await expect(consents.getByRole("button",{name:"撤销授权"})).toBeVisible();
   await page.getByRole("link",{name:"诊断",exact:true}).click();
@@ -620,7 +620,7 @@ test.describe("Member with a client after losing tool access",()=>{
     await expect(page.getByRole("list",{name:"我的工具"}).getByText("Google Stitch",{exact:true})).toHaveCount(0);
     const other=page.getByRole("region",{name:"其他授权"});
     await expect(other.locator("summary")).toContainText("Synthetic client");
-    await expect(other.locator("summary")).toContainText("已无组织权限");
+    await expect(other.locator('summary [data-consent-warning="access-revoked"]').first()).toBeVisible();
     await other.locator("summary").click();
     await confirm(page,other.locator("form"),"撤销授权",false);
     await expect(page.getByRole("status").filter({hasText:"客户端授权已撤销"})).toBeVisible();

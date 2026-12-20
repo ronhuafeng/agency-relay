@@ -8,7 +8,7 @@ const now = new Date("2026-10-06T12:00:00.000Z");
 const origin = "https://admin.example.test";
 interface StatusPayload {
   actorId: string;
-  accounts: Array<{ key: string; state: string; admissionState: "enabled" | "paused" | null; statusLabel: string; tone: string; hint: string | null; expiresAt: string | null; lastRefreshAt: string | null }>;
+  credentials: Array<{ key: string; state: string; admissionState: "enabled" | "paused" | null; statusLabel: string; tone: string; hint: string | null; expiresAt: string | null; lastRefreshAt: string | null }>;
   revision: string;
 }
 interface FailurePayload { error: { code: string } }
@@ -42,8 +42,8 @@ async function fixture() {
     return handleRequest(new Request(`${input.host ?? origin}/admin/credential-status?actorId=spoofed`, { method: input.method ?? "GET", headers }),
       env, { waitUntil: () => {} }, { now: () => now, fetch: providerFetch });
   };
-  const seed = (id: string, status: NonNullable<CredentialSeed["status"]>, expires: string | null = null, provider: "codex" | "grok" = "codex", lastRefresh: string | null = null) => {
-    seedCredential(db, { id, capability_source: provider === "codex" ? "chatgpt" : "grok", label: "Private account label", status,
+  const seed = (id: string, status: NonNullable<CredentialSeed["status"]>, expires: string | null = null, source: "chatgpt" | "grok" = "chatgpt", lastRefresh: string | null = null) => {
+    seedCredential(db, { id, capability_source: source, label: "Private credential label", status,
       expires_at: expires, last_refresh_at: lastRefresh, at: now.toISOString() });
   };
   return { db, env, admin, member, read, seed, providerFetch, authority,
@@ -53,7 +53,7 @@ async function fixture() {
 describe("administrator credential status metadata", () => {
   it("projects only stored state and the current actor without provider or secret reads", async () => {
     const f = await fixture();
-    f.seed("collision", "active", "2026-10-07T12:00:00.000Z", "codex", "2026-10-06T11:30:00.000Z");
+    f.seed("collision", "active", "2026-10-07T12:00:00.000Z", "chatgpt", "2026-10-06T11:30:00.000Z");
     f.seed("team", "reauth_required", null, "grok", "2026-10-06T11:25:00.000Z");
     f.seed("pending", "pending_credential");
     f.seed("expired", "active", now.toISOString());
@@ -63,14 +63,14 @@ describe("administrator credential status metadata", () => {
     const body = await response.json() as StatusPayload;
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(Object.keys(body).sort()).toEqual(["accounts", "actorId", "revision"]);
+    expect(Object.keys(body).sort()).toEqual(["actorId", "credentials", "revision"]);
     expect(body.actorId).toBe("status-admin");
-    expect(body.accounts).toEqual([
-      { admissionState: "enabled", key: "codex:collision", state: "active", statusLabel: "已连接", tone: "ok", hint: null, expiresAt: "2026-10-07T12:00:00.000Z", lastRefreshAt: "2026-10-06T11:30:00.000Z" },
-      { admissionState: "enabled", key: "codex:expired", state: "expired", statusLabel: "访问已过期", tone: "bad", hint: null, expiresAt: now.toISOString(), lastRefreshAt: null },
-      { admissionState: "enabled", key: "codex:pending", state: "absent", statusLabel: "未连接", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
-      { admissionState: "enabled", key: "codex:revoked", state: "revoked", statusLabel: "已断开", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
-      { admissionState: "enabled", key: "codex:soon", state: "expiring_soon", statusLabel: "即将过期", tone: "warn", hint: null, expiresAt: "2026-10-06T12:05:00.000Z", lastRefreshAt: null },
+    expect(body.credentials).toEqual([
+      { admissionState: "enabled", key: "chatgpt:collision", state: "active", statusLabel: "已连接", tone: "ok", hint: null, expiresAt: "2026-10-07T12:00:00.000Z", lastRefreshAt: "2026-10-06T11:30:00.000Z" },
+      { admissionState: "enabled", key: "chatgpt:expired", state: "expired", statusLabel: "访问已过期", tone: "bad", hint: null, expiresAt: now.toISOString(), lastRefreshAt: null },
+      { admissionState: "enabled", key: "chatgpt:pending", state: "absent", statusLabel: "未连接", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
+      { admissionState: "enabled", key: "chatgpt:revoked", state: "revoked", statusLabel: "已断开", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
+      { admissionState: "enabled", key: "chatgpt:soon", state: "expiring_soon", statusLabel: "即将过期", tone: "warn", hint: null, expiresAt: "2026-10-06T12:05:00.000Z", lastRefreshAt: null },
       { admissionState: null, key: "grok:team", state: "reauth_required", statusLabel: "需要重新连接", tone: "bad", hint: "请重新登录。登录完成前，客户端不能使用这个连接。", expiresAt: null, lastRefreshAt: "2026-10-06T11:25:00.000Z" }
     ]);
     expect(typeof body.revision).toBe("string");
@@ -83,24 +83,24 @@ describe("administrator credential status metadata", () => {
     expect(f.authority.idFromName.mock.calls.length + f.authority.get.mock.calls.length).toBe(0);
   });
 
-  it.each(["codex", "grok"] as const)("updates %s expiry and refresh dates, including date-only revision changes", async provider => {
+  it.each(["chatgpt", "grok"] as const)("updates %s expiry and refresh dates, including date-only revision changes", async source => {
     const f = await fixture();
-    f.seed("dates", "active", "2026-10-07T12:00:00.000Z", provider, "2026-10-06T10:00:00.000Z");
+    f.seed("dates", "active", "2026-10-07T12:00:00.000Z", source, "2026-10-06T10:00:00.000Z");
     const initial = await (await f.read()).json() as StatusPayload;
     const expiresAt = "2026-10-08T12:00:00.000Z";
     f.db.sqlite.prepare(`UPDATE credentials SET expires_at=? WHERE id='dates'`).run(expiresAt);
     const expiryChanged = await (await f.read()).json() as StatusPayload;
-    expect(expiryChanged.accounts[0]?.state).toBe("active");
-    expect(expiryChanged.accounts[0]?.expiresAt).toBe(expiresAt);
+    expect(expiryChanged.credentials[0]?.state).toBe("active");
+    expect(expiryChanged.credentials[0]?.expiresAt).toBe(expiresAt);
     expect(expiryChanged.revision === initial.revision).toBe(false);
     const lastRefreshAt = "2026-10-06T11:55:00.000Z";
     f.db.sqlite.prepare(`UPDATE credentials SET last_refresh_at=? WHERE id='dates'`).run(lastRefreshAt);
     const refreshChanged = await (await f.read()).json() as StatusPayload;
-    expect(refreshChanged.accounts[0]?.state).toBe("active");
-    expect(refreshChanged.accounts[0]?.expiresAt).toBe(expiresAt);
-    expect(refreshChanged.accounts[0]?.lastRefreshAt).toBe(lastRefreshAt);
+    expect(refreshChanged.credentials[0]?.state).toBe("active");
+    expect(refreshChanged.credentials[0]?.expiresAt).toBe(expiresAt);
+    expect(refreshChanged.credentials[0]?.lastRefreshAt).toBe(lastRefreshAt);
     expect(refreshChanged.revision === expiryChanged.revision).toBe(false);
-    expect(Object.keys(refreshChanged.accounts[0]!).sort()).toEqual(["admissionState", "expiresAt", "hint", "key", "lastRefreshAt", "state", "statusLabel", "tone"]);
+    expect(Object.keys(refreshChanged.credentials[0]!).sort()).toEqual(["admissionState", "expiresAt", "hint", "key", "lastRefreshAt", "state", "statusLabel", "tone"]);
     expect(f.providerFetch.mock.calls.length).toBe(0);
     expect(f.authority.idFromName.mock.calls.length + f.authority.get.mock.calls.length).toBe(0);
   });
@@ -109,7 +109,7 @@ describe("administrator credential status metadata", () => {
     const f = await fixture();
     const empty = await f.read();
     expect(empty.status).toBe(200);
-    expect((await empty.json() as StatusPayload).accounts).toEqual([]);
+    expect((await empty.json() as StatusPayload).credentials).toEqual([]);
     f.seed("present", "active");
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
@@ -130,7 +130,7 @@ describe("administrator credential status metadata", () => {
     failure.restore();
     const recovered = await f.read();
     expect(recovered.status).toBe(200);
-    expect((await recovered.json() as StatusPayload).accounts.map(account => account.key)).toEqual(["codex:present"]);
+    expect((await recovered.json() as StatusPayload).credentials.map(account => account.key)).toEqual(["chatgpt:present"]);
   });
 
   it("rejects an oversized inventory instead of publishing a truncated success", async () => {
@@ -226,8 +226,8 @@ it("publishes administrative pause independently of health and includes it in th
   const enabled = await (await f.read()).json() as StatusPayload;
   f.db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='same-id'");
   const paused = await (await f.read()).json() as StatusPayload;
-  expect(paused.accounts.find(row => row.key === "codex:same-id")).toMatchObject({state:"reauth_required",admissionState:"paused"});
-  expect(paused.accounts.find(row => row.key === "grok:grok-id")).toMatchObject({state:"active",admissionState:null});
+  expect(paused.credentials.find(row => row.key === "chatgpt:same-id")).toMatchObject({state:"reauth_required",admissionState:"paused"});
+  expect(paused.credentials.find(row => row.key === "grok:grok-id")).toMatchObject({state:"active",admissionState:null});
   expect(paused.revision).not.toBe(enabled.revision);
   expect(f.providerFetch).not.toHaveBeenCalled();
 });

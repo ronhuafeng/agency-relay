@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type AdminDashboardPageModelBase, type AdminDashboardPageModel, type DashboardRange } from "../dashboard-data";
 import { consoleDocument } from "../console-shell";
 import { HomePage } from "./pages/home";
-import { AccountsPage } from "./pages/accounts";
+import { CredentialsPage } from "./pages/credentials";
 import { RequestHistory } from "./pages/request-history";
 import { UsagePage } from "./pages/usage";
 import { RoutesIsland } from "./islands";
@@ -23,13 +23,13 @@ function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
     case "search": return <SearchResults model={model}/>;
     case "runtime": return <RuntimeAdminPage model={model}/>;
     case "overview": return <HomePage model={model} />;
-    case "credentials": return <AccountsPage model={model} />;
-    case "access": return <PeoplePage model={model} />;
+    case "credentials": return <CredentialsPage model={model} />;
+    case "people": return <PeoplePage model={model} />;
     case "setup": return <SetupPage model={model} />;
-    case "audit": return <RequestHistory model={model.history} completion={model.completion} retryHref={model.canonicalUrl} />;
+    case "requests": return <RequestHistory model={model.history} completion={model.completion} retryHref={model.canonicalUrl} />;
     case "usage": return <UsagePage model={model} organization />;
-    case "surfaces": return <><RoutesIsland routes={model.routes} /><p className="field-help">查看独立 MCP 地址、启用状态和 OAuth 授权，请前往<a href="/admin?view=runtime">工具服务</a>。</p></>;
-    case "quotas": return <QuotasPage defaults={model.defaults} impact={model.impact} />;
+    case "routes": return <><RoutesIsland routes={model.routes} /><p className="field-help">查看独立 MCP 地址、启用状态和 OAuth 授权，请前往<a href="/admin?view=runtime">工具服务</a>。</p></>;
+    case "credits": return <QuotasPage defaults={model.defaults} impact={model.impact} />;
     case "control-audit": return <ControlAuditPage rows={model.rows} truncated={model.truncated} person={model.person} />;
   }
 }
@@ -51,7 +51,7 @@ export function renderDashboardDocument(model: DashboardChromeModel, nonce: stri
   const ranged = model.view === "overview" || model.view === "usage";
   return consoleDocument({
     layout: "organization", title: model.documentTitle, heading: dashboardViewTitle(model.view), appEnabled: model.appEnabled,
-    styles: ranged ? ["usage"] : model.view === "audit" ? ["requests"] : [],
+    styles: ranged ? ["usage"] : model.view === "requests" ? ["requests"] : [],
     email: model.operatorLabel, nav: <Navigation model={model} />,
     view: model.view, range: ranged ? model.range?.trend.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,
     readUrl: revision ? model.canonicalUrl : undefined, dataRevision: revision,
@@ -63,12 +63,12 @@ export function ReadUnavailable({url, requestId}: {readonly url: string; readonl
 }
 
 function SearchResults({model}:{model:Extract<AdminDashboardPageModel,{view:"search"}>}) {
-  const {q,people,accounts,partial,requests,requestUrl}=model.results;
+  const {q,people,credentials,partial,requests,requestUrl}=model.results;
   const groups = [
-    {label:"账号",all:inventoryUrl(viewHref("access"),{kind:"everyone",q}),
-      rows:people?.map(row=>({href:inventoryUrl(viewHref("access"),{kind:"everyone",q,person:row.id},"person-detail"),title:row.title,detail:row.id}))},
+    {label:"账号",all:inventoryUrl(viewHref("people"),{kind:"everyone",q}),
+      rows:people?.map(row=>({href:inventoryUrl(viewHref("people"),{kind:"everyone",q,person:row.id},"person-detail"),title:row.title,detail:row.id}))},
     {label:"上游连接",all:inventoryUrl(viewHref("credentials"),{q}),partial,
-      rows:accounts.map(row=>({href:inventoryUrl(viewHref("credentials"),{account:row.key},"account-detail"),title:row.title,detail:(row.key.startsWith("codex:")?"ChatGPT":"Grok")+(accounts.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
+      rows:credentials.map(row=>({href:inventoryUrl(viewHref("credentials"),{credential:row.key},"credential-detail"),title:row.title,detail:(row.key.startsWith("chatgpt:")?"ChatGPT":"Grok")+(credentials.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
     {label:"请求记录",all:requestUrl,
       rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败",unknown:"未知"}[row.status])}))}
   ];

@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 test.use({ identity: "member", viewport: { width: 390, height: 760 } });
 
 test("opens and cancels the member Codex authorization task, then recovers from an invalid callback", async ({ page, worker }) => {
-  const subscriptions = "/admin?area=me&view=subscriptions";
+  const subscriptions = "/admin?area=me&view=credentials";
   await page.goto(subscriptions);
   const connect = page.getByRole("button", { name: "连接 ChatGPT", exact: true });
   await connect.click();
@@ -19,7 +19,7 @@ test("opens and cancels the member Codex authorization task, then recovers from 
   });
   expect(opensExistingCodexFlow).toBe(true);
   await page.getByRole("button", { name: "取消", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp("/admin\\?area=me&view=subscriptions$"));
+  await expect(page).toHaveURL(new RegExp("/admin\\?area=me&view=credentials$"));
   await expect(callback).toHaveCount(0);
 
   await connect.click();
@@ -27,6 +27,6 @@ test("opens and cancels the member Codex authorization task, then recovers from 
   await page.getByRole("button", { name: "提交授权", exact: true }).click();
   await expect(page.getByRole("link", { name: "返回我的订阅", exact: true })).toHaveAttribute("href", subscriptions);
   await expect(callback).toHaveCount(0);
-  expect(worker.requests.filter(r => r.method === "POST" && r.path.startsWith("/me/subscriptions/")).map(r => r.path))
-    .toEqual(["/me/subscriptions/connect", "/me/subscriptions/cancel", "/me/subscriptions/connect", "/me/subscriptions/complete"]);
+  expect(worker.requests.filter(r => r.method === "POST" && r.path.startsWith("/me/credentials/")).map(r => r.path))
+    .toEqual(["/me/credentials/connect", "/me/credentials/cancel", "/me/credentials/connect", "/me/credentials/complete"]);
 });

@@ -8,10 +8,10 @@ import { seedCredential, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-08-30T00:00:00.000Z");
-const ACTOR: KeyActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "req_binding" };
+const ACTOR: KeyActor = { actorKind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "req_binding" };
 
 describe("API key Surface Credential bindings", () => {
-  it("binds each Surface to one compatible physical account and copies bindings on replacement", async () => {
+  it("binds each Surface to one compatible credential and copies bindings on replacement", async () => {
     const { env, sqlite } = fixture();
     const first = await commitIssuedKey(env, ACTOR, {
       user_id: "user_binding",
@@ -20,9 +20,9 @@ describe("API key Surface Credential bindings", () => {
       scopes: ["surface:codex", "surface:grok", "surface:xai"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [
-        { surface_grant: "surface:codex", credential_account_id: "auth_a" },
-        { surface_grant: "surface:grok", credential_account_id: "sub_a" },
-        { surface_grant: "surface:xai", credential_account_id: "sub_b" }
+        { surface_grant: "surface:codex", credential_id: "auth_a" },
+        { surface_grant: "surface:grok", credential_id: "sub_a" },
+        { surface_grant: "surface:xai", credential_id: "sub_b" }
       ]
     }, NOW);
 
@@ -63,15 +63,15 @@ describe("API key Surface Credential bindings", () => {
       scopes: ["surface:grok", "surface:xai"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [
-        { surface_grant: "surface:grok", credential_account_id: "sub_a" },
-        { surface_grant: "surface:xai", credential_account_id: "sub_a" }
+        { surface_grant: "surface:grok", credential_id: "sub_a" },
+        { surface_grant: "surface:xai", credential_id: "sub_a" }
       ]
     }, NOW);
 
     await replaceApiKeySurfaceCredential(env, {
       api_key_id: key.id,
       surface_grant: "surface:xai",
-      credential_account_id: "sub_b"
+      credential_id: "sub_b"
     }, ACTOR, NOW);
 
     expect((await listApiKeySurfaceCredentials(env, key.id)).map((row) => [
@@ -93,7 +93,7 @@ describe("API key Surface Credential bindings", () => {
       action: "key.create",
       scopes: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
-      selections: [{ surface_grant: "surface:codex", credential_account_id: "auth_a" }]
+      selections: [{ surface_grant: "surface:codex", credential_id: "auth_a" }]
     }, NOW);
     expect(key.user_id).toBe("user_binding");
     expect(key.family_id).toEqual(expect.stringMatching(/\S/));
@@ -106,11 +106,11 @@ describe("API key Surface Credential bindings", () => {
       action: "key.create",
       scopes: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
-      selections: [{ surface_grant: "surface:codex", credential_account_id: "auth_a" }]
+      selections: [{ surface_grant: "surface:codex", credential_id: "auth_a" }]
     }, NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
   });
 
-  it("rejects an account from the wrong credential type before the key write", async () => {
+  it("rejects a credential from the wrong capability source before the key write", async () => {
     const { env, sqlite } = fixture();
     await expect(commitIssuedKey(env, ACTOR, {
       user_id: "user_binding",
@@ -118,8 +118,8 @@ describe("API key Surface Credential bindings", () => {
       action: "key.create",
       scopes: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
-      selections: [{ surface_grant: "surface:codex", credential_account_id: "sub_a" }]
-    }, NOW)).rejects.toMatchObject({ code: "invalid_credential_account" });
+      selections: [{ surface_grant: "surface:codex", credential_id: "sub_a" }]
+    }, NOW)).rejects.toMatchObject({ code: "invalid_credential" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
   });
 });

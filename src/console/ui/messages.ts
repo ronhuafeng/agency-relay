@@ -27,9 +27,9 @@ const errors: Readonly<Record<string, string>> = {
   surface_not_entitled: "所选服务当前没有可用额度（需要大于 0 或不限），暂时不能创建密钥。",
   invalid_key_name: "请填写 1 至 64 个字符的密钥名称。",
   missing_surface_grants: "请至少选择一个客户端。",
-  missing_codex_credential_account_id: "请为 Codex 选择上游连接。",
-  missing_grok_credential_account_id: "请为 Grok 选择上游连接。",
-  missing_xai_credential_account_id: "请为 xAI API 选择上游连接。",
+  missing_codex_credential_id: "请为 Codex 选择上游连接。",
+  missing_grok_credential_id: "请为 Grok 选择上游连接。",
+  missing_xai_credential_id: "请为 xAI API 选择上游连接。",
   invalid_expires_at_utc: "请填写有效的 UTC 到期时间，或留空。",
   invalid_expires_at: "请重新选择有效期。",
   expiry_in_past: "到期时间必须晚于现在。",
@@ -46,8 +46,8 @@ const errors: Readonly<Record<string, string>> = {
   credential_binding_changed: "密钥或连接已变化，这次没有更改绑定。请先查看当前状态，再确认。",
   credential_default_unavailable: "默认上游连接当前不可用。请管理员检查上游连接和默认设置。",
   credential_disconnect_blocked: "还有有效密钥在使用这个连接。请先迁移或撤销这些密钥，再断开。",
-  missing_replacement_account_id: "请选择兼容的替代连接。",
-  missing_credential_account_id: "请选择新密钥的默认连接。",
+  missing_replacement_credential_id: "请选择兼容的替代连接。",
+  missing_credential_id: "请选择新密钥的默认连接。",
   retirement_target_required: "请明确选择要迁移的密钥或默认连接。",
   retirement_unchanged: "这次没有迁移任何项目。请先查看当前绑定和默认连接，再确认。",
   credential_cleanup_not_ready: "此连接尚未断开，不能清理旧凭据。请先查看当前连接。",
@@ -61,7 +61,7 @@ const errors: Readonly<Record<string, string>> = {
   codex_token_refresh_failed: "刷新失败：上游服务暂时无法完成刷新。请稍后重试；页面上的连接状态不代表上游可用。",
   invalid_token_response: "刷新失败：上游返回的凭据无效。请稍后重试。",
   missing_access_token: "刷新失败：上游返回的凭据不完整。请先查看当前连接。",
-  codex_auth_inactive: "这个连接当前不可用，请查看连接状态后重新连接。",
+  credential_inactive: "这个连接当前不可用，请查看连接状态后重新连接。",
   credential_lifecycle_changed: "连接在刷新期间发生了变化，请查看当前状态后再操作。"
 };
 

@@ -44,7 +44,7 @@ describe("Operator Mutation contracts", () => {
   it.each([false, true])("reports operator source liveness accurately without blocking renewal (expired=%s)", async expired => {
     const {ctx, sqlite}=fixture();
     const user=await createOrganizationUser(ctx,"source@example.test");
-    const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_account_id:"auth_test"}]});
+    const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_id:"auth_test"}]});
     if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00Z",issued.id);
     const result=await issueReplacementApiKey(ctx,issued.id,"2026-09-09T12:00:00.000Z");
     expect(result.replacement.expires_at).toBe("2026-09-09T12:00:00.000Z");
@@ -61,8 +61,8 @@ describe("Operator Mutation contracts", () => {
       name: "Operator key",
       scopes: ["surface:codex", "surface:grok"],
       credential_bindings: [
-        { surface_grant: "surface:codex", credential_account_id: "auth_test" },
-        { surface_grant: "surface:grok", credential_account_id: "sub_test" }
+        { surface_grant: "surface:codex", credential_id: "auth_test" },
+        { surface_grant: "surface:grok", credential_id: "sub_test" }
       ]
     });
 
@@ -110,7 +110,7 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
         fetch: async () => new Response(null, { status: 204 }),
         now: () => NOW
       },
-      actor: { kind: "admin_secret", email: null, subject: null },
+      actor: { actorKind: "admin_secret", email: null, subject: null },
       requestId: "req_operator_test",
       now: NOW
     }

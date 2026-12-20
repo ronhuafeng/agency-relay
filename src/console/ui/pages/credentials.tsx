@@ -1,6 +1,6 @@
 import type { CodexAccountSnapshot } from "../../../codex/account";
 import { AccountDossier } from "../account-dossier";
-import { AccountDailyUsage } from "../account-daily-usage";
+import { CredentialDailyUsage } from "../credential-daily-usage";
 import type { AdminDashboardCredentialsModel } from "../../dashboard-data";
 import { parseApiKeyScopes } from "../../../auth/authenticate";
 import type { AuthManagementAction, AuthManagementProjection } from "../../auth-management";
@@ -12,7 +12,7 @@ import { AddAccountIsland } from "../islands";
 import { Button } from "../components/button";
 import { ConfirmationFallback, Field, InventorySearchView, ReturnFields, confirmationAttributes, type Confirmation } from "../fields";
 import { TaskLink } from "../chrome";
-import { accountDashboardUrl, inventoryUrl } from "../href";
+import { credentialDashboardUrl, inventoryUrl } from "../href";
 import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
 import { Badge } from "../components/badge";
@@ -23,19 +23,20 @@ import { Label } from "../components/label";
 import { Switch } from "../components/switch";
 import { ObjectWorkspace, TaskClose } from "../task-workspace";
 import type { RetirementPreview } from "../../../auth/credential-defaults";
+import type { CapabilitySource } from "../../../auth/credentials";
 
 // Keep identical labels distinguishable even if two ids share their suffix.
-function disambiguation(account:{id:string;label:string}, accounts:readonly {id:string;label:string}[]) {
-  const others=accounts.filter(item=>item.id!==account.id && presentText(item.label)===presentText(account.label));
+function disambiguation(credential:{id:string;label:string}, credentials:readonly {id:string;label:string}[]) {
+  const others=credentials.filter(item=>item.id!==credential.id && presentText(item.label)===presentText(credential.label));
   if (!others.length) return "";
-  const suffix=account.id.slice(-6);
-  return " · "+(others.some(other=>other.id.endsWith(suffix)) ? account.id : suffix);
+  const suffix=credential.id.slice(-6);
+  return " · "+(others.some(other=>other.id.endsWith(suffix)) ? credential.id : suffix);
 }
 
-interface AccountRecord {
+interface CredentialRecord {
   readonly key: string;
   readonly id: string;
-  readonly provider: "codex" | "grok";
+  readonly capability_source: CapabilitySource;
   readonly label: string;
   readonly defaultEligible: boolean;
   readonly projection: AuthManagementProjection;
@@ -53,19 +54,19 @@ interface LinkedKey {
   readonly bound_grants: readonly string[];
 }
 
-export interface AccountsPageModel {
+export interface CredentialsPageModel {
   readonly snapshot: CodexAccountSnapshot | null;
   readonly canonicalUrl: string;
   readonly nowMs: number;
-  readonly accounts: readonly AccountRecord[];
-  readonly selectedAccountKey: string | null;
+  readonly credentials: readonly CredentialRecord[];
+  readonly selectedCredentialKey: string | null;
   readonly linkedKeys: { readonly page: { readonly rows: readonly LinkedKey[]; readonly page: number; readonly hasNext: boolean }; readonly total: number } | null;
-  readonly issuanceDefaults: readonly { readonly surface_grant: string; readonly account_id: string | null }[] | null;
+  readonly issuanceDefaults: readonly { readonly surface_grant: string; readonly credential_id: string | null }[] | null;
   readonly retirement: RetirementPreview | null;
   readonly dailyUsage?: AdminDashboardCredentialsModel["dailyUsage"];
 }
 
-interface AccountRoutes {
+interface CredentialRoutes {
   readonly start: string;
   readonly complete: string;
   readonly refresh: string;
@@ -76,13 +77,13 @@ interface AccountRoutes {
   readonly logoutAction: string;
 }
 
-function AccountAdmission({ model }: { readonly model: AccountsPageModel }) {
-  const account = model.accounts.find(candidate => candidate.key === model.selectedAccountKey);
-  if (!account || account.provider !== "codex" || account.projection.admissionState === null) return null;
-  const paused = account.projection.admissionState === "paused";
+function CredentialAdmission({ model }: { readonly model: CredentialsPageModel }) {
+  const credential = model.credentials.find(candidate => candidate.key === model.selectedCredentialKey);
+  if (!credential || credential.capability_source !== "chatgpt" || credential.projection.admissionState === null) return null;
+  const paused = credential.projection.admissionState === "paused";
   const impact = model.retirement;
   const blocked = !impact ? "暂时无法读取影响，请先查看当前状态。"
-    : ["revoked", "absent"].includes(account.projection.state) ? "连接后可更改是否接收请求，重新连接不会自动解除暂停。"
+    : ["revoked", "absent"].includes(credential.projection.state) ? "连接后可更改是否接收请求，重新连接不会自动解除暂停。"
     : impact.status === "retiring" ? "此连接正在退役，请核对剩余绑定和默认连接，再断开旧连接。" : null;
   const count = impact ? new Set(impact.live_keys.map(key => key.id)).size : null;
   const impactText = impact ? `${count} 个未撤销密钥、${impact.live_keys.length} 项绑定使用此连接。${impact.default_surfaces.length ? "当前默认连接保留；暂停期间，新密钥不能使用这个默认连接。" : ""}` : "";
@@ -90,24 +91,24 @@ function AccountAdmission({ model }: { readonly model: AccountsPageModel }) {
     ? "只解除管理员设置的暂停，连接、授权与额度检查仍然生效。已断开或失效的凭据不会恢复。"
     : "拒绝此连接的后续上游请求，不会自动切换连接。已接受的请求或外部任务不会因此取消。";
   const confirmation: Confirmation = {
-    primary: `${paused ? "恢复" : "暂停"}接收 ChatGPT · ${account.label}（${account.id}）的请求？${paused ? "" : "后续上游请求将被拒绝。"}`,
+    primary: `${paused ? "恢复" : "暂停"}接收 ChatGPT · ${credential.label}（${credential.id}）的请求？${paused ? "" : "后续上游请求将被拒绝。"}`,
     details: `${impactText}${paused ? effect : "不会自动切换连接。已接受的请求或外部任务不会因此取消。"}连接凭据、密钥、绑定、默认设置、额度与历史用量保留。`
   };
   const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
-  const controlId = `account-admission-${encodeURIComponent(account.id)}`;
-  return <section className="workspace-section" aria-label="ChatGPT 接收请求" data-account-admission="">
-    <form method="post" action={`/admin/ui/codex-auths/${encodeURIComponent(account.id)}/${paused ? "resume" : "pause"}`} data-action={`codex-${paused ? "resume" : "pause"}`} data-credential-admission-form="" data-admission-state={account.projection.admissionState} {...confirmationAttributes(confirmation)}>
+  const controlId = `credential-admission-${encodeURIComponent(credential.id)}`;
+  return <section className="workspace-section" aria-label="ChatGPT 接收请求" data-credential-admission-control="">
+    <form method="post" action={`/admin/ui/credentials/${encodeURIComponent(credential.id)}/${paused ? "resume" : "pause"}`} data-action={`chatgpt-${paused ? "resume" : "pause"}`} data-credential-admission-form="" data-admission-state={credential.projection.admissionState} {...(impact ? {"data-impact-keys": count ?? 0, "data-impact-bindings": impact.live_keys.length} : {})} {...confirmationAttributes(confirmation)}>
       <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>
       <input type="hidden" name="confirm" value="1"/>
-      <div className="status-switch-control"><Label htmlFor={controlId}>允许新请求</Label><Badge data-credential-admission="" className="tone-warn" hidden={!paused}>已暂停</Badge><InfoPopover id="account-admission-help" label="暂停接收请求的影响" iconOnly><p data-admission-impact="">{impactText}</p><p>{effect}</p></InfoPopover><Switch id={controlId} type="submit" checked={!paused} disabled={blocked !== null} aria-label={`ChatGPT · ${account.label}：允许新请求`} data-confirm-label={paused ? "恢复接收请求" : "暂停接收请求"}/></div>
+      <div className="status-switch-control"><Label htmlFor={controlId}>允许新请求</Label><Badge data-credential-admission="" className="tone-warn" hidden={!paused}>已暂停</Badge><InfoPopover id="credential-admission-help" label="暂停接收请求的影响" iconOnly><p data-admission-impact="">{impactText}</p><p>{effect}</p></InfoPopover><Switch id={controlId} type="submit" checked={!paused} disabled={blocked !== null} aria-label={`ChatGPT · ${credential.label}：允许新请求`} data-confirm-label={paused ? "恢复接收请求" : "暂停接收请求"}/></div>
       {blocked ? <p className="caption">{blocked}</p> : <ConfirmationFallback message={confirmation.primary} details={confirmation.details}/>}
       <p className="caption" data-credential-admission-changed="" hidden>是否接收请求已变化，请先查看当前状态，再确认操作。</p>
-      <a data-credential-admission-read="" data-dashboard-link="" data-task-link="" href={accountDashboardUrl(model.canonicalUrl, account.key)} hidden={!blocked}>查看当前状态</a>
+      <a data-credential-admission-read="" data-dashboard-link="" data-task-link="" href={credentialDashboardUrl(model.canonicalUrl, credential.key)} hidden={!blocked}>查看当前状态</a>
     </form>
   </section>;
 }
 
-function RetirementImpact({ model, disconnect }: { readonly model: AccountsPageModel; readonly disconnect: React.ReactNode }) {
+function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPageModel; readonly disconnect: React.ReactNode }) {
   if (!model.retirement) return (
     <section className="connection-exit" aria-label="断开连接">
       <div className="connection-impact">
@@ -117,10 +118,9 @@ function RetirementImpact({ model, disconnect }: { readonly model: AccountsPageM
     </section>
   );
   const retirement = model.retirement;
-  const account = model.accounts.find((account) => account.key === model.selectedAccountKey);
-  if (!account) return null;
-  const provider = account.provider;
-  const path = `/admin/ui/${provider === "codex" ? "codex-auths" : "subscriptions"}/${encodeURIComponent(account.id)}`;
+  const credential = model.credentials.find((credential) => credential.key === model.selectedCredentialKey);
+  if (!credential) return null;
+  const path = `/admin/ui/credentials/${encodeURIComponent(credential.id)}`;
   const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
   const fields = <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>;
   const migrating = retirement.live_keys.length > 0 || retirement.default_surfaces.length > 0;
@@ -132,8 +132,8 @@ function RetirementImpact({ model, disconnect }: { readonly model: AccountsPageM
     else bindings.set(binding.id, {id: binding.id, label: binding.key_prefix, grants: [binding.surface_grant]});
   }
   const keys = [...bindings.values()];
-  const migrationWarning: Confirmation = {primary: `迁移「${account.label}」的所选项目？旧连接将进入退役阶段。`, details: "所选绑定和默认连接之后改用替代连接。旧连接不能再用于新绑定，未选的项目保持不变。服务商持有的文件、响应、任务和历史不会迁移。完成后还需单独断开旧连接。"};
-  const cleanupWarning: Confirmation = {primary: `重试清理 ${account.label} 的旧凭据？`, details: "此操作不会恢复连接或更改密钥绑定。"};
+  const migrationWarning: Confirmation = {primary: `迁移「${credential.label}」的所选项目？旧连接将进入退役阶段。`, details: "所选绑定和默认连接之后改用替代连接。旧连接不能再用于新绑定，未选的项目保持不变。服务商持有的文件、响应、任务和历史不会迁移。完成后还需单独断开旧连接。"};
+  const cleanupWarning: Confirmation = {primary: `重试清理 ${credential.label} 的旧凭据？`, details: "此操作不会恢复连接或更改密钥绑定。"};
   return (
     <section data-retirement="true" className="connection-exit" aria-label="停用影响">
       <div className="connection-impact">
@@ -152,14 +152,14 @@ function RetirementImpact({ model, disconnect }: { readonly model: AccountsPageM
       </div>
       {retirement.status === "retiring" && <p role="status">已停止接受新绑定。保留的旧绑定可继续使用原连接，直到迁移、撤销或断开。</p>}
       <div className="connection-exit-actions">
-        {migrating && !["revoked","disabled"].includes(retirement.status) ? retirement.compatible_replacements.length ? (
+        {migrating && retirement.status !== "revoked" ? retirement.compatible_replacements.length ? (
           <section className="credential-migration-task">
             <h3 data-credential-migration-heading="">迁移绑定与默认连接</h3>
             <Button type="button" variant="outline" hidden data-credential-migration-toggle="" aria-controls="credential-migration-fields" aria-expanded="false">迁移绑定与默认连接<Icon name="expand"/></Button>
             <form id="credential-migration-fields" method="post" action={`${path}/migrate`} data-action="credential-migrate" data-approval-heading="本次迁移" {...confirmationAttributes(migrationWarning)} data-confirm-credential="">
               {fields}<input type="hidden" name="confirm" value="1"/>
               <Label htmlFor="retirement-replacement">替代连接</Label>
-              <NativeSelect id="retirement-replacement" name="replacement_account_id" defaultValue="" required>
+              <NativeSelect id="retirement-replacement" name="replacement_credential_id" defaultValue="" required>
                 <NativeSelectOption value="" disabled>请选择兼容连接</NativeSelectOption>
                 {retirement.compatible_replacements.map(replacement => <NativeSelectOption key={replacement.id} value={replacement.id}>{presentText(replacement.label)}{disambiguation(replacement,retirement.compatible_replacements)}</NativeSelectOption>)}
               </NativeSelect>
@@ -188,7 +188,7 @@ function RetirementImpact({ model, disconnect }: { readonly model: AccountsPageM
 
 function SteadyAction(props: {
   readonly action: AuthManagementAction;
-  readonly routes: AccountRoutes;
+  readonly routes: CredentialRoutes;
   readonly secondary: boolean;
   readonly logoutConfirm: string;
   readonly reauthConfirm: string | null;
@@ -236,7 +236,7 @@ function SteadyAction(props: {
 
 function AuthorizingStrip(props: {
   readonly projection: AuthManagementProjection;
-  readonly routes: AccountRoutes;
+  readonly routes: CredentialRoutes;
   readonly placeholder: string;
   readonly cancelUrl: string;
   readonly query: string;
@@ -267,35 +267,35 @@ function AuthorizingStrip(props: {
 }
 
 function IdentityCard(props: {
-  readonly account: AccountRecord;
+  readonly credential: CredentialRecord;
   readonly sections: readonly { id: string; label: string; content: React.ReactNode }[];
   readonly query: string;
   readonly page: string;
   readonly cancelUrl: string;
   readonly closeHref: string;
   readonly admission: React.ReactNode;
-  readonly model: AccountsPageModel;
+  readonly model: CredentialsPageModel;
   readonly disconnectBlock: string | null;
 }) {
-  const projection = { ...props.account.projection, label: props.account.provider === "codex" ? "ChatGPT" : "Grok" };
+  const projection = { ...props.credential.projection, label: props.credential.capability_source === "chatgpt" ? "ChatGPT" : "Grok" };
   const providerLabel = projection.label;
-  const path = `/admin/ui/${props.account.provider === "codex" ? "codex-auths" : "subscriptions"}/${encodeURIComponent(props.account.id)}`;
-  const routes: AccountRoutes = {
+  const path = `/admin/ui/credentials/${encodeURIComponent(props.credential.id)}`;
+  const routes: CredentialRoutes = {
     start: `${path}/oauth/start`,
     complete: `${path}/oauth/complete`,
     refresh: `${path}/refresh`,
     logout: `${path}/logout`,
-    startAction: `oauth-${props.account.provider}-start`,
-    completeAction: `oauth-${props.account.provider}-complete`,
-    refreshAction: `refresh-${props.account.provider}`,
-    logoutAction: `logout-${props.account.provider}`
+    startAction: `oauth-${props.credential.capability_source}-start`,
+    completeAction: `oauth-${props.credential.capability_source}-complete`,
+    refreshAction: `refresh-${props.credential.capability_source}`,
+    logoutAction: `logout-${props.credential.capability_source}`
   };
-  const logoutConfirm = `断开 ${providerLabel} · ${props.account.label}？已绑定的客户端在重新连接之前会失败。`;
-  const reauthConfirm = projection.reauthReplacesActive ? `重新连接 ${providerLabel} · ${props.account.label}？这会替换当前的上游连接。` : null;
-  const placeholder = props.account.provider === "codex"
+  const logoutConfirm = `断开 ${providerLabel} · ${props.credential.label}？已绑定的客户端在重新连接之前会失败。`;
+  const reauthConfirm = projection.reauthReplacesActive ? `重新连接 ${providerLabel} · ${props.credential.label}？这会替换当前的上游连接。` : null;
+  const placeholder = props.credential.capability_source === "chatgpt"
     ? "http://localhost:1455/auth/callback?code=…&state=…"
     : "http://127.0.0.1:56121/callback?code=…&state=…";
-  const titleId = `account-title-${props.account.provider}-${props.account.id}`;
+  const titleId = `account-title-${props.credential.capability_source}-${props.credential.id}`;
   const order = [...projection.primaryActions, ...projection.secondaryActions];
   const actionControl = (action: AuthManagementAction) => (
     <SteadyAction key={action} action={action} routes={routes} secondary={projection.secondaryActions.includes(action)}
@@ -307,10 +307,9 @@ function IdentityCard(props: {
   return (
     <Card
       className="credential-card account-detail-content"
-      data-codex-admin={props.account.provider === "codex" ? "true" : undefined}
-      data-grok-admin={props.account.provider === "grok" ? "true" : undefined}
-      data-account-id={props.account.id}
-      data-credential-key={`${props.account.provider}:${props.account.id}`}
+      data-capability-source={props.credential.capability_source}
+      data-credential-id={props.credential.id}
+      data-credential-key={`${props.credential.capability_source}:${props.credential.id}`}
       data-credential-retrieve="oauth"
       data-mgmt-state={projection.state}
       data-oauth-pending={projection.state === "authorizing" ? "true" : undefined}
@@ -318,10 +317,10 @@ function IdentityCard(props: {
     >
       <div className="panel-head credential-card-head">
         <div className="credential-title-stack connection-title">
-          <h2 id={titleId}>{presentText(props.account.label)}</h2>
+          <h2 id={titleId}>{presentText(props.credential.label)}</h2>
           <span className="credential-title-label">{providerLabel}</span>
           <Badge data-credential-status="" className={`credential-status-meta tone-${statusToneForState(projection.state)}`}>{presentText(projection.statusLabel)}</Badge>
-          <InfoPopover id="connection-identifier" label="连接标识" iconOnly><code>{presentText(props.account.id)}</code></InfoPopover>
+          <InfoPopover id="connection-identifier" label="连接标识" iconOnly><code>{presentText(props.credential.id)}</code></InfoPopover>
         </div>
         <div className="task-head-actions"><TaskClose href={props.closeHref} label={projection.state === "authorizing" ? "放弃授权并收起连接详情" : "收起连接详情"}/></div>
       </div>
@@ -356,19 +355,19 @@ function IdentityCard(props: {
   );
 }
 
-function LinkedKeys(props: { readonly model: AccountsPageModel }) {
+function LinkedKeys(props: { readonly model: CredentialsPageModel }) {
   const linked = props.model.linkedKeys;
   if (!linked) return null;
   return (
     <section className="workspace-section account-linked-keys">
       <h2>{formatNumber(linked.total)} 个关联密钥</h2>
-      <InventoryPages base={props.model.canonicalUrl} page={linked.page.page} hasNext={linked.page.hasNext} field="page" label="关联密钥" anchor="account-keys" />
+      <InventoryPages base={props.model.canonicalUrl} page={linked.page.page} hasNext={linked.page.hasNext} field="page" label="关联密钥" anchor="credential-keys" />
       {linked.page.rows.length === 0 ? <p className="empty" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p> : (
         <ul className="linked-key-list" aria-label="关联密钥">
           {linked.page.rows.map((key) => {
             const grants = parseApiKeyScopes(key.scopes);
             const clients = key.bound_grants.map((grant) => `${productAccessLabels([grant])[0] ?? ""}${grants.includes(grant) ? "" : " — 未授予"}`).join(" · ");
-            const href = inventoryUrl(props.model.canonicalUrl, { view: "access", person: key.user_id, key: key.id, account: null, q: null, page: null });
+            const href = inventoryUrl(props.model.canonicalUrl, { view: "people", person: key.user_id, key: key.id, credential: null, q: null, page: null });
             const identity = <><span className="linked-key-identity"><strong>{presentText(personLabel({ id: key.user_id, email: key.user_email }))}</strong><span><code>{presentText(key.key_prefix)}</code> · {presentText(clients)}</span></span><span className="key-state">{keyStateLabel(key, key.user_status ? { status: key.user_status } : undefined, props.model.nowMs)}</span></>;
             return (
               <li key={key.id} data-linked-key={key.id}>
@@ -382,15 +381,15 @@ function LinkedKeys(props: { readonly model: AccountsPageModel }) {
   );
 }
 
-function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
+function DefaultAccounts({model}: {readonly model: CredentialsPageModel}) {
   return <section id="issuance-defaults" tabIndex={-1} data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
     <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。使用 xAI 默认连接前，账号还需取得该连接的访问权限。</p></InfoPopover></header>
     {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。<a href={model.canonicalUrl}>重新读取默认连接</a></p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
       const grant = `surface:${surface}`;
       const row = model.issuanceDefaults!.find(row => row.surface_grant === grant);
-      const provider = surface === "codex" ? "codex" : "grok";
-      const options = model.accounts.filter(account => account.provider === provider);
-      const current = options.find(account => account.id === row?.account_id);
+      const source = surface === "codex" ? "chatgpt" : "grok";
+      const options = model.credentials.filter(credential => credential.capability_source === source);
+      const current = options.find(credential => credential.id === row?.credential_id);
       const name = PRODUCT_ACCESS[surface].label;
       const params = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
       const formId = `default-${surface}`;
@@ -399,70 +398,70 @@ function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
         <form id={formId} className="credential-default-form" method="post" action={`/admin/ui/credential-defaults/${surface}`} data-action="credential-default" {...confirmationAttributes(warning)} data-confirm-credential="">
           <ReturnFields query={params.get("q") ?? ""} page={params.get("page") ?? "1"}/>
           <input type="hidden" name="confirm" value="1"/>
-          <NativeSelect id={`${formId}-account`} name="credential_account_id" defaultValue={current?.id ?? ""} required disabled={!options.some(account=>account.defaultEligible)}>
-            <NativeSelectOption value="" disabled>{row?.account_id ? "当前连接无法读取" : "未设置 · 请选择连接"}</NativeSelectOption>
-            {options.map(account => <NativeSelectOption key={account.key} value={account.id} disabled={!account.defaultEligible}>{presentText(account.label)} · {account.projection.statusLabel}{account.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(account,options)}</NativeSelectOption>)}
+          <NativeSelect id={`${formId}-account`} name="credential_id" defaultValue={current?.id ?? ""} required disabled={!options.some(credential=>credential.defaultEligible)}>
+            <NativeSelectOption value="" disabled>{row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接"}</NativeSelectOption>
+            {options.map(credential => <NativeSelectOption key={credential.key} value={credential.id} disabled={!credential.defaultEligible}>{presentText(credential.label)} · {credential.projection.statusLabel}{credential.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(credential,options)}</NativeSelectOption>)}
           </NativeSelect>
           <ConfirmationFallback message={warning.primary} details={warning.details}/>
-          {!options.some(account=>account.defaultEligible) ? <span className="record-subline">请先添加一个兼容的上游连接</span> : null}
+          {!options.some(credential=>credential.defaultEligible) ? <span className="record-subline">请先添加一个兼容的上游连接</span> : null}
         </form>
-        <Button type="submit" form={formId} variant="outline" aria-label={`保存 ${name} 默认连接`} disabled={!options.some(account=>account.defaultEligible)}>保存</Button></div>;
+        <Button type="submit" form={formId} variant="outline" aria-label={`保存 ${name} 默认连接`} disabled={!options.some(credential=>credential.defaultEligible)}>保存</Button></div>;
     })}</div>}
   </section>;
 }
 
-export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
+export function CredentialsPage({ model }: { readonly model: CredentialsPageModel }) {
   const search = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
-  const adding = search.get("task") === "add-account";
+  const adding = search.get("task") === "add-credential";
   const query = search.get("q") ?? "";
   const page = search.get("page") ?? "1";
-  const selected = model.accounts.find((account) => account.key === model.selectedAccountKey);
+  const selected = model.credentials.find((credential) => credential.key === model.selectedCredentialKey);
   const authorizing = selected?.projection.state === "authorizing";
-  const matches = model.accounts.filter((account) => `${account.label} ${account.id} ${account.provider === "codex" ? "ChatGPT" : "Grok"} ${account.projection.statusLabel} ${account.projection.admissionState === "paused" ? "已暂停" : ""}`.toLowerCase().includes(query.toLowerCase()));
-  const parentUrl = inventoryUrl(model.canonicalUrl, { account: null, task: null, page: null });
-  const detail = adding || model.selectedAccountKey !== null;
+  const matches = model.credentials.filter((credential) => `${credential.label} ${credential.id} ${credential.capability_source === "chatgpt" ? "ChatGPT" : "Grok"} ${credential.projection.statusLabel} ${credential.projection.admissionState === "paused" ? "已暂停" : ""}`.toLowerCase().includes(query.toLowerCase()));
+  const parentUrl = inventoryUrl(model.canonicalUrl, { credential: null, task: null, page: null });
+  const detail = adding || model.selectedCredentialKey !== null;
   const sections = [];
   if (selected && !authorizing) {
-    if (selected.provider === "codex" && model.dailyUsage !== undefined) sections.push({
-      id: "daily-usage", label: "每日限额", content: <AccountDailyUsage accountId={selected.id} {...model.dailyUsage} query={query} page={page} />
+    if (selected.capability_source === "chatgpt" && model.dailyUsage !== undefined) sections.push({
+      id: "daily-usage", label: "每日限额", content: <CredentialDailyUsage credentialId={selected.id} {...model.dailyUsage} query={query} page={page} />
     });
     if (model.linkedKeys) sections.push({
-      id: "account-keys", label: "关联密钥", content: <LinkedKeys model={model} />
+      id: "credential-keys", label: "关联密钥", content: <LinkedKeys model={model} />
     });
     if (model.snapshot) sections.push({
-      id: "upstream-usage", label: "上游用量", content: <section className="account-snapshot"><AccountDossier accountId={selected.id} snapshot={model.snapshot}/></section>
+      id: "upstream-usage", label: "上游用量", content: <section className="account-snapshot"><AccountDossier credentialId={selected.id} snapshot={model.snapshot}/></section>
     });
   }
   return (
-    <section aria-label="上游连接" className="accounts-workspace" data-view-role="accounts" data-credential-admin="true" data-auth-management="lifecycle" data-show-detail={detail ? "true" : "false"}>
+    <section aria-label="上游连接" className="accounts-workspace" data-view-role="credentials" data-credential-admin="true" data-auth-management="lifecycle" data-show-detail={detail ? "true" : "false"}>
       <ObjectWorkspace className="credential-object-workspace" task={<div className="credential-workspace-body">{detail ? (
-        <div className="account-detail" id="account-detail" tabIndex={-1} data-account-detail={model.selectedAccountKey ?? ""}>
-          {adding ? <Card className="account-create-task"><header className="task-card-head"><h2>添加上游连接</h2><TaskClose href={`${parentUrl}#accounts-list`} label="收起添加上游连接"/></header><AddAccountIsland control={{ query, page }} /></Card> : selected ? (
-            <IdentityCard account={selected} sections={sections} query={query} page={page} cancelUrl={accountDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#accounts-list`} admission={<AccountAdmission model={model}/>} model={model} disconnectBlock={model.retirement === null ? "请先重新读取停用影响" : model.retirement.live_keys.length > 0 ? "请先处理未撤销密钥绑定" : model.retirement.default_surfaces.length > 0 ? "请先处理默认连接" : null}/>
+        <div className="account-detail" id="credential-detail" tabIndex={-1} data-credential-detail={model.selectedCredentialKey ?? ""}>
+          {adding ? <Card className="account-create-task"><header className="task-card-head"><h2>添加上游连接</h2><TaskClose href={`${parentUrl}#credentials-list`} label="收起添加上游连接"/></header><AddAccountIsland control={{ query, page }} /></Card> : selected ? (
+            <IdentityCard credential={selected} sections={sections} query={query} page={page} cancelUrl={credentialDashboardUrl(model.canonicalUrl, selected.key)} closeHref={`${parentUrl}#credentials-list`} admission={<CredentialAdmission model={model}/>} model={model} disconnectBlock={model.retirement === null ? "请先重新读取停用影响" : model.retirement.live_keys.length > 0 ? "请先处理未撤销密钥绑定" : model.retirement.default_surfaces.length > 0 ? "请先处理默认连接" : null}/>
           ) : (
-            <Card className="workspace-section"><div className="task-card-head"><h2>没有这个连接</h2><TaskClose href={`${parentUrl}#accounts-list`} label="收起连接详情"/></div><p className="caption">这个连接已经不存在。</p></Card>
+            <Card className="workspace-section"><div className="task-card-head"><h2>没有这个连接</h2><TaskClose href={`${parentUrl}#credentials-list`} label="收起连接详情"/></div><p className="caption">这个连接已经不存在。</p></Card>
           )}
         </div>
-      ) : <DefaultAccounts model={model}/>}</div>} collection={<aside id="accounts-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">
+      ) : <DefaultAccounts model={model}/>}</div>} collection={<aside id="credentials-list" className="accounts-index" tabIndex={-1} aria-label="连接列表">
         {detail ? <Button type="button" variant="ghost" hidden className="credential-catalog-toggle" data-credential-catalog-toggle="" data-catalog-initial-open={query ? "true" : "false"} aria-controls="credential-catalog" aria-expanded="false" disabled={authorizing}><span>{selected ? presentText(selected.label) : adding ? "正在添加上游连接" : "选择连接"}</span><span>切换<Icon name="expand"/></span></Button> : null}
         <div id="credential-catalog" className="credential-catalog">
         <div className="accounts-toolbar">
-          {authorizing ? <Button variant="outline" disabled><Icon name="plus" />添加上游连接</Button> : <Button asChild variant={model.accounts.length ? "outline" : "default"}><TaskLink href={inventoryUrl(parentUrl, { task: "add-account" }, "account-detail")}><Icon name="plus" />添加上游连接</TaskLink></Button>}
+          {authorizing ? <Button variant="outline" disabled><Icon name="plus" />添加上游连接</Button> : <Button asChild variant={model.credentials.length ? "outline" : "default"}><TaskLink href={inventoryUrl(parentUrl, { task: "add-credential" }, "credential-detail")}><Icon name="plus" />添加上游连接</TaskLink></Button>}
         </div>
         {detail && !authorizing && <TaskLink className="action-link" href={`${parentUrl}#issuance-defaults`}>新密钥默认连接</TaskLink>}
         {authorizing ? <p role="status" className="caption">请先完成或取消当前授权。连接列表与其他设置暂时只读。</p> : null}
-        <fieldset className="oauth-task-controls" disabled={authorizing}><InventorySearchView control={{...inventorySearchControl(model.canonicalUrl, "q", "page", "搜索连接", "accounts-list"),...(authorizing ? {clearHref:null} : {})}} /></fieldset>
-        {query ? <p className="inventory-scope">{`${formatNumber(matches.length)} / ${formatNumber(model.accounts.length)} 个连接`}</p> : null}
+        <fieldset className="oauth-task-controls" disabled={authorizing}><InventorySearchView control={{...inventorySearchControl(model.canonicalUrl, "q", "page", "搜索连接", "credentials-list"),...(authorizing ? {clearHref:null} : {})}} /></fieldset>
+        {query ? <p className="inventory-scope">{`${formatNumber(matches.length)} / ${formatNumber(model.credentials.length)} 个连接`}</p> : null}
         <ul className="account-list" aria-label="上游连接">
-          {matches.length === 0 ? <li><p className="empty" data-empty={model.accounts.length ? "filter" : "none"}>{model.accounts.length ? "没有匹配的连接。" : "还没有上游连接。"}</p></li> : matches.map((account) => {
+          {matches.length === 0 ? <li><p className="empty" data-empty={model.credentials.length ? "filter" : "none"}>{model.credentials.length ? "没有匹配的连接。" : "还没有上游连接。"}</p></li> : matches.map((credential) => {
             const defaultLabels = (["codex", "grok", "xai"] as const).filter(surface =>
-              account.provider === (surface === "codex" ? "codex" : "grok") && model.issuanceDefaults?.some(row =>
-                row.surface_grant === `surface:${surface}` && row.account_id === account.id))
+              credential.capability_source === (surface === "codex" ? "chatgpt" : "grok") && model.issuanceDefaults?.some(row =>
+                row.surface_grant === `surface:${surface}` && row.credential_id === credential.id))
               .map(surface => PRODUCT_ACCESS[surface].label);
-            const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"}{disambiguation(account,model.accounts)}{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停接收请求</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
+            const identity = <><span className="account-identity"><strong>{presentText(credential.label)}</strong><small>{credential.capability_source === "chatgpt" ? "ChatGPT" : "Grok"}{disambiguation(credential,model.credentials)}{credential.capability_source === "chatgpt" ? <span data-credential-admission="" hidden={credential.projection.admissionState !== "paused"}> · 已暂停接收请求</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(credential.projection.state)}`}>{presentText(credential.projection.statusLabel)}</Badge></>;
             return (
-            <li key={account.key} data-account-key={account.key} data-credential-key={account.key}>
-              {authorizing ? <span className="account-link" aria-disabled="true" aria-current={account.key === model.selectedAccountKey ? "true" : undefined}>{identity}</span> : <TaskLink className="account-link" href={`${accountDashboardUrl(model.canonicalUrl, account.key)}#account-detail`} current={account.key === model.selectedAccountKey}>{identity}</TaskLink>}
+            <li key={credential.key} data-credential-key={credential.key}>
+              {authorizing ? <span className="account-link" aria-disabled="true" aria-current={credential.key === model.selectedCredentialKey ? "true" : undefined}>{identity}</span> : <TaskLink className="account-link" href={`${credentialDashboardUrl(model.canonicalUrl, credential.key)}#credential-detail`} current={credential.key === model.selectedCredentialKey}>{identity}</TaskLink>}
             </li>
           );})}
         </ul>

@@ -1,9 +1,9 @@
 import type { Locator, Page, WebSocketRoute } from "@playwright/test";
 import { test, expect, openNativeConfirmation, expectNoPageOverflow } from "./fixtures";
 
-const target = "/admin?view=credentials&account=codex%3Afixture-codex&range=30d&q=Synthetic";
-const admission = (page: Page) => page.locator('[data-account-detail="codex:fixture-codex"] [data-account-admission]');
-const admissionPosts = (requests: Array<{method: string; path: string}>) => requests.filter(request => request.method === "POST" && /\/codex-auths\/fixture-codex\/(pause|resume)$/.test(request.path));
+const target = "/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic";
+const admission = (page: Page) => page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-admission-control]');
+const admissionPosts = (requests: Array<{method: string; path: string}>) => requests.filter(request => request.method === "POST" && /\/admin\/ui\/credentials\/fixture-codex\/(pause|resume)$/.test(request.path));
 async function confirm(page: Page, form: Locator, script: boolean, label: string) {
   if (!script) {await openNativeConfirmation(form); await form.locator('[data-confirmation-fallback] input').check();}
   await form.getByRole("switch", {name: "ChatGPT · Synthetic Codex：允许新请求", exact: true}).click();
@@ -13,20 +13,21 @@ async function confirm(page: Page, form: Locator, script: boolean, label: string
 // Protect a reversible, exact-account operation through the real router and SQL.
 // Wrong implementations that logout, change bindings, or optimistically flip on
 // cancelled confirmation must fail; equivalent layout changes remain acceptable.
-for (const script of [true, false]) test.describe(`account admission script ${script}`, () => {
+for (const script of [true, false]) test.describe(`credential admission script ${script}`, () => {
   test.use({script, viewport: {width: script ? 1440 : 390, height: 900}, colorScheme: script ? "light" : "dark"});
   test("confirms pause and resume while preserving health, keys and stored defaults", async ({page, worker}) => {
     worker.seedAdminLayouts();
-    const before = worker.codexAdmissionFacts(); const keys = worker.keyMetadata();
+    const before = worker.credentialAdmissionFacts(); const keys = worker.keyMetadata();
     await page.goto(target);
     const form = admission(page).locator("form");
     const toggle = form.getByRole("switch");
     if (script) {
       await expect(form.locator('[data-confirmation-fallback]')).toBeHidden();
+      await expect(form).toHaveAttribute("data-impact-keys", "2");
+      await expect(form).toHaveAttribute("data-impact-bindings", "2");
       await toggle.click();
       const dialog = page.getByRole("alertdialog");
       await expect(dialog).toContainText("Synthetic Codex（fixture-codex）");
-      await expect(dialog).toContainText("2 个未撤销密钥、2 项绑定");
       await expect(dialog).toContainText("已接受的请求或外部任务不会因此取消");
       await expect(dialog).toContainText("当前默认连接保留");
       await dialog.getByRole("button", {name:"取消",exact:true}).click();
@@ -37,32 +38,32 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     }
     await expect(toggle).toBeChecked();
     expect(admissionPosts(worker.requests)).toHaveLength(0);
-    expect(worker.codexAdmissionFacts()).toEqual(before);
+    expect(worker.credentialAdmissionFacts()).toEqual(before);
 
     await confirm(page, form, script, "暂停接收请求");
-    await expect(page.locator('[data-mutation-flash="codex_admission"]')).toBeVisible();
+    await expect(page.locator('[data-mutation-flash="credential_admission"]')).toBeVisible();
     await expect(toggle).not.toBeChecked();
-    await expect(form).toHaveAttribute("action", "/admin/ui/codex-auths/fixture-codex/resume");
-    await expect(page.locator('[data-codex-admin] [data-credential-status]')).toHaveText("已连接");
-    await expect(page.locator('[data-account-key="grok:fixture-grok"]')).not.toContainText("已暂停");
+    await expect(form).toHaveAttribute("action", "/admin/ui/credentials/fixture-codex/resume");
+    await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"] [data-credential-status]')).toHaveText("已连接");
+    await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).not.toContainText("已暂停");
     await page.getByRole("link", {name:"新密钥默认连接",exact:true}).click();
-    const currentDefault = page.locator('#default-codex-account option[value="fixture-codex"]');
+    const currentDefault = page.locator('#default-chatgpt-credential option[value="fixture-codex"]');
     await expect(currentDefault).toHaveJSProperty("selected", true);
     await expect(currentDefault).toBeDisabled();
     await page.goto(target);
-    expect(worker.codexAdmissionFacts()).toEqual({...before,account:{...before.account,admission_state:"paused"}});
+    expect(worker.credentialAdmissionFacts()).toEqual({...before,credential:{...before.credential,admission_state:"paused"}});
     expect(worker.keyMetadata()).toEqual(keys);
-    const read = await page.request.get("/admin/codex-auths");
+    const read = await page.request.get("/admin/credentials");
     expect(read.status()).toBe(200);
-    expect((await read.json()).auths.find((account: {id:string}) => account.id === "fixture-codex")).toMatchObject({status:"active",admission_state:"paused"});
+    expect((await read.json()).credentials.find((credential: {id:string}) => credential.id === "fixture-codex")).toMatchObject({status:"active",admission_state:"paused"});
 
     await confirm(page, form, script, "恢复接收请求");
-    await expect(page.locator('[data-mutation-flash="codex_admission"]')).toBeVisible();
+    await expect(page.locator('[data-mutation-flash="credential_admission"]')).toBeVisible();
     await expect(toggle).toBeChecked();
-    expect(worker.codexAdmissionFacts()).toEqual(before); expect(worker.keyMetadata()).toEqual(keys);
-    expect(admissionPosts(worker.requests).map(request=>request.path)).toEqual(["/admin/ui/codex-auths/fixture-codex/pause","/admin/ui/codex-auths/fixture-codex/resume"]);
-    await page.locator('[data-mutation-flash="codex_admission"]').getByRole("link", {name:"查看当前连接",exact:true}).click();
-    expect(new URL(page.url()).searchParams.get("account")).toBe("codex:fixture-codex");
+    expect(worker.credentialAdmissionFacts()).toEqual(before); expect(worker.keyMetadata()).toEqual(keys);
+    expect(admissionPosts(worker.requests).map(request=>request.path)).toEqual(["/admin/ui/credentials/fixture-codex/pause","/admin/ui/credentials/fixture-codex/resume"]);
+    await page.locator('[data-mutation-flash="credential_admission"]').getByRole("link", {name:"查看当前连接",exact:true}).click();
+    expect(new URL(page.url()).searchParams.get("credential")).toBe("chatgpt:fixture-codex");
     await expectNoPageOverflow(page);
   });
 
@@ -120,7 +121,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     await section.getByRole("spinbutton", { name: "默认每日上限（%）" }).fill("12");
     await section.getByRole("spinbutton", { name: "周三" }).fill("18");
     await section.getByRole("button", { name: "保存每日规则" }).click();
-    await expect(page.locator('[data-mutation-flash="codex_daily_usage"]')).toBeVisible();
+    await expect(page.locator('[data-mutation-flash="credential_daily_usage"]')).toBeVisible();
     await expect(state).toHaveAttribute("data-daily-usage-state", "enabled");
     await expect(state).toContainText("18%");
     await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("30%");
@@ -131,7 +132,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
     await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("12%");
     await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
-    await expect(page.locator('[data-mutation-flash="codex_daily_usage"]')).toBeHidden();
+    await expect(page.locator('[data-mutation-flash="credential_daily_usage"]')).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
 
     await section.getByRole("button", { name: "移除 2026-06-24 的上限" }).click();
@@ -152,11 +153,11 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
 test("an uncertain pause blocks replay and reconciles the exact committed account", async ({page, worker}) => {
   await page.goto(target);
   await expect(admission(page).locator('[data-confirmation-fallback]')).toBeHidden();
-  const write = worker.hold({method:"POST",path:"/admin/ui/codex-auths/fixture-codex/pause"});
+  const write = worker.hold({method:"POST",path:"/admin/ui/credentials/fixture-codex/pause"});
   try {
     await confirm(page, admission(page).locator("form"), true, "暂停接收请求");
     await write.entered;
-    expect(worker.codexAdmissionFacts().account?.admission_state).toBe("paused");
+    expect(worker.credentialAdmissionFacts().credential?.admission_state).toBe("paused");
     // The server has committed, but no success response has arrived in this page.
     await expect(admission(page).getByRole("switch")).toBeChecked();
     await page.getByRole("button", {name:"停止等待",exact:true}).click();
@@ -168,7 +169,7 @@ test("an uncertain pause blocks replay and reconciles the exact committed accoun
     await page.locator('[data-dashboard-notice]').getByRole("link", {name:"查看当前状态",exact:true}).click();
     await expect(admission(page).getByRole("switch")).not.toBeChecked();
     await expect(admission(page).getByRole("switch")).toBeEnabled();
-    await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/codex-auths/fixture-codex/resume");
+    await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/resume");
     expect(admissionPosts(worker.requests)).toHaveLength(1);
   } finally { write.release(); }
 });
@@ -185,9 +186,9 @@ test("a metadata pause invalidates the stale control and keeps the exact recover
   await expect(admission(page).getByRole("switch")).toBeDisabled();
   await expect(admission(page).getByRole("switch")).not.toBeChecked();
   await expect(admission(page).locator('[data-credential-admission]')).toBeVisible();
-  await expect(page.locator('[data-codex-admin] [data-credential-status]')).toHaveText("已连接");
-  await expect(page.locator('[data-action="refresh-codex"] button')).toBeEnabled();
-  await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/codex-auths/fixture-codex/pause");
+  await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"] [data-credential-status]')).toHaveText("已连接");
+  await expect(page.locator('[data-action="refresh-chatgpt"] button')).toBeEnabled();
+  await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/pause");
   await expect(search).toHaveValue("unfinished search");
   await admission(page).getByRole("link", {name:"查看当前状态",exact:true}).click();
   await expect(admission(page).getByRole("switch")).not.toBeChecked();

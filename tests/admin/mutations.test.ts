@@ -14,8 +14,8 @@ const { consoleUnknownOutcome } = await vi.importActual<{
 
 let dispose: (() => void) | null = null;
 beforeEach(() => {
-  history.replaceState(null, "", "/admin?view=access");
-  document.body.innerHTML = new DOMParser().parseFromString(dashboardHtml("access", '<form method="post" action="/admin/ui/keys"><input name="user_id" value="Alex"><button type="submit" name="confirm" value="1">创建密钥</button></form>'), "text/html").body.innerHTML;
+  history.replaceState(null, "", "/admin?view=people");
+  document.body.innerHTML = new DOMParser().parseFromString(dashboardHtml("people", '<form method="post" action="/admin/ui/keys"><input name="user_id" value="Alex"><button type="submit" name="confirm" value="1">创建密钥</button></form>'), "text/html").body.innerHTML;
   browserLayout();
 });
 afterEach(() => { dispose?.(); dispose = null; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -30,7 +30,7 @@ describe("bounded mutation outcomes", () => {
     dispose = () => {stopMutations(); navigation.dispose();};
     let reject!: (error: Error) => void;
     const fetch = vi.fn().mockReturnValueOnce(new Promise<Response>((_resolve, fail) => {reject = fail;}))
-      .mockResolvedValueOnce(new Response(dashboardHtml("access", '<p data-current-state>Current server state</p>'), {headers:{"Content-Type":"text/html"}}));
+      .mockResolvedValueOnce(new Response(dashboardHtml("people", '<p data-current-state>Current server state</p>'), {headers:{"Content-Type":"text/html"}}));
     vi.stubGlobal("fetch", fetch);
     const form = element("form", HTMLFormElement);
     submit(form);
@@ -78,15 +78,15 @@ describe("bounded mutation outcomes", () => {
     expect(leaving.defaultPrevented).toBe(false);
   });
   it.each(["network", "invalid-html", "server-error"])("blocks replay when the result is unknown: %s", async (failure) => {
-    history.replaceState(null, "", "/admin?view=access&person=Alex&task=give-access");
+    history.replaceState(null, "", "/admin?view=people&person=Alex&task=give-access");
     const fetch = vi.fn(); if (failure === "network") fetch.mockRejectedValue(new Error("connection lost")); else fetch.mockResolvedValue(new Response(failure === "invalid-html" ? "<h1>Login</h1>" : "", {status: 503, headers: {"Content-Type": "text/html"}}));
     vi.stubGlobal("fetch", fetch); const navigation = start(); const form = element("form", HTMLFormElement); submit(form);
     await vi.waitFor(() => expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", expect.any(URL), "查看当前状态"));
-    expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", new URL("/admin?view=access&person=Alex", location.href), "查看当前状态");
+    expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", new URL("/admin?view=people&person=Alex", location.href), "查看当前状态");
     submit(form); expect(fetch).toHaveBeenCalledTimes(1); expect(element("button[type=submit]", HTMLButtonElement).disabled).toBe(true); expect(navigation.discardDraft).toHaveBeenCalledWith(form);
   });
   it("accepts a bounded one-time result even when a subsequent page read failed", async () => {
-    const html = dashboardHtml("access").replace('data-dashboard-view="access"', 'data-dashboard-view="access" data-dashboard-mutation="key_created"');
+    const html = dashboardHtml("people").replace('data-dashboard-view="people"', 'data-dashboard-view="people" data-dashboard-mutation="key_created"');
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(html, {status: 503, headers: {"Content-Type": "text/html"}}))); const navigation = start(); const form = element("form", HTMLFormElement); submit(form);
     await vi.waitFor(() => expect(navigation.showMutationResult).toHaveBeenCalledWith(expect.any(Document), form)); expect(navigation.discardDraft).not.toHaveBeenCalled();
   });
@@ -105,7 +105,7 @@ describe("bounded mutation outcomes", () => {
     await vi.waitFor(() => expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", expect.any(URL), "查看当前状态")); expect(fetch).toHaveBeenCalledTimes(1);
   });
   it.each(["查看当前连接", "查看默认连接"])("uses the owning input-error GET label: %s", async label => {
-    const target = "/admin?view=credentials&account=codex%3Acurrent";
+    const target = "/admin?view=credentials&credential=chatgpt%3Acurrent";
     const html = dashboardHtml("credentials", `<section data-mutation-input-error><p>请检查连接选择。</p><a data-rejected-read href="${target}">${label}</a></section>`)
       .replace('data-dashboard-view="credentials"','data-dashboard-view="credentials" data-dashboard-mutation="credential_task_error"');
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(html,{status:422,headers:{"Content-Type":"text/html"}})));
@@ -115,7 +115,7 @@ describe("bounded mutation outcomes", () => {
     expect(element("main",HTMLElement).dataset.consoleOutcome).toBe("rejected");
   });
   it("accepts an explicit public unknown result without retaining private state or replaying", async () => {
-    const target = "/admin?view=credentials&account=codex%3Acurrent";
+    const target = "/admin?view=credentials&credential=chatgpt%3Acurrent";
     const html = `<title>暂时无法确认当前账号 · Agency Relay</title><main id="content" data-console-terminal-result="unknown" data-console-next="${target}"><div data-console-recovery data-recovery-state="unavailable"><h1>暂时无法确认当前账号</h1><p data-console-outcome="unknown">操作结果尚未确认，可能已经执行。</p><a href="${target}">查看当前连接</a></div></main>`;
     const fetch = vi.fn().mockResolvedValue(new Response(html,{status:503,headers:{"Content-Type":"text/html"}})); vi.stubGlobal("fetch",fetch);
     const ended = vi.fn(); document.addEventListener("console:document-ended",ended);
@@ -129,7 +129,7 @@ describe("bounded mutation outcomes", () => {
     } finally {document.removeEventListener("console:document-ended",ended);}
   });
   it("accepts the owning public consoleDocument recovery composition after staged authority loss", async () => {
-    const target = "/admin?view=credentials&account=grok%3Acurrent";
+    const target = "/admin?view=credentials&credential=grok%3Acurrent";
     const response = consoleUnknownOutcome(target); expect(response.status).toBe(403);
     const fetch = vi.fn().mockResolvedValue(response); vi.stubGlobal("fetch",fetch);
     const navigation = start(); submit(element("form",HTMLFormElement));
@@ -140,7 +140,7 @@ describe("bounded mutation outcomes", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
   it.each(["actor", "navigation", "form", "extra-shell"] as const)("rejects a public unknown response mixed with private authority or controls: %s", async projection => {
-    const response = consoleUnknownOutcome("/admin?view=credentials&account=grok%3Acurrent");
+    const response = consoleUnknownOutcome("/admin?view=credentials&credential=grok%3Acurrent");
     const doc = new DOMParser().parseFromString(await response.text(),"text/html");
     const extra = {actor:'<span data-console-actor-id="actor-A"></span>',navigation:'<nav data-member-nav="true"></nav>',form:'<form method="post" action="/admin/ui/keys"></form>',"extra-shell":'<div class="shell"><p>Former private content</p></div>'}[projection];
     doc.body.insertAdjacentHTML("beforeend",extra);
@@ -148,16 +148,16 @@ describe("bounded mutation outcomes", () => {
     const navigation = start(); const form = element("form",HTMLFormElement); submit(form);
     await vi.waitFor(() => expect(element("main",HTMLElement).dataset.dashboardMutationBlocked).toBe("true"));
     expect(document.querySelector("[data-console-terminal-result]")).toBeNull(); expect(navigation.showMutationResult).not.toHaveBeenCalled();
-    expect(location.pathname + location.search).toBe("/admin?view=access"); submit(form); expect(fetch).toHaveBeenCalledOnce();
+    expect(location.pathname + location.search).toBe("/admin?view=people"); submit(form); expect(fetch).toHaveBeenCalledOnce();
   });
   it.each(["foreign-target", "different-link", "private-projection", "legacy-login"])("does not treat invalid unknown markup as an authoritative terminal: %s", async invalid => {
     const target = invalid === "foreign-target" ? "https://other.example.test/admin?view=credentials" : invalid === "legacy-login" ? "/login" : "/admin?view=credentials";
-    const link = invalid === "different-link" ? "/admin?view=access" : target;
+    const link = invalid === "different-link" ? "/admin?view=people" : target;
     const html = `<main id="content" data-console-terminal-result="unknown" data-console-next="${target}"><div data-console-recovery><h1>暂时无法确认</h1><p data-console-outcome="unknown">未知结果</p><a href="${link}">查看当前状态</a></div>${invalid === "private-projection" ? '<div class="shell">Old private projection</div>' : ''}</main>`;
     const fetch = vi.fn().mockResolvedValue(new Response(html,{status:403,headers:{"Content-Type":"text/html"}})); vi.stubGlobal("fetch",fetch);
     const navigation = start(); const form = element("form",HTMLFormElement); submit(form);
     await vi.waitFor(() => expect(element("main",HTMLElement).dataset.dashboardMutationBlocked).toBe("true"));
-    expect(location.pathname + location.search).toBe("/admin?view=access");
+    expect(location.pathname + location.search).toBe("/admin?view=people");
     expect(document.querySelector("[data-console-terminal-result]")).toBeNull();
     expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", expect.any(URL), "查看当前状态");
     submit(form); expect(fetch).toHaveBeenCalledOnce();
@@ -169,7 +169,7 @@ it('does not apply a delayed mutation response after the document is discarded',
   const fetch = vi.fn().mockReturnValue(new Promise<Response>(done => {complete=done;})); vi.stubGlobal('fetch',fetch);
   const navigation = start(); submit(element('form',HTMLFormElement)); dispose?.();
   const notices = vi.mocked(navigation.notice).mock.calls.length;
-  const result = dashboardHtml('access').replace('data-dashboard-view="access"','data-dashboard-view="access" data-dashboard-mutation="key_created"');
+  const result = dashboardHtml('people').replace('data-dashboard-view="people"','data-dashboard-view="people" data-dashboard-mutation="key_created"');
   complete(new Response(result,{headers:{'Content-Type':'text/html'}}));
   await new Promise(done => setTimeout(done,0));
   expect(navigation.showMutationResult).not.toHaveBeenCalled(); expect(navigation.notice).toHaveBeenCalledTimes(notices);

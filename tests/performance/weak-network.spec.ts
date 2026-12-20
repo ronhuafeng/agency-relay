@@ -11,8 +11,8 @@ declare global { interface Window { weakNetworkLab: { shifts: Shift[]; lcp: numb
 
 // Five cold/warm pairs and ordinary navigations have a bounded six-minute window.
 test.setTimeout(360_000);
-const source = '/admin?view=access';
-const target = '/admin?view=quotas';
+const source = '/admin?view=people';
+const target = '/admin?view=credits';
 const repetitions = 5;
 const profile = { latencyMs: 150, downloadBytesPerSecond: 125_000, uploadBytesPerSecond: 125_000, cpuRate: 1 };
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -39,7 +39,7 @@ async function measuredLoad(page: Page, navigate: () => Promise<unknown>) {
   try {
     await performanceSession.send('Performance.enable', { timeDomain: 'threadTicks' });
     await navigate();
-    await painted(page, 'access');
+    await painted(page, 'people');
     const observed = await scalars(page);
     expect(observed.canonicalRuntimeCount).toBe(1);
     expect(observed.resourceTiming.runtime).not.toBeNull();
@@ -139,7 +139,7 @@ for (const width of [390, 1440]) test(`150 ms RTT / 1 Mbps ${width}px: cold, war
           // Measure the real default link on each revision. The baseline may
           // intercept it; the candidate delegates ordinary pages to the browser.
           // Historical paired enhanced/native evidence owns that design choice.
-          await page.goto(source, { waitUntil: 'load' }); await painted(page, 'access');
+          await page.goto(source, { waitUntil: 'load' }); await painted(page, 'people');
           if (width < 1000) await page.locator('.nav-toggle-label').click();
           const marker = await page.locator('.nav-rail').elementHandle();
           const link = page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true });
@@ -147,7 +147,7 @@ for (const width of [390, 1440]) test(`150 ms RTT / 1 Mbps ${width}px: cold, war
           const response = page.waitForResponse(response => response.request().method() === 'GET' && response.url() === new URL(target, ORIGIN).href);
           const started = performance.now();
           await link.click({noWaitAfter: true});
-          await painted(page, 'quotas');
+          await painted(page, 'credits');
           const completionMs = performance.now() - started;
           expect(page.url()).toBe(new URL(target, ORIGIN).href);
           const result = await response; expect(result.status()).toBe(200); await result.finished();

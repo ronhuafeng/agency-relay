@@ -14,9 +14,9 @@ import { createTestD1 } from "../support/sqlite-d1";
 const now = new Date("2026-10-02T12:00:00.000Z");
 const at = now.toISOString();
 const grant = "surface:codex";
-const operator: KeyActor = {kind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"setup"};
+const operator: KeyActor = {actorKind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"setup"};
 const human = (id = "owner", role: "user" | "admin" = "user"): ConsolePrincipal => ({id,email:`${id}@example.com`,role,status:"active",sessionEpoch:0});
-const actor = (id = "owner", role: "user" | "admin" = "user", serviceId?: string): KeyActor => ({kind:"access",userId:id,email:`${id}@example.com`,role,subject:null,sessionEpoch:0,requestId:"operation",...(serviceId ? {delegatedServiceId:serviceId} : {})});
+const actor = (id = "owner", role: "user" | "admin" = "user", serviceId?: string): KeyActor => ({actorKind:"access",userId:id,email:`${id}@example.com`,role,subject:null,sessionEpoch:0,requestId:"operation",...(serviceId ? {delegatedServiceId:serviceId} : {})});
 async function setup(db: ReturnType<typeof createTestD1>) {
   const env = {DB:db.binding,CONSOLE_EMAIL_DOMAIN:"example.com",API_KEY_HASH_PEPPER:"synthetic-delegation-pepper"} as Env;
   for (const id of ["owner","next","admin"]) seedUser(db,{id,email:`${id}@example.com`,role:id === "admin" ? "admin" : "user",login_capable:true,at});
@@ -26,7 +26,7 @@ async function setup(db: ReturnType<typeof createTestD1>) {
   setAllowance(db,100);
   seedCredential(db,{id:"account",label:"Synthetic",at});
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
-  const issue = (who: KeyActor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_account_id:"account"}],action:"key.create"},now);
+  const issue = (who: KeyActor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_id:"account"}],action:"key.create"},now);
   const key = await issue(operator);
   seedCreditUsage(db,{user_id:service.id,surface_grant:grant,period_start:"2026-10-01",consumed_credits:3,admitted_attempts:3,last_seen_at:at});
   db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at,total_tokens) VALUES ('prior','codex.responses',?,?,'ok',?,7)").run(service.id,key.id,at);

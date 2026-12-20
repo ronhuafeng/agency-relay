@@ -84,7 +84,7 @@ describe("Grok Execution Plans", () => {
     })]);
   });
 
-  it("forwards a proven xAI catalog path with the subscription OAuth slot", async () => {
+  it("forwards a proven xAI catalog path with the Grok credential slot", async () => {
     const upstreamBody = JSON.stringify({ models: [{ id: "provider-owned" }] });
     const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/language-models?limit=1");

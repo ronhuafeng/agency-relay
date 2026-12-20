@@ -35,10 +35,9 @@ function invalidDashboardQuery(): DashboardInputError {
   return new DashboardInputError("invalid dashboard query");
 }
 
-export function dashboardAccountForMutation(flash: DashboardMutationFlash | null | undefined): string | null {
-  if (flash && "provider" in flash && flash.provider && "account_id" in flash && flash.account_id) return `${flash.provider}:${flash.account_id}`;
-  if (flash?.kind.startsWith("codex_") && "auth_id" in flash) return `codex:${flash.auth_id}`;
-  if (flash?.kind.startsWith("grok_") && "account_id" in flash) return `grok:${flash.account_id}`;
+/** The `chatgpt:<id>` or `grok:<id>` key of the credential a mutation changed. */
+export function dashboardCredentialForMutation(flash: DashboardMutationFlash | null | undefined): string | null {
+  if (flash && "capability_source" in flash && flash.capability_source && "credential_id" in flash && flash.credential_id) return `${flash.capability_source}:${flash.credential_id}`;
   return null;
 }
 
@@ -90,10 +89,10 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
 
   const dataAsOf = input.now.toISOString();
   const setupResult = view === "setup" && (input.mutationFlash?.kind === "key_created" || input.mutationFlash?.kind === "key_replacement_created") ? input.mutationFlash : null;
-  const requestedPerson = ["access", "setup", "usage", "control-audit"].includes(view) ? input.url.searchParams.get("person") ?? setupResult?.user_id ?? null : null;
+  const requestedPerson = ["people", "setup", "usage", "control-audit"].includes(view) ? input.url.searchParams.get("person") ?? setupResult?.user_id ?? null : null;
   const task = input.url.searchParams.get("task");
   const requestedKey = input.url.searchParams.get("key") ?? setupResult?.key_id ?? null;
-  const requestedAccount = view === "credentials" ? input.url.searchParams.get("account") ?? dashboardAccountForMutation(input.mutationFlash) : null;
+  const requestedCredential = view === "credentials" ? input.url.searchParams.get("credential") ?? dashboardCredentialForMutation(input.mutationFlash) : null;
   const inventoryQuery = new URLSearchParams();
   for (const key of ["kind", "q", "page", "page_size", "key_q", "key_page", ...(view === "usage" ? ["plan", "model", "group"] : []), ...REQUEST_HISTORY_FIELDS]) {
     const value = input.url.searchParams.get(key)?.trim();
@@ -106,8 +105,8 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   }
   const base = {
     appEnabled: input.url.hostname === input.env.ADMIN_DASHBOARD_HOST,
-    canonicalUrl: `${input.url.pathname}?view=${view}${range ? `&range=${range.trend.key}` : ""}${runtimeQuery.size ? `&${runtimeQuery}` : ""}${requestedPerson === null ? "" : `&person=${encodeURIComponent(requestedPerson)}`}${task ? `&task=${task}` : ""}${requestedKey === null ? "" : `&key=${encodeURIComponent(requestedKey)}`}${requestedAccount === null ? "" : `&account=${encodeURIComponent(requestedAccount)}`}${inventoryQuery.size ? `&${inventoryQuery}` : ""}`,
-    documentTitle: `${requestedAccount !== null ? "连接详情" : task === "add-account" ? "添加上游连接" : task === "sync-configuration" ? "生成配置文件" : requestedKey !== null ? view === "setup" ? "客户端配置" : "密钥详情" : task === "give-access" ? "创建密钥" : task === "add-person" ? "添加成员" : task === "add-service" ? "创建服务账号" : dashboardViewTitle(view)} · Agency Relay 控制台`,
+    canonicalUrl: `${input.url.pathname}?view=${view}${range ? `&range=${range.trend.key}` : ""}${runtimeQuery.size ? `&${runtimeQuery}` : ""}${requestedPerson === null ? "" : `&person=${encodeURIComponent(requestedPerson)}`}${task ? `&task=${task}` : ""}${requestedKey === null ? "" : `&key=${encodeURIComponent(requestedKey)}`}${requestedCredential === null ? "" : `&credential=${encodeURIComponent(requestedCredential)}`}${inventoryQuery.size ? `&${inventoryQuery}` : ""}`,
+    documentTitle: `${requestedCredential !== null ? "连接详情" : task === "add-credential" ? "添加上游连接" : task === "sync-configuration" ? "生成配置文件" : requestedKey !== null ? view === "setup" ? "客户端配置" : "密钥详情" : task === "give-access" ? "创建密钥" : task === "add-person" ? "添加成员" : task === "add-service" ? "创建服务账号" : dashboardViewTitle(view)} · Agency Relay 控制台`,
     operatorId: input.identity.userId ?? null,
     operatorLabel: input.identity.email ?? "已登录的管理员",
     nowMs: input.now.getTime(),
@@ -118,17 +117,17 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   const trace = read ?? new ConsoleRead(undefined, view);
   trace.stage = "view";
   try {
-    const load = () => loadDashboard(input, page, {person: requestedPerson, key: requestedKey, account: requestedAccount, task, inventory: inventoryQuery});
+    const load = () => loadDashboard(input, page, {person: requestedPerson, key: requestedKey, credential: requestedCredential, task, inventory: inventoryQuery});
     // Only these reports are bounded, local reads. Never replay a provider
     // snapshot, a mutation response, a task or the whole document handler.
-    const retryable = !input.mutationFlash && !task && ["audit", "control-audit", "surfaces", "quotas"].includes(view);
+    const retryable = !input.mutationFlash && !task && ["requests", "control-audit", "routes", "credits"].includes(view);
     const model = await (read && retryable ? read.readOnly("view", load) : load());
     trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.
     // A selection that names no declared tool service is a missing object: answered once, never polled.
     const missing = model.view === "runtime" && model.selectedId !== null && !model.installations.some(row => row.id === model.selectedId);
-    const revision = !input.mutationFlash && !task && !missing && !(view === "credentials" && requestedAccount)
+    const revision = !input.mutationFlash && !task && !missing && !(view === "credentials" && requestedCredential)
       ? await consoleDataRevision(model, input.now.getTime()) : undefined;
     const unchanged = unchangedConsoleRead(input.unchangedRevision, revision, input.identity.userId);
     if (unchanged) return unchanged;
@@ -153,10 +152,10 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange | null {
     throw new DashboardInputError("invalid request history query");
   }
   const entries = [...url.searchParams.entries()];
-  const allowed = new Set(["range", "view", "group", "plan", "status", "limit", "model", "person", "task", "key", "account", "kind", "q", "page", "page_size", "key_q", "key_page", "installation", "section", ...REQUEST_HISTORY_FIELDS]);
+  const allowed = new Set(["range", "view", "group", "plan", "status", "limit", "model", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "installation", "section", ...REQUEST_HISTORY_FIELDS]);
   if (
     entries.some(([key]) => !allowed.has(key))
-    || (url.searchParams.has("group") && (url.searchParams.get("view") !== "usage" || url.searchParams.getAll("group").length !== 1 || !["upstream", "user", "model"].includes(url.searchParams.get("group")!)))
+    || (url.searchParams.has("group") && (url.searchParams.get("view") !== "usage" || url.searchParams.getAll("group").length !== 1 || !["credential", "user", "model"].includes(url.searchParams.get("group")!)))
     || url.searchParams.get("view")==="search" && (!url.searchParams.get("q")?.trim() || entries.some(([key])=>key!=="view" && key!=="q"))
     || (url.searchParams.has("installation")&&(url.searchParams.get("view")!=="runtime"||url.searchParams.getAll("installation").length!==1||!/^[a-z][a-z0-9-]{0,63}$/.test(url.searchParams.get("installation")!)))
     || (url.searchParams.has("section") && (url.searchParams.get("view") !== "runtime" || !url.searchParams.has("installation")
@@ -168,13 +167,13 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange | null {
     || (url.searchParams.get("view") === "control-audit" && url.searchParams.has("person") && (!url.searchParams.get("person")?.trim() || url.searchParams.get("person")!.length > 256 || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("person")!)))
     || url.searchParams.getAll("task").length > 1
     || url.searchParams.getAll("key").length > 1
-    || url.searchParams.getAll("account").length > 1
-    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["everyone", "human", "admin", "service"].includes(url.searchParams.get("kind")!)))
-    || (url.searchParams.has("page_size") && (url.searchParams.getAll("page_size").length !== 1 || url.searchParams.get("view") !== "access" || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === url.searchParams.get("page_size"))))
-    || (url.searchParams.has("account") && (url.searchParams.get("view") !== "credentials" || !/^(codex|grok):\S[\s\S]*$/.test(url.searchParams.get("account")!) || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("account")!) || url.searchParams.has("task")))
-    || (url.searchParams.has("key") && (!["access", "setup"].includes(url.searchParams.get("view") ?? "") || !url.searchParams.get("person")?.trim() || !url.searchParams.get("key")?.trim() || url.searchParams.has("task") && !(url.searchParams.get("view") === "setup" && url.searchParams.get("task") === "sync-configuration")))
+    || url.searchParams.getAll("credential").length > 1
+    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "people" || !["everyone", "human", "admin", "service"].includes(url.searchParams.get("kind")!)))
+    || (url.searchParams.has("page_size") && (url.searchParams.getAll("page_size").length !== 1 || url.searchParams.get("view") !== "people" || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === url.searchParams.get("page_size"))))
+    || (url.searchParams.has("credential") && (url.searchParams.get("view") !== "credentials" || !/^(chatgpt|grok):\S[\s\S]*$/.test(url.searchParams.get("credential")!) || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("credential")!) || url.searchParams.has("task")))
+    || (url.searchParams.has("key") && (!["people", "setup"].includes(url.searchParams.get("view") ?? "") || !url.searchParams.get("person")?.trim() || !url.searchParams.get("key")?.trim() || url.searchParams.has("task") && !(url.searchParams.get("view") === "setup" && url.searchParams.get("task") === "sync-configuration")))
     || (url.searchParams.get("view") === "setup" && url.searchParams.has("person") && !url.searchParams.has("key"))
-    || (url.searchParams.has("task") && (url.searchParams.get("task") === "sync-configuration" ? url.searchParams.get("view") !== "setup" || url.searchParams.has("person") && !url.searchParams.has("key") : url.searchParams.get("task") === "add-account" ? url.searchParams.get("view") !== "credentials" || url.searchParams.has("person") : !["add-person", "add-service", "give-access"].includes(url.searchParams.get("task")!) || url.searchParams.get("view") !== "access"))
+    || (url.searchParams.has("task") && (url.searchParams.get("task") === "sync-configuration" ? url.searchParams.get("view") !== "setup" || url.searchParams.has("person") && !url.searchParams.has("key") : url.searchParams.get("task") === "add-credential" ? url.searchParams.get("view") !== "credentials" || url.searchParams.has("person") : !["add-person", "add-service", "give-access"].includes(url.searchParams.get("task")!) || url.searchParams.get("view") !== "people"))
     || (url.searchParams.get("task") === "give-access" && !url.searchParams.get("person")?.trim())
   ) {
     throw invalidDashboardQuery();
@@ -182,8 +181,8 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange | null {
   for (const field of ["q", "page", "key_q", "key_page"]) {
     if (!url.searchParams.has(field)) continue;
     if (url.searchParams.getAll(field).length !== 1
-      || (!["access", "setup"].includes(url.searchParams.get("view") ?? "") && !(url.searchParams.get("view") === "runtime" && url.searchParams.has("installation") && ["q","page"].includes(field)) && !(["usage","search"].includes(url.searchParams.get("view") ?? "") && field === "q") && !(url.searchParams.get("view") === "credentials" && (field === "q" || field === "page" && url.searchParams.has("account"))))
-      || field.startsWith("key_") && (url.searchParams.get("view") !== "access" || !url.searchParams.get("person")?.trim())) throw new DashboardInputError("invalid inventory query");
+      || (!["people", "setup"].includes(url.searchParams.get("view") ?? "") && !(url.searchParams.get("view") === "runtime" && url.searchParams.has("installation") && ["q","page"].includes(field)) && !(["usage","search"].includes(url.searchParams.get("view") ?? "") && field === "q") && !(url.searchParams.get("view") === "credentials" && (field === "q" || field === "page" && url.searchParams.has("credential"))))
+      || field.startsWith("key_") && (url.searchParams.get("view") !== "people" || !url.searchParams.get("person")?.trim())) throw new DashboardInputError("invalid inventory query");
     const value = url.searchParams.get(field)!;
     if (field.endsWith("page")) {
       if (!isDashboardPageToken(value)) throw new DashboardInputError("invalid inventory page");
@@ -201,8 +200,8 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange | null {
         if (url.searchParams.getAll(page).length > 1) throw new Error("Repeated usage filter");
         if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
       }
-      if (usage) params.set("breakdown", "upstream");
-      const query = parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowUpstream: usage});
+      if (usage) params.set("breakdown", "credential");
+      const query = parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowCredential: usage});
       return {trend, query, emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, rawUsageUrl: `/admin/usage?${params}`};
     } catch { throw new DashboardInputError("invalid usage query"); }
   }
@@ -223,7 +222,7 @@ function parseDashboardView(url: URL): DashboardViewKey {
 }
 
 /** A form may return only to its own valid dashboard key address. */
-export function dashboardKeyReturnUrl(value: string | null, action: URL, keyId: string, now: Date, view: "access" | "setup" = "access"): URL | null {
+export function dashboardKeyReturnUrl(value: string | null, action: URL, keyId: string, now: Date, view: "people" | "setup" = "people"): URL | null {
   if (!value) return null;
   try {
     const url = new URL(value, action);
@@ -241,7 +240,7 @@ export function dashboardPersonReturnUrl(raw: string | undefined, action: URL, u
   try {
     const url = new URL(raw, action);
     if (url.origin !== action.origin || !["/", "/admin"].includes(url.pathname)
-      || url.searchParams.get("view") !== "access" || url.searchParams.get("person") !== userId
+      || url.searchParams.get("view") !== "people" || url.searchParams.get("person") !== userId
       || url.searchParams.has("task") || url.searchParams.has("key")) return null;
     parseDashboardRange(url, now);
     url.searchParams.delete("range");

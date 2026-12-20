@@ -5,7 +5,7 @@ import { test, expect, openNativeConfirmation } from './fixtures';
 test.describe('native edit disclosures', () => {
   test.use({script:false});
   test('quota disclosure preserves its draft and submits the reviewed policy', async ({page,worker}) => {
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     const trigger = page.locator('[data-credit-user=member][data-credit-surface=codex]').getByRole('button',{name:'调整 Codex 额度',exact:true});
     const editor = page.locator('#credit-policy-member-codex-editor');
     await expect(editor).toBeHidden();
@@ -27,7 +27,7 @@ test.describe('native edit disclosures', () => {
   test('a checked native acknowledgement needs no image the document policy refuses', async ({page}) => {
     const refused: string[] = [];
     page.on('console', message => { if (message.type() === 'error' && message.text().includes('data:image')) refused.push('refused image'); });
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     const form = page.locator('#credit-policy-member-codex-editor form[data-action=credit-set]');
     await page.locator('[data-credit-user=member][data-credit-surface=codex]').getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
     await openNativeConfirmation(form);
@@ -38,7 +38,7 @@ test.describe('native edit disclosures', () => {
     expect(refused).toEqual([]);
   });
   test('email task opens by keyboard and keeps input on collapse', async ({page}) => {
-    await page.goto('/admin?view=access&person=other');
+    await page.goto('/admin?view=people&person=other');
     const trigger = page.getByRole('button',{name:'更改登录邮箱',exact:true});
     const email = page.getByRole('textbox',{name:'新的组织邮箱',exact:true});
     await expect(email).toBeHidden();

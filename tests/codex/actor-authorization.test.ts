@@ -5,7 +5,7 @@ import {
   admin,
   createKey,
   createUser,
-  importSharedAuth,
+  importSharedCredential,
   makeFixture,
   type Fixture
 } from "../router/fixture";
@@ -30,7 +30,7 @@ describe("Codex actor authorization isolation", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "actor-isolation@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const responsesBody = new TextEncoder().encode(JSON.stringify({
       model: "gpt-5.4",
       input: "with-usage",
@@ -109,7 +109,7 @@ describe("Codex actor authorization isolation", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "actor-denied@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const before = await codexCredit(fixture, user.user.id);
 
     const missing = await handleRequest(new Request(`${CODEX}/backend-api/codex/not-a-route`, {

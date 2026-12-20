@@ -14,9 +14,9 @@ export function inventoryUrl(base: string, changes: Record<string, string | null
   return `${url.pathname}?${query}${anchor ? `#${anchor}` : ""}`;
 }
 
-export function accountDashboardUrl(currentUrl: string, account: string): string {
-  const selected = new URL(currentUrl, "https://dashboard.invalid").searchParams.get("account");
-  return inventoryUrl(currentUrl, { view: "credentials", account, task: null, ...(selected !== account ? { page: null } : {}) });
+export function credentialDashboardUrl(currentUrl: string, credential: string): string {
+  const selected = new URL(currentUrl, "https://dashboard.invalid").searchParams.get("credential");
+  return inventoryUrl(currentUrl, { view: "credentials", credential, task: null, ...(selected !== credential ? { page: null } : {}) });
 }
 
 export function viewHref(view: string, range?: string): string {

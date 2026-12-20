@@ -2,7 +2,6 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
 import { createUser as seedUser } from "../../src/auth/access-store";
-import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
 import { handleRequest } from "../../src/router";
 import {
   admin,
@@ -10,15 +9,16 @@ import {
   consoleCookie,
   createKey,
   createUser,
-  importSharedAuth,
+  importSharedCredential,
   makeFixture,
   seedDashboardAdmin,
+  SHARED_CREDENTIAL_ID,
   type Fixture
 } from "../router/fixture";
 import { seedCreditUsage } from "../support/rows";
 import type { ReadFailure } from "../support/sqlite-d1";
 
-describe("admin pages, accounts, and audit", () => {
+describe("admin pages, credentials, and audit", () => {
   it.each(["https://admin.example.test", "https://api.trustedtunnel.app"])("returns the usage query guide on %s without touching usage_daily", async (origin) => {
     const fixture = makeFixture();
     const usageReads = [fixture.db.failReads("usage_daily"), fixture.db.failReads("media_usage_daily")];
@@ -61,10 +61,10 @@ describe("admin pages, accounts, and audit", () => {
     const body = await response.text();
     const document = new JSDOM(body).window.document;
     const workspace = [...document.querySelectorAll('[data-nav-group="workspace"] a')].map(link => new URL(link.getAttribute('href') ?? '', 'https://admin.example.test').searchParams.get('view'));
-    expect(workspace).toEqual(['access', 'setup']);
+    expect(workspace).toEqual(['people', 'setup']);
     expect([...document.querySelectorAll('[data-nav-group="observation"] a')].map(link => link.textContent)).toEqual(['组织概览']);
-    expect(document.querySelector('[data-nav-group="analysis"] a[href*="view=quotas"]')?.textContent).toBe('额度政策');
-    expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=audit"]')?.textContent).toBe('请求记录');
+    expect(document.querySelector('[data-nav-group="analysis"] a[href*="view=credits"]')?.textContent).toBe('额度政策');
+    expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=requests"]')?.textContent).toBe('请求记录');
     expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=control-audit"]')?.textContent).toBe('管理记录');
     expect(body).toContain('data-dashboard-nav="grouped"');
     expect(body).toContain('data-nav-group="analysis"');
@@ -109,31 +109,31 @@ describe("admin pages, accounts, and audit", () => {
     }
   });
 
-  it("keeps account status meaningful on Credentials and in access-task choices", async () => {
+  it("keeps credential status meaningful on Credentials and in access-task choices", async () => {
     const missingFixture = makeFixture();
     const missing = await admin(missingFixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
     await expect(missing.text()).resolves.toContain('data-empty="none"');
 
     const configuredFixture = makeFixture();
-    setSharedCodexAuth(configuredFixture, {
+    setSharedCredential(configuredFixture, {
       status: "reauth_required",
       upstream_email: null,
       upstream_account_id: null,
       expires_at: "2026-06-23T23:59:59.000Z",
       last_refresh_at: null
     });
-    const configured = await admin(configuredFixture, "https://admin.example.test/admin?view=credentials&account=codex%3Ashared_default", { method: "GET" });
+    const configured = await admin(configuredFixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default", { method: "GET" });
     const body = await configured.text();
     expect(body).toContain("需要重新连接");
     expect(body).toContain("2026-06-23");
     expect(body).toContain("ChatGPT");
     expect(body).toContain('data-mgmt-state="reauth_required"');
-    expect(body).toContain('data-codex-admin="true"');
+    expect(body).toContain('data-capability-source="chatgpt"');
     expect(body).not.toContain("用量明细");
     expect(body).not.toContain("ADMIN_SECRET");
 
     const person = await createUser(configuredFixture, "account-choice@example.com");
-    const access = await admin(configuredFixture, `https://admin.example.test/admin?view=access&person=${person.user.id}&task=give-access`, { method: "GET" });
+    const access = await admin(configuredFixture, `https://admin.example.test/admin?view=people&person=${person.user.id}&task=give-access`, { method: "GET" });
     const accessBody = await access.text();
     expect(accessBody).toContain('data-view-role="people"');
     expect(accessBody).toContain("需要重新连接");
@@ -154,19 +154,19 @@ describe("admin pages, accounts, and audit", () => {
   it("board gives access, replaces with overlap, and revokes only on a separate action", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "board-keys@example.com");
-    fixture.db.ensureCredentialAccountsForScopes([
+    fixture.db.ensureCredentialsForScopes([
       "surface:codex",
       "surface:grok"
     ]);
-    // Replacement requires usable metadata; an unconnected account is not enough.
-    await importSharedAuth(fixture);
-    fixture.db.updateSubscriptionAccount("sub_grok_test", "active", "2020-01-01T00:00:00.000Z");
+    // Replacement requires usable metadata; an unconnected credential is not enough.
+    await importSharedCredential(fixture);
+    fixture.db.updateCredentialStatus("sub_grok_test", "active", "2020-01-01T00:00:00.000Z");
 
     const keyForm = new URLSearchParams({
       user_id: user.user.id,
       name: "Board key",
-      codex_credential_account_id: SHARED_CODEX_AUTH_ID,
-      grok_credential_account_id: "sub_grok_test"
+      codex_credential_id: SHARED_CREDENTIAL_ID,
+      grok_credential_id: "sub_grok_test"
     });
     keyForm.append("clients", "codex");
     keyForm.append("clients", "grok");
@@ -241,7 +241,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(replacementBody.replacement.scopes).toEqual(createdBody.scopes);
     expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("active");
     expect(fixture.db.apiKeys.get(replacementBody.replacement.id)?.status).toBe("active");
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     for (const token of [createdBody.token, replacementBody.replacement.token]) {
       const models = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
         headers: { Authorization: `Bearer ${token}` }
@@ -278,7 +278,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(fixture.db.apiKeys.get(createdBody.id)).toMatchObject({ status: "revoked", revoked_at: revokedAt });
     expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "key.revoke")).toHaveLength(1);
 
-    const keysPage = await admin(fixture, `https://admin.example.test/admin?view=access&person=${user.user.id}`, { method: "GET" });
+    const keysPage = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}`, { method: "GET" });
     expect(keysPage.status).toBe(200);
     const keysHtml = await keysPage.text();
     expect(keysHtml).toContain('data-keys-admin="true"');
@@ -302,9 +302,9 @@ describe("admin pages, accounts, and audit", () => {
   ])("stores native UTC expiry %s through a normal HTML form", async (value, expected) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "native-expiry@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     const form = new URLSearchParams({
-      user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID,
+      user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_id: SHARED_CREDENTIAL_ID,
       expires_at_utc: value!
     });
     const response = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", form);
@@ -326,10 +326,10 @@ describe("admin pages, accounts, and audit", () => {
   ])("rejects invalid or ambiguous dashboard expiry before creating a key: %j", async (expiry) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "invalid-expiry@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     const response = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({
       user_id: user.user.id, name: "Board key", clients: "codex",
-      codex_credential_account_id: SHARED_CODEX_AUTH_ID, ...(expiry as Record<string, string>)
+      codex_credential_id: SHARED_CREDENTIAL_ID, ...(expiry as Record<string, string>)
     }));
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "expires_at" in expiry ? "ambiguous_expiry" : "invalid_expires_at_utc" } });
@@ -340,10 +340,10 @@ describe("admin pages, accounts, and audit", () => {
   it("keeps the existing ISO expiry field compatible with dashboard callers", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "legacy-expiry@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     const expires_at = "2027-01-01T12:45:12.123+08:00";
     const response = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({
-      user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID, expires_at
+      user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_id: SHARED_CREDENTIAL_ID, expires_at
     }));
     expect(response.status).toBe(200);
     expect(await response.text()).toContain('data-dashboard-mutation="key_created"');
@@ -353,13 +353,13 @@ describe("admin pages, accounts, and audit", () => {
   it("renders three one-time client setup files without persisting the plaintext key", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-package@example.com");
-    fixture.db.ensureCredentialAccountsForScopes([
+    fixture.db.ensureCredentialsForScopes([
       "surface:codex",
       "surface:grok",
       "surface:xai"
     ]);
     await fixture.env.DB.batch([
-      fixture.env.DB.prepare("UPDATE credentials SET status='active' WHERE id = ?").bind(SHARED_CODEX_AUTH_ID),
+      fixture.env.DB.prepare("UPDATE credentials SET status='active' WHERE id = ?").bind(SHARED_CREDENTIAL_ID),
       fixture.env.DB.prepare("UPDATE credentials SET status='active' WHERE id='sub_grok_test'"),
       fixture.env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12")
     ]);
@@ -368,9 +368,9 @@ describe("admin pages, accounts, and audit", () => {
     form.append("clients", "codex");
     form.append("clients", "grok");
     form.append("clients", "xai");
-    form.set("codex_credential_account_id", SHARED_CODEX_AUTH_ID);
-    form.set("grok_credential_account_id", "sub_grok_test");
-    form.set("xai_credential_account_id", "sub_grok_test");
+    form.set("codex_credential_id", SHARED_CREDENTIAL_ID);
+    form.set("grok_credential_id", "sub_grok_test");
+    form.set("xai_credential_id", "sub_grok_test");
 
     const created = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", form);
     expect(created.status).toBe(200);
@@ -427,7 +427,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("adds a canonical organization member with a server ID and no implicit key or admin role", async () => {
     const fixture = makeFixture();
-    const empty = await admin(fixture, "https://admin.example.test/admin?view=access&task=add-person", { method: "GET" });
+    const empty = await admin(fixture, "https://admin.example.test/admin?view=people&task=add-person", { method: "GET" });
     const emptyDoc = new JSDOM(await empty.text()).window.document;
     expect(emptyDoc.querySelector('input[name="id"]')).toBeNull();
     expect(emptyDoc.querySelector('input[name="email"]')?.hasAttribute("required")).toBe(true);
@@ -439,7 +439,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(created.id).toMatch(/^usr_/);
     expect(fixture.db.users.has("attacker-chosen-id")).toBe(false);
     expect(new JSDOM(html).window.document.querySelector('[data-mutation-flash="user_created"]')?.textContent).toContain("alex+work@example.com");
-    expect(html).toContain(`data-dashboard-url="/admin?view=access&amp;person=${created.id}"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${created.id}"`);
     expect(fixture.db.apiKeys.size).toBe(0);
     expect(fixture.db.operatorMutationAudit).toContainEqual(expect.objectContaining({ action: "user.create", target_id: created.id, actor_kind: "access" }));
     expect(html).not.toContain('data-one-time-key="true"');
@@ -447,14 +447,14 @@ describe("admin pages, accounts, and audit", () => {
     for (const client of ["codex", "grok", "xai"]) expect(html).toContain(`data-access-client="${client}" data-access-state="none"`);
   });
   it("issues access from the actual rendered native form, including its required key name", async () => {
-    const fixture = makeFixture(); const person = await createUser(fixture, "rendered-form@example.com"); await importSharedAuth(fixture);
-    const response = await admin(fixture, `https://admin.example.test/admin?view=access&person=${encodeURIComponent(person.user.id)}&task=give-access`, {method: "GET"});
+    const fixture = makeFixture(); const person = await createUser(fixture, "rendered-form@example.com"); await importSharedCredential(fixture);
+    const response = await admin(fixture, `https://admin.example.test/admin?view=people&person=${encodeURIComponent(person.user.id)}&task=give-access`, {method: "GET"});
     const page = new JSDOM(await response.text());
     const form = page.window.document.querySelector('form[action="/admin/ui/keys"]');
     const client = page.window.document.querySelector('input[name="clients"][value="codex"]');
-    const account = page.window.document.querySelector('select[name="codex_credential_account_id"]');
+    const account = page.window.document.querySelector('select[name="codex_credential_id"]');
     if (!(form instanceof page.window.HTMLFormElement) || !(client instanceof page.window.HTMLInputElement) || !(account instanceof page.window.HTMLSelectElement)) throw new Error("Missing access form controls");
-    client.checked = true; account.value = SHARED_CODEX_AUTH_ID;
+    client.checked = true; account.value = SHARED_CREDENTIAL_ID;
     const body = new URLSearchParams(); for (const [name, value] of new page.window.FormData(form)) {if (typeof value === "string") body.append(name, value);}
     expect(body.get("name")).toBe("客户端访问");
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", body); expect(result.status).toBe(200); expect(fixture.db.apiKeys.size).toBe(1);
@@ -490,8 +490,8 @@ describe("admin pages, accounts, and audit", () => {
     const user = await createUser(fixture, "key-detail@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=access&person=${person}&key=${key.key.id}&range=30d&q=missing&key_q=missing&key_page=2`;
-    const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_account_id: SHARED_CODEX_AUTH_ID, key_return: returnTo }));
+    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&range=30d&q=missing&key_q=missing&key_page=2`;
+    const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, key_return: returnTo }));
     expect(binding.status).toBe(200);
     const boundHtml = await binding.text();
     expect(boundHtml).toContain(`data-key-detail="${key.key.id}"`);
@@ -502,7 +502,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(boundHtml).not.toContain("Grok 已刷新");
     expect(boundHtml).not.toContain('range=30d');
     expect(boundHtml).toContain('key_page=2');
-    expect(new JSDOM(boundHtml).window.document.querySelector('select[name="credential_account_id"] option[selected]')?.getAttribute("value")).toBe(SHARED_CODEX_AUTH_ID);
+    expect(new JSDOM(boundHtml).window.document.querySelector('select[name="credential_id"] option[selected]')?.getAttribute("value")).toBe(SHARED_CREDENTIAL_ID);
     const revoked = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/revoke?person=${person}`, new URLSearchParams({ confirm: "1", key_return: returnTo }));
     expect(revoked.status).toBe(200);
     const revokedHtml = await revoked.text();
@@ -517,15 +517,15 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "replacement-context@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=access&person=${person}&key=${key.key.id}&range=30d&q=person&key_page=2`;
+    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&range=30d&q=person&key_page=2`;
     const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({ confirm: "1", key_return: returnTo }));
     expect(result.status).toBe(200);
     const html = await result.text();
     expect(html).toContain('data-dashboard-mutation="key_replacement_created"');
     expect(html).toContain('data-one-time-key');
-    expect(html).toContain(`href="/admin?view=access&amp;person=${person}&amp;q=person&amp;key_page=2#keys"`);
+    expect(html).toContain(`href="/admin?view=people&amp;person=${person}&amp;q=person&amp;key_page=2#keys"`);
     const replacement = [...fixture.db.apiKeys.values()].find(candidate => candidate.user_id === user.user.id && candidate.id !== key.key.id)!;
     expect(html).toContain(`data-dashboard-url="/admin?view=setup&amp;person=${person}&amp;key=${replacement.id}"`);
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("active");
@@ -536,7 +536,7 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "expired-replacement@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     await fixture.env.DB.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").bind("2020-01-01T00:00:00Z", key.key.id).run();
     const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1"}));
     expect(response.status).toBe(200);
@@ -552,8 +552,8 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-return@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
+    await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
     const context = new URL(`https://admin.example.test/admin?view=setup&person=${person}&key=${key.key.id}&q=absent&page=3&range=30d`);
     if (variant === "external") context.hostname = "other.example.test";
@@ -580,7 +580,7 @@ describe("admin pages, accounts, and audit", () => {
     const overlap = html.match(/data-replacement-overlap="true"[\s\S]*?<\/p>/)![0];
     const previous = new URL(overlap.match(/href="([^"]+)"/)![1]!.replaceAll("&amp;", "&"), "https://admin.example.test");
     expect(previous.pathname).toBe("/admin");
-    expect(previous.searchParams.get("view")).toBe("access");
+    expect(previous.searchParams.get("view")).toBe("people");
     expect(previous.searchParams.get("person")).toBe(user.user.id);
     expect(previous.searchParams.get("key")).toBe(key.key.id);
     expect(previous.searchParams.has("q")).toBe(false);
@@ -593,13 +593,13 @@ describe("admin pages, accounts, and audit", () => {
     const user = await createUser(fixture, "key-return@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
-    const good = `/admin?view=access&person=${person}&key=${key.key.id}`;
+    const good = `/admin?view=people&person=${person}&key=${key.key.id}`;
     for (const key_return of [`https://other.example.test${good}`, good.replace(`key=${key.key.id}`, "key=another"), good.replace(`person=${person}`, "person=another"), `${good}&task=give-access`, `${good}&page=0`, good.replace("/admin?", "/admin/ui/keys?")]) {
-      const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_account_id: SHARED_CODEX_AUTH_ID, key_return }));
+      const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, key_return }));
       expect(result.status).toBe(200);
       const html = await result.text();
       expect(html).toContain('data-dashboard-mutation="credential_binding"');
-      expect(html).toContain(`data-dashboard-url="/admin?view=access&amp;person=${person}"`);
+      expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${person}"`);
       expect(html).not.toContain('data-key-detail=');
     }
   });
@@ -609,15 +609,15 @@ describe("admin pages, accounts, and audit", () => {
     const id = "Alex & Morgan / 团队";
     await seedUser(fixture.env, { id, email: "alex.morgan@example.com" });
     const encoded = encodeURIComponent(id);
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    const issued = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({ user_id: id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID }));
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
+    const issued = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", new URLSearchParams({ user_id: id, name: "Board key", clients: "codex", codex_credential_id: SHARED_CREDENTIAL_ID }));
     expect(issued.status).toBe(200);
     const key = { key: { id: String([...fixture.db.apiKeys.values()].find(row => row.user_id === id)!.id) } };
-    const canonical = `/admin?view=access&amp;person=${encoded}`;
+    const canonical = `/admin?view=people&amp;person=${encoded}`;
     const mutations = [
       [`users/${encoded}/status`, { status: "disabled", confirm: "1" }],
       [`users/${encoded}/credits/codex`, { monthly_allowance: "10", confirm: "1" }],
-      [`keys/${key.key.id}/credential-bindings/codex?person=${encoded}`, { credential_account_id: SHARED_CODEX_AUTH_ID }],
+      [`keys/${key.key.id}/credential-bindings/codex?person=${encoded}`, { credential_id: SHARED_CREDENTIAL_ID }],
       [`keys/${key.key.id}/revoke?person=${encoded}`, { confirm: "1" }]
     ] as const;
     for (const [path, values] of mutations) {
@@ -626,7 +626,7 @@ describe("admin pages, accounts, and audit", () => {
       const html = await result.text();
       expect(html).toContain(`data-dashboard-url="${canonical}"`);
       expect(html).toContain('data-person-detail="Alex &amp; Morgan / 团队"');
-      const refreshed = await admin(fixture, `https://admin.example.test/admin?view=access&person=${encoded}`, { method: "GET" });
+      const refreshed = await admin(fixture, `https://admin.example.test/admin?view=people&person=${encoded}`, { method: "GET" });
       expect(refreshed.status).toBe(200);
       expect(await refreshed.text()).not.toContain('data-dashboard-mutation="');
     }
@@ -691,7 +691,7 @@ describe("admin pages, accounts, and audit", () => {
       expect.objectContaining({ surface_grant: "surface:grok", monthly_allowance: 2, source: "personal" })
     ]));
 
-    const access = await admin(fixture, `https://admin.example.test/admin?view=access&person=${user.user.id}`, { method: "GET" });
+    const access = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}`, { method: "GET" });
     const html = await access.text();
     expect([...new JSDOM(html).window.document.querySelectorAll('[data-credit-surface="grok"] td:nth-child(3), [data-credit-surface="grok"] td:nth-child(4) strong, [data-credit-surface="grok"] td:nth-child(5) strong')].map(node=>node.textContent)).toEqual(['2','0','2']);
 
@@ -701,7 +701,7 @@ describe("admin pages, accounts, and audit", () => {
     });
     const usedAccess = await admin(
       fixture,
-      `https://admin.example.test/admin?view=access&person=${user.user.id}`,
+      `https://admin.example.test/admin?view=people&person=${user.user.id}`,
       { method: "GET" }
     );
     const usedHtml = await usedAccess.text();
@@ -726,29 +726,29 @@ describe("admin pages, accounts, and audit", () => {
 
   it("board ChatGPT Auth lifecycle: absent Connect, authorizing strip, forbidden chrome", async () => {
     const fixture = makeFixture();
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
 
-    const blockedImport = await adminForm(fixture, "https://admin.example.test/admin/ui/codex-auth/import",
+    const blockedImport = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials/shared_default/import",
       new URLSearchParams({ confirm: "1", access_token: "should-not-work" }));
     expect([404, 405]).toContain(blockedImport.status);
 
-    const accountsPage = await admin(fixture, "https://admin.example.test/admin?view=credentials&account=codex%3Ashared_default", { method: "GET" });
+    const accountsPage = await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default", { method: "GET" });
     const html = await accountsPage.text();
     expect(html).toContain('data-auth-management="lifecycle"');
     expect(html).toContain('data-mgmt-state="absent"');
-    expect(html).toContain('data-action="oauth-codex-start"');
+    expect(html).toContain('data-action="oauth-chatgpt-start"');
     expect(html).toContain(">连接<");
-    // Limits belong to the exact selected ChatGPT account.
-    expect(html).toContain('data-codex-admin="true"');
+    // Limits belong to the exact selected ChatGPT credential.
+    expect(html).toContain('data-capability-source="chatgpt"');
     expect(html).toContain('data-chatgpt-upstream="true"');
     expect(html).toContain("上游用量与限制");
-    expect(html).toMatch(/data-account-detail="codex:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
+    expect(html).toMatch(/data-credential-detail="chatgpt:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
     expect(html).not.toMatch(/sk-[a-zA-Z0-9]{10,}/);
     expect(html).not.toMatch(/eyJ[a-zA-Z0-9_-]{20,}\./);
 
     const formStart = await adminForm(
       fixture,
-      "https://admin.example.test/admin/ui/codex-auths/shared_default/oauth/start",
+      "https://admin.example.test/admin/ui/credentials/shared_default/oauth/start",
       new URLSearchParams()
     );
     expect(formStart.status).toBe(200);
@@ -765,18 +765,18 @@ describe("admin pages, accounts, and audit", () => {
     expect(formHtml).toContain("auth.openai.com/oauth/authorize");
     // Guidance sits in the OAuth strip callout inside the card body (not under the title).
     expect(formHtml).toContain("credential-oauth-guide");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.codex_oauth_start")).toBe(true);
+    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.chatgpt_oauth_start")).toBe(true);
   });
 
-  it("does not complete a ChatGPT OAuth session into another Credential Account", async () => {
+  it("does not complete a ChatGPT OAuth session into another credential", async () => {
     const fixture = makeFixture();
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths", {
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
+    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
-      body: { label: "Second ChatGPT" }
+      body: { capability_source: "chatgpt", label: "Second ChatGPT" }
     });
-    const second = await created.json() as { auth: { id: string } };
-    const started = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/oauth/start", {
+    const second = await created.json() as { credential: { id: string } };
+    const started = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/oauth/start", {
       method: "POST",
       body: {}
     });
@@ -785,19 +785,19 @@ describe("admin pages, accounts, and audit", () => {
 
     const wrongAccount = await admin(
       fixture,
-      `https://api.trustedtunnel.app/admin/codex-auths/${second.auth.id}/oauth/complete`,
+      `https://api.trustedtunnel.app/admin/credentials/${second.credential.id}/oauth/complete`,
       {
         method: "POST",
         body: { session_id: pending.session_id, state, code: "test-code" }
       }
     );
     expect(wrongAccount.status).toBe(400);
-    await expect(wrongAccount.json()).resolves.toMatchObject({ error: { code: "oauth_account_mismatch" } });
+    await expect(wrongAccount.json()).resolves.toMatchObject({ error: { code: "oauth_credential_mismatch" } });
   });
 
-  it("board ChatGPT active: Refresh account, Reconnect, Disconnect", async () => {
+  it("board ChatGPT active: Refresh, Reconnect, Disconnect", async () => {
     const fixture = makeFixture();
-    setSharedCodexAuth(fixture, {
+    setSharedCredential(fixture, {
       status: "active",
       upstream_email: "op@example.com",
       upstream_account_id: "acct_test",
@@ -805,62 +805,62 @@ describe("admin pages, accounts, and audit", () => {
       last_refresh_at: "2026-07-22T06:08:00.000Z"
     });
 
-    const page = await admin(fixture, "https://admin.example.test/admin?view=credentials&account=codex%3Ashared_default", { method: "GET" });
+    const page = await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default", { method: "GET" });
     const html = await page.text();
     expect(html).toContain('data-mgmt-state="active"');
-    expect(html).toContain('data-action="refresh-codex"');
-    expect(html).toContain('data-action="oauth-codex-start"');
-    expect(html).toContain('data-action="logout-codex"');
+    expect(html).toContain('data-action="refresh-chatgpt"');
+    expect(html).toContain('data-action="oauth-chatgpt-start"');
+    expect(html).toContain('data-action="logout-chatgpt"');
     expect(html).toContain(">刷新连接<");
     expect(html).toContain(">重新连接<");
     expect(html).toContain(">断开<");
     expect(html).toContain("op@example.com");
-    expect(new JSDOM(html).window.document.querySelector('[data-account-detail="codex:shared_default"] .credential-status-meta')?.textContent).toContain("已连接");
-    // Identity and status are shown together once per account.
-    expect(html).toContain('data-codex-admin="true"');
-    // Each account keeps its status beside its own actions.
-    expect(html).toContain('data-account-detail="codex:shared_default"');
-    expect(html).toContain("account-detail");
+    expect(new JSDOM(html).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] .credential-status-meta')?.textContent).toContain("已连接");
+    // Identity and status are shown together once per credential.
+    expect(html).toContain('data-capability-source="chatgpt"');
+    // Each credential keeps its status beside its own actions.
+    expect(html).toContain('data-credential-detail="chatgpt:shared_default"');
+    expect(html).toContain("credential-detail");
     expect(html).toContain("credential-status-meta");
     expect(html).toContain("credential-title-stack");
     expect(html).toContain("tone-ok");
-    // Limits follow the selected account controls as a peer section.
+    // Limits follow the selected credential controls as a peer section.
     expect(html).toContain('data-chatgpt-upstream="true"');
     expect(html).toContain("上游用量与限制");
-    expect(html).not.toMatch(/data-codex-admin="true"[^>]*[\s\S]{0,200}data-account-details="true"/);
+    expect(html).not.toMatch(/data-capability-source="chatgpt"[^>]*[\s\S]{0,200}data-credential-details="true"/);
 
     const logout = await adminForm(
       fixture,
-      "https://admin.example.test/admin/ui/codex-auths/shared_default/logout",
+      "https://admin.example.test/admin/ui/credentials/shared_default/logout",
       new URLSearchParams({ confirm: "1" })
     );
     expect(logout.status).toBe(200);
     const logoutHtml = await logout.text();
     expect(logoutHtml).toContain('data-mutation-flash="credential_disconnected"');
     expect(logoutHtml).toContain('data-token-cleanup="cleared"');
-    expect(fixture.db.codexAuths.get("shared_default")?.status).toBe("revoked");
+    expect(fixture.db.chatgptCredentials.get("shared_default")?.status).toBe("revoked");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.disconnect")).toBe(true);
   });
 
-  it("board can add an independent Grok Credential Account", async () => {
+  it("board can add an independent Grok credential", async () => {
     const fixture = makeFixture();
     const response = await adminForm(
       fixture,
-      "https://admin.example.test/admin/ui/subscriptions",
+      "https://admin.example.test/admin/ui/credentials",
       new URLSearchParams({
         capability_source: "grok",
-        label: "Second Grok account"
+        label: "Second Grok credential"
       })
     );
 
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('data-mutation-flash="grok_created"');
-    expect(html).toContain("Second Grok account");
-    expect([...fixture.db.subscriptionAccounts.values()]).toHaveLength(1);
+    expect(html).toContain('data-mutation-flash="credential_created"');
+    expect(html).toContain("Second Grok credential");
+    expect([...fixture.db.grokCredentials.values()]).toHaveLength(1);
   });
 
-  it.each(["codex", "grok"])("keeps every %s account form result on its exact account, search and linked-key page", async provider => {
+  it.each(["chatgpt", "grok"])("keeps every %s credential form result on its exact credential, search and linked-key page", async source => {
     const fixture = makeFixture();
     const originalFetch = fixture.deps.fetch;
     fixture.deps.fetch = (async (input, init) => {
@@ -868,14 +868,14 @@ describe("admin pages, accounts, and audit", () => {
       if (url.endsWith("/token")) return Response.json({ access_token: "synthetic-access", refresh_token: "synthetic-refresh", token_type: "Bearer", expires_in: 3600 });
       return originalFetch(input, init);
     }) as typeof fetch;
-    const base = `https://admin.example.test/admin/ui/${provider === "codex" ? "codex-auths" : "subscriptions"}`;
-    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact account", capability_source: "grok", return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
+    const base = "https://admin.example.test/admin/ui/credentials";
+    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
     expect(created.status).toBe(200);
     const createdHtml = await created.text();
-    const selected = createdHtml.match(/data-account-detail="([^"]+)"/)?.[1];
-    expect(selected).toMatch(new RegExp(`^${provider}:`));
-    const id = selected!.slice(provider.length + 1);
-    const canonical = `/admin?view=credentials&amp;account=${encodeURIComponent(selected!)}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2`;
+    const selected = createdHtml.match(/data-credential-detail="([^"]+)"/)?.[1];
+    expect(selected).toMatch(new RegExp(`^${source}:`));
+    const id = selected!.slice(source.length + 1);
+    const canonical = `/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2`;
     expect(createdHtml).toContain(`data-dashboard-url="${canonical}"`);
     expect(createdHtml).toContain('data-mgmt-state="absent"');
 
@@ -896,7 +896,8 @@ describe("admin pages, accounts, and audit", () => {
     expect(completed.status).toBe(200);
     const completeHtml = await completed.text();
     expect(completeHtml).toContain(`data-dashboard-url="${canonical}"`);
-    expect(completeHtml).toContain(`data-mutation-flash="${provider}_imported"`);
+    expect(completeHtml).toContain('data-mutation-flash="credential_imported"');
+    expect(completeHtml).toContain(`data-capability-source="${source}"`);
     expect(completeHtml).not.toContain('data-oauth-pending="true"');
 
     for (const operation of ["refresh", "logout"]) {
@@ -904,12 +905,12 @@ describe("admin pages, accounts, and audit", () => {
       expect(result.status).toBe(200);
       const html = await result.text();
       expect(html).toContain(`data-dashboard-url="${canonical}"`);
-      expect(html).toContain(`data-account-detail="${selected}"`);
+      expect(html).toContain(`data-credential-detail="${selected}"`);
       if (operation === "logout") expect(html).toContain('data-mgmt-state="revoked"');
     }
   });
 
-  it("keeps a completed account creation visible when subsequent account-list reads fail", async () => {
+  it("keeps a completed credential creation visible when subsequent credential-list reads fail", async () => {
     // The creation's own audit write is its last step; every credentials read after it fails.
     let failure: ReadFailure | undefined;
     const fixture = makeFixture({
@@ -919,44 +920,44 @@ describe("admin pages, accounts, and audit", () => {
     });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
-    const result = await adminForm(fixture, "https://admin.example.test/admin/ui/subscriptions", new URLSearchParams({
+    const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
       label: "Created before read failure", capability_source: "grok", return_range: "30d", return_q: "Other & 中文", return_page: "2"
     }));
     expect(failure?.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const html = await result.text();
-    const account = [...fixture.db.subscriptionAccounts.values()][0];
-    expect(account).toBeDefined();
-    expect(html).toContain('data-mutation-flash="grok_created"');
+    const credential = [...fixture.db.grokCredentials.values()][0];
+    expect(credential).toBeDefined();
+    expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;account=grok%3A${account.id}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2"`);
   });
 
-  it.each(["a".repeat(257), "bad\u0000search"])("ignores invalid return context after a confirmed account creation", async returnQuery => {
+  it.each(["a".repeat(257), "bad\u0000search"])("ignores invalid return context after a confirmed credential creation", async returnQuery => {
     const fixture = makeFixture();
-    const result = await adminForm(fixture, "https://admin.example.test/admin/ui/codex-auths", new URLSearchParams({
-      label: "Range check", return_range: "https://example.test/?range=invalid", return_q: returnQuery, return_page: "9007199254740991"
+    const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
+      label: "Range check", capability_source: "chatgpt", return_range: "https://example.test/?range=invalid", return_q: returnQuery, return_page: "9007199254740991"
     }));
     expect(result.status).toBe(200);
     const html = await result.text();
-    expect(html).toContain('data-mutation-flash="codex_created"');
-    expect(html).toContain('data-dashboard-url="/admin?view=credentials&amp;account=codex%3A');
+    expect(html).toContain('data-mutation-flash="credential_created"');
+    expect(html).toContain('data-dashboard-url="/admin?view=credentials&amp;credential=chatgpt%3A');
     expect(html).not.toContain("页面参数不正确");
     expect(html).toContain('name="return_q" value=""');
   });
 
-  it("refreshes an account without changing or revoking any end-user key", async () => {
+  it("refreshes a credential without changing or revoking any end-user key", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "refresh-is-safe@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     fixture.tokenAuthority.savedToken!.refresh_token = "refresh_token";
     const before = structuredClone(fixture.db.apiKeys.get(key.key.id));
 
-    const refreshed = await adminForm(fixture, "https://admin.example.test/admin/ui/codex-auths/shared_default/refresh", new URLSearchParams({ confirm: "1" }));
+    const refreshed = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials/shared_default/refresh", new URLSearchParams({ confirm: "1" }));
 
     expect(refreshed.status).toBe(200);
-    expect(await refreshed.text()).toContain('data-mutation-flash="codex_refreshed"');
+    expect(await refreshed.text()).toContain('data-mutation-flash="credential_refreshed"');
     expect(fixture.db.apiKeys.size).toBe(1);
     expect(fixture.db.apiKeys.get(key.key.id)).toEqual(before);
     const models = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
@@ -967,34 +968,35 @@ describe("admin pages, accounts, and audit", () => {
 
   it("board ChatGPT reauth_required shows Reconnect primary", async () => {
     const fixture = makeFixture();
-    setSharedCodexAuth(fixture, {
+    setSharedCredential(fixture, {
       status: "reauth_required",
       upstream_email: "stale@example.com",
       upstream_account_id: null,
       expires_at: null,
       last_refresh_at: null
     });
-    const page = await admin(fixture, "https://admin.example.test/admin?view=credentials&account=codex%3Ashared_default", { method: "GET" });
+    const page = await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default", { method: "GET" });
     const html = await page.text();
     expect(html).toContain('data-mgmt-state="reauth_required"');
     expect(html).toContain('data-mgmt-actions="reauth logout"');
     expect(html).toContain(">重新连接<");
     expect(html).toContain(">断开<");
-    expect(html).not.toContain('data-action="refresh-codex"');
+    expect(html).not.toContain('data-action="refresh-chatgpt"');
   });
 
   it("board Grok confirmations preserve quoted labels without inline code", async () => {
     const fixture = makeFixture();
-    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
       body: {
+        capability_source: "grok",
         label: `prod "mirror" x"><img src=x onerror=alert(1)>`
       }
     });
     expect(created.status).toBe(201);
-    const { account } = await created.json() as { account: { id: string } };
-    fixture.db.updateSubscriptionAccount(account.id, "active", "2026-08-01T00:00:00.000Z");
-    const page = await admin(fixture, `https://admin.example.test/admin?view=credentials&account=${encodeURIComponent("grok:"+account.id)}`, { method: "GET" });
+    const { credential } = await created.json() as { credential: { id: string } };
+    fixture.db.updateCredentialStatus(credential.id, "active", "2026-08-01T00:00:00.000Z");
+    const page = await admin(fixture, `https://admin.example.test/admin?view=credentials&credential=${encodeURIComponent("grok:"+credential.id)}`, { method: "GET" });
     const html = await page.text();
     expect(html).toContain('data-action="logout-grok"');
     // Confirmation data stays text, with no inline event handler or HTML injection.
@@ -1011,26 +1013,26 @@ describe("admin pages, accounts, and audit", () => {
 
   it("board Grok Auth lifecycle: Connect, authorizing, logout", async () => {
     const fixture = makeFixture();
-    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
-      body: { label: "grok-prod" }
+      body: { capability_source: "grok", label: "grok-prod" }
     });
     expect(created.status).toBe(201);
-    const { account } = await created.json() as { account: { id: string } };
+    const { credential } = await created.json() as { credential: { id: string } };
 
-    const blockedImport = await adminForm(fixture, `https://admin.example.test/admin/ui/subscriptions/${account.id}/import`,
+    const blockedImport = await adminForm(fixture, `https://admin.example.test/admin/ui/credentials/${credential.id}/import`,
       new URLSearchParams({ confirm: "1", session: "{}" }));
     expect([404, 405]).toContain(blockedImport.status);
 
-    const page = await admin(fixture, `https://admin.example.test/admin?view=credentials&account=${encodeURIComponent("grok:"+account.id)}`, { method: "GET" });
+    const page = await admin(fixture, `https://admin.example.test/admin?view=credentials&credential=${encodeURIComponent("grok:"+credential.id)}`, { method: "GET" });
     const html = await page.text();
-    expect(html).toContain('data-grok-admin="true"');
+    expect(html).toContain('data-capability-source="grok"');
     expect(html).toContain('data-action="oauth-grok-start"');
     expect(html).toContain(">连接<");
 
     const formStart = await adminForm(
       fixture,
-      `https://admin.example.test/admin/ui/subscriptions/${account.id}/oauth/start`,
+      `https://admin.example.test/admin/ui/credentials/${credential.id}/oauth/start`,
       new URLSearchParams()
     );
     expect(formStart.status).toBe(200);
@@ -1041,15 +1043,15 @@ describe("admin pages, accounts, and audit", () => {
     expect(formHtml).toContain(">保存回调地址<");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.grok_oauth_start")).toBe(true);
 
-    // Mark account active then logout
-    fixture.db.updateSubscriptionAccount(account.id, "active", "2026-08-01T00:00:00.000Z");
-    const activePage = await admin(fixture, `https://admin.example.test/admin?view=credentials&account=${encodeURIComponent("grok:"+account.id)}`, { method: "GET" });
+    // Mark the credential active then logout
+    fixture.db.updateCredentialStatus(credential.id, "active", "2026-08-01T00:00:00.000Z");
+    const activePage = await admin(fixture, `https://admin.example.test/admin?view=credentials&credential=${encodeURIComponent("grok:"+credential.id)}`, { method: "GET" });
     const activeHtml = await activePage.text();
     expect(activeHtml).toContain('data-mgmt-state="active"');
     expect(activeHtml).toContain('data-action="logout-grok"');
     expect(activeHtml).toContain(">刷新连接<");
     expect(activeHtml).toContain(">重新连接<");
-    // Product, account label, and state remain explicit on the same card.
+    // Product, credential label, and state remain explicit on the same card.
     const header = new JSDOM(activeHtml).window.document.querySelector(".credential-card-head");
     const title = header?.querySelector(".credential-title-stack");
     expect(title?.querySelector("h2")?.textContent).toBe("grok-prod");
@@ -1057,37 +1059,37 @@ describe("admin pages, accounts, and audit", () => {
     const connection = header?.querySelector(".credential-status-meta");
     expect(connection?.textContent).toBe("已连接");
     expect(connection?.classList.contains("tone-ok")).toBe(true);
-    expect(activeHtml).toContain(`data-account-detail="grok:${account.id}"`);
+    expect(activeHtml).toContain(`data-credential-detail="grok:${credential.id}"`);
     expect(activeHtml).not.toContain('data-chatgpt-upstream="true"');
 
     const logout = await adminForm(
       fixture,
-      `https://admin.example.test/admin/ui/subscriptions/${account.id}/logout`,
+      `https://admin.example.test/admin/ui/credentials/${credential.id}/logout`,
       new URLSearchParams({ confirm: "1" })
     );
     expect(logout.status).toBe(200);
     const logoutHtml = await logout.text();
     expect(logoutHtml).toContain('data-mutation-flash="credential_disconnected"');
     expect(logoutHtml).toContain('data-token-cleanup="cleared"');
-    expect(fixture.db.subscriptionAccounts.get(account.id)?.status).toBe("revoked");
+    expect(fixture.db.grokCredentials.get(credential.id)?.status).toBe("revoked");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.disconnect")).toBe(true);
   });
 
-  it("does not complete a Grok OAuth session into another Credential Account", async () => {
+  it("does not complete a Grok OAuth session into another credential", async () => {
     const fixture = makeFixture();
-    const firstResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const firstResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
-      body: { label: "Grok A" }
+      body: { capability_source: "grok", label: "Grok A" }
     });
-    const secondResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
+    const secondResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials", {
       method: "POST",
-      body: { label: "Grok B" }
+      body: { capability_source: "grok", label: "Grok B" }
     });
-    const first = await firstResponse.json() as { account: { id: string } };
-    const second = await secondResponse.json() as { account: { id: string } };
+    const first = await firstResponse.json() as { credential: { id: string } };
+    const second = await secondResponse.json() as { credential: { id: string } };
     const started = await admin(
       fixture,
-      `https://api.trustedtunnel.app/admin/subscriptions/${first.account.id}/oauth/start`,
+      `https://api.trustedtunnel.app/admin/credentials/${first.credential.id}/oauth/start`,
       { method: "POST", body: {} }
     );
     const pending = await started.json() as { session_id: string; authorize_url: string };
@@ -1095,14 +1097,14 @@ describe("admin pages, accounts, and audit", () => {
 
     const wrongAccount = await admin(
       fixture,
-      `https://api.trustedtunnel.app/admin/subscriptions/${second.account.id}/oauth/complete`,
+      `https://api.trustedtunnel.app/admin/credentials/${second.credential.id}/oauth/complete`,
       {
         method: "POST",
         body: { session_id: pending.session_id, state, code: "test-code" }
       }
     );
     expect(wrongAccount.status).toBe(400);
-    await expect(wrongAccount.json()).resolves.toMatchObject({ error: { code: "oauth_account_mismatch" } });
+    await expect(wrongAccount.json()).resolves.toMatchObject({ error: { code: "oauth_credential_mismatch" } });
   });
 
   it("CLI key create and revoke write operator mutation audit as admin_secret", async () => {
@@ -1146,9 +1148,9 @@ describe("admin pages, accounts, and audit", () => {
     expect(usage.status).toBe(200);
     expect(usage.headers.get("Cache-Control")).toBe("no-store");
 
-    const codexAuth = await handleRequest(new Request("https://admin.example.test/admin/codex-auths", { headers }), fixture.env, fixture.ctx, fixture.deps);
-    expect(codexAuth.status).toBe(200);
-    expect(codexAuth.headers.get("Cache-Control")).toBe("no-store");
+    const credentials = await handleRequest(new Request("https://admin.example.test/admin/credentials", { headers }), fixture.env, fixture.ctx, fixture.deps);
+    expect(credentials.status).toBe(200);
+    expect(credentials.headers.get("Cache-Control")).toBe("no-store");
 
     const mutation = await handleRequest(new Request("https://admin.example.test/admin/request-audit/cleanup", {
       method: "POST",
@@ -1169,15 +1171,15 @@ describe("admin pages, accounts, and audit", () => {
 
 });
 
-function setSharedCodexAuth(fixture: Fixture, input: {
+function setSharedCredential(fixture: Fixture, input: {
   status: string;
   upstream_email: string | null;
   upstream_account_id: string | null;
   expires_at: string | null;
   last_refresh_at: string | null;
 }): void {
-  fixture.db.seedCodexAuth({
-    id: SHARED_CODEX_AUTH_ID,
+  fixture.db.seedChatGptCredential({
+    id: SHARED_CREDENTIAL_ID,
     kind: "shared",
     ...input,
     created_at: "2026-06-23T00:00:00.000Z",

@@ -30,7 +30,7 @@ for(const width of LAYOUT_WIDTHS) {
     test.use({viewport:{width,height:900},colorScheme:layoutColorScheme(width)});
     test('People, Activity, member Keys and usage reflow without hidden primary actions',async({page,context,worker},info)=>{
       worker.seedRemainingLayouts();worker.seedRequestHistory();worker.seedUsageTrends();
-      for(const scene of ['people','activity','usage'] as const) {
+      for(const scene of ['people','requests','usage'] as const) {
         await page.goto(LAYOUT_ROUTES.admin[scene]);await inspect(page,info,scene,'admin');
         if((REVIEW_WIDTHS as readonly number[]).includes(width))await screenshot(page,info,`${scene}-${width}`);
       }
@@ -49,12 +49,12 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
   test.use({viewport:{width,height:900},colorScheme:width===390?'light':'dark'});
   test('exact people/key return, member pages, unknown states and login remain reachable',async({page,context,worker},info)=>{
     worker.seedRemainingLayouts();worker.seedUsageTrends();
-    await page.goto('/admin?view=access&q=long.person');
+    await page.goto('/admin?view=people&q=long.person');
     await page.locator('[data-user-id="layout-long"]').getByRole('link',{name:'long.person.for.console.layout.and.precise.return@example.test',exact:true}).click();
     await expect(page.locator('[data-person-detail="layout-long"]')).toBeVisible();
     await inspect(page,info,'long-person','admin');
     await page.getByRole('link',{name:'收起账号详情',exact:true}).click();await expect(page.getByRole('searchbox',{name:'搜索邮箱、名称或 ID'})).toHaveValue('long.person');
-    await page.goto('/admin?view=access&person=member&q=member');
+    await page.goto('/admin?view=people&person=member&q=member');
     await page.getByRole('navigation',{name:'账号内容'}).getByRole('link',{name:'密钥',exact:true}).click();
     expect(await page.locator('section#keys').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
       const rect=link.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1&&rect.width>=44&&rect.height>=44;
@@ -63,7 +63,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
     await page.getByRole('link',{name:'收起密钥详情',exact:true}).click();await expect(page).toHaveURL(/person=member/);await expect(page).toHaveURL(/q=member/);
     await authenticate(context,worker,'member');
-    for(const view of ['home','quota','usage','setup','key-detail','setup-key'] as const) {
+    for(const view of ['home','credits','usage','setup','key-detail','setup-key'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);await inspect(page,info,`member-${view}`,'member');
     }
     const setupHelp=page.locator('[data-task-help="configuration"]');
@@ -85,7 +85,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
 test.describe('native narrow policy and key controls',()=>{
   test.use({script:false,viewport:{width:320,height:900},colorScheme:'dark'});
   test('native policy form keeps the exact person and acknowledgement',async({page,worker},info)=>{
-    await page.goto('/admin?view=access&person=member&q=member');
+    await page.goto('/admin?view=people&person=member&q=member');
     await page.getByRole('navigation',{name:'账号内容'}).getByRole('link',{name:'额度',exact:true}).click();
     await page.locator('[data-credit-user=member][data-credit-surface=codex]').getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
     const policy=page.locator('#credit-policy-member-codex-editor');
@@ -104,7 +104,7 @@ test.describe('200 percent CSS magnification',()=>{
   test.use({viewport:{width:1440,height:1000},colorScheme:'dark'});
   test('People, usage comparison and member actions keep keyboard access',async({page,context,worker},info)=>{
     worker.seedUsageTrends();
-    for(const scene of ['people','activity','usage'] as const) {
+    for(const scene of ['people','requests','usage'] as const) {
       await page.goto(LAYOUT_ROUTES.admin[scene]);await page.evaluate(()=>{document.documentElement.style.zoom='2';});
       await inspect(page,info,`zoom-${scene}`,'admin',2);
     }
@@ -195,7 +195,7 @@ for(const [width,zoom] of [[320,1],[390,1],[1200,1],[1440,1],[1440,2]] as const)
 for(const script of [true,false])for(const {width,zoom} of [{width:320,zoom:1},{width:390,zoom:1},{width:768,zoom:1},{width:1024,zoom:1},{width:1280,zoom:1},{width:1600,zoom:1},{width:1280,zoom:2}])test.describe(`person service comparison ${width}px at ${zoom}x script=${script}`,()=>{
   test.use({viewport:{width,height:900},script});
   test('shows every service cap, use, remainder, admission and edit control without clipping or per-character wrapping',async({page})=>{
-    await page.goto('/admin?view=access&person=member');
+    await page.goto('/admin?view=people&person=member');
     if(zoom!==1)await page.evaluate(value=>{document.documentElement.style.zoom=String(value);},zoom);
     const result=await page.locator('[data-person-detail]').evaluate(pane=>{
       const box=pane.getBoundingClientRect();const table=pane.querySelector('table[aria-label=各服务的额度和请求准入]')!;

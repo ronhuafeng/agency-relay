@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../../src/router";
-import { createKey, createUser, importSharedAuth, makeFixture } from "../router/fixture";
+import { createKey, createUser, importSharedCredential, makeFixture } from "../router/fixture";
 
 describe("streaming Responses accounting through the router", () => {
   it("atomically commits audit metadata and Responses usage at terminal observation", async () => {
@@ -9,7 +9,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "hank@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -56,7 +56,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "iris@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -100,7 +100,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "fran@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -145,7 +145,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "midnight@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       fixture.deps.now = () => new Date("2026-06-24T23:59:59.900Z");
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -177,7 +177,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "out-of-order@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
       const request = () => new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
         headers: {
@@ -212,7 +212,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "jules@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -251,7 +251,7 @@ describe("streaming Responses accounting through the router", () => {
     try {
       const user = await createUser(fixture, "gina@example.com");
       const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-      await importSharedAuth(fixture);
+      await importSharedCredential(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",

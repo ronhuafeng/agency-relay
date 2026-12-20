@@ -2,7 +2,7 @@ import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
 import { authorizeConsole, assertConsoleReadAuthority } from "../console/http";
 import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
-import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
+import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../console/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
@@ -15,16 +15,15 @@ import { operatorActor } from "./mutation-audit";
 import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
+import { beginCredentialOAuth, completeCredentialOAuth, createCredential, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCredential, issueApiKey, disconnectSharedCredential, refreshCredential, setCredentialAdmission, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
-import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
+import { listCredentials, publicCredential, requireCredential, sharedCredentialSource } from "../auth/credentials";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
-import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
+import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
-import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
@@ -64,7 +63,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   if (authorized instanceof Response) return authorized;
   const admin = authorized;
   if (["/admin/credential-status", "/admin/events/credentials"].includes(url.pathname)) {
-    if (url.hostname !== env.ADMIN_DASHBOARD_HOST || request.method !== "GET" || admin.kind !== "console" || !admin.userId) {
+    if (url.hostname !== env.ADMIN_DASHBOARD_HOST || request.method !== "GET" || admin.actorKind !== "console" || !admin.userId) {
       throw new HttpError(403, "Console administrator required", "authentication_error", "admin_required");
     }
     if (url.pathname === "/admin/events/credentials") return credentialEventsResponse(request, env);
@@ -86,16 +85,16 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       identity: admin,
       now: new Date(requestContext.startedAt),
       requestId: requestContext.requestId,
-      loadCodexAccount: async (authId) => {
+      loadCodexAccount: async (credentialId) => {
         try {
-          const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).fresh());
+          const freshToken = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
           return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
         } catch {
           return unavailableCodexAccountSnapshot();
         }
       }
     }, read);
-    if (admin.kind === "console") await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now, read);
+    if (admin.actorKind === "console") await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now, read);
     return response;
   }
 
@@ -196,7 +195,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         throw new HttpError(400, "Supply the expected and requested grant states.", "invalid_request_error", "invalid_xai_access");
       }
       await setXaiAccess(env, operatorActor(operator), {
-        user_id: userId, account_id: decodeURIComponent(xaiAccess[2]), granted: body.granted, expected_granted: body.expected_granted, expected_revision: Number(body.expected_revision)
+        user_id: userId, credential_id: decodeURIComponent(xaiAccess[2]), granted: body.granted, expected_granted: body.expected_granted, expected_revision: Number(body.expected_revision)
       }, deps.now());
       return new Response(null, {status: 204});
     }
@@ -246,93 +245,77 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }));
   }
 
-  if (url.pathname === "/admin/codex-auths" && request.method === "GET") {
+  if (url.pathname === "/admin/credentials" && request.method === "GET") {
+    const credentials = await listCredentials(env);
     return jsonResponse(
-      { auths: (await listCodexAuths(env)).map(publicCodexAuth) },
+      { credentials: credentials.map(publicCredential) },
       { headers: { "Cache-Control": "no-store" } }
     );
   }
 
-  if (url.pathname === "/admin/codex-auths" && request.method === "POST") {
+  if (url.pathname === "/admin/credentials" && request.method === "POST") {
     const body = await readJsonObject(request);
-    const auth = await createCodexCredentialAccount(operator, { label: requiredTrimmedString(body, "label") });
-    return jsonResponse({ auth: publicCodexAuth(auth) }, { status: 201 });
+    const credential = await createCredential(operator, capabilitySourceField(body), { label: requiredTrimmedString(body, "label") });
+    return jsonResponse({ credential: publicCredential(credential) }, { status: 201 });
   }
 
-  const codexAuthMatch = /^\/admin\/codex-auths\/([^/]+)(?:\/(refresh|import|oauth\/start|oauth\/complete|pause|resume))?$/.exec(url.pathname);
-  if (codexAuthMatch) {
-    const authId = decodeURIComponent(codexAuthMatch[1]);
-    const action = codexAuthMatch[2];
+  const credentialMatch = /^\/admin\/credentials\/([^/]+)(?:\/(refresh|import|oauth\/start|oauth\/complete|pause|resume))?$/.exec(url.pathname);
+  if (credentialMatch) {
+    const credentialId = decodeURIComponent(credentialMatch[1]!);
+    const action = credentialMatch[2];
+    const source = await sharedCredentialSource(env, credentialId);
+    // Pause and resume exist for ChatGPT credentials only.
+    if (!source || (source !== "chatgpt" && (action === "pause" || action === "resume"))) throw credentialNotFound();
     if (!action && request.method === "GET") {
-      const auth = await getCodexAuth(env, authId);
-      if (!auth) {
-        throw codexAuthNotFound();
-      }
       return jsonResponse(
-        { auth: publicCodexAuth(auth) },
+        { credential: publicCredential(await requireCredential(env, source, credentialId)) },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
     if (!action && request.method === "DELETE") {
-      return jsonResponse(await logoutCodexCredential(operator, authId));
+      return jsonResponse(await disconnectSharedCredential(operator, source, credentialId));
     }
     if ((action === "pause" || action === "resume") && request.method === "POST") {
       const body = await readJsonObject(request);
       requireConfirmation(body, action === "pause" ? "Pause" : "Resume");
-      const auth = await setCodexAdmission(operator, authId, action === "pause" ? "paused" : "enabled");
-      return jsonResponse({ auth: publicCodexAuth(auth) }, { headers: { "Cache-Control": "no-store" } });
+      const credential = await setCredentialAdmission(operator, credentialId, action === "pause" ? "paused" : "enabled");
+      return jsonResponse({ credential: publicCredential(credential) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (action === "refresh" && request.method === "POST") {
-      const result = await refreshCodexCredential(operator, authId);
-      return jsonResponse({
-        auth: publicCodexAuth(result.auth),
-        diagnostics: {
-          auth_id: result.auth_id,
-          refreshed: result.refreshed,
-          refresh_available: result.refresh_available,
-          previous_expires_at: result.previous_expires_at,
-          expires_at_changed: result.expires_at_changed
-        }
-      });
+      const result = await refreshCredential(operator, source, credentialId);
+      return jsonResponse({ credential: publicCredential(result.credential), diagnostics: result.diagnostics });
     }
-
     if (action === "import" && request.method === "POST") {
       const body = await readJsonObject(request);
-      const result = await importCodexCredential(operator, {
+      const result = await importCredential(operator, source, credentialId, {
         session: nullableStringField(body, "session"),
         content: nullableStringField(body, "content"),
         access_token: nullableStringField(body, "access_token"),
         refresh_token: nullableStringField(body, "refresh_token"),
         id_token: nullableStringField(body, "id_token"),
+        oidc_issuer: nullableStringField(body, "oidc_issuer"),
+        oidc_client_id: nullableStringField(body, "oidc_client_id"),
         expires_at: nullableStringField(body, "expires_at"),
-        account_id: nullableStringField(body, "account_id"),
+        upstream_account_id: nullableStringField(body, "upstream_account_id"),
         email: nullableStringField(body, "email")
-      }, authId);
-      return jsonResponse({
-        auth: publicCodexAuth(result.auth),
-        diagnostics: result.diagnostics
-      }, { status: 201 });
+      });
+      return jsonResponse({ credential: publicCredential(result.credential), diagnostics: result.diagnostics }, { status: 201 });
     }
-
     if (action === "oauth/start" && request.method === "POST") {
       const body = await optionalOAuthStartBody(request);
-      return jsonResponse(await beginCodexCredentialOAuth(operator, authId, nullableStringField(body, "redirect_uri")));
+      return jsonResponse(await beginCredentialOAuth(operator, source, credentialId, nullableStringField(body, "redirect_uri")));
     }
-
     if (action === "oauth/complete" && request.method === "POST") {
       const body = await readJsonObject(request);
-      const result = await completeCodexCredentialOAuth(operator, {
+      const result = await completeCredentialOAuth(operator, source, credentialId, {
         session_id: nullableStringField(body, "session_id"),
         state: nullableStringField(body, "state"),
         code: nullableStringField(body, "code"),
         callback_url: nullableStringField(body, "callback_url")
-      }, authId);
+      });
       return jsonResponse({
-        auth: publicCodexAuth(result.auth),
-        diagnostics: {
-          auth_id: result.auth_id,
-          refresh_available: result.refresh_available
-        }
+        credential: publicCredential(result.credential),
+        diagnostics: { refresh_available: result.refresh_available, secrets_echoed: false }
       }, { status: 201 });
     }
     throw methodNotAllowed();
@@ -350,7 +333,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       const binding = await setApiKeyCredentialBinding(operator, {
         api_key_id: keyId,
         surface_grant: `surface:${surfaceId}` as SurfaceCredentialSelection["surface_grant"],
-        credential_account_id: requiredTrimmedString(body, "credential_account_id")
+        credential_id: requiredTrimmedString(body, "credential_id")
       });
       return jsonResponse({ binding });
     }
@@ -373,88 +356,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     return jsonResponse(await runRequestAuditCleanup(env, deps));
   }
 
-  if (url.pathname === "/admin/subscriptions" && request.method === "GET") {
-    const rows = await listSubscriptionAccounts(env);
-    return jsonResponse({
-      kind: "subscription_accounts",
-      accounts: rows.map(publicSubscriptionAccount)
-    }, { headers: { "Cache-Control": "no-store" } });
-  }
-
-  if (url.pathname === "/admin/subscriptions" && request.method === "POST") {
-    const body = await readJsonObject(request);
-    const account = await createGrokSubscription(operator, {
-      label: requiredTrimmedString(body, "label")
-    });
-    return jsonResponse({ account: publicSubscriptionAccount(account) }, { status: 201 });
-  }
-
-  const subscriptionMatch = /^\/admin\/subscriptions\/([^/]+)(?:\/(import|refresh|oauth\/start|oauth\/complete))?$/.exec(url.pathname);
-  if (subscriptionMatch) {
-    const accountId = decodeURIComponent(subscriptionMatch[1]);
-    const action = subscriptionMatch[2];
-    const account = await getSubscriptionAccount(env, accountId);
-    if (!account) {
-      throw subscriptionNotFound();
-    }
-
-    if (!action && request.method === "DELETE") {
-      return jsonResponse(await logoutGrokCredential(operator, accountId));
-    }
-
-    if (!action && request.method === "GET") {
-      return jsonResponse({ account: publicSubscriptionAccount(account) }, { headers: { "Cache-Control": "no-store" } });
-    }
-
-    if (action === "oauth/start" && request.method === "POST") {
-      const body = await optionalOAuthStartBody(request);
-      return jsonResponse(await beginGrokCredentialOAuth(operator, accountId, nullableStringField(body, "redirect_uri")));
-    }
-
-    if (action === "oauth/complete" && request.method === "POST") {
-      const body = await readJsonObject(request);
-      const result = await completeGrokCredentialOAuth(operator, accountId, {
-        session_id: nullableStringField(body, "session_id"),
-        state: nullableStringField(body, "state"),
-        code: nullableStringField(body, "code"),
-        callback_url: nullableStringField(body, "callback_url")
-      });
-      return jsonResponse({
-        account: publicSubscriptionAccount(result.account),
-        diagnostics: { refresh_available: result.refresh_available, secrets_echoed: false }
-      }, { status: 201 });
-    }
-
-    if (action === "import" && request.method === "POST") {
-      const body = await readJsonObject(request);
-      const result = await importGrokCredential(operator, accountId, {
-        session: nullableStringField(body, "session"),
-        content: nullableStringField(body, "content"),
-        access_token: nullableStringField(body, "access_token"),
-        refresh_token: nullableStringField(body, "refresh_token"),
-        id_token: nullableStringField(body, "id_token"),
-        oidc_issuer: nullableStringField(body, "oidc_issuer"),
-        oidc_client_id: nullableStringField(body, "oidc_client_id"),
-        expires_at: nullableStringField(body, "expires_at"),
-        account_ref: nullableStringField(body, "account_ref"),
-        email: nullableStringField(body, "email")
-      });
-      return jsonResponse({
-        account: publicSubscriptionAccount(result.account),
-        diagnostics: result.diagnostics
-      }, { status: 201 });
-    }
-
-    if (action === "refresh" && request.method === "POST") {
-      const result = await refreshGrokCredential(operator, accountId);
-      return jsonResponse({
-        account: publicSubscriptionAccount(result.account),
-        diagnostics: result.diagnostics
-      });
-    }
-
-  }
-
   throw adminRouteNotFound();
 }
 
@@ -470,11 +371,11 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
     return jsonResponse(usageQueryGuide(), { headers: { "Cache-Control": "no-store" } });
   }
 
-  const parsed = parseUsageQuery(url, {allowUpstream: true});
+  const parsed = parseUsageQuery(url, {allowCredential: true});
   try {
     const query = {
       mode: parsed.mode,
-      byUpstream: parsed.byUpstream,
+      byCredential: parsed.byCredential,
       day: parsed.filters.day,
       from: parsed.filters.from,
       to: parsed.filters.to,
@@ -491,7 +392,7 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
       kind: "usage_summary",
       source: ["usage_daily", "media_usage_daily"],
       timezone: "UTC",
-      granularity: parsed.byUpstream ? "user_plan_model_upstream" : "user_plan_model",
+      granularity: parsed.byCredential ? "user_plan_model_credential" : "user_plan_model",
       filters: parsed.filters,
       totals: summary.totals,
       rows: summary.rows,

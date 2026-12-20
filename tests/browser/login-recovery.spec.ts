@@ -98,7 +98,7 @@ for (const identity of ['member', 'admin'] as const) {
     test.use({identity});
     test('expired session retains exact target through Agency Relay login and mocked IdP callback', async ({page, worker}) => {
       worker.expireSessions(); worker.loginAs(identity);
-      const target = identity === 'member' ? '/admin?area=me&view=setup&key=member-key#content' : '/admin?view=access&person=other#credits';
+      const target = identity === 'member' ? '/admin?area=me&view=setup&key=member-key#content' : '/admin?view=people&person=other#credits';
       await page.goto(target);
       await expect.poll(() => page.evaluate(() => location.pathname === '/login')).toBe(true);
       await page.getByRole('button', {name: '使用飞书继续'}).click({noWaitAfter: true});
@@ -145,7 +145,7 @@ for (const identity of ['admin', 'member'] as const) test.describe(`${identity} 
     const key = service ? `${service}-setup-new` : null;
     const target = service
       ? `/me/service-accounts/${service}?view=keys&key=${key}#member-key-inventory`
-      : '/admin?view=access&person=other&q=other#person-status';
+      : '/admin?view=people&person=other&q=other#person-status';
     await page.goto(service ? target : target.split('#')[0]);
     await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     if (!service) await page.goto(target);
@@ -183,7 +183,7 @@ test('callback recovery identifies who can resolve the failure and preserves the
   await expect(page.getByRole('alert')).toContainText('在当前浏览器重新发起登录');
   await expect(page.getByRole('button', {name:'使用飞书继续'})).toBeVisible();
 
-  const target = '/admin?area=me&view=quota';
+  const target = '/admin?area=me&view=credits';
   await page.goto('/login?' + new URLSearchParams({error:'user_inactive', return:target}));
   await expect(page.getByRole('heading', {name:'需要管理员处理'})).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('请管理员重新启用');

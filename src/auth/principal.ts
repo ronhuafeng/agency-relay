@@ -142,7 +142,7 @@ export async function commitAdminProtection(
   enabled: boolean,
   now = new Date()
 ): Promise<{ id: string; admin_protected: boolean }> {
-  if (actor.kind !== "admin_secret") {
+  if (actor.actorKind !== "admin_secret") {
     throw new HttpError(403, "Operator authorization is required to change administrator protection.",
       "authentication_error", "protected_operator_required");
   }
@@ -327,7 +327,7 @@ async function provisionLoginUser(
        WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?)`
     ).bind(id, email, email, at, at, email),
     operatorAuditStatement(env, {
-      kind: "access", email, subject: audit.subject, userId: id, role: "user", requestId: audit.requestId
+      actorKind: "access", email, subject: audit.subject, userId: id, role: "user", requestId: audit.requestId
     }, {
       action: "user.jit", targetType: "user", targetId: id, meta: { role: "user", status: "active" }
     }, at, { whenChanged: 1 })

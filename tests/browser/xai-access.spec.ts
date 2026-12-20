@@ -7,7 +7,7 @@ test.describe("xAI connection permission on mobile", () => {
     worker.seedPriorXaiTask();
     worker.setQuotaDefault("xai", 50);
     worker.setQuotaDefault("grok", 50);
-    const url = "/admin?view=access&person=member";
+    const url = "/admin?view=people&person=member";
     const route = "/admin/ui/users/member/xai-access/task-old";
     const row = page.locator('[data-xai-connection="task-old"]');
     await page.goto(url + "#xai-access");
@@ -70,14 +70,14 @@ test.describe("native xAI grant for a service account", () => {
   test("inherited allowance and the manager's own grant leave service access independent", async ({page, worker, context}) => {
     worker.seedCredentialTasks();
     const serviceId = await worker.seedDelegatedService();
-    await page.goto("/admin?view=quotas");
+    await page.goto("/admin?view=credits");
     const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
     await quotas.locator('input[name="xai"]').fill("90");
     await quotas.locator("[data-confirmation-fallback] input").check();
     await quotas.getByRole("button",{name:"保存额度"}).click();
     await expect(page.locator('[data-mutation-flash="credit_default"]')).toBeVisible();
     expect(worker.quotaDefault("xai")).toBe(90);
-    await page.goto(`/admin?view=access&person=${serviceId}#xai-access`);
+    await page.goto(`/admin?view=people&person=${serviceId}#xai-access`);
     const stale = await context.newPage();
     await stale.goto(page.url());
     const row = page.locator('[data-xai-connection="task-old"]');
@@ -95,7 +95,7 @@ test.describe("native xAI grant for a service account", () => {
     await expect(service).toHaveAttribute("data-service-reason","disabled");
     await expect(service.locator("[data-xai-connection]")).toHaveCount(0);
     await authenticate(context,worker,"admin");
-    await page.goto(`/admin?view=access&person=${serviceId}#xai-access`);
+    await page.goto(`/admin?view=people&person=${serviceId}#xai-access`);
     await row.getByRole("checkbox").check();
     await row.getByRole("button",{name:"收回权限"}).click();
     await expect(row).toHaveAttribute("data-granted","false");
@@ -112,7 +112,7 @@ test.describe("native xAI grant for a service account", () => {
 
 test("an organization allowance and an admin grant reach the exact member key and its next provider call", async ({page, worker, context}) => {
   worker.seedCredentialTasks();
-  await page.goto("/admin?view=quotas");
+  await page.goto("/admin?view=credits");
   const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
   await quotas.locator('input[name="xai"]').fill("7");
   await expect(quotas.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
@@ -123,7 +123,7 @@ test("an organization allowance and an admin grant reach the exact member key an
   await authenticate(context,worker,"other");
   await page.goto("/admin?area=me&view=home");
   await expect(page.locator('[data-surface="xai"]')).toHaveAttribute("data-service-reason","access-denied");
-  const adminUrl = "/admin?view=access&person=other#xai-access";
+  const adminUrl = "/admin?view=people&person=other#xai-access";
   const row = page.locator('[data-xai-connection="task-old"]');
   await authenticate(context,worker,"admin");
   await page.goto(adminUrl);

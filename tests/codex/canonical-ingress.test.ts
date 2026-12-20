@@ -5,7 +5,7 @@ import {
   admin,
   createKey,
   createUser,
-  importSharedAuth,
+  importSharedCredential,
   makeFixture,
   type Fixture
 } from "../router/fixture";
@@ -29,7 +29,7 @@ describe("canonical Codex ingress", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "canonical@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const responsesBody = new TextEncoder().encode(JSON.stringify({
       model: "gpt-5.4",
       input: "with-usage",
@@ -167,7 +167,7 @@ describe("canonical Codex ingress", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "realtime-calls@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const body = [
       "--codex-realtime-call-boundary\r",
       "Content-Disposition: form-data; name=\"sdp\"\r",
@@ -207,11 +207,11 @@ describe("canonical Codex ingress", () => {
     expect(call!.headers.get("Originator")).toBe("codex_cli_rs");
   });
 
-  it("forwards canonical and legacy Responses upgrades with the selected account", async () => {
+  it("forwards canonical and legacy Responses upgrades with the selected credential", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "upgrade@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const before = await codexCredit(fixture, user.user.id);
 
     for (const url of [
@@ -248,7 +248,7 @@ describe("canonical Codex ingress", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "closed@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const closed = [
       "/v1/live/rtc_test", "/backend-api/codex/live/rtc_test", "/v1/realtime?call_id=rtc_test",
       "/v1/realtime?call_id=x&call_id=y", "/v1/live/rtc_test?call_id=other", "/v1/live/x%2Fy"
@@ -279,7 +279,7 @@ describe("canonical Codex ingress", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "spoof@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    await importSharedAuth(fixture);
+    await importSharedCredential(fixture);
     const missing = [
       `${CODEX}/backend-api/codex/v1/models`,
       `${CODEX}/backend-api/codex/models/extra`,
@@ -336,8 +336,8 @@ describe("canonical Codex ingress", () => {
     const codexKey = await createKey(fixture, user.user.id, ["surface:codex"]);
     const grokKey = await createKey(fixture, user.user.id, ["surface:grok"]);
     const xaiKey = await createKey(fixture, user.user.id, ["surface:xai"]);
-    await importSharedAuth(fixture);
-    fixture.db.updateSubscriptionAccount("sub_grok_test", "active", "2026-08-01T00:00:00.000Z");
+    await importSharedCredential(fixture);
+    fixture.db.updateCredentialStatus("sub_grok_test", "active", "2026-08-01T00:00:00.000Z");
     fixture.env.TOKEN_AUTHORITY.get(fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok_test"));
     await fixture.tokenAuthority.save("grok", {
       access_token: "grok-production-provider-secret"

@@ -19,11 +19,11 @@ describe("member personal subscriptions", () => {
     }}));
     expect(document.querySelector('h1')?.textContent).toBe("我的订阅");
     const forms = [...document.forms].map(form => form.getAttribute("action"));
-    expect(forms).toContain("/me/subscriptions/mine/disconnect");
-    expect(forms).not.toContain("/me/subscriptions/disconnected/disconnect");
-    expect(forms).toContain("/me/subscriptions/disconnected/reconnect");
+    expect(forms).toContain("/me/credentials/mine/disconnect");
+    expect(forms).not.toContain("/me/credentials/disconnected/disconnect");
+    expect(forms).toContain("/me/credentials/disconnected/reconnect");
     expect(document.querySelector('[role="status"] a[href="https://chatgpt.com/"]')).not.toBeNull();
-    const disconnect = document.querySelector<HTMLFormElement>('form[action="/me/subscriptions/mine/disconnect"]')!;
+    const disconnect = document.querySelector<HTMLFormElement>('form[action="/me/credentials/mine/disconnect"]')!;
     expect(new FormData(disconnect).get("confirm")).toBe("1");
     expect(document.querySelector('a[href="/admin?area=me&view=keys&key=affected"]')).not.toBeNull();
     const row = document.querySelector("tbody tr")!;
@@ -47,8 +47,8 @@ describe("member personal subscriptions", () => {
   });
 
   it("keeps personal subscription URLs out of delegated service and callback return targets", () => {
-    expect(consoleReturnTarget("/admin?area=me&view=subscriptions")).not.toBeNull();
-    expect(consoleReturnTarget("/me/service-accounts/svc_one?view=subscriptions")).toBeNull();
-    expect(consoleReturnTarget("/me/subscriptions/callback")).toBeNull();
+    expect(consoleReturnTarget("/admin?area=me&view=credentials")).not.toBeNull();
+    expect(consoleReturnTarget("/me/service-accounts/svc_one?view=credentials")).toBeNull();
+    expect(consoleReturnTarget("/me/credentials/callback")).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ import { handleRequest } from "../../src/router";
 import { seedCredential, setDefaultCredential } from "../support/rows";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 
-const operator = {kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
+const operator = {actorKind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
 const api = "https://api.trustedtunnel.app/admin";
 const source = "sub_grok_test";
 
@@ -14,16 +14,16 @@ async function setup() {
   const f = makeFixture();
   const owner = (await createUser(f, "owner@example.com")).user.id;
   const other = (await createUser(f, "other@example.com")).user.id;
-  f.db.ensureCredentialAccountsForScopes([XAI_SURFACE]);
-  f.db.updateSubscriptionAccount(source, "active", "2099-01-01T00:00:00Z");
+  f.db.ensureCredentialsForScopes([XAI_SURFACE]);
+  f.db.updateCredentialStatus(source, "active", "2099-01-01T00:00:00Z");
   f.tokenAuthority.currentName = "subscription:" + source;
   await f.tokenAuthority.save("grok", {access_token: "synthetic"});
   seedCredential(f.db, {id: "destination", capability_source: "grok", label: "Other connection", at: "t"});
-  const access = (user: string, granted: boolean, account = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + account, {
+  const access = (user: string, granted: boolean, credential = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + credential, {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
   });
   const issue = (user: string) => admin(f, api + "/users/" + user + "/keys", {method: "POST", body: {
-    name: "Device", scopes: [XAI_SURFACE], credential_bindings: [{surface_grant: XAI_SURFACE, credential_account_id: source}]
+    name: "Device", scopes: [XAI_SURFACE], credential_bindings: [{surface_grant: XAI_SURFACE, credential_id: source}]
   }});
   const call = async (token: string, path: string, method: string) => {
     const result = await handleRequest(new Request("https://xai.trustedtunnel.app" + path, {
@@ -67,7 +67,7 @@ describe("connection-specific xAI access", () => {
     expect((await f.access(f.owner, true)).status).toBe(204);
     const read = await admin(f, api + "/users/" + f.owner + "/xai-access", {method: "GET"});
     expect(await read.json()).toMatchObject({connections: expect.arrayContaining([
-      {account_id: source, label: "Grok test", granted: true, revision: 1}, {account_id: "destination", label: "Other connection", granted: false, revision: 0}
+      {credential_id: source, label: "Grok test", granted: true, revision: 1}, {credential_id: "destination", label: "Other connection", granted: false, revision: 0}
     ])});
     expect((await f.issue(f.other)).status).toBe(403);
     const created = await f.issue(f.owner);
@@ -126,7 +126,7 @@ describe("connection-specific xAI access", () => {
     vi.spyOn(f.tokenAuthority, "fresh").mockImplementationOnce(async (kind) => {
       const result = await acquire(kind);
       await setXaiAccess(f.env, operator, {
-        user_id: f.owner, account_id: source, granted: false, expected_granted: true, expected_revision: 1
+        user_id: f.owner, credential_id: source, granted: false, expected_granted: true, expected_revision: 1
       });
       return result;
     });
@@ -143,7 +143,7 @@ describe("connection-specific xAI access", () => {
     const {key} = await create.json() as {key: {id: string}};
     const replace = (await replaceMemberKey(f.env, operator, f.owner, key.id, undefined, f.deps.now())).replacement;
     const migrate = () => migrateCredentialBindings(f.env, operator, {
-      kind: "grok", account_id: source, replacement_account_id: "destination", key_ids: [replace.id], default_surfaces: []
+      capability_source: "grok", credential_id: source, replacement_credential_id: "destination", key_ids: [replace.id], default_surfaces: []
     });
     await expect(migrate()).rejects.toMatchObject({code: "xai_access_denied"});
     const readBindings = async () => (await f.env.DB.prepare("SELECT api_key_id, credential_id FROM api_key_surface_credentials WHERE surface_grant=? ORDER BY api_key_id").bind(XAI_SURFACE).all()).results;
@@ -166,10 +166,10 @@ describe("connection-specific xAI access", () => {
     expect(created.status).toBe(201);
     const {key} = await created.json() as {key: {id: string}};
     setDefaultCredential(f.db, XAI_SURFACE, source, "t");
-    const selected = {kind: "grok", account_id: source, replacement_account_id: "destination",
+    const selected = {capability_source: "grok", credential_id: source, replacement_credential_id: "destination",
       key_ids: [key.id], default_surfaces: [XAI_SURFACE]} as const;
     for (const request of [
-      {...selected, replacement_account_id: source},
+      {...selected, replacement_credential_id: source},
       {...selected, key_ids: [key.id, "no-longer-here"]},
       {...selected, default_surfaces: [XAI_SURFACE, "surface:grok"] as const}
     ]) await expect(migrateCredentialBindings(f.env, operator, request)).rejects.toMatchObject({code: "retirement_unchanged"});
@@ -198,7 +198,7 @@ describe("connection-specific xAI access", () => {
       return result.status;
     };
     const rebind = (connection: string) => admin(f, api + "/keys/" + key.id + "/credential-bindings/xai", {
-      method: "PUT", body: {credential_account_id: connection}
+      method: "PUT", body: {credential_id: connection}
     });
     expect(await readResource("legacy")).toBe(204);
     expect((await rebind("destination")).status).toBe(403);
@@ -218,8 +218,8 @@ describe("connection-specific xAI access", () => {
 
   it("checks current administrator authority and rolls back the grant if its audit cannot be saved", async () => {
     const f = await setup();
-    const input = {user_id: f.owner, account_id: source, granted: true, expected_granted: false, expected_revision: 0};
-    const member = {kind: "access", email: "other@example.com", subject: null, userId: f.other, role: "admin", requestId: "member"} as const;
+    const input = {user_id: f.owner, credential_id: source, granted: true, expected_granted: false, expected_revision: 0};
+    const member = {actorKind: "access", email: "other@example.com", subject: null, userId: f.other, role: "admin", requestId: "member"} as const;
     await expect(setXaiAccess(f.env, member, input)).rejects.toMatchObject({status: 403});
     await f.env.DB.prepare("CREATE TRIGGER fail_grant_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action='xai_access.grant' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END").run();
     await expect(setXaiAccess(f.env, operator, input)).rejects.toThrow();

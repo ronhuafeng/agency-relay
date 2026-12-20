@@ -102,7 +102,7 @@ export async function completePersonalSignIn(
   const target = pending.target_id ? await getTarget(env, pending.target_id, principal.id) : null;
   if (pending.target_id && (!target || target.credential_generation !== pending.target_generation ||
       target.client_id !== CODEX_OAUTH.clientId || target.subject !== identity.subject ||
-      target.upstream_account_id !== identity.accountId)) throw conflict();
+      target.upstream_account_id !== identity.upstreamAccountId)) throw conflict();
   const vaultId = generateId("generation");
   const candidate=vault(env,vaultId);
   // Stage separately: D1 can publish only this new vault generation. A lost
@@ -123,10 +123,10 @@ export async function completePersonalSignIn(
     env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,status,created_at,updated_at)
       SELECT ?,'chatgpt','personal',?,'active',?,? WHERE ${liveSession}
         AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE client_id=? AND subject=? AND upstream_account_id=?)`)
-      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,CODEX_OAUTH.clientId,identity.subject,identity.accountId),
+      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,CODEX_OAUTH.clientId,identity.subject,identity.upstreamAccountId),
     env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
       SELECT ?,?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM credentials WHERE id=?)`)
-      .bind(id,principal.id,principal.sessionEpoch,CODEX_OAUTH.clientId,identity.subject,identity.accountId,vaultId,id)
+      .bind(id,principal.id,principal.sessionEpoch,CODEX_OAUTH.clientId,identity.subject,identity.upstreamAccountId,vaultId,id)
   ];
   const action = target ? "personal_codex.reconnect" : "personal_codex.connect";
   const result = await env.DB.batch([
@@ -151,7 +151,7 @@ function auditPersonalConnection(
   env: Env, owner: ConsolePrincipal, action: PersonalConnectionAction, id: string, requestId: string, at: string
 ) {
   return operatorAuditStatement(env, {
-    kind: "access", email: owner.email, subject: null, userId: owner.id, role: owner.role, requestId
+    actorKind: "access", email: owner.email, subject: null, userId: owner.id, role: owner.role, requestId
   }, { action, targetType: "personal_codex_connection", targetId: id }, at, { whenChanged: 1, currentRole: true });
 }
 

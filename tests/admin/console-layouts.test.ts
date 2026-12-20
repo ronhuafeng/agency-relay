@@ -43,14 +43,14 @@ describe('task-oriented console layouts',()=>{
     const connections=await search('Display');
     expect(peopleFailure.fired).toBeGreaterThan(0);
     expect(connections.querySelector('[aria-label="账号"] [role=alert]')).not.toBeNull();
-    expect(connections.querySelector('a[href*="account=codex%3Alayout-account"]')?.getAttribute('href')).toMatch(/#account-detail$/);
+    expect(connections.querySelector('a[href*="credential=chatgpt%3Alayout-account"]')?.getAttribute('href')).toMatch(/#credential-detail$/);
     peopleFailure.restore();
     f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,credential_id,status,created_at) VALUES ('trace-001','codex.responses','member','first','layout-account','error',?)").run(at);
     const trace=await search('trace-001');
     const exact=trace.querySelector('a[href*="record=trace-001"]')?.getAttribute('href');
     expect(exact).toMatch(/#request-detail$/);
     const request=await f.open(exact!);
-    expect(request.querySelector('.request-outcome a[href*="account=codex%3Alayout-account"]')).not.toBeNull();
+    expect(request.querySelector('.request-outcome a[href*="credential=chatgpt%3Alayout-account"]')).not.toBeNull();
     expect(request.querySelector('.request-detail-tools a[href*="control-audit&person=member"]')).not.toBeNull();
   });
   it('chooses an exact next read from personal evidence and never promotes another account’s activity',async()=>{
@@ -82,22 +82,22 @@ describe('task-oriented console layouts',()=>{
       ['/admin?area=me&view=usage','member',false]
     ] as const) {
       const doc=await open(path,role);
-      const href=doc.querySelector('#usage-details a[href*="view=audit"]')?.getAttribute('href');
+      const href=doc.querySelector('#usage-details a[href*="view=requests"]')?.getAttribute('href');
       expect(Boolean(href)).toBe(visible);
-      if(visible) expect(href).toBe('/admin?view=audit&audit_from=2026-06-18&audit_to=2026-06-24#request-history');
+      if(visible) expect(href).toBe('/admin?view=requests&audit_from=2026-06-18&audit_to=2026-06-24#request-history');
     }
   });
   it.each([
-    ['/admin?view=access&person=member&q=member&range=30d','admin'],
+    ['/admin?view=people&person=member&q=member&range=30d','admin'],
     ['/admin?area=me&view=keys','member'],
-    ['/admin?view=audit&audit_user=member&audit_result=error','admin'],
-    ['/admin?view=surfaces','admin']
+    ['/admin?view=requests&audit_user=member&audit_result=error','admin'],
+    ['/admin?view=routes','admin']
   ])('retains rendered task-section links through exact login recovery: %s',async(path,identity)=>{
     const doc=await fixture().open(path,identity);
     const links=[...doc.querySelectorAll<HTMLAnchorElement>('main a[href^="#"]')];
     const fragments = links.map(link=>link.getAttribute("href")!);
     if (path === "/admin?area=me&view=keys") fragments.push("#member-key-form");
-    if (path.startsWith("/admin?view=audit")) fragments.push("#request-history");
+    if (path.startsWith("/admin?view=requests")) fragments.push("#request-history");
     expect(fragments.length).toBeGreaterThan(0);
     for(const fragment of fragments) {
       expect(doc.querySelector(fragment)).not.toBeNull();
@@ -105,7 +105,7 @@ describe('task-oriented console layouts',()=>{
       expect(consoleReturnTarget(target)).toBe(target);
       expect(new URL(consoleLoginHref(target),'https://console.invalid').searchParams.get('return')).toBe(target);
     }
-    if(path==='/admin?view=surfaces') {
+    if(path==='/admin?view=routes') {
       // The bounded recovery entries cover exactly the live catalog's upstream headings.
       const fragments=links.map(link=>link.getAttribute('href'));
       expect(CONSOLE_RETURN_SECTIONS.filter(section=>section.startsWith('#route-upstream-'))).toEqual(fragments);
@@ -113,7 +113,7 @@ describe('task-oriented console layouts',()=>{
     }
   });
   it('preserves the selected person, key actions, policy facts and exact filtered parent',async()=>{
-    const f=fixture(); const doc=await f.open('/admin?view=access&q=member&person=member');
+    const f=fixture(); const doc=await f.open('/admin?view=people&q=member&person=member');
     const detail=doc.querySelector('[data-person-detail="member"]')!;
     expect(detail.querySelector('a[aria-label="管理密钥 display_first"]')?.getAttribute('href')).toContain('person=member');
     expect(detail.querySelector('a[aria-label="管理密钥 display_first"]')?.getAttribute('href')).toContain('key=first');
@@ -198,9 +198,9 @@ describe('task-oriented console layouts',()=>{
     setAllowance(f.db,0,{user_id:'member',surface_grant:'surface:codex',at});
     for(const [surface,mode] of [['grok','unlimited'],['xai','disabled']] as const) setAllowance(f.db,mode,{user_id:'member',surface_grant:`surface:${surface}`,at});
     seedCreditUsage(f.db,{user_id:'member',surface_grant:'surface:codex',period_start:'2026-06-01',consumed_credits:7,admitted_attempts:1,last_seen_at:at});
-    for(const view of ['quota','home']) {
+    for(const view of ['credits','home']) {
       const doc=await f.open(`/admin?area=me&view=${view}`,'member');
-      const table=doc.querySelector(view==='quota'?'[data-member-quota]':'[data-member-home]')!;
+      const table=doc.querySelector(view==='credits'?'[data-member-quota]':'[data-member-home]')!;
       expect(table.querySelectorAll('[role="progressbar"]')).toHaveLength(0);
       const value=(surface:string)=>table.querySelector(`[data-surface="${surface}"] .member-credit-value`)?.textContent;
       expect(value('codex')).toBe('已用 / 上限：7 / 0');
@@ -208,7 +208,7 @@ describe('task-oriented console layouts',()=>{
       expect(value('xai')).toBe('已用 / 上限：0 / 已停用');
       expect(table.querySelector('[data-surface="codex"] :is(td:first-child,.service-heading)')?.querySelector('strong')?.textContent).toBe('Codex');
       expect(table.querySelector('[data-surface="xai"] :is(td:first-child,.service-heading)')?.querySelector('strong')?.textContent).toBe('xAI API');
-      if(view==='quota') {
+      if(view==='credits') {
         for (const [surface,remaining] of [['codex','0'],['grok','不限'],['xai','已停用']]) {
           const row=table.querySelector(`[data-surface="${surface}"]`)!;
           expect(row.querySelector('[data-credit-remaining] strong')?.textContent).toBe(remaining);
@@ -254,28 +254,28 @@ describe('task-oriented console layouts',()=>{
     const f=fixture();
     for(let i=0;i<12;i++) seedUser(f.db,{id:'service-'+String(i).padStart(2,'0'),account_kind:'service',display_name:'Build '+String(i).padStart(2,'0'),at});
     f.db.sqlite.prepare("INSERT INTO service_account_owners VALUES ('service-10','member',1,?)").run(at);
-    const page=()=>f.open('/admin?view=access&kind=service&page_size=10&page=2');
+    const page=()=>f.open('/admin?view=people&kind=service&page_size=10&page=2');
     expect((await page()).querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('管理人：member@example.com');
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='member'").run();
     const doc=await page();
     expect(doc.querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('member@example.com · 已停用');
     expect(doc.querySelector('[data-user-id=service-11] .person-identity')?.textContent).toContain('管理人：未分配');
-    expect((await f.open('/admin?view=access&kind=human')).querySelector('[data-user-id=service-10]')).toBeNull();
+    expect((await f.open('/admin?view=people&kind=human')).querySelector('[data-user-id=service-10]')).toBeNull();
   });
   it('anchors a renamed member and maps defaults by both provider and stable connection',async()=>{
     const f=fixture();
     for(const email of ['member@example.com','renamed@example.com']){
       f.db.sqlite.prepare("UPDATE users SET email=?,canonical_email=? WHERE id='member'").run(email,email);
-      const identity=(await f.open('/admin?view=access&person=member')).querySelector('.person-detail-identity')!;
+      const identity=(await f.open('/admin?view=people&person=member')).querySelector('.person-detail-identity')!;
       expect(identity.querySelector('h2')?.textContent).toBe(email);
       expect(identity.querySelector('code')?.textContent).toBe('member');
     }
     seedCredential(f.db,{id:'layout-grok',capability_source:'grok',label:'Display only',at});
     setDefaultCredential(f.db,'surface:xai','layout-grok',at);
     const doc=await f.open('/admin?view=credentials');
-    expect(doc.querySelector('[data-account-key="codex:layout-account"] .account-identity')?.textContent).toContain('默认：Codex');
-    expect(doc.querySelector('[data-account-key="grok:layout-grok"] .account-identity')?.textContent).toContain('默认：xAI API');
-    expect(doc.querySelector('[data-account-key="grok:layout-grok"] .account-identity')?.textContent).not.toContain('默认：Codex');
+    expect(doc.querySelector('[data-credential-key="chatgpt:layout-account"] .account-identity')?.textContent).toContain('默认：Codex');
+    expect(doc.querySelector('[data-credential-key="grok:layout-grok"] .account-identity')?.textContent).toContain('默认：xAI API');
+    expect(doc.querySelector('[data-credential-key="grok:layout-grok"] .account-identity')?.textContent).not.toContain('默认：Codex');
   });
   it('separates a key’s original binding from account, quota and explicit xAI permission when replacing',async()=>{
     const f=fixture();
@@ -302,16 +302,16 @@ describe('task-oriented console layouts',()=>{
     setAllowance(f.db,'disabled',{user_id:'admin',surface_grant:'surface:codex',at});
     setAllowance(f.db,'unlimited',{user_id:'member',surface_grant:'surface:grok',at});
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
-    const doc=await f.open('/admin?view=quotas');
+    const doc=await f.open('/admin?view=credits');
     const fact=(service:string)=>doc.querySelector(`[data-quota-default="${service}"] .organization-policy-impact strong`)?.textContent;
     expect(fact('codex')).toBe('继承 0 · 个人覆盖 2');expect(fact('grok')).toBe('继承 1 · 个人覆盖 1');expect(fact('xai')).toBe('继承 2 · 个人覆盖 0');
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
-    const partial=await f.open('/admin?view=quotas');
+    const partial=await f.open('/admin?view=credits');
     expect(partial.querySelector('.organization-policy-workspace [role=alert]')?.textContent).toContain('暂时无法读取');
     expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
   });
   it('links Home failures to the observed plan, UTC date and failure result',()=>{
-    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},userCount:2,keyCount:3,accounts:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{plan_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
+    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},userCount:2,keyCount:3,credentials:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{plan_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
     const doc=new JSDOM(renderToStaticMarkup(createElement(HomePage,{model}))).window.document;
     const link=doc.querySelector('[data-attention="client-failure"] a')!;
     const url=new URL(link.getAttribute('href')!,'https://console.invalid');
@@ -356,7 +356,7 @@ describe('task-oriented console layouts',()=>{
   });
   it('uses one server request filter and retains exact record details without independent summaries',async()=>{
     const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','member','first','error',NULL,?)`).run(at);
-    const doc=await f.open('/admin?view=audit');
+    const doc=await f.open('/admin?view=requests');
     expect(doc.querySelector('#activity-summary')).toBeNull();
     expect(doc.querySelector('[data-traffic-summary]')).toBeNull();
     expect(doc.querySelector('[data-request-record="request-one"] time[datetime]')?.getAttribute('title')).toBe(at);
@@ -365,7 +365,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelector('select[name="audit_plan"]')).not.toBeNull();
     const record=doc.querySelector('[data-request-record="request-one"]')!;
     expect(record.querySelector('a[aria-label="查看请求 request-one"]')?.getAttribute('href')).toContain('record=request-one');
-    const personPath=record.querySelector('a[href*="view=access"]')!.getAttribute('href')!;
+    const personPath=record.querySelector('a[href*="view=people"]')!.getAttribute('href')!;
     const person=await f.open(personPath);
     const requests=person.querySelector('a[href*="audit_user=member"]')!.getAttribute('href')!;
     const related=await f.open(requests);
@@ -386,7 +386,7 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   const page=(suffix='')=>open(form+suffix,'member');
   const choice=(doc:Document)=>doc.querySelector('select[name=personal_codex_id] option[selected]')?.getAttribute('value');
   add(first);
-  const link=(await open('/admin?area=me&view=subscriptions','member')).querySelector('a[href*="connection="]')!.getAttribute('href')!;
+  const link=(await open('/admin?area=me&view=credentials','member')).querySelector('a[href*="connection="]')!.getAttribute('href')!;
   expect(consoleReturnTarget(link)).toBe(form+'&connection='+first+'#member-key-form');
   expect(choice(await open(link,'member'))).toBe(first);
   expect(choice(await page())).toBe('');
@@ -408,7 +408,7 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
 
 it('shows connection ids on demand and separates identical labels',async()=>{
   const {open,db}=fixture();
-  const path='/admin?view=credentials&account=codex%3Alayout-account';
+  const path='/admin?view=credentials&credential=chatgpt%3Alayout-account';
   const single=await open(path);
   expect(single.querySelector('.account-identity')?.textContent).not.toContain('layout-account');
   expect(single.querySelector('#connection-identifier code')?.textContent).toBe('layout-account');
@@ -424,7 +424,7 @@ it('recovers a failed document read without including identity or changing the J
   const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
   // The first read of the document is its session.
   const failure=f.db.failReads('console_sessions');
-  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
+  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=routes',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
   const document=await read('text/html');
   expect(failure.fired).toBeGreaterThan(0);
   expect(document.status).toBe(503);
@@ -432,7 +432,7 @@ it('recovers a failed document read without including identity or changing the J
   expect(html).not.toContain(failure.message);
   expect(html).not.toContain('admin@example.com');
   expect(html).toContain(document.headers.get('x-request-id'));
-  expect(new JSDOM(html).window.document.querySelector('main a')?.getAttribute('href')).toBe('/admin?view=surfaces');
+  expect(new JSDOM(html).window.document.querySelector('main a')?.getAttribute('href')).toBe('/admin?view=routes');
   const api=await read('application/json');
   expect(api.status).toBe(500);
   expect(api.headers.get('content-type')).toContain('application/json');

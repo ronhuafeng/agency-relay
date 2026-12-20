@@ -306,7 +306,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 [data-dashboard-view=overview] { max-width:960px; }
 .shell main.console-main[data-dashboard-view=usage] { max-width:880px; }
 .shell main.console-main:has([data-show-detail=false]),
-.shell main.console-main[data-dashboard-view=quotas],
+.shell main.console-main[data-dashboard-view=credits],
 .shell main.console-main[data-dashboard-view=control-audit] { max-width:720px; }
 @media(max-width:520px){ .magnitude-row { grid-template-columns:1fr; } }
 .magnitude span { font:var(--typography-label-font-weight) var(--typography-technical-font-size)/var(--typography-section-title-line-height) var(--font-sans); letter-spacing:.02em; text-transform:none; }
@@ -794,7 +794,7 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 [data-task-help] pre { max-width:100%; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:var(--typography-technical-font-size)/var(--typography-label-line-height) var(--font-mono); }
 [data-task-help] ol,[data-task-help] ul { padding-inline-start:var(--space-section); display:grid; gap:var(--space-compact); }
 /* Task-sized administrator workspaces. The document owns scrolling. */
-.shell main.console-main:is([data-dashboard-view=credentials],[data-dashboard-view=setup],[data-dashboard-view=quotas],[data-dashboard-view=control-audit]) { max-width:none; }
+.shell main.console-main:is([data-dashboard-view=credentials],[data-dashboard-view=setup],[data-dashboard-view=credits],[data-dashboard-view=control-audit]) { max-width:none; }
 :is(.accounts-workspace,.setup-workspace) { display:grid; gap:var(--stack); align-items:start; }
 :is(.account-detail,.setup-detail) { max-width:none; }
 .inventory-scope { margin:0 0 var(--space-compact); color:var(--color-muted-foreground); font-size:var(--typography-technical-font-size); line-height:var(--typography-body-line-height); grid-column:1/-1; }
@@ -834,7 +834,7 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 .account-defaults ul { list-style:none; padding:0; }
 
 /* Remaining task workspaces use the document for scrolling, not nested inventories. */
-.shell main.console-main:is([data-dashboard-view=access],[data-dashboard-view=audit],[data-dashboard-view=usage]) { max-width:none; }
+.shell main.console-main:is([data-dashboard-view=people],[data-dashboard-view=requests],[data-dashboard-view=usage]) { max-width:none; }
 .person-detail { max-width:none; }
 .person-access-summary dd { overflow-wrap:anywhere; min-width:0; }
 .person-access-summary>div { grid-template-columns:minmax(0,120px) minmax(0,1fr); }

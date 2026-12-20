@@ -5,7 +5,7 @@ import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
-const actor: KeyActor = { kind: "admin_secret", userId: null, email: null, subject: null, role: null, requestId: "key-race" };
+const actor: KeyActor = { actorKind: "admin_secret", userId: null, email: null, subject: null, role: null, requestId: "key-race" };
 function seed(db: ReturnType<typeof createTestD1>) {
   seedUser(db, { id: "owner", at: "t" });
   setAllowance(db, 100);
@@ -78,7 +78,7 @@ it.each([false,true])("fences a valid member issuance across an epoch transition
   let invalidate=false;const db=createTestD1({onBind:sql=>{if(invalidate&&sql.startsWith("INSERT INTO api_keys")){invalidate=false;db.sqlite.exec("UPDATE users SET console_session_epoch=console_session_epoch+1 WHERE id='owner'");}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);db.sqlite.exec("UPDATE users SET email='owner@example.com',canonical_email='owner@example.com',login_capable=1,account_kind='human' WHERE id='owner'");invalidate=drift;
-    const member={...actor,kind:"access" as const,userId:"owner",email:"owner@example.com",role:"user" as const,sessionEpoch:0};
+    const member={...actor,actorKind:"access" as const,userId:"owner",email:"owner@example.com",role:"user" as const,sessionEpoch:0};
     const outcome=await replaceMemberKey(env,member,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe(drift?"console_identity_changed":"issued");expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:drift?1:2});
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({count:drift?0:1});
@@ -91,7 +91,7 @@ for (const operation of ["rename", "revoke", "replace"] as const) {
       if(drift&&(operation==="replace"?sql.startsWith("INSERT INTO api_keys"):sql.startsWith("UPDATE api_keys SET"))){drift=false;db.sqlite.exec("UPDATE users SET role='user' WHERE id='manager'");}
     }});const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
     try{seed(db);seedUser(db,{id:"manager",email:"manager@example.com",role:"admin",login_capable:true,at:"t"});
-      const manager:KeyActor={...actor,kind:"access",userId:"manager",email:"manager@example.com",role:"admin",sessionEpoch:0};
+      const manager:KeyActor={...actor,actorKind:"access",userId:"manager",email:"manager@example.com",role:"admin",sessionEpoch:0};
       const before=(await getApiKeyById(env,"source"))!;drift=true;
       const outcome=await (operation==="rename"?renameMemberKey(env,manager,"owner","source","After",now):operation==="revoke"?revokeKey(env,manager,before,now):replaceMemberKey(env,manager,"owner","source",null,now)).then(()=>"changed",error=>error.code as string);
       expect(outcome).toBe("console_identity_changed");expect(db.sqlite.prepare("SELECT id,name,status FROM api_keys").all()).toEqual([{id:"source",name:"Before",status:"active"}]);

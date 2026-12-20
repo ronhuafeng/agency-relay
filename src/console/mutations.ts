@@ -5,7 +5,7 @@ import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
 import {readRuntimeInstallation} from "../runtime/installations";
 import {runtimeAdminHref} from "./runtime-location";
 import { setXaiAccess } from "../auth/xai-access";
-import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext } from "../control/input";
+import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, capabilitySourceField } from "../control/input";
 import { revokeStoredTokens, tokenAuthority } from "../auth/token-authority-stub";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
@@ -16,18 +16,19 @@ import { readTokenResult } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { userRole, userStatus } from "../auth/principal";
-import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type CredentialKind, type OrganizationSurface } from "../auth/credential-defaults";
+import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
+import { sharedCredentialSource, type CapabilitySource } from "../auth/credentials";
 import { operatorActor } from "../control/mutation-audit";
-import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
+import { adminDashboardResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
+import { beginCredentialOAuth, completeCredentialOAuth, createCredential, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, refreshCredential, setCredentialAdmission, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertServiceAdmin } from "../auth/service-accounts";
 import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
 import { getUser, getApiKeyById } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
-import { HttpError, adminAuthRequired, methodNotAllowed, requiredTrimmedString } from "../errors";
+import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 
@@ -43,7 +44,7 @@ export async function routeDashboardUiMutation(
     throw methodNotAllowed();
   }
   // Dashboard writes require the console session, not the operator bearer.
-  if (admin.kind !== "console") {
+  if (admin.actorKind !== "console") {
     throw adminAuthRequired();
   }
 
@@ -105,10 +106,11 @@ export async function routeDashboardUiMutation(
   const body = await readFormObject(request);
 
   const credentialDefault = /^\/admin\/ui\/credential-defaults\/(codex|grok|xai)$/.exec(url.pathname);
-  const retirementTask = /^\/admin\/ui\/(codex-auths|subscriptions)\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
+  const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
   if (credentialDefault || retirementTask) {
-    const provider = retirementTask ? retirementTask[1] === "codex-auths" ? "codex" : "grok" : undefined;
-    const accountId = retirementTask ? decodeURIComponent(retirementTask[2]!) : undefined;
+    const credentialId = retirementTask ? decodeURIComponent(retirementTask[1]!) : undefined;
+    const source = credentialId === undefined ? undefined : await sharedCredentialSource(env, credentialId);
+    if (source === null) throw credentialNotFound();
     const surface = credentialDefault?.[1];
     const grant = surface ? `surface:${surface}` as OrganizationSurface : undefined;
     const credentialActorValue = operatorActor(operator);
@@ -116,29 +118,29 @@ export async function routeDashboardUiMutation(
       requireConfirmation(body, "Credential change");
       let flash: DashboardMutationFlash;
       if (grant) {
-        const id = requiredTrimmedString(body, "credential_account_id");
-        await commitCredentialDefault(env, credentialActorValue, {surface_grant: grant, credential_account_id: id}, operator.now);
-        flash = {kind:"credential_default",surface_grant:grant,account_id:id};
-      } else if (retirementTask![3] === "migrate") {
+        const id = requiredTrimmedString(body, "credential_id");
+        await commitCredentialDefault(env, credentialActorValue, {surface_grant: grant, credential_id: id}, operator.now);
+        flash = {kind:"credential_default",surface_grant:grant,credential_id:id};
+      } else if (retirementTask![2] === "migrate") {
         const defaults = (stringArrayField(body,"default_surfaces") ?? []).map(value => {
           if (!["codex","grok","xai"].includes(value)) throw new HttpError(400,"Invalid surface","invalid_request_error","invalid_surface");
           return `surface:${value}` as OrganizationSurface;
         });
-        const migration = await migrateCredentialBindings(env, credentialActorValue, {kind:provider!,account_id:accountId!,replacement_account_id:requiredTrimmedString(body,"replacement_account_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
-        flash = {kind:"credential_migrated",provider:provider!,account_id:accountId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
+        const migration = await migrateCredentialBindings(env, credentialActorValue, {capability_source:source!,credential_id:credentialId!,replacement_credential_id:requiredTrimmedString(body,"replacement_credential_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
+        flash = {kind:"credential_migrated",capability_source:source!,credential_id:credentialId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
       } else {
-        const completion = await retryCredentialCleanup(env,credentialActorValue,{kind:provider!,account_id:accountId!},() => revokeStoredTokens(env,provider!,accountId!),operator.now);
-        flash = {kind:"credential_cleanup",provider:provider!,account_id:accountId!,token_cleanup:completion.token_cleanup};
+        const completion = await retryCredentialCleanup(env,credentialActorValue,{capability_source:source!,credential_id:credentialId!},() => revokeStoredTokens(env,source!,credentialId!),operator.now);
+        flash = {kind:"credential_cleanup",capability_source:source!,credential_id:credentialId!,token_cleanup:completion.token_cleanup};
       }
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,200,undefined,...mutationReturn(body));
     } catch (error) {
-      if (retirementTask?.[3] === "cleanup" && error instanceof HttpError && error.status === 403) {
-        return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
+      if (retirementTask?.[2] === "cleanup" && error instanceof HttpError && error.status === 403) {
+        return consoleUnknownOutcome(credentialHref(source!, credentialId!));
       }
       if (!(error instanceof HttpError && error.code === "xai_access_denied")) {
         assertHtmlMutationError(error, [400, 409, 422]);
       }
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credential_task_error",provider,account_id:accountId,surface_grant:grant,...consoleError(error.code)},error.status,undefined,...mutationReturn(body));
+      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credential_task_error",capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code)},error.status,undefined,...mutationReturn(body));
     }
   }
 
@@ -241,7 +243,7 @@ export async function routeDashboardUiMutation(
     const result = await setApiKeyCredentialBinding(operator, {
       api_key_id: keyId,
       surface_grant: `surface:${surface}` as SurfaceCredentialSelection["surface_grant"],
-      credential_account_id: requiredTrimmedString(body, "credential_account_id")
+      credential_id: requiredTrimmedString(body, "credential_id")
     });
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "credential_binding",
@@ -318,15 +320,15 @@ export async function routeDashboardUiMutation(
   const xaiAccess = /^\/admin\/ui\/users\/([^/]+)\/xai-access\/([^/]+)$/.exec(url.pathname);
   if (xaiAccess) {
     const userId = decodeURIComponent(xaiAccess[1]!);
-    const accountId = decodeURIComponent(xaiAccess[2]!);
-    const target = `/admin?view=access&person=${encodeURIComponent(userId)}#xai-access`;
+    const credentialId = decodeURIComponent(xaiAccess[2]!);
+    const target = `/admin?view=people&person=${encodeURIComponent(userId)}#xai-access`;
     requireConfirmation(body, "xAI connection permission change");
     const action = stringField(body, "action");
     if (action !== "grant" && action !== "revoke") throw new HttpError(400, "Choose a permission action.", "invalid_request_error", "invalid_xai_access");
     const granted = action === "grant";
     const expectedRevision = requiredNonNegativeIntegerField(body, "expected_revision");
     try {
-      await setXaiAccess(env, operatorActor(operator), {user_id: userId, account_id: accountId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
+      await setXaiAccess(env, operatorActor(operator), {user_id: userId, credential_id: credentialId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
     } catch (error) {
       if (error instanceof HttpError && error.code === "xai_access_changed") {
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status, stringField(body, "person_return"));
@@ -334,7 +336,7 @@ export async function routeDashboardUiMutation(
       if (error instanceof HttpError && error.status === 403) throw error;
       return consoleUnknownOutcome(target, "xAI 访问权限的保存结果尚未确认。请重新读取这个账号的连接权限。");
     }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, account_id:accountId, granted}, 200, stringField(body, "person_return"));
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, credential_id:credentialId, granted}, 200, stringField(body, "person_return"));
   }
 
   const userCreditMatch = /^\/admin\/ui\/users\/([^/]+)\/credits\/(codex|grok|xai)$/.exec(url.pathname);
@@ -366,32 +368,27 @@ export async function routeDashboardUiMutation(
     return creditPolicyPage(state);
   }
 
-  // Dashboard credentials: account creation, OAuth, and refresh only.
-  if (url.pathname === "/admin/ui/codex-auths") {
-    const auth = await createCodexCredentialAccount(operator, { label: requiredTrimmedString(body, "label") });
+  // Dashboard credentials: creation, OAuth, refresh, admission, daily usage and disconnect.
+  if (url.pathname === "/admin/ui/credentials") {
+    const credential = await createCredential(operator, capabilitySourceField(body), { label: requiredTrimmedString(body, "label") });
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "codex_created",
-      auth_id: auth.id
+      kind: "credential_created", capability_source: credential.capability_source, credential_id: credential.id
     }, 200, undefined, ...mutationReturn(body));
   }
 
-  if (url.pathname === "/admin/ui/subscriptions") {
-    const account = await createGrokSubscription(operator, {
-      label: requiredTrimmedString(body, "label")
-    });
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "grok_created",
-      account_id: account.id
-    }, 200, undefined, ...mutationReturn(body));
-  }
+  const credentialMatch = /^\/admin\/ui\/credentials\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|logout|pause|resume|daily-usage)$/.exec(url.pathname);
+  if (!credentialMatch) throw new HttpError(404, "Admin UI route not found", "invalid_request_error", "not_found");
+  const credentialId = decodeURIComponent(credentialMatch[1]!);
+  const action = credentialMatch[2]!;
+  const source = await sharedCredentialSource(env, credentialId);
+  // Admission and daily usage exist for ChatGPT credentials only.
+  if (!source || (source !== "chatgpt" && ["pause", "resume", "daily-usage"].includes(action))) throw credentialNotFound();
 
-  const codexUiMatch = /^\/admin\/ui\/codex-auths\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|pause|resume|daily-usage)$/.exec(url.pathname);
-  if (codexUiMatch?.[2] === "daily-usage") {
-    const authId = decodeURIComponent(codexUiMatch[1]);
+  if (action === "daily-usage") {
     const returnFields = mutationReturn(body);
     const actor = operatorActor(operator);
     try {
-      await saveDailyUsageSettings(env, deps.fetch, actor, authId, body, deps.now, request.signal);
+      await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, body, deps.now, request.signal);
     } catch (error) {
       if (error instanceof HttpError && ([400, 409].includes(error.status) || error.code === "daily_usage_allowance_unavailable")) {
         await assertServiceAdmin(env, actor);
@@ -399,139 +396,87 @@ export async function routeDashboardUiMutation(
           ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
           : consoleError(error.code).message;
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-          kind: "credential_task_error", provider: "codex", account_id: authId, section: "daily-usage", message, error_code: error.code
+          kind: "credential_task_error", capability_source: "chatgpt", credential_id: credentialId, section: "daily-usage", message, error_code: error.code
         }, error.status, undefined, ...returnFields);
       }
       if (error instanceof HttpError && error.status < 500) throw error;
-      const target = `/admin?view=credentials&account=${encodeURIComponent(`codex:${authId}`)}#daily-usage`;
-      return consoleUnknownOutcome(target, "每日用量设置尚未确认。请打开连接查看当前设置。");
+      return consoleUnknownOutcome(`${credentialHref("chatgpt", credentialId)}#daily-usage`, "每日用量设置尚未确认。请打开连接查看当前设置。");
     }
     await assertServiceAdmin(env, actor);
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "codex_daily_usage", auth_id: authId
+      kind: "credential_daily_usage", capability_source: "chatgpt", credential_id: credentialId
     }, 200, undefined, ...returnFields);
   }
-  if (codexUiMatch?.[2] === "pause" || codexUiMatch?.[2] === "resume") {
-    const authId = decodeURIComponent(codexUiMatch[1]);
-    const state = codexUiMatch[2] === "pause" ? "paused" : "enabled";
+
+  if (action === "pause" || action === "resume") {
+    const state = action === "pause" ? "paused" : "enabled";
     requireConfirmation(body, state === "paused" ? "Pause" : "Resume");
-    const auth = await setCodexAdmission(operator, authId, state);
+    const credential = await setCredentialAdmission(operator, credentialId, state);
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "codex_admission", auth_id: auth.id, admission_state: auth.admission_state
+      kind: "credential_admission", capability_source: "chatgpt", credential_id: credential.id, admission_state: credential.admission_state
     }, 200, undefined, ...mutationReturn(body));
   }
 
-  if (codexUiMatch?.[2] === "oauth/start") {
-    const authId = decodeURIComponent(codexUiMatch[1]);
-    const result = await beginCodexCredentialOAuth(operator, authId, nullableStringField(body, "redirect_uri"));
+  if (action === "oauth/start") {
+    const result = await beginCredentialOAuth(operator, source, credentialId, nullableStringField(body, "redirect_uri"));
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "codex_oauth_started",
-      auth_id: authId,
+      kind: "credential_oauth_started",
+      capability_source: source,
+      credential_id: credentialId,
       session_id: result.session_id,
       authorize_url: result.authorize_url,
       redirect_uri: result.redirect_uri
     }, 200, undefined, ...mutationReturn(body));
   }
 
-  if (codexUiMatch?.[2] === "oauth/complete") {
-    const authId = decodeURIComponent(codexUiMatch[1]);
+  if (action === "oauth/complete") {
     requireConfirmation(body, "OAuth complete");
-    const result = await completeCodexCredentialOAuth(operator, {
+    await completeCredentialOAuth(operator, source, credentialId, {
       session_id: nullableStringField(body, "session_id"),
       state: nullableStringField(body, "state"),
       code: nullableStringField(body, "code"),
       callback_url: nullableStringField(body, "callback_url")
-    }, authId);
+    });
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "codex_imported",
-      auth_id: result.auth_id
+      kind: "credential_imported", capability_source: source, credential_id: credentialId
     }, 200, undefined, ...mutationReturn(body));
   }
 
-  if (codexUiMatch?.[2] === "refresh") {
-    const authId = decodeURIComponent(codexUiMatch[1]);
+  if (action === "refresh") {
     requireConfirmation(body, "Refresh");
-    let result: Awaited<ReturnType<typeof refreshCodexCredential>>;
     try {
-      result = await refreshCodexCredential(operator, authId);
+      await refreshCredential(operator, source, credentialId);
     } catch (error) {
-      if (!(error instanceof HttpError) || ![
+      // A known ChatGPT refresh failure renders on the connection; other failures use the error page.
+      if (source !== "chatgpt" || !(error instanceof HttpError) || ![
         "reauth_required", "missing_refresh_token", "codex_token_refresh_failed",
-        "invalid_token_response", "missing_access_token", "codex_auth_inactive", "credential_lifecycle_changed"
+        "invalid_token_response", "missing_access_token", "credential_inactive", "credential_lifecycle_changed"
       ].includes(error.code ?? "")) throw error;
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "codex_refresh_error", auth_id: authId, ...consoleError(error.code)
+        kind: "credential_refresh_error", capability_source: source, credential_id: credentialId, ...consoleError(error.code)
       }, error.status, undefined, ...mutationReturn(body));
     }
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "codex_refreshed",
-      auth_id: result.auth_id
+      kind: "credential_refreshed", capability_source: source, credential_id: credentialId
     }, 200, undefined, ...mutationReturn(body));
   }
 
-  const grokOAuthStartMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/oauth\/start$/.exec(url.pathname);
-  if (grokOAuthStartMatch) {
-    const result = await beginGrokCredentialOAuth(
-      operator,
-      decodeURIComponent(grokOAuthStartMatch[1]),
-      nullableStringField(body, "redirect_uri")
-    );
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "grok_oauth_started",
-      account_id: result.account_id,
-      session_id: result.session_id,
-      authorize_url: result.authorize_url,
-      redirect_uri: result.redirect_uri
-    }, 200, undefined, ...mutationReturn(body));
+  requireConfirmation(body, "Logout");
+  let result: Awaited<ReturnType<typeof disconnectCredential>>;
+  try { result = await disconnectCredential(env,operatorActor(operator),{capability_source:source,credential_id:credentialId},() => revokeStoredTokens(env,source,credentialId),operator.now); }
+  catch(error) {
+    if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(credentialHref(source, credentialId));
+    throw error;
   }
-
-  const grokOAuthCompleteMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/oauth\/complete$/.exec(url.pathname);
-  if (grokOAuthCompleteMatch) {
-    requireConfirmation(body, "OAuth complete");
-    const result = await completeGrokCredentialOAuth(
-      operator,
-      decodeURIComponent(grokOAuthCompleteMatch[1]),
-      {
-        session_id: nullableStringField(body, "session_id"),
-        state: nullableStringField(body, "state"),
-        code: nullableStringField(body, "code"),
-        callback_url: nullableStringField(body, "callback_url")
-      }
-    );
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "grok_imported",
-      account_id: result.account_id
-    }, 200, undefined, ...mutationReturn(body));
-  }
-
-  const grokRefreshMatch = /^\/admin\/ui\/subscriptions\/([^/]+)\/refresh$/.exec(url.pathname);
-  if (grokRefreshMatch) {
-    requireConfirmation(body, "Refresh");
-    const result = await refreshGrokCredential(operator, decodeURIComponent(grokRefreshMatch[1]));
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "grok_refreshed",
-      account_id: result.account_id
-    }, 200, undefined, ...mutationReturn(body));
-  }
-
-  const logoutMatch = /^\/admin\/ui\/(codex-auths|subscriptions)\/([^/]+)\/logout$/.exec(url.pathname);
-  if (logoutMatch) {
-    requireConfirmation(body, "Logout");
-    const provider: CredentialKind = logoutMatch[1] === "codex-auths" ? "codex" : "grok";
-    const accountId = decodeURIComponent(logoutMatch[2]!);
-    let result: Awaited<ReturnType<typeof disconnectCredential>>;
-    try { result = await disconnectCredential(env,operatorActor(operator),{kind:provider,account_id:accountId},() => revokeStoredTokens(env,provider,accountId),operator.now); }
-    catch(error) {
-      if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(`/admin?view=credentials&account=${encodeURIComponent(`${provider}:${accountId}`)}`);
-      throw error;
-    }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-      kind: "credential_disconnected", provider, account_id:accountId, token_cleanup:result.token_cleanup
-    }, 200, undefined, ...mutationReturn(body));
-  }
-
-  throw new HttpError(404, "Admin UI route not found", "invalid_request_error", "not_found");
+  return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    kind: "credential_disconnected", capability_source: source, credential_id: credentialId, token_cleanup: result.token_cleanup
+  }, 200, undefined, ...mutationReturn(body));
 }
+
+function credentialHref(source: CapabilitySource, credentialId: string): string {
+  return `/admin?view=credentials&credential=${encodeURIComponent(`${source}:${credentialId}`)}`;
+}
+
 
 async function dashboardAfterMutation(
   env: Env,
@@ -542,25 +487,25 @@ async function dashboardAfterMutation(
   flash: DashboardMutationFlash,
   status = 200,
   keyReturn?: string,
-  accountSearch?: string,
-  accountPage?: string
+  credentialSearch?: string,
+  credentialPage?: string
 ): Promise<Response> {
-  const view = flash.kind.startsWith("runtime_")?"runtime":flash.kind.startsWith("grok") || flash.kind.startsWith("codex") || flash.kind.startsWith("credential_") && flash.kind !== "credential_binding"
+  const view = flash.kind.startsWith("runtime_")?"runtime":flash.kind.startsWith("credential_") && flash.kind !== "credential_binding"
     ? "credentials"
     : flash.kind === "key_created" || flash.kind === "key_replacement_created"
       ? "setup"
-      : flash.kind === "credit_default" || flash.kind === "credit_default_error" ? "quotas" : "access";
+      : flash.kind === "credit_default" || flash.kind === "credit_default_error" ? "credits" : "people";
   const pageUrl = new URL(url.origin);
   pageUrl.pathname = "/admin";
   pageUrl.searchParams.set("view", view);
   if(flash.kind==="runtime_changed"||flash.kind==="runtime_error")pageUrl.search=new URL(flash.return_url,url).search;
   if (view === "credentials") {
-    const account = dashboardAccountForMutation(flash);
-    if (account) pageUrl.searchParams.set("account", account);
-    if (accountSearch && accountSearch.length <= 256 && !/[\u0000-\u001f\u007f]/.test(accountSearch)) pageUrl.searchParams.set("q", accountSearch.trim());
-    if (account && accountPage && isDashboardPageToken(accountPage)) pageUrl.searchParams.set("page", accountPage);
+    const credential = dashboardCredentialForMutation(flash);
+    if (credential) pageUrl.searchParams.set("credential", credential);
+    if (credentialSearch && credentialSearch.length <= 256 && !/[\u0000-\u001f\u007f]/.test(credentialSearch)) pageUrl.searchParams.set("q", credentialSearch.trim());
+    if (credential && credentialPage && isDashboardPageToken(credentialPage)) pageUrl.searchParams.set("page", credentialPage);
   }
-  if (view === "access") {
+  if (view === "people") {
     const person = "user_id" in flash ? flash.user_id : url.searchParams.get("person");
     if (person) pageUrl.searchParams.set("person", person);
     if (flash.kind === "user_create_error") pageUrl.searchParams.set("task", "add-person");
@@ -593,7 +538,7 @@ async function dashboardAfterMutation(
         if (value) pageUrl.searchParams.set(field, value);
       }
     }
-    const previous = destination ?? new URL(`/admin?view=access&person=${encodeURIComponent(flash.user_id)}&key=${encodeURIComponent(flash.previous_key_id)}`, url);
+    const previous = destination ?? new URL(`/admin?view=people&person=${encodeURIComponent(flash.user_id)}&key=${encodeURIComponent(flash.previous_key_id)}`, url);
     previous.pathname = "/admin";
     flash = { ...flash, previous_key_url: `${previous.pathname}${previous.search}` };
     previous.searchParams.delete("key");
@@ -611,11 +556,11 @@ async function dashboardAfterMutation(
     now: new Date(requestContext.startedAt),
     requestId: requestContext.requestId,
     mutationFlash: flash,
-    loadCodexAccount: async (authId) => {
+    loadCodexAccount: async (credentialId) => {
       // Rendering a known refresh failure must not retry the provider operation.
-      if (flash.kind === "codex_refresh_error" || flash.kind === "codex_admission") return unavailableCodexAccountSnapshot();
+      if (flash.kind === "credential_refresh_error" || flash.kind === "credential_admission") return unavailableCodexAccountSnapshot();
       try {
-        const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).fresh());
+        const freshToken = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
         return await readCodexAccountSnapshot(upstreamFetch, freshToken);
       } catch {
         return unavailableCodexAccountSnapshot();
@@ -649,7 +594,7 @@ function formCredentialBindings(body: JsonObject, scopes: readonly string[]): Su
     }
     return {
       surface_grant: scope as SurfaceCredentialSelection["surface_grant"],
-      credential_account_id: requiredTrimmedString(body, `${surface}_credential_account_id`)
+      credential_id: requiredTrimmedString(body, `${surface}_credential_id`)
     } as SurfaceCredentialSelection;
   });
 }

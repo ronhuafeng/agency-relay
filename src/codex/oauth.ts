@@ -5,7 +5,7 @@ import {
   type OAuthCallbackInput, type OAuthCodeGrant, type OAuthTokenFields
 } from "../auth/oauth";
 import type { AppDependencies } from "../types";
-import type { CodexToken } from "./types";
+import type { ChatGptTokenRecord } from "../auth/token-records";
 
 interface JwtClaims {
   email?: string;
@@ -20,36 +20,36 @@ interface JwtClaims {
 }
 
 export async function completeCodexOAuth(
-  env: Env, deps: AppDependencies, input: OAuthCallbackInput, authId: string, now = new Date()
-): Promise<CodexToken> {
-  return firstCodexToken(authId, await completeOAuth(env, deps, CODEX_OAUTH, input, authId, now), now);
+  env: Env, deps: AppDependencies, input: OAuthCallbackInput, credentialId: string, now = new Date()
+): Promise<ChatGptTokenRecord> {
+  return firstCodexToken(credentialId, await completeOAuth(env, deps, CODEX_OAUTH, input, credentialId, now), now);
 }
 
 /** The member route supplies a consumed, session-bound authorization challenge. */
 export async function exchangePersonalCodexOAuth(
-  deps: AppDependencies, grant: OAuthCodeGrant, authId: string, now: Date
-): Promise<CodexToken> {
-  return firstCodexToken(authId, await exchangeOAuthCode(deps, CODEX_OAUTH, grant), now);
+  deps: AppDependencies, grant: OAuthCodeGrant, credentialId: string, now: Date
+): Promise<ChatGptTokenRecord> {
+  return firstCodexToken(credentialId, await exchangeOAuthCode(deps, CODEX_OAUTH, grant), now);
 }
 
-function firstCodexToken(authId: string, response: OAuthTokenFields, now: Date): CodexToken {
-  return codexTokenFromOAuthResponse(authId, response, { auth_id: authId, access_token: "", status: "active" }, now);
+function firstCodexToken(credentialId: string, response: OAuthTokenFields, now: Date): ChatGptTokenRecord {
+  return codexTokenFromOAuthResponse(credentialId, response, { auth_id: credentialId, access_token: "", status: "active" }, now);
 }
 
-export function personalCodexIdentity(token: CodexToken): { subject: string; accountId: string } | null {
+export function personalCodexIdentity(token: ChatGptTokenRecord): { subject: string; upstreamAccountId: string } | null {
   // Only use tokens received from the configured token exchange or its refresh.
   // Preserve the exact upstream user and account/workspace across reauthorization.
   const claims = codexJwtClaims(token.id_token);
   const access = codexJwtClaims(token.access_token);
   const subject = claims.user ?? claims.subject;
-  const accountId = token.account_id;
-  return subject && accountId &&
-    (!claims.account_id || claims.account_id === accountId) &&
-    (!access.account_id || access.account_id === accountId) &&
-    (!claims.user || !access.user || claims.user === access.user) ? { subject, accountId } : null;
+  const upstreamAccountId = token.account_id;
+  return subject && upstreamAccountId &&
+    (!claims.account_id || claims.account_id === upstreamAccountId) &&
+    (!access.account_id || access.account_id === upstreamAccountId) &&
+    (!claims.user || !access.user || claims.user === access.user) ? { subject, upstreamAccountId } : null;
 }
 
-export function personalCodexTokenExpiry(token: CodexToken): number {
+export function personalCodexTokenExpiry(token: ChatGptTokenRecord): number {
   const expiry = Date.parse(token.expires_at ?? "");
   const accessExpiry = codexJwtClaims(token.access_token).expiry;
   if (accessExpiry === undefined) return expiry;
@@ -58,12 +58,12 @@ export function personalCodexTokenExpiry(token: CodexToken): number {
 
 export async function refreshCodexToken(
   deps: AppDependencies,
-  token: CodexToken,
+  token: ChatGptTokenRecord,
   now = new Date(),
   refreshReason?: "proactive_expiry"
-): Promise<CodexToken> {
+): Promise<ChatGptTokenRecord> {
   if (!token.refresh_token) {
-    throw new HttpError(401, "ChatGPT Credential Account does not have a refresh token", "authentication_error", "missing_refresh_token");
+    throw new HttpError(401, "ChatGPT credential does not have a refresh token", "authentication_error", "missing_refresh_token");
   }
 
   const grant = {
@@ -80,7 +80,7 @@ export async function refreshCodexToken(
   if (!exchanged.ok) {
     const code = refreshErrorCode(raw);
     if (exchanged.status === 401 || (code !== undefined && PERMANENT_REFRESH_ERRORS.includes(code))) {
-      throw new HttpError(401, "ChatGPT Credential Account requires administrator reauthorization", "authentication_error", "reauth_required");
+      throw new HttpError(401, "ChatGPT credential requires administrator reauthorization", "authentication_error", "reauth_required");
     }
     throw new HttpError(502, "Codex token refresh failed", "upstream_error", "codex_token_refresh_failed");
   }
@@ -92,7 +92,7 @@ export async function refreshCodexToken(
   return codexTokenFromOAuthResponse(token.auth_id, parsed, token, now);
 }
 
-export function codexTokenFromOAuthResponse(authId: string, parsed: OAuthTokenFields, previous: CodexToken, now = new Date()): CodexToken {
+export function codexTokenFromOAuthResponse(credentialId: string, parsed: OAuthTokenFields, previous: ChatGptTokenRecord, now = new Date()): ChatGptTokenRecord {
   if (!parsed.access_token) {
     throw new HttpError(502, "Codex token response did not include an access token", "upstream_error", "missing_access_token");
   }
@@ -100,7 +100,7 @@ export function codexTokenFromOAuthResponse(authId: string, parsed: OAuthTokenFi
   const claims = codexJwtClaims(parsed.id_token ?? previous.id_token);
 
   return {
-    auth_id: authId,
+    auth_id: credentialId,
     access_token: parsed.access_token,
     refresh_token: parsed.refresh_token ?? previous.refresh_token,
     id_token: parsed.id_token ?? previous.id_token,

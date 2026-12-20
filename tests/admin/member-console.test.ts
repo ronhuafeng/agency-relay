@@ -29,7 +29,7 @@ describe("role-aware console", () => {
     expect(setup.querySelector('form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
     expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
     expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
-    expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=keys','/admin?area=me&view=quota']);
+    expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=keys','/admin?area=me&view=credits']);
     expect(setup.querySelector('.member-setup-evidence,[data-setup-key],[role="alert"]')).toBeNull();
     expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?area=me&view=setup');
   });
@@ -119,9 +119,9 @@ describe("role-aware console", () => {
   it("lets an exhausted member create a key without refilling their allowance", async () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "exhausted-member@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.save("codex", {auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
-    expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {method: "PUT", body: {credential_account_id: "shared_default"}})).status).toBe(200);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
+    await fixture.tokenAuthority.save("chatgpt", {auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
+    expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {method: "PUT", body: {credential_id: "shared_default"}})).status).toBe(200);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {method: "PUT", body: {monthly_allowance: 1}})).status).toBe(200);
     seedCreditUsage(fixture.db, { user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
     const cookie = await consoleCookie(fixture, "exhausted-member@example.com");
@@ -136,7 +136,7 @@ describe("role-aware console", () => {
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(created.status).toBe(200);
-    const quota = new JSDOM(await (await open("/admin?view=quota")).text()).window.document;
+    const quota = new JSDOM(await (await open("/admin?view=credits")).text()).window.document;
     expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
     const codex = quota.querySelector('[data-surface="codex"]')!;
     expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
@@ -153,13 +153,13 @@ describe("role-aware console", () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "member@example.com");
     const other = await createUser(fixture, "hidden-person@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${other.user.id}/keys`, {
       method: "POST",
       body: {
         name: "Hidden key",
         scopes: ["surface:codex"],
-        credential_bindings: [{ surface_grant: "surface:codex", credential_account_id: "shared_default" }]
+        credential_bindings: [{ surface_grant: "surface:codex", credential_id: "shared_default" }]
       }
     })).status).toBe(201);
     const open = async (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {
@@ -183,7 +183,7 @@ describe("role-aware console", () => {
     expect(blocked.status).toBe(404);
     expect(await blocked.text()).not.toContain("shared_default");
 
-    const quota = await open("/admin?view=quota");
+    const quota = await open("/admin?view=credits");
     const quotaHtml = await quota.text();
     expect(quotaHtml).toContain('data-member-quota="true"');
     expect(quotaHtml).toContain("codex");
@@ -194,7 +194,7 @@ describe("role-aware console", () => {
     const keysHtml = await keys.text();
     expect(keysHtml).toContain('data-member-key-create="true"');
     expect(keysHtml).not.toContain("credential_account");
-    await fixture.tokenAuthority.save("codex", {
+    await fixture.tokenAuthority.save("chatgpt", {
       auth_id: "shared_default",
       access_token: "shared_access",
       expires_at: "2026-07-01T00:00:00.000Z",
@@ -202,7 +202,7 @@ describe("role-aware console", () => {
     });
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {
       method: "PUT",
-      body: { credential_account_id: "shared_default" }
+      body: { credential_id: "shared_default" }
     })).status).toBe(200);
     const created = await handleRequest(new Request("https://admin.example.test/me/ui/keys", {
       method: "POST",
@@ -296,10 +296,10 @@ describe("role-aware console", () => {
 
   it("lets an administrator open quotas and the control-plane audit without treating activity as audit", async () => {
     const fixture = makeFixture();
-    const quotas = await admin(fixture, "https://admin.example.test/admin?view=quotas", { method: "GET" });
+    const quotas = await admin(fixture, "https://admin.example.test/admin?view=credits", { method: "GET" });
     expect(quotas.status).toBe(200);
     const quotasHtml = await quotas.text();
-    expect(quotasHtml).toContain('data-view-role="quotas"');
+    expect(quotasHtml).toContain('data-view-role="credits"');
     const quotaDoc = new JSDOM(quotasHtml).window.document;
     const amount = quotaDoc.querySelector('[data-quota-default="codex"] input[name="codex"]');
     expect(amount?.getAttribute("min")).toBe("0");
@@ -312,7 +312,7 @@ describe("role-aware console", () => {
     const auditDoc = new JSDOM(auditHtml).window.document;
     const nav = auditDoc.querySelector('[role="navigation"][aria-label="控制台页面"]');
     expect(nav?.querySelector('a[href*="view=control-audit"]')?.textContent).toBe("管理记录");
-    expect(nav?.querySelector('a[href*="view=audit"]')?.textContent).toBe("请求记录");
+    expect(nav?.querySelector('a[href*="view=requests"]')?.textContent).toBe("请求记录");
     expect(auditDoc.querySelector('table[aria-label="管理操作记录"] .empty')?.textContent).toBe("还没有管理操作记录。");
     const accounts = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
     const accountsHtml = await accounts.text();

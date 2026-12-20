@@ -3,7 +3,7 @@ import { test, expect, expectNoPageOverflow } from "./fixtures";
 for (const selected of [false, true]) test(`retrying the completion chart keeps the ${selected ? "selected request" : "filtered list"}`, async ({page, worker}) => {
   worker.seedRequestHistory();
   worker.failRead("completion");
-  await page.goto("/admin?view=audit");
+  await page.goto("/admin?view=requests");
   await page.getByLabel("服务与路由", {exact: true}).selectOption("codex.responses");
   await page.getByRole("button", {name: "筛选请求"}).click();
   if (selected) await page.getByRole("link", {name: "查看请求 history-27", exact: true}).click();
@@ -24,7 +24,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
   test.use({script, viewport:{width:390,height:900}});
   test("lets the user correct a mistyped exact filter without losing the current query", async ({page, worker}) => {
     worker.seedRequestHistory();
-    await page.goto("/admin?view=audit&audit_result=error&audit_user=member&audit_request=request-shared");
+    await page.goto("/admin?view=requests&audit_result=error&audit_user=member&audit_request=request-shared");
     const form = page.getByRole("form", {name:"筛选请求记录"});
     const row = page.locator('[data-request-record="history-27"]');
     await expect(row).toBeVisible();
@@ -44,7 +44,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
   });
   test("keeps filters and lets the user correct a reversed date range", async ({page, worker}) => {
     worker.seedRequestHistory();
-    await page.goto("/admin?view=audit");
+    await page.goto("/admin?view=requests");
     if (script) await expect(page.getByRole('button',{name:'账号菜单',exact:true})).toHaveAttribute('aria-haspopup','menu');
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
     await page.getByRole('textbox',{name:'账号',exact:true}).fill('member');
@@ -79,7 +79,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
   test.use({ viewport: { width, height: 900 } });
   test("filters, keyboard detail, Back/Forward and return preserve context", async ({ page, worker }, testInfo) => {
     worker.seedRequestHistory();
-    await page.goto("/admin?view=audit");
+    await page.goto("/admin?view=requests");
     const inspectBounds = await page.getByRole('link',{name:'查看请求 history-27',exact:true}).evaluate(link => {
       const box = link.getBoundingClientRect();
       return {left:box.left,right:box.right,viewport:innerWidth};
@@ -190,7 +190,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
 
 test("stable pagination, unavailable reads and retry stay distinct from missing", async ({ page, worker }) => {
   worker.seedRequestHistory();
-  await page.goto("/admin?view=audit");
+  await page.goto("/admin?view=requests");
   await expect(page.locator("[data-request-record]")).toHaveCount(25);
   await page.getByRole("link", { name: "较旧记录" }).click();
   await expect(page.locator("[data-request-record]")).toHaveCount(3);
@@ -206,7 +206,7 @@ test("stable pagination, unavailable reads and retry stay distinct from missing"
   worker.restoreRead("request-history");
   await page.locator("[data-dashboard-notice]").getByRole("link", { name: "重试" }).click();
   await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
-  await page.goto("/admin?view=audit&record=not-retained");
+  await page.goto("/admin?view=requests&record=not-retained");
   await expect(page.locator("[data-request-missing]")).toContainText("不代表没有发生请求");
 });
 
@@ -214,7 +214,7 @@ test.describe("request history without JavaScript", () => {
   test.use({ script: false });
   test("native filter, exact detail and return work without a client runtime", async ({ page, worker }) => {
     worker.seedRequestHistory();
-    await page.goto("/admin?view=audit");
+    await page.goto("/admin?view=requests");
     const exactMember = page.getByRole("textbox", {name:"账号",exact:true});
     await expect(exactMember).toBeHidden();
     await page.getByRole("button", {name:"精确定位",exact:true}).click();

@@ -70,8 +70,8 @@ function RouteFacts({route}: {route: RouteRow}) {
       {route.evidence && <div><dt>验证状态</dt><dd data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</dd></div>}
       {route.aliases.length > 0 && <div><dt>也接受</dt><dd>{route.aliases.map(alias => <code key={alias} className="route-path" data-route-alias="">{alias}</code>)}</dd></div>}
     </dl>
-    <a className="action-link" data-dashboard-link="" href={`/admin?view=audit&audit_plan=${encodeURIComponent(route.id)}#request-history`}>查看此路由的请求</a>
-    {route.last_failure_at && <a className="action-link" data-dashboard-link="" href={`/admin?view=audit&audit_plan=${encodeURIComponent(route.id)}&audit_result=error#request-history`}>只看失败请求</a>}
+    <a className="action-link" data-dashboard-link="" href={`/admin?view=requests&audit_plan=${encodeURIComponent(route.id)}#request-history`}>查看此路由的请求</a>
+    {route.last_failure_at && <a className="action-link" data-dashboard-link="" href={`/admin?view=requests&audit_plan=${encodeURIComponent(route.id)}&audit_result=error#request-history`}>只看失败请求</a>}
   </>;
 }
 

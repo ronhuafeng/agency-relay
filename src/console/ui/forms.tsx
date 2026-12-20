@@ -87,13 +87,14 @@ export function AddAccountView({ control }: { readonly control: AddAccountContro
         <Label className="radix-check" htmlFor="add-chatgpt"><RadioGroupItem value="chatgpt" id="add-chatgpt" />ChatGPT</Label>
         <Label className="radix-check" htmlFor="add-grok"><RadioGroupItem value="grok" id="add-grok" />Grok</Label>
       </RadioGroup> : <p className="caption">选择下面的连接类型，填写名称后添加。</p>}
-      <form className="board-form add-chatgpt" method="post" action="/admin/ui/codex-auths" aria-label="添加 ChatGPT 连接" autoComplete="off" data-dashboard-draft="account">
+      <form className="board-form add-chatgpt" method="post" action="/admin/ui/credentials" aria-label="添加 ChatGPT 连接" autoComplete="off" data-dashboard-draft="credential">
         {!enhanced ? <h3>ChatGPT</h3> : null}
         <ReturnFields query={control.query} page={control.page} />
+        <input type="hidden" name="capability_source" value="chatgpt" />
         <Label>名称 <Input name="label" required autoComplete="off" placeholder="团队或负责人" /></Label>
         <Button type="submit">添加上游连接</Button>
       </form>
-      <form className="board-form add-grok" method="post" action="/admin/ui/subscriptions" aria-label="添加 Grok 连接" autoComplete="off" data-dashboard-draft="account">
+      <form className="board-form add-grok" method="post" action="/admin/ui/credentials" aria-label="添加 Grok 连接" autoComplete="off" data-dashboard-draft="credential">
         {!enhanced ? <h3>Grok</h3> : null}
         <ReturnFields query={control.query} page={control.page} />
         <input type="hidden" name="capability_source" value="grok" />

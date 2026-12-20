@@ -13,14 +13,14 @@ async function alignedPageSize(page: import('@playwright/test').Page): Promise<v
 
 test('native category reads keep the current collection until commit and preserve the exact selected person', async ({page, worker}) => {
   const service = await worker.seedDelegatedService();
-  await page.goto('/admin?view=access&person=admin&range=30d&page_size=10&page=2');
+  await page.goto('/admin?view=people&person=admin&range=30d&page_size=10&page=2');
   const kinds = page.getByRole('navigation', {name:'账号类型', exact:true});
   await expect(kinds.getByRole('link', {name:'成员', exact:true})).toHaveAttribute('aria-current','page');
   await expect(page.locator('[data-user-id]')).toHaveCount(10);
   await expect(page.locator('[data-person-detail=admin]')).toBeVisible();
   await page.evaluate(() => { (window as unknown as {peopleDocumentRetained:boolean}).peopleDocumentRetained = true; });
   const originalUrl = page.url();
-  const gate = worker.hold({method:'GET',path:'/admin',view:'access'});
+  const gate = worker.hold({method:'GET',path:'/admin',view:'people'});
   const request = page.waitForRequest(request => request.isNavigationRequest()
     && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('kind') === 'admin');
   try {
@@ -47,7 +47,7 @@ test('native category reads keep the current collection until commit and preserv
 });
 
 test('chosen page size survives resize and native search while document departure clears drafts', async ({page, worker}) => {
-  await page.goto('/admin?view=access&person=admin&page_size=10&page=2&range=30d');
+  await page.goto('/admin?view=people&person=admin&page_size=10&page=2&range=30d');
   await expect(page.locator('[data-user-id]')).toHaveCount(10);
   await alignedPageSize(page);
   const rows = await page.locator('[data-user-id]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-user-id')));
@@ -97,7 +97,7 @@ test('chosen page size survives resize and native search while document departur
 test.describe('native people search and pagination', () => {
   test.use({script:false});
   test('category and page size controls use GET, reset the page and retain exact query context', async ({page, worker}) => {
-    await page.goto('/admin?view=access&person=admin&range=30d&q=example&page_size=10&page=2');
+    await page.goto('/admin?view=people&person=admin&range=30d&q=example&page_size=10&page=2');
     await expect(page.locator('[data-user-id]')).toHaveCount(10);
     await page.getByRole('navigation',{name:'账号分页',exact:true}).getByRole('link',{name:'上一页',exact:true}).click();
     await expect(page.locator('[data-user-id]')).toHaveCount(10);

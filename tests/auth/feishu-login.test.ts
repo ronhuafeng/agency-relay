@@ -201,31 +201,31 @@ it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-u
   seedUser(f.db, {id: "viewer", email: "viewer@example.com", role, login_capable: true});
   const token = await consoleCookie(f, "viewer@example.com");
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
-  const target = role === "admin" ? "/admin?view=access&person=viewer&range=30d&q=viewer%40example.com#credits" : "/admin?area=me&view=setup&key=missing-key#content";
+  const target = role === "admin" ? "/admin?view=people&person=viewer&range=30d&q=viewer%40example.com#credits" : "/admin?area=me&view=setup&key=missing-key#content";
   const initial = await handleRequest(new Request(`${HOST}${target}`, {headers: {Accept: "text/html", Cookie: `__Host-agency-console=${token}`}}), f.env, f.ctx, f.deps);
   const login = new URL(initial.headers.get("Location")!);
   expect(login.pathname).toBe("/login");
   expect(login.searchParams.get("return")).toBe(target.split("#")[0]);
   const state = await start(f, target);
-  const otherState = await start(f, "/admin?area=me&view=quota");
+  const otherState = await start(f, "/admin?area=me&view=credits");
   installFeishu(f, {email: "viewer@example.com", enterprise_email: "", tenant_key: "tenant-a"});
   const result = await handleRequest(new Request(`${HOST}/login/callback?${new URLSearchParams({state, code: "synthetic-code", return: "https://untrusted.invalid/"})}`, {
     headers: { Cookie: `__Host-agency_login=${state}` }
   }), f.env, f.ctx, f.deps);
   expect(result.headers.get("Location")).toBe(`${HOST}${target}`);
   const cookie = result.headers.get("Set-Cookie")!.split(";")[0];
-  expect((await callback(f, otherState)).headers.get("Location")).toBe(`${HOST}/admin?area=me&view=quota`);
+  expect((await callback(f, otherState)).headers.get("Location")).toBe(`${HOST}/admin?area=me&view=credits`);
   expect((await callback(f, state)).headers.get("Location")).toBe(`${HOST}/login?error=expired`);
   if (role === "admin") await f.env.DB.prepare("UPDATE users SET role = 'user' WHERE id = 'viewer'").run();
   const destination = await handleRequest(new Request(`${HOST}${target}`, {headers: {Cookie: cookie}}), f.env, f.ctx, f.deps);
   expect(destination.status).toBe(role === "admin" ? 404 : 200);
   const html = await destination.text();
-  expect(html.includes('data-dashboard-view="access"')).toBe(false);
+  expect(html.includes('data-dashboard-view="people"')).toBe(false);
   expect(html.includes('data-selected-key="missing-key"')).toBe(false);
   expect(html.includes('data-member-nav')).toBe(true);
 });
 
-it.each(['https://untrusted.invalid/', '//untrusted.invalid/', '/\\untrusted.invalid/', '/login/callback?code=secret', '/me/ui/keys', '/admin?view=unknown', '/admin?view=keys&token=cfwd_secret', '/admin?area=me&view=setup&key=cfwd_secret', '/admin?view=access&person=a&person=b', '/admin?view=access#token=secret', '/admin?view=access#cfwd_secret'])('rejects an unsafe return target before state creation: %s', async target => {
+it.each(['https://untrusted.invalid/', '//untrusted.invalid/', '/\\untrusted.invalid/', '/login/callback?code=secret', '/me/ui/keys', '/admin?view=unknown', '/admin?view=keys&token=cfwd_secret', '/admin?area=me&view=setup&key=cfwd_secret', '/admin?view=people&person=a&person=b', '/admin?view=people#token=secret', '/admin?view=people#cfwd_secret'])('rejects an unsafe return target before state creation: %s', async target => {
   const f = makeFixture();
   for (const method of ['GET', 'POST']) {
     const response = await handleRequest(new Request(`${HOST}/login?${new URLSearchParams({return: target})}`, {method, headers: {Origin: HOST}}), f.env, f.ctx, f.deps);
@@ -263,7 +263,7 @@ it('binds delegated HTML to one-use state and authorizes the current human separ
   const f = makeFixture(); const now = f.deps.now();
   seedUser(f.db, {id:'viewer',email:'viewer@example.com', login_capable: true});
   seedUser(f.db, {id:'other-owner',email:'other@example.com', login_capable: true});
-  const operator = {kind:'admin_secret' as const,userId:null,email:null,role:null,subject:null,requestId:'fixture-service'};
+  const operator = {actorKind:'admin_secret' as const,userId:null,email:null,role:null,subject:null,requestId:'fixture-service'};
   const service = await commitServiceAccount(f.env,operator,'Build service',now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:'viewer',expected_revision:0},now);
   const target = `/me/service-accounts/${service.id}?view=usage&range=30d#content`;

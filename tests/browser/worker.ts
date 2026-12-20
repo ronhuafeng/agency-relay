@@ -102,8 +102,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => ({
-        fresh: async (kind: string) => {
-          if (kind === "codex") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };
+        fresh: async (source: string) => {
+          if (source === "chatgpt") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };
           if (id !== "subscription:task-old") throw new Error("No synthetic credential for the selected connection");
           return {ok:true as const,value:{access_token:"synthetic-local-provider"}};
         },
@@ -281,7 +281,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       return createConsoleSession(env, principal, clock);
     },
     async moveMemberMailbox() {
-      await commitUserEmail(env, {kind:'admin_secret',userId:null,email:null,role:null,subject:null,requestId:'fixture-mailbox'}, 'member', 'moved@example.test', clock);
+      await commitUserEmail(env, {actorKind:'admin_secret',userId:null,email:null,role:null,subject:null,requestId:'fixture-mailbox'}, 'member', 'moved@example.test', clock);
     },
     loginAs(identity: Identity) { loginIdentity = identity; },
     setRole(identity: Identity, role: "admin" | "user") { db.sqlite.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, identity); },
@@ -357,9 +357,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     },
     setBoundCredentialStatus(status: "active" | "reauth_required") { db.sqlite.prepare("UPDATE credentials SET status = ? WHERE id = 'fixture-codex'").run(status); },
     setBoundCredentialAdmission(state: "enabled" | "paused") { db.sqlite.prepare("UPDATE credentials SET admission_state = ? WHERE id = 'fixture-codex'").run(state); },
-    codexAdmissionFacts() {
+    credentialAdmissionFacts() {
       return {
-        account: db.sqlite.prepare("SELECT id,status,admission_state FROM credentials WHERE id='fixture-codex'").get(),
+        credential: db.sqlite.prepare("SELECT id,status,admission_state FROM credentials WHERE id='fixture-codex'").get(),
         bindings: db.sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials WHERE surface_grant='surface:codex' ORDER BY api_key_id,surface_grant").all(),
         defaults: db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex' ORDER BY surface_grant").all()
       };
@@ -382,7 +382,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     serviceIdentity(id: string) { return db.sqlite.prepare("SELECT id, account_kind, display_name, login_capable, role, status FROM users WHERE id = ?").get(id); },
     serviceCount() { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM users WHERE account_kind = 'service'").get()?.count); },
     async seedDelegatedService(name = "Nightly build") {
-      const actor = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "fixture-setup"};
+      const actor = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "fixture-setup"};
       const service = await commitServiceAccount(env, actor, name, clock);
       await commitServiceOwner(env, actor, service.id, {owner_user_id: "member", expected_revision: 0}, clock);
       db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex'").run(service.id);

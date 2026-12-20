@@ -1,4 +1,4 @@
-import { CODEX_SHARED_SQL, selectableCredentialSql, usableCredentialSql } from "./credential-policy";
+import { selectableCredentialSql, sharedCredentialSql, surfaceSource, usableCredentialSql } from "./credential-policy";
 import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
@@ -24,10 +24,10 @@ export interface ApiKeySurfaceCredentialRow {
 export const API_KEY_SURFACE_CREDENTIAL_COLUMNS = "api_key_id, surface_grant, credential_id, created_at, updated_at";
 
 export type SurfaceCredentialSelection =
-  | { surface_grant: "surface:codex"; credential_account_id: string }
+  | { surface_grant: "surface:codex"; credential_id: string }
   | {
       surface_grant: "surface:grok" | "surface:xai";
-      credential_account_id: string;
+      credential_id: string;
     };
 
 export async function insertBoundApiKey(
@@ -53,15 +53,15 @@ export async function insertBoundApiKey(
   const personal = input.personal_codex_id;
   if (personal !== undefined && (!personalOwner || input.copy_bindings_from_api_key_id
     || !input.scopes.includes("surface:codex")
-    || !input.selections?.some(s => s.surface_grant === "surface:codex" && s.credential_account_id === personal))) {
+    || !input.selections?.some(s => s.surface_grant === "surface:codex" && s.credential_id === personal))) {
     throw personalCodexUnavailable();
   }
   for (const selection of input.selections ?? []) {
-    if (personal !== undefined && selection.surface_grant === "surface:codex" && selection.credential_account_id === personal) continue;
-    await assertCredentialAccountCompatible(
+    if (personal !== undefined && selection.surface_grant === "surface:codex" && selection.credential_id === personal) continue;
+    await assertCredentialCompatible(
       env,
       selection.surface_grant,
-      selection.credential_account_id
+      selection.credential_id
     );
   }
   const timestamp = nowIso(now);
@@ -84,11 +84,11 @@ export async function insertBoundApiKey(
   const copySource = input.copy_bindings_from_api_key_id;
   const client = personal !== undefined || copySource ? CODEX_OAUTH.clientId : null;
   const sharedCodex = personal === undefined && !copySource
-    ? input.selections?.find(s => s.surface_grant === "surface:codex")?.credential_account_id : undefined;
+    ? input.selections?.find(s => s.surface_grant === "surface:codex")?.credential_id : undefined;
   // A shared selection is never upgraded to personal authority, even if the
   // row for the observed ID changes between preflight and the write.
   const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?", "?")
-    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${CODEX_SHARED_SQL})` : "1";
+    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${sharedCredentialSql("chatgpt")})` : "1";
   const copyGuard = copySource ? copiedBindingsUsableSql() : "1";
   const authority = keyActorAuthority(input.actor, row.user_id);
   const insert = env.DB.prepare(
@@ -171,7 +171,7 @@ export async function insertBoundApiKey(
       ).bind(
         row.id,
         selection.surface_grant,
-        selection.credential_account_id,
+        selection.credential_id,
         timestamp,
         timestamp
       ));
@@ -202,12 +202,12 @@ function copiedBindingsUsableSql(): string {
       SELECT 1 FROM api_key_surface_credentials AS binding
       WHERE binding.api_key_id = ? AND binding.surface_grant = required_surface.value
         AND ((required_surface.value = 'surface:codex' AND EXISTS (
-          SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
-            AND ${usableCredentialSql("codex", "account")}
+          SELECT 1 FROM credentials AS credential WHERE credential.id = binding.credential_id
+            AND ${usableCredentialSql("chatgpt", "credential")}
         )) OR (required_surface.value = 'surface:codex' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
         OR (required_surface.value IN ('surface:grok','surface:xai') AND EXISTS (
-          SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
-            AND ${usableCredentialSql("grok", "account")}
+          SELECT 1 FROM credentials AS credential WHERE credential.id = binding.credential_id
+            AND ${usableCredentialSql("grok", "credential")}
         )))
     )
   )`;
@@ -216,7 +216,7 @@ function copiedBindingsUsableSql(): string {
 // The ordinary key-authority guard separately verifies the exact actor's email,
 // session epoch and current active status at the same committing boundary.
 function interactiveOwner(actor: KeyActor, ownerId: string): string | null {
-  return actor.kind === "access" && actor.userId === ownerId && actor.delegatedServiceId === undefined
+  return actor.actorKind === "access" && actor.userId === ownerId && actor.delegatedServiceId === undefined
     && Number.isSafeInteger(actor.sessionEpoch) ? ownerId : null;
 }
 
@@ -260,7 +260,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: KeyActor, 
     return new HttpError(409, "Finish or cancel the current replacement before starting another.", "invalid_request_error", "key_family_overlap");
   }
   if (new Set(live.map(key => key.family_id)).size >= 5 && sameFamily === 0) {
-    return new HttpError(409, "This account already has five live key families.", "invalid_request_error", "key_family_cap");
+    return new HttpError(409, "This credential already has five live key families.", "invalid_request_error", "key_family_cap");
   }
   try { await assertIssuanceEntitlement(env, row.user_id, JSON.parse(row.scopes) as string[], new Date(row.created_at)); }
   catch (error) { return error instanceof Error ? error : new Error("Issuance entitlement unavailable"); }
@@ -273,7 +273,7 @@ export function mapKeyWriteError(error: unknown): Error {
   if (message.includes("personal_codex_unavailable")) return personalCodexUnavailable();
   if (message.includes("xai_access_denied")) return xaiAccessDenied();
   if (message.includes("credential_not_selectable")) {
-    return new HttpError(409, "That credential account can no longer be selected.", "invalid_request_error", "credential_not_selectable");
+    return new HttpError(409, "That credential can no longer be selected.", "invalid_request_error", "credential_not_selectable");
   }
   return error;
 }
@@ -310,14 +310,14 @@ export async function replaceApiKeySurfaceCredential(
   input: {
     api_key_id: string;
     surface_grant: SurfaceCredentialSelection["surface_grant"];
-    credential_account_id: string;
+    credential_id: string;
   },
   actor: OperatorActor,
   now = new Date()
 ): Promise<ApiKeySurfaceCredentialRow> {
-  await assertCredentialAccountCompatible(env, input.surface_grant, input.credential_account_id);
+  await assertCredentialCompatible(env, input.surface_grant, input.credential_id);
   const timestamp = nowIso(now);
-  const account = `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${selectableCredentialSql(input.surface_grant === "surface:codex" ? "codex" : "grok")})`;
+  const credential = `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${selectableCredentialSql(surfaceSource(input.surface_grant))})`;
   const authority = serviceAdminAuthorityBindings(env, actor);
   const results = await env.DB.batch([env.DB.prepare(
     `INSERT INTO api_key_surface_credentials
@@ -331,32 +331,32 @@ export async function replaceApiKeySurfaceCredential(
          )
          AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(k.scopes) THEN k.scopes ELSE '[]' END)
            WHERE value = ?)
-     ) AND ${account} AND ${serviceAdminAuthoritySql}
+     ) AND ${credential} AND ${serviceAdminAuthoritySql}
      ON CONFLICT(api_key_id, surface_grant) DO UPDATE SET
        credential_id = excluded.credential_id,
        updated_at = excluded.updated_at`
   ).bind(
     input.api_key_id,
     input.surface_grant,
-    input.credential_account_id,
+    input.credential_id,
     timestamp,
     timestamp,
     input.api_key_id,
     input.surface_grant,
     input.surface_grant,
-    input.credential_account_id,
+    input.credential_id,
     ...authority
   ), operatorAuditStatement(env, actor, {
     action: "key.credential_binding.set",
     targetType: "api_key_surface_credential",
     targetId: `${input.api_key_id}:${input.surface_grant}`,
-    meta: {api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_account_id: input.credential_account_id}
+    meta: {api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_id: input.credential_id}
   }, timestamp, {whenChanged: 1})]).catch(error => { throw mapXaiBindingError(error); });
   if (d1ChangeCount(results[0]) !== 1) {
     const current = await env.DB.prepare(`SELECT ${serviceAdminAuthoritySql} AS allowed`)
       .bind(...authority).first<{allowed: number}>();
     if (current?.allowed !== 1) throw adminRequired();
-    throw new HttpError(409, "The key or account changed. Read its current state before changing a binding.", "invalid_request_error", "credential_binding_changed");
+    throw new HttpError(409, "The key or credential changed. Read its current state before changing a binding.", "invalid_request_error", "credential_binding_changed");
   }
   const row = await getApiKeySurfaceCredential(env, input.api_key_id, input.surface_grant);
   if (!row) {
@@ -365,15 +365,15 @@ export async function replaceApiKeySurfaceCredential(
   return row;
 }
 
-export async function assertCredentialAccountCompatible(
+export async function assertCredentialCompatible(
   env: Env,
   surfaceGrant: SurfaceCredentialSelection["surface_grant"],
-  accountId: string
+  credentialId: string
 ): Promise<void> {
-  const kind = surfaceGrant === "surface:codex" ? "codex" : "grok";
-  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${selectableCredentialSql(kind)} LIMIT 1`)
-    .bind(accountId).first();
+  const source = surfaceSource(surfaceGrant);
+  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${selectableCredentialSql(source)} LIMIT 1`)
+    .bind(credentialId).first();
   if (!row) {
-    throw new HttpError(400, `${kind === "codex" ? "ChatGPT" : "Grok"} Credential Account is incompatible`, "invalid_request_error", "invalid_credential_account");
+    throw new HttpError(400, `${source === "chatgpt" ? "ChatGPT" : "Grok"} credential is incompatible`, "invalid_request_error", "invalid_credential");
   }
 }

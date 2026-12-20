@@ -63,7 +63,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     expect(messages[1]).toBe('{"type":"credentials-changed"}');
     const status = await runtime.dispatchFetch("https://console.example.test/admin/credential-status", { headers: { Cookie: headers.Cookie, Accept: "application/json" } });
     expect(status.status).toBe(200);
-    expect((await status.json()).accounts[0].state).toBe("reauth_required");
+    expect((await status.json()).credentials[0].state).toBe("reauth_required");
     await database.prepare("UPDATE users SET role='user'").run();
     await runtime.dispatchFetch("https://console.example.test/fixture-publish");
     expect(await closed).toBe(4403);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { refreshGrokOidcToken } from "../../src/grok/oauth";
-import type { SubscriptionCredential } from "../../src/auth/subscription-accounts";
+import type { GrokTokenRecord } from "../../src/auth/token-records";
 import type { AppDependencies } from "../../src/types";
 
 describe("Grok OIDC refresh", () => {
@@ -98,8 +98,8 @@ describe("Grok OIDC refresh", () => {
 });
 
 function credential(
-  patch: Partial<SubscriptionCredential> = {}
-): SubscriptionCredential {
+  patch: Partial<GrokTokenRecord> = {}
+): GrokTokenRecord {
   return {
     account_id: "sub_grok",
     capability_source: "grok",

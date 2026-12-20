@@ -17,10 +17,10 @@ const referenceFonts = process.env.BROWSER_REFERENCE_FONTS === '1';
 for (const scenario of [
   { width: 390, colorScheme: 'dark', identity: 'member', view: 'keys', subject: 'representative' },
   { width: 390, colorScheme: 'light', identity: 'member', view: 'setup&key=member-key', subject: 'key configuration' },
-  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'access', subject: 'representative' },
-  { width: 390, colorScheme: 'dark', identity: 'admin', view: 'access&person=other', subject: 'person detail' },
-  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'access&person=other', subject: 'person detail' },
-  { width: 1440, colorScheme: 'dark', identity: 'admin', view: 'surfaces', subject: 'routes' }
+  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people', subject: 'representative' },
+  { width: 390, colorScheme: 'dark', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
+  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
+  { width: 1440, colorScheme: 'dark', identity: 'admin', view: 'routes', subject: 'routes' }
 ] as const) {
   test.describe(`safe ${scenario.subject} ${scenario.width}px ${scenario.colorScheme}`, () => {
     test.use({ viewport: { width: scenario.width, height: 900 }, colorScheme: scenario.colorScheme, identity: scenario.identity });

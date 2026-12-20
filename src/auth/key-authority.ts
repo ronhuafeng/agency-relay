@@ -3,7 +3,7 @@ import { HttpError, serviceNotFound } from "../errors";
 
 /** Current console authority at the same SQL boundary as the key change. */
 export function keyActorAuthority(actor: KeyActor, ownerId: string): { sql: string; values: unknown[] } {
-  if (actor.kind === "admin_secret") return { sql: "1", values: [] };
+  if (actor.actorKind === "admin_secret") return { sql: "1", values: [] };
   const delegated = actor.delegatedServiceId !== undefined;
   return {
     sql: `EXISTS (SELECT 1 FROM users AS key_actor

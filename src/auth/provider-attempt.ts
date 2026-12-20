@@ -2,7 +2,7 @@
  * Deep Module for Provider Attempt admission and terminal completion.
  * Callers receive one provider credential and report one terminal outcome;
  * this Module owns gate order, account identity, persistence order,
- * exactly-once scheduling, failure isolation, and Subscription Account stamps.
+ * exactly-once scheduling, failure isolation, and credential stamps.
  */
 import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
@@ -35,9 +35,9 @@ export interface ProviderAttemptCommitResult {
 export interface AdmittedProviderAttempt {
   readonly credential: {
     readonly accessToken: string;
-    readonly accountId?: string;
+    readonly upstreamAccountId?: string;
     /** Metadata identity only. Never send this Relay-owned id upstream. */
-    readonly physicalAccountId: string;
+    readonly credentialId: string;
   };
   readonly timing: ProviderAttemptAdmissionTiming;
   complete(outcome: ProviderAttemptOutcome): Promise<ProviderAttemptCommitResult>;
@@ -52,7 +52,7 @@ export interface ProviderAttemptAdmissionTiming {
 
 /**
  * Resolve the Execution Plan Credential Slot, atomically admit its Surface
- * Credit charge, and bind the resulting physical account to one terminal
+ * Credit charge, and bind the resulting credential to one terminal
  * Provider Attempt lifecycle. No provider request can precede this gate.
  */
 export async function admitProviderAttempt(input: {
@@ -65,7 +65,7 @@ export async function admitProviderAttempt(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   signal?: AbortSignal;
-  authorizeResource?: (physicalAccountId: string) => Promise<void>;
+  authorizeResource?: (credentialId: string) => Promise<void>;
 }): Promise<AdmittedProviderAttempt> {
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
@@ -73,11 +73,11 @@ export async function admitProviderAttempt(input: {
     personalOnly: input.plan.personalOnly,
     surfaceGrant: input.plan.surfaceGrant
   });
-  await input.authorizeResource?.(slot.physicalAccountId);
+  await input.authorizeResource?.(slot.credentialId);
   const admissionStartedAt = input.now();
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
-    await enforceCodexDailyUsage(input.env, input.fetch, slot.physicalAccountId, slot.dailyUsagePolicy, {
-      access_token: slot.accessToken, account_id: slot.accountId
+    await enforceCodexDailyUsage(input.env, input.fetch, slot.credentialId, slot.dailyUsagePolicy, {
+      access_token: slot.accessToken, upstream_account_id: slot.upstreamAccountId
     }, admissionStartedAt, input.now, input.signal);
   }
   const attemptId = generateId("audit");
@@ -89,7 +89,7 @@ export async function admitProviderAttempt(input: {
     input.plan,
     admissionStartedAt,
     {
-      attemptId, keyId: input.auth.apiKey.id, accountId: slot.physicalAccountId, lookupHash,
+      attemptId, keyId: input.auth.apiKey.id, credentialId: slot.credentialId, lookupHash,
       personalCredentialGeneration: slot.personalCredentialGeneration
     }
   );
@@ -98,13 +98,13 @@ export async function admitProviderAttempt(input: {
   const lifecycle = createProviderAttemptLifecycle({
     ...input,
     attemptId,
-    physicalAccountId: slot.physicalAccountId
+    credentialId: slot.credentialId
   });
   return {
     credential: {
       accessToken: slot.accessToken,
-      ...(slot.accountId ? { accountId: slot.accountId } : {}),
-      physicalAccountId: slot.physicalAccountId
+      ...(slot.upstreamAccountId ? { upstreamAccountId: slot.upstreamAccountId } : {}),
+      credentialId: slot.credentialId
     },
     timing: {
       auth_ms: input.requestContext.authCompletedAt === undefined
@@ -130,7 +130,7 @@ function createProviderAttemptLifecycle(input: {
   requestContext: RequestContext;
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
-  physicalAccountId?: string | null;
+  credentialId?: string | null;
 }): Pick<AdmittedProviderAttempt, "complete"> {
   let completion: Promise<ProviderAttemptCommitResult> | undefined;
   let terminalFingerprint: string | undefined;
@@ -164,7 +164,7 @@ async function commitTerminalOutcome(
     requestContext: RequestContext;
     auth: AuthenticatedUser;
     plan: ExecutionPlan;
-    physicalAccountId?: string | null;
+    credentialId?: string | null;
   },
   outcome: ProviderAttemptOutcome
 ): Promise<ProviderAttemptCommitResult> {
@@ -183,7 +183,7 @@ async function commitTerminalOutcome(
       plan_id: input.plan.id,
       user_id: input.auth.user.id,
       key_id: input.auth.apiKey.id,
-      credential_id: input.physicalAccountId ?? null,
+      credential_id: input.credentialId ?? null,
       status: outcome.requestStatus,
       upstream_status: outcome.upstreamStatus,
       error_code: outcome.errorCode,

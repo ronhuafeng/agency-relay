@@ -3,7 +3,7 @@ import { useMemberScope } from "../member-scope";
 import { Button } from "./components/button";
 import { Icon } from "./icon";
 
-type Destination = "keys" | "setup" | "subscriptions" | "integrations" | "quota" | "usage" | "home";
+type Destination = "keys" | "setup" | "credentials" | "integrations" | "credits" | "usage" | "home";
 interface Step {
   view: Destination;
   title: string;
@@ -40,7 +40,7 @@ function nextStep(model: MemberAccessModel, hasTools: boolean, personal: boolean
   };
   const active = model.keys.value.filter(item=>item.key.lifecycle.state==="active");
   if (personal && active.some(item=>item.bindings.some(binding=>binding.state==="personal-reauth"))) return {
-    view:"subscriptions", title:"个人连接需要重新授权", context:"先核对关联的 ChatGPT 订阅和受影响的密钥。", label:"查看订阅"
+    view:"credentials", title:"个人连接需要重新授权", context:"先核对关联的 ChatGPT 订阅和受影响的密钥。", label:"查看订阅"
   };
   if (active.length) {
     const recent = latestRequest(active);

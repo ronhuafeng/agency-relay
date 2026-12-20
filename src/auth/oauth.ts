@@ -1,10 +1,11 @@
 import { base64UrlEncode, generateId, nowIso, parseOAuthCallback, pkceChallengeS256 } from "../crypto";
 import { HttpError } from "../errors";
 import type { AppDependencies } from "../types";
+import type { CapabilitySource } from "./credentials";
 
 /** Everything that differs between two providers' authorization-code flows for a public CLI client with PKCE. */
 export interface OAuthProvider {
-  readonly id: "codex" | "grok";
+  readonly id: CapabilitySource;
   readonly name: string;
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
@@ -17,7 +18,7 @@ export interface OAuthProvider {
 
 /** The Codex CLI's public client at OpenAI. */
 export const CODEX_OAUTH: OAuthProvider = {
-  id: "codex",
+  id: "chatgpt",
   name: "Codex",
   authorizeUrl: "https://auth.openai.com/oauth/authorize",
   tokenUrl: "https://auth.openai.com/oauth/token",
@@ -105,11 +106,11 @@ export async function createOAuthChallenge(
   };
 }
 
-/** Starts an operator's authorization for one Credential Account and keeps the challenge until the callback returns. */
+/** Starts an operator's authorization for one credential and keeps the challenge until the callback returns. */
 export async function beginOAuth(
   env: Env,
   provider: OAuthProvider,
-  options: { credential_account_id: string; redirect_uri?: string | null },
+  options: { credential_id: string; redirect_uri?: string | null },
   now = new Date()
 ): Promise<OAuthChallenge> {
   const pending = await createOAuthChallenge(provider, options.redirect_uri?.trim() || provider.redirectUri, now);
@@ -119,7 +120,7 @@ export async function beginOAuth(
   await env.DB.prepare(
     `INSERT INTO oauth_pending_sessions
        (id, provider, state, code_verifier, redirect_uri,
-        credential_account_id, created_at, expires_at)
+        credential_id, created_at, expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     pending.id,
@@ -127,7 +128,7 @@ export async function beginOAuth(
     pending.state,
     pending.code_verifier,
     pending.redirect_uri,
-    options.credential_account_id,
+    options.credential_id,
     createdAt,
     pending.expires_at
   ).run();
@@ -135,7 +136,7 @@ export async function beginOAuth(
 }
 
 /**
- * Exchanges the returned code for the Credential Account the authorization was started for.
+ * Exchanges the returned code for the credential the authorization was started for.
  * The pending authorization is spent once the token endpoint has answered, whatever the answer.
  */
 export async function completeOAuth(
@@ -143,10 +144,10 @@ export async function completeOAuth(
   deps: AppDependencies,
   provider: OAuthProvider,
   input: OAuthCallbackInput,
-  accountId: string,
+  credentialId: string,
   now = new Date()
 ): Promise<OAuthTokenResponse> {
-  const pending = await requirePendingSession(env, provider, input, accountId, now);
+  const pending = await requirePendingSession(env, provider, input, credentialId, now);
   const answer = await requestCodeExchange(deps, provider, pending);
   await deletePendingSession(env, pending.id);
   return readCodeExchange(provider, answer);
@@ -243,7 +244,7 @@ async function requirePendingSession(
   env: Env,
   provider: OAuthProvider,
   input: OAuthCallbackInput,
-  accountId: string,
+  credentialId: string,
   now: Date
 ): Promise<OAuthCodeGrant & { id: string }> {
   const fromCallback = parseOAuthCallback(input.callback_url);
@@ -253,13 +254,13 @@ async function requirePendingSession(
     throw new HttpError(400, "OAuth code and state are required (or pass callback_url)", "invalid_request_error", "missing_oauth_code");
   }
   const pending = await env.DB.prepare(
-    `SELECT id, code_verifier, redirect_uri, credential_account_id, expires_at
+    `SELECT id, code_verifier, redirect_uri, credential_id, expires_at
      FROM oauth_pending_sessions WHERE provider = ? AND state = ? LIMIT 1`
   ).bind(provider.id, state).first<{
     id: string;
     code_verifier: string;
     redirect_uri: string;
-    credential_account_id: string | null;
+    credential_id: string | null;
     expires_at: string;
   }>();
   if (!pending) {
@@ -272,8 +273,8 @@ async function requirePendingSession(
   if (input.session_id && input.session_id !== pending.id) {
     throw new HttpError(400, "OAuth session_id does not match state", "invalid_request_error", "oauth_session_mismatch");
   }
-  if (pending.credential_account_id !== accountId) {
-    throw new HttpError(400, "OAuth session belongs to another Credential Account", "invalid_request_error", "oauth_account_mismatch");
+  if (pending.credential_id !== credentialId) {
+    throw new HttpError(400, "OAuth session belongs to another credential", "invalid_request_error", "oauth_credential_mismatch");
   }
   return { id: pending.id, code, redirect_uri: pending.redirect_uri, code_verifier: pending.code_verifier };
 }

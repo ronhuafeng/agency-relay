@@ -13,7 +13,7 @@ const providerPathSegment = "(?![^/]*%2[fF])[^/]{1,200}";
 export const XAI_OBJECT_ID = "[A-Za-z0-9_-]{1,200}";
 export const XAI_FILE_ID_PATTERN = `file_${XAI_OBJECT_ID}`;
 
-/** The provider whose connection serves a plan. */
+/** The capability source of the credential that serves a plan. */
 export type CredentialSlotId = "chatgpt" | "grok";
 
 /**
