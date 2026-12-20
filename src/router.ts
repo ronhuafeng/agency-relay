@@ -24,6 +24,7 @@ import {
   routeProfilePolicyRejection
 } from "./proxy/protocol";
 import { isAdminSurface, routeAdmin } from "./control/http";
+import { egressFetch } from "./egress/fetch";
 import type { AppDependencies, ExecutionDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
 import {relayRuntimeRequest} from "./runtime/relay";
@@ -111,11 +112,13 @@ export async function handleRequest(
       return recordLocalResponsesRejection(requestContext, response);
     }
 
+    // Forwarders fetch the real upstream URL; the egress policy applies beneath them.
+    const upstream = { ...deps, fetch: egressFetch(env, deps.fetch, plan.upstream.path) };
     if (plan.protocol === "openai/codex") {
-      return await executeCodexPlan(request, env, ctx, deps, requestContext, auth, plan);
+      return await executeCodexPlan(request, env, ctx, upstream, requestContext, auth, plan);
     }
 
-    return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
+    return await executeGrokPlan(request, env, ctx, upstream, requestContext, auth, plan);
   } catch (error) {
     return recordLocalResponsesRejection(requestContext, renderPlanError(error, requestContext.requestId));
   }

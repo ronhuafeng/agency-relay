@@ -2,7 +2,7 @@ import { HttpError } from "../errors";
 import { connectionHeaderNames } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { headerMediaType } from "../records";
-import { EGRESS_CONTROL_HEADERS, resolveUpstreamTransport, type UpstreamTransport } from "../egress/transport";
+import { EGRESS_CONTROL_HEADERS, TRANSPORT_TRACE_HEADER, egressFetch } from "../egress/fetch";
 import { UPSTREAMS } from "../plans/upstreams";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
@@ -114,7 +114,7 @@ function createTerminalReporter(
 
 export async function forwardModels(
   request: Request,
-  transport: UpstreamTransport,
+  upstreamFetch: typeof fetch,
   freshToken: FreshAccessToken,
   target: URL,
   options: ForwardOptions = {}
@@ -130,12 +130,12 @@ export async function forwardModels(
 
   let upstream: Response;
   try {
-    upstream = await transport.fetch(withSearch(target, projected.search), {
+    upstream = await upstreamFetch(withSearch(target, projected.search), {
       method: "GET",
-      headers: projected.headers,
+      headers: traced(projected.headers, observation),
       redirect: "manual",
       signal: request.signal
-    }, observation.transport_trace_id);
+    });
   } catch (error) {
     const projected = upstreamTransportError(request, error, observation.transport_trace_id);
     reportTerminal(null, projected.code ?? null);
@@ -166,9 +166,8 @@ export async function fetchCodexAccountResource(
   path: CodexAccountReadPath,
   signal?: AbortSignal
 ): Promise<Response> {
-  // Resolved before any credential material is attached.
-  const transport = resolveUpstreamTransport(env, (input, init) => fetch(input, init), { upstream: { id: "chatgpt", path } });
-  return rejectCodexRedirect(await transport.fetch(new URL(path, UPSTREAMS.chatgpt.origin), {
+  const upstreamFetch = egressFetch(env, (input, init) => fetch(input, init), path);
+  return rejectCodexRedirect(await upstreamFetch(new URL(path, UPSTREAMS.chatgpt.origin).href, {
     method: "GET",
     headers: backendRequestHeaders(new Headers({ Accept: "application/json" }), freshToken),
     redirect: "manual",
@@ -178,7 +177,6 @@ export async function fetchCodexAccountResource(
 
 export async function forwardResponses(
   request: Request,
-  transport: UpstreamTransport,
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
@@ -186,12 +184,11 @@ export async function forwardResponses(
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions = {}
 ): Promise<Response> {
-  return forwardResponseRoute(request, transport, deps, requestContext, freshToken, target, body, options);
+  return forwardResponseRoute(request, deps, requestContext, freshToken, target, body, options);
 }
 
 async function forwardResponseRoute(
   request: Request,
-  transport: UpstreamTransport,
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
@@ -208,7 +205,6 @@ async function forwardResponseRoute(
   const upstream = await withFailedObservation(
     () => fetchCodex(
       request,
-      transport,
       deps,
       requestContext,
       freshToken,
@@ -297,7 +293,6 @@ async function finishResponseObservation(
 
 export async function forwardCodexChatGptBackend(
   request: Request,
-  transport: UpstreamTransport,
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
@@ -311,7 +306,6 @@ export async function forwardCodexChatGptBackend(
   try {
     const upstream = await fetchCodex(
       request,
-      transport,
       deps,
       requestContext,
       freshToken,
@@ -334,7 +328,6 @@ export async function forwardCodexChatGptBackend(
 
 async function fetchCodex(
   request: Request,
-  transport: UpstreamTransport,
   deps: AppDependencies,
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
@@ -354,13 +347,13 @@ async function fetchCodex(
   let response: Response;
   try {
     onUpstreamAttempt?.();
-    response = await transport.fetch(withSearch(target, projected.search), {
+    response = await deps.fetch(withSearch(target, projected.search), {
       method: request.method,
-      headers: projected.headers,
+      headers: traced(projected.headers, observation),
       body,
       redirect: "manual",
       signal: request.signal
-    }, observation.transport_trace_id);
+    });
   } catch (error) {
     throw upstreamTransportError(request, error, observation.transport_trace_id);
   }
@@ -544,6 +537,8 @@ function observedClientBody(
 }
 
 function upstreamTransportError(request: Request, error: unknown, traceId: string): HttpError {
+  // A misconfigured egress is this deployment's fault, not an upstream transport failure.
+  if (error instanceof HttpError) return error;
   if (request.signal.aborted) {
     return new HttpError(499, "Client aborted request", "invalid_request_error", "client_request_aborted");
   }
@@ -591,10 +586,16 @@ function elapsedMs(deps: AppDependencies, requestContext: RequestContext): numbe
 }
 
 /** The plan's upstream URL with the query the identity projection settled on. */
-function withSearch(target: URL, search: string): URL {
+function withSearch(target: URL, search: string): string {
   const url = new URL(target);
   url.search = search;
-  return url;
+  return url.href;
+}
+
+/** Marks the request with this forwarder's trace; egress keeps it off the upstream wire. */
+function traced(headers: Headers, observation: CodexTransportObservation): Headers {
+  headers.set(TRANSPORT_TRACE_HEADER, observation.transport_trace_id);
+  return headers;
 }
 
 function backendRequestHeaders(incoming: Headers, freshToken: FreshAccessToken): Headers {

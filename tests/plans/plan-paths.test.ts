@@ -1,28 +1,21 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
-import { UPSTREAMS, upstreamEgress, type UpstreamId } from "../../src/plans/upstreams";
+import { UPSTREAMS, originEgress } from "../../src/plans/upstreams";
 import { listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 
 const CODEX = "api.trustedtunnel.app";
 const plans = listExecutionPlans();
 const plan = (id: string) => plans.find(candidate => candidate.id === id)!;
 
-it("chooses the egress from the upstream policy table and never sends a WebSocket through the proxy", () => {
-  for (const [id, upstream] of Object.entries(UPSTREAMS)) {
-    expect(upstreamEgress(id as UpstreamId)).toBe(upstream.egress);
-    expect(upstreamEgress(id as UpstreamId, "websocket")).toBe("direct");
+it("chooses the egress by destination origin from the upstream table", () => {
+  for (const upstream of Object.values(UPSTREAMS)) {
+    expect(originEgress(upstream.origin, false)).toBe(upstream.egress);
+    // The proxy carries HTTP only.
+    expect(originEgress(upstream.origin, true)).toBe("direct");
   }
-  // The default policy: ChatGPT HTTP rejected requests originating from Cloudflare.
-  expect(Object.values(UPSTREAMS).filter(upstream => upstream.egress === "proxy").map(upstream => upstream.id)).toEqual(["chatgpt"]);
+  expect(originEgress("https://undeclared.example", false)).toBe("direct");
   for (const candidate of plans) expect(Object.keys(UPSTREAMS)).toContain(candidate.upstream.id);
-  expect(plan("codex.responses_websocket").upstream).toEqual({ id: "chatgpt", path: "/backend-api/codex/responses" });
-});
-
-it("lets the proxy forward to exactly the declared upstream origins, so a policy change needs no proxy release", () => {
-  expect([...egressProtocol.origins].sort()).toEqual(Object.values(UPSTREAMS).map(upstream => upstream.origin as string).sort());
-  for (const origin of egressProtocol.origins) expect(new URL(origin).protocol).toBe("https:");
 });
 
 it("fills upstream path templates from the canonical path and keeps the query", () => {

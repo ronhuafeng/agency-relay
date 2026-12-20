@@ -6,7 +6,7 @@ import {
   forwardResponses as forwardResponsesAt,
   type CodexProviderTerminalOutcome
 } from "../../src/codex/adapter";
-import { egressProxyTransport } from "../../src/egress/transport";
+import { egressFetch } from "../../src/egress/fetch";
 import { MAX_RESPONSE_OBSERVATION_LAG_BYTES } from "../../src/proxy/observation";
 import type { AppDependencies, RequestContext } from "../../src/types";
 import type { CapturedResponseUsage } from "../../src/usage/types";
@@ -20,13 +20,15 @@ type ModelsArgs = Parameters<typeof forwardModelsAt>;
 type ResponsesArgs = Parameters<typeof forwardResponsesAt>;
 const MODELS = "/backend-api/codex/models";
 const RESPONSES = "/backend-api/codex/responses";
+const noDirectFetch: typeof fetch = async () => { throw new Error("ChatGPT HTTP must leave through the egress proxy"); };
 const forwardModels = async (request: ModelsArgs[0], env: Env, token: ModelsArgs[2], options?: ModelsArgs[4]) =>
-  forwardModelsAt(request, egressProxyTransport(env, MODELS), token, new URL(MODELS, "https://chatgpt.com"), options);
+  forwardModelsAt(request, egressFetch(env, noDirectFetch, MODELS), token, new URL(MODELS, "https://chatgpt.com"), options);
 const forwardResponses = async (
-  request: ResponsesArgs[0], env: Env, deps: ResponsesArgs[2], context: ResponsesArgs[3],
-  token: ResponsesArgs[4], body: ResponsesArgs[6], options?: ResponsesArgs[7]
+  request: ResponsesArgs[0], env: Env, deps: ResponsesArgs[1], context: ResponsesArgs[2],
+  token: ResponsesArgs[3], body: ResponsesArgs[5], options?: ResponsesArgs[6]
 ) => forwardResponsesAt(
-  request, egressProxyTransport(env, RESPONSES), deps, context, token, new URL(RESPONSES, "https://chatgpt.com"), body, options
+  request, { ...deps, fetch: egressFetch(env, deps.fetch, RESPONSES) }, context, token,
+  new URL(RESPONSES, "https://chatgpt.com"), body, options
 );
 
 const completedSse = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\"}}\n\n";

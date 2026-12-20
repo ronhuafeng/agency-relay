@@ -3,14 +3,6 @@
   "secretHeader": "x-codex-egress-secret",
   "originHeader": "x-codex-egress-origin",
   "routeHeader": "x-codex-egress-route",
-  "origins": [
-    "https://chatgpt.com",
-    "https://api.openai.com",
-    "https://api.chatgpt.com",
-    "https://codex-cloud-backend.chatgpt.com",
-    "https://cli-chat-proxy.grok.com",
-    "https://api.x.ai"
-  ],
   "transportTrace": {
     "header": "x-mini-transport-trace-id",
     "schemaVersion": 1,
@@ -129,7 +121,6 @@
     "invalidManifest": "invalid_header_manifest",
     "internalManifest": "internal_header_manifest",
     "unsatisfiedManifest": "unsatisfied_header_manifest",
-    "invalidOrigin": "invalid_egress_origin",
-    "invalidRoute": "invalid_egress_route"
+    "invalidOrigin": "invalid_egress_origin"
   }
 }
