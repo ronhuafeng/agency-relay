@@ -26,9 +26,12 @@ interface CatalogTool {
 export const larkOpenApiTools=executable as readonly (CatalogTool&{execution:OpenApiExecution})[];
 
 export async function readLarkOpenApiDomains(){
-  const {default:catalog}=await import("./openapi-catalog.json");
+  const {default:catalogOnly}=await import("./openapi-catalog-only.json");
+  const tools:(CatalogTool&{executable:boolean})[]=larkOpenApiTools.map(({execution:_execution,...tool})=>({...tool,executable:true}));
+  for(const {position,...tool} of catalogOnly as readonly (CatalogTool&{position:number})[])
+    tools.splice(position,0,{...tool,executable:false});
   const domains=new Map<string,(CatalogTool&{executable:boolean})[]>();
-  for(const tool of catalog.tools as readonly (CatalogTool&{executable:boolean})[]){
+  for(const tool of tools){
     const group=domains.get(tool.domain);
     if(group)group.push(tool);
     else domains.set(tool.domain,[tool]);

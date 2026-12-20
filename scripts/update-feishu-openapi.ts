@@ -128,9 +128,9 @@ try {
   for(const [path,scopes] of Object.entries(additionalReadScopes))
     methods.set(key("GET",path),{path,httpMethod:"GET",scopes,accessTokens:["user","tenant"],risk:"read"});
 
-  const out=new URL("../src/runtime/connectors/lark-doc/openapi-catalog.json",import.meta.url);
-  const saved=await readFile(out,"utf8").catch(()=>null);
-  const documented=new Map<string,Method>((saved?JSON.parse(saved).documented??[]:[]) as Array<[string,Method]>);
+  const state=new URL("./feishu-openapi-documented.json",import.meta.url);
+  const saved=await readFile(state,"utf8").catch(()=>null);
+  const documented=new Map<string,Method>((saved?JSON.parse(saved):[]) as Array<[string,Method]>);
   if(process.argv.includes("--read-api-docs")){
     const remaining=tools.filter(tool=>tool.path&&tool.httpMethod&&docs.has(tool.name)&&!methods.has(key(tool.httpMethod,tool.path)));
     let cursor=0;
@@ -141,6 +141,7 @@ try {
         if(metadata)documented.set(key(metadata.httpMethod,metadata.path),metadata);
       }
     }));
+    await writeFile(state,`[\n${[...documented].sort(([a],[b])=>a.localeCompare(b)).map(entry=>JSON.stringify(entry)).join(",\n")}\n]\n`);
     console.info(`Verified ${documented.size} additional methods in the API documentation`);
   }
   const catalog=tools.map(tool=>{
@@ -169,9 +170,10 @@ try {
     const parameters=(properties as {params?:{properties?:object}})?.params?.properties;
     return {...tool,execution:{...execution,args,query:Object.keys(parameters??{})}};
   });
-  await writeFile(out,`{"version":${JSON.stringify(version)},"cliRevision":${JSON.stringify(cliRevision)},"tools":[\n`+
-    catalog.map(({execution,...tool})=>JSON.stringify({...tool,executable:Boolean(execution)})).join(",\n")+
-    `\n],"documented":${JSON.stringify([...documented].sort(([a],[b])=>a.localeCompare(b)))}}\n`);
+  const out=new URL("../src/runtime/connectors/lark-doc/",import.meta.url);
+  // A catalog-only entry keeps its place in the sorted catalog, so the console can list it among the executable tools.
+  await writeFile(new URL("./openapi-catalog-only.json",out),
+    `[\n${catalog.flatMap(({execution,...tool},position)=>execution?[]:[JSON.stringify({position,...tool})]).join(",\n")}\n]\n`);
   await writeFile(new URL("./openapi-executable.json",out),`[\n${routes.map(tool=>JSON.stringify(tool)).join(",\n")}\n]\n`);
   await writeFile(new URL("./openapi-schemas.json",out),`{\n${shapes.map(([name,shape])=>`${JSON.stringify(name)}:${JSON.stringify(shape)}`).join(",\n")}\n}\n`);
   console.info(`OpenAPI catalog: ${catalog.length} entries, ${executable.length} executable`);
