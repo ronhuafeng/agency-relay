@@ -122,7 +122,8 @@ export function classifyResponse(response: Response, accept: string | null): {
   content_encoding: TransportObservation["content_encoding"];
   detect: boolean;
 } {
-  const contentType = response.headers.get("content-type");
+  // An empty Content-Type value says no more than an absent one.
+  const contentType = response.headers.get("content-type")?.trim() || null;
   const transport = responseTransport(contentType, accept);
   return {
     transport,
