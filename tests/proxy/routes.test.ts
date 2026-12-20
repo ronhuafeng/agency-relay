@@ -1,12 +1,9 @@
-import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
+import { describe, expect, it, vi } from "vitest";
+import { hmacSha256Hex } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
-import type { AppDependencies } from "../../src/types";
-import { seedIdentityVersions, TEST_IDENTITY_VERSION } from "../support/identity-version";
-import { createTestD1, type TestD1 } from "../support/sqlite-d1";
+import { TEST_IDENTITY_VERSION } from "../support/identity-version";
+import { GROK_RELAY_KEY as RELAY_KEY, makeGrokFixture, type GrokFixture } from "../router/fixture";
 
-const RELAY_KEY = "cfwd_grok_plan_test_secret";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("Grok Execution Plans", () => {
@@ -15,7 +12,7 @@ describe("Grok Execution Plans", () => {
       object: "list",
       data: [{ id: "provider-owned", object: "model", owned_by: "xai" }]
     });
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://cli-chat-proxy.grok.com/v1/models");
       expect(init?.method).toBe("GET");
       const headers = new Headers(init?.headers);
@@ -48,7 +45,7 @@ describe("Grok Execution Plans", () => {
     expect(response.headers.get("x-provider-catalog")).toBe("preserve");
     await expect(response.text()).resolves.toBe(upstreamBody);
     await fixture.ctx.flush();
-    expect(fixture.db.authLookupCount).toBe(1);
+    expect(fixture.db.preparedSql.filter((sql) => sql.includes("FROM api_keys AS ak")).length).toBe(1);
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
@@ -58,12 +55,12 @@ describe("Grok Execution Plans", () => {
       response_model: "N/A",
       total_tokens: null
     });
-    expect(fixture.db.usageWrites).toBe(0);
+    expect(fixture.db.usageDaily.size).toBe(0);
   });
 
   it("returns a CLI-gateway catalog failure without fallback", async () => {
     const upstreamBody = JSON.stringify({ error: { type: "gateway_unavailable" } });
-    const fixture = await makeFixture(async () => new Response(upstreamBody, {
+    const fixture = await makeGrokFixture(async () => new Response(upstreamBody, {
       status: 503,
       headers: { "Content-Type": "application/json" }
     }), ["surface:grok"]);
@@ -89,7 +86,7 @@ describe("Grok Execution Plans", () => {
 
   it("forwards a proven xAI catalog path with the subscription OAuth slot", async () => {
     const upstreamBody = JSON.stringify({ models: [{ id: "provider-owned" }] });
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/language-models?limit=1");
       const headers = new Headers(init?.headers);
       expect(headers.get("Authorization")).toBe("Bearer grok-production-provider-secret");
@@ -127,13 +124,13 @@ describe("Grok Execution Plans", () => {
       response_model: "N/A",
       total_tokens: null
     });
-    expect(fixture.db.usageWrites).toBe(0);
+    expect(fixture.db.usageDaily.size).toBe(0);
   });
 
   it("forwards tokenize-text bytes opaquely and keeps provider rejection metadata-only", async () => {
     const requestBytes = new Uint8Array([123, 34, 116, 101, 120, 116, 34, 58, 255, 125]);
     const upstreamBody = JSON.stringify({ error: { type: "invalid_request_error" } });
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/tokenize-text?future=1");
       expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
       const headers = new Headers(init?.headers);
@@ -166,7 +163,7 @@ describe("Grok Execution Plans", () => {
       response_model: "N/A",
       total_tokens: null
     });
-    expect(fixture.db.usageWrites).toBe(0);
+    expect(fixture.db.usageDaily.size).toBe(0);
   });
 
   it.each([
@@ -197,7 +194,7 @@ describe("Grok Execution Plans", () => {
   ])(
     "forwards $pathname bytes opaquely with isolated subscription OAuth and metadata-only audit",
     async ({ pathname, planId, requestType, requestBytes, responseType, responseBytes }) => {
-      const fixture = await makeFixture(async (input, init) => {
+      const fixture = await makeGrokFixture(async (input, init) => {
         expect(String(input)).toBe(`https://api.x.ai${pathname}?future=1`);
         expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
         const headers = new Headers(init?.headers);
@@ -241,7 +238,7 @@ describe("Grok Execution Plans", () => {
         response_model: "N/A",
         total_tokens: null
       });
-      expect(fixture.db.usageWrites).toBe(0);
+      expect(fixture.db.usageDaily.size).toBe(0);
     }
   );
 
@@ -263,7 +260,7 @@ describe("Grok Execution Plans", () => {
         cost_in_usd_ticks: 11344000
       }
     });
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://cli-chat-proxy.grok.com/v1/responses?future=1");
       await expect(new Response(init?.body).text()).resolves.toBe(requestBody);
       const headers = new Headers(init?.headers);
@@ -312,8 +309,8 @@ describe("Grok Execution Plans", () => {
       response_model: "grok-4.5",
       total_tokens: 18
     });
-    expect(fixture.db.usageWrites).toBe(1);
-    expect(fixture.db.usageDaily[0]).toMatchObject({
+    expect(fixture.db.usageDaily.size).toBe(1);
+    expect([...fixture.db.usageDaily.values()][0]).toMatchObject({
       user_id: "user_grok",
       plan_id: "grok.responses",
       response_model: "grok-4.5",
@@ -352,7 +349,7 @@ describe("Grok Execution Plans", () => {
       usage: { cost_in_usd_ticks: 200000000 }
     });
     const upstreamBytes = new TextEncoder().encode(upstreamText);
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/images/generations?future=1");
       expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
       const headers = new Headers(init?.headers);
@@ -402,14 +399,14 @@ describe("Grok Execution Plans", () => {
       response_model: "N/A",
       total_tokens: null
     });
-    expect(fixture.db.usageWrites).toBe(0);
-    expect(fixture.db.usageDaily).toHaveLength(0);
+    expect(fixture.db.usageDaily.size).toBe(0);
+    expect([...fixture.db.usageDaily.values()]).toHaveLength(0);
     expect(fixture.db.fileOwners).toHaveLength(1);
     expect(fixture.db.fileOwners[0]).toMatchObject({
       user_id: "user_grok",
       source: "image_output"
     });
-    expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+    expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
       user_id: "user_grok",
       plan_id: "grok.images_generations",
       capability: "image_generation",
@@ -432,7 +429,7 @@ describe("Grok Execution Plans", () => {
       metadata: { cost_in_usd_ticks: 777777777 },
       usage: { cost_in_usd_ticks: 200000000 }
     }));
-    const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+    const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
     }), ["surface:grok"]);
@@ -449,12 +446,12 @@ describe("Grok Execution Plans", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.fileOwners).toEqual([expect.objectContaining({
-      file_id_hash: await hmacSha256Hex("pepper-secret", "xai-file:v1:file_exact-output")
+      file_id_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, "xai-file:v1:file_exact-output")
     })]);
     expect(fixture.db.fileOwners[0]?.file_id_hash).not.toBe(
-      await hmacSha256Hex("pepper-secret", "xai-file:v1:file_deceptive")
+      await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, "xai-file:v1:file_deceptive")
     );
-    expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+    expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
       outputs: 1,
       output_measurements: 1,
       provider_cost_usd_ticks: 200000000,
@@ -477,7 +474,7 @@ describe("Grok Execution Plans", () => {
     ];
 
     for (const upstreamBytes of bodies) {
-      const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+      const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
         status: 200,
         headers: { "Content-Type": "application/json" }
       }), ["surface:xai"]);
@@ -492,7 +489,7 @@ describe("Grok Execution Plans", () => {
 
       expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
       await fixture.ctx.flush();
-      expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+      expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
         outputs: 0,
         output_measurements: 0,
         provider_cost_usd_ticks: 0,
@@ -502,7 +499,7 @@ describe("Grok Execution Plans", () => {
   });
 
   it("records a failed Responses attempt as an explicit unmeasured coverage outcome", async () => {
-    const fixture = await makeFixture(async () => new Response(null, {
+    const fixture = await makeGrokFixture(async () => new Response(null, {
       status: 302,
       headers: { Location: "https://unexpected.example/responses" }
     }), ["surface:grok"]);
@@ -524,7 +521,7 @@ describe("Grok Execution Plans", () => {
       upstream_status: 302,
       error_code: "upstream_redirect_rejected"
     })]);
-    expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
+    expect([...fixture.db.usageDaily.values()]).toEqual([expect.objectContaining({
       plan_id: "grok.responses",
       requests: 1,
       ok_requests: 0,
@@ -535,7 +532,7 @@ describe("Grok Execution Plans", () => {
   });
 
   it("counts a rejected image redirect as one failed usage request", async () => {
-    const fixture = await makeFixture(async () => new Response(null, {
+    const fixture = await makeGrokFixture(async () => new Response(null, {
       status: 302,
       headers: { Location: "https://unexpected.example/image" }
     }), ["surface:grok"]);
@@ -562,9 +559,9 @@ describe("Grok Execution Plans", () => {
       upstream_status: 302,
       response_model: "N/A"
     });
-    expect(fixture.db.usageWrites).toBe(0);
-    expect(fixture.db.usageDaily).toHaveLength(0);
-    expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+    expect(fixture.db.usageDaily.size).toBe(0);
+    expect([...fixture.db.usageDaily.values()]).toHaveLength(0);
+    expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
       capability: "image_generation",
       completed_jobs: 0,
       failed_jobs: 1,
@@ -582,10 +579,10 @@ describe("Grok Execution Plans", () => {
       }],
       usage: { cost_in_usd_ticks: 200000000 }
     }));
-    const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+    const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
       headers: { "Content-Type": "application/json" }
     }));
-    fixture.db.failFileOwnerInsert = true;
+    fixture.db.failWrites("INSERT", "xai_file_owners");
 
     const response = await profileRequest(
       fixture,
@@ -604,8 +601,8 @@ describe("Grok Execution Plans", () => {
       upstream_status: 200,
       error_code: "xai_file_binding_failed"
     });
-    expect(fixture.db.usageDaily).toHaveLength(0);
-    expect(fixture.db.imageMediaUsage.at(-1)).toMatchObject({
+    expect([...fixture.db.usageDaily.values()]).toHaveLength(0);
+    expect(fixture.db.mediaUsageDaily.at(-1)).toMatchObject({
       completed_jobs: 0,
       failed_jobs: 1,
       outputs: 1,
@@ -620,7 +617,7 @@ describe("Grok Execution Plans", () => {
     const reached=new Promise<void>(resolve=>{entered=resolve;});
     const held=new Promise<void>(resolve=>{release=resolve;});
     const bytes=new TextEncoder().encode(JSON.stringify({data:[{file_output:{file_id:"file_synthetic-image-accounting-barrier"}}],usage:{cost_in_usd_ticks:1}}));
-    const fixture=await makeFixture(async()=>new Response(bytes,{headers:{"Content-Type":"application/json"}}),["surface:grok"],{
+    const fixture=await makeGrokFixture(async()=>new Response(bytes,{headers:{"Content-Type":"application/json"}}),["surface:grok"],{
       beforeRun:async(sql)=>{if(/INSERT INTO media_usage_daily\b/i.test(sql)){entered();await held;}}
     });
     const response=await profileRequest(fixture,"grok.trustedtunnel.app","/v1/images/generations","POST",{Authorization:`Bearer ${RELAY_KEY}`,"Content-Type":"application/json"},"{}");
@@ -630,9 +627,9 @@ describe("Grok Execution Plans", () => {
       const closed=await Promise.race([reading.then(()=>true),new Promise<boolean>(resolve=>setImmediate(()=>resolve(false)))]);
       expect(closed).toBe(true);
       expect(fixture.db.fileOwners.length).toBe(1);
-      expect(fixture.db.imageMediaUsage.length).toBe(0);
+      expect(fixture.db.mediaUsageDaily.length).toBe(0);
     }finally{release();await reading;await fixture.ctx.flush();}
-    expect(fixture.db.imageMediaUsage.at(-1)).toMatchObject({completed_jobs:1,outputs:1});
+    expect(fixture.db.mediaUsageDaily.at(-1)).toMatchObject({completed_jobs:1,outputs:1});
   });
 
   it("forwards image editing as opaque JSON and accounts one media request", async () => {
@@ -641,7 +638,7 @@ describe("Grok Execution Plans", () => {
       data: [{ url: "https://imgen.x.ai/temporary/edit.jpg", mime_type: "image/jpeg" }],
       usage: { cost_in_usd_ticks: 220000000 }
     }));
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/images/edits");
       expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
       expect(new Headers(init?.headers).get("Authorization"))
@@ -670,9 +667,9 @@ describe("Grok Execution Plans", () => {
       upstream_status: 200,
       response_model: "N/A"
     });
-    expect(fixture.db.usageWrites).toBe(0);
-    expect(fixture.db.usageDaily).toHaveLength(0);
-    expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+    expect(fixture.db.usageDaily.size).toBe(0);
+    expect([...fixture.db.usageDaily.values()]).toHaveLength(0);
+    expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
       capability: "image_edit",
       completed_jobs: 1,
       outputs: 1,
@@ -689,7 +686,7 @@ describe("Grok Execution Plans", () => {
       filename: "probe.txt",
       expires_at: 1785578400
     }));
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/files");
       expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
       return new Response(upstreamBytes, {
@@ -719,7 +716,7 @@ describe("Grok Execution Plans", () => {
   });
 
   it("rejects an unowned Files operation before slot resolution and provider fetch", async () => {
-    const fixture = await makeFixture(vi.fn());
+    const fixture = await makeGrokFixture(vi.fn());
     const response = await profileRequest(
       fixture,
       "grok.trustedtunnel.app",
@@ -735,14 +732,14 @@ describe("Grok Execution Plans", () => {
   it("streams owner-bound file content and removes ownership after provider deletion", async () => {
     const fileId = "file_owned-resource";
     const content = new Uint8Array([0, 1, 2, 255]);
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       if (init?.method === "DELETE") {
         return Response.json({ id: fileId, deleted: true });
       }
       expect(String(input)).toBe(`https://api.x.ai/v1/files/${fileId}/content`);
       return new Response(content, { headers: { "Content-Type": "application/octet-stream" } });
     });
-    await fixture.db.bindFileOwner(fileId, "user_grok", "upload");
+    await bindFileOwner(fixture, fileId, "user_grok", "upload");
 
     const download = await profileRequest(
       fixture,
@@ -758,7 +755,7 @@ describe("Grok Execution Plans", () => {
       status: "ok",
       upstream_status: 200
     });
-    expect(fixture.db.usageWrites).toBe(0);
+    expect(fixture.db.usageDaily.size).toBe(0);
 
     const deletion = await profileRequest(
       fixture,
@@ -776,12 +773,12 @@ describe("Grok Execution Plans", () => {
   it("does not replace a successful provider delete when owner cleanup fails", async () => {
     const fileId = "file_cleanup-failure";
     const upstreamBytes = new TextEncoder().encode(JSON.stringify({ id: fileId, deleted: true }));
-    const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+    const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
     }));
-    await fixture.db.bindFileOwner(fileId, "user_grok", "upload");
-    fixture.db.failFileOwnerDelete = true;
+    await bindFileOwner(fixture, fileId, "user_grok", "upload");
+    fixture.db.failWrites("DELETE", "xai_file_owners");
 
     const response = await profileRequest(
       fixture,
@@ -806,7 +803,7 @@ describe("Grok Execution Plans", () => {
     const upstreamBytes = new TextEncoder().encode(
       "{\"request_id\":\"d97415a1-5796-b7ec-379f-4e6819e08fdf\"}"
     );
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/videos/generations");
       expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
       const headers = new Headers(init?.headers);
@@ -843,7 +840,7 @@ describe("Grok Execution Plans", () => {
       capability: "video_generation"
     });
     expect(fixture.db.videoJobs[0]?.request_id_hash).not.toContain("d97415a1");
-    expect(fixture.db.mediaStartedJobs).toBe(1);
+    expect(fixture.db.mediaTotal("started_jobs")).toBe(1);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
       plan_id: "grok.videos_generations",
@@ -851,7 +848,7 @@ describe("Grok Execution Plans", () => {
       upstream_status: 200,
       response_model: "N/A"
     });
-    expect(fixture.db.usageWrites).toBe(0);
+    expect(fixture.db.usageDaily.size).toBe(0);
   });
 
   it.each([
@@ -861,7 +858,7 @@ describe("Grok Execution Plans", () => {
     "starts %s opaquely and binds its accounting capability",
     async (pathname, planId, capability) => {
       const requestBytes = new Uint8Array([123, 34, 118, 105, 100, 101, 111, 34, 58, 255, 125]);
-      const fixture = await makeFixture(async (input, init) => {
+      const fixture = await makeGrokFixture(async (input, init) => {
         expect(String(input)).toBe(`https://api.x.ai${pathname}`);
         expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
         return Response.json({ request_id: `${capability}-job` });
@@ -883,7 +880,7 @@ describe("Grok Execution Plans", () => {
         status: "pending",
         capability
       });
-      expect(fixture.db.mediaStartedByCapability.get(capability)).toBe(1);
+      expect(fixture.db.mediaUsageDaily.filter((row) => row.capability === capability).reduce((sum, row) => sum + Number(row.started_jobs), 0)).toBe(1);
       await fixture.ctx.flush();
       expect(fixture.db.audit.at(-1)).toMatchObject({
         plan_id: planId,
@@ -905,7 +902,7 @@ describe("Grok Execution Plans", () => {
       model: "grok-imagine-video",
       usage: { cost_in_usd_ticks: 500000000 }
     }));
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       if (String(input).endsWith("/v1/videos/generations")) {
         return Response.json({ request_id: providerId });
       }
@@ -950,11 +947,11 @@ describe("Grok Execution Plans", () => {
       outputs: 1,
       provider_cost_usd_ticks: 500000000
     });
-    expect(fixture.db.mediaCompletedJobs).toBe(1);
-    expect(fixture.db.mediaVideoSeconds).toBe(6);
-    expect(fixture.db.mediaOutputs).toBe(1);
-    expect(fixture.db.mediaProviderCostTicks).toBe(500000000);
-    expect(fixture.db.mediaCostMeasurements).toBe(1);
+    expect(fixture.db.mediaTotal("completed_jobs")).toBe(1);
+    expect(fixture.db.mediaTotal("video_seconds")).toBe(6);
+    expect(fixture.db.mediaTotal("outputs")).toBe(1);
+    expect(fixture.db.mediaTotal("provider_cost_usd_ticks")).toBe(500000000);
+    expect(fixture.db.mediaTotal("cost_measurements")).toBe(1);
     expect(fixture.db.fileOwners).toHaveLength(1);
     expect(fixture.db.fileOwners[0]).toMatchObject({
       user_id: "user_grok",
@@ -964,7 +961,7 @@ describe("Grok Execution Plans", () => {
 
   it("fails a completed video poll before replay when file ownership cannot bind", async () => {
     const providerId = "d97415a1-5796-b7ec-379f-4e6819e08fdf";
-    const fixture = await makeFixture(async (input) => {
+    const fixture = await makeGrokFixture(async (input) => {
       if (String(input).endsWith("/v1/videos/generations")) {
         return Response.json({ request_id: providerId });
       }
@@ -988,7 +985,7 @@ describe("Grok Execution Plans", () => {
     );
     await start.arrayBuffer();
     await fixture.ctx.flush();
-    fixture.db.failFileOwnerInsert = true;
+    fixture.db.failWrites("INSERT", "xai_file_owners");
 
     const poll = await profileRequest(
       fixture,
@@ -1009,21 +1006,12 @@ describe("Grok Execution Plans", () => {
   });
 
   it("rejects an unowned video poll before resolving credentials or fetching upstream", async () => {
-    const fixture = await makeFixture(vi.fn());
-    fixture.db.seedUser("another_user");
-    fixture.db.seedVideoJob({
-      request_id_hash: await hmacSha256Hex("pepper-secret", "video-job:v1:other-user-job"),
+    const fixture = await makeGrokFixture(vi.fn());
+    fixture.db.seedVideoJobs({
+      request_id_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, "video-job:v1:other-user-job"),
       user_id: "another_user",
       plan_id: "grok.videos_poll",
-      capability: "video_generation",
-      status: "pending",
-      video_seconds: null,
-      outputs: null,
-      provider_cost_usd_ticks: null,
-      created_at: "2026-07-23T00:00:00.000Z",
-      updated_at: "2026-07-23T00:00:00.000Z",
-      terminal_at: null,
-      usage_finalized_at: null
+      updated_at: "2026-07-23T00:00:00.000Z"
     });
 
     const response = await profileRequest(
@@ -1039,7 +1027,7 @@ describe("Grok Execution Plans", () => {
   });
 
   it("rejects an unknown video poll before resolving credentials or fetching upstream", async () => {
-    const fixture = await makeFixture(vi.fn());
+    const fixture = await makeGrokFixture(vi.fn());
     const response = await profileRequest(
       fixture,
       "grok.trustedtunnel.app",
@@ -1056,7 +1044,7 @@ describe("Grok Execution Plans", () => {
     "finalizes a %s video without output usage",
     async (terminalStatus) => {
       const providerId = `${terminalStatus}-job`;
-      const fixture = await makeFixture(async (input) => {
+      const fixture = await makeGrokFixture(async (input) => {
         if (String(input).endsWith("/v1/videos/generations")) {
           return Response.json({ request_id: providerId });
         }
@@ -1081,16 +1069,16 @@ describe("Grok Execution Plans", () => {
       );
       expect(poll.status).toBe(200);
       await poll.arrayBuffer();
-      expect(fixture.db.mediaFailedJobs).toBe(terminalStatus === "failed" ? 1 : 0);
-      expect(fixture.db.mediaExpiredJobs).toBe(terminalStatus === "expired" ? 1 : 0);
-      expect(fixture.db.mediaOutputs).toBe(0);
-      expect(fixture.db.mediaVideoSeconds).toBe(0);
+      expect(fixture.db.mediaTotal("failed_jobs")).toBe(terminalStatus === "failed" ? 1 : 0);
+      expect(fixture.db.mediaTotal("expired_jobs")).toBe(terminalStatus === "expired" ? 1 : 0);
+      expect(fixture.db.mediaTotal("outputs")).toBe(0);
+      expect(fixture.db.mediaTotal("video_seconds")).toBe(0);
     }
   );
 
   it("does not infer output or duration from an incomplete done response", async () => {
     const providerId = "incomplete-done-job";
-    const fixture = await makeFixture(async (input) => {
+    const fixture = await makeGrokFixture(async (input) => {
       if (String(input).endsWith("/v1/videos/generations")) {
         return Response.json({ request_id: providerId });
       }
@@ -1118,13 +1106,13 @@ describe("Grok Execution Plans", () => {
       video_seconds: null,
       outputs: null
     });
-    expect(fixture.db.mediaCompletedJobs).toBe(1);
-    expect(fixture.db.mediaOutputs).toBe(0);
-    expect(fixture.db.mediaVideoSeconds).toBe(0);
+    expect(fixture.db.mediaTotal("completed_jobs")).toBe(1);
+    expect(fixture.db.mediaTotal("outputs")).toBe(0);
+    expect(fixture.db.mediaTotal("video_seconds")).toBe(0);
   });
 
   it("fails closed when a successful video start cannot be owner-bound", async () => {
-    const fixture = await makeFixture(async () => Response.json({ unexpected: "shape" }));
+    const fixture = await makeGrokFixture(async () => Response.json({ unexpected: "shape" }));
     const response = await profileRequest(
       fixture,
       "grok.trustedtunnel.app",
@@ -1135,7 +1123,7 @@ describe("Grok Execution Plans", () => {
     );
     await expectOpenAIError(response, 502, "video_start_response_invalid");
     expect(fixture.db.videoJobs).toHaveLength(0);
-    expect(fixture.db.mediaStartedJobs).toBe(0);
+    expect(fixture.db.mediaTotal("started_jobs")).toBe(0);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
       plan_id: "grok.videos_generations",
@@ -1147,7 +1135,7 @@ describe("Grok Execution Plans", () => {
 
   it("bounds video control responses without imposing a generation request-body limit", async () => {
     const oversized = new Uint8Array(64 * 1024 + 1);
-    const fixture = await makeFixture(async (_input, init) => {
+    const fixture = await makeGrokFixture(async (_input, init) => {
       expect((await new Response(init?.body).arrayBuffer()).byteLength).toBe(1024 * 1024);
       return new Response(oversized, {
         status: 200,
@@ -1174,7 +1162,7 @@ describe("Grok Execution Plans", () => {
   });
 
   it("rejects a video redirect after exactly one upstream attempt", async () => {
-    const fixture = await makeFixture(async () => new Response(null, {
+    const fixture = await makeGrokFixture(async () => new Response(null, {
       status: 302,
       headers: { Location: "https://unexpected.example/video" }
     }));
@@ -1200,7 +1188,7 @@ describe("Grok Execution Plans", () => {
 
   it("propagates video start cancellation after exactly one upstream attempt", async () => {
     let upstreamSignal: AbortSignal | null = null;
-    const fixture = await makeFixture(async (_input, init) => {
+    const fixture = await makeGrokFixture(async (_input, init) => {
       upstreamSignal = init?.signal ?? null;
       return await new Promise<Response>((_resolve, reject) => {
         const abort = () => reject(new Error("aborted"));
@@ -1244,7 +1232,7 @@ describe("Grok Execution Plans", () => {
     const doneBytes = new TextEncoder().encode(
       "{\"status\":\"done\",\"video\":{\"duration\":6,\"url\":\"https://vidgen.x.ai/video.mp4\"}}"
     );
-    const fixture = await makeFixture(async (input) => {
+    const fixture = await makeGrokFixture(async (input) => {
       if (String(input).endsWith("/v1/videos/generations")) {
         return Response.json({ request_id: providerId });
       }
@@ -1263,7 +1251,7 @@ describe("Grok Execution Plans", () => {
     );
     expect(start.status).toBe(200);
     await start.arrayBuffer();
-    fixture.db.failVideoObservation = true;
+    fixture.db.failWrites("UPDATE", "video_jobs");
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const poll = await profileRequest(
@@ -1294,7 +1282,7 @@ describe("Grok Execution Plans", () => {
     let request: Request;
     let bodyUsedAtFetch = true;
     let forwardedBody: BodyInit | null | undefined;
-    const fixture = await makeFixture(async (_input, init) => {
+    const fixture = await makeGrokFixture(async (_input, init) => {
       bodyUsedAtFetch = request.bodyUsed;
       forwardedBody = init?.body;
       return new Response("opaque-upstream", { status: 200 });
@@ -1320,7 +1308,7 @@ describe("Grok Execution Plans", () => {
     { name: "Gemini carrier", headers: new Headers({ "x-goog-api-key": RELAY_KEY }) },
     { name: "Anthropic carrier", headers: new Headers({ "x-api-key": RELAY_KEY }) }
   ])("rejects $name before D1", async ({ headers }) => {
-    const fixture = await makeFixture(vi.fn(), ["surface:grok"]);
+    const fixture = await makeGrokFixture(vi.fn(), ["surface:grok"]);
     const response = await profileRequest(
       fixture,
       "grok.trustedtunnel.app",
@@ -1329,13 +1317,13 @@ describe("Grok Execution Plans", () => {
       headers
     );
     await expectOpenAIError(response, 401, "missing_bearer_token");
-    expect(fixture.db.authLookupCount).toBe(0);
+    expect(fixture.db.preparedSql.filter((sql) => sql.includes("FROM api_keys AS ak")).length).toBe(0);
   });
 
   it.each(["/v1/responses/compact"])(
     "rejects undeclared path %s with no upstream attempt",
     async (path) => {
-      const fixture = await makeFixture(vi.fn(), ["surface:grok"]);
+      const fixture = await makeGrokFixture(vi.fn(), ["surface:grok"]);
       const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
       try {
         const response = await profileRequest(
@@ -1371,7 +1359,7 @@ describe("xAI API admin surface", () => {
         cost_in_usd_ticks: 5944000
       }
     }));
-    const fixture = await makeFixture(async (input, init) => {
+    const fixture = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/responses");
       expect(new Headers(init?.headers).get("Authorization"))
         .toBe("Bearer grok-production-provider-secret");
@@ -1401,7 +1389,7 @@ describe("xAI API admin surface", () => {
       response_model: "grok-4.5",
       provider_cost_usd_ticks: 5944000
     })]);
-    expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
+    expect([...fixture.db.usageDaily.values()]).toEqual([expect.objectContaining({
       plan_id: "xai.responses",
       response_model: "grok-4.5",
       total_tokens: 12,
@@ -1422,7 +1410,7 @@ describe("xAI API admin surface", () => {
         cost_in_usd_ticks: 0
       }
     }));
-    const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+    const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
     }), ["surface:xai"]);
@@ -1438,7 +1426,7 @@ describe("xAI API admin surface", () => {
 
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
-    expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
+    expect([...fixture.db.usageDaily.values()]).toEqual([expect.objectContaining({
       plan_id: "xai.responses",
       input_tokens: 7,
       total_tokens: 0,
@@ -1456,7 +1444,7 @@ describe("xAI API admin surface", () => {
       }],
       usage: { cost_in_usd_ticks: 500000000 }
     }));
-    const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+    const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
     }), ["surface:xai"]);
@@ -1478,7 +1466,7 @@ describe("xAI API admin surface", () => {
       status: "ok",
       upstream_status: 200
     });
-    expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+    expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
       plan_id: "xai.images_generations",
       capability: "image_generation",
       completed_jobs: 1,
@@ -1502,7 +1490,7 @@ describe("xAI API admin surface", () => {
       },
       usage: { cost_in_usd_ticks: 700000000 }
     }));
-    const fixture = await makeFixture(async (input) => String(input).endsWith("/v1/videos/generations")
+    const fixture = await makeGrokFixture(async (input) => String(input).endsWith("/v1/videos/generations")
       ? new Response(startBytes, { headers: { "Content-Type": "application/json" } })
       : new Response(doneBytes, { headers: { "Content-Type": "application/json" } }),
     ["surface:xai"]);
@@ -1540,11 +1528,11 @@ describe("xAI API admin surface", () => {
       outputs: 1,
       provider_cost_usd_ticks: 700000000
     });
-    expect(fixture.db.mediaCompletedJobs).toBe(1);
-    expect(fixture.db.mediaVideoSeconds).toBe(4);
-    expect(fixture.db.mediaOutputs).toBe(1);
-    expect(fixture.db.mediaProviderCostTicks).toBe(700000000);
-    expect(fixture.db.mediaCostMeasurements).toBe(1);
+    expect(fixture.db.mediaTotal("completed_jobs")).toBe(1);
+    expect(fixture.db.mediaTotal("video_seconds")).toBe(4);
+    expect(fixture.db.mediaTotal("outputs")).toBe(1);
+    expect(fixture.db.mediaTotal("provider_cost_usd_ticks")).toBe(700000000);
+    expect(fixture.db.mediaTotal("cost_measurements")).toBe(1);
     expect(fixture.db.fileOwners).toHaveLength(0);
     expect(fixture.db.audit.map((row) => row.plan_id)).toEqual([
       "xai.videos_generations",
@@ -1559,7 +1547,7 @@ describe("xAI API admin surface", () => {
     ];
 
     for (const upstreamBytes of bodies) {
-      const fixture = await makeFixture(async () => new Response(upstreamBytes, {
+      const fixture = await makeGrokFixture(async () => new Response(upstreamBytes, {
         status: 200,
         headers: { "Content-Type": "application/json" }
       }), ["surface:xai"]);
@@ -1575,7 +1563,7 @@ describe("xAI API admin surface", () => {
       expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
       await fixture.ctx.flush();
       expect(fixture.db.videoJobs).toHaveLength(0);
-      expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
+      expect(fixture.db.mediaUsageDaily).toEqual([expect.objectContaining({
         plan_id: "xai.videos_generations",
         capability: "video_generation",
         started_jobs: 1,
@@ -1589,7 +1577,7 @@ describe("xAI API admin surface", () => {
   it("requires the explicit xAI grant and forwards compact opaquely through the shared Grok slot", async () => {
     const requestBytes = new Uint8Array([123, 34, 105, 110, 112, 117, 116, 34, 58, 255, 125]);
     const responseBytes = new Uint8Array([123, 34, 116, 121, 112, 101, 34, 58, 34, 99, 111, 109, 112, 97, 99, 116, 105, 111, 110, 34, 125]);
-    const allowed = await makeFixture(async (input, init) => {
+    const allowed = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/responses/compact?future=1");
       expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(requestBytes);
       const headers = new Headers(init?.headers);
@@ -1637,9 +1625,9 @@ describe("xAI API admin surface", () => {
       response_model: "N/A",
       total_tokens: null
     });
-    expect(allowed.db.usageWrites).toBe(0);
+    expect(allowed.db.usageDaily.size).toBe(0);
 
-    const denied = await makeFixture(vi.fn(), ["surface:grok"]);
+    const denied = await makeGrokFixture(vi.fn(), ["surface:grok"]);
     const deniedResponse = await profileRequest(
       denied,
       "xai.trustedtunnel.app",
@@ -1654,7 +1642,7 @@ describe("xAI API admin surface", () => {
   });
 
   it("keeps Realtime ephemeral secrets and WebSocket authority behind the explicit admin grant", async () => {
-    const allowed = await makeFixture(async (input, init) => {
+    const allowed = await makeGrokFixture(async (input, init) => {
       expect(String(input)).toBe("https://api.x.ai/v1/realtime/client_secrets");
       expect(new Headers(init?.headers).get("Authorization"))
         .toBe("Bearer grok-production-provider-secret");
@@ -1682,7 +1670,7 @@ describe("xAI API admin surface", () => {
       total_tokens: null
     });
 
-    const denied = await makeFixture(vi.fn(), ["surface:grok"]);
+    const denied = await makeGrokFixture(vi.fn(), ["surface:grok"]);
     for (const request of [
       new Request("https://xai.trustedtunnel.app/v1/realtime/client_secrets", {
         method: "POST",
@@ -1724,7 +1712,7 @@ describe("Grok and xAI Responses header completion", () => {
     }
   ])("completes missing SSE Content-Type for $hostname", async ({ hostname, grant, upstream }) => {
     const responseBytes = new TextEncoder().encode("data: [DONE]\n\n");
-    const fixture = await makeFixture(async (input) => {
+    const fixture = await makeGrokFixture(async (input) => {
       expect(String(input)).toBe(upstream);
       return new Response(responseBytes, { status: 200 });
     }, [grant]);
@@ -1762,7 +1750,7 @@ async function expectOpenAIError(
 }
 
 async function profileRequest(
-  fixture: Fixture,
+  fixture: GrokFixture,
   host: string,
   path: string,
   method: string,
@@ -1776,347 +1764,16 @@ async function profileRequest(
   }), fixture.env, fixture.ctx, fixture.deps);
 }
 
-interface Fixture {
-  env: Env;
-  deps: AppDependencies;
-  ctx: FakeExecutionContext;
-  db: PlanDatabase;
-  fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
-  slotResolveCount: () => number;
-}
-
-
-async function makeFixture(
-  fetchImpl: typeof fetch,
-  scopes = ["surface:grok"],
-  options: { seedGrok?: boolean;beforeRun?:(sql:string)=>void|Promise<void> } = {}
-): Promise<Fixture> {
-  const seedGrok = options.seedGrok !== false;
-  const now = "2026-07-23T00:00:00.000Z";
-  const db = new PlanDatabase({
-    apiKey: {
-      id: "key_grok",
-      user_id: "user_grok",
-      key_prefix: keyPrefix(RELAY_KEY),
-      key_hash: await hmacSha256Hex("pepper-secret", RELAY_KEY),
-      status: "active",
-      scopes: JSON.stringify(scopes),
-      expires_at: "2099-01-01T00:00:00.000Z",
-      last_used_at: now,
-      created_at: now,
-      revoked_at: null
-    },
-    user: {
-      id: "user_grok",
-      email: "grok@example.com",
-      status: "active",
-      created_at: now,
-      updated_at: now
-    }
-  },options.beforeRun);
-  onTestFinished(() => db.close());
-  const fetchMock = vi.fn(fetchImpl);
-  const subscriptionByName = new Map<string, { credential?: Record<string, unknown> }>();
-  let currentName = "shared_default";
-  let grokSlotResolutions = 0;
-  const authority = {
-    async save(kind: string, credential: Record<string, unknown>) {
-      if (kind === "grok") subscriptionByName.set(currentName, { credential: { ...credential } });
-      return { ok: true as const, value: null };
-    },
-    async fresh(kind: string) {
-      if (kind !== "grok") return { ok: true as const, value: { access_token: "chatgpt-access" } };
-      grokSlotResolutions += 1;
-      const slot = subscriptionByName.get(currentName);
-      if (!slot?.credential) {
-        const { HttpError } = await import("../../src/errors");
-        throw new HttpError(401, "missing", "authentication_error", "missing_subscription_credential");
-      }
-      return {
-        ok: true as const,
-        value: { access_token: String(slot.credential.access_token) }
-      };
-    },
-    async refreshNow(kind: string) {
-      return { ok: true as const, value: { refresh_available: kind !== "grok" } };
-    },
-    async revoke() {}
-  };
-  if (seedGrok) {
-    for (const [id, token] of [
-      ["sub_grok_prod", "grok-production-provider-secret"]
-    ] as const) {
-      db.seedSubscriptionAccount({
-        id,
-        capability_source: "grok",
-        label: "grok",
-        status: "active",
-        expires_at: "2099-01-01T00:00:00.000Z",
-        last_refresh_at: null,
-        created_at: now,
-        updated_at: now
-      });
-      currentName = `subscription:${id}`;
-      await authority.save("grok", {
-        account_id: id,
-        capability_source: "grok",
-        access_token: token,
-        refresh_token: "refresh",
-        expires_at: "2099-01-01T00:00:00.000Z",
-        status: "active"
-      });
-    }
-  }
-  if (scopes.includes("surface:xai") && seedGrok) {
-    db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_grok','sub_grok_prod',?)").run(now);
-  }
-  for (const scope of scopes.filter((value) => value === "surface:grok" || value === "surface:xai")) {
-    db.sqlite.prepare(
-      `INSERT INTO api_key_surface_credentials
-         (api_key_id, surface_grant, credential_id, created_at, updated_at)
-       VALUES ('key_grok', ?, 'sub_grok_prod', ?, ?)`
-    ).run(scope, now, now);
-  }
-  const env = {
-    DB: db.binding,
-    TOKEN_AUTHORITY: {
-      idFromName(name: string) {
-        return { toString: () => name, equals: () => false, name };
-      },
-      get(id: { toString(): string }) {
-        currentName = id.toString();
-        return authority;
-      }
-    } as unknown as Env["TOKEN_AUTHORITY"],
-    TOKEN_ENCRYPTION_KEY_V1: "encryption-secret",
-    API_KEY_HASH_PEPPER: "pepper-secret",
-    ADMIN_SECRET: "admin-secret",
-    EGRESS_PROXY_SECRET: "codex-egress-secret",
-    REQUEST_AUDIT_RETENTION_DAYS: "30"
-  } as unknown as Env;
-  return {
-    env,
-    db,
-    fetchMock,
-    ctx: new FakeExecutionContext(),
-    deps: {
-      fetch: fetchMock,
-      now: () => new Date(now)
-    },
-    slotResolveCount: () => grokSlotResolutions
-  };
-}
-
-class FakeExecutionContext {
-  private readonly promises: Promise<unknown>[] = [];
-  waitUntil(promise: Promise<unknown>): void {
-    this.promises.push(promise);
-  }
-  async flush(): Promise<void> {
-    await Promise.all(this.promises);
-  }
-}
-
-class PlanDatabase {
-  readonly binding: D1Database;
-  readonly sqlite: DatabaseSync;
-  private readonly testDb: TestD1;
-  authLookupCount = 0;
-
-  constructor(rows: {
-    apiKey: Record<string, unknown>;
-    user: Record<string, unknown>;
-  },beforeRun?:(sql:string)=>void|Promise<void>) {
-    this.testDb = createTestD1({
-      beforeRun,
-      onPrepare: (sql) => {
-        if (sql.includes("FROM api_keys AS ak")) {
-          this.authLookupCount += 1;
-        }
-      }
-    });
-    this.binding = this.testDb.binding;
-    this.sqlite = this.testDb.sqlite;
-    seedIdentityVersions(this.sqlite);
-    this.sqlite.prepare(
-      "UPDATE organization_surface_credit_defaults SET monthly_allowance = 1000000"
-    ).run();
-    this.sqlite.prepare(
-      `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
-       VALUES (?, ?, ?, ?, ?, 'human')`
-    ).run(...sqliteValues(
-      rows.user.id,
-      rows.user.email,
-      rows.user.status,
-      rows.user.created_at,
-      rows.user.updated_at
-    ));
-    this.sqlite.prepare(
-      `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(...sqliteValues(
-      rows.apiKey.id,
-      rows.apiKey.user_id,
-      rows.apiKey.key_prefix,
-      rows.apiKey.key_hash,
-      rows.apiKey.status,
-      rows.apiKey.scopes,
-      rows.apiKey.expires_at,
-      rows.apiKey.last_used_at,
-      rows.apiKey.created_at,
-      rows.apiKey.revoked_at
-    ));
-  }
-
-  close(): void {
-    this.testDb.close();
-  }
-
-  get audit(): Array<Record<string, unknown>> {
-    return this.rows("request_audit");
-  }
-
-  get usageDaily(): Array<Record<string, unknown>> {
-    return this.rows("usage_daily");
-  }
-
-  get usageWrites(): number {
-    return this.usageDaily.length;
-  }
-
-  get videoJobs(): Array<Record<string, unknown>> {
-    return this.rows("video_jobs");
-  }
-
-  get fileOwners(): Array<Record<string, unknown>> {
-    return this.rows("xai_file_owners");
-  }
-
-  get imageMediaUsage(): Array<Record<string, unknown>> {
-    return this.rows("media_usage_daily");
-  }
-
-  get mediaStartedJobs(): number {
-    return this.mediaTotal("started_jobs");
-  }
-
-  get mediaStartedByCapability(): Map<string, number> {
-    return new Map(this.sqlite.prepare(
-      `SELECT capability, SUM(started_jobs) AS value
-       FROM media_usage_daily GROUP BY capability`
-    ).all().map((row) => [String(row.capability), Number(row.value)]));
-  }
-
-  get mediaCompletedJobs(): number {
-    return this.mediaTotal("completed_jobs");
-  }
-
-  get mediaFailedJobs(): number {
-    return this.mediaTotal("failed_jobs");
-  }
-
-  get mediaExpiredJobs(): number {
-    return this.mediaTotal("expired_jobs");
-  }
-
-  get mediaVideoSeconds(): number {
-    return this.mediaTotal("video_seconds");
-  }
-
-  get mediaOutputs(): number {
-    return this.mediaTotal("outputs");
-  }
-
-  get mediaProviderCostTicks(): number {
-    return this.mediaTotal("provider_cost_usd_ticks");
-  }
-
-  get mediaCostMeasurements(): number {
-    return this.mediaTotal("cost_measurements");
-  }
-
-  async bindFileOwner(fileId: string, userId: string, source: string): Promise<void> {
-    this.sqlite.prepare(
-      `INSERT INTO xai_file_owners
-         (file_id_hash, user_id, source, expires_at, created_at, updated_at)
-       VALUES (?, ?, ?, NULL, ?, ?)`
-    ).run(
-      await hmacSha256Hex("pepper-secret", `xai-file:v1:${fileId}`),
-      userId,
-      source,
-      "2026-07-23T00:00:00.000Z",
-      "2026-07-23T00:00:00.000Z"
-    );
-  }
-
-  seedSubscriptionAccount(row: Record<string, unknown>): void {
-    this.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, capability_source, label, status, expires_at, last_refresh_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(...sqliteValues(
-      row.id, row.capability_source, row.label, row.status,
-      row.expires_at, row.last_refresh_at,
-      row.created_at, row.updated_at
-    ));
-  }
-
-  seedVideoJob(row: Record<string, unknown>): void {
-    this.sqlite.prepare(
-      `INSERT INTO video_jobs
-         (request_id_hash, user_id, plan_id, capability, status,
-          video_seconds, outputs, provider_cost_usd_ticks, created_at, updated_at,
-          terminal_at, usage_finalized_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(...sqliteValues(
-      row.request_id_hash, row.user_id, row.plan_id, row.capability,
-      row.status, row.video_seconds, row.outputs, row.provider_cost_usd_ticks,
-      row.created_at, row.updated_at, row.terminal_at, row.usage_finalized_at
-    ));
-  }
-
-  seedUser(id: string): void {
-    this.sqlite.prepare(
-      `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
-       VALUES (?, NULL, 'active', ?, ?, 'human')`
-    ).run(id, "2026-07-23T00:00:00.000Z", "2026-07-23T00:00:00.000Z");
-  }
-
-  set failFileOwnerInsert(enabled: boolean) {
-    this.failureTrigger("fail_file_owner_insert", "BEFORE INSERT", "xai_file_owners", enabled);
-  }
-
-  set failFileOwnerDelete(enabled: boolean) {
-    this.failureTrigger("fail_file_owner_delete", "BEFORE DELETE", "xai_file_owners", enabled);
-  }
-
-  set failVideoObservation(enabled: boolean) {
-    this.failureTrigger("fail_video_observation", "BEFORE UPDATE", "video_jobs", enabled);
-  }
-
-  private failureTrigger(name: string, timing: string, table: string, enabled: boolean): void {
-    this.sqlite.exec(`DROP TRIGGER IF EXISTS ${name}`);
-    if (enabled) {
-      this.sqlite.exec(
-        `CREATE TRIGGER ${name} ${timing} ON ${table}
-         BEGIN SELECT RAISE(FAIL, 'injected database failure'); END`
-      );
-    }
-  }
-
-  private rows(table: string): Array<Record<string, unknown>> {
-    return this.sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all() as Array<Record<string, unknown>>;
-  }
-
-  private mediaTotal(column: string): number {
-    const row = this.sqlite.prepare(
-      `SELECT COALESCE(SUM(${column}), 0) AS value FROM media_usage_daily`
-    ).get() as { value: number };
-    return Number(row.value);
-  }
-}
-
-function sqliteValues(...values: unknown[]): SQLInputValue[] {
-  return values as SQLInputValue[];
+async function bindFileOwner(fixture: GrokFixture, fileId: string, userId: string, source: string): Promise<void> {
+  fixture.db.sqlite.prepare(
+    `INSERT INTO xai_file_owners
+       (file_id_hash, user_id, source, expires_at, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, ?, ?)`
+  ).run(
+    await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, `xai-file:v1:${fileId}`),
+    userId,
+    source,
+    "2026-07-23T00:00:00.000Z",
+    "2026-07-23T00:00:00.000Z"
+  );
 }

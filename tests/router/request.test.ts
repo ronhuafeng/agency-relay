@@ -11,6 +11,7 @@ import {
   makeFixture,
   type Fixture
 } from "./fixture";
+import { seedCreditUsage } from "../support/rows";
 
 describe("router admission", () => {
   it("rejects an unknown model hostname before D1 authentication", async () => {
@@ -70,8 +71,7 @@ describe("router admission", () => {
       { method: "PUT", body: { monthly_allowance: 1 } }
     );
     expect(policy.status).toBe(200);
-    fixture.db.seedSurfaceCreditUsage(user.user.id, "surface:codex", {
-      consumed_credits: 1,
+    seedCreditUsage(fixture.db, { user_id: user.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 1,
       admitted_attempts: 1,
       last_seen_at: "2026-06-24T00:00:00.000Z"
     });

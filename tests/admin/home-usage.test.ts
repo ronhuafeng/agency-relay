@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { MediaUsageSummaryRow } from "../../src/usage/types";
 import { makeFixture } from "../router/fixture";
+import { seedUser } from "../support/rows";
 
 const now = new Date("2026-06-24T12:00:00.000Z");
 
@@ -101,7 +102,7 @@ describe("organization Home usage projection", () => {
 
   it("keeps known inventory visible and marks usage unknown when its ledger read fails", async () => {
     const fixture = makeFixture({usageSchema: "missing"});
-    fixture.db.seedConsoleUser({id: "known-member", email: "known@example.com", role: "user"});
+    seedUser(fixture.db, {id: "known-member", email: "known@example.com", role: "user", login_capable: true});
     fixture.db.seedAudits({id: "observed-failure", user_id: "known-member", plan_id: "codex.responses", status: "error", created_at: now.toISOString()});
     const {response, document} = await open(fixture, "view=overview&range=30d");
     expect(response.status).toBe(200);

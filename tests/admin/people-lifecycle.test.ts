@@ -5,6 +5,7 @@ import { resolveConsolePrincipal } from "../../src/auth/principal";
 import { handleRequest } from "../../src/router";
 import { makeFixture, consoleCookie, type Fixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
+import { seedUser } from "../support/rows";
 
 const host = "https://admin.example.test";
 function form(fixture: Fixture, token: string, id: string, action: string, values: Record<string, string>): Promise<Response> {
@@ -16,8 +17,8 @@ function form(fixture: Fixture, token: string, id: string, action: string, value
 
 it("returns native role/email outcomes to the exact member and bounded list context", async () => {
   const fixture = makeFixture();
-  fixture.db.seedConsoleUser({ id: "admin", email: "admin@example.com", role: "admin" });
-  fixture.db.seedConsoleUser({ id: "target", email: "target@example.com" });
+  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "target", email: "target@example.com", login_capable: true });
   const token = await consoleCookie(fixture, "admin@example.com");
   const person_return = "/admin?view=access&person=target&range=30d&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
@@ -44,8 +45,8 @@ it("returns native role/email outcomes to the exact member and bounded list cont
 
 it("finishes self-demotion without loading a forbidden management page", async () => {
   const fixture = makeFixture();
-  fixture.db.seedConsoleUser({ id: "admin", email: "admin@example.com", role: "admin" });
-  fixture.db.seedConsoleUser({ id: "other", email: "other@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "other", email: "other@example.com", role: "admin", login_capable: true });
   const token = await consoleCookie(fixture, "admin@example.com");
   const response = await form(fixture, token, "admin", "role", { role: "user" });
   expect(response.status).toBe(200);
@@ -61,7 +62,7 @@ it("finishes self-demotion without loading a forbidden management page", async (
 
 it("ends self-email migration at reauthentication and renders login for the stale cookie", async () => {
   const fixture = makeFixture();
-  fixture.db.seedConsoleUser({ id: "admin", email: "admin@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin", login_capable: true });
   const token = await consoleCookie(fixture, "admin@example.com");
   const response = await form(fixture, token, "admin", "email", { email: "new@example.com" });
   expect(response.status).toBe(200);

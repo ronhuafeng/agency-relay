@@ -4,6 +4,7 @@ import { commitIssuedKey, commitReplacement, listMemberKeys, normalizeKeyName, r
 import { handleRequest } from "../../src/router";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
+import { seedCreditUsage } from "../support/rows";
 
 const NOW = new Date("2026-08-10T00:00:00.000Z");
 
@@ -121,8 +122,7 @@ describe("own API key families", () => {
     expect(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash)
       .toBe(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash);
 
-    fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex", {
-      consumed_credits: 3,
+    seedCreditUsage(fixture.db, { user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 3,
       admitted_attempts: 1,
       last_seen_at: NOW.toISOString()
     });

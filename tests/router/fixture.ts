@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi, type Mock } from "vitest";
 import { CODEX_AUTH_COLUMNS, SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
+import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
@@ -9,6 +10,7 @@ import type { CredentialKind } from "../../src/auth/credential-defaults";
 import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
 export interface Fixture {
@@ -37,6 +39,8 @@ export interface FixtureOptions {
   requestAuditSchema?: "full" | "missing";
   usageSchema?: "full" | "missing";
   dashboardReadFailure?: "usage" | "auth";
+  /** Runs before every write statement, after the fixture's own hooks. */
+  beforeRun?: (sql: string) => void | Promise<void>;
 }
 
 const fixtureEnvBindings = {
@@ -72,7 +76,8 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
   const db = new RouterTestDatabase(
     options.requestAuditSchema ?? "full",
     options.usageSchema ?? "full",
-    options.dashboardReadFailure
+    options.dashboardReadFailure,
+    options.beforeRun
   );
   onTestFinished(() => db.close());
   const tokenAuthority = new FakeTokenAuthority(db);
@@ -261,16 +266,73 @@ export async function importSharedAuth(fixture: Fixture): Promise<void> {
 }
 
 
+/** The client key of a Grok fixture. */
+export const GROK_RELAY_KEY = "cfwd_grok_plan_test_secret";
+const GROK_FIXTURE_NOW = "2026-07-23T00:00:00.000Z";
+
+export interface GrokFixture extends Fixture {
+  /** The upstream every Grok and xAI request reaches. */
+  fetchMock: Mock<typeof fetch>;
+  /** How often a Grok credential slot was resolved. */
+  slotResolveCount(): number;
+}
+
+/**
+ * Member `user_grok` holds key `key_grok` (secret GROK_RELAY_KEY) with `scopes`. Each Grok or xAI
+ * surface is bound to the active Grok connection `sub_grok_prod`, whose slot holds the provider
+ * token `grok-production-provider-secret`; an xAI grant also gets that connection's xAI access.
+ */
+export async function makeGrokFixture(
+  upstream: typeof fetch,
+  scopes: readonly string[] = ["surface:grok"],
+  options: Pick<FixtureOptions, "beforeRun"> = {}
+): Promise<GrokFixture> {
+  const fixture = makeFixture(options);
+  const fetchMock = vi.fn(upstream);
+  fixture.deps.fetch = fetchMock;
+  fixture.deps.now = () => new Date(GROK_FIXTURE_NOW);
+  const at = GROK_FIXTURE_NOW;
+  seedUser(fixture.db, { id: "user_grok", email: "grok@example.com", at });
+  seedCredential(fixture.db, {
+    id: "sub_grok_prod",
+    capability_source: "grok",
+    label: "grok",
+    expires_at: "2099-01-01T00:00:00.000Z",
+    refresh_available: 1,
+    at
+  });
+  const grokSurfaces = scopes.filter((scope) => scope === "surface:grok" || scope === "surface:xai");
+  seedKey(fixture.db, {
+    id: "key_grok",
+    user_id: "user_grok",
+    key_prefix: keyPrefix(GROK_RELAY_KEY),
+    key_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, GROK_RELAY_KEY),
+    scopes,
+    last_used_at: at,
+    at,
+    bindings: Object.fromEntries(grokSurfaces.map((scope) => [scope, "sub_grok_prod"]))
+  });
+  if (scopes.includes("surface:xai")) {
+    fixture.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id, credential_id, updated_at) VALUES ('user_grok', 'sub_grok_prod', ?)").run(at);
+  }
+  fixture.tokenAuthority.currentName = "subscription:sub_grok_prod";
+  await fixture.tokenAuthority.save("grok", {
+    account_id: "sub_grok_prod",
+    capability_source: "grok",
+    access_token: "grok-production-provider-secret",
+    refresh_token: "refresh",
+    expires_at: "2099-01-01T00:00:00.000Z",
+    status: "active"
+  });
+  return { ...fixture, fetchMock, slotResolveCount: () => fixture.tokenAuthority.grokSlotResolutions };
+}
+
 export const DASHBOARD_ADMIN_ID = "usr_dashboard_admin";
 export const DASHBOARD_ADMIN_EMAIL = "operator@example.com";
 
 export function seedDashboardAdmin(fixture: Fixture): void {
   if (fixture.db.users.has(DASHBOARD_ADMIN_ID)) return;
-  fixture.db.seedConsoleUser({
-    id: DASHBOARD_ADMIN_ID,
-    email: DASHBOARD_ADMIN_EMAIL,
-    role: "admin"
-  });
+  seedUser(fixture.db, { id: DASHBOARD_ADMIN_ID, email: DASHBOARD_ADMIN_EMAIL, role: "admin", login_capable: true });
 }
 
 export async function admin(fixture: Fixture, url: string, input: { method: string; body?: unknown }): Promise<Response> {
@@ -351,6 +413,7 @@ export class FakeTokenAuthority {
   savedToken?: CodexToken;
   revoked = false;
   refreshCalls = 0;
+  grokSlotResolutions = 0;
   readonly names: string[] = [];
   readonly subscriptionByName = new Map<string, {
     credential?: Record<string, unknown>;
@@ -387,6 +450,7 @@ export class FakeTokenAuthority {
 
   async fresh(kind: CredentialKind): Promise<{ ok: true; value: FreshAccessToken }> {
     if (kind === "grok") {
+      this.grokSlotResolutions += 1;
       const slot = this.subscriptionSlot();
       if (!slot.credential) {
         throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
@@ -516,13 +580,14 @@ export class RouterTestDatabase {
   readonly preparedSql: string[] = [];
   readonly preparedBindings: unknown[][] = [];
   apiKeyTouchBarrier?: Promise<void>;
+  readonly sqlite: DatabaseSync;
   private readonly testDb: TestD1;
-  private readonly sqlite: DatabaseSync;
 
   constructor(
     requestAuditSchema: "full" | "missing" = "full",
     usageSchema: "full" | "missing" = "full",
-    dashboardReadFailure?: "usage" | "auth"
+    dashboardReadFailure?: "usage" | "auth",
+    beforeRun?: (sql: string) => void | Promise<void>
   ) {
     this.testDb = createTestD1({
       onPrepare: (sql) => {
@@ -535,6 +600,7 @@ export class RouterTestDatabase {
         if (sql.replace(/\s+/g, " ").trim().startsWith("UPDATE api_keys SET last_used_at")) {
           await this.apiKeyTouchBarrier;
         }
+        await beforeRun?.(sql);
       }
     });
     this.binding = this.testDb.binding;
@@ -591,6 +657,28 @@ export class RouterTestDatabase {
     return this.tableRows("video_jobs");
   }
 
+  get fileOwners(): Array<Record<string, unknown>> {
+    return this.tableRows("xai_file_owners");
+  }
+
+  get mediaUsageDaily(): Array<Record<string, unknown>> {
+    return this.tableRows("media_usage_daily");
+  }
+
+  /** The sum of one media_usage_daily column over every row. */
+  mediaTotal(column: string): number {
+    const row = this.sqlite.prepare(`SELECT COALESCE(SUM(${column}), 0) AS value FROM media_usage_daily`).get() as { value: number };
+    return Number(row.value);
+  }
+
+  /** Makes every later `statement` on `table` fail inside the database, as a failed D1 write does. */
+  failWrites(statement: "INSERT" | "UPDATE" | "DELETE", table: string): void {
+    this.sqlite.exec(
+      `CREATE TRIGGER fail_${statement.toLowerCase()}_${table} BEFORE ${statement} ON ${table}
+       BEGIN SELECT RAISE(FAIL, 'injected database failure'); END`
+    );
+  }
+
   get subscriptionAccounts(): Map<string, Record<string, unknown>> {
     return this.tableMap("credentials", (row) => String(row.id));
   }
@@ -626,11 +714,13 @@ export class RouterTestDatabase {
     }
     if (scopes.some((scope) => scope === "surface:grok" || scope === "surface:xai")
       && !this.subscriptionAccounts.has("sub_grok_test")) {
-      this.sqlite.prepare(
-        `INSERT INTO credentials
-           (id, capability_source, label, status, created_at, updated_at)
-         VALUES ('sub_grok_test', 'grok', 'Grok test', 'pending_credential', ?, ?)`
-      ).run("2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
+      seedCredential(this, {
+        id: "sub_grok_test",
+        capability_source: "grok",
+        label: "Grok test",
+        status: "pending_credential",
+        at: "2026-06-24T00:00:00.000Z"
+      });
     }
   }
 
@@ -684,25 +774,6 @@ export class RouterTestDatabase {
        SET status = ?, expires_at = ?, updated_at = ?
        WHERE id = ?`
     ).run(status, expiresAt, "2026-06-24T00:00:00.000Z", id);
-  }
-
-  seedSurfaceCreditUsage(
-    userId: string,
-    surfaceGrant: string,
-    input: { consumed_credits: number; admitted_attempts: number; last_seen_at: string }
-  ): void {
-    this.sqlite.prepare(
-      `INSERT INTO user_surface_credit_usage
-         (user_id, surface_grant, period_start, consumed_credits,
-          admitted_attempts, last_seen_at)
-       VALUES (?, ?, '2026-06-01', ?, ?, ?)`
-    ).run(
-      userId,
-      surfaceGrant,
-      input.consumed_credits,
-      input.admitted_attempts,
-      input.last_seen_at
-    );
   }
 
   seedAudits(...rows: Array<Record<string, unknown>>): void {
@@ -765,9 +836,9 @@ export class RouterTestDatabase {
            (request_id_hash, user_id, plan_id, capability, status,
             video_seconds, outputs, provider_cost_usd_ticks, created_at,
             updated_at, terminal_at, usage_finalized_at)
-         VALUES (?, ?, 'grok.videos_generations', 'video_generation',
+         VALUES (?, ?, ?, 'video_generation',
                  'pending', NULL, NULL, NULL, ?, ?, NULL, NULL)`
-      ).run(...sqliteValues(row.request_id_hash, userId, row.updated_at, row.updated_at));
+      ).run(...sqliteValues(row.request_id_hash, userId, row.plan_id ?? "grok.videos_generations", row.updated_at, row.updated_at));
     }
   }
 
@@ -828,43 +899,8 @@ export class RouterTestDatabase {
     }
   }
 
-  setOrganizationAllowance(amount: number): void {
-    this.sqlite.prepare(
-      "UPDATE organization_surface_credit_defaults SET monthly_allowance = ?"
-    ).run(amount);
-  }
-
-  seedConsoleUser(input: {
-    id: string;
-    email: string | null;
-    role?: "admin" | "user";
-    status?: string;
-    loginCapable?: boolean;
-    canonicalEmail?: string | null;
-  }): void {
-    const loginCapable = input.loginCapable ?? true;
-    const canonical = input.canonicalEmail === undefined
-      ? (typeof input.email === "string" ? input.email.trim().toLowerCase() : null)
-      : input.canonicalEmail;
-    this.sqlite.prepare(
-      `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z')`
-    ).run(
-      input.id,
-      input.email,
-      canonical,
-      input.role ?? "user",
-      input.status ?? "active",
-      loginCapable ? 1 : 0,
-      "human"
-    );
-  }
-
   private ensureUser(id: string, email: unknown): void {
-    this.sqlite.prepare(
-      `INSERT OR IGNORE INTO users (id, email, status, created_at, updated_at, account_kind)
-       VALUES (?, ?, 'active', '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z', 'human')`
-    ).run(id, email as SQLInputValue);
+    if (!this.users.has(id)) seedUser(this, { id, email: email as string | null });
   }
 
   private tableRows(table: string): Array<Record<string, unknown>> {
