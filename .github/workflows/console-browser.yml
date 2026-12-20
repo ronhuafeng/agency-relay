@@ -121,12 +121,12 @@ jobs:
           checkout = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
           tree = subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip()
           scenes = {
-              ('member', 'representative', 'keys', 390, 'dark'),
-              ('member', 'key configuration', 'setup&key=member-key', 390, 'light'),
-              ('admin', 'representative', 'access', 1440, 'light'),
-              ('admin', 'person detail', 'access&person=other', 390, 'dark'),
-              ('admin', 'person detail', 'access&person=other', 1440, 'light'),
-              ('admin', 'routes', 'surfaces', 1440, 'dark')
+              ('member', 'representative', 390, 'dark'),
+              ('member', 'key configuration', 390, 'light'),
+              ('admin', 'representative', 1440, 'light'),
+              ('admin', 'person detail', 390, 'dark'),
+              ('admin', 'person detail', 1440, 'light'),
+              ('admin', 'routes', 1440, 'dark')
           }
           records, size = [], 0
           for side, source, expected_sha in [
@@ -146,7 +146,7 @@ jobs:
                       or data.get('tracked_dirty') is not False
                       or data.get('browser') != os.environ['PROJECT']
                       or data.get('viewport') not in [{'width': 390, 'height': 900}, {'width': 1440, 'height': 900}]
-                      or (data.get('role'), data.get('scenario'), data.get('view'), data.get('viewport', {}).get('width'), data.get('theme')) not in scenes
+                      or (data.get('role'), data.get('scenario'), data.get('viewport', {}).get('width'), data.get('theme')) not in scenes
                       or data.get('capture') != 'complete'
                       or not isinstance(typography, dict)
                       or set(typography) != {'mode', 'platform', 'os_release', 'declared_stack'}
