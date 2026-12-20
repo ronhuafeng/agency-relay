@@ -205,11 +205,11 @@ test.describe("Native Feishu tool review",()=>{
 
 test("retries only the selected member list while the exact service remains authorized",async({page,worker})=>{
   const fixture=worker.runtimeFixture!;
-  const target="/admin?view=runtime&installation=design&section=members&q=member";
+  const target="/admin?view=runtime&installation=google-stitch&section=members&q=member";
   const changeFault=async(kind:string,on:boolean)=>{
     const response=await fixture.expire(kind,String(on));expect(response.status).toBe(200);await response.body?.cancel();
   };
-  const heading=page.getByRole("heading",{name:"Design",exact:true});
+  const heading=page.getByRole("heading",{name:"Google Stitch",exact:true});
   const region=page.getByRole("region",{name:"成员使用资格"});
   const row=region.getByRole("row").filter({hasText:"member@example.test"});
   await page.goto(target);
@@ -244,14 +244,14 @@ test("retries only the selected member list while the exact service remains auth
 test("renews elapsed member access for the exact service without re-granting a disabled account",async({page,worker,context})=>{
   const fixture=worker.runtimeFixture!;
   const elapsed="2000-01-01T00:00:00.000Z";
-  await fixture.db.prepare("UPDATE runtime_installation_access SET expires_at=? WHERE installation_id='design' AND user_id='member'").bind(elapsed).run();
-  await fixture.db.prepare("INSERT INTO runtime_installation_access(installation_id,user_id,state,revision,expires_at,updated_at) VALUES('design','other','granted',1,?,?)").bind(elapsed,elapsed).run();
+  await fixture.db.prepare("UPDATE runtime_installation_access SET expires_at=? WHERE installation_id='google-stitch' AND user_id='member'").bind(elapsed).run();
+  await fixture.db.prepare("INSERT INTO runtime_installation_access(installation_id,user_id,state,revision,expires_at,updated_at) VALUES('google-stitch','other','granted',1,?,?)").bind(elapsed,elapsed).run();
   await fixture.db.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
-  const target="/admin?area=me&view=integrations&installation=design";
+  const target="/admin?area=me&view=integrations&installation=google-stitch";
   await authenticate(context,worker,"member");
   expect((await page.goto(target))?.status()).toBe(404);
   await authenticate(context,worker,"admin");
-  await page.goto("/admin?view=runtime&installation=design&section=members");
+  await page.goto("/admin?view=runtime&installation=google-stitch&section=members");
   const table=page.getByRole("table",{name:"成员服务资格"});
   const disabled=table.getByRole("row").filter({hasText:"other@example.test"});
   await expect(disabled.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
@@ -266,15 +266,15 @@ test("renews elapsed member access for the exact service without re-granting a d
   await expect(confirmation).toContainText("不设期限");
   await confirmation.getByRole("button",{name:"授予资格",exact:true}).click();
   await expect(member.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
-  expect(await fixture.db.prepare("SELECT state,expires_at FROM runtime_installation_access WHERE installation_id='design' AND user_id='member'").first()).toEqual({state:"granted",expires_at:null});
+  expect(await fixture.db.prepare("SELECT state,expires_at FROM runtime_installation_access WHERE installation_id='google-stitch' AND user_id='member'").first()).toEqual({state:"granted",expires_at:null});
   await authenticate(context,worker,"member");
   expect((await page.goto(target))?.status()).toBe(200);
-  await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
 });
 
 test("retirement ends setup and preserves the member's own consent and transport history",async({page,worker,context})=>{
   const fixture=worker.runtimeFixture!;
-  const target="/admin?area=me&view=integrations&installation=design";
+  const target="/admin?area=me&view=integrations&installation=google-stitch";
   const clients=page.getByRole("region",{name:"客户端授权"});
   await authenticate(context,worker,"member");
   await page.goto(target+"&section=clients");
@@ -284,22 +284,22 @@ test("retirement ends setup and preserves the member's own consent and transport
   const observed=await resourceRequest(fixture,authorization.tokens.access_token);
   expect(observed.status).toBe(200);await observed.body?.cancel();
   await authenticate(context,worker,"admin");
-  await page.goto("/admin?view=runtime&installation=design");
+  await page.goto("/admin?view=runtime&installation=google-stitch");
   await confirm(page,page.locator("form").filter({has:page.getByRole("button",{name:"停用服务"})}),"停用服务");
   await expect(page.getByRole("button",{name:"启用服务",exact:true})).toBeVisible();
   await authenticate(context,worker,"member");
   await page.goto(target);
   await expect(page.getByText("服务恢复可用后，再在终端授权。")).toBeVisible();
   await authenticate(context,worker,"admin");
-  await page.goto("/admin?view=runtime&installation=design");
+  await page.goto("/admin?view=runtime&installation=google-stitch");
   await confirm(page,page.locator("form").filter({has:page.getByRole("button",{name:"永久退役服务"})}),"永久退役服务");
   await expect(page.getByText(/服务已退役。此服务的路径仍保留/)).toBeVisible();
   await authenticate(context,worker,"member");
   await page.goto(target);
   await expect(page.getByRole("status").filter({hasText:"永久退役"})).toBeVisible();
-  await expect(page.getByRole("region",{name:"原有 Codex 配置"})).toContainText("[mcp_servers.design]");
+  await expect(page.getByRole("region",{name:"原有 Codex 配置"})).toContainText("[mcp_servers.google-stitch]");
   await expect(page.getByRole("button",{name:"复制命令"})).toHaveCount(0);
-  await expect(page.getByText("codex mcp login design",{exact:true})).toHaveCount(0);
+  await expect(page.getByText("codex mcp login google-stitch",{exact:true})).toHaveCount(0);
   await page.getByRole("link",{name:"客户端授权",exact:true}).click();
   const consents=page.getByRole("list",{name:"已记录的客户端授权"});
   await expect(consents).toContainText("服务已退役，此授权无法调用服务");
@@ -327,14 +327,14 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await page.goto("/admin?area=me&view=integrations");
     await expect(page.getByRole("region",{name:"其他授权"})).toHaveCount(0);
     await expect(page.locator('form[action^="/me/ui/runtime-clients/"]')).toHaveCount(0);
-    await page.getByRole("link",{name:/Design.*2 项客户端授权.*管理授权/}).click();
+    await page.getByRole("link",{name:/Google Stitch.*2 项客户端授权.*管理授权/}).click();
     await expect(page.getByRole("link",{name:"客户端授权",exact:true})).toHaveAttribute("aria-current","page");
     await expect(page.getByRole("button",{name:"撤销授权"})).toHaveCount(0);
     await page.getByRole("link",{name:"接入配置",exact:true}).click();
-    await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
     await expect(page.getByRole("heading",{name:"我的工具",exact:true})).toHaveCount(0);
     expect(await page.locator('#runtime-detail pre').allTextContents()).toEqual([
-      '[mcp_servers.design]\nurl = "https://design.example.test/google-stitch"\n',"codex mcp login design"
+      '[mcp_servers.google-stitch]\nurl = "https://design.example.test/google-stitch"\n',"codex mcp login google-stitch"
     ]);
     await page.getByRole("link",{name:"诊断",exact:true}).click();
     await expect(page.getByRole("region",{name:"最近传输",exact:true})).toBeVisible();
@@ -368,14 +368,14 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await expect(page.getByRole("status").filter({hasText:"客户端授权已撤销"})).toBeVisible();
     await expect(page.getByRole("link",{name:"客户端授权",exact:true})).toHaveAttribute("aria-current","page");
     await page.getByRole("link",{name:"返回我的工具",exact:true}).click();
-    await expect(page.getByRole("link",{name:/Design.*1 项客户端授权.*管理授权/})).toBeVisible();
+    await expect(page.getByRole("link",{name:/Google Stitch.*1 项客户端授权.*管理授权/})).toBeVisible();
     const denied=await resourceRequest(f,auth.tokens.access_token);expect(denied.status).toBe(401);await denied.body?.cancel();
     const kept=await resourceRequest(f,sibling.tokens.access_token);expect(kept.status).toBe(200);await kept.body?.cancel();
     expect(worker.requests.filter(r=>r.method==="POST"&&r.path.startsWith("/me/ui/runtime-clients/")).length).toBe(1);
     await authenticate(context,worker,"other");
     await page.goto("/admin?area=me&view=integrations");
     await expect(page.getByText("目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。",{exact:true})).toBeVisible();
-    const foreign=await page.goto("/admin?area=me&view=integrations&installation=design");expect(foreign?.status()).toBe(404);
+    const foreign=await page.goto("/admin?area=me&view=integrations&installation=google-stitch");expect(foreign?.status()).toBe(404);
     await expect(page.getByRole("heading",{name:"没有这个工具服务",exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   });
@@ -386,10 +386,10 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
   test("offers read-only login recovery and never replays the rejected operation",async({page,worker,context})=>{
     const f=worker.runtimeFixture!;
     const auth=identity==="member"?await authorizedTokens(f):null;
-    const target=identity==="admin"?"/admin?view=runtime&installation=design":"/admin?area=me&view=integrations";
+    const target=identity==="admin"?"/admin?view=runtime&installation=google-stitch":"/admin?area=me&view=integrations";
     await page.goto(target);
     if(auth){
-      await page.getByRole("link",{name:/Design.*管理授权/}).click();
+      await page.getByRole("link",{name:/Google Stitch.*管理授权/}).click();
       await page.getByRole("list",{name:"已记录的客户端授权"}).locator("summary").click();
     }
     if(script)await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
@@ -402,7 +402,7 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     const destination=new URL((await login.getAttribute("href"))!,ORIGIN);
     expect(destination.pathname).toBe("/login");
     expect(destination.searchParams.get("return")).toBe(target);
-    expect((await f.db.prepare("SELECT state FROM runtime_installations WHERE id='design'").first())?.state).toBe("enabled");
+    expect((await f.db.prepare("SELECT state FROM runtime_installations WHERE id='google-stitch'").first())?.state).toBe("enabled");
     if(auth){const retained=await resourceRequest(f,auth.tokens.access_token);expect(retained.status).toBe(200);await retained.body?.cancel();}
     // The IdP itself is not under test. Restore a fresh native session, then use
     // the exact allowed GET destination encoded by the rejected form's recovery.
@@ -410,21 +410,21 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     f.cookies.set(identity,`__Host-agency-console=${session}`);
     await authenticate(context,worker,identity);
     await page.goto(destination.searchParams.get("return")!);
-    if(identity==="admin"){await expect(page.getByRole("region",{name:"Design 管理",exact:true})).toBeVisible();await expect(page.getByRole("textbox",{name:"服务名称",exact:true})).toHaveValue("Design");}
+    if(identity==="admin"){await expect(page.getByRole("region",{name:"Google Stitch 管理",exact:true})).toBeVisible();await expect(page.getByRole("textbox",{name:"服务名称",exact:true})).toHaveValue("Google Stitch");}
     else await expect(page.getByRole("heading",{name:"我的工具",exact:true})).toBeVisible();
     if(auth){
-      await page.getByRole("link",{name:/Design.*管理授权/}).click();
+      await page.getByRole("link",{name:/Google Stitch.*管理授权/}).click();
       await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
     }
-    expect(worker.requests.filter(r=>r.method==="POST"&&(r.path.startsWith("/me/ui/runtime-clients/")||r.path==="/admin/ui/runtime-installations/design")).length).toBe(1);
+    expect(worker.requests.filter(r=>r.method==="POST"&&(r.path.startsWith("/me/ui/runtime-clients/")||r.path==="/admin/ui/runtime-installations/google-stitch")).length).toBe(1);
   });
 });
 
 test("the same client needs fresh member consent after an administrator rebinds the shared upstream",async({page,worker,context})=>{
   const f=worker.runtimeFixture!;
-  const settings="/admin?view=runtime&installation=design";
+  const settings="/admin?view=runtime&installation=google-stitch";
   // The normal fixture starts granted. Start this subject before that decision.
-  await f.db.prepare("DELETE FROM runtime_installation_access WHERE installation_id='design' AND user_id='member'").run();
+  await f.db.prepare("DELETE FROM runtime_installation_access WHERE installation_id='google-stitch' AND user_id='member'").run();
   await page.goto(settings+"&section=members");
   const member=page.getByRole("table",{name:"成员服务资格"}).getByRole("row").filter({hasText:"member@example.test"});
   await confirm(page,member.locator("form"),"授予资格");
@@ -450,7 +450,7 @@ test("the same client needs fresh member consent after an administrator rebinds 
       await expect(page.getByRole("heading",{name:"允许这个客户端使用服务？",exact:true})).toBeVisible();
       await expect(page.locator("main")).toContainText("使用此服务的全部工具");
       await page.getByRole("button",{name:"允许",exact:true}).click();
-      await expect(page.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+      await expect(page.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
       expect(Boolean(accessToken)).toBe(true);
       expect(callbackHasReferrer).toBe(false);
       await page.getByRole("link",{name:"客户端授权",exact:true}).click();
@@ -500,28 +500,28 @@ test("the same client needs fresh member consent after an administrator rebinds 
 test("uncertain credential write clears input and recovers without repeating supply",async({page,worker})=>{
   const f=worker.runtimeFixture!;
   const failure=await f.expire("fail-write","true");await failure.body?.cancel();
-  await page.goto("/admin?view=runtime&installation=design");
+  await page.goto("/admin?view=runtime&installation=google-stitch");
   await page.getByRole("link",{name:"成员资格",exact:true}).click();
   await expect(page.getByRole("link",{name:"飞书工具",exact:true})).toHaveCount(0);
   const member=page.getByRole("table",{name:"成员服务资格"}).getByRole("row").filter({hasText:"other@example.test"});
   await member.getByRole("button",{name:"授予资格",exact:true}).click();
   const accessConfirmation=page.getByRole("alertdialog");
   await expect(accessConfirmation).toContainText("other@example.test");
-  await expect(accessConfirmation).toContainText("Design");
+  await expect(accessConfirmation).toContainText("Google Stitch");
   await expect(accessConfirmation).toContainText("https://design.example.test/google-stitch");
   await accessConfirmation.getByRole("button",{name:"取消",exact:true}).click();
-  expect(await f.db.prepare("SELECT state FROM runtime_installation_access WHERE installation_id='design' AND user_id='other'").first()).toBeNull();
+  expect(await f.db.prepare("SELECT state FROM runtime_installation_access WHERE installation_id='google-stitch' AND user_id='other'").first()).toBeNull();
   await page.getByRole("link",{name:"服务配置",exact:true}).click();
   await page.getByRole("radio",{name:"同一上游账号",exact:true}).check();
   const form=page.locator('form:has(input[name="authority"][value="same"])');
   await form.locator('input[name="material"]').fill("synthetic-replacement-not-for-production");
-  const held=worker.hold({method:"POST",path:"/admin/ui/runtime-installations/design"});
+  const held=worker.hold({method:"POST",path:"/admin/ui/runtime-installations/google-stitch"});
   let nativePost=false;
-  page.on("request",request=>{if(request.method()==="POST"&&new URL(request.url()).pathname==="/admin/ui/runtime-installations/design")nativePost=request.isNavigationRequest();});
+  page.on("request",request=>{if(request.method()==="POST"&&new URL(request.url()).pathname==="/admin/ui/runtime-installations/google-stitch")nativePost=request.isNavigationRequest();});
   try {
     await form.getByRole("button",{name:"更新凭据",exact:true}).click();
     const credentialConfirmation=page.getByRole("alertdialog");
-    await expect(credentialConfirmation).toContainText("Design");
+    await expect(credentialConfirmation).toContainText("Google Stitch");
     await expect(credentialConfirmation).toContainText("https://design.example.test/google-stitch");
     await credentialConfirmation.getByRole("button",{name:"更新凭据",exact:true}).click();
     await held.entered;
@@ -534,20 +534,20 @@ test("uncertain credential write clears input and recovers without repeating sup
   await page.getByRole("link",{name:"查看当前页面",exact:true}).click();
   await expect(page.getByText("凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。",{exact:true})).toBeVisible();
   expect(await page.locator('input[name="material"]').count()).toBe(0);
-  const state=await f.db.prepare("SELECT phase,state FROM runtime_installations WHERE id='design'").first();
+  const state=await f.db.prepare("SELECT phase,state FROM runtime_installations WHERE id='google-stitch'").first();
   expect(state).toEqual({phase:"writing",state:"enabled"});
   const recover=page.locator('form:has(input[name="action"][value="recover"])');
   await confirm(page,recover,"放弃未确认凭据并停用");
   await expect(page.getByText("工具服务已更新。",{exact:true})).toBeVisible();
-  const final=await f.db.prepare("SELECT phase,state,credential_ref IS NULL AS empty FROM runtime_installations WHERE id='design'").first();
+  const final=await f.db.prepare("SELECT phase,state,credential_ref IS NULL AS empty FROM runtime_installations WHERE id='google-stitch'").first();
   expect(final).toEqual({phase:"ready",state:"disabled",empty:1});
-  expect(worker.requests.filter(r=>r.method==="POST"&&r.path==="/admin/ui/runtime-installations/design").length).toBe(2);
+  expect(worker.requests.filter(r=>r.method==="POST"&&r.path==="/admin/ui/runtime-installations/google-stitch").length).toBe(2);
 });
 
 for (const script of [true,false]) test.describe(`Runtime workspace script ${script}`,()=>{
   test.use({identity:"admin",script,viewport:{width:script?1440:390,height:900},colorScheme:script?"light":"dark"});
   test("keeps credential authority choices explicit and usable without disclosures",async({page,worker})=>{
-    await page.goto("/admin?view=runtime&installation=design");
+    await page.goto("/admin?view=runtime&installation=google-stitch");
     await expect(page.locator("main details")).toHaveCount(0);
     const same=page.locator('form:has(input[name="authority"][value="same"])');
     const rebind=page.locator('form:has(input[name="authority"][value="rebind"])');
@@ -577,12 +577,14 @@ test.describe("Member tool list geometry", () => {
     await page.goto("/admin?area=me&view=integrations");
     const actions = page.getByRole("list", {name:"我的工具"}).getByRole("link");
     await expect(actions).toHaveCount(2);
-    const design=actions.filter({hasText:"Design"});
-    await expect(design).toHaveAttribute("href","/admin?area=me&view=integrations&installation=design");
+    const design=actions.filter({hasText:"Google Stitch"});
+    await expect(design).toHaveAttribute("href","/admin?area=me&view=integrations&installation=google-stitch");
     await expect(design).toContainText("接入工具");
-    // Compare different scripts and lengths without changing the destination.
-    await design.locator("strong").evaluate(title => {title.textContent="Google Stitch"});
-    await actions.last().locator("strong").evaluate(title => {title.textContent="飞书文档"});
+    await expect(actions.last().locator("strong")).toHaveText("飞书文档");
+    // The names differ in script and length. Give both rows the same state and action so only the names differ.
+    const state=await design.locator(".tool-state").textContent();
+    await actions.last().locator(".tool-state").evaluate((line,text) => {line.textContent=text},state);
+    await actions.last().locator(".runtime-service-action").evaluate(action => {action.firstChild!.textContent="接入工具"});
     await page.evaluate(() => document.fonts.ready);
     for (const width of [320,390,454,455,456,525,624,633,708,793,1280]) {
       await page.setViewportSize({width, height:900});
@@ -613,9 +615,9 @@ test.describe("Member with a client after losing tool access",()=>{
   test("keeps just the removed tool's client independently revocable",async({page,worker})=>{
     const f=worker.runtimeFixture!;
     await authorizedTokens(f);
-    await f.db.prepare("UPDATE runtime_installation_access SET state='revoked',revision=revision+1 WHERE installation_id='design' AND user_id='member'").run();
+    await f.db.prepare("UPDATE runtime_installation_access SET state='revoked',revision=revision+1 WHERE installation_id='google-stitch' AND user_id='member'").run();
     await page.goto("/admin?area=me&view=integrations");
-    await expect(page.getByRole("list",{name:"我的工具"}).getByText("Design",{exact:true})).toHaveCount(0);
+    await expect(page.getByRole("list",{name:"我的工具"}).getByText("Google Stitch",{exact:true})).toHaveCount(0);
     const other=page.getByRole("region",{name:"其他授权"});
     await expect(other.locator("summary")).toContainText("Synthetic client");
     await expect(other.locator("summary")).toContainText("已无组织权限");

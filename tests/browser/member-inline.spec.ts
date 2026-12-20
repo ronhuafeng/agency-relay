@@ -139,9 +139,9 @@ test.describe("first visit with tool access and no provider allowance", () => {
     await page.goto("/admin?area=me&view=home");
     const main = page.getByRole("main");
     await expect(main.locator('[data-service-reason="zero"]')).toHaveCount(3);
-    const destination = "/admin?area=me&view=integrations&installation=design";
+    const destination = "/admin?area=me&view=integrations&installation=google-stitch";
     const tool = main.locator(`a[href="${destination}"]`);
-    await expect(tool).toContainText("Design");
+    await expect(tool).toContainText("Google Stitch");
     await expect(tool).toBeInViewport();
     const available=await tool.boundingBox();
     const blocked=await main.locator('[data-member-home]').boundingBox();
@@ -149,7 +149,7 @@ test.describe("first visit with tool access and no provider allowance", () => {
     await tool.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(destination);
-    await expect(main.getByRole("heading",{name:"Design",exact:true})).toBeVisible();
+    await expect(main.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
     await authenticate(context,worker,"other");
     await page.goto("/admin?area=me&view=home");
     await expect(main.locator(`a[href="${destination}"]`)).toHaveCount(0);

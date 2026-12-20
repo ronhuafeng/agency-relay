@@ -1,6 +1,8 @@
 import {expect,it,vi} from "vitest";
 import {oauthFixture,authorizedTokens,RESOURCE,OTHER_RESOURCE} from "./oauth-fixture";
 import {admitRuntimeRequest} from "../../src/runtime/authorization";
+import {configureRuntimeInstallation} from "../../src/runtime/installations";
+import {createTestD1} from "../support/sqlite-d1";
 import {createConsoleSession} from "../../src/auth/console-session";
 
 // Owning seam: actual Worker HTTP admission -> exact secret owner -> external
@@ -58,7 +60,7 @@ it("caps one installation at sixteen leases across members and keeps another ins
     for(const member of ["second","third","fourth","fifth"]){
       await f.db.prepare("INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES(?,?,?,'human','user','active',1,?,?)").bind(member,`${member}@example.test`,`${member}@example.test`,new Date().toISOString(),new Date().toISOString()).run();
       f.cookies.set(member,`__Host-agency-console=${await createConsoleSession(f.env,{id:member,email:`${member}@example.test`,sessionEpoch:0})}`);
-      const granted=await f.runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/design/access/${member}`,{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"granted",expectedRevision:0,expiresAt:null})});
+      const granted=await f.runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/${member}`,{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"granted",expectedRevision:0,expiresAt:null})});
       expect(granted.status).toBe(200);
     }
     for(const member of ["member","second","third","fourth"]){
@@ -70,7 +72,7 @@ it("caps one installation at sixteen leases across members and keeps another ins
     const extra=await authorizedTokens(f,RESOURCE,"fifth");
     expect((await f.runtime.dispatchFetch(RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${extra.tokens.access_token}`},body:"{}"})).status).toBe(429);
     const other=await authorizedTokens(f,OTHER_RESOURCE);
-    retain(await f.runtime.dispatchFetch(OTHER_RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${other.tokens.access_token}`},body:"{}"}));
+    retain(await f.runtime.dispatchFetch(OTHER_RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${other.tokens.access_token}`,"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize"})}));
     expect(responses.at(-1)!.status).toBe(200);
     expect(attempts).toBe(17);
     expect((await inventory(f)).leases).toBe(17);
@@ -110,7 +112,7 @@ it("does not substitute a re-bound credential for an already admitted request",a
     expect((await f.expire("hold-read")).status).toBe(200);
     pending=f.runtime.dispatchFetch(RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${a.tokens.access_token}`},body:"{}"});
     await vi.waitFor(async()=>expect((await (await f.expire("read-state")).json() as {entered:boolean}).entered).toBe(true));
-    expect((await f.admin("design",{action:"supply",expectedRevision:3,operationId:"rebind",authority:"rebind",material:"synthetic-replacement-key"})).status).toBe(200);
+    expect((await f.admin("google-stitch",{action:"supply",expectedRevision:3,operationId:"rebind",authority:"rebind",material:"synthetic-replacement-key"})).status).toBe(200);
     expect((await f.expire("release-read")).status).toBe(200);
     const response=await pending!;
     expect(response.status).toBe(503);
@@ -135,7 +137,7 @@ it("closes opaque SSE before terminal recording and retains only scoped transpor
     await vi.waitFor(async()=>expect((await inventory(f)).leases).toBe(0));
     const activity=(await inventory(f)).activity;
     expect(activity.length).toBe(1);
-    expect(activity[0]).toMatchObject({subject:"member",installation:"design",profile:"google.stitch",profile_revision:1,attempted:true,upstream_status:200,terminal:"completed",error:null,response_bytes_observed:bytes.length,client_authorization_id:expect.any(String)});
+    expect(activity[0]).toMatchObject({subject:"member",installation:"google-stitch",profile:"google.stitch",profile_revision:1,attempted:true,upstream_status:200,terminal:"completed",error:null,response_bytes_observed:bytes.length,client_authorization_id:expect.any(String)});
     expect(Object.keys(activity[0]!).sort()).toEqual(["attempted","authority_revision","client_authorization_id","duration_ms","error","finished_at","headers_ms","installation","profile","profile_revision","request_bytes_observed","response_bytes_observed","started_at","subject","terminal","upstream_status"].sort());
     expect(await f.db.prepare("SELECT (SELECT count(*) FROM request_audit) AS audit,(SELECT count(*) FROM usage_daily) AS usage,(SELECT count(*) FROM credit_admissions) AS credits").first()).toEqual(before);
   }finally{await f.expire("release-terminal");await f.dispose();}
@@ -222,10 +224,14 @@ async function inventory(f:Awaited<ReturnType<typeof oauthFixture>>):Promise<{le
 
 it("rejects an Upgrade on the exact POST before reading a body or acquiring authority",async()=>{
   const request=new Request(RESOURCE,{method:"POST",headers:{Upgrade:"websocket"},body:"{}"});
-  const env={ADMIN_DASHBOARD_HOST:"console.example.test",RUNTIME_INSTALLATIONS:JSON.stringify([{id:"design",profile:"google.stitch",label:"Design",resource:RESOURCE}])} as Env;
-  const result=await admitRuntimeRequest(request,env);
-  expect(result instanceof Response&&result.status===400).toBe(true);
-  expect(request.bodyUsed).toBe(false);
+  const db=createTestD1();
+  try {
+    const env={DB:db.binding,ADMIN_DASHBOARD_HOST:"console.example.test",RUNTIME_MCP_ORIGIN:new URL(RESOURCE).origin} as Env;
+    await configureRuntimeInstallation(env,{kind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"relay-fixture"},"google-stitch");
+    const result=await admitRuntimeRequest(request,env);
+    expect(result instanceof Response&&result.status===400).toBe(true);
+    expect(request.bodyUsed).toBe(false);
+  } finally {db.close();}
 });
 
 it("maps credential/redirect/session failures safely and preserves ordinary upstream errors and empty responses",async()=>{
@@ -298,25 +304,26 @@ it("bounds upstream-header idle time and does not replay an uncertain POST",asyn
 },20000);
 
 it("selects each fixed profile by exact path on a shared origin without sharing resource authority",async()=>{
-  const seen:{url:string;stitch:boolean;catalog:boolean}[]=[];
+  const seen:{url:string;stitch:boolean;feishu:boolean}[]=[];
   const f=await oauthFixture(undefined,{upstream:async request=>{
     await request.body?.cancel();
-    seen.push({url:request.url,stitch:request.headers.has("X-Goog-Api-Key"),catalog:request.headers.get("X-Synthetic-Credential")==="synthetic-catalog-key"});
+    seen.push({url:request.url,stitch:request.headers.has("X-Goog-Api-Key"),feishu:request.headers.get("X-Lark-MCP-TAT")==="synthetic-feishu-key"});
     return new Response(null,{status:202});
   }});
   try{
     const a=await authorizedTokens(f),b=await authorizedTokens(f,OTHER_RESOURCE);
-    const send=(token:string,resource:string,headers:HeadersInit={})=>f.runtime.dispatchFetch(resource,{method:"POST",headers:{Authorization:`Bearer ${token}`,...headers},body:"{}"});
-    const wrongCatalog=await send(a.tokens.access_token,OTHER_RESOURCE);
-    expect(wrongCatalog.status).toBe(401);
-    expect(wrongCatalog.headers.get("WWW-Authenticate")).toBe('Bearer resource_metadata="https://design.example.test/.well-known/oauth-protected-resource/catalog", error="invalid_token"');
-    await wrongCatalog.body?.cancel();
+    const send=(token:string,resource:string,headers:HeadersInit={},body="{}")=>f.runtime.dispatchFetch(resource,{method:"POST",headers:{Authorization:`Bearer ${token}`,...headers},body});
+    const wrongDocs=await send(a.tokens.access_token,OTHER_RESOURCE);
+    expect(wrongDocs.status).toBe(401);
+    expect(wrongDocs.headers.get("WWW-Authenticate")).toBe('Bearer resource_metadata="https://design.example.test/.well-known/oauth-protected-resource/feishu-docs", error="invalid_token"');
+    await wrongDocs.body?.cancel();
     const wrongStitch=await send(b.tokens.access_token,RESOURCE);
     expect(wrongStitch.status).toBe(401);
     expect(wrongStitch.headers.get("WWW-Authenticate")).toBe('Bearer resource_metadata="https://design.example.test/.well-known/oauth-protected-resource/google-stitch", error="invalid_token"');
     await wrongStitch.body?.cancel();
-    expect((await send(b.tokens.access_token,OTHER_RESOURCE,{"X-Synthetic-Credential":"caller-key"})).status).toBe(202);
-    expect(seen).toEqual([{url:"https://catalog.example.test/rpc",stitch:false,catalog:true}]);
+    expect((await send(b.tokens.access_token,OTHER_RESOURCE,{"X-Lark-MCP-TAT":"caller-key","Content-Type":"application/json"},
+      JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}))).status).toBe(202);
+    expect(seen).toEqual([{url:"https://mcp.feishu.cn/mcp",stitch:false,feishu:true}]);
   }finally{await f.dispose();}
 },20000);
 

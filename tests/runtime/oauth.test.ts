@@ -15,7 +15,7 @@ it("publishes exact resource metadata and registers independent bounded public c
     expect(await metadata.json()).toMatchObject({issuer:ISSUER,authorization_endpoint:`${ISSUER}/runtime/authorize`,token_endpoint:`${ISSUER}/runtime/token`,registration_endpoint:`${ISSUER}/runtime/register`,code_challenge_methods_supported:["S256"],token_endpoint_auth_methods_supported:["none"]});
     for(const [uri,metadataUrl] of [
       [RESOURCE,"https://design.example.test/.well-known/oauth-protected-resource/google-stitch"],
-      [OTHER_RESOURCE,"https://design.example.test/.well-known/oauth-protected-resource/catalog"]
+      [OTHER_RESOURCE,"https://design.example.test/.well-known/oauth-protected-resource/feishu-docs"]
     ]) {
       const result=await f.runtime.dispatchFetch(metadataUrl!);
       expect(result.status).toBe(200);
@@ -68,9 +68,9 @@ it.each(["authorization_code","refresh_token"])("revokes a replayed %s family ev
     }
     // The external D1 authority can be temporarily unready without changing its
     // revision. That must not suppress the OAuth owner's durable replay effect.
-    await f.db.prepare("UPDATE runtime_installations SET phase='writing' WHERE id='design'").run();
+    await f.db.prepare("UPDATE runtime_installations SET phase='writing' WHERE id='google-stitch'").run();
     expect((await tokenRequest(f,replay)).status).toBe(400);
-    await f.db.prepare("UPDATE runtime_installations SET phase='ready' WHERE id='design'").run();
+    await f.db.prepare("UPDATE runtime_installations SET phase='ready' WHERE id='google-stitch'").run();
     expect((await resourceRequest(f,descendant.access_token)).status).toBe(401);
     expect((await tokenRequest(f,{grant_type:"refresh_token",client_id:a.clientId,resource:RESOURCE,refresh_token:descendant.refresh_token})).status).toBe(400);
     expect((await resourceRequest(f,b.tokens.access_token,OTHER_RESOURCE)).status).toBe(200);
@@ -92,10 +92,10 @@ it("allows one concurrent code exchange and invalidates its family when the code
 it("denies current access loss and does not revive old consent after installation re-enable",async()=>{
   const f=await oauthFixture();try {
     const authorized=await authorizedTokens(f),pending=await pendingConsent(f);
-    expect((await f.admin("design",{action:"disable",expectedRevision:3,operationId:"disable-proof"})).status).toBe(200);
+    expect((await f.admin("google-stitch",{action:"disable",expectedRevision:3,operationId:"disable-proof"})).status).toBe(200);
     expect((await resourceRequest(f,authorized.tokens.access_token)).status).toBe(403);
     expect((await pending.decide()).status).toBe(403);
-    expect((await f.admin("design",{action:"enable",expectedRevision:4,operationId:"enable-proof"})).status).toBe(200);
+    expect((await f.admin("google-stitch",{action:"enable",expectedRevision:4,operationId:"enable-proof"})).status).toBe(200);
     expect((await resourceRequest(f,authorized.tokens.access_token)).status).toBe(403);
     expect((await pending.decide()).status).toBe(403);
     const fresh=await authorizedTokens(f);
@@ -144,7 +144,7 @@ it("rejects wrong scope, redirect and PKCE, and preserves current permission che
       const query=new URLSearchParams(pending.query);query.set(field!,value!);
       expect((await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"})).status).toBe(400);
     }
-    const access=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/design/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})});
+    const access=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})});
     expect((await access("revoked",1)).status).toBe(200);
     expect((await resourceRequest(f,current.tokens.access_token)).status).toBe(403);
     expect((await access("granted",2)).status).toBe(200);
@@ -250,13 +250,13 @@ it("enforces actual granted scope, not merely the published scope advertisement"
 it("preserves authority through same-account rotation, but rejects pre-login rebind and disabled subjects",async()=>{
   const f=await oauthFixture();try {
     const a=await authorizedTokens(f);
-    expect((await f.admin("design",{action:"supply",expectedRevision:3,operationId:"same-proof",authority:"same",material:"synthetic-rotated"})).status).toBe(200);
+    expect((await f.admin("google-stitch",{action:"supply",expectedRevision:3,operationId:"same-proof",authority:"same",material:"synthetic-rotated"})).status).toBe(200);
     expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(200);
     const anonymous=await pendingConsent(f,RESOURCE,undefined,null);
     const requiresLogin=await f.runtime.dispatchFetch(anonymous.target.href,{headers:{Cookie:anonymous.cookie},redirect:"manual"});
     expect(requiresLogin.status).toBe(303);
     expect(new URL(requiresLogin.headers.get("Location")!,ISSUER).searchParams.get("return")).toBe(anonymous.target.pathname);
-    expect((await f.admin("design",{action:"supply",expectedRevision:4,operationId:"rebind-proof",authority:"rebind",material:"synthetic-other-authority"})).status).toBe(200);
+    expect((await f.admin("google-stitch",{action:"supply",expectedRevision:4,operationId:"rebind-proof",authority:"rebind",material:"synthetic-other-authority"})).status).toBe(200);
     expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(403);
     const stale=await f.runtime.dispatchFetch(anonymous.target.href,{headers:{Cookie:`${f.cookies.get("member")}; ${anonymous.cookie}`}});
     expect(stale.status).toBe(403);

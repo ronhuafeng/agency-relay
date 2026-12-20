@@ -5,9 +5,9 @@ import {admin,consoleCookie,makeFixture} from "../router/fixture";
 // Same admin operation on bearer and browser surfaces. A member, Provider key,
 // or cross-origin browser must not gain it. The consumer is the protected read.
 it("protects Runtime control with the current administrator and same-origin boundary",async()=>{
-  const fixture=makeFixture({env:{RUNTIME_INSTALLATIONS:JSON.stringify([{id:"design",profile:"google.stitch",resource:"https://design.example.test/mcp",label:"Design"}])}});
-  const api="https://api.trustedtunnel.app/admin/runtime-installations/design";
-  const consoleUrl="https://admin.example.test/admin/runtime-installations/design";
+  const fixture=makeFixture({env:{RUNTIME_MCP_ORIGIN:"https://design.example.test"}});
+  const api="https://api.trustedtunnel.app/admin/runtime-installations/google-stitch";
+  const consoleUrl="https://admin.example.test/admin/runtime-installations/google-stitch";
   const call=(url:string,method:string,headers:Record<string,string>,body?:unknown)=>handleRequest(new Request(url,{method,headers:{"Content-Type":"application/json",...headers},...(body?{body:JSON.stringify(body)}:{})}),fixture.env,fixture.ctx,fixture.deps);
   expect((await call(api,"POST",{Authorization:"Bearer cfwd_synthetic_provider_key"},{action:"configure"})).status).toBe(403);
   expect((await admin(fixture,api,{method:"POST",body:{action:"configure"}})).status).toBe(200);
@@ -23,6 +23,6 @@ it("protects Runtime control with the current administrator and same-origin boun
   expect((await call(consoleUrl,"POST",{Cookie:member,Origin:"https://admin.example.test"},change)).status).toBe(403);
   expect((await call(consoleUrl,"GET",{Cookie:member})).status).toBe(403);
   expect((await admin(fixture,consoleUrl,{method:"POST",body:change})).status).toBe(200);
-  expect(await (await admin(fixture,api,{method:"GET"})).json()).toMatchObject({label:"Browser label",revision:2,resource:"https://design.example.test/mcp"});
+  expect(await (await admin(fixture,api,{method:"GET"})).json()).toMatchObject({label:"Browser label",revision:2,resource:"https://design.example.test/google-stitch"});
   expect(fixture.fetchCalls).toHaveLength(0);
 });

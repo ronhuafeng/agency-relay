@@ -31,7 +31,6 @@
   "vars": {
     "ADMIN_DASHBOARD_HOST": "console.example.test",
     "CONSOLE_EMAIL_DOMAIN": "example.test",
-    "RUNTIME_INSTALLATIONS": "[]",
     "REQUEST_AUDIT_RETENTION_DAYS": "30",
     "RUNTIME_MCP_ORIGIN": ""
   },

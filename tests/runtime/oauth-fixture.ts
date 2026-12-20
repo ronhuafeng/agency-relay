@@ -7,11 +7,12 @@ import {createHash} from "node:crypto";
 
 export const ISSUER="https://console.example.test";
 export const RESOURCE="https://design.example.test/google-stitch";
-export const OTHER_RESOURCE="https://design.example.test/catalog";
+export const OTHER_RESOURCE="https://design.example.test/feishu-docs";
 
 /** Actual Worker/D1 and production DO owner with test-only clock/expiry controls.
- * The external MCP service is synthetic; production owns every auth/path check. */
-export async function oauthFixture(persist?:string,options:{upstream?:(request:Request)=>Promise<Response>;immediateUpstream?:{body:number[]|null;headers:Record<string,string>};controlledTimers?:boolean;issuer?:string;editablePaths?:boolean;captureMcpLogs?:boolean}={}) {
+ * The external MCP service is synthetic; production owns every auth/path check.
+ * Both installations start enabled and granted to "member" unless `unconfigured`. */
+export async function oauthFixture(persist?:string,options:{upstream?:(request:Request)=>Promise<Response>;immediateUpstream?:{body:number[]|null;headers:Record<string,string>};controlledTimers?:boolean;issuer?:string;unconfigured?:boolean;captureMcpLogs?:boolean}={}) {
   const issuer=options.issuer??ISSUER;
   const compiled=await build({
     stdin:{resolveDir:process.cwd(),sourcefile:"runtime-oauth-fixture.ts",contents:`
@@ -102,10 +103,6 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
         async read(...args){this.entered=true;if(this.hold)await this.hold;return super.read(...args);}
       }
       import {handleRequest} from './src/router';
-      import {RUNTIME_PROFILES} from './src/runtime/profiles';
-      // Test-only reviewed profile. No arbitrary profile/URL input is exported
-      // by the production Worker. Both profiles use the unchanged relay core.
-      RUNTIME_PROFILES['synthetic.catalog']={revision:1,upstream:'https://catalog.example.test/rpc',credentialHeader:'X-Synthetic-Credential',transport:'request-scoped'};
       let installationReadFails=false;
       let memberListReadFails=false;
       let finalInstallationReadFails=false;
@@ -119,7 +116,7 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
           if(kind==='fail-member-list-read'){memberListReadFails=value==='true';return Response.json({done:true});}
           if(kind==='fail-final-installation-read'){finalInstallationReadFails=value==='true';return Response.json({done:true});}
           if(kind==='advance-lark-token-clock')return Response.json({done:await env.RUNTIME_CREDENTIALS.getByName('lark-doc').advanceClock(Number(value))});
-          const secrets=env.RUNTIME_CREDENTIALS.getByName('design');
+          const secrets=env.RUNTIME_CREDENTIALS.getByName('google-stitch');
           if(kind==='fail-write')return Response.json({done:await secrets.failWrite(value==='true')});
           if(kind==='fail-clean')return Response.json({done:await secrets.failClean(value==='true')});
           if(kind==='hold-read')return Response.json({done:await secrets.holdRead()});
@@ -164,11 +161,7 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
   const bindings={
     ADMIN_DASHBOARD_HOST:new URL(issuer).hostname,CONSOLE_EMAIL_DOMAIN:"example.test",
     ADMIN_SECRET:"synthetic-operator",API_KEY_HASH_PEPPER:"synthetic-pepper",TOKEN_ENCRYPTION_KEY_V1:"synthetic-root",
-    RUNTIME_MCP_ORIGIN:options.editablePaths?new URL(RESOURCE).origin:"",
-    RUNTIME_INSTALLATIONS:JSON.stringify(options.editablePaths?[]:[
-      {id:"design",resource:RESOURCE,profile:"google.stitch",label:"Design"},
-      {id:"other",resource:OTHER_RESOURCE,profile:"synthetic.catalog",label:"Other"}
-    ])
+    RUNTIME_MCP_ORIGIN:new URL(RESOURCE).origin
   };
   const runtime=createMiniflare({modules:true,script:compiled.outputFiles[0]!.text,
     compatibilityDate:"2026-06-24",compatibilityFlags:["nodejs_compat","enable_request_signal","request_signal_passthrough"],bindings,d1Databases:{DB:"runtime-test"},
@@ -190,8 +183,8 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
     const cookies=new Map<string,string>();
     for(const id of ["member","other","admin"]) cookies.set(id,`__Host-agency-console=${await createConsoleSession(env,{id,email:`${id}@example.test`,sessionEpoch:0})}`);
     const admin=async(id:string,body:unknown)=>runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/${id}`,{method:"POST",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify(body)}) as Promise<Response>;
-    if(!restored&&!options.editablePaths)for(const id of ["design","other"]) {
-      for(const body of [{action:"configure"},{action:"supply",expectedRevision:1,operationId:"initial",authority:"rebind",material:id==="design"?"synthetic-stitch-key":"synthetic-catalog-key"},{action:"enable",expectedRevision:2,operationId:"enable"}]) {
+    if(!restored&&!options.unconfigured)for(const [id,material] of [["google-stitch","synthetic-stitch-key"],["lark-doc","synthetic-feishu-key"]] as const) {
+      for(const body of [{action:"configure"},{action:"supply",expectedRevision:1,operationId:"initial",authority:"rebind",material},{action:"enable",expectedRevision:2,operationId:"enable"}]) {
         const response=await admin(id,body);const ok=response.ok;await response.body?.cancel();if(!ok)throw new Error("Synthetic Runtime setup failed");
       }
       const granted=await runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/${id}/access/member`,{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"granted",expectedRevision:0,expiresAt:null})});
@@ -204,7 +197,7 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
 
 /** External task seam only. Authentication and projection remain production. */
 async function syntheticMcp(request:Request):Promise<Response> {
-  if(!["https://stitch.googleapis.com/mcp","https://catalog.example.test/rpc"].includes(request.url))throw new Error("Unexpected synthetic upstream");
+  if(!["https://stitch.googleapis.com/mcp","https://mcp.feishu.cn/mcp"].includes(request.url))throw new Error("Unexpected synthetic upstream");
   const body=await request.json() as {id?:number;method:string;params?:{name?:string}};
   if(body.method==="initialize")return Response.json({jsonrpc:"2.0",id:body.id,result:{protocolVersion:"2025-11-25",capabilities:{tools:{}},serverInfo:{name:"synthetic-runtime",version:"1"}}});
   if(body.method==="notifications/initialized")return new Response(null,{status:202});
