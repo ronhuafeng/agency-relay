@@ -77,7 +77,6 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     ADMIN_DASHBOARD_HOST: new URL(ORIGIN).hostname,
     CONSOLE_EMAIL_DOMAIN: "example.test",
     RUNTIME_MCP_ORIGIN: "",
-    RUNTIME_INSTALLATIONS: "[]",
     RUNTIME_CREDENTIALS: undefined as unknown as Env["RUNTIME_CREDENTIALS"],
     RUNTIME_OAUTH: undefined as unknown as Env["RUNTIME_OAUTH"],
     API_KEY_HASH_PEPPER: "browser-fixture-pepper-not-for-production",
@@ -111,7 +110,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   };
   // Opt-in Runtime journeys use the actual Worker, D1 and both DO owners.
   // The existing Node fixture remains unchanged for all Provider console tests.
-  const runtimeFixture=options.runtime?await oauthFixture(undefined,{issuer:ORIGIN,editablePaths:options.runtime==="connectors"}):null;
+  const runtimeFixture=options.runtime?await oauthFixture(undefined,{issuer:ORIGIN,unconfigured:options.runtime==="connectors"}):null;
   for (const identity of ["member", "admin", "other", "backup"] as const) {
     db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at)
       VALUES (?, ?, ?, 1, 'human', ?, 'active', ?, ?)`).run(identity, `${identity}@example.test`, `${identity}@example.test`, ["admin", "backup"].includes(identity) ? "admin" : "user", NOW, NOW);
@@ -219,7 +218,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         const url=new URL(req.url??"");
         if(url.origin==="http://127.0.0.1:1234"&&url.pathname==="/callback") {
           await runtimeCallback(url,Boolean(req.headers.referer));
-          res.writeHead(303,{Location:`${ORIGIN}/admin?area=me&view=integrations&installation=design`,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}).end();return;
+          res.writeHead(303,{Location:`${ORIGIN}/admin?area=me&view=integrations&installation=google-stitch`,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}).end();return;
         }
       } catch {unexpected.push("synthetic Runtime callback failure");res.writeHead(500).end();return;}
     }

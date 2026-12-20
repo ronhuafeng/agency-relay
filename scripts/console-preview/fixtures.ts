@@ -12,7 +12,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
   if(scenario==="runtime") {
     // Miniflare/Wrangler load only for the integrated Runtime scenario.
     const {oauthFixture,authorizedTokens,resourceRequest}=await import("../../tests/runtime/oauth-fixture");
-    const f=await oauthFixture(undefined,{issuer:PREVIEW_ORIGIN,editablePaths:true});
+    const f=await oauthFixture(undefined,{issuer:PREVIEW_ORIGIN,unconfigured:true});
     try {
       const credentials = {
         "google-stitch": {material:"synthetic-preview-key"},
@@ -47,7 +47,6 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     DB: db.binding, ADMIN_DASHBOARD_HOST: new URL(PREVIEW_ORIGIN).hostname,
     CONSOLE_EMAIL_DOMAIN: "example.test", API_KEY_HASH_PEPPER: "local-preview-only",
     RUNTIME_MCP_ORIGIN: "",
-    RUNTIME_INSTALLATIONS: "[]",
     RUNTIME_CREDENTIALS: undefined as unknown as Env["RUNTIME_CREDENTIALS"],
     RUNTIME_OAUTH: undefined as unknown as Env["RUNTIME_OAUTH"],
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",

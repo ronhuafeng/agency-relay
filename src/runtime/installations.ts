@@ -51,7 +51,7 @@ export async function readRuntimeInstallation(env:Env,actor:OperatorActor,id:str
   const declared=requireRuntimeInstallation(env,id); const row=await rowFor(env,id);
   await assertAdmin(env,actor);
   return {id,resource:row?.resource??declared.resource,profile:declared.profile,label:row?.label??declared.label,
-    editable_path:Boolean(declared.editablePath),credential_header:row?.credential_header??RUNTIME_PROFILES[declared.profile].credentialHeader,
+    editable_path:true,credential_header:row?.credential_header??RUNTIME_PROFILES[declared.profile].credentialHeader,
     ...(declared.profile==="lark.doc"?{feishu_tools:larkToolSelection(row?.feishu_tools??null)}:{}),
     state:row?.state??("unconfigured" as const),revision:row?.revision??0,authority_revision:row?.authority_revision??0,
     credential_ready:Boolean(row?.credential_ref && row.phase==="ready"),phase:row?.phase??"ready",operation_id:row?.operation_id??null};
@@ -73,7 +73,7 @@ const pathTaken=()=>new HttpError(409,"Runtime path is already reserved.","inval
 
 function configuredResource(declared:RuntimeInstallationDeclaration,path:string|undefined):string {
   if (path === undefined) return declared.resource;
-  if (!declared.editablePath || !isRuntimePath(path)) throw invalidRuntimeOperation();
+  if (!isRuntimePath(path)) throw invalidRuntimeOperation();
   return `${new URL(declared.resource).origin}${path}`;
 }
 
@@ -179,13 +179,13 @@ export async function setRuntimeAccess(env:Env,actor:OperatorActor,id:string,sub
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||!["granted","revoked"].includes(input.state)
     ||(input.expiresAt!==null&&(!Number.isFinite(Date.parse(input.expiresAt))||new Date(input.expiresAt).toISOString()!==input.expiresAt||input.expiresAt<=at))) throw invalidRuntimeOperation();
   await assertAdmin(env,actor);
-  const resource=declared.editablePath?`${new URL(declared.resource).origin}/*`:declared.resource;
+  const resource=`${new URL(declared.resource).origin}/*`;
   const target=await env.DB.prepare("SELECT canonical_email,account_kind,login_capable,status FROM users WHERE id=?").bind(subject)
     .first<{canonical_email:string|null;account_kind:string;login_capable:number;status:string}>();
   if(!target||(input.state==="granted"&&(!isOrganizationLoginUser(env,target)||target.status!=="active")))throw changed();
   const results=await env.DB.batch([
     env.DB.prepare(`INSERT INTO runtime_installation_access(installation_id,user_id,revision,state,expires_at,updated_at)
-      SELECT ?,?,1,?,?,? WHERE EXISTS(SELECT 1 FROM runtime_installations WHERE id=? AND resource ${declared.editablePath?"GLOB":"="} ?
+      SELECT ?,?,1,?,?,? WHERE EXISTS(SELECT 1 FROM runtime_installations WHERE id=? AND resource GLOB ?
         AND profile=? AND profile_revision=? AND state<>'retired')
         AND EXISTS(SELECT 1 FROM users WHERE id=? AND (?='revoked' OR (account_kind='human' AND status='active' AND login_capable=1 AND canonical_email=? AND substr(canonical_email,instr(canonical_email,'@')+1)=?)))
         AND COALESCE((SELECT revision FROM runtime_installation_access WHERE installation_id=? AND user_id=?),0)=?
@@ -230,7 +230,7 @@ export async function configureRuntimeInstallation(env:Env,actor:OperatorActor,i
     audit(env,actor,id,"runtime.configure",at,{profile:declared.profile})
   ]);
   if(d1ChangeCount(results[1])!==1) {
-    if(declared.editablePath&&await env.DB.prepare("SELECT 1 FROM runtime_resource_reservations WHERE resource=? AND installation_id<>?").bind(resource,id).first())throw pathTaken();
+    if(await env.DB.prepare("SELECT 1 FROM runtime_resource_reservations WHERE resource=? AND installation_id<>?").bind(resource,id).first())throw pathTaken();
     throw changed();
   }
   return readRuntimeInstallation(env,actor,id);

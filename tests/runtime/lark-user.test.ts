@@ -48,7 +48,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
   const credentials=(member:string,version:number)=>({code:0,access_token:`fixture-access-${member}-${version}`,
     refresh_token:`fixture-refresh-${member}-${version}`,expires_in:version===0?30:version===1?120:7200,refresh_token_expires_in:86400,
     scope:member==="member"?`${scopes} docx:document:readonly task:task:read im:chat:read${calendarScope?" calendar:calendar:read":""}${deleteScopes?" calendar:exchange.bindings:delete":""}`:scopes});
-  const f=await oauthFixture(undefined,{editablePaths:true,captureMcpLogs:true,upstream:async request=>{
+  const f=await oauthFixture(undefined,{unconfigured:true,captureMcpLogs:true,upstream:async request=>{
     const path=new URL(request.url).pathname;
     if(path.endsWith("/tenant_access_token/internal"))return Response.json({code:0,tenant_access_token:tenantGrant,expire:7200});
     if(path==="/oauth/v3/token") {

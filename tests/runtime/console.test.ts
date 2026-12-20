@@ -7,7 +7,7 @@ it("uses a Feishu app's cached TAT and renews it without changing client consent
   let exchanges=0;
   let exchangeAllowed=true;
   const mcpCredentials:boolean[]=[];
-  const f=await oauthFixture(undefined,{editablePaths:true,upstream:async request=>{
+  const f=await oauthFixture(undefined,{unconfigured:true,upstream:async request=>{
     if(request.url==="https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal") {
       exchanges++;
       const body=await request.json() as {app_id?:string;app_secret?:string};
@@ -60,7 +60,7 @@ it("uses a Feishu app's cached TAT and renews it without changing client consent
 
 it("configures both connectors through native forms and moves only the selected OAuth resource",async()=>{
   const dispatches:Array<{url:string;credential:boolean;tools:string|null;authorization:boolean}>=[];
-  const f=await oauthFixture(undefined,{editablePaths:true,upstream:async request=>{
+  const f=await oauthFixture(undefined,{unconfigured:true,upstream:async request=>{
     dispatches.push({url:request.url,credential:request.headers.get("X-Connector-Key")==="fixture-credential",
       tools:request.headers.get("X-Lark-MCP-Allowed-Tools"),authorization:request.headers.has("Authorization")});
     await request.body?.cancel();
@@ -132,12 +132,13 @@ it("shows permitted installations only to their member, not to another member or
     const own=await read("member");
     expect(own.status).toBe(200);
     expect(own.body.installations.map(row=>({id:row.id,resource:row.resource,state:row.state,credential_ready:row.credential_ready}))).toEqual([
-      {id:"design",resource:RESOURCE,state:"enabled",credential_ready:true},
-      {id:"other",resource:OTHER_RESOURCE,state:"enabled",credential_ready:true}
+      {id:"google-stitch",resource:RESOURCE,state:"enabled",credential_ready:true},
+      {id:"lark-doc",resource:OTHER_RESOURCE,state:"enabled",credential_ready:true}
     ]);
     expect(own.body.consents).toEqual([]);
     expect(own.body.activity).toEqual([]);
     expect(JSON.stringify(own.body).includes("synthetic-stitch-key")).toBe(false);
+    expect(JSON.stringify(own.body).includes("synthetic-feishu-key")).toBe(false);
     expect(JSON.stringify(own.body).includes("credential_ref")).toBe(false);
     for(const subject of ["other","admin"]) {
       const foreign=await read(subject);
@@ -156,14 +157,14 @@ it("hides transport after access removal but still lets its owner revoke the rec
       const r=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get("member")!}});
       return await r.json() as {installations:Array<{id:string}>;consents:Array<{id:string;installation:string}>;activity:Array<{installation:string}>};
     };
-    const recorded=(await read()).consents.find(c=>c.installation==="design")!;
-    const revoke=await f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/design/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"revoked",expectedRevision:1,expiresAt:null})});
+    const recorded=(await read()).consents.find(c=>c.installation==="google-stitch")!;
+    const revoke=await f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"revoked",expectedRevision:1,expiresAt:null})});
     expect(revoke.status).toBe(200);await revoke.body?.cancel();
-    const after=await read();expect(after.installations.map(i=>i.id)).toEqual(["other"]);expect(after.activity.some(a=>a.installation==="design")).toBe(false);
+    const after=await read();expect(after.installations.map(i=>i.id)).toEqual(["lark-doc"]);expect(after.activity.some(a=>a.installation==="google-stitch")).toBe(false);
     expect(after.consents.some(c=>c.id===recorded.id)).toBe(true);
     const list=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations`,{headers:{Cookie:f.cookies.get("member")!,Accept:"text/html"}});
     expect((await list.text()).includes("已无组织权限，后续调用被拒绝")).toBe(true);
-    const result=await f.runtime.dispatchFetch(`${ISSUER}/me/ui/runtime-clients/${recorded.id}/revoke`,{method:"POST",headers:{Cookie:f.cookies.get("member")!,Origin:ISSUER,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({confirm:"1",installation:"design"}).toString()});
+    const result=await f.runtime.dispatchFetch(`${ISSUER}/me/ui/runtime-clients/${recorded.id}/revoke`,{method:"POST",headers:{Cookie:f.cookies.get("member")!,Origin:ISSUER,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({confirm:"1",installation:"google-stitch"}).toString()});
     expect(result.status).toBe(200);await result.body?.cancel();
     expect((await read()).consents.some(c=>c.id===recorded.id)).toBe(false);
   } finally {await f.dispose();}
@@ -180,7 +181,7 @@ it("answers an unknown tool service selection as missing, without a retry or sub
     expect(html.includes("data-runtime-missing")).toBe(true);
     expect(html.includes('id="runtime-detail"')).toBe(false);
     expect(html.includes("data-console-revision")).toBe(false);
-    const known=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=design`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
+    const known=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=google-stitch`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
     expect(known.status).toBe(200);expect((await known.text()).includes('id="runtime-detail"')).toBe(true);
   } finally { await f.dispose(); }
 });
@@ -189,12 +190,12 @@ it("uses the guarded lifecycle for native admin forms and distinguishes rotation
   const f=await oauthFixture();
   try {
     const authorized=await authorizedTokens(f);
-    const post=(body:Record<string,string>,member="admin",origin=ISSUER)=>f.runtime.dispatchFetch(`${ISSUER}/admin/ui/runtime-installations/design`,{
+    const post=(body:Record<string,string>,member="admin",origin=ISSUER)=>f.runtime.dispatchFetch(`${ISSUER}/admin/ui/runtime-installations/google-stitch`,{
       method:"POST",headers:{Cookie:f.cookies.get(member)!,Origin:origin,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({...body,confirm:"1"}).toString()
     });
-    const row=()=>f.db.prepare("SELECT label,state,revision,authority_revision FROM runtime_installations WHERE id='design'").first<{label:string;state:string;revision:number;authority_revision:number}>();
+    const row=()=>f.db.prepare("SELECT label,state,revision,authority_revision FROM runtime_installations WHERE id='google-stitch'").first<{label:string;state:string;revision:number;authority_revision:number}>();
     const initial=(await row())!;
-    const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=design`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
+    const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=google-stitch`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
     const html=await page.text();expect(page.status).toBe(200);
     expect(html.includes('type="password"')).toBe(true);expect(html.includes('value="synthetic-stitch-key"')).toBe(false);
     expect(html.includes('name="authority" value="same"')).toBe(true);expect(html.includes('name="authority" value="rebind"')).toBe(true);
@@ -219,7 +220,7 @@ it("uses the guarded lifecycle for native admin forms and distinguishes rotation
     const old=await resourceRequest(f,authorized.tokens.access_token);expect(old.status).toBe(403);expect(await old.json()).toEqual({error:"access_denied"});
     const granted=await post({action:"access",expectedRevision:"0",subject:"other",state:"granted",expiresAt:""});expect(granted.status).toBe(200);await granted.body?.cancel();
     const permitted=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get("other")!}});
-    expect((await permitted.json() as {installations:Array<{id:string}>}).installations.map(i=>i.id)).toEqual(["design"]);
+    expect((await permitted.json() as {installations:Array<{id:string}>}).installations.map(i=>i.id)).toEqual(["google-stitch"]);
     const revoked=await post({action:"access",expectedRevision:"1",subject:"other",state:"revoked",expiresAt:""});expect(revoked.status).toBe(200);await revoked.body?.cancel();
     const hidden=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get("other")!}});
     expect((await hidden.json() as {installations:unknown[]}).installations).toEqual([]);
@@ -236,13 +237,13 @@ it("revokes only the member's own client with a native form and keeps other auth
       const r=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get(member)!}});
       return await r.json() as {consents:Array<{id:string;client_id:string;client_name:string;installation:string}>;activity:unknown[]};
     };
-    const named=(await read()).consents.filter(c=>c.installation==="design");
+    const named=(await read()).consents.filter(c=>c.installation==="google-stitch");
     expect(named).toHaveLength(2);
     expect(named[0]!.client_name).toBe(named[1]!.client_name);
     const id=named.find(c=>c.client_id===design.clientId)!.id;
     const revoke=(member:string,origin=ISSUER)=>f.runtime.dispatchFetch(`${ISSUER}/me/ui/runtime-clients/${id}/revoke`,{
       method:"POST",headers:{Cookie:f.cookies.get(member)!,Origin:origin,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},
-      body:new URLSearchParams({installation:"design",confirm:"1"}).toString()
+      body:new URLSearchParams({installation:"google-stitch",confirm:"1"}).toString()
     });
     for(const [member,origin] of [["other",ISSUER],["member","https://attacker.example.test"]]) {
       const denied=await revoke(member!,origin);expect(denied.status).toBeGreaterThanOrEqual(400);await denied.body?.cancel();
@@ -262,7 +263,7 @@ it("keeps a confirmed access write known when the installation page cannot be re
   const f=await oauthFixture();
   try {
     const failure=await f.expire("fail-installation-read","true");await failure.body?.cancel();
-    const response=await f.runtime.dispatchFetch(`${ISSUER}/admin/ui/runtime-installations/design`,{
+    const response=await f.runtime.dispatchFetch(`${ISSUER}/admin/ui/runtime-installations/google-stitch`,{
       method:"POST",headers:{Cookie:f.cookies.get("admin")!,Origin:ISSUER,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},
       body:new URLSearchParams({action:"access",confirm:"1",expectedRevision:"0",subject:"other",state:"granted",expiresAt:""}).toString()
     });
@@ -272,22 +273,22 @@ it("keeps a confirmed access write known when the installation page cannot be re
     expect(html.includes('data-console-outcome="unknown"')).toBe(false);
     const consumer=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get("other")!}});
     expect(consumer.status).toBe(200);
-    expect((await consumer.json() as {installations:Array<{id:string}>}).installations.map(i=>i.id)).toEqual(["design"]);
-    expect(await f.db.prepare("SELECT revision,state FROM runtime_installation_access WHERE installation_id='design' AND user_id='other'").first()).toEqual({revision:1,state:"granted"});
+    expect((await consumer.json() as {installations:Array<{id:string}>}).installations.map(i=>i.id)).toEqual(["google-stitch"]);
+    expect(await f.db.prepare("SELECT revision,state FROM runtime_installation_access WHERE installation_id='google-stitch' AND user_id='other'").first()).toEqual({revision:1,state:"granted"});
   } finally {await f.dispose();}
 },20000);
 
 it("offers URL-only setup and distinct authorization facts in the actual personal page",async()=>{
   const fixture=await oauthFixture();
   try {
-    const target=`${ISSUER}/admin?area=me&view=integrations&installation=design`;
+    const target=`${ISSUER}/admin?area=me&view=integrations&installation=google-stitch`;
     const headers={Cookie:fixture.cookies.get("member")!,Accept:"text/html"};
     const response=await fixture.runtime.dispatchFetch(target,{headers});
     const html=await response.text();
     expect(response.status).toBe(200);
-    expect(html.includes('[mcp_servers.design]')).toBe(true);
+    expect(html.includes('[mcp_servers.google-stitch]')).toBe(true);
     expect(html.includes(`url = &quot;${RESOURCE}&quot;`)).toBe(true);
-    expect(html.includes("codex mcp login design")).toBe(true);
+    expect(html.includes("codex mcp login google-stitch")).toBe(true);
     expect(html.includes("本地 OAuth token")).toBe(true);
     expect(html).not.toContain("尚无客户端授权");
     expect(html).not.toContain("尚无传输记录");
@@ -296,9 +297,9 @@ it("offers URL-only setup and distinct authorization facts in the actual persona
       expect(page.status).toBe(200);
       const body=await page.text();
       expect(body).toContain(empty);
-      expect(body).not.toContain("codex mcp login design");
+      expect(body).not.toContain("codex mcp login google-stitch");
     }
     expect(html.includes("synthetic-stitch-key")).toBe(false);
-    expect(html.includes("synthetic-catalog-key")).toBe(false);
+    expect(html.includes("synthetic-feishu-key")).toBe(false);
   } finally {await fixture.dispose();}
 },20000);
