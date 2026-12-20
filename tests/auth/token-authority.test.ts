@@ -420,6 +420,34 @@ describe("TokenAuthority", () => {
     expect(fixture.storage.alarmAt).toBeTypeOf("number");
   });
 
+  it("revokes a ChatGPT credential to a tombstone that keeps no token material", async () => {
+    const fixture = makeTokenAuthorityFixture();
+    await fixture.authority.saveToken({ ...expiredCodexToken(), id_token: "old_id", expires_at: "2099-01-01T00:00:00.000Z" });
+    expect(fixture.storage.alarmAt).toBeTypeOf("number");
+    await fixture.authority.revoke();
+
+    await expect(storedCodex(fixture)).resolves.toEqual({ auth_id: SHARED_CODEX_AUTH_ID, access_token: "", status: "revoked" });
+    expect(fixture.storage.alarmAt).toBeUndefined();
+    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({ code: "codex_auth_inactive" });
+    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: "codex_auth_inactive" });
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("revokes a Grok credential to a tombstone that keeps no token material", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
+    const fixture = makeTokenAuthorityFixture();
+    await fixture.authority.saveSubscriptionCredential(grokCredential());
+    expect(fixture.storage.alarmAt).toBeTypeOf("number");
+    await fixture.authority.revokeSubscription();
+
+    const encrypted = await fixture.storage.get<TokenCiphertext>("subscription_credential");
+    expect(await decryptJson("secret", encrypted!)).toEqual({ account_id: "sub_grok", capability_source: "grok", access_token: "", status: "revoked" });
+    expect(fixture.storage.alarmAt).toBeUndefined();
+    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({ code: "subscription_inactive" });
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not let an older refresh restore a revoked credential or its alarm", async () => {
     const fixture = makeTokenAuthorityFixture();
     const gate = holdFetch(fixture);
@@ -431,7 +459,7 @@ describe("TokenAuthority", () => {
     gate.release();
 
     await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    await expect(storedCodex(fixture)).resolves.toMatchObject({ status: "revoked", access_token: "old_access" });
+    await expect(storedCodex(fixture)).resolves.toEqual({ auth_id: SHARED_CODEX_AUTH_ID, access_token: "", status: "revoked" });
     expect(fixture.storage.alarmAt).toBeUndefined();
     expect(fixture.db.status).toBe("active");
     expect(fixture.db.lastRefresh?.expires_at).toBe("2026-06-24T00:00:00.000Z");
