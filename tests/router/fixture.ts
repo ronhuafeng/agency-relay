@@ -515,19 +515,6 @@ export class FakeTokenAuthority {
     }
   }
 
-  async purge(kind: CredentialKind): Promise<{ cleared: boolean }> {
-    if (kind === "grok") {
-      const slot = this.subscriptionSlot();
-      const cleared = slot.credential !== undefined;
-      this.subscriptionByName.delete(this.currentName);
-      return { cleared };
-    }
-    const cleared = this.savedToken !== undefined;
-    this.savedToken = undefined;
-    this.revoked = false;
-    return { cleared };
-  }
-
   private subscriptionSlot() {
     let slot = this.subscriptionByName.get(this.currentName);
     if (!slot) {

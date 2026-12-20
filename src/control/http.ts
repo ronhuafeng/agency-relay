@@ -394,14 +394,12 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const accountId = decodeURIComponent(subscriptionMatch[1]);
     const action = subscriptionMatch[2];
     const account = await getSubscriptionAccount(env, accountId);
-
-    // Allow DELETE without a D1 row so orphan TokenAuthority DO storage can be purged.
-    if (!action && request.method === "DELETE") {
-      return jsonResponse(await logoutGrokCredential(operator, accountId));
-    }
-
     if (!account) {
       throw subscriptionNotFound();
+    }
+
+    if (!action && request.method === "DELETE") {
+      return jsonResponse(await logoutGrokCredential(operator, accountId));
     }
 
     if (!action && request.method === "GET") {

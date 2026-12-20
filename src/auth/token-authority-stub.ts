@@ -12,8 +12,7 @@ export function tokenAuthority<K extends CredentialKind>(env: Env, kind: K, id: 
     save: (record: TokenRecords[K]) => stub.save(kind, record),
     fresh: () => stub.fresh(kind),
     refreshNow: () => stub.refreshNow(kind),
-    revoke: () => stub.revoke(kind),
-    purge: () => stub.purge(kind)
+    revoke: () => stub.revoke(kind)
   };
 }
 
