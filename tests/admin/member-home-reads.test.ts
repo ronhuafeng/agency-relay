@@ -18,8 +18,8 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const cookie = await consoleCookie(fixture, "home-owner@example.com");
   const at = fixture.deps.now().toISOString();
   const insertKey = db.sqlite.prepare(`INSERT INTO api_keys
-    (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at)
-    VALUES (?,?,?,?,'active','["surface:codex:production"]',?,?,?)`);
+    (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
+    VALUES (?,?,?,?,'active','["surface:codex:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
   insertKey.run("home-key", owner.user.id, "display-home", "invalid-home-hash", "Personal desk", "family:home", at);
   insertKey.run("foreign-key", foreign.user.id, "display-foreign", "invalid-foreign-hash", "Foreign-only key", "family:foreign", at);
   db.sqlite.prepare(`INSERT INTO user_surface_credit_policies

@@ -242,7 +242,7 @@ describe("Grok credential authority path", () => {
       key_hash: hash,
       status: "active",
       scopes: JSON.stringify(["surface:grok:production"]),
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       created_at: "2026-07-24T00:00:00.000Z",
       revoked_at: null
@@ -286,7 +286,7 @@ describe("Grok credential authority path", () => {
       key_hash: hash,
       status: "active",
       scopes: JSON.stringify(["surface:grok:production"]),
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       created_at: "2026-07-24T00:00:00.000Z",
       revoked_at: null
@@ -454,8 +454,7 @@ class SubscriptionTestDatabase {
   seedApiKey(row: Record<string, unknown>): void {
     this.sqlite.prepare(
       `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, expires_at,
-          last_used_at, created_at, revoked_at)
+         (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
       row.id,

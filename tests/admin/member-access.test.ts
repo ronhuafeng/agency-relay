@@ -10,7 +10,7 @@ function seed(db: ReturnType<typeof createTestD1>) {
     INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex:production','new','t','t');
     INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES
       ('key','owner','display','hash','active','["surface:codex:production"]','Work','family:key','2026-12-01T00:00:00.000Z','t'),
-      ('foreign','other','private-other','hash-other','active','["surface:codex:production"]','Other','family:foreign',NULL,'t');
+      ('foreign','other','private-other','hash-other','active','["surface:codex:production"]','Other','family:foreign','2099-01-01T00:00:00.000Z','t');
     INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('key','surface:codex:production','old','t','t');`);
 }
 it("preserves the old binding when a new default is unavailable and never reads credentials", async () => {
@@ -79,8 +79,8 @@ it("distinguishes an expired key blocked by other live families from overlapping
   try {
     seed(db);
     db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
-    const insert = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at)
-      VALUES (?,'owner',?,?,'active','["surface:grok:production"]',?,'t')`);
+    const insert = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at)
+      VALUES (?,'owner',?,?,'active','["surface:grok:production"]',?,'t','2099-01-01T00:00:00.000Z')`);
     for (let i = 0; i < 5; i++) insert.run(`group-${i}`,`display-${i}`,`invalid-${i}`,`family-${i}`);
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const target = (model: Awaited<ReturnType<typeof read>>) => model.keys.known && model.keys.value.find(item => item.key.id === "key");
@@ -91,8 +91,8 @@ it("distinguishes an expired key blocked by other live families from overlapping
     const room = await read();
     expect(room.surfaces.find(fact => fact.id === "codex")?.reason).toBe("expired");
     expect(target(room)).toMatchObject({replacement:{allowed:true}});
-    const copy = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at)
-      SELECT ?,user_id,?,?,'active',scopes,family_id,'t' FROM api_keys WHERE id='key'`);
+    const copy = db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at)
+      SELECT ?,user_id,?,?,'active',scopes,family_id,'t','2099-01-01T00:00:00.000Z' FROM api_keys WHERE id='key'`);
     const binding = db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
       SELECT ?,surface_grant,credential_id,'t','t' FROM api_key_surface_credentials WHERE api_key_id='key'`);
     for (const id of ["sibling-one", "sibling-two"]) {
@@ -112,8 +112,8 @@ it("keeps incumbent xAI access, issuance on the default and dated task evidence 
       INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('owner','desk-a','t'), ('other','desk-b','t');
       INSERT INTO organization_surface_credential_defaults(surface_grant,credential_id,created_at,updated_at)
         VALUES ('surface:xai:production','desk-b','t','t');
-      INSERT INTO api_keys(id,user_id,key_hash,key_prefix,status,scopes,family_id,created_at)
-        VALUES ('work','owner','invalid-work','display-work','active','["surface:xai:production"]','family-work','t');
+      INSERT INTO api_keys(id,user_id,key_hash,key_prefix,status,scopes,family_id,created_at,expires_at)
+        VALUES ('work','owner','invalid-work','display-work','active','["surface:xai:production"]','family-work','t','2099-01-01T00:00:00.000Z');
       INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at)
         VALUES ('work','surface:xai:production','desk-a','t','t');
       INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at)

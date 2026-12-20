@@ -17,7 +17,7 @@ describe("API key Surface Credential bindings", () => {
       name: "Workstation",
       action: "key.create",
       scopes: ["surface:codex:production", "surface:grok:production", "surface:xai:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       selections: [
         { surface_grant: "surface:codex:production", credential_account_id: "auth_a" },
         { surface_grant: "surface:grok:production", credential_account_id: "sub_a" },
@@ -40,7 +40,7 @@ describe("API key Surface Credential bindings", () => {
       action: "key.replace.create",
       family_id: first.family_id!,
       scopes: ["surface:codex:production", "surface:grok:production", "surface:xai:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       copy_bindings_from_api_key_id: first.id
     }, NOW);
     expect((await listApiKeySurfaceCredentials(env, replacement.id)).map((row) => [
@@ -60,7 +60,7 @@ describe("API key Surface Credential bindings", () => {
       name: "Service",
       action: "key.create",
       scopes: ["surface:grok:production", "surface:xai:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       selections: [
         { surface_grant: "surface:grok:production", credential_account_id: "sub_a" },
         { surface_grant: "surface:xai:production", credential_account_id: "sub_a" }
@@ -95,7 +95,7 @@ describe("API key Surface Credential bindings", () => {
       name: "Unlimited",
       action: "key.create",
       scopes: ["surface:codex:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex:production", credential_account_id: "auth_a" }]
     }, NOW);
     expect(key.user_id).toBe("user_binding");
@@ -108,7 +108,7 @@ describe("API key Surface Credential bindings", () => {
       name: "Unavailable",
       action: "key.create",
       scopes: ["surface:codex:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex:production", credential_account_id: "auth_a" }]
     }, NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
   });
@@ -120,7 +120,7 @@ describe("API key Surface Credential bindings", () => {
       name: "Wrong account type",
       action: "key.create",
       scopes: ["surface:codex:production"],
-      expires_at: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex:production", credential_account_id: "sub_a" }]
     }, NOW)).rejects.toMatchObject({ code: "invalid_credential_account" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });

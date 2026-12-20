@@ -337,7 +337,7 @@ An eligible personal-bound key can be replaced only by its owner, with the same 
 
 Creation shows plaintext once and persists only the prefix/HMAC. A lost response requires metadata reconciliation followed by explicit recovery, not secret retrieval. Rename affects display metadata only. Revocation is permanent and cannot be undone by login or account enable.
 
-Legacy keys keep existing secrets and bindings and may retain null names/expiries. Grandfathering never exempts them from active-user, exact-grant or current allowance checks. Replacement follows the new policy.
+Legacy keys keep existing secrets and bindings and may retain null names; every key has an expiry. Grandfathering never exempts them from active-user, exact-grant or current allowance checks. Replacement follows the new policy.
 
 ## Evidence hygiene
 

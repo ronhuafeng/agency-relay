@@ -20,7 +20,7 @@ function inventoryFixture(populated = true) {
     "INSERT INTO users(id,email,canonical_email,login_capable,account_kind,display_name,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?)"
   ).run(id, email, email, email ? 1 : 0, email ? "human" : "service", email ? null : id, created, created);
   const key = (id: string, owner: string, client: string, created = instant) => db.sqlite.prepare(
-    "INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at) VALUES(?,?,?,?,'active',?,?)"
+    "INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES(?,?,?,?,'active',?,?,'2099-01-01T00:00:00.000Z')"
   ).run(id, owner, `prefix_${id}`, `private_hash_${id}`, JSON.stringify([`surface:${client}:production`]), created);
   if (populated) {
     for (let i = 0; i < 101; i++) person(`person-${String(i).padStart(3, "0")}`, `person${i}@example.test`, i ? instant : "2020-01-01T00:00:00.000Z");
@@ -58,9 +58,9 @@ const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*>/g)].flatMap((match
 
 describe("complete dashboard inventories", () => {
   it.each([
-    ["active", null, "granted", "：密钥有效", null],
+    ["active", "2099-01-01T00:00:00.000Z", "granted", "：密钥有效", null],
     ["active", "2020-01-01T00:00:00.000Z", "expired", "：密钥已过期", " · 已过期"],
-    ["disabled", null, "paused", "：账号已停用", " · 已暂停"]
+    ["disabled", "2099-01-01T00:00:00.000Z", "paused", "：账号已停用", " · 已暂停"]
   ] as const)("exposes %s key coverage with expiry %s through readable status text rather than an unsupported span name", async (status, expiry, state, accessible, visible) => {
     const f = inventoryFixture();
     f.db.sqlite.prepare("UPDATE users SET status=? WHERE id='person-100'").run(status);

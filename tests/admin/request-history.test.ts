@@ -14,7 +14,7 @@ function setup() {
   const fixture = makeFixture({ env: { DB: db.binding } });
   for (const id of ["admin", "member", "other"]) db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at) VALUES (?, ?, ?, 1, 'human', ?, 'active', ?, ?)`)
     .run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", at, at);
-  db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, status, scopes, created_at) VALUES ('historical-key', 'other', 'display_only', 'must-not-render-key-hash', 'Renamed workstation', 'active', '[]', ?)`).run(at);
+  db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, status, scopes, created_at, expires_at) VALUES ('historical-key', 'other', 'display_only', 'must-not-render-key-hash', 'Renamed workstation', 'active', '[]', ?, '2099-01-01T00:00:00.000Z')`).run(at);
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = { id, request_id: "request-duplicate", plan_id: "codex.responses", user_id: "other", key_id: "historical-key", credential_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
     const fields = Object.keys(row);

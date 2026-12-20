@@ -22,7 +22,7 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
       ('owner','owner@example.test','owner@example.test',1,'human','user','active',?,?)`).run(at, at, at, at);
   db.sqlite.prepare(`INSERT INTO api_keys
     (id,user_id,key_prefix,key_hash,name,status,scopes,expires_at,created_at)
-    VALUES ('key-bound','owner','display_bound','synthetic-hash','Work','active',?,NULL,?)`).run(JSON.stringify(GRANTS), at);
+    VALUES ('key-bound','owner','display_bound','synthetic-hash','Work','active',?,'2099-01-01T00:00:00.000Z',?)`).run(JSON.stringify(GRANTS), at);
   db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source)
     VALUES ('codex-current','shared','Current Codex','production','active',?,?,'chatgpt')`).run(at, at);
   for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO credentials

@@ -103,7 +103,7 @@ for (const operation of ["rename", "revoke", "replace"] as const) {
 
 
 it("rejects an active-key phantom after capacity observation without a false issuance audit",async()=>{
-  let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;db.sqlite.exec(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('phantom','owner','display-phantom','invalid-phantom','active','["surface:codex:production"]','family:phantom',NULL,'t')`);}}});
+  let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;db.sqlite.exec(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,expires_at,created_at) VALUES ('phantom','owner','display-phantom','invalid-phantom','active','["surface:codex:production"]','family:phantom','2099-01-01T00:00:00.000Z','t')`);}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);insert=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe("key_inventory_changed");expect(db.sqlite.prepare("SELECT id FROM api_keys ORDER BY id").all()).toEqual([{id:"phantom"},{id:"source"}]);

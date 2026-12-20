@@ -22,7 +22,7 @@ export interface ApiKeyRow {
   scopes: string;
   name?: string | null;
   family_id?: string;
-  expires_at: string | null;
+  expires_at: string;
   last_used_at: string | null;
   created_at: string;
   revoked_at: string | null;

@@ -216,9 +216,9 @@ Repeated submissions must not create accidental duplicate logical keys or unboun
 
 ### Existing key metadata
 
-Keep existing secrets, IDs, hashes, scopes, bindings and legitimate historical data. An existing key may retain a null name or no expiry. Show its safe prefix and missing metadata rather than inventing a name or mass-revoking it. If an owner already exceeds five live families, preserve those keys but disallow additional families until below the cap; bounded replacement of an existing family remains possible.
+Keep existing secrets, IDs, hashes, scopes, bindings and legitimate historical data. Every key has an expiry. An existing key may retain a null name: show its safe prefix rather than inventing a name or mass-revoking it. If an owner already exceeds five live families, preserve those keys but disallow additional families until below the cap; bounded replacement of an existing family remains possible.
 
-Grandfathering applies to key metadata/expiry, not to account status, new entitlement enforcement, or authorization bypasses. All newly issued or replacement secrets obey modern rules.
+Grandfathering applies to key names and family counts, not to expiry, account status, new entitlement enforcement, or authorization bypasses. All newly issued or replacement secrets obey modern rules.
 
 Supported key writers explicitly store a nonempty `family_id`; replacement keeps the source family. External, operator or rollback tools that omit it are unsupported. Existing-key authentication and forwarding do not require a compatibility insert trigger.
 

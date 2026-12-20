@@ -5,7 +5,7 @@ export interface ServiceKeyImpact {
   name: string | null;
   key_prefix: string;
   status: string;
-  expires_at: string | null;
+  expires_at: string;
 }
 export type AssignedServiceImpact = { known: false } | {
   known: true;

@@ -47,7 +47,7 @@ export interface PublicApiKey {
   status: string;
   scopes: string[];
   family_id: string | null;
-  expires_at: string | null;
+  expires_at: string;
   last_used_at: string | null;
   created_at: string;
   revoked_at: string | null;
@@ -231,7 +231,7 @@ export async function commitIssuedKey(
     key_id?: string;
     name: string | null;
     scopes: string[];
-    expires_at: string | null;
+    expires_at: string;
     family_id?: string;
     selections?: readonly SurfaceCredentialSelection[];
     personal_codex_id?: string;

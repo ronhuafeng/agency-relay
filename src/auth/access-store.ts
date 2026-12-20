@@ -11,7 +11,7 @@ interface EndUserAuthRow {
   key_hash: string;
   api_key_status: string;
   scopes: string;
-  expires_at: string | null;
+  expires_at: string;
   last_used_at: string | null;
   api_key_created_at: string;
   revoked_at: string | null;

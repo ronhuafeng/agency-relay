@@ -43,7 +43,7 @@ function instant(value: string | null): string {
   return Number.isFinite(time) ? `${new Date(time).toISOString().slice(0,16).replace("T"," ")} UTC` : value;
 }
 const serviceStatus: Record<MemberSurfaceFact["reason"],string> = {"access-denied":"当前连接未获 xAI 访问权限",unknown:"状态无法读取",unconfigured:"待配置",disabled:"已停用",zero:"额度为 0",exhausted:"本月额度已用完",capacity:"有效密钥组数已达上限","no-key":"待创建密钥","default-unavailable":"新建连接需管理员处理","default-unknown":"新建连接状态未知",expired:"密钥已失效","binding-unavailable":"连接需处理","binding-unknown":"连接状态未知","metadata-ready":"待任务验证"};
-function shortDate(value:string|null):string { return value ? instant(value).slice(0,10) : "无到期时间"; }
+function shortDate(value:string):string { return instant(value).slice(0,10); }
 function CreditUsage({state,service,showUsedFraction=true}: {state:SurfaceCreditState;service:string;showUsedFraction?:boolean}) {
   const cap = state.mode === "unlimited" ? "不限" : state.mode === "disabled" ? "已停用" : formatNumber(state.monthly_allowance ?? 0);
   const progress = showUsedFraction && state.mode === "limited" && state.monthly_allowance !== null && state.monthly_allowance > 0
@@ -236,7 +236,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     <header className="person-access-head"><h2>{key.name ?? "未命名密钥"}</h2><Button asChild variant="ghost"><a href={memberHref("keys")} data-member-key-close={key.id}><Icon name="close"/>收起</a></Button></header>
     <TaskEvidence item={item}/>
     <a href={memberReceiptsHref(key.id, scope.service?.id)}>查看最近计次请求</a>
-    <dl className="key-facts"><div><dt>公开前缀</dt><dd><code>{key.key_prefix}</code></dd></div><div><dt>创建</dt><dd>{instant(key.created_at)}</dd></div><div><dt>到期</dt><dd>{key.expires_at ? instant(key.expires_at) : "无到期时间"}</dd></div><div><dt>最近使用</dt><dd>{key.last_used_at ? instant(key.last_used_at) : "尚未使用"}</dd></div></dl>
+    <dl className="key-facts"><div><dt>公开前缀</dt><dd><code>{key.key_prefix}</code></dd></div><div><dt>创建</dt><dd>{instant(key.created_at)}</dd></div><div><dt>到期</dt><dd>{instant(key.expires_at)}</dd></div><div><dt>最近使用</dt><dd>{key.last_used_at ? instant(key.last_used_at) : "尚未使用"}</dd></div></dl>
     {item.family.relatives.length > 0 && <section className="key-related-versions" aria-label="同一密钥的其他版本">
       <h3>同一密钥的其他版本</h3>
       <ul className="grid gap-2">{item.family.relatives.map(other => <li key={other.id} className="flex flex-wrap items-center gap-2">
