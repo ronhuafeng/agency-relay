@@ -38,7 +38,7 @@ for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh serve
     expect(page.url()).toBe(originalUrl);
   } finally { held.release(); }
   await page.waitForURL(/view=credit-policy/, {waitUntil: "load"});
-  await expect(page.locator('main[data-dashboard-view="credits"]')).toBeVisible();
+  await expect(page.locator('main[data-dashboard-view="credit-policy"]')).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
   if (width < 1000) {
     await expect(page.locator("#console-navigation-toggle")).not.toBeChecked();
