@@ -169,7 +169,7 @@ describe("daily SQL and honest projections", () => {
   it("preserves media event days and per-capability measurement denominators", async () => {
     const fixture = makeFixture();
     const base: MediaUsageSummaryRow = {user_id: "mine", email: null, first_day: "2026-06-23", last_day: "2026-06-23", plan_id: "xai.videos_generations", capability: "video_generation", started_jobs: 0, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, outputs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, provider_cost_usd_ticks: 0, cost_measurements: 0, last_seen_at: "2026-06-23T12:00:00Z"};
-    fixture.db.seedMediaUsageSummary(base, [
+    fixture.db.seedMediaUsageSummary([
       {...base, started_jobs: 3},
       {...base, first_day: "2026-06-24", last_day: "2026-06-24", completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, output_measurements: 1, video_seconds: 1.5, duration_measurements: 1, cost_measurements: 1},
       {...base, plan_id: "xai.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 1, outputs: 1, output_measurements: 1},

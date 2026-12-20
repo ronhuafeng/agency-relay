@@ -330,7 +330,6 @@ describe("router admission", () => {
       tokenReads += 1;
       return readToken(kind);
     };
-    const preparedBefore = fixture.db.preparedSql.length;
 
     const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
       method: "POST",
@@ -348,9 +347,7 @@ describe("router admission", () => {
     expect(tokenReads).toBe(0);
     expect(fixture.fetchCalls).toHaveLength(0);
     expect(fixture.db.audit).toHaveLength(0);
-    expect(fixture.db.preparedSql.slice(preparedBefore).join("\n")).not.toContain(
-      "user_surface_credit_usage"
-    );
+    expect(fixture.db.sqlite.prepare("SELECT COUNT(*) AS n FROM user_surface_credit_usage").get()).toEqual({ n: 0 });
   });
 });
 

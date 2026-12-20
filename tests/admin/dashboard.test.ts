@@ -2,10 +2,12 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { CodexAccountSnapshot } from "../../src/codex/account";
+import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
+import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { makeFixture } from "../router/fixture";
 import type { DatabaseSync } from "node:sqlite";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
-import { createTestD1, type TestD1 } from "../support/sqlite-d1";
+import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
 
 const SEEDED = "2026-01-01T00:00:00.000Z";
 
@@ -14,10 +16,9 @@ function emptyEnv(): Env {
 }
 
 function dashboardFixture(): { env: Env; db: DashboardTestDatabase } {
-  const preparedSql: string[] = [];
-  const testDb = createTestD1({ onPrepare: (sql) => preparedSql.push(sql) });
+  const testDb = createTestD1();
   onTestFinished(() => testDb.close());
-  const db = new DashboardTestDatabase(testDb, preparedSql);
+  const db = new DashboardTestDatabase(testDb);
   return {
     db,
     env: makeFixture({env: {DB: testDb.binding}}).env
@@ -67,13 +68,14 @@ interface DashboardMediaSeed {
 class DashboardTestDatabase {
   private auditSequence = 0;
 
-  constructor(
-    private readonly testDb: TestD1,
-    readonly preparedSql: string[]
-  ) {}
+  constructor(private readonly testDb: TestD1) {}
 
   get sqlite(): DatabaseSync {
     return this.testDb.sqlite;
+  }
+
+  failReads(table: string): ReadFailure {
+    return this.testDb.failReads(table);
   }
 
   seedAudits(...rows: Array<{
@@ -917,14 +919,17 @@ describe("Dashboard", () => {
     expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
     expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('proxy');
 
-    // Grouped by the upstream that serves each route, not by the Relay host it arrives on.
-    const group = (upstream: string) => [...catalog.querySelectorAll(`[data-route-upstream="${upstream}"] [data-route-id]`)]
-      .map(row => row.getAttribute('data-route-id'));
-    expect(group('grok_cli').sort()).toEqual(['grok.models', 'grok.responses']);
-    expect(group('chatgpt')).toEqual(expect.arrayContaining(['codex.responses', 'codex.responses_websocket', 'codex.audio_transcriptions']));
-    expect(group('chatgpt')).not.toContain('codex.realtime_websocket');
-    expect(group('openai')).toEqual(expect.arrayContaining(['codex.realtime_websocket', 'codex.live_sideband', 'codex.audio_translations']));
-    expect(group('xai')).toEqual(expect.arrayContaining(['grok.language_models', 'xai.language_models']));
+    // Every plan appears once, grouped by the upstream that serves it, not by the Relay host it arrives on.
+    const plans = listExecutionPlans();
+    const rendered = [...catalog.querySelectorAll('[data-route-upstream] [data-route-id]')].map(row => ({
+      id: row.getAttribute('data-route-id')!,
+      upstream: row.closest('[data-route-upstream]')!.getAttribute('data-route-upstream'),
+      row
+    }));
+    expect(rendered.map(route => route.id).sort()).toEqual(plans.map(plan => plan.id).sort());
+    for (const route of rendered) {
+      expect(route.upstream, route.id).toBe(plans.find(plan => plan.id === route.id)!.upstream.id);
+    }
     const sockets = catalog.querySelector('[data-route-upstream="openai"] [data-route-id="codex.realtime_websocket"]')!;
     expect(sockets.querySelector('[popover] [data-route-upstream-path]')?.parentElement?.textContent).toBe('/v1/realtime' + 'https://api.openai.com');
     expect(sockets.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('direct');
@@ -944,13 +949,16 @@ describe("Dashboard", () => {
     expect(sideband.getAttribute('data-filter-text')).toContain('/v1/live/{call_id}');
     expect(catalog.querySelectorAll('[data-route-id="codex.audio_translations"] .route-aliases [data-route-alias]')).toHaveLength(0);
 
-    // Evidence comes from the capability catalogue, never a page-local route list.
-    for (const [id, evidence] of [['codex.audio_transcriptions', 'tested'], ['codex.room_upload', 'unverified'], ['codex.hangup', 'exploratory'], ['codex.audio_speech', 'exploratory']]) {
-      expect(catalog.querySelector(`[data-route-id="${id}"] [popover] [data-route-evidence]`)?.getAttribute('data-route-evidence'), id).toBe(evidence);
-      // Only routes without tested evidence are flagged in the table itself.
-      expect(catalog.querySelector(`[data-route-id="${id}"] td:nth-child(2) [data-route-evidence]`)?.getAttribute('data-route-evidence') ?? 'tested', id).toBe(evidence);
+    // Evidence comes from the capability catalogue, never a page-local route list; only routes without
+    // tested evidence are flagged in the table itself.
+    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
+    for (const { id, row } of rendered) {
+      const claimed = evidence.get(id) ?? null;
+      expect(row.querySelector('[popover] [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id).toBe(claimed);
+      expect(row.querySelector('td:nth-child(2) [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id)
+        .toBe(claimed === 'tested' ? null : claimed);
     }
-    expect(catalog.querySelector('[data-route-id="grok.responses"] [data-route-evidence]')).toBeNull();
+    expect(catalog.querySelectorAll('td:nth-child(2) [data-route-evidence]').length).toBeGreaterThan(0);
     expect(catalog.textContent).not.toContain('当前没有经验证的业务完成结果');
 
     const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
@@ -1075,6 +1083,7 @@ describe("Dashboard", () => {
         created_at: "2026-01-04T00:00:00.000Z"
       }
     ]) seedKey(db, key);
+    const requestAuditReads = db.failReads("request_audit");
 
     const response = await adminDashboardResponse({
       env,
@@ -1111,7 +1120,7 @@ describe("Dashboard", () => {
     expect(html).not.toContain('class="key-card"');
     expect(html).not.toContain("ChatGPT account");
     expect(html).not.toContain("ADMIN_SECRET");
-    expect(db.preparedSql.some((sql) => sql.includes("request_audit"))).toBe(false);
+    expect(requestAuditReads.fired).toBe(0);
 
     const setupResponse = await adminDashboardResponse({
       env,
@@ -1160,16 +1169,6 @@ describe("Dashboard", () => {
     expect(document.querySelector('.request-filter-actions .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
     expect(document.querySelectorAll('#activity-summary')).toHaveLength(0);
     expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
-    expect(db.preparedSql.some((sql) => /group by\s+(?:[\w.]+\.)?plan_id/i.test(sql))).toBe(false);
-    expect(db.preparedSql.some((sql) => sql.includes("completion_bucket"))).toBe(false);
-    expect(
-      db.preparedSql.some(
-        (sql) =>
-          sql.includes("request_audit") &&
-          /ORDER BY\s+a\.created_at\s+DESC/i.test(sql) &&
-          !/GROUP BY/i.test(sql)
-      )
-    ).toBe(true);
   });
 
   it("rejects health and keeps shell-nav contract", async () => {

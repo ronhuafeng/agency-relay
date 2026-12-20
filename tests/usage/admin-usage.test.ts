@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../../src/router";
-import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
-import { admin, makeFixture, type Fixture } from "../router/fixture";
+import type { UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
+import { admin, makeFixture } from "../router/fixture";
 
 describe("admin usage API", () => {
   it("rejects non-admin usage queries", async () => {
@@ -32,21 +32,7 @@ describe("admin usage API", () => {
 
   it("returns admin usage summary rows from D1", async () => {
     const fixture = makeFixture();
-    setUsageSummary(fixture, {
-      requests: 11,
-      ok_requests: 10,
-      error_requests: 1,
-      input_tokens: 124,
-      cached_input_tokens: 62,
-      output_tokens: 81,
-      reasoning_tokens: 20,
-      total_tokens: 205,
-      token_measurements: 11,
-      provider_cost_usd_ticks: 0,
-      cost_measurements: 0,
-      api_equivalent_usd_ticks: 0,
-      api_equivalent_measurements: 0
-    }, [
+    fixture.db.seedUsageSummary([
       usageRow({
         first_day: "2026-06-24",
         last_day: "2026-06-24",
@@ -97,18 +83,7 @@ describe("admin usage API", () => {
         last_seen_at: "2026-06-24T01:00:00.000Z"
       })
     ]);
-    setMediaUsageSummary(fixture, {
-      started_jobs: 1,
-      completed_jobs: 1,
-      failed_jobs: 0,
-      expired_jobs: 0,
-      outputs: 1,
-      video_seconds: 0,
-      output_measurements: 1,
-      duration_measurements: 0,
-      provider_cost_usd_ticks: 500000000,
-      cost_measurements: 1
-    }, [{
+    fixture.db.seedMediaUsageSummary([{
       first_day: "2026-06-24",
       last_day: "2026-06-24",
       user_id: "usr_bob",
@@ -279,21 +254,7 @@ describe("admin usage API", () => {
   it("filters admin usage by day, user, and response model", async () => {
     const fixture = makeFixture();
     const userId = "usr_filter";
-    setUsageSummary(fixture, {
-      requests: 2,
-      ok_requests: 2,
-      error_requests: 0,
-      input_tokens: 20,
-      cached_input_tokens: 4,
-      output_tokens: 10,
-      reasoning_tokens: 2,
-      total_tokens: 30,
-      token_measurements: 2,
-      provider_cost_usd_ticks: 0,
-      cost_measurements: 0,
-      api_equivalent_usd_ticks: 0,
-      api_equivalent_measurements: 0
-    }, [
+    fixture.db.seedUsageSummary([
       usageRow({
         first_day: "2026-06-24",
         last_day: "2026-06-24",
@@ -311,6 +272,31 @@ describe("admin usage API", () => {
         last_seen_at: "2026-06-24T01:00:00.000Z"
       })
     ]);
+    // Each row misses exactly one filter and must be excluded.
+    const matching = { user_id: userId, day: "2026-06-24", plan_id: "codex.responses", response_model: "gpt-5.5-2026-07-01", requests: 100, total_tokens: 1000 };
+    fixture.db.seedUsage({ ...matching, day: "2026-06-23" });
+    fixture.db.seedUsage({ ...matching, user_id: "usr_other" });
+    fixture.db.seedUsage({ ...matching, plan_id: "grok.responses" });
+    fixture.db.seedUsage({ ...matching, response_model: "gpt-5.5" });
+    fixture.db.seedMediaUsageSummary([{
+      first_day: "2026-06-24",
+      last_day: "2026-06-24",
+      user_id: userId,
+      email: "filter-usage@example.com",
+      plan_id: "xai.images_generations",
+      capability: "image_generation",
+      started_jobs: 1,
+      completed_jobs: 1,
+      failed_jobs: 0,
+      expired_jobs: 0,
+      outputs: 1,
+      video_seconds: 0,
+      output_measurements: 1,
+      duration_measurements: 0,
+      provider_cost_usd_ticks: 0,
+      cost_measurements: 0,
+      last_seen_at: "2026-06-24T03:00:00.000Z"
+    }]);
 
     const response = await admin(fixture, `https://admin.example.test/admin/usage?day=2026-06-24&user_id=${userId}&plan_id=codex.responses&response_model=gpt-5.5-2026-07-01&limit=100`, { method: "GET" });
 
@@ -319,6 +305,7 @@ describe("admin usage API", () => {
       filters: Record<string, unknown>;
       totals: Record<string, unknown>;
       rows: Array<Record<string, unknown>>;
+      media_rows: Array<Record<string, unknown>>;
     };
     expect(body.filters).toEqual({
       scope: null,
@@ -341,17 +328,7 @@ describe("admin usage API", () => {
       requests: 2,
       total_tokens: 30
     });
-    expect(fixture.db.preparedSql.join("\n")).toContain("ud.day = ?");
-    expect(fixture.db.preparedSql.join("\n")).toContain("ud.user_id = ?");
-    expect(fixture.db.preparedSql.join("\n")).toContain("ud.plan_id = ?");
-    expect(fixture.db.preparedSql.join("\n")).toContain("mu.plan_id = ?");
-    expect(fixture.db.preparedSql.join("\n")).toContain("ud.response_model = ?");
-    expect(fixture.db.preparedBindings).toEqual(expect.arrayContaining([
-      ["2026-06-24", userId, "codex.responses", "gpt-5.5-2026-07-01"],
-      ["2026-06-24", userId, "codex.responses", "gpt-5.5-2026-07-01", 100],
-      ["2026-06-24", userId, "codex.responses"],
-      ["2026-06-24", userId, "codex.responses", 100]
-    ]));
+    expect(body.media_rows).toEqual([]);
   });
 
   it("returns zero totals for empty admin usage ranges", async () => {
@@ -413,14 +390,6 @@ describe("admin usage API", () => {
     });
   });
 });
-
-function setUsageSummary(fixture: Fixture, totals: UsageSummaryTotals, rows: UsageSummaryRow[]): void {
-  fixture.db.seedUsageSummary(totals, rows);
-}
-
-function setMediaUsageSummary(fixture: Fixture, totals: MediaUsageSummaryTotals, rows: MediaUsageSummaryRow[]): void {
-  fixture.db.seedMediaUsageSummary(totals, rows);
-}
 
 function usageRow(row: Partial<UsageSummaryRow> & Pick<UsageSummaryRow, "first_day" | "last_day" | "user_id" | "email" | "last_seen_at"> & { model: string }): UsageSummaryRow {
   const { model, ...rest } = row;

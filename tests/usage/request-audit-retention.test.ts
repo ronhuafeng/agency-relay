@@ -7,13 +7,14 @@ import { admin, makeFixture } from "../router/fixture";
 describe("request_audit retention", () => {
   it("does not execute CLI mutations on the dashboard hostname", async () => {
     const fixture = makeFixture();
+    fixture.db.seedAudits({ id: "old", user_id: "usr_old", status: "ok", created_at: "2026-05-01T00:00:00.000Z" });
     const response = await handleRequest(new Request("https://admin.example.test/admin/request-audit/cleanup", {
       method: "POST",
       headers: { Authorization: "Bearer admin-secret" }
     }), fixture.env, fixture.ctx, fixture.deps);
 
     expect(response.status).toBe(404);
-    expect(fixture.db.preparedSql.some((sql) => sql.includes("DELETE FROM request_audit"))).toBe(false);
+    expect(fixture.db.audit.map((row) => row.id)).toEqual(["old"]);
   });
 
   it("cleans up old request_audit rows without deleting usage_daily", async () => {

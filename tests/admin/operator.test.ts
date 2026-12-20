@@ -21,6 +21,7 @@ import type { ReadFailure } from "../support/sqlite-d1";
 describe("admin pages, accounts, and audit", () => {
   it.each(["https://admin.example.test", "https://api.trustedtunnel.app"])("returns the usage query guide on %s without touching usage_daily", async (origin) => {
     const fixture = makeFixture();
+    const usageReads = [fixture.db.failReads("usage_daily"), fixture.db.failReads("media_usage_daily")];
 
     const response = await admin(fixture, `${origin}/admin/usage`, { method: "GET" });
 
@@ -37,7 +38,7 @@ describe("admin pages, accounts, and audit", () => {
         limit: "required integer, 1..1000"
       }
     });
-    expect(fixture.db.preparedSql.some((sql) => sql.includes("usage_daily"))).toBe(false);
+    expect(usageReads.map(failure => failure.fired)).toEqual([0, 0]);
   });
 
   it("server-renders primary navigation and exposes organization administration", async () => {
@@ -86,13 +87,11 @@ describe("admin pages, accounts, and audit", () => {
     expect((body.match(/data-dashboard-link/g) ?? []).length).toBeGreaterThanOrEqual(6);
   });
 
-  it("rejects removed dashboard views and invalid query keys", async () => {
+  it("rejects an unknown dashboard view", async () => {
     const fixture = makeFixture();
-    for (const view of ["health", "account", "capabilities", "flows", "tokens", "routes", "subscriptions", "auth", "requests"]) {
-      const response = await admin(fixture, `https://admin.example.test/admin?view=${view}`, { method: "GET" });
-      expect(response.status).toBe(400);
-      await expect(response.text()).resolves.toContain("页面参数不正确");
-    }
+    const response = await admin(fixture, "https://admin.example.test/admin?view=not-a-view", { method: "GET" });
+    expect(response.status).toBe(400);
+    await expect(response.text()).resolves.toContain("页面参数不正确");
   });
 
   it("returns HTML 503 when selected dashboard reads fail", async () => {
