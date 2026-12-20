@@ -176,7 +176,7 @@ describe("admin pages, accounts, and audit", () => {
 
     const configuredFixture = makeFixture();
     setSharedCodexAuth(configuredFixture, {
-      status: "refresh_error",
+      status: "reauth_required",
       upstream_email: null,
       upstream_account_id: null,
       expires_at: "2026-06-23T23:59:59.000Z",
@@ -184,15 +184,13 @@ describe("admin pages, accounts, and audit", () => {
     });
     const configured = await admin(configuredFixture, "https://admin.example.test/admin?view=credentials&account=codex%3Ashared_default", { method: "GET" });
     const body = await configured.text();
-    // Legacy/unknown statuses project as degraded with human copy (not protocol codes).
-    expect(body).toContain("需要处理");
+    expect(body).toContain("需要重新连接");
     expect(body).toContain("2026-06-23");
     expect(body).toContain("ChatGPT");
-    expect(body).toContain('data-mgmt-state="degraded"');
-    expect(body).toContain("先刷新连接。刷新失败时，再重新连接。");
+    expect(body).toContain('data-mgmt-state="reauth_required"');
+    expect(body).toContain("请重新登录。登录完成前，客户端不能使用这个连接。");
     expect(body).toContain('data-codex-admin="true"');
     expect(body).not.toContain("People you authorize share");
-    expect(body).not.toContain("refresh_error");
     expect(body).not.toContain("用量明细");
     expect(body).not.toContain("cube-root");
     expect(body).not.toContain("ADMIN_SECRET");
@@ -201,8 +199,7 @@ describe("admin pages, accounts, and audit", () => {
     const access = await admin(configuredFixture, `https://admin.example.test/admin?view=access&person=${person.user.id}&task=give-access`, { method: "GET" });
     const accessBody = await access.text();
     expect(accessBody).toContain('data-view-role="people"');
-    expect(accessBody).toContain("需要处理");
-    expect(accessBody).not.toContain("refresh_error");
+    expect(accessBody).toContain("需要重新连接");
   });
 
   it("rejects ADMIN_SECRET on the dashboard hostname", async () => {

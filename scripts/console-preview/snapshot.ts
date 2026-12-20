@@ -5,7 +5,7 @@ import { CODEX_OAUTH } from "../../src/auth/oauth";
 // Only display metadata. Never export session material, hashes, provider IDs or payloads.
 export const snapshotColumns: Record<string, string[]> = {
   users: "id,email,status,created_at,updated_at,role,canonical_email,login_capable,account_kind,display_name".split(","),
-  credentials: "id,capability_source,kind,label,status,admission_state,expires_at,refresh_available,last_refresh_at,reauth_required_at,last_success_at,last_failure_at,last_test_at,last_test_status,created_at,updated_at".split(","),
+  credentials: "id,capability_source,kind,label,status,admission_state,expires_at,last_refresh_at,created_at,updated_at".split(","),
   personal_codex_connections: ["credential_id","owner_user_id","display_state"],
   api_keys: "id,user_id,status,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
   api_key_surface_credentials: "api_key_id,surface_grant,credential_id,created_at,updated_at".split(","),

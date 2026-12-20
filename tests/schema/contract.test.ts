@@ -106,6 +106,11 @@ describe("current D1 schema", () => {
     expect(accountCols).not.toContain("project_ref");
     expect(accountCols).not.toContain("access_token");
     expect(accountCols).not.toContain("refresh_token");
+    for (const column of [
+      "provider_account_ref", "refresh_available", "reauth_required_at", "last_success_at",
+      "last_failure_at", "last_test_at", "last_test_status"
+    ]) expect(accountCols).not.toContain(column);
+    expect(accountCols).toContain("upstream_account_id");
     expect(db.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'control_plane_audit'"
     ).get()).toBeUndefined();
@@ -159,6 +164,22 @@ describe("current D1 schema", () => {
     ]);
     expect(db.prepare("SELECT name FROM pragma_table_info('upstream_identity_version')").all()
       .map((row) => (row as { name: string }).name)).toEqual(["identity", "version"]);
+  });
+
+  it("stores a connection only in a status something writes", () => {
+    const { sqlite: db, close } = createTestD1();
+    onTestFinished(close);
+    const insert = db.prepare(
+      "INSERT INTO credentials (id, capability_source, label, status, created_at, updated_at) VALUES (?, 'grok', 'Synthetic', ?, 't', 't')"
+    );
+    for (const status of ["pending_credential", "active", "reauth_required", "retiring", "revoked"]) insert.run(status, status);
+    for (const status of ["degraded", "disabled", "refresh_error", ""]) {
+      expect(() => insert.run(`refused-${status}`, status)).toThrow(/CHECK constraint failed/);
+      expect(() => db.prepare("UPDATE credentials SET status = ? WHERE id = 'active'").run(status)).toThrow(/CHECK constraint failed/);
+    }
+    expect(db.prepare("SELECT id, status FROM credentials ORDER BY id").all()).toEqual(
+      ["active", "pending_credential", "reauth_required", "retiring", "revoked"].map((status) => ({ id: status, status }))
+    );
   });
 
   it("accounts video start and terminal usage exactly once through schema triggers", () => {

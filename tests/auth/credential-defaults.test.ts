@@ -461,8 +461,8 @@ function seedCodex(sqlite: DatabaseSync, id: string, status: string, expiresAt: 
 function seedGrok(sqlite: DatabaseSync, id: string, status: string): void {
   sqlite.prepare(
     `INSERT INTO credentials
-       (id, capability_source, label, status, refresh_available, created_at, updated_at)
-     VALUES (?, 'grok', ?, ?, 1, ?, ?)`
+       (id, capability_source, label, status, created_at, updated_at)
+     VALUES (?, 'grok', ?, ?, ?, ?)`
   ).run(id, id, status, NOW.toISOString(), NOW.toISOString());
 }
 

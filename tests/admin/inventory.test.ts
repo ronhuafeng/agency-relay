@@ -188,8 +188,8 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     const at = "2026-09-12T12:00:00.000Z";
     f.db.sqlite.prepare(`INSERT INTO credentials
-      (id,capability_source,label,status,refresh_available,created_at,updated_at)
-      VALUES ('grok-known','grok','Known Grok','active',1,?,?)`).run(at, at);
+      (id,capability_source,label,status,created_at,updated_at)
+      VALUES ('grok-known','grok','Known Grok','active',?,?)`).run(at, at);
     f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50 WHERE surface_grant='surface:grok'");
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {

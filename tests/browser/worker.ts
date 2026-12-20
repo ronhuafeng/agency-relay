@@ -327,8 +327,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     seedCredentialTasks() {
       // Metadata-only accounts and non-authenticating keys. No provider OAuth, token or session import.
       for (const id of ['task-old','task-new']) db.sqlite.prepare(`INSERT INTO credentials
-        (id,capability_source,label,status,refresh_available,created_at,updated_at)
-        VALUES (?,'grok',?,'active',1,?,?)`).run(id,`Synthetic ${id}`,NOW,NOW);
+        (id,capability_source,label,status,created_at,updated_at)
+        VALUES (?,'grok',?,'active',?,?)`).run(id,`Synthetic ${id}`,NOW,NOW);
       for (const id of ['task-old', 'task-new']) db.sqlite.prepare("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('member',?,?)").run(id, NOW);
       for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
         (surface_grant,credential_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}`,NOW,NOW);

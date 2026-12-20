@@ -26,8 +26,8 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   db.sqlite.prepare(`INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source)
     VALUES ('codex-current','shared','Current Codex','active',?,?,'chatgpt')`).run(at, at);
   for (const id of ["grok-current", "grok-new"]) db.sqlite.prepare(`INSERT INTO credentials
-    (id,capability_source,label,status,refresh_available,created_at,updated_at)
-    VALUES (?,'grok',?,'active',1,?,?)`).run(id, id, at, at);
+    (id,capability_source,label,status,created_at,updated_at)
+    VALUES (?,'grok',?,'active',?,?)`).run(id, id, at, at);
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
   for (const surface of GRANTS) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
     (api_key_id,surface_grant,credential_id,created_at,updated_at)

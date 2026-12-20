@@ -363,8 +363,8 @@ function fixture(options: {
   );
   sqlite.prepare(
     `INSERT INTO credentials
-     (id, capability_source, label, status, refresh_available, created_at, updated_at)
-     VALUES (?, 'grok', 'Grok', 'active', 1, ?, ?)`
+     (id, capability_source, label, status, created_at, updated_at)
+     VALUES (?, 'grok', 'Grok', 'active', ?, ?)`
   ).run("grok_connection", STARTED_AT.toISOString(), STARTED_AT.toISOString());
   sqlite.prepare(
     `INSERT INTO api_keys
