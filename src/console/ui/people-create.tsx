@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { isRecord } from "../../records";
 import { Button } from "./components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/collapsible";
 import { Field } from "./fields";
@@ -11,16 +10,6 @@ export interface PeopleCreateControl {
   readonly returnHref: string;
   readonly initialKind: CreationKind | null;
   readonly error: { readonly kind: CreationKind; readonly value: string; readonly message: string; readonly code?: string } | null;
-}
-
-export function readPeopleCreate(value: unknown): PeopleCreateControl | null {
-  if (!isRecord(value)) return null;
-  const control = value as unknown as PeopleCreateControl;
-  const kind = (value: unknown) => value === "human" || value === "service";
-  return typeof control.returnHref === "string" && /^\/(?:admin)?\?/.test(control.returnHref)
-    && (control.initialKind === null || kind(control.initialKind))
-    && (control.error === null || control.error && kind(control.error.kind)
-      && typeof control.error.value === "string" && typeof control.error.message === "string") ? control : null;
 }
 
 export function PeopleCreateView({ control }: { readonly control: PeopleCreateControl }) {

@@ -5,22 +5,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useEnhanced } from "./use-enhanced";
 export interface AccountMenuSwitch { readonly href: string; readonly label: string }
 export interface AccountMenuControl { readonly email: string; readonly role: "admin" | "user"; readonly switches?: readonly AccountMenuSwitch[] }
-function readSwitches(value: object): readonly AccountMenuSwitch[] | null {
-  if (!("switches" in value) || value.switches === undefined) return [];
-  if (!Array.isArray(value.switches)) return null;
-  const switches: AccountMenuSwitch[] = [];
-  for (const item of value.switches) {
-    if (!item || typeof item !== "object" || !("href" in item) || typeof item.href !== "string" || !("label" in item) || typeof item.label !== "string") return null;
-    switches.push({href: item.href, label: item.label});
-  }
-  return switches;
-}
-export function readAccountMenu(value: unknown): AccountMenuControl | null {
-  if (!value || typeof value !== "object" || !("email" in value) || typeof value.email !== "string" || !("role" in value) || (value.role !== "admin" && value.role !== "user")) return null;
-  const switches = readSwitches(value);
-  if (!switches) return null;
-  return {email: value.email, role: value.role, switches};
-}
 export function AccountMenuView({control}: {readonly control: AccountMenuControl}) {
   const enhanced = useEnhanced();
   const identity = <><strong>{control.email}</strong><span className="identity-role">{control.role === "admin" ? "管理员" : "成员"}</span></>;

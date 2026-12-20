@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CreditPolicyControl } from "./models";
-import { readCreditPolicy } from "./models";
 import { CreditPolicyForm, CreditPolicySwitch } from "./forms";
 import { useEnhanced } from "./use-enhanced";
 import { Button } from "./components/button";
@@ -20,10 +19,6 @@ interface CreditTableState {
   readonly reset_at: string;
 }
 export interface CreditTableRow { readonly control: CreditPolicyControl; readonly state: CreditTableState | null; readonly keyAccess: "granted" | "paused" | "expired" | "none" }
-export function readCreditTable(value: unknown): readonly CreditTableRow[] | null {
-  if (!Array.isArray(value) || !value.every(row=>row && readCreditPolicy(row.control) && ["granted","paused","expired","none"].includes(row.keyAccess) && (row.state === null || row.state && typeof row.state === "object" && ["limited","unlimited","disabled"].includes(row.state.mode) && ["personal","organization"].includes(row.state.source) && typeof row.state.reset_at === "string" && Number.isFinite(row.state.consumed_credits) && (row.state.monthly_allowance === null || Number.isFinite(row.state.monthly_allowance)) && (row.state.remaining_credits === null || Number.isFinite(row.state.remaining_credits))))) return null;
-  return value;
-}
 function PolicyRow({row}: {readonly row: CreditTableRow}) {
   const enhanced = useEnhanced(); const [editing,setEditing] = useState(false); const {control,state} = row;
   const disclosure = useRef<HTMLDetailsElement | null>(null);

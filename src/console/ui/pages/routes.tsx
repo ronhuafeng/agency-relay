@@ -160,23 +160,6 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
   );
 }
 
-const EGRESSES: readonly UpstreamEgress[] = ["proxy", "direct"];
-
-export function readRoutes(value: unknown): readonly RouteRow[] | null {
-  if (!Array.isArray(value)) return null;
-  const valid = value.every(row => row &&
-    ["id", "hostname", "method", "path", "grant", "grantLabel", "slotLabel", "upstreamLabel", "upstreamPath"].every(field => typeof row[field] === "string") &&
-    ["last_success_at", "last_failure_at"].every(field => row[field] === null || typeof row[field] === "string") &&
-    Array.isArray(row.aliases) && row.aliases.every((alias: unknown) => typeof alias === "string") &&
-    typeof row.personalOnly === "boolean" &&
-    (row.evidence === undefined || row.evidence in EVIDENCE_LABEL) &&
-    ["http", "websocket"].includes(row.transport) &&
-    Object.hasOwn(UPSTREAMS, row.upstream) &&
-    EGRESSES.includes(row.egress) &&
-    Object.hasOwn(PROTOCOL_SCOPE, row.protocol));
-  return valid ? value : null;
-}
-
 /** Upstreams in their declared order (the same order as the return anchors), each with its routes. */
 function byUpstream(routes: readonly RouteRow[]): ReadonlyMap<UpstreamId, readonly RouteRow[]> {
   const order = Object.keys(UPSTREAMS);

@@ -7,7 +7,7 @@ import { MemberKeyForm, CreditPolicyForm, AddAccountView } from "../../src/conso
 import { Button } from "../../src/console/ui/components/button";
 import { DashLink, VisibleRowFilter } from "../../src/console/ui/chrome";
 import { initializeVisibleRowFilters } from "../../src/console/client/filters";
-import { readMemberKeyForm, type UsageReportControl } from "../../src/console/ui/models";
+import type { UsageReportControl } from "../../src/console/ui/models";
 import { UsageReport } from "../../src/console/ui/usage-report";
 import { element } from "../support/browser-dom";
 vi.stubGlobal("ResizeObserver", class { observe(): void {} unobserve(): void {} disconnect(): void {} });
@@ -64,9 +64,6 @@ describe("typed console controls", () => {
     expect(amount.disabled).toBe(true); expect(new FormData(form).get("monthly_allowance")).toBe(null);
     mode.value = "limited"; await act(() => form.dispatchEvent(new Event("console:restore")));
     expect(amount.disabled).toBe(false); expect(new FormData(form).get("monthly_allowance")).toBe("25");
-  });
-  it("rejects malformed island input at its boundary", () => {
-    expect(readMemberKeyForm({...model, canCreate: "true"})).toBe(null);
   });
   it("shows results directly and links one coherent secondary detail", () => {
     document.body.innerHTML = renderToString(createElement(UsageReport, {control: usage}));

@@ -9,23 +9,3 @@ export interface UsageSeriesControl {
   readonly columns: readonly string[];
   readonly rows: readonly {readonly day: string; readonly current: boolean; readonly count: number; readonly failure: number; readonly tokens?: number | null; readonly values: readonly string[]}[];
 }
-export function readUsageSeries(value: unknown): UsageSeriesControl | null {
-  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string"
-    || !("plan" in value) || typeof value.plan !== "string" || !("title" in value) || typeof value.title !== "string"
-    || ("capability" in value && typeof value.capability !== "string")
-    || !("metrics" in value) || !Array.isArray(value.metrics) || !("columns" in value) || !Array.isArray(value.columns)
-    || !value.columns.every(column => typeof column === "string") || !("rows" in value) || !Array.isArray(value.rows)) return null;
-  const metrics: {label: string; value: string}[] = [];
-  for (const metric of value.metrics) {
-    if (!metric || typeof metric !== "object" || typeof metric.label !== "string" || typeof metric.value !== "string") return null;
-    metrics.push({label: metric.label, value: metric.value});
-  }
-  const rows: UsageSeriesControl["rows"][number][] = [];
-  for (const row of value.rows) {
-    if (!row || typeof row !== "object" || typeof row.day !== "string" || typeof row.current !== "boolean"
-      || typeof row.count !== "number" || typeof row.failure !== "number" || row.tokens !== undefined && row.tokens !== null && typeof row.tokens !== "number" || !Array.isArray(row.values) || !row.values.every((cell: unknown) => typeof cell === "string")) return null;
-    rows.push({day: row.day, current: row.current, count: row.count, failure: row.failure, tokens: row.tokens, values: row.values});
-  }
-  if ("costHelp" in value && value.costHelp !== undefined && typeof value.costHelp !== "string") return null;
-  return {id: value.id, plan: value.plan, title: value.title, costHelp: "costHelp" in value ? value.costHelp as string : undefined, capability: "capability" in value ? value.capability as string : undefined, metrics, columns: value.columns, rows};
-}

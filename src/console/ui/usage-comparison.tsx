@@ -3,7 +3,7 @@ import { Label } from "./components/label";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
 import { Button } from "./components/button";
 import { useEnhanced } from "./use-enhanced";
-import { readUsageSeries, type UsageSeriesControl } from "./usage-series";
+import type { UsageSeriesControl } from "./usage-series";
 import { formatNumber } from "../format";
 
 export interface UsageComparisonControl {
@@ -11,30 +11,6 @@ export interface UsageComparisonControl {
   readonly series: readonly UsageSeriesControl[];
   readonly initialMetric?: "count" | "tokens";
   readonly days?: readonly {readonly day: string; readonly current: boolean}[];
-}
-export function readUsageComparison(value: unknown): UsageComparisonControl | null {
-  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" || !("series" in value) || !Array.isArray(value.series)) return null;
-  const initialMetric = "initialMetric" in value ? value.initialMetric : undefined;
-  if (initialMetric !== undefined && initialMetric !== "count" && initialMetric !== "tokens") return null;
-  const series: UsageSeriesControl[] = [];
-  for (const item of value.series) {
-    const control = readUsageSeries(item);
-    if (!control) return null;
-    series.push(control);
-  }
-  const days = readComparisonDays(value);
-  if (!days) return null;
-  return {id: value.id, series, days, initialMetric};
-}
-function readComparisonDays(value: object): UsageComparisonControl["days"] | null {
-  if (!("days" in value) || value.days === undefined) return [];
-  if (!Array.isArray(value.days)) return null;
-  const days: {day: string; current: boolean}[] = [];
-  for (const row of value.days) {
-    if (!row || typeof row !== "object" || typeof row.day !== "string" || typeof row.current !== "boolean") return null;
-    days.push({day: row.day, current: row.current});
-  }
-  return days;
 }
 type Metric = "count" | "tokens" | "starts";
 const metricLabels: Record<Metric, string> = {count: "请求（次）", tokens: "已记录令牌", starts: "媒体开始（次）"};

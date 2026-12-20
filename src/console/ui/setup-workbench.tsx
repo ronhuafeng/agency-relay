@@ -9,7 +9,7 @@ import { ConfirmationFallback, Field, KeyExpiryField } from "./fields";
 import { SelectView } from "./forms";
 import { TaskLink } from "./chrome";
 import { TaskClose } from "./task-workspace";
-import { SetupFileTargetView, SetupTemplate, readSetupFiles, type SetupFileTarget } from "./setup-files";
+import { SetupFileTargetView, SetupTemplate, type SetupFileTarget } from "./setup-files";
 import { ConfigurationInstructions } from "./configuration-instructions";
 import { useEnhanced } from "./use-enhanced";
 
@@ -45,40 +45,6 @@ export interface SetupWorkbenchControl {
   readonly selected?: SetupWorkbenchKey;
   readonly initialMode?: "held";
   readonly recovery?: { readonly keys: string; readonly credits: string };
-}
-
-export function readSetupWorkbench(value: unknown): SetupWorkbenchControl | null {
-  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" || !("localFiles" in value)) return null;
-  if ("initialClient" in value && value.initialClient !== undefined && !["codex","grok","xai"].includes(String(value.initialClient))) return null;
-  const local = readSetupFiles({id:value.id,files:value.localFiles});
-  if (!local || ("initialMode" in value && value.initialMode !== undefined && value.initialMode !== "held")) return null;
-  let selected: SetupWorkbenchKey | undefined;
-  if ("selected" in value && value.selected !== undefined) {
-    const key = value.selected;
-    if (!key || typeof key !== "object" || !["id","owner","name","prefix","state","status","manageHref","closeHref","heldHref","selectedHref"].every(name => name in key && typeof key[name as keyof typeof key] === "string") || !("files" in key) || !("verifications" in key) || !Array.isArray(key.verifications)) return null;
-    const files = readSetupFiles({id:value.id,files:key.files});
-    if (!files || key.verifications.some(row => !row || typeof row.client !== "string" || typeof row.text !== "string" || !["works","failed","not-verified"].includes(row.result))) return null;
-    if ("replacementBlocker" in key && key.replacementBlocker !== undefined) {
-      const blocker = key.replacementBlocker;
-      if (!blocker || typeof blocker !== "object" || !["reason","message","action","href"].every(field => typeof blocker[field as keyof typeof blocker] === "string")) return null;
-    }
-    if ("preflight" in key && key.preflight !== undefined && (!Array.isArray(key.preflight) ||
-      !key.preflight.every(row => row && typeof row.label === "string" && typeof row.value === "string"))) return null;
-    if ("replacement" in key && key.replacement !== undefined) {
-      const replacement = key.replacement;
-      if (!replacement || typeof replacement !== "object" || !["action","returnHref","confirmation","confirmationDetails"].every(name => name in replacement && typeof replacement[name as keyof typeof replacement] === "string")) return null;
-    }
-    if ("newKeyHref" in key && key.newKeyHref !== undefined && typeof key.newKeyHref !== "string") return null;
-    if ("hideTemplates" in key && key.hideTemplates !== undefined && typeof key.hideTemplates !== "boolean") return null;
-    selected = {...key,files:files.files} as SetupWorkbenchKey;
-  }
-  let recovery: SetupWorkbenchControl["recovery"];
-  if ("recovery" in value && value.recovery !== undefined) {
-    const links = value.recovery;
-    if (!links || typeof links !== "object" || !("keys" in links) || typeof links.keys !== "string" || !("credits" in links) || typeof links.credits !== "string") return null;
-    recovery = {keys:links.keys,credits:links.credits};
-  }
-  return {id:value.id,existing:"existing" in value && value.existing===true,initialClient:("initialClient" in value ? value.initialClient : undefined) as SetupWorkbenchControl["initialClient"],localFiles:local.files,selected,initialMode:"initialMode" in value ? value.initialMode as "held" | undefined : undefined,recovery};
 }
 
 /** One client choice owns the destination, public template and local download. */
