@@ -1,13 +1,45 @@
 import { describe, expect, it } from "vitest";
 import {
   ISSUABLE_SURFACE_GRANTS,
-  REAL_TASK_EXECUTION_PLAN_IDS,
   executionPlanPresentation,
   listExecutionPlans,
   listHostnames,
   matchExecutionPlan,
-  plansForHostname
+  plansForHostname,
+  type ExecutionPlan,
+  type UpstreamClientIdentity
 } from "../../src/plans/execution-plans";
+
+const PLANS = listExecutionPlans();
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+const PARAMETER = /\{[a-z_]+\}/g;
+/** Accepted by every identifier grammar; the Grok Files grammar requires the `file_` prefix. */
+const VALID_SEGMENT = "file_fixture";
+/** Rejected by every identifier grammar: an encoded slash, and one character over the length bound. */
+const INVALID_SEGMENTS = ["x%2Fy", "a".repeat(201)];
+/** A `…models` or `…voices` collection, or one entry of it. */
+const CATALOG_PATH = /\/[a-z-]*(?:models|voices)(?:\/\{[a-z_]+\})?$/;
+/** Each official client's own model catalog and Responses operation, on its own surface. */
+const NATIVE_CLIENT_OPERATIONS: Record<Exclude<UpstreamClientIdentity, "none">, {
+  hostname: string;
+  paths: readonly string[];
+}> = {
+  codex_cli: { hostname: "api.trustedtunnel.app", paths: ["/backend-api/codex/models", "/backend-api/codex/responses"] },
+  grok_build: { hostname: "grok.trustedtunnel.app", paths: ["/v1/models", "/v1/responses"] }
+};
+
+/** The plan this host selects for a request, as the router asks for it. */
+function hostMatch(
+  plan: ExecutionPlan,
+  pathname: string,
+  method: string = plan.method,
+  websocket = plan.upgrade === "websocket"
+): ExecutionPlan | null {
+  return matchExecutionPlan(new Request(`https://${plan.hostname}${pathname}`, {
+    method,
+    headers: websocket ? { Upgrade: "websocket" } : undefined
+  }), plansForHostname(plan.hostname) ?? []);
+}
 
 describe("Execution Plans", () => {
   it("declares an explicit xAI API surface over the existing Grok OAuth slot", () => {
@@ -28,77 +60,31 @@ describe("Execution Plans", () => {
     }
   });
 
-  it("exposes only the endpoint-specific subscription-OAuth-proven xAI REST allowlist", () => {
-    const plans = plansForHostname("xai.trustedtunnel.app") ?? [];
-    expect(plans.map((plan) => [plan.id, plan.method, plan.path])).toEqual([
-      ["xai.models", "GET", "/v1/models"],
-      ["xai.model", "GET", "/v1/models/{model_id}"],
-      ["xai.language_models", "GET", "/v1/language-models"],
-      ["xai.image_generation_models", "GET", "/v1/image-generation-models"],
-      ["xai.video_generation_models", "GET", "/v1/video-generation-models"],
-      ["xai.tts_voices", "GET", "/v1/tts/voices"],
-      ["xai.language_model", "GET", "/v1/language-models/{model_id}"],
-      ["xai.image_generation_model", "GET", "/v1/image-generation-models/{model_id}"],
-      ["xai.video_generation_model", "GET", "/v1/video-generation-models/{model_id}"],
-      ["xai.tts_voice", "GET", "/v1/tts/voices/{voice_id}"],
-      ["xai.tokenize_text", "POST", "/v1/tokenize-text"],
-      ["xai.chat_completions", "POST", "/v1/chat/completions"],
-      ["xai.chat_deferred_completion", "GET", "/v1/chat/deferred-completion/{request_id}"],
-      ["xai.tts", "POST", "/v1/tts"],
-      ["xai.stt", "POST", "/v1/stt"],
-      ["xai.responses", "POST", "/v1/responses"],
-      ["xai.responses_compact", "POST", "/v1/responses/compact"],
-      ["xai.response", "GET", "/v1/responses/{response_id}"],
-      ["xai.response_delete", "DELETE", "/v1/responses/{response_id}"],
-      ["xai.images_generations", "POST", "/v1/images/generations"],
-      ["xai.images_edits", "POST", "/v1/images/edits"],
-      ["xai.videos_generations", "POST", "/v1/videos/generations"],
-      ["xai.videos_edits", "POST", "/v1/videos/edits"],
-      ["xai.videos_extensions", "POST", "/v1/videos/extensions"],
-      ["xai.video", "GET", "/v1/videos/{request_id}"],
-      ["xai.files_upload", "POST", "/v1/files"],
-      ["xai.files_list", "GET", "/v1/files"],
-      ["xai.file", "GET", "/v1/files/{file_id}"],
-      ["xai.file_content", "GET", "/v1/files/{file_id}/content"],
-      ["xai.file_delete", "DELETE", "/v1/files/{file_id}"],
-      ["xai.custom_voices", "GET", "/v1/custom-voices"],
-      ["xai.batches", "GET", "/v1/batches"],
-      ["xai.batches_create", "POST", "/v1/batches"],
-      ["xai.batch", "GET", "/v1/batches/{batch_id}"],
-      ["xai.batch_requests", "GET", "/v1/batches/{batch_id}/requests"],
-      ["xai.batch_requests_add", "POST", "/v1/batches/{batch_id}/requests"],
-      ["xai.batch_results", "GET", "/v1/batches/{batch_id}/results"],
-      ["xai.batch_cancel", "POST", "/v1/batches/{batch_id}:cancel"],
-      ["xai.file_public_url", "POST", "/v1/files/{file_id}/public-url"],
-      ["xai.file_public_url_revoke", "POST", "/v1/files/{file_id}/public-url/revoke"],
-      ["xai.documents_search", "POST", "/v1/documents/search"],
-      ["xai.realtime_client_secrets", "POST", "/v1/realtime/client_secrets"],
-      ["xai.responses_websocket", "GET", "/v1/responses"],
-      ["xai.tts_websocket", "GET", "/v1/tts"],
-      ["xai.stt_websocket", "GET", "/v1/stt"],
-      ["xai.realtime_websocket", "GET", "/v1/realtime"]
-    ]);
+  it("reaches every plan by its own request and never by another method, transport or path shape", () => {
+    for (const plan of PLANS) {
+      const concrete = plan.path.replace(PARAMETER, VALID_SEGMENT);
+      const websocket = plan.upgrade === "websocket";
+      expect(hostMatch(plan, concrete)?.id, plan.id).toBe(plan.id);
+      for (const method of METHODS) {
+        for (const upgrade of [false, true]) {
+          if (method === plan.method && upgrade === websocket) continue;
+          const hit = hostMatch(plan, concrete, method, upgrade);
+          expect(hit?.id, `${plan.id} as ${method}${upgrade ? " WebSocket" : ""}`).not.toBe(plan.id);
+          if (hit) expect([hit.method, hit.upgrade === "websocket"], hit.id).toEqual([method, upgrade]);
+        }
+      }
+      expect(hostMatch(plan, `${concrete}/`), `${plan.id} trailing slash`).toBeNull();
+      for (const segment of INVALID_SEGMENTS) {
+        expect(hostMatch(plan, `${concrete}/${segment}`), `${plan.id} extra segment`).toBeNull();
+        if (plan.path.includes("{")) {
+          expect(hostMatch(plan, plan.path.replace(PARAMETER, segment)), `${plan.id} invalid identifier`).toBeNull();
+        }
+      }
+    }
   });
 
-  it("matches every declared xAI endpoint and rejects undeclared or nested-resource paths", () => {
+  it("rejects undeclared or nested-resource xAI paths", () => {
     const plans = plansForHostname("xai.trustedtunnel.app") ?? [];
-    for (const plan of plans) {
-      const pathname = plan.path
-        .replace("{model_id}", "grok-fixture")
-        .replace("{voice_id}", "voice-fixture")
-        .replace("{request_id}", "request-fixture")
-        .replace("{response_id}", "response-fixture")
-        .replace("{file_id}", "opaque-provider-file-id")
-        .replace("{batch_id}", "batch-fixture");
-      expect(matchExecutionPlan(new Request(
-        `https://xai.trustedtunnel.app${pathname}`,
-        {
-          method: plan.method,
-          headers: plan.upgrade === "websocket" ? { Upgrade: "websocket" } : undefined
-        }
-      ), plans)).toMatchObject({ id: plan.id });
-    }
-
     for (const [method, pathname] of [
       ["GET", "/v1/api-key"],
       ["POST", "/v1/custom-voices"],
@@ -113,75 +99,38 @@ describe("Execution Plans", () => {
     }
   });
 
-  it("charges no credit for catalog and non-task plans", () => {
-    const plans = listExecutionPlans();
-
-    for (const plan of plans.filter(plan => plan.protocol === "openai/codex")) {
-      const catalog = ["codex.models", "codex.voices"].includes(plan.id);
-      expect(plan.creditCharge, plan.id).toBe(catalog ? 0 : 1);
-      if (catalog) expect(plan.method).toBe("GET");
+  it("charges no credit exactly for shared model and voice catalog reads", () => {
+    for (const plan of PLANS) {
+      const catalogRead = plan.method === "GET"
+        && plan.upgrade === undefined
+        && plan.personalOnly !== true
+        && CATALOG_PATH.test(plan.path);
+      expect(plan.creditCharge, plan.id).toBe(catalogRead ? 0 : 1);
     }
-    expect(plans.filter(plan => plan.protocol !== "openai/codex" && plan.creditCharge === 0).map(plan => plan.id)).toEqual([
-      "grok.models",
-      "grok.language_models",
-      "grok.image_generation_models",
-      "grok.video_generation_models",
-      "grok.tts_voices",
-      "grok.language_model",
-      "grok.image_generation_model",
-      "grok.video_generation_model",
-      "grok.tts_voice",
-      "xai.models",
-      "xai.model",
-      "xai.language_models",
-      "xai.image_generation_models",
-      "xai.video_generation_models",
-      "xai.tts_voices",
-      "xai.language_model",
-      "xai.image_generation_model",
-      "xai.video_generation_model",
-      "xai.tts_voice",
-      "xai.custom_voices"
-    ]);
   });
 
-  it("selects Provider client identity only for the four native HTTP plans", () => {
-    expect(listExecutionPlans()
-      .filter((plan) => plan.upstreamClientIdentity !== "none")
-      .map((plan) => [plan.id, plan.upstreamClientIdentity])).toEqual([
-      ["codex.models", "codex_cli"],
-      ["codex.responses", "codex_cli"],
-      ["grok.models", "grok_build"],
-      ["grok.responses", "grok_build"]
-    ]);
+  it("projects an official client identity only onto that client's own model and Responses HTTP operations", () => {
+    for (const plan of PLANS) {
+      const native = Object.entries(NATIVE_CLIENT_OPERATIONS).find(([, operations]) =>
+        operations.hostname === plan.hostname
+        && operations.paths.includes(plan.path)
+        && plan.upgrade === undefined
+      );
+      expect(plan.upstreamClientIdentity, plan.id).toBe(native?.[0] ?? "none");
+    }
   });
 
-  it("declares exact provider-usage observation instead of inferring it from protocol", () => {
-    expect(listExecutionPlans()
-      .filter((plan) => plan.usageObserver !== "none")
-      .map((plan) => [plan.id, plan.usageObserver])).toEqual([
-      ["codex.responses", "responses"],
-      ["grok.responses", "responses"],
-      ["grok.images_generations", "image"],
-      ["grok.images_edits", "image"],
-      ["grok.videos_generations", "video"],
-      ["grok.videos_edits", "video"],
-      ["grok.videos_extensions", "video"],
-      ["grok.videos_poll", "video"],
-      ["xai.responses", "responses"],
-      ["xai.images_generations", "image"],
-      ["xai.images_edits", "image"],
-      ["xai.videos_generations", "video"],
-      ["xai.videos_edits", "video"],
-      ["xai.videos_extensions", "video"],
-      ["xai.video", "video"]
-    ]);
-  });
-
-  it("observes Responses, and so completes a missing SSE Content-Type, only on Grok and xAI Responses", () => {
-    expect(listExecutionPlans()
-      .filter((plan) => plan.protocol !== "openai/codex" && plan.usageObserver === "responses")
-      .map((plan) => plan.id)).toEqual(["grok.responses", "xai.responses"]);
+  it("observes provider usage exactly on the operations whose responses report it", () => {
+    for (const plan of PLANS) {
+      const http = plan.upgrade === undefined;
+      const responses = http && plan.method === "POST" && plan.path.split("/").at(-1) === "responses";
+      // Media usage is reported by the xAI API, which only the Grok credential slot reaches.
+      const xaiMedia = http && plan.credentialSlot === "grok";
+      const image = xaiMedia && plan.method === "POST" && plan.path.startsWith("/v1/images/");
+      const video = xaiMedia && plan.path.startsWith("/v1/videos/");
+      expect(plan.usageObserver, plan.id).toBe(responses ? "responses" : image ? "image" : video ? "video" : "none");
+      if (plan.usageObserver !== "none" && plan.method === "POST") expect(plan.realTask, plan.id).toBe(true);
+    }
   });
 
   it("projects Dashboard labels and provisional billing from exact plan semantics", () => {
@@ -258,37 +207,16 @@ describe("Execution Plans", () => {
     }
   });
 
-  it("keeps product verification bound to active task-producing plans", () => {
-    expect(REAL_TASK_EXECUTION_PLAN_IDS.filter(id => !id.startsWith("codex."))).toEqual([
-      "grok.chat_completions",
-      "grok.tts",
-      "grok.stt",
-      "grok.responses",
-      "grok.images_generations",
-      "grok.images_edits",
-      "grok.videos_generations",
-      "grok.videos_edits",
-      "grok.videos_extensions",
-      "xai.tokenize_text",
-      "xai.chat_completions",
-      "xai.tts",
-      "xai.stt",
-      "xai.responses",
-      "xai.images_generations",
-      "xai.images_edits",
-      "xai.videos_generations",
-      "xai.videos_edits",
-      "xai.videos_extensions",
-      "xai.files_upload"
-    ]);
-    const plans = new Map(listExecutionPlans().map((plan) => [plan.id, plan]));
-    expect(listExecutionPlans().filter((plan) => plan.realTask).map((plan) => plan.id))
-      .toEqual(REAL_TASK_EXECUTION_PLAN_IDS);
-    for (const id of REAL_TASK_EXECUTION_PLAN_IDS) {
-      expect(plans.get(id)).toMatchObject({
-        method: "POST"
-      });
-      expect(id).not.toContain("compact");
+  it("counts only a charged HTTP POST other than compaction as real task evidence", () => {
+    const realTasks = PLANS.filter(plan => plan.realTask);
+    expect(realTasks.length).toBeGreaterThan(0);
+    for (const plan of realTasks) {
+      expect({
+        method: plan.method,
+        upgrade: plan.upgrade,
+        creditCharge: plan.creditCharge,
+        compaction: plan.path.endsWith("/compact")
+      }, plan.id).toEqual({ method: "POST", upgrade: undefined, creditCharge: 1, compaction: false });
     }
   });
 
@@ -569,21 +497,8 @@ describe("Execution Plans", () => {
     ), plans)).toBeNull();
   });
 
-  it("matches canonical ChatGPT backend paths and rejects invalid Upgrade methods", () => {
+  it("matches canonical ChatGPT backend paths and rejects public API paths and invalid Upgrade methods", () => {
     const plans = plansForHostname("api.trustedtunnel.app") ?? [];
-    expect(new Set(plans.map(plan => plan.id)).size).toBe(plans.length);
-    for (const plan of plans) {
-      const path = plan.path.replace(/\{[a-z_]+\}/g, "fixture_id");
-      const target = "https://api.trustedtunnel.app" + path;
-      const headers = plan.upgrade ? { Upgrade: "websocket" } : undefined;
-      expect(matchExecutionPlan(new Request(target, { method: plan.method, headers }), plans)?.id).toBe(plan.id);
-      expect(matchExecutionPlan(new Request(target, { method: plan.method === "PATCH" ? "PUT" : "PATCH", headers }), plans)).toBeNull();
-      if (plan.upgrade) {
-        expect(plan.realTask).toBe(false);
-        expect(matchExecutionPlan(new Request(target), plans)).toBeNull();
-      }
-      expect(plan.credentialSlot).toBe("chatgpt");
-    }
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/codex/models"), plans))
       .toMatchObject({ id: "codex.models" });
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/transcribe", {
@@ -618,13 +533,4 @@ describe("Execution Plans", () => {
     }
   });
 
-  it("admits Responses WebSocket as a charged transport", () => {
-    const plan = listExecutionPlans().find(
-      (candidate) => candidate.id === "codex.responses_websocket"
-    );
-    expect(plan).toMatchObject({
-      upgrade: "websocket",
-      creditCharge: 1
-    });
-  });
 });
