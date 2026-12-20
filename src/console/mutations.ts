@@ -154,7 +154,7 @@ export async function routeDashboardUiMutation(
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "user_created", user_id: user.id, email: user.email });
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
-        return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次添加成员没有执行。请重新登录并查看当前状态。" });
+        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次添加成员没有执行。请重新登录并查看当前状态。" });
       }
       assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
@@ -185,7 +185,7 @@ export async function routeDashboardUiMutation(
       const user = id ? await commitServiceName(env, admin, id, displayName, operator.now) : await commitServiceAccount(env, admin, displayName, operator.now);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200, stringField(body, "person_return"));
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
+      if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
       assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_error", user_id: id, action, display_name: displayName, ...consoleError(error.code) }, error.status, stringField(body, "person_return"));
     }
@@ -289,7 +289,7 @@ export async function routeDashboardUiMutation(
       }
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
-        return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次管理操作没有执行。请重新登录并查看当前状态。" });
+        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次管理操作没有执行。请重新登录并查看当前状态。" });
       }
       assertHtmlMutationError(error, [400, 409]);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
@@ -297,11 +297,11 @@ export async function routeDashboardUiMutation(
       }, error.status, returnUrl);
     }
     if (userId === admin.userId && (action === "email" || (flash.kind === "user_status" && flash.status === "disabled"))) {
-      return consoleLifecycleOutcome({ href: "/login", label: "重新登录", cookie: clearConsoleSessionCookie(),
+      return consoleLifecycleOutcome({ next:"login", label: "重新登录", cookie: clearConsoleSessionCookie(),
         message: action === "email" ? "邮箱已迁移，旧控制台会话已失效。请使用新邮箱重新登录。密钥和历史不变，撤销或更换密钥需单独操作。" : "账号已停用，旧控制台会话已失效。请联系其他管理员恢复账号后重新登录。" });
     }
     if (userId === admin.userId && flash.kind === "user_role" && flash.role === "user") {
-      return consoleLifecycleOutcome({ href: "/admin?view=keys", label: "打开我的密钥", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
+      return consoleLifecycleOutcome({ next:"member-keys", label: "打开我的密钥", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
     }
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, flash, 200, returnUrl);
   }

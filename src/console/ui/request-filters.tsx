@@ -5,7 +5,7 @@ import { Input } from "./components/input";
 import { NativeSelect } from "./components/native-select";
 import { Field, FieldError, FieldLabel } from "./components/field";
 import { InfoPopover } from "./components/info-popover";
-import { PUBLIC_ID_PATTERN } from "../return-target";
+import { PUBLIC_ID_PATTERN } from "../public-id";
 
 export interface RequestFiltersControl {
   readonly action: string;

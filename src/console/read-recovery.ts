@@ -1,5 +1,5 @@
 import { HttpError } from "../errors";
-import type { DashboardViewKey } from "./dashboard-data";
+import type { DashboardViewKey } from "./admin-location";
 
 type ReadStage = "dispatch" | "initial_session" | "view" | "render" | "final_authority";
 

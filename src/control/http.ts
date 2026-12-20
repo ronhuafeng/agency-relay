@@ -17,7 +17,8 @@ import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
 
-import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
+import { adminDashboardResponse, consoleReadFailure } from "../console/dashboard";
+import { dashboardReadView } from "../console/admin-location";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, importCredential, issueApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";

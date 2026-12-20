@@ -2,7 +2,7 @@ import type { AdmissionReceipt, readKeyReceipts } from "../../../usage/admission
 import { productLabel } from "../../client-setup";
 import { memberHref, memberReceiptsHref } from "../../member-href";
 import { useMemberScope } from "../../member-scope";
-import { isSafePublicId } from "../../return-target";
+import { isSafePublicId } from "../../public-id";
 import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { Input } from "../components/input";

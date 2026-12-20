@@ -58,7 +58,7 @@ export function initializeMutations(navigation: TaskController): () => void {
         const shells = Array.from(doc.querySelectorAll(".shell"));
         const publicLayout = shells.length <= 1 && shells.every(shell => shell.childElementCount === 1 && shell.firstElementChild === incomingMain && shell.contains(terminal));
         const unknownTarget = terminal?.dataset.consoleTerminalResult === "unknown" ? consoleReturnTarget(terminal.dataset.consoleNext ?? "") : null;
-        const knownTarget = terminal?.dataset.consoleNext === "/admin?view=keys" ? terminal.dataset.consoleNext : consoleLoginTarget(terminal?.dataset.consoleNext ?? "");
+        const knownTarget = consoleLoginTarget(terminal?.dataset.consoleNext ?? "") ?? consoleReturnTarget(terminal?.dataset.consoleNext ?? "");
         const unknownLink = doc.querySelector<HTMLAnchorElement>('[data-console-recovery] a');
         const publicUnknown = Boolean(publicLayout && unknownTarget && unknownLink && consoleReturnTarget(unknownLink.getAttribute("href") ?? "") === unknownTarget
           && doc.querySelector('[data-console-recovery] [data-console-outcome="unknown"]')

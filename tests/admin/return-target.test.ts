@@ -1,5 +1,69 @@
-import {expect, it} from 'vitest';
-import {consoleLoginHref, consoleLoginTarget, consoleReturnTarget} from '../../src/console/return-target';
+import { JSDOM } from 'jsdom';
+import { expect, it, onTestFinished } from 'vitest';
+import { createConsoleSession } from '../../src/auth/console-session';
+import { handleRequest } from '../../src/router';
+import { DASHBOARD_VIEW_DEFINITIONS } from '../../src/console/admin-location';
+import { MEMBER_VIEWS, memberHref, type MemberView } from '../../src/console/member-href';
+import { consoleLoginHref, consoleLoginTarget, consoleReturnTarget } from '../../src/console/return-target';
+import { makeFixture } from '../router/fixture';
+import { createTestD1 } from '../support/sqlite-d1';
+import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from '../support/rows';
+
+const at = '2026-06-24T12:00:00.000Z';
+const ORIGIN = 'https://admin.example.test';
+const isPagePath = (pathname: string): boolean => ['/', '/admin', '/admin/'].includes(pathname) || /^\/me\/service-accounts\/[^/]+$/.test(pathname);
+
+/** Every console page link a session can follow must survive login unchanged: the
+ * return grammar is the destination page's own grammar, not a list of examples. */
+it('accepts every console page location the console renders, for each role', async () => {
+  const db = createTestD1(); onTestFinished(() => db.close());
+  const f = makeFixture({env: {DB: db.binding}});
+  for (const id of ['admin', 'member']) seedUser(db, {id, email: `${id}@example.com`, login_capable: true, role: id === 'admin' ? 'admin' : 'user', at});
+  setAllowance(db, 100);
+  seedCredential(db, {id: 'shared', label: 'Display only', at: 't'});
+  setDefaultCredential(db, 'surface:codex', 'shared', 't');
+  seedKey(db, {id: 'first', user_id: 'member', key_prefix: 'display_first', key_hash: 'invalid-display-only-hash', name: 'Workstation', family_id: 'family-first',
+    expires_at: '2026-09-01T00:00:00.000Z', at, bindings: {'surface:codex': 'shared'}});
+  const cookies = new Map<string, string>();
+  for (const id of ['admin', 'member']) cookies.set(id, await createConsoleSession(f.env, {id, email: `${id}@example.com`, sessionEpoch: 0}, new Date(at)));
+  const read = async (location: string, identity: string): Promise<Document | null> => {
+    const response = await handleRequest(new Request(ORIGIN + location, {headers: {Accept: 'text/html', Cookie: `__Host-agency-console=${cookies.get(identity)}`}}),
+      f.env, f.ctx, {...f.deps, now: () => new Date(at)});
+    return response.status === 200 ? new JSDOM(await response.text()).window.document : null;
+  };
+  const seeds: Array<[string, string]> = [
+    ...DASHBOARD_VIEW_DEFINITIONS.map(({key}) => [`/admin?view=${key}`, 'admin'] as [string, string]),
+    ['/admin?view=people&person=member&key=first', 'admin'], ['/admin?view=setup&person=member&key=first', 'admin'],
+    ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => [memberHref(view), 'member'] as [string, string]),
+    [memberHref('keys', 'first'), 'member'], [memberHref('setup', 'first'), 'member']
+  ];
+  const opened = new Set<string>(); const rendered = new Map<string, string>();
+  let frontier = seeds;
+  // Two link levels reach the task pages (add, sync and detail tasks) without crawling the whole console.
+  for (let depth = 0; depth < 2 && frontier.length; depth++) {
+    const next: Array<[string, string]> = [];
+    for (const [location, identity] of frontier) {
+      if (opened.has(identity + location)) continue;
+      opened.add(identity + location);
+      const doc = await read(location, identity);
+      if (!doc) continue;
+      const values = [...doc.querySelectorAll('a[href]')].map(link => link.getAttribute('href')!)
+        .concat([...doc.querySelectorAll('[data-console-read-url]')].map(node => node.getAttribute('data-console-read-url')!));
+      for (const value of values) {
+        const url = new URL(value, ORIGIN + location);
+        if (url.origin !== ORIGIN || !isPagePath(url.pathname)) continue;
+        const target = url.pathname + url.search;
+        if (!rendered.has(target)) { rendered.set(target, `${identity} ${location}`); next.push([target, identity]); }
+      }
+    }
+    frontier = next;
+  }
+  expect(rendered.size).toBeGreaterThan(20);
+  // The task locations whose acceptance once diverged from their pages are among the rendered links.
+  expect([...rendered.keys()].some(target => new URL(target, ORIGIN).searchParams.get('task') === 'add-credential')).toBe(true);
+  expect([...rendered.keys()].some(target => { const query = new URL(target, ORIGIN).searchParams; return query.get('task') === 'sync-configuration' && query.has('key'); })).toBe(true);
+  for (const [target, source] of rendered) expect(consoleReturnTarget(target), source).toBe(target);
+});
 
 it.each([
   '/login', '/login?return=%2Fadmin%3Farea%3Dme%26view%3Dintegrations',
@@ -20,85 +84,31 @@ it('retains only the opaque Runtime consent return, never OAuth parameters or ca
   for(const invalid of [target+'?code=synthetic',target+'#content','/runtime/authorize?client_id=synthetic','/runtime/consent/anything','/runtime/consent/../admin'])expect(consoleReturnTarget(invalid)).toBeNull();
 });
 
+/** The envelope applies before any page grammar: these fail whatever the page would accept. */
 it.each([
-  '/', '/admin', '/admin/', '/admin?view=overview&range=7d', '/admin?view=overview&range=30d#usage-trends', '/admin?view=people&kind=service&q=build#people-list', '/admin?view=overview&range=1d', '/admin?area=me&view=usage&range=1d', '/admin?area=me&view=usage&range=7d', '/admin?area=me&view=usage&range=30d#content',
-  '/?view=usage&range=30d', '/admin?view=people&person=member&q=example%40test&range=all#credits',
-  '/admin?view=runtime&installation=google-stitch&section=members&q=example&page=2',
-  '/admin?view=runtime&installation=lark-doc&section=tools',
-  '/admin?area=me&view=integrations&installation=lark-doc&section=clients',
-  '/admin?area=me&view=integrations&installation=lark-doc&section=diagnostics',
-  '/admin?view=people&task=add-service', '/admin?view=credentials&credential=chatgpt%3Atest&page=2',
-  ...['10','20','40'].map(size => `/admin?view=people&kind=admin&q=operator&page=2&page_size=${size}#people-list`),
-  '/admin?view=setup&person=member&key=key-one#content', '/admin?view=setup&key=key-one',
-  '/admin?view=usage&person=service&plan=codex.responses&model=test&range=30d',
-  '/admin?view=requests&audit_from=2026-10-01&audit_to=2026-10-03&audit_result=error&record=audit-one',
-  ...['home', 'keys', 'credits', 'usage', 'setup'].map(view => `/me/service-accounts/svc_one?view=${view}`),
-  '/me/service-accounts/svc%3Aone?view=keys&key=key-one#keys',
-  '/me/service-accounts/svc_one?view=setup&key=key-one#content',
-  '/me/service-accounts/svc_one?view=usage&range=30d#content'
-])('preserves exact owned HTML location: %s', target => expect(consoleReturnTarget(target)).toBe(target));
-
-it.each([
-  '/admin?view=runtime&section=members', '/admin?view=runtime&installation=lark-doc&section=unknown',
-  '/admin?view=runtime&installation=lark-doc&section=tools&section=members', '/admin?view=people&section=members',
-  '/admin?area=me&view=integrations&section=clients',
-  '/admin?area=me&view=integrations&installation=lark-doc&section=members',
-  '/admin?view=people&kind=unknown', '/admin?view=people&kind=all', '/admin?view=usage&kind=human', '//evil.invalid/', '/admin/../admin', '/me/service-accounts/../admin', '/me/service-accounts/svc%2Fkeys',
-  ...['0','15','10.0','', '9999999'].map(size => `/admin?view=people&page_size=${size}`),
-  '/admin?view=people&page_size=10&page_size=20', '/admin?view=setup&page_size=20', '/admin?view=credit-policy&page_size=20',
-  '/me/service-accounts/svc%252Fkeys', '/me/service-accounts/%FF', '/me/service-accounts/%',
-  '/me/service-accounts', '/me/service-accounts/svc_one/', '/me/service-accounts/svc_one/usage',
-  '/me/service-accounts/svc_one/setup', '/me/service-accounts/svc_one/ui/keys', '/me/service-accounts/svc_one/keys',
-  '/me/service-accounts/svc_one?area=me', '/me/service-accounts/svc_one?view=people',
-  '/me/service-accounts/svc_one?view=usage&range=all', '/me/service-accounts/svc_one?view=usage&key=key-one',
-  '/me/service-accounts/svc_one?view=keys&range=30d', '/me/service-accounts/svc_one?view=home&key=key-one',
-  '/me/service-accounts/svc_one?view=setup&key=cfwd_secret', '/me/service-accounts/svc_one?view=usage&user_id=other',
-  '/admin?area=me&view=usage&range=365d', '/admin?area=me&view=usage&range=7d&range=30d',
-  '/admin?area=me&view=usage&person=other', '/admin?area=me&view=credits&range=30d',
-  '/admin?area=me&view=setup&credential=chatgpt%3Aone', '/admin?view=__proto__', '/admin?view=overview&key=key-one',
-  '/admin?view=people&credential=chatgpt%3Aone', '/admin?view=usage&range=today', '/admin?view=overview&range=today', '/admin?view=overview&range=all', '/admin?range=all', '/admin?view=usage&plan=',
-  '/admin?view=credentials&page=2', '/admin?view=people&key_q=query', '/admin?view=people&page=0',
-  '/admin?view=people&task=anything', '/admin?view=setup&person=member', '/admin?view=requests&audit_to=2026-02-30',
-  '/admin?view=requests&audit_cursor=opaque', '/admin?view=requests&audit_direction=newer', '/admin?view=people&record=one'
-])('rejects a cross-route, malformed or sensitive return: %s', target => expect(consoleReturnTarget(target)).toBeNull());
-
-
-it.each([
-  ...['person-detail', 'person-status', 'identity', 'assigned-services'].map(section => `/admin?view=people&person=other&q=other&range=30d#${section}`),
-  ...['member-key-form', 'member-key-inventory'].map(section => `/admin?area=me&view=keys#${section}`),
-  '/me/service-accounts/svc_one?view=keys&key=key-one#member-key-inventory',
-  '/admin?view=requests&audit_user=other&audit_result=error#request-history',
-  ...['usage-filter', 'usage-trends', 'usage-details'].map(section => `/admin?view=usage&person=other&range=30d#${section}`),
-  '/me/service-accounts/svc_one?view=usage&range=30d#usage-trends',
-  ...['chatgpt', 'openai', 'chatgpt_api', 'codex_cloud', 'grok_cli', 'xai'].map(upstream => `/admin?view=routes#route-upstream-${upstream}`)
-])('retains an actual task section and its exact object/query through login: %s', target => {
-  expect(consoleLoginHref(target)).toBe(`/login?${new URLSearchParams({return: target})}`);
-  expect(consoleReturnTarget(target)).toBe(target);
-});
-
-it.each([
-  '/admin?view=people&person=other#unknown-section',
-  '/admin?view=requests#activity-summary',
-  '/admin?view=people&person=other#identity/callback',
-  '/admin?view=people&person=other#%69dentity',
-  '/admin?view=people&person=other#cfwd_secret',
-  ...['0', 'host', 'Chatgpt', 'chatgpt-x', 'xai%00'].map(upstream => `/admin?view=routes#route-upstream-${upstream}`),
-  '/admin?view=routes#route-host-0-title',
-  '/me/service-accounts/svc_one/ui/keys#member-key-form',
-  '/me/service-accounts/svc_one?view=keys&key=cfwd_secret#member-key-inventory',
-  '/admin?view=people&person=other&return=https://evil.invalid/#identity'
-])('keeps unknown/unsafe task fragments and URLs rejected: %s', target => {
+  // Foreign origins, path normalization and encoded separators.
+  'https://evil.invalid/admin', '//evil.invalid/', '/\\evil.invalid/', '/admin/../admin', '/me/service-accounts/../admin',
+  '/me/service-accounts/svc%2Fkeys', '/me/service-accounts/svc%252Fkeys', '/me/service-accounts/%FF', '/me/service-accounts/%',
+  // Action, API and callback paths are never pages.
+  '/me/service-accounts', '/me/service-accounts/svc_one/', '/me/service-accounts/svc_one/usage', '/me/service-accounts/svc_one/keys',
+  '/admin/ui/keys', '/admin/usage', '/login/callback?code=synthetic', '/me/keys',
+  // Secret-like values, control characters, repeated fields and unknown fragments.
+  '/admin?view=people&q=cfwd_secret', '/admin?view=people&q=sk-secret', '/admin?view=people&q=Bearer%20secret',
+  '/admin?view=people&person=other&q=https%3A%2F%2Fevil.invalid', '/admin?view=people&q=%00', '/admin?view=people&q=%EF%BF%BD',
+  '/admin?view=people&view=people', '/admin?view=people&person=other#unknown-section', '/admin?view=people&person=other#%69dentity',
+  // A field name never reaches an object lookup.
+  '/admin?view=__proto__', '/admin?area=me&view=__proto__', '/admin?view=people&__proto__=1',
+  // Members use their own area; the organization view names are not personal aliases.
+  '/admin?view=keys', '/admin?view=credits', '/admin?area=other', '/me/service-accounts/svc_one?area=me'
+])('rejects an unsafe or foreign return before reading its page: %s', target => {
   expect(consoleReturnTarget(target)).toBeNull();
   expect(consoleLoginHref(target)).toBe('/login');
 });
 
-it.each(['codex','grok','xai'])('keeps a selected setup client through login: %s', client=>{
- for(const base of ['/admin?area=me&view=setup','/me/service-accounts/svc_one?view=setup']){
-  const target=`${base}&client=${client}`;
-  expect(consoleReturnTarget(target)).toBe(target);
- }
- expect(consoleReturnTarget(`/admin?area=me&view=usage&client=${client}`)).toBeNull();
-});
-it('rejects an unknown or competing setup client',()=>{
- for(const suffix of ['client=unknown','client=grok&client=codex']) expect(consoleReturnTarget(`/admin?area=me&view=setup&${suffix}`)).toBeNull();
+it('decides query state with the destination page grammar', () => {
+  // The organization page accepts a task with its object, the member page a client only on setup or a new key.
+  for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=setup&person=member&key=k&task=sync-configuration',
+    '/admin?area=me&view=setup&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok']) expect(consoleReturnTarget(target)).toBe(target);
+  for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=setup&person=member', '/admin?view=requests&audit_cursor=opaque',
+    '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=keys&key=first&client=codex', '/me/service-accounts/svc_one?view=credentials']) expect(consoleReturnTarget(target)).toBeNull();
 });

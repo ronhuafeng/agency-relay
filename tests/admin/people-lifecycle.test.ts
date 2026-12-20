@@ -52,7 +52,7 @@ it("finishes self-demotion without loading a forbidden management page", async (
   expect(response.status).toBe(200);
   const doc = new JSDOM(await response.text()).window.document;
   expect(doc.querySelector('[data-console-terminal-result]')?.textContent).toContain("你现在是普通成员");
-  expect(doc.querySelector('a[href="/admin?view=keys"]')).not.toBeNull();
+  expect(doc.querySelector('a[href="/admin?area=me&view=keys"]')).not.toBeNull();
   expect(doc.querySelector('[data-dashboard-nav]')).toBeNull();
   const rejected = await form(fixture, token, "other", "role", { role: "user" });
   expect(rejected.status).toBe(403);

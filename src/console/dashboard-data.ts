@@ -2,12 +2,12 @@ import {policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
 import {isRuntimeSection} from "./runtime-location";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
-import type { ParsedUsageQuery, UsageTrendRange } from "../usage/usage-query";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
 import { listXaiAccess } from "../auth/xai-access";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
+import type { DashboardRange, DashboardViewKey } from "./admin-location";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
@@ -30,7 +30,7 @@ import { projectCredential, type AuthManagementProjection } from "./auth-managem
 import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
-import { isSafePublicId } from "./return-target";
+import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
 import {credentialUsableAs} from "../auth/credential-policy";
@@ -39,26 +39,6 @@ import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 const LEDGER_QUERY_LIMIT = 251;
 const LEDGER_DISPLAY_LIMIT = 250;
 /** Product pages first, followed by operational pages. */
-export const DASHBOARD_VIEW_DEFINITIONS = [
-  { key: "overview", title: "组织概览", group: "observation" },
-  { key: "people", title: "成员与服务", group: "workspace" },
-  { key: "setup", title: "客户端配置", group: "workspace" },
-  { key: "credentials", title: "上游连接", group: "resources" },
-  { key: "runtime", title: "工具服务", group: "resources" },
-  { key: "requests", title: "请求记录", group: "investigation" },
-  { key: "usage", title: "用量报告", group: "analysis" },
-  { key: "credit-policy", title: "额度政策", group: "analysis" },
-  { key: "routes", title: "服务路由", group: "resources" },
-  { key: "control-audit", title: "管理记录", group: "investigation" }
-] as const;
-
-export type DashboardViewKey = typeof DASHBOARD_VIEW_DEFINITIONS[number]["key"] | "search";
-
-export function dashboardViewTitle(view: DashboardViewKey): string {
-  if (view === "search") return "搜索结果";
-  return DASHBOARD_VIEW_DEFINITIONS.find(item => item.key === view)?.title ?? "控制台";
-}
-
 export type DashboardMutationFlash =
   | {kind:"runtime_changed";return_url:string;message:string}
   | {kind:"runtime_error";return_url:string;message:string;error_code?:string}
@@ -113,13 +93,6 @@ export interface AdminDashboardInput {
   requestId: string;
   loadCodexAccount: (credentialId: string) => Promise<CodexAccountSnapshot>;
   mutationFlash?: DashboardMutationFlash | null;
-}
-
-export interface DashboardRange {
-  trend: UsageTrendRange;
-  query: ParsedUsageQuery;
-  emptyLabel: string;
-  rawUsageUrl: string;
 }
 
 export interface AdminDashboardPageModelBase {
