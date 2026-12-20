@@ -16,7 +16,7 @@ Feishu is the only interactive sign-in entry. Agency Relay identifies the user b
 
 A first eligible login creates an active ordinary user. It creates neither a key nor administrator privileges. A disabled member sees access denied with an administrator recovery path; signing in again cannot reactivate the account.
 
-Different emails are different accounts unless an admin performs **Change email**. That action retains the internal user ID, keys, quota and history, shows the old and new email, rejects collisions and requires confirmation. User-editable email/profile identity is not provided. An existing target account is never silently merged.
+Different emails are different accounts unless an admin performs **Change email**. That action retains the internal user ID, keys, credit policy and history, shows the old and new email, rejects collisions and requires confirmation. User-editable email/profile identity is not provided. An existing target account is never silently merged.
 
 **Sign out** ends the browser session and clears sensitive displayed content. It does not revoke client keys. **Revoke all my keys** is a separate explicit action. Ordinary members cannot disable their own Agency Relay account.
 
@@ -24,7 +24,7 @@ Different emails are different accounts unless an admin performs **Change email*
 
 Members start at Home, Usage or Settings. Settings groups keys, setup, tools and personal subscriptions. Usage links to allowance. A subscription can preselect the exact personal connection for key creation. If it becomes unavailable, ask for a new choice. Administrators can look up a request, person or connection from any organization page, follow a request to its account and return to the request history filtered to that account. `/me` retains its personal meaning for administrators; personal and organization actions keep distinct authority and context. [Console design](../../design.md#layout) owns their shared navigation presentation.
 
-The role-neutral `/` entry resolves the current principal on every request. **My space** and **Organization management** are separate areas for administrators. Personal HTML uses `/admin?area=me&view=home|keys|usage|quota|setup|integrations`; existing member links remain accepted, and `/me` APIs keep their own-only meaning. Responsive navigation exposes the same authorized destinations; its open state carries no authorization. Accepted navigation updates identity from the current server projection for the same actor. Before returning a private dashboard or an unchanged-read acknowledgement, the server checks the current session, account, and role again. A delegated-service read also checks the current assignment after it loads its data.
+The role-neutral `/` entry resolves the current principal on every request. **My space** and **Organization management** are separate areas for administrators. Personal HTML uses `/admin?area=me&view=home|keys|usage|credits|setup|integrations|credentials`; existing member links remain accepted, and `/me` APIs keep their own-only meaning. Responsive navigation exposes the same authorized destinations; its open state carries no authorization. Accepted navigation updates identity from the current server projection for the same actor. Before returning a private dashboard or an unchanged-read acknowledgement, the server checks the current session, account, and role again. A delegated-service read also checks the current assignment after it loads its data.
 
 The server resolves the current principal and selects a role-appropriate page model. Do not render organization data and hide it with CSS. Ordinary HTML, JSON, search results, aggregate counts, setup files and error payloads must not disclose other members or internal upstream account details.
 
@@ -54,7 +54,7 @@ Service states must distinguish:
 | Existing key unavailable | Its stored binding or key lifecycle prevents use; a different current default does not repair it. |
 | Unknown/unavailable | A required read failed; never display a fabricated zero or an empty inventory. |
 
-Inventory, quota explanation, new-default metadata and task observations have independent failure states. A default or quota read failure cannot hide already-known keys or their rename/revoke controls. Existing keys use their own stored binding; new defaults affect only new issuance. Per-account metadata is deduplicated without refreshing TokenAuthority or probing providers. Metadata eligibility is not provider health.
+Inventory, credit allowance explanation, new-default metadata and task observations have independent failure states. A default or credit read failure cannot hide already-known keys or their rename/revoke controls. Existing keys use their own stored binding; new defaults affect only new issuance. Per-account metadata is deduplicated without refreshing TokenAuthority or probing providers. Metadata eligibility is not provider health.
 
 Recent successful work is dated and attributed to the exact key and service. Models probes, configuration downloads, and a previous key's task cannot verify a replacement. Readiness snapshots are not continuous monitoring guarantees.
 
@@ -84,13 +84,13 @@ Rename and revoke act on the selected key. Before revocation show the member acc
 
 The selected key links to its last seven days of admission receipts. A Codex client UUID can refer to several charged attempts. Each attempt has a separate Relay record number. Its result label preserves the observed HTTP status or reports an unknown upstream outcome. HTTP acceptance establishes that the upstream accepted the request. For a key without Codex, put its timeline first and keep Codex search in a disclosure. An empty result or an absent terminal record leaves upstream execution unresolved. A member can share a public record number with an administrator to locate the corresponding retained request.
 
-## My quota and My usage
+## My credits and My usage
 
-Quota shows remaining credits and the next UTC reset for each service in the current account. Each row shows the policy source and consumed credits against its cap once. On the quota page, the bar beside the remaining balance uses remaining credits divided by a known positive finite cap. The workbench uses consumed credits divided by that cap beside the used/limit figures. A zero allowance, an exhausted allowance, a disabled policy, an unlimited policy and a failed read each have a distinct display. All keys in the account share the allowance for that service. A replacement keeps the current period’s consumption. Quota and usage link to each other within the same personal or delegated account. [Credit operations](../operate/credits.md)
+My credits shows remaining credits and the next UTC reset for each service in the current account. Each row shows the policy source and consumed credits against its cap once. On the credits page, the bar beside the remaining balance uses remaining credits divided by a known positive finite cap. The workbench uses consumed credits divided by that cap beside the used/limit figures. A zero allowance, an exhausted allowance, a disabled policy, an unlimited policy and a failed read each have a distinct display. All keys in the account share the allowance for that service. A replacement keeps the current period’s consumption. Credits and usage link to each other within the same personal or delegated account. [Credit operations](../operate/credits.md)
 
 My usage remains own-only, including for an administrator in the personal area. Keep missing measurements visible when filtering by model. Summarize a single day and service directly, with exact values in the disclosure. Personal and delegated usage open on daily response counts when the selection contains responses. Members can switch to recorded tokens, or to media starts when media activity exists. Each choice uses its own unit. A media-only range opens on starts. Use the ranges and measurement semantics in [Usage](../operate/usage.md#daily-trends). Chart axes and the daily text disclosure carry exact UTC dates and unfinished periods; independent coverage stays beside measured values. Routine read clocks and unobserved media categories do not occupy the page. Range links use native document navigation; a failed range read renders its unavailable response rather than presenting the old range as current. An older response cannot replace the latest selection. Report search applies on the server to the graph, details and export within the current authorized scope. Place search/export above the comparison graph and detail table. Do not render team aggregates and filter them in the browser. Control-plane audit remains an administrator page.
 
-## Administrator People and Quotas
+## Administrator People and credit policy
 
 People uses canonical email as the visible member identity, with role and active/disabled state. JIT is normal onboarding; a member is never identified by a manually invented name with an optional email. Administrative provisioning, when used, requires a valid unique organization email and grants no implicit key or administrator role. The server generates the internal ID.
 
@@ -100,7 +100,7 @@ Selecting a member opens a shareable, exact-user detail with keys, allowance ove
 
 Admins can promote/demote members, disable/enable accounts, change email and manage their keys under the [administrator lifecycle rules](organization-access.md#administrator-lifecycle). Confirmation identifies the target, change and consequences. Email migration preserves identity/history and API keys but expires prior browser sessions; disable/re-enable cannot revive those sessions. Self-demotion ends at the personal area and self-email migration at reauthentication, without rereading a now-forbidden admin page. Native and enhanced forms retain the same confirmed result when a later read fails. An uncertain result requires read-only reconciliation rather than replay.
 
-Organization Quotas shows the affected scope before submission: default changes affect inheriting members, while personal overrides remain independent. **Use organization default** removes an override; it does not grant Unlimited. Keep finite zero, Disabled and exhausted states distinct under [Credit operations](../operate/credits.md#entitlement-remaining-credit-and-changes).
+The organization credit policy (额度政策) shows the affected scope before submission: default changes affect inheriting members, while personal overrides remain independent. **Use organization default** removes an override; it does not grant Unlimited. Keep finite zero, Disabled and exhausted states distinct under [Credit operations](../operate/credits.md#entitlement-remaining-credit-and-changes).
 
 People shows xAI permission for each Grok credential of the selected member or service account. A grant permits access to shared team resources and derived provider credentials through that credential. Before revocation, show that new Relay requests through it will be refused while previously issued provider credentials and established connections can remain usable. Approval, cancellation and recovery keep the same actor, subject and credential. A failed permission read offers a fresh read and preserves independent key controls.
 
@@ -127,7 +127,7 @@ or upstream secret belongs in service metadata, identity audit or screenshots.
 
 Personal Home lists only services explicitly assigned to the signed-in human.
 Selecting one opens `/me/service-accounts/:id` with the service name and stable ID
-visible, service-scoped navigation and a return to My space. Its keys, quota, usage
+visible, service-scoped navigation and a return to My space. Its keys, credits, usage
 and setup use that explicit context. Operations and one-time key results identify
 the service; personal `/me` pages do
 not merge service keys or usage. Current authorization controls each read and the
@@ -201,7 +201,7 @@ recovery read.
 | Create key | New family/secret, eligible scopes and default-derived bindings | A completed client task |
 | Replace key | New overlapping secret in the same family; copied bindings | Old key revoked or default account adopted |
 | Revoke key | Selected secret permanently unusable | Browser logout or another key revoked |
-| Rename key | Display name only | Secret, identity or quota changed |
+| Rename key | Display name only | Secret, identity or credit policy changed |
 | Sign out | Browser session/display state | API keys revoked |
 | Set allowance | Effective future admission policy | A key scope rewrite, refund or usage reset |
 | Use organization default | Remove personal override | Unlimited access |
@@ -366,9 +366,9 @@ Personal and delegated-service Setup generate local configuration from a key the
 
 Administrator Setup shows the selected key's account status, policy for each selected service, eligibility of each original connection for replacement and the account's xAI permission on that connection. These checks apply when the administrator considers issuing a replacement. A held key can produce local files separately.
 
-The quota impact summary counts enabled accounts for each service. It separates accounts that inherit the monthly default from accounts that have a personal amount, unlimited access under the quota policy, or a disabled quota policy. These counts describe the source of the quota. Connection permission is a separate check.
+The credit policy impact summary counts enabled accounts for each service. It separates accounts that inherit the monthly default from accounts that have a personal amount, unlimited access under the credit policy, or a disabled credit policy. These counts describe the source of the allowance. Connection permission is a separate check.
 
-Organization Quotas uses one settings table and one confirmed Save below it. Before submission, explain inheritance, retained personal overrides/use, zero-allowance semantics and the separate xAI connection permission in People. The complete set of defaults and its audit records commit together, conditional on current administrator authority and the displayed prior values; a stale or missing default rejects the whole save. Native and enhanced HTML retain the confirmed values even if the following page read fails, with a canonical GET recovery link. Native forms display a POST result: cancel a browser resubmission prompt and follow the read link. There is no Post/Redirect/Get guarantee or automatic replay. Existing per-service JSON contracts remain supported through the same mutation boundary.
+The organization credit policy uses one settings table and one confirmed Save below it. Before submission, explain inheritance, retained personal overrides/use, zero-allowance semantics and the separate xAI connection permission in People. The complete set of defaults and its audit records commit together, conditional on current administrator authority and the displayed prior values; a stale or missing default rejects the whole save. Native and enhanced HTML retain the confirmed values even if the following page read fails, with a canonical GET recovery link. Native forms display a POST result: cancel a browser resubmission prompt and follow the read link. There is no Post/Redirect/Get guarantee or automatic replay. Existing per-service JSON contracts remain supported through the same mutation boundary.
 
 Agency Relay does not expand Codex, Grok or provider semantics through console work. Client product features and releases remain external authorities.
 
@@ -386,6 +386,6 @@ repository access; browser-local file generation still requires JavaScript.
 
 The member workspace offers the same capability comparison as administrator key issuance. Compare services before selecting one, including unverified and personal-only operations. Expanding a route shows the public method and path without granting access or invoking a provider. See [Product surfaces](surfaces.md#capability-discovery).
 
-Member workbench blockers and their existing next actions are visible beside the affected service. Known keys remain manageable under independent quota/default read failures. Service configuration links retain a validated client choice through personal or delegated Setup; a generic Setup entry requires an explicit client selection. Retained successful Codex request metadata establishes HTTP acceptance, not completed client work. Recent evidence retains exact key, plan and time; other successful retained results are described as recorded requests, not proof of completed work.
+Member workbench blockers and their existing next actions are visible beside the affected service. Known keys remain manageable under independent credit/default read failures. Service configuration links retain a validated client choice through personal or delegated Setup; a generic Setup entry requires an explicit client selection. Retained successful Codex request metadata establishes HTTP acceptance, not completed client work. Recent evidence retains exact key, plan and time; other successful retained results are described as recorded requests, not proof of completed work.
 
 Usage keeps results primary, with one per-record detail for cost basis, measurement scope, coverage and cache share. A service label distinguishes equivalent model names across sources; no cross-authority bill is implied.

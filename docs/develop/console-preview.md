@@ -75,22 +75,6 @@ different confirmation states. Record the expected relationship, observed
 spread and disposition per group. A missing state or group limits the claim
 to the observed part of the page.
 
-For **Credentials** (上游连接), open the team ChatGPT credential in the long
-scenario. At 857 × 820, compare both date labels and values, maintenance
-buttons and the blocked disconnect with its explanation. Open migration and
-verify the selection survives cancellation. Check the populated scenario for
-a missing replacement. Cover the native confirmation path and the enhanced
-path on both sides of the detail reflow.
-
-For **My tools**, select **Tool services / integrated Runtime** and open
-`integrations`. The [batch snapshots](#batch-snapshots) omit this case.
-At 390, 624, 708 and desktop widths, follow both rows through to their
-destinations. Verify the client disclosure and the Feishu connection step,
-including the route back. Compare icon, title and action edges across rows.
-Resize around the `runtime-member` container threshold in
-[task-workspace.css](../../src/console/task-workspace.css). Use the member
-lifecycle tests for same-name registrations and lost access.
-
 ## Batch snapshots
 
 `pnpm run console:snapshot` builds once and renders a fixed list of administrator
@@ -141,7 +125,7 @@ shows the imported and available record counts. Daily usage and credit counters
 remain complete; filtering older task history can only search the imported rows.
 
 The allowlists in `scripts/console-preview/snapshot.ts` include people, provider
-account display metadata, key metadata, bindings, quota policies, service owners,
+account display metadata, key metadata, bindings, credit policies, service owners,
 credit consumption, daily usage and request display metadata.
 They exclude key hashes/prefixes, sessions, provider identifiers, tokens,
 traffic and request bodies. A bounded query fails rather than silently truncates.

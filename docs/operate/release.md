@@ -1,4 +1,4 @@
-# Release, organization cutover and rollback
+# Release and rollback
 
 This page owns release operations. Do not change live data, secrets or traffic merely because documentation or an implementation issue exists.
 
@@ -20,22 +20,7 @@ Keep one-time upgrade proofs only while the upgrade is pending. Once its effects
 
 ## Acceptance evidence
 
-The owning release issue is the real tracking consumer for prerequisite implementation issues. It must record the deployed revision and the actual results of:
-
-| Boundary | Required result |
-| --- | --- |
-| New member | Eligible email gets one ordinary account, not admin or an implicit key. |
-| Isolation | Member cannot read or mutate another user's data or access any admin route, including deep links. |
-| Bootstrap/admin lifecycle | Intended admin works; concurrent last-admin protections and recovery path are proven by owning deterministic tests. |
-| Keys/setup | Named expiring key is returned once; replacement retains sticky binding, does not kill the old key, and can be separately revoked. |
-| Admission | Unlimited, finite caps, Disabled and inheritance match reads and actual requests, including zero-charge plans. |
-| Credentials | New keys use current defaults; old/replacement keys do not silently switch; retirement has confirmed recovery semantics. |
-| Offboarding | Disabled Agency Relay user fails subsequent console/API authorization despite a still-valid Feishu login. |
-| Database changes | Existing keys, bindings, policy and usage survive unrelated schema changes. |
-| Privacy | Ordinary views and logs contain no internal credentials, hashes, other-user metadata or plaintext recovery. |
-| Rollback | Chosen rollback cannot restore blanket admin or Unlimited behind the widened policy. |
-
-Keep tests bounded and revoke temporary keys. For the Feishu console, use the deployed redirect, organization mailbox, and session. A mocked token exchange does not prove the live Feishu app. Verify xAI with explicitly delegated temporary authority only where needed; do not probe broad shared-team operations merely to get a green smoke.
+Record the deployed revision and the actual release and Live results in the owning release issue. Keep tests bounded and revoke temporary keys. For the Feishu console, use the deployed redirect, organization mailbox, and session. A mocked token exchange does not prove the live Feishu app. Verify xAI with explicitly delegated temporary authority only where needed; do not probe broad shared-team operations merely to get a green smoke.
 
 ## Worker release mechanism
 
@@ -108,7 +93,7 @@ migration. A forward recovery build must retain the new class/binding and curren
 schema while restoring the required behavior. Do not delete the namespace to
 recover code. See [Cloudflare's lifecycle deployment contract](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/with-durable-objects/#durable-object-class-lifecycle-changes).
 
-Reachability smoke includes Worker `/healthz`, operator `/admin/readiness` with `egress_proxy: configured`, and the affected exact client surface. Models reachability is not a completed task. Changed Responses/transport paths require their owning bounded semantic evidence, not unrelated clients' release state.
+After cutover, the `smoke` phase of [release control](../../scripts/release-control.ts) checks Worker `/healthz` on the zone routes, operator `/admin/readiness` with every dependency ready (including `egress_proxy: configured`), and that each deployed Console asset has the candidate's bytes. A changed client surface also needs its own exact reachability check. Models reachability is not a completed task. Changed Responses/transport paths require their owning bounded semantic evidence, not unrelated clients' release state.
 
 ## Diagnose before modifying authority
 
@@ -217,6 +202,6 @@ Record the deployed SHA and the readback in the owning issue.
 
 Roll traffic by an explicit prior version ID with a clear annotation. Worker code rollback does not roll back D1 schema, secrets, TokenAuthority state, revoked keys, changed emails, or external provider effects.
 
-Do not put Cloudflare Access back in front of the console, and do not roll back to an Access-equals-admin build. Console recovery stays Feishu login plus the explicit Agency Relay role. A verified mailbox is not an administrator. Prefer a known schema-compatible build that retains email RBAC and fail-closed admission; otherwise restrict access or stop affected traffic until safe recovery is established. Likewise do not silently restore missing-policy Unlimited behavior.
+Choose a schema-compatible prior version; when none exists, restrict access or stop affected traffic until safe recovery is established.
 
 A safety rollback can be correct before root cause is known. Record it as a risk response, not proof of an unverified diagnosis. Never print secrets, pass them on CLI argv, or commit operator `.env`/local `.dev.vars`.

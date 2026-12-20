@@ -96,7 +96,7 @@ The Codex Responses Worker outcome also has `requested_model`. The Worker inspec
 Use Workers Logs for an ingress cohort on the Codex API host. The canonical
 `POST /backend-api/codex/responses` and its `POST /v1/responses` alias share one
 counter. The Worker records `codex_responses_ingress` before key authentication
-and admission, so local denials including quota and authentication
+and admission, so local denials including credit and authentication
 denials enter the denominator. Requests blocked or disconnected before reaching
 this Worker are outside this measurement.
 
@@ -126,7 +126,7 @@ Grok Models/Responses use the official CLI gateway; direct-task and explicit xAI
 
 Existing `provider_attempt_timing` exposes metadata-only `auth_ms`, `credential_slot_ms`, `credit_admission_ms`, `request_to_admission_ms`, `provider_headers_ms` and `request_to_upstream_headers_ms`. A fully drained SSE Responses request can also report first-event timing, stream duration, byte count and chunk count. Null measurement means unobserved, not zero latency.
 
-Quota-denied requests must not appear as successful provider attempts. Provider metering observer failure must not be recast as a failed client response. xAI shared-team authority and opaque WebSockets limit what Agency Relay can prove about provider resources or ongoing sessions; do not infer owner isolation from a personal console page.
+Credit-denied requests must not appear as successful provider attempts. Provider metering observer failure must not be recast as a failed client response. xAI shared-team authority and opaque WebSockets limit what Agency Relay can prove about provider resources or ongoing sessions; do not infer owner isolation from a personal console page.
 
 ## Local terminal evidence
 

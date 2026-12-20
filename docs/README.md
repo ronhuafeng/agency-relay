@@ -24,7 +24,7 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 | Responses compatibility, forwarding and the egress design | [Responses development](develop/responses.md) |
 | Release, acceptance evidence and rollback safety | [Release operations](operate/release.md) |
 | Bootstrap, upstream credentials, defaults and sticky bindings | [Credential operations](operate/credentials.md) |
-| Default/override quotas and admission | [Credit operations](operate/credits.md) |
+| Surface Credit defaults, overrides and admission | [Credit operations](operate/credits.md) |
 | Personal/admin reporting and measurement coverage | [Usage](operate/usage.md) |
 | Authorization/admission versus transport failure | [Diagnosis](operate/debug-transport.md) |
 | Issues, publication and dependency conventions | [GitHub tracker](agents/issue-tracker.md) |

@@ -36,7 +36,7 @@ Agency Relay API key
  -> non-interfering metadata observation
 ```
 
-The diagram names required gates, not a mandate to reorder unrelated transport internals. All required authorization and admission must complete before provider dispatch. Browser login, API-key possession, application role, quota, and upstream readiness remain distinct facts.
+The diagram names required gates, not a mandate to reorder unrelated transport internals. All required authorization and admission must complete before provider dispatch. Browser login, API-key possession, application role, credit allowance, and upstream readiness remain distinct facts.
 
 A Runtime MCP client is a separate admission path. It presents a resource-bound OAuth bearer decided by one Agency Relay grant authority. Provider Execution Plans remain the client data plane above. The resource and grant rules live in [surfaces](surfaces.md).
 

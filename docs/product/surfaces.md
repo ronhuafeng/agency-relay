@@ -38,7 +38,7 @@ The [reference inventory](../../src/verification/references.ts) includes upstrea
 For a new check, select a connection bound to one of your active keys. Members can use personal connections. Administrators may also select their own shared bindings. The console uses the existing admission and credential authorities and needs no plaintext key. It offers fixed zero-charge catalog reads only. A missing grant, resource, account prerequisite or safe scenario is a reason to stop. Writes and paid work require separate arrangements. No tool call is inferred from MCP initialization.
 
 
-Members can open **比较客户端能力** in their workspace. Administrators see the same catalog when issuing a key. Expand an interface count to see exact methods and paths. The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, quota, upstream plan and model still apply.
+Members can open **比较客户端能力** in their workspace. Administrators see the same catalog when issuing a key. Expand an interface count to see exact methods and paths. The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, credit allowance, upstream plan and model still apply.
 
 - **已实测** applies to the named task on a test connection. It does not certify every model, account or adjacent operation. See the [API examples](../../tests/live/README.md#codex-api-examples) for reproducible checks.
 - **未验证** indicates a registered transport without sufficient business-result evidence.
@@ -46,7 +46,7 @@ Members can open **比较客户端能力** in their workspace. Administrators se
 - **仅限个人连接** requires a member-owned ChatGPT connection. A dash means no integration for that service. It makes no claim about the provider's other products.
 - Grok and explicitly delegated xAI share a credential family with different grants. An xAI operation does not confer equivalent access through Grok.
 
-Document known capabilities even before implementation or successful upstream verification. Keep public routes tied to explicit plans and display their verification and authority separately.
+Keep public routes tied to explicit plans and display their verification and authority separately.
 
 ## Codex
 
@@ -75,20 +75,19 @@ Generated setup uses `/backend-api/codex` for inference and the Relay's `wss://a
 ### Personal Codex services
 
 Use a Relay key bound to your own ChatGPT connection on `api.trustedtunnel.app`. The
-personal backend operations in the [execution plans](../../src/plans/execution-plans.ts) list exact
-methods and suffixes below `/backend-api`. Each admitted request costs one Relay Credit. Responses
+[execution plans](../../src/plans/execution-plans.ts) list the exact personal backend
+methods and paths below `/backend-api` and their aliases; the console capability catalog
+shows the same registry. Each admitted request costs one Relay Credit. Responses
 are private and use `no-store`. Upstream plans, workspace roles and enrollment still apply.
 The [service examples](../../tests/live/codex/services.test.ts) exercise reads without
 publishing content or changing the member's connections.
 
-| Application task | Native boundary |
-| --- | --- |
-| Summarize traces | POST to `/backend-api/codex/memories/trace_summarize` or its `/v1/memories/trace_summarize` alias. Use synthetic traces for tests. |
-| Account, policy and reports | `/backend-api/wham` includes the personal profile, usage and available reset credits. The internal maintenance paths under `/account` remain private. Report access may require workspace privileges. |
-| Apps, skills and plugins | Browse connectors and plugin directories, read installed skills, and manage installations and workspace releases. Follow signed storage links separately without Relay credentials. |
-| MCP | POST JSON-RPC, GET event streams or DELETE a session at `/backend-api/ps/mcp`. Preserve the returned session ID and negotiated protocol. Tool calls can change external resources. |
-| Remote control | Enroll or refresh with the installation ID header. Pair, poll pairing status or open the server WebSocket with the enrollment token as described below. Environment clients can be listed or revoked. |
-| Configuration, usage and models | `/codex/config/bundle` aliases `/backend-api/codex/config/bundle`. The default for `/v1/organization-messages` and `/v1/usage/me` is the fixed OpenAI API origin. Codex can instead use a separately enrolled gateway. Relay does not accept a caller-selected gateway. Turn costs go to `api.chatgpt.com` and may require API-key auth. Cloud `/v2/models` goes to `codex-cloud-backend.chatgpt.com`. |
+- Use synthetic traces when testing trace summarization. Report access may require
+  workspace privileges.
+- Follow signed storage links for apps, skills and plugins directly, without Relay credentials.
+- MCP clients preserve the returned session ID and negotiated protocol. Tool calls can
+  change external resources.
+- Each plan fixes its upstream origin. Relay does not accept a caller-selected gateway.
 
 For `POST /backend-api/wham/remote/control/server/pair`, its `/status` child and
 `WS /backend-api/wham/remote/control/server`, keep the Relay bearer in `Authorization`.
@@ -103,23 +102,17 @@ an operation does not guarantee account entitlement or first-party client suppor
 
 ### Dot messaging
 
-These paths use the Relay Codex host, the `/backend-api` prefix and a personal ChatGPT connection.
+These operations use the Relay Codex host, the `/backend-api` prefix and a personal ChatGPT
+connection; the [execution plans](../../src/plans/execution-plans.ts) list them.
 Relay preserves the method, body and query and charges one Credit per admission.
 Use the [Dot probe](../../tests/live/README.md#dot-messaging) for an application example.
 
-| Method | Path | Use |
-| --- | --- | --- |
-| GET | `/wham/accounts/check` | Check account inventory and session access |
-| GET | `/tbo`, `/tbo/primary`, `/tbo/{dot}` | List Dots with cursor pagination, get the primary profile or inspect a selected Dot |
-| POST | `/messaging/dots/{dot}/dm` | Explicitly open a viewer DM for a shared Dot. Discovery must not create DMs. |
-| GET | `/messaging/rooms/{room}` | Verify active membership, Dot identity and read receipts |
-| GET | `/messaging/rooms/{room}/messages` | Page by `before` or `after`, filter by `reply_root_message_id` |
-| POST | `/messaging/rooms/{room}/messages` | Send text or attachments with the same UUID in `request_id` and `idempotency_token`. Use `reply_to.message_id` for a reply. Reconcile an uncertain send against the message page. |
-| POST, DELETE | `/messaging/rooms/{room}/messages/{message}/reactions` | Set or remove the viewer’s reaction |
-| POST | `/messaging/rooms/{room}/read`, `/messaging/rooms/{room}/responding_heartbeat` | Advance `last_read_at` or signal typing |
-| POST | `/messaging/rooms/{room}/live` | Keep the SSE presence lease open. A renewed lease has a new subscription ID. |
-| GET | `/celsius/ws/user` | Obtain a sensitive temporary WebSocket URL. The client connects directly without a Relay bearer and subscribes to `calpico-chatgpt-messaging` and `calpico-room-live:{room}`. |
-| GET | `/tbo/{dot}/automations` | List authorized automation tasks with a cursor |
+- Discovery never creates a DM. Opening a viewer DM for a shared Dot is an explicit write.
+- Send a message with the same UUID in `request_id` and `idempotency_token`. Reconcile an
+  uncertain send against the message page instead of sending again.
+- The presence lease is an SSE stream; a renewed lease has a new subscription ID.
+- The notification WebSocket URL is sensitive and temporary. The client connects to it
+  directly without a Relay bearer.
 
 A personal entry can expose `messaging_room_id`. Only use the room after checking
 its `aeon_id`, membership and participants. A shared Dot's private DM does not give
@@ -130,16 +123,7 @@ Relay has no general room creation, member management or message deletion endpoi
 
 `GET /v1/models` and `POST /v1/responses` target the official CLI gateway `https://cli-chat-proxy.grok.com`. Models are forwarded directly; Agency Relay does not cache, filter, rebuild or invent a fallback catalog. Provider-reported response models may differ from requested or advertised names. The gateway catalog is not an external client's release-bundled catalog authority.
 
-Other admitted Grok plans target `https://api.x.ai` using the bound Grok connection:
-
-| Group | Exact paths |
-| --- | --- |
-| Direct tasks | `POST /v1/chat/completions`, `POST /v1/tts`, `POST /v1/stt` |
-| Catalogs | `GET /v1/language-models`, `/v1/image-generation-models`, `/v1/video-generation-models`, `/v1/tts/voices` and the corresponding `{model_id}` or `{voice_id}` detail paths |
-| Tokenization | `POST /v1/tokenize-text` |
-| Images | `POST /v1/images/generations`, `POST /v1/images/edits` |
-| Videos | `POST /v1/videos/generations`, `/v1/videos/edits`, `/v1/videos/extensions`; owner-bound `GET /v1/videos/{request_id}` |
-| Files | `POST /v1/files`; owner-bound `GET /v1/files/{file_id}`, `GET /v1/files/{file_id}/content`, `DELETE /v1/files/{file_id}` |
+Other admitted Grok plans target `https://api.x.ai` using the bound Grok connection: direct Chat, TTS and STT tasks, model and voice catalogs, tokenization, Images, Videos and Files. The [execution plans](../../src/plans/execution-plans.ts) hold their exact methods and paths; video status and Files reads and deletion are owner-bound.
 
 These are exact registration families, not prefix wildcards. Generic CLI-gateway model details, xAI Responses create/retrieve/delete/compact, deferred Chat retrieval, team-wide file listing, file update, chunked upload and public-URL management are not ordinary Grok-surface contracts. An opaque Chat body may request a deferred operation, but without a supported retrieval route Agency Relay does not promise an end-to-end deferred lifecycle.
 
@@ -162,17 +146,7 @@ Agency Relay key + surface:xai + current entitlement
 
 Revoking a connection grant or changing a user's role or allowance cannot revoke a provider credential already derived and returned by the provider. Nor can it retroactively terminate an existing opaque WebSocket. Keep these residual boundaries visible in administrator approval and release review. Narrowing the xAI API to owner-isolated routes would be a separate product change, not an implicit consequence of RBAC.
 
-The exact xAI allowlist is:
-
-| Group | Methods/paths |
-| --- | --- |
-| Read/catalog | `GET /v1/models`, `/v1/models/{model_id}`, `/v1/language-models`, `/v1/language-models/{model_id}`, `/v1/image-generation-models`, `/v1/image-generation-models/{model_id}`, `/v1/video-generation-models`, `/v1/video-generation-models/{model_id}`, `/v1/tts/voices`, `/v1/tts/voices/{voice_id}`, `/v1/custom-voices`, `/v1/batches`, `/v1/files` |
-| Inference | `POST /v1/tokenize-text`, `/v1/chat/completions`, `/v1/tts`, `/v1/stt`, `/v1/responses`, `/v1/responses/compact`, `/v1/images/generations`, `/v1/images/edits`, `/v1/videos/generations`, `/v1/videos/edits`, `/v1/videos/extensions` |
-| Deferred/response/video lifecycle | `GET /v1/chat/deferred-completion/{request_id}`, `GET /v1/responses/{response_id}`, `DELETE /v1/responses/{response_id}`, `GET /v1/videos/{request_id}` |
-| Files | `POST /v1/files`; `GET /v1/files/{file_id}`, `GET /v1/files/{file_id}/content`, `DELETE /v1/files/{file_id}`; `POST /v1/files/{file_id}/public-url`, `POST /v1/files/{file_id}/public-url/revoke` |
-| Batches | `POST /v1/batches`; `GET /v1/batches/{batch_id}`, `GET /v1/batches/{batch_id}/requests`, `GET /v1/batches/{batch_id}/results`; `POST /v1/batches/{batch_id}/requests`, `POST /v1/batches/{batch_id}:cancel` |
-| Search/derived authority | `POST /v1/documents/search`, `POST /v1/realtime/client_secrets` |
-| WebSocket | `GET` with upgrade on `/v1/responses`, `/v1/tts`, `/v1/stt`, `/v1/realtime` |
+The [execution plans](../../src/plans/execution-plans.ts) hold the exact xAI allowlist. Beyond catalogs and inference over HTTP and WebSocket, it includes shared-team operations: deferred, response and video lifecycle reads, Files with public-URL management, Batches, Documents Search and derived Realtime client secrets.
 
 All xAI plans transparently target `https://api.x.ai`. Caller credentials, CLI-only helper headers and inappropriate handshake metadata are removed; the refreshed bound bearer is injected. HTTP bodies and WebSocket frames remain opaque. Accepted sockets use the existing half-open-aware bidirectional relay. Ordinary Grok owner-binding modes are not silently applied to this hostname.
 
