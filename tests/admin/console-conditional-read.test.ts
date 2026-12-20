@@ -23,7 +23,7 @@ async function fixture() {
   const sessions = new Map<string, string>();
   for (const id of ["admin-a", "member-a", "member-b"]) sessions.set(id, await createConsoleSession(env, {id, email: `${id}@example.test`, sessionEpoch: 0}, now));
   const read = (path: string, actor = "admin-a", revision?: string, at = now) => {
-    const headers = new Headers({Accept: "text/html", Cookie: `__Host-mini-console=${sessions.get(actor)}`});
+    const headers = new Headers({Accept: "text/html", Cookie: `__Host-agency-console=${sessions.get(actor)}`});
     if (revision) headers.set("X-Console-Revision", revision);
     return handleRequest(new Request(origin + path, {headers}), env, {waitUntil: () => {}}, {now: () => at, fetch: provider});
   };

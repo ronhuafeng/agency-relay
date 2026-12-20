@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const root = process.cwd();
-const egressDirectory = path.join(root, "deploy", "codex-egress-shim");
+const egressDirectory = path.join(root, "deploy", "egress-proxy");
 const sources = ["transport-lifecycle.ts", "node-transport-adapter.ts"] as const;
 // TypeScript 7 ships no compiler API. Its tsc emit matches the previous transpile.
 const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");

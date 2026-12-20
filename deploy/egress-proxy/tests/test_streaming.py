@@ -16,7 +16,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, SHIM_DIR, TRACE_HEADER, manifest_value, protected_headers, target_lines
+from egress_test_support import MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, PROXY_DIR, TRACE_HEADER, manifest_value, protected_headers, target_lines
 
 CREATED = b'event: response.created\ndata: {"type":"response.created"}\n\n'
 DELTA = b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"early"}\n\n'
@@ -240,25 +240,25 @@ def unused_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def start_shim(upstream_port: int, secret: str, stderr: object,
+def start_proxy(upstream_port: int, secret: str, stderr: object,
                drain_timeout_ms: int = 25_000) -> tuple[subprocess.Popen[str], int]:
-    shim_port = unused_port()
-    shim = subprocess.Popen(
-        ["node", str(SHIM_DIR / "server.mjs")],
+    proxy_port = unused_port()
+    proxy = subprocess.Popen(
+        ["node", str(PROXY_DIR / "server.mjs")],
         env={
             **os.environ,
             "BIND_HOST": "127.0.0.1",
-            "PORT": str(shim_port),
-            "CODEX_EGRESS_DRAIN_TIMEOUT_MS": str(drain_timeout_ms),
-            "CODEX_EGRESS_SECRET": secret,
-            "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
+            "PORT": str(proxy_port),
+            "EGRESS_PROXY_DRAIN_TIMEOUT_MS": str(drain_timeout_ms),
+            "EGRESS_PROXY_SECRET": secret,
+            "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
         },
         stdout=subprocess.DEVNULL,
         stderr=stderr,
         text=True,
     )
-    wait_until_healthy(shim_port)
-    return shim, shim_port
+    wait_until_healthy(proxy_port)
+    return proxy, proxy_port
 
 
 def wait_until_healthy(port: int) -> None:
@@ -270,7 +270,7 @@ def wait_until_healthy(port: int) -> None:
                     return
         except Exception:
             time.sleep(0.02)
-    raise AssertionError("egress shim did not become healthy")
+    raise AssertionError("egress proxy did not become healthy")
 
 
 class DrainUpstream(http.server.BaseHTTPRequestHandler):
@@ -307,7 +307,7 @@ class EgressDrainTest(unittest.TestCase):
         self.addCleanup(self.upstream.release.set)
 
     def stream_while_stopping(self, deadline_ms: int) -> tuple[subprocess.Popen[str], socket.socket, bytes]:
-        process, port = start_shim(self.upstream.server_port, "drain-fixture", subprocess.PIPE, deadline_ms)
+        process, port = start_proxy(self.upstream.server_port, "drain-fixture", subprocess.PIPE, deadline_ms)
         def stop() -> None:
             if process.poll() is None:
                 process.kill()
@@ -332,7 +332,7 @@ class EgressDrainTest(unittest.TestCase):
             ready, _, _ = select.select([process.stderr], [], [], max(0, until - time.monotonic()))
             self.assertTrue(ready, "no shutdown acknowledgement before deadline")
             chunk = os.read(process.stderr.fileno(), 4096)
-            self.assertTrue(chunk, "shim exited before accepting SIGTERM")
+            self.assertTrue(chunk, "proxy exited before accepting SIGTERM")
             events += chunk
         with self.assertRaises(ConnectionRefusedError):
             with socket.create_connection(("127.0.0.1", port), timeout=1):
@@ -377,11 +377,11 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "streaming-fixture-secret"
-        shim, shim_port = start_shim(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
 
         try:
             request = urllib.request.Request(
-                f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
+                f"http://127.0.0.1:{proxy_port}/backend-api/codex/responses",
                 data=b'{"model":"fixture"}',
                 headers=protected_headers(secret, {
                     "Authorization": "Bearer shared-token",
@@ -399,8 +399,8 @@ class EgressStreamingTest(unittest.TestCase):
                 received += response.read()
             self.assertEqual(received, CREATED + DELTA + COMPLETED)
         finally:
-            shim.terminate()
-            shim.communicate(timeout=5)
+            proxy.terminate()
+            proxy.communicate(timeout=5)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)
@@ -413,11 +413,11 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "request-streaming-secret"
-        shim, shim_port = start_shim(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
         body = bytes(range(256)) * 512
         first = body[:1024]
         remainder = body[1024:]
-        client = socket.create_connection(("127.0.0.1", shim_port), timeout=5)
+        client = socket.create_connection(("127.0.0.1", proxy_port), timeout=5)
 
         try:
             headers = (
@@ -442,8 +442,8 @@ class EgressStreamingTest(unittest.TestCase):
             self.assertEqual(upstream.request_body, body)  # type: ignore[attr-defined]
         finally:
             client.close()
-            shim.terminate()
-            shim.communicate(timeout=5)
+            proxy.terminate()
+            proxy.communicate(timeout=5)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)
@@ -468,11 +468,11 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "cancel-upload-secret"
-        shim, shim_port = start_shim(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
         declared_size = 8 * 1024 * 1024
         private_marker = b"private-upload-marker-"
         uploaded = (private_marker * (64 * 1024 // len(private_marker) + 1))[:64 * 1024]
-        client = socket.create_connection(("127.0.0.1", shim_port), timeout=5)
+        client = socket.create_connection(("127.0.0.1", proxy_port), timeout=5)
         stderr = ""
 
         try:
@@ -500,8 +500,8 @@ class EgressStreamingTest(unittest.TestCase):
             self.assertLess(upstream.received_bytes, declared_size)  # type: ignore[attr-defined]
         finally:
             client.close()
-            shim.terminate()
-            _, stderr = shim.communicate(timeout=5)
+            proxy.terminate()
+            _, stderr = proxy.communicate(timeout=5)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)
@@ -550,7 +550,7 @@ class EgressStreamingTest(unittest.TestCase):
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         secret = "concurrent-cancel-secret"
-        shim, shim_port = start_shim(upstream.server_port, secret, subprocess.PIPE)
+        proxy, proxy_port = start_proxy(upstream.server_port, secret, subprocess.PIPE)
         clients: list[socket.socket] = []
         trace_ids: list[str] = []
         stderr = ""
@@ -559,7 +559,7 @@ class EgressStreamingTest(unittest.TestCase):
             for index in range(request_count):
                 trace_id = f"88888888-8888-4888-8{index:03x}-888888888888"
                 trace_ids.append(trace_id)
-                client = socket.create_connection(("127.0.0.1", shim_port), timeout=5)
+                client = socket.create_connection(("127.0.0.1", proxy_port), timeout=5)
                 clients.append(client)
                 headers = (
                     f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
@@ -581,8 +581,8 @@ class EgressStreamingTest(unittest.TestCase):
         finally:
             for client in clients:
                 client.close()
-            shim.terminate()
-            _, stderr = shim.communicate(timeout=5)
+            proxy.terminate()
+            _, stderr = proxy.communicate(timeout=5)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)
@@ -610,12 +610,12 @@ class EgressStreamingMatrixTest(unittest.TestCase):
         cls.stderr_path = pathlib.Path(stderr_file.name)
         stderr_file.close()
         cls.stderr_writer = cls.stderr_path.open("w")
-        cls.shim, cls.shim_port = start_shim(cls.upstream.server_port, cls.secret, cls.stderr_writer)
+        cls.proxy, cls.proxy_port = start_proxy(cls.upstream.server_port, cls.secret, cls.stderr_writer)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.shim.terminate()
-        cls.shim.wait(timeout=5)
+        cls.proxy.terminate()
+        cls.proxy.wait(timeout=5)
         cls.stderr_writer.close()
         cls.stderr_path.unlink(missing_ok=True)
         cls.upstream.shutdown()
@@ -669,7 +669,7 @@ class EgressStreamingMatrixTest(unittest.TestCase):
             f"Authorization: Bearer shared-token\r\nContent-Type: application/json\r\n"
             f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
         ).encode() + payload
-        client = socket.create_connection(("127.0.0.1", self.shim_port), timeout=5)
+        client = socket.create_connection(("127.0.0.1", self.proxy_port), timeout=5)
         client.sendall(raw_request)
         received = b""
         while b"event: response.created" not in received:
@@ -711,7 +711,7 @@ class EgressStreamingMatrixTest(unittest.TestCase):
             f"Authorization: Bearer shared-token\r\nContent-Type: application/json\r\n"
             f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
         ).encode() + payload
-        client = socket.create_connection(("127.0.0.1", self.shim_port), timeout=5)
+        client = socket.create_connection(("127.0.0.1", self.proxy_port), timeout=5)
         client.sendall(raw_request)
         received = b""
         while b"\r\n\r\n" not in received:
@@ -744,7 +744,7 @@ class EgressStreamingMatrixTest(unittest.TestCase):
 
     def _request(self, payload: dict[str, object]) -> urllib.request.Request:
         return urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/responses",
+            f"http://127.0.0.1:{self.proxy_port}/backend-api/codex/responses",
             data=json.dumps(payload).encode(),
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",

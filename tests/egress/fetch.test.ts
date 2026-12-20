@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   fetchCodexAccountResource,
   forwardCodexBackend,
-  forwardModels,
   forwardResponses
 } from "../../src/codex/adapter";
 import { egressFetch, egressProxyReadiness } from "../../src/egress/fetch";
@@ -12,12 +11,11 @@ import type { FreshAccessToken } from "../../src/codex/types";
 
 // Independent oracle: the reserved host the VPC binding is addressed with and the proxy's
 // control header names, written as literals rather than read from the shared protocol file.
-const VPC_ORIGIN = "http://codex-egress.internal";
-const SECRET = "x-codex-egress-secret";
-const MANIFEST = "x-mini-header-manifest";
-const ORIGIN = "x-codex-egress-origin";
-const ROUTE = "x-codex-egress-route";
-const TRACE = "x-mini-transport-trace-id";
+const VPC_ORIGIN = "http://egress-proxy.internal";
+const SECRET = "x-egress-secret";
+const MANIFEST = "x-egress-manifest";
+const ORIGIN = "x-egress-origin";
+const TRACE = "x-egress-trace-id";
 const CHATGPT = "https://chatgpt.com";
 
 interface RecordedCall {
@@ -36,11 +34,11 @@ function recordingBinding(response: () => Response = () => new Response("{}", { 
   return { binding, calls };
 }
 
-type EnvOverrides = Omit<Partial<Env>, "CODEX_EGRESS"> & { CODEX_EGRESS?: unknown };
+type EnvOverrides = Omit<Partial<Env>, "EGRESS_PROXY"> & { EGRESS_PROXY?: unknown };
 
 function env(overrides: EnvOverrides = {}): Env {
   return {
-    CODEX_EGRESS_SECRET: "egress-secret",
+    EGRESS_PROXY_SECRET: "egress-secret",
     ...overrides
   } as Env;
 }
@@ -50,8 +48,8 @@ function deps(fetchMock: AppDependencies["fetch"]): AppDependencies {
 }
 
 /** Dependencies as the router hands them to a forwarder: `direct` wrapped by the egress policy. */
-function routed(vpcEnv: Env, direct: AppDependencies["fetch"], route: string): AppDependencies {
-  return deps(egressFetch(vpcEnv, direct, route));
+function routed(vpcEnv: Env, direct: AppDependencies["fetch"]): AppDependencies {
+  return deps(egressFetch(vpcEnv, direct));
 }
 
 function token(): FreshAccessToken {
@@ -72,11 +70,11 @@ function bodyStream(): ReadableStream<Uint8Array> {
 }
 
 describe("egress fetch", () => {
-  it("sends a proxied origin to the binding with its path and query, naming origin, route and forwarded headers", async () => {
+  it("sends a proxied origin to the binding with its path and query, naming origin and forwarded headers", async () => {
     const { binding, calls } = recordingBinding();
     const directFetch = vi.fn();
 
-    await egressFetch(env({ CODEX_EGRESS: binding }), directFetch, "/backend-api/tbo/{dot}")(
+    await egressFetch(env({ EGRESS_PROXY: binding }), directFetch)(
       "https://chatgpt.com/backend-api/tbo/d~1?x=a%2Fb",
       {
         method: "PUT",
@@ -96,7 +94,6 @@ describe("egress fetch", () => {
       [MANIFEST]: JSON.stringify(["authorization", "x-client"]),
       [SECRET]: "egress-secret",
       [ORIGIN]: CHATGPT,
-      [ROUTE]: "/backend-api/tbo/{dot}",
       [TRACE]: "2f1c7c0e-58a1-4d5a-9d0c-0d6a3a6f5b11"
     });
   });
@@ -104,18 +101,17 @@ describe("egress fetch", () => {
   it("owns the control headers: a caller value never reaches the proxy as authority or an upstream at all", async () => {
     const forged = () => new Headers({
       Accept: "application/json",
-      [SECRET]: "forged", [MANIFEST]: "[\"cookie\"]", [ORIGIN]: "https://attacker.example", [ROUTE]: "/forged"
+      [SECRET]: "forged", [MANIFEST]: "[\"cookie\"]", [ORIGIN]: "https://attacker.example"
     });
     const { binding, calls } = recordingBinding();
     const directFetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response("{}"));
-    const upstreamFetch = egressFetch(env({ CODEX_EGRESS: binding }), directFetch);
+    const upstreamFetch = egressFetch(env({ EGRESS_PROXY: binding }), directFetch);
 
     await upstreamFetch(`${CHATGPT}/backend-api/wham/usage`, { method: "GET", headers: forged() });
     const proxied = new Headers(calls[0]!.init.headers);
     expect(proxied.get(MANIFEST)).toBe(JSON.stringify(["accept"]));
     expect(proxied.get(SECRET)).toBe("egress-secret");
     expect(proxied.get(ORIGIN)).toBe(CHATGPT);
-    expect(proxied.has(ROUTE)).toBe(false);
     expect(proxied.get(TRACE)).toMatch(/^[0-9a-f-]{36}$/);
 
     const directHeaders = forged();
@@ -131,7 +127,7 @@ describe("egress fetch", () => {
     const directFetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response("{}"));
     const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" };
 
-    await egressFetch(env({ CODEX_EGRESS: binding }), directFetch)("https://auth.example/oauth/token", init);
+    await egressFetch(env({ EGRESS_PROXY: binding }), directFetch)("https://auth.example/oauth/token", init);
 
     expect(binding.fetch).not.toHaveBeenCalled();
     expect(directFetch).toHaveBeenCalledWith("https://auth.example/oauth/token", init);
@@ -142,7 +138,7 @@ describe("egress fetch", () => {
     const { binding } = recordingBinding();
     const directFetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 426 }));
 
-    await egressFetch(env({ CODEX_EGRESS: binding }), directFetch, "/backend-api/codex/responses")(
+    await egressFetch(env({ EGRESS_PROXY: binding }), directFetch)(
       `${CHATGPT}/backend-api/codex/responses`, { method: "GET", headers: new Headers({ Upgrade: "websocket" }) }
     );
 
@@ -153,21 +149,21 @@ describe("egress fetch", () => {
   it("fails closed on a missing binding or secret: nothing is sent and nothing falls back to a direct fetch", async () => {
     const directFetch = vi.fn();
     for (const missing of [undefined, null, {}, { fetch: "not-a-function" }]) {
-      await expect(egressFetch(env({ CODEX_EGRESS: missing }), directFetch)(`${CHATGPT}/x`))
-        .rejects.toMatchObject({ status: 500, code: "missing_codex_egress_binding" });
+      await expect(egressFetch(env({ EGRESS_PROXY: missing }), directFetch)(`${CHATGPT}/x`))
+        .rejects.toMatchObject({ status: 500, code: "missing_egress_proxy_binding" });
     }
     const { binding } = recordingBinding();
-    await expect(egressFetch(env({ CODEX_EGRESS: binding, CODEX_EGRESS_SECRET: "" }), directFetch)(`${CHATGPT}/x`))
-      .rejects.toMatchObject({ status: 500, code: "missing_codex_egress_secret" });
+    await expect(egressFetch(env({ EGRESS_PROXY: binding, EGRESS_PROXY_SECRET: "" }), directFetch)(`${CHATGPT}/x`))
+      .rejects.toMatchObject({ status: 500, code: "missing_egress_proxy_secret" });
     expect(directFetch).not.toHaveBeenCalled();
     expect(binding.fetch).not.toHaveBeenCalled();
   });
 
   it.each([
-    [{ CODEX_EGRESS: { fetch: () => Promise.reject(new Error("unused")) } }, "configured"],
-    [{ CODEX_EGRESS: undefined }, "missing"],
-    [{ CODEX_EGRESS: { fetch: "not-a-function" } }, "missing"],
-    [{ CODEX_EGRESS: { fetch: () => Promise.reject(new Error("unused")) }, CODEX_EGRESS_SECRET: "" }, "missing"]
+    [{ EGRESS_PROXY: { fetch: () => Promise.reject(new Error("unused")) } }, "configured"],
+    [{ EGRESS_PROXY: undefined }, "missing"],
+    [{ EGRESS_PROXY: { fetch: "not-a-function" } }, "missing"],
+    [{ EGRESS_PROXY: { fetch: () => Promise.reject(new Error("unused")) }, EGRESS_PROXY_SECRET: "" }, "missing"]
   ])("reports readiness of %j as %s without performing a request", (overrides, expected) => {
     expect(egressProxyReadiness(env(overrides as EnvOverrides))).toBe(expected);
   });
@@ -178,34 +174,34 @@ describe("forwarders beneath the egress policy", () => {
     const { binding, calls } = recordingBinding();
     const directFetch = vi.fn();
     const realGlobalFetch = vi.spyOn(globalThis, "fetch");
-    const vpcEnv = env({ CODEX_EGRESS: binding });
+    const vpcEnv = env({ EGRESS_PROXY: binding });
     const chatgpt = (path: string) => new URL(path, CHATGPT);
 
-    await forwardModels(
+    await forwardCodexBackend(
       new Request("https://relay.test/v1/models?client_version=0.99.0&x=a%2Fb"),
-      egressFetch(vpcEnv, directFetch, "/backend-api/codex/models"), token(),
-      chatgpt("/backend-api/codex/models?client_version=0.99.0&x=a%2Fb")
+      routed(vpcEnv, directFetch), requestContext(), token(),
+      chatgpt("/backend-api/codex/models?client_version=0.99.0&x=a%2Fb"), null
     );
-    await fetchCodexAccountResource(vpcEnv, token(), "/backend-api/wham/usage");
+    await fetchCodexAccountResource(egressFetch(vpcEnv, directFetch), token(), "/backend-api/wham/usage");
     await forwardResponses(
       new Request("https://relay.test/v1/responses", { method: "POST" }),
-      routed(vpcEnv, directFetch, "/backend-api/codex/responses"), requestContext(), token(),
+      routed(vpcEnv, directFetch), requestContext(), token(),
       chatgpt("/backend-api/codex/responses"), bodyStream()
     );
     await forwardCodexBackend(
       new Request("https://relay.test/backend-api/files/file_1/uploaded", { method: "POST" }),
-      routed(vpcEnv, directFetch, "/backend-api/files/{file_id}/uploaded"), requestContext(), token(),
+      routed(vpcEnv, directFetch), requestContext(), token(),
       chatgpt("/backend-api/files/file_1/uploaded"), bodyStream()
     );
 
     expect(directFetch).not.toHaveBeenCalled();
     expect(realGlobalFetch).not.toHaveBeenCalled();
     realGlobalFetch.mockRestore();
-    expect(calls.map(({ url, init }) => [init.method, url, new Headers(init.headers).get(ROUTE)])).toEqual([
-      ["GET", `${VPC_ORIGIN}/backend-api/codex/models?client_version=0.99.0&x=a%2Fb`, "/backend-api/codex/models"],
-      ["GET", `${VPC_ORIGIN}/backend-api/wham/usage`, "/backend-api/wham/usage"],
-      ["POST", `${VPC_ORIGIN}/backend-api/codex/responses`, "/backend-api/codex/responses"],
-      ["POST", `${VPC_ORIGIN}/backend-api/files/file_1/uploaded`, "/backend-api/files/{file_id}/uploaded"]
+    expect(calls.map(({ url, init }) => [init.method, url])).toEqual([
+      ["GET", `${VPC_ORIGIN}/backend-api/codex/models?client_version=0.99.0&x=a%2Fb`],
+      ["GET", `${VPC_ORIGIN}/backend-api/wham/usage`],
+      ["POST", `${VPC_ORIGIN}/backend-api/codex/responses`],
+      ["POST", `${VPC_ORIGIN}/backend-api/files/file_1/uploaded`]
     ]);
     for (const { init } of calls) {
       expect(init.redirect).toBe("manual");
@@ -220,7 +216,7 @@ describe("forwarders beneath the egress policy", () => {
       new Request("https://relay.test/v1/responses?stream=1", {
         method: "POST", body: "{}", headers: { Authorization: "Bearer caller-key", "X-Request-Tag": "t" }
       }),
-      routed(env({ CODEX_EGRESS: binding }), directFetch, "/v1/responses"),
+      routed(env({ EGRESS_PROXY: binding }), directFetch),
       {
         baseUrl: CHATGPT,
         accessToken: "provider-secret",
@@ -235,7 +231,6 @@ describe("forwarders beneath the egress policy", () => {
     expect(calls[0]!.url).toBe(`${VPC_ORIGIN}/v1/responses?stream=1`);
     const headers = new Headers(calls[0]!.init.headers);
     expect(headers.get(ORIGIN)).toBe(CHATGPT);
-    expect(headers.get(ROUTE)).toBe("/v1/responses");
     expect(headers.get("authorization")).toBe("Bearer provider-secret");
     expect(JSON.parse(headers.get(MANIFEST)!)).toEqual(expect.arrayContaining(["authorization", "x-request-tag"]));
   });
@@ -251,7 +246,7 @@ describe("forwarders beneath the egress policy", () => {
     try {
       await expect(forwardResponses(
         new Request("https://relay.test/v1/responses", { method: "POST" }),
-        routed(env({ CODEX_EGRESS: binding }), vi.fn(), "/backend-api/codex/responses"),
+        routed(env({ EGRESS_PROXY: binding }), vi.fn()),
         requestContext(), token(), new URL("/backend-api/codex/responses", CHATGPT), bodyStream()
       )).rejects.toMatchObject({ status: 502, code: "codex_upstream_transport_error" });
     } finally {
@@ -266,8 +261,8 @@ describe("forwarders beneath the egress policy", () => {
   it("reports a missing egress binding as this deployment's error, not an upstream failure", async () => {
     await expect(forwardResponses(
       new Request("https://relay.test/v1/responses", { method: "POST" }),
-      routed(env({ CODEX_EGRESS: undefined }), vi.fn(), "/backend-api/codex/responses"),
+      routed(env({ EGRESS_PROXY: undefined }), vi.fn()),
       requestContext(), token(), new URL("/backend-api/codex/responses", CHATGPT), bodyStream()
-    )).rejects.toMatchObject({ status: 500, code: "missing_codex_egress_binding" });
+    )).rejects.toMatchObject({ status: 500, code: "missing_egress_proxy_binding" });
   });
 });

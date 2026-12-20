@@ -266,7 +266,7 @@ describe("router admission", () => {
   it("creates a user, creates a key, authenticates models, then rejects revoked key", async () => {
     const fixture = makeFixture({
       env: {
-        CODEX_EGRESS_SECRET: "egress-secret"
+        EGRESS_PROXY_SECRET: "egress-secret"
       }
     });
     const created = await createUser(fixture, "alice@example.com");
@@ -298,12 +298,12 @@ describe("router admission", () => {
     expect(modelsBody.models.map((model) => model.slug)).toEqual(["upstream-model"]);
     expect(fixture.fetchCalls).toHaveLength(1);
     expect(fixture.fetchCalls[0]).toMatchObject({
-      url: `http://codex-egress.internal/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
+      url: `http://egress-proxy.internal/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
       method: "GET",
       authorization: "Bearer shared_access"
     });
     expect(fixture.fetchCalls[0].headers.get("Chatgpt-Account-Id")).toBe("acct_shared");
-    expect(fixture.fetchCalls[0].headers.get("X-Codex-Egress-Secret")).toBe("egress-secret");
+    expect(fixture.fetchCalls[0].headers.get("X-Egress-Secret")).toBe("egress-secret");
     expect(fixture.fetchCalls[0].headers.get("Originator")).toBe("codex_exec");
     expect(fixture.fetchCalls[0].headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
     expect(fixture.fetchCalls[0].headers.get("X-Future-Codex-Header")).toBe("preserve-me");

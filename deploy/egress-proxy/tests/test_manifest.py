@@ -14,7 +14,7 @@ import unittest
 
 
 from egress_test_support import (
-    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, ROUTE_HEADER, SECRET_HEADER, SHIM_DIR, TRACE_HEADER, target_headers,
+    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, PROXY_DIR, TRACE_HEADER, target_headers,
 )
 
 
@@ -59,7 +59,7 @@ def wait_until_healthy(port: int) -> None:
                 return
         except OSError:
             time.sleep(0.02)
-    raise AssertionError("egress shim did not become healthy")
+    raise AssertionError("egress proxy did not become healthy")
 
 
 class ManifestIsolationTest(unittest.TestCase):
@@ -70,29 +70,29 @@ class ManifestIsolationTest(unittest.TestCase):
         cls.upstream_thread = threading.Thread(target=cls.upstream.serve_forever, daemon=True)
         cls.upstream_thread.start()
         cls.secret = "manifest-fixture-secret"
-        cls.shim_port = unused_port()
+        cls.proxy_port = unused_port()
         stderr_file = tempfile.NamedTemporaryFile(prefix="egress-manifest-", suffix=".log", delete=False)
         cls.stderr_path = pathlib.Path(stderr_file.name)
         stderr_file.close()
         cls.stderr_writer = cls.stderr_path.open("w")
-        cls.shim = subprocess.Popen(
-            ["node", str(SHIM_DIR / "server.mjs")],
+        cls.proxy = subprocess.Popen(
+            ["node", str(PROXY_DIR / "server.mjs")],
             env={
                 **os.environ,
                 "BIND_HOST": "127.0.0.1",
-                "PORT": str(cls.shim_port),
-                "CODEX_EGRESS_SECRET": cls.secret,
-                "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
+                "PORT": str(cls.proxy_port),
+                "EGRESS_PROXY_SECRET": cls.secret,
+                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
             },
             stdout=subprocess.DEVNULL,
             stderr=cls.stderr_writer,
         )
-        wait_until_healthy(cls.shim_port)
+        wait_until_healthy(cls.proxy_port)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.shim.terminate()
-        cls.shim.wait(timeout=5)
+        cls.proxy.terminate()
+        cls.proxy.wait(timeout=5)
         cls.stderr_writer.close()
         cls.stderr_path.unlink(missing_ok=True)
         cls.upstream.shutdown()
@@ -102,7 +102,7 @@ class ManifestIsolationTest(unittest.TestCase):
     def test_selects_exact_manifest_set_and_removes_dynamic_transport_name(self) -> None:
         before = len(HeaderCaptureUpstream.requests)
         log_offset = len(self._logs())
-        connection = http.client.HTTPConnection("127.0.0.1", self.shim_port, timeout=5)
+        connection = http.client.HTTPConnection("127.0.0.1", self.proxy_port, timeout=5)
         connection.request("GET", "/backend-api/codex/models", headers={
             "Authorization": "Bearer shared-token",
             "X-End-To-End": "preserve-me",
@@ -141,7 +141,7 @@ class ManifestIsolationTest(unittest.TestCase):
             ([(MANIFEST_HEADER, json.dumps(["authorization", "authorization"]))], PROTOCOL["errors"]["invalidManifest"]),
             *[
                 ([(MANIFEST_HEADER, json.dumps([name]))], PROTOCOL["errors"]["internalManifest"])
-                for name in (SECRET_HEADER, ORIGIN_HEADER, ROUTE_HEADER, TRACE_HEADER, MANIFEST_HEADER)
+                for name in (SECRET_HEADER, ORIGIN_HEADER, TRACE_HEADER, MANIFEST_HEADER)
             ],
             ([("Connection", "X-Hop"), ("X-Hop", "hop-local-value"), (MANIFEST_HEADER, json.dumps(["authorization", "x-hop"]))], PROTOCOL["errors"]["internalManifest"]),
             ([(MANIFEST_HEADER, json.dumps(["authorization", "x-missing"]))], PROTOCOL["errors"]["unsatisfiedManifest"]),
@@ -167,7 +167,7 @@ class ManifestIsolationTest(unittest.TestCase):
             "",
             "",
         ]
-        with socket.create_connection(("127.0.0.1", self.shim_port), timeout=5) as client:
+        with socket.create_connection(("127.0.0.1", self.proxy_port), timeout=5) as client:
             client.sendall("\r\n".join(headers).encode())
             response = http.client.HTTPResponse(client)
             response.begin()

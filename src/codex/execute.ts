@@ -2,19 +2,14 @@
  * Codex (openai/codex) Execution Plan handlers.
  */
 import { bindCreatedMedia, forwardCodexWebSocket, requestedResource, requireMediaOwner } from "./media";
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
-import {
-  forwardCodexBackend,
-  forwardModels,
-  forwardResponses,
-  type CodexProviderTerminalOutcome
-} from "./adapter";
+import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
+import { forwardCodexBackend, forwardResponses, type CodexProviderTerminalOutcome } from "./adapter";
 import { HttpError } from "../errors";
 import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
-import type { CodexTransportObservation } from "./types";
+import type { CodexTransportObservation, FreshAccessToken } from "./types";
 import type { ExecutionDependencies, RequestContext } from "../types";
 import { requireFallbackIdentityVersion } from "../plans/identity-version";
 
@@ -26,13 +21,6 @@ function rememberCodexCaller(requestContext: RequestContext, request: Request, a
   requestContext.apiKeyId = auth.apiKey.id;
   requestContext.sessionId = request.headers.get(CODEX_SESSION_ID_HEADER) ?? undefined;
   requestContext.threadId = request.headers.get(CODEX_THREAD_ID_HEADER) ?? undefined;
-}
-
-function codexFreshToken(attempt: AdmittedProviderAttempt) {
-  return {
-    access_token: attempt.credential.accessToken,
-    ...(attempt.credential.accountId ? { account_id: attempt.credential.accountId } : {})
-  };
 }
 
 // Workers can expose a zero-length PATCH as a stream. Stop at the first byte.
@@ -67,92 +55,51 @@ export async function executeCodexPlan(
     plan.upstreamClientIdentity,
     request
   );
-  // The plan selects one ChatGPT Credential Slot. The caller key and Surface select its account.
-  if (plan.id === "codex.models") {
-    const attempt = await admitProviderAttempt({
-      env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
-    });
-    return await forwardModels(request, deps.fetch, codexFreshToken(attempt), upstreamUrl(plan, new URL(request.url)), {
-      upstreamClientIdentity: plan.upstreamClientIdentity,
-      fallbackIdentityVersion,
-      onTerminal: (outcome) => completeCodexProviderAttempt(attempt, outcome)
-    });
-  }
-  if (plan.id === "codex.responses") {
-    return await routeResponses(
-      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
-    );
-  }
   const url = new URL(request.url);
   let body = request.body;
-  if (plan.id === "codex.set_voice") {
-    const params = url.searchParams;
-    if (params.size !== 2 || params.get("feature") !== "voice_name" || !params.get("value")?.trim() || await hasPayload(body)) {
-      throw new HttpError(400, "Expected only voice_name and its value", "invalid_request_error", "invalid_voice_setting");
-    }
-    body = null;
-  }
-  // Pairing and the device socket use an enrollment bearer, never the member OAuth token.
-  const requiresServer = plan.id === "codex.remote_socket" || plan.id === "codex.personal_remote_pair"
-    || plan.id === "codex.personal_remote_pair_status";
-  const serverToken = requiresServer ? request.headers.get("x-agency-remote-token") : null;
-  if (requiresServer && (!serverToken || !/^[A-Za-z0-9._~+/-]+=*$/.test(serverToken))) {
-    throw new HttpError(400, "A remote control server token is required", "invalid_request_error", "remote_token_required");
-  }
-  const resource = requestedResource(url, plan.id);
-  const target = upstreamUrl(plan, url);
-  rememberCodexCaller(requestContext, request, auth);
-  const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal,
-    authorizeResource: resource
-      ? account => requireMediaOwner(env, auth, account, resource, deps.now())
-      : undefined
-  });
-  // A WebSocket is a different transport: a handshake, then a frame relay. Every HTTP operation
-  // takes the one Codex HTTP forwarder, whichever upstream its plan names.
-  if (plan.upgrade) {
-    return forwardCodexWebSocket(request, target, deps, ctx, attempt, plan, serverToken);
-  }
-  const token = serverToken ? { access_token: serverToken } : codexFreshToken(attempt);
-  const response = await forwardCodexBackend(request, deps, requestContext, token, target, body, {
-    upstreamClientIdentity: plan.upstreamClientIdentity,
-    fallbackIdentityVersion,
-    onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
-  });
-  if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
-  return bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.id, response, deps.now());
-}
-
-async function routeResponses(
-  request: Request,
-  env: Env,
-  ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
-  requestContext: RequestContext,
-  auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null
-): Promise<Response> {
-  rememberCodexCaller(requestContext, request, auth);
-  const route = publicExecutionPlanPath(plan);
-  const body = request.body;
-
   try {
+    if (plan.requestGuard === "voice_setting") {
+      const params = url.searchParams;
+      if (params.size !== 2 || params.get("feature") !== "voice_name" || !params.get("value")?.trim() || await hasPayload(body)) {
+        throw new HttpError(400, "Expected only voice_name and its value", "invalid_request_error", "invalid_voice_setting");
+      }
+      body = null;
+    }
+    const remoteToken = plan.upstreamCredential === "remote_token" ? request.headers.get("x-agency-remote-token") : null;
+    if (plan.upstreamCredential === "remote_token" && (!remoteToken || !/^[A-Za-z0-9._~+/-]+=*$/.test(remoteToken))) {
+      throw new HttpError(400, "A remote control server token is required", "invalid_request_error", "remote_token_required");
+    }
+    const resource = requestedResource(url, plan);
+    const target = upstreamUrl(plan, url);
+    rememberCodexCaller(requestContext, request, auth);
+    // The plan selects one ChatGPT Credential Slot. The caller key and Surface select its account.
     const attempt = await admitProviderAttempt({
-      env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
+      env, ctx, now: deps.now, fetch: deps.fetch, requestContext, auth, plan, signal: request.signal,
+      authorizeResource: resource
+        ? account => requireMediaOwner(env, auth, account, resource, deps.now())
+        : undefined
     });
-    const onTerminal = (outcome: CodexProviderTerminalOutcome) => {
-      settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome, {
-        errorCode: outcome.errorCode ?? undefined,
-        observation: outcome.observation
-      });
-    };
-    return await forwardResponses(request, deps, requestContext, codexFreshToken(attempt), upstreamUrl(plan, new URL(request.url)), body, {
-      onTerminal,
+    const token: FreshAccessToken = remoteToken
+      ? { access_token: remoteToken }
+      : {
+        access_token: attempt.credential.accessToken,
+        ...(attempt.credential.accountId ? { account_id: attempt.credential.accountId } : {})
+      };
+    // A WebSocket is a different transport: a handshake, then a frame relay.
+    if (plan.upgrade) return await forwardCodexWebSocket(request, target, deps, ctx, attempt, plan, token);
+    const route = publicExecutionPlanPath(plan);
+    const options = {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
-      waitUntil: (promise) => ctx.waitUntil(promise)
-    });
+      onTerminal: (outcome: CodexProviderTerminalOutcome) =>
+        settleCodexTerminal(ctx, deps, requestContext, auth, attempt, route, outcome),
+      waitUntil: (promise: Promise<void>) => ctx.waitUntil(promise)
+    };
+    // Every HTTP operation takes one forwarder; the plan says whether its response is observed.
+    const forward = plan.usageObserver === "responses" ? forwardResponses : forwardCodexBackend;
+    const response = await forward(request, deps, requestContext, token, target, body, options);
+    if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
+    return await bindCreatedMedia(env, auth, attempt.credential.physicalAccountId, plan.createdResource, response, deps.now());
   } catch (error) {
     void body?.cancel().catch(() => undefined);
     if (request.signal.aborted && !(error instanceof HttpError)) {
@@ -169,11 +116,17 @@ function settleCodexTerminal(
   auth: AuthenticatedUser,
   attempt: AdmittedProviderAttempt,
   route: string,
-  outcome: CodexProviderTerminalOutcome,
-  detail: { errorCode?: string; observation?: CodexTransportObservation } = {}
+  outcome: CodexProviderTerminalOutcome
 ): void {
   if (!outcome.attempted) return;
-  const completion = completeCodexProviderAttempt(attempt, outcome);
+  const completion = attempt.complete({
+    requestStatus: outcome.requestStatus,
+    providerResult: outcome.providerResult,
+    upstreamStatus: outcome.upstreamStatus,
+    errorCode: outcome.errorCode,
+    usage: outcome.usage,
+    observation: outcome.observation
+  });
   ctx.waitUntil(completion.then((result) => {
     logOutcome(
       deps,
@@ -183,25 +136,11 @@ function settleCodexTerminal(
       outcome.requestStatus,
       outcome.upstreamStatus,
       route,
-      detail.errorCode,
-      detail.observation,
+      outcome.errorCode ?? undefined,
+      outcome.observation,
       result.accountingCommitted ? undefined : "request_accounting_failed"
     );
   }));
-}
-
-function completeCodexProviderAttempt(
-  attempt: AdmittedProviderAttempt,
-  outcome: CodexProviderTerminalOutcome
-) {
-  return attempt.complete({
-    requestStatus: outcome.requestStatus,
-    providerResult: outcome.providerResult,
-    upstreamStatus: outcome.upstreamStatus,
-    errorCode: outcome.errorCode,
-    usage: outcome.usage,
-    observation: outcome.observation
-  });
 }
 
 function logOutcome(

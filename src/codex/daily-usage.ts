@@ -153,6 +153,7 @@ function submittedDate(value: unknown, today: string): string {
 
 export async function saveDailyUsageSettings(
   env: Env,
+  upstreamFetch: typeof fetch,
   actor: CredentialActor,
   accountId: string,
   fields: Record<string, unknown>,
@@ -199,7 +200,7 @@ export async function saveDailyUsageSettings(
     } catch {
       throw allowanceUnavailable();
     }
-    const upstream = await readCodexUsage(env, credential, signal);
+    const upstream = await readCodexUsage(upstreamFetch, credential, signal);
     const decisionAt = clock();
     if (today !== dailyUsageDate(decisionAt)) throw settingsChanged();
     const allowance = upstream.status === "available" ? readCodexLongAllowance(upstream.data, decisionAt) : null;
@@ -258,12 +259,13 @@ function dailyLimitReached(at: Date): HttpError {
   return new HttpError(429, `Daily subscription usage limit reached. The daily allowance resets at ${next.toISOString()}.`,
     "rate_limit_error", "subscription_daily_usage_exhausted", { headers: new Headers({
       "Retry-After": String(Math.ceil((next.getTime() - at.getTime()) / 1000)),
-      "X-Mini-Daily-Usage-Reset-At": next.toISOString()
+      "X-Agency-Daily-Usage-Reset-At": next.toISOString()
     }) });
 }
 
 export async function enforceCodexDailyUsage(
   env: Env,
+  upstreamFetch: typeof fetch,
   accountId: string,
   rawPolicy: string,
   credential: FreshAccessToken,
@@ -274,7 +276,7 @@ export async function enforceCodexDailyUsage(
   const initialLimit = effectiveLimit(parsePolicy(rawPolicy), startedAt);
   if (!initialLimit) return;
   if (initialLimit.percent === 0) throw dailyLimitReached(startedAt);
-  const upstream = await readCodexUsage(env, credential, signal);
+  const upstream = await readCodexUsage(upstreamFetch, credential, signal);
   const observedAt = now();
   const day = dailyUsageDate(startedAt);
   const window = upstream.status === "available" ? readCodexLongAllowance(upstream.data, observedAt) : null;

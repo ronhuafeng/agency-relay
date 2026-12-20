@@ -166,7 +166,7 @@ describe("inherited surface allowances", () => {
   });
 
   it("admits at most one of two competing inherited requests", async () => {
-    const root = mkdtempSync(join(tmpdir(), "mini-credit-"));
+    const root = mkdtempSync(join(tmpdir(), "relay-credit-"));
     try {
       const file = join(root, "credit.sqlite");
       const db = createTestD1({ file });
@@ -250,7 +250,7 @@ describe("member and operator allowance routes", () => {
     fixture.db.seedConsoleUser({ id: "allowance_admin", email: "allowance-admin@example.com", role: "admin" });
     {
       const member = await handleRequest(new Request("https://admin.example.test/me/credits?user_id=" + other.user.id, {
-        headers: { Cookie: `__Host-mini-console=${await consoleCookie(fixture, "allowance-owner@example.com")}` }
+        headers: { Cookie: `__Host-agency-console=${await consoleCookie(fixture, "allowance-owner@example.com")}` }
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(member.status).toBe(200);
       expect(member.headers.get("Cache-Control")).toBe("no-store");
@@ -261,7 +261,7 @@ describe("member and operator allowance routes", () => {
       const denied = await handleRequest(new Request("https://admin.example.test/admin/ui/credit-defaults/codex", {
         method: "POST",
         headers: {
-          Cookie: `__Host-mini-console=${await consoleCookie(fixture, "allowance-owner@example.com")}`,
+          Cookie: `__Host-agency-console=${await consoleCookie(fixture, "allowance-owner@example.com")}`,
           "Content-Type": "application/json",
           Origin: "https://admin.example.test"
         },

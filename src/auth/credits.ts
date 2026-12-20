@@ -719,7 +719,7 @@ function surfaceExhausted(input: { user_id: string; surface_grant: string; plan_
     {
       headers: new Headers({
         "Retry-After": String(retryAfterSeconds),
-        "X-Mini-Credit-Reset-At": resetAt
+        "X-Agency-Credit-Reset-At": resetAt
       })
     }
   );

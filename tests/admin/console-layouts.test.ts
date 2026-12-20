@@ -27,7 +27,7 @@ function fixture(onPrepare?: (sql: string) => void) {
   }
   const open = async (path:string, identity='admin') => {
     const session = await createConsoleSession(f.env,{id:identity,email:`${identity}@example.com`,sessionEpoch:0},new Date(at));
-    const response = await handleRequest(new Request(`https://admin.example.test${path}`,{headers:{Cookie:`__Host-mini-console=${session}`}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
+    const response = await handleRequest(new Request(`https://admin.example.test${path}`,{headers:{Cookie:`__Host-agency-console=${session}`}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
     expect(response.status).toBe(200); return new JSDOM(await response.text()).window.document;
   };
   return {db,open};
@@ -427,7 +427,7 @@ it('recovers a failed document read without including identity or changing the J
   f.db.seedConsoleUser({id:'admin',email:'admin@example.com',role:'admin'});
   const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
   const env={...f.env,DB:new Proxy(f.env.DB,{get(target,field){if(field==="prepare") throw new Error("private read diagnostic");return Reflect.get(target,field);}})};
-  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-mini-console='+cookie,Accept:accept}}),env,f.ctx,{...f.deps,now:()=>new Date(at)});
+  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),env,f.ctx,{...f.deps,now:()=>new Date(at)});
   const document=await read('text/html');
   expect(document.status).toBe(503);
   const html=await document.text();

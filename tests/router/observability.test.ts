@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../../src/errors";
 import type { ExecutionDependencies } from "../../src/types";
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
+import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 
 const mocks = vi.hoisted(() => ({
   commitProviderAttemptAccounting: vi.fn(async () => undefined),
@@ -74,13 +74,13 @@ describe("router transport observability", () => {
     let forwardedTraceId: string | null = null;
     const env = environment(async (_input, init) => {
       const forwardedHeaders = new Headers(init?.headers);
-      forwardedTraceId = forwardedHeaders.get("x-mini-transport-trace-id");
+      forwardedTraceId = forwardedHeaders.get("x-egress-trace-id");
       expect(recordedEvents(logSpy.mock.calls, "codex_responses_upstream_dispatch")).toEqual([{
         event: "codex_responses_upstream_dispatch",
         transport_trace_id: forwardedTraceId,
         ingress_at_ms: arrival
       }]);
-      expect(forwardedHeaders.get("x-mini-header-manifest")).not.toContain("x-mini-transport-trace-id");
+      expect(forwardedHeaders.get("x-egress-manifest")).not.toContain("x-egress-trace-id");
       return new Response(new ReadableStream({
         start(controller) {
           for (const chunk of chunks) {
@@ -92,7 +92,7 @@ describe("router transport observability", () => {
         status: 200,
         headers: {
           "Content-Type": "text/event-stream",
-          "X-Mini-Transport-Trace-Id": prohibitedValues[9]
+          "X-Egress-Trace-Id": prohibitedValues[9]
         }
       });
     }, prohibitedValues);
@@ -109,7 +109,7 @@ describe("router transport observability", () => {
           "X-Test-Refresh": prohibitedValues[2],
           "X-Test-Id-Token": prohibitedValues[3],
           "X-Client-Request-Id": "caller-controlled-request-id",
-          "X-Mini-Transport-Trace-Id": prohibitedValues[8]
+          "X-Egress-Trace-Id": prohibitedValues[8]
         },
         body: JSON.stringify({
           model: "gpt-5.4",
@@ -126,7 +126,7 @@ describe("router transport observability", () => {
       }), env, { waitUntil: (promise) => waits.push(promise) }, { ...dependencies(env), now: () => new Date(now) });
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("X-Mini-Transport-Trace-Id")).toBeNull();
+      expect(response.headers.get("X-Egress-Trace-Id")).toBeNull();
       now += 60_000;
       expect(mocks.commitProviderAttemptAccounting).not.toHaveBeenCalled();
       await expect(response.text()).resolves.toBe(chunks.join(""));
@@ -141,7 +141,7 @@ describe("router transport observability", () => {
       const outcome = onlyWorkerOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
         event: "worker_request_outcome",
-        schema_version: 1,
+        schema_version: 2,
         ingress_at_ms: arrival,
         request_id: "caller-controlled-request-id",
         user_id: "user_observation",
@@ -342,7 +342,7 @@ describe("router transport observability", () => {
     const waits: Promise<unknown>[] = [];
     const tracesAtEgress: string[] = [];
     const env = environment(async (_input, init) => {
-      tracesAtEgress.push(new Headers(init?.headers).get("x-mini-transport-trace-id")!);
+      tracesAtEgress.push(new Headers(init?.headers).get("x-egress-trace-id")!);
       if (tracesAtEgress.length === 2) throw new Error("Synthetic egress transport failure");
       return new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n', {
         headers: { "Content-Type": "text/event-stream" }
@@ -515,12 +515,12 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
     TOKEN_ENCRYPTION_KEY_V1: "encryption-secret",
     API_KEY_HASH_PEPPER: "pepper-secret",
     ADMIN_SECRET: prohibitedValues[6] ?? "admin-secret",
-    CODEX_EGRESS_SECRET: prohibitedValues[7] ?? "egress-secret",
+    EGRESS_PROXY_SECRET: prohibitedValues[7] ?? "egress-secret",
     CODEX_OAUTH_TOKEN_URL: "https://auth.example.test",
     CODEX_CLIENT_ID: "client",
     REQUEST_AUDIT_RETENTION_DAYS: "30",
     // Codex egress leaves only through the VPC binding; the same upstream double stands in.
-    CODEX_EGRESS: { fetch: fetchImpl },
+    EGRESS_PROXY: { fetch: fetchImpl },
     _fetch: fetchImpl
   } as unknown as Env & { _fetch: typeof fetch };
 }

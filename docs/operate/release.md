@@ -78,9 +78,9 @@ repository secret `WRANGLER_PRODUCTION_SETTINGS`. Supply a JSON
 object with `name` (Worker name), `databaseName`, `databaseId`, `routes` (the
 existing Wrangler route array), and `vars` with exactly
 `ADMIN_DASHBOARD_HOST`, `CONSOLE_EMAIL_DOMAIN` and `RUNTIME_MCP_ORIGIN`, plus
-`codexEgressServiceId`, the production Codex egress VPC Service UUID. The public
+`egressProxyServiceId`, the production Codex egress VPC Service UUID. The public
 template declares no VPC Service because local `wrangler dev` cannot emulate one; the
-`CODEX_EGRESS` binding exists only in the production configuration. Include the MCP and console Custom Domains in `routes`.
+`EGRESS_PROXY` binding exists only in the production configuration. Include the MCP and console Custom Domains in `routes`.
 The MCP origin is HTTPS without a trailing slash. The candidate archive contains
 the local template. The production file and Wrangler command output stay on
 the release runner. Public results omit production configuration values.
@@ -105,7 +105,7 @@ Worker version upload/deployment and read-only D1 ledger verification;
 credentials. `CLOUDFLARE_API_TOKEN` is an account-owned token limited to Workers
 Scripts Edit (version upload/deployment and readback), D1 Read (the preflight
 `d1_migrations` query) and Connectivity Directory Bind (uploading a version with the
-`CODEX_EGRESS` VPC Service binding). Do not widen its authority to bypass a blocked
+`EGRESS_PROXY` VPC Service binding). Do not widen its authority to bypass a blocked
 preflight; creating or editing VPC Services, tunnels, routes or DNS is operator work
 with separate credentials.
 
@@ -121,7 +121,7 @@ migration. A forward recovery build must retain the new class/binding and curren
 schema while restoring the required behavior. Do not delete the namespace to
 recover code. See [Cloudflare's lifecycle deployment contract](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/with-durable-objects/#durable-object-class-lifecycle-changes).
 
-Reachability smoke includes Worker `/healthz`, operator `/admin/readiness` with `codex_egress: configured`, and the affected exact client surface. Models reachability is not a completed task. Changed Responses/transport paths require their owning bounded semantic evidence, not unrelated clients' release state.
+Reachability smoke includes Worker `/healthz`, operator `/admin/readiness` with `egress_proxy: configured`, and the affected exact client surface. Models reachability is not a completed task. Changed Responses/transport paths require their owning bounded semantic evidence, not unrelated clients' release state.
 
 ## Diagnose before modifying authority
 
@@ -131,13 +131,14 @@ A timeout or missing task result is not evidence that ChatGPT credentials are wr
 
 ## Egress proxy operations
 
-The egress proxy is the Node process in `deploy/codex-egress-shim/`. Its directory, systemd unit,
-VPC binding (`CODEX_EGRESS`) and secret (`CODEX_EGRESS_SECRET`) keep their deployed names.
-The production node is accessed through the operator's SSH alias
+The egress proxy is the Node process in `deploy/egress-proxy/`. On the node it lives in
+`~/egress-proxy` and runs as `egress-proxy.service`; `egress-tunnel.service` runs its
+cloudflared connector. The Worker reaches it through the VPC binding `EGRESS_PROXY` and
+authenticates with the secret `EGRESS_PROXY_SECRET`. The production node is accessed through the operator's SSH alias
 `egress-sg`. Use that alias for maintenance; resolve its address and SSH identity
 from the operator's private configuration, not a hardcoded IP or key path.
 
-The Worker reaches the node only through the `CODEX_EGRESS` Workers VPC Service
+The Worker reaches the node only through the `EGRESS_PROXY` Workers VPC Service
 ([invariant](../develop/responses.md)): an `http` Service on the `egress-sg` tunnel
 targeting the proxy at `127.0.0.1:8789`. The node has no public Worker-facing hostname.
 The connector must stay on cloudflared 2025.7.0 or later with the QUIC protocol and
@@ -147,10 +148,10 @@ and active artifact directory on `egress-sg`.
 Use release-identified directories, with `current` selecting the active release.
 Runtime files are `server.mjs`, `node-transport-adapter.mjs`,
 `transport-lifecycle.mjs` and `egress-protocol.json`. Keep the proxy and cloudflared
-units active/enabled; unit definitions remain under `deploy/codex-egress-shim/`.
+units active/enabled; unit definitions remain under `deploy/egress-proxy/`.
 Read the Tunnel readiness address from its service configuration. `.env` and
 `.tunnel-token` in the service directory are service-user-only. Worker and proxy
-`CODEX_EGRESS_SECRET` must agree. The proxy reads no upstream setting and holds no list
+`EGRESS_PROXY_SECRET` must agree. The proxy reads no upstream setting and holds no list
 of routes or upstreams: it forwards to the https origin each authenticated request names.
 Which origins use it is the Worker's egress policy, so the proxy is redeployed only when
 the proxy's own code or the Worker-to-proxy protocol changes. Egress changes require `pnpm run egress:test` and
@@ -160,7 +161,7 @@ For a `cloudflared` security update, follow the [official update guide](https://
 and preserve the installation method: use the same package manager for managed
 packages, or the official updater for a standalone binary. Select a release that
 includes the required security fixes and verify the downloaded artifact before
-restarting `cloudflared-codex.service`. A connector-only update does not require a
+restarting `egress-tunnel.service`. A connector-only update does not require a
 proxy restart or a Worker deployment. Stopping a connector can interrupt active
 SSE requests; do not promise connection continuity from replica count alone.
 
@@ -173,10 +174,10 @@ security advisory if recovery is needed.
 
 Creating or editing a VPC Service requires Connectivity Directory Admin; attaching
 it to a Worker requires Bind, and any account member with Bind can attach it to any
-Worker, so `CODEX_EGRESS_SECRET` remains the egress authentication. `wrangler vpc
+Worker, so `EGRESS_PROXY_SECRET` remains the egress authentication. `wrangler vpc
 service update` replaces the whole configuration: read the full Service back after
 every write. To replace the Service, create the new one and read it back, set
-`codexEgressServiceId` in the private production settings, release with an approved
+`egressProxyServiceId` in the private production settings, release with an approved
 configuration change, and run a bounded smoke whose transport trace correlates the
 Worker outcome with egress acceptance and outcome. Recover with a previous VPC-bound
 version or by restoring the Service, tunnel or proxy.
@@ -184,22 +185,22 @@ version or by restoring the Service, tunnel or proxy.
 ### Deploy or roll back the egress proxy
 
 A proxy release is the four runtime files built from one commit, stored in
-`~/codex-egress-shim/releases/<full SHA>/` on `egress-sg`. `current` is a symlink to
-the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
+`~/egress-proxy/releases/<full SHA>/` on `egress-sg`. `current` is a symlink to
+the active release, and `egress-proxy.service` runs `current/server.mjs`.
 
 1. On a clean checkout of the commit to deploy, run `pnpm install --frozen-lockfile`,
    `pnpm run egress:build` and `pnpm run egress:test`. The build must leave
    `git status` clean, because the committed `.mjs` files are what get deployed.
-2. Read back the node: `readlink ~/codex-egress-shim/current` (this is the rollback
+2. Read back the node: `readlink ~/egress-proxy/current` (this is the rollback
    target), both units active, and `curl -s 127.0.0.1:8789/healthz` returning `ok`.
 3. Create `releases/<SHA>/` and copy `server.mjs`, `node-transport-adapter.mjs`,
    `transport-lifecycle.mjs` and `egress-protocol.json` into it. Never overwrite an
    existing release directory. Compare `sha256sum` on the node with the checkout.
 4. Switch and restart:
-   `ln -sfn ~/codex-egress-shim/releases/<SHA> ~/codex-egress-shim/current`, then
-   `sudo systemctl restart codex-egress-shim.service`. The outgoing process closes its listener on
+   `ln -sfn ~/egress-proxy/releases/<SHA> ~/egress-proxy/current`, then
+   `sudo systemctl restart egress-proxy.service`. The outgoing process closes its listener on
    SIGTERM or SIGINT. It keeps admitted streams open until they finish or
-   `CODEX_EGRESS_DRAIN_TIMEOUT_MS` expires (default 25000 ms). New connections
+   `EGRESS_PROXY_DRAIN_TIMEOUT_MS` expires (default 25000 ms). New connections
    are refused. Requests arriving on an existing connection, including
    `/healthz`, receive 503 while draining. A clean drain exits 0. At the
    deadline it closes the remaining connections and exits 1. Look for
@@ -209,7 +210,7 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
 5. Verify: the unit is active, `/healthz` returns `ok`, `readlink current` names the
    new SHA, and one bounded request shows `egress_request_accepted` and
    `egress_transport_outcome` with `transport_trace_status: ok` in the proxy journal,
-   its `path` being a route label (`-` for a request the Worker did not label).
+   its `origin` being the upstream origin. The proxy never logs a path.
 6. If the change also needs a Worker release, approve it as described above. Neither
    side carries compatibility code for the other's previous version, so order the two
    deployments by what each side requires: a side that only starts sending what the
@@ -218,7 +219,7 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
 7. To roll back, point `current` at the previous release directory, restart, and
    repeat step 5. Roll back in the reverse of the deployment order.
 
-When a unit file under `deploy/codex-egress-shim/` changes, install it to
+When a unit file under `deploy/egress-proxy/` changes, install it to
 `/etc/systemd/system/` and run `sudo systemctl daemon-reload` before the restart.
 Record the deployed SHA and the readback in the owning issue.
 

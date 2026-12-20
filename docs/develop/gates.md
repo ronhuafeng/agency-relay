@@ -167,7 +167,7 @@ remove another task's browsers.
 
 Local layout and reachability checks use platform system fonts. Missing Linux
 reference fonts must not block those checks. The [browser workflow](../../.github/workflows/console-browser.yml)
-uses its explicit Linux reference environment and `MINI_BROWSER_REFERENCE_FONTS=1`;
+uses its explicit Linux reference environment and `BROWSER_REFERENCE_FONTS=1`;
 [visual tests](../../tests/browser/visual.spec.ts) check those font inputs.
 Do not replace checksums to hide an environment change. The declared CSS stack
 does not prove which font resolved every glyph.

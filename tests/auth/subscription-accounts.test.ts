@@ -387,7 +387,7 @@ function makeSubscriptionFixture(options: { fetch?: typeof fetch } = {}) {
   };
 
   const env = {
-    CODEX_EGRESS_SECRET: "egress-secret",
+    EGRESS_PROXY_SECRET: "egress-secret",
     CODEX_OAUTH_TOKEN_URL: "https://auth.openai.test/oauth/token",
     CODEX_CLIENT_ID: "client",
     TOKEN_ENCRYPTION_KEY_V1: "secret",

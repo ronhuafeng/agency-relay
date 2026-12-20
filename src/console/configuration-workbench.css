@@ -1,4 +1,4 @@
-/* Client setup owns this composition; colors and controls remain Mini-owned. */
+/* Client setup owns this composition; colors and controls remain Relay-owned. */
 .setup-context-picker { min-width:0; border:var(--control-divider) solid var(--border); background:var(--card); }
 .setup-context-picker>summary { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:var(--space-4); min-height:var(--control-target); padding:var(--space-3) var(--space-4); cursor:pointer; list-style:none; }
 .setup-context-picker>summary::-webkit-details-marker { display:none; }

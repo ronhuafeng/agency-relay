@@ -203,8 +203,8 @@ describe("Native Provider Execution adapter", () => {
         "x-real-ip",
         "true-client-ip",
         "via",
-        "x-mini-route-policy-trace-id",
-        "x-codex-egress-secret",
+        "x-agency-route-policy-trace-id",
+        "x-egress-secret",
         "chatgpt-account-id"
       ]) {
         expect(headers.get(removed)).toBeNull();
@@ -244,8 +244,8 @@ describe("Native Provider Execution adapter", () => {
           "X-Real-IP": "192.0.2.1",
           "True-Client-IP": "192.0.2.1",
           Via: "proxy",
-          "X-Mini-Route-Policy-Trace-Id": "forged",
-          "X-Codex-Egress-Secret": "forged",
+          "X-Agency-Route-Policy-Trace-Id": "forged",
+          "X-Egress-Secret": "forged",
           "Chatgpt-Account-Id": "forged",
           "x-client-version": "future-version",
           "x-client-beta": "future-beta",
@@ -283,10 +283,10 @@ describe("Native Provider Execution adapter", () => {
         "CF-Ray": "provider-ray",
         "CF-Access-Client-Id": "secret-internal",
         "CF-Access-Client-Secret": "secret-internal",
-        "X-Mini-Future": "secret-internal",
-        "X-Mini-Header-Manifest": "[\"secret\"]",
-        "X-Mini-Transport-Trace-Id": "secret-internal",
-        "X-Codex-Egress-Secret": "secret-internal",
+        "X-Agency-Future": "secret-internal",
+        "X-Egress-Manifest": "[\"secret\"]",
+        "X-Egress-Trace-Id": "secret-internal",
+        "X-Egress-Secret": "secret-internal",
         "Chatgpt-Account-Id": "secret-internal",
         Via: "1.1 provider-edge",
         Connection: "keep-alive, X-Hop",
@@ -315,10 +315,10 @@ describe("Native Provider Execution adapter", () => {
     expect(response.headers.get("CF-Ray")).toBe("provider-ray");
     expect(response.headers.get("CF-Access-Client-Id")).toBeNull();
     expect(response.headers.get("CF-Access-Client-Secret")).toBeNull();
-    expect(response.headers.get("X-Mini-Future")).toBeNull();
-    expect(response.headers.get("X-Mini-Header-Manifest")).toBeNull();
-    expect(response.headers.get("X-Mini-Transport-Trace-Id")).toBeNull();
-    expect(response.headers.get("X-Codex-Egress-Secret")).toBeNull();
+    expect(response.headers.get("X-Agency-Future")).toBeNull();
+    expect(response.headers.get("X-Egress-Manifest")).toBeNull();
+    expect(response.headers.get("X-Egress-Trace-Id")).toBeNull();
+    expect(response.headers.get("X-Egress-Secret")).toBeNull();
     expect(response.headers.get("Chatgpt-Account-Id")).toBeNull();
     expect(response.headers.get("Via")).toBe("1.1 provider-edge");
     expect(response.headers.get("X-Hop")).toBeNull();

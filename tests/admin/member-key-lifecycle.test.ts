@@ -14,8 +14,8 @@ async function fixture() {
     INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('account','shared','Synthetic','production','active','t','t');
     INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','account','t','t');`);
   await fixture.tokenAuthority.saveToken({auth_id:"account",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
-  const post=(path:string,body:Record<string,string>,cookie=token)=>handleRequest(new Request(host+path,{method:"POST",headers:{Cookie:`__Host-mini-console=${cookie}`,Origin:host,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)}),fixture.env,fixture.ctx,fixture.deps);
-  const get=(path:string)=>handleRequest(new Request(host+path,{headers:{Cookie:`__Host-mini-console=${token}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);
+  const post=(path:string,body:Record<string,string>,cookie=token)=>handleRequest(new Request(host+path,{method:"POST",headers:{Cookie:`__Host-agency-console=${cookie}`,Origin:host,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)}),fixture.env,fixture.ctx,fixture.deps);
+  const get=(path:string)=>handleRequest(new Request(host+path,{headers:{Cookie:`__Host-agency-console=${token}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);
   return {db,post,get,principal,now};
 }
 const submission=()=>`submit_${crypto.randomUUID()}`;

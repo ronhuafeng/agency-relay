@@ -16,7 +16,7 @@ describe("console design checks", () => {
     expect(rejected.errored).toBe(true);
     const rules = rejected.results[0]?.warnings.map((warning) => warning.rule) ?? [];
     expect(rules).toContain("color-no-hex");
-    expect(rules).toContain("mini/token-policy");
+    expect(rules).toContain("relay/token-policy");
   });
 
   it("accepts a structural custom property and rejects a local elevation alias", async () => {
@@ -32,14 +32,14 @@ describe("console design checks", () => {
       configFile: "stylelint.config.mjs",
     });
     expect(laundered.errored).toBe(true);
-    expect(laundered.results[0]?.warnings.some((warning) => warning.rule === "mini/token-policy")).toBe(true);
+    expect(laundered.results[0]?.warnings.some((warning) => warning.rule === "relay/token-policy")).toBe(true);
     const fallback = await stylelint.lint({
       code: ".sample { --local-color: var(--primary, red); color: var(--local-color); }\n",
       codeFilename: "src/console/fallback.css",
       configFile: "stylelint.config.mjs",
     });
     expect(fallback.errored).toBe(true);
-    expect(fallback.results[0]?.warnings.some((warning) => warning.rule === "mini/token-policy")).toBe(true);
+    expect(fallback.results[0]?.warnings.some((warning) => warning.rule === "relay/token-policy")).toBe(true);
     expect(fallback.results[0]?.warnings.some((warning) => warning.rule === "color-no-hex")).toBe(false);
     const chain = await stylelint.lint({
       code: ".sample { --shape: 24px; --visual-alias: var(--shape); border-radius: var(--visual-alias); }\n",
@@ -47,7 +47,7 @@ describe("console design checks", () => {
       configFile: "stylelint.config.mjs",
     });
     expect(chain.errored).toBe(true);
-    expect(chain.results[0]?.warnings.some((warning) => warning.rule === "mini/token-policy" && warning.text.includes("--visual-alias"))).toBe(true);
+    expect(chain.results[0]?.warnings.some((warning) => warning.rule === "relay/token-policy" && warning.text.includes("--visual-alias"))).toBe(true);
   });
 
   it("rejects an arbitrary visual class and an authored color style", async () => {
@@ -58,7 +58,7 @@ describe("console design checks", () => {
     const visual = await eslint.lintText('export function Sample() { return <div style={{ color: "#fff" }} />; }\n', {
       filePath: "src/console/ui/sample.tsx",
     });
-    expect(visual[0]?.messages.some((message) => message.ruleId === "mini/visual-style")).toBe(true);
+    expect(visual[0]?.messages.some((message) => message.ruleId === "relay/visual-style")).toBe(true);
     const tokenClass = await eslint.lintText('export function Sample() { return <div className="bg-primary" />; }\n', {
       filePath: "src/console/ui/sample.tsx",
     });

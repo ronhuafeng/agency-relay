@@ -29,6 +29,6 @@ export async function credentialEventsResponse(request: Request, env: Env): Prom
   if (!env.CREDENTIAL_EVENTS) throw new HttpError(503, "Notifications unavailable", "server_error", "credential_events_unavailable");
   const sessionHash = await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token);
   return credentialEvents(env).fetch(new Request("https://credential-events.internal/", {
-    headers: { Upgrade: "websocket", "X-Mini-Session-Hash": sessionHash }
+    headers: { Upgrade: "websocket", "X-Agency-Session-Hash": sessionHash }
   }));
 }

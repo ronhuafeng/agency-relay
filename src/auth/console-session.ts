@@ -3,7 +3,7 @@ import { d1ChangeCount } from "../records";
 import { HttpError } from "../errors";
 import { base64UrlEncode, hmacSha256Hex, nowIso, parseIsoMillis } from "../crypto";
 
-export const CONSOLE_COOKIE = "__Host-mini-console";
+export const CONSOLE_COOKIE = "__Host-agency-console";
 const SESSION_SECONDS = 8 * 60 * 60;
 
 function loginIdentityChanged(): HttpError {

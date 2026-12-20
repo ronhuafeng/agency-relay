@@ -10,7 +10,7 @@ const now=new Date("2026-10-02T00:00:00.000Z");
 let fixtureDirectory: string;
 beforeAll(async () => {
   mkdirSync("tmp", { recursive: true });
-  fixtureDirectory = mkdtempSync(join(process.cwd(), "tmp/mini-issue-race-"));
+  fixtureDirectory = mkdtempSync(join(process.cwd(), "tmp/relay-issue-race-"));
   await build({
     entryPoints: ["tests/auth/member-issue-race-worker.ts"], outfile: join(fixtureDirectory, "worker.mjs"),
     bundle: true, platform: "node", format: "esm", packages: "external",

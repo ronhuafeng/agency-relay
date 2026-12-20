@@ -33,7 +33,7 @@ let consoleHandler: Promise<ConsoleHandler> | null = null;
 function loadConsoleHandler(): Promise<ConsoleHandler> {
   return consoleHandler ??= (async () => {
     mkdirSync("tmp", { recursive: true });
-    const directory = mkdtempSync(join(process.cwd(), "tmp/mini-browser-module-"));
+    const directory = mkdtempSync(join(process.cwd(), "tmp/relay-browser-module-"));
     const entry = join(directory, "worker.mjs");
     try {
       await build({ entryPoints: ["src/router.ts"], outfile: entry, bundle: true, platform: "node", format: "esm", packages: "external", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent" });
@@ -49,7 +49,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   const timings: Array<{ kind: "html" | "script" | "other"; handlerMs: number }> = [];
   mkdirSync("tmp", { recursive: true });
   const handleRequest = await loadConsoleHandler();
-  const directory = mkdtempSync(join(process.cwd(), "tmp/mini-browser-"));
+  const directory = mkdtempSync(join(process.cwd(), "tmp/relay-browser-"));
   let memberReadFailure: "quota" | "defaults" | "inventory" | "usage" | null = null;
   let quotaLayoutReadsUntilFailure: number | null = null;
   let completionReadFails = false;
@@ -83,7 +83,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     API_KEY_HASH_PEPPER: "browser-fixture-pepper-not-for-production",
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     ADMIN_SECRET: "browser-fixture-operator-not-for-production",
-    CODEX_EGRESS_SECRET: "browser-fixture-egress-not-for-production",
+    EGRESS_PROXY_SECRET: "browser-fixture-egress-not-for-production",
     CODEX_OAUTH_TOKEN_URL: "https://provider.invalid/token",
     CODEX_CLIENT_ID: "synthetic-browser-client",
     FEISHU_APP_ID: "synthetic-browser-app",
@@ -279,9 +279,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     failMemberRead(kind: "quota" | "defaults" | "inventory" | "usage" | null) { memberReadFailure = kind; },
     failCredentialCleanup(value: boolean) { credentialCleanupFails = value; },
     stubCodexAllowance(usedPercent: number, resetAt: string) {
-      env.CODEX_EGRESS = {
+      env.EGRESS_PROXY = {
         fetch: async (input: RequestInfo | URL) => {
-          if (String(input) !== "http://codex-egress.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
+          if (String(input) !== "http://egress-proxy.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
           return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
             used_percent: usedPercent, limit_window_seconds: 604_800, reset_at: Date.parse(resetAt) / 1000
           } } });
@@ -293,13 +293,13 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       const pending: Promise<unknown>[] = [];
       const fetchEgress = async (input: RequestInfo | URL) => {
         const target = new URL(input instanceof Request ? input.url : String(input));
-        if (target.origin !== "http://codex-egress.internal" || target.pathname !== "/backend-api/codex/models") throw new Error("Unexpected synthetic egress operation");
+        if (target.origin !== "http://egress-proxy.internal" || target.pathname !== "/backend-api/codex/models") throw new Error("Unexpected synthetic egress operation");
         calls++;
         return Response.json({models:[]});
       };
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/models?client_version=0.149.0", {
         headers:{Authorization:"Bearer " + token, Originator:"codex_cli_rs", "User-Agent":"codex_cli_rs/0.149.0 (Linux 6.6; x86_64) unknown"}
-      }), {...env, CODEX_EGRESS:{fetch:fetchEgress} as unknown as Fetcher}, {waitUntil: promise => {pending.push(promise);}}, {
+      }), {...env, EGRESS_PROXY:{fetch:fetchEgress} as unknown as Fetcher}, {waitUntil: promise => {pending.push(promise);}}, {
         now:() => new Date(clock), fetch:async () => {throw new Error("Unexpected external request");}
       });
       await response.arrayBuffer();

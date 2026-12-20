@@ -33,7 +33,7 @@ export interface ClientSetupFile {
   content: string;
 }
 
-export const CLIENT_SETUP_TOKEN_PLACEHOLDER = "__MINI_END_USER_KEY__";
+export const CLIENT_SETUP_TOKEN_PLACEHOLDER = "__AGENCY_RELAY_KEY__";
 
 // Codex emits the ChatGPT-backend realtime JSON body only when base_url contains `/backend-api`.
 // The name below is not "OpenAI", and experimental_bearer_token is how Agency Relay
@@ -102,10 +102,10 @@ export function buildClientSetupFiles(input: {
       installTarget: "~/.codex/config.toml",
       content: `${CODEX_HEADER}
 model = ${tomlString(codexModel)}
-model_provider = "mini_codex"
+model_provider = "agency_relay"
 experimental_realtime_ws_base_url = "wss://${codexProfile.hostname}/v1"
 
-[model_providers.mini_codex]
+[model_providers.agency_relay]
 name = "Agency Relay Codex"
 base_url = "${CODEX_BASE_URL}"
 model_catalog_url = "${CODEX_BASE_URL}/models"
@@ -127,9 +127,9 @@ capabilities.remote_compaction = "v2"
 xai_api_base_url = "${GROK_BASE_URL}"
 
 [models]
-default = "mini-grok-4-7"
+default = "agency-grok-4-7"
 
-[model.mini-grok-4-7]
+[model.agency-grok-4-7]
 model = ${tomlString(grokModel)}
 base_url = "${GROK_BASE_URL}"
 name = "Agency Relay Grok 4.7"

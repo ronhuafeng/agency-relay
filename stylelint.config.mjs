@@ -25,7 +25,7 @@ export default {
     "color-no-hex": true,
     // Pages style through classes and data hooks; ID selectors out-specify primitives.
     "selector-max-id": 0,
-    "mini/token-policy": {
+    "relay/token-policy": {
       tokens,
       aliases,
       structural,

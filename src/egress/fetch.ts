@@ -1,4 +1,4 @@
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json" with { type: "json" };
+import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json" with { type: "json" };
 import { HttpError } from "../errors";
 import { originEgress } from "../plans/upstreams";
 
@@ -7,7 +7,7 @@ import { originEgress } from "../plans/upstreams";
  * URL and this wrapper decides, from the destination origin alone, how the request leaves.
  *
  * - direct: the wrapped fetch.
- * - proxy: the same request sent to the egress proxy over the `CODEX_EGRESS` Workers VPC binding.
+ * - proxy: the same request sent to the egress proxy over the `EGRESS_PROXY` Workers VPC binding.
  *   The request line keeps the upstream path and query. Control headers carry the upstream origin,
  *   the shared secret, the names of the headers the proxy may forward and the transport trace.
  *
@@ -22,12 +22,11 @@ export const EGRESS_CONTROL_HEADERS: readonly string[] = [
   egressProtocol.secretHeader,
   egressProtocol.manifestHeader,
   egressProtocol.originHeader,
-  egressProtocol.routeHeader,
   TRANSPORT_TRACE_HEADER
 ];
 
 /** The platform fixes the binding's destination; this reserved host only fills `Host`. */
-const EGRESS_PROXY_VPC_ORIGIN = "http://codex-egress.internal";
+const EGRESS_PROXY_VPC_ORIGIN = "http://egress-proxy.internal";
 
 declare global {
   interface Env {
@@ -36,30 +35,29 @@ declare global {
      * declares none (local `wrangler dev` cannot emulate VPC Services), and release control
      * adds it from private settings.
      */
-    CODEX_EGRESS?: Fetcher;
+    EGRESS_PROXY?: Fetcher;
   }
 }
 
-type EgressProxyEnv = { CODEX_EGRESS?: unknown; CODEX_EGRESS_SECRET?: string };
+type EgressProxyEnv = { EGRESS_PROXY?: unknown; EGRESS_PROXY_SECRET?: string };
 
 function egressProxy(env: EgressProxyEnv): { fetch: Fetcher["fetch"]; secret: string } {
-  const binding = env.CODEX_EGRESS as { fetch?: unknown } | null | undefined;
+  const binding = env.EGRESS_PROXY as { fetch?: unknown } | null | undefined;
   if (!binding || typeof binding.fetch !== "function") {
-    throw new HttpError(500, "CODEX_EGRESS binding is required", "server_error", "missing_codex_egress_binding");
+    throw new HttpError(500, "EGRESS_PROXY binding is required", "server_error", "missing_egress_proxy_binding");
   }
-  if (!env.CODEX_EGRESS_SECRET) {
-    throw new HttpError(500, "CODEX_EGRESS_SECRET is required", "server_error", "missing_codex_egress_secret");
+  if (!env.EGRESS_PROXY_SECRET) {
+    throw new HttpError(500, "EGRESS_PROXY_SECRET is required", "server_error", "missing_egress_proxy_secret");
   }
   const proxy = binding as Pick<Fetcher, "fetch">;
-  return { fetch: (input, init) => proxy.fetch(input, init), secret: env.CODEX_EGRESS_SECRET };
+  return { fetch: (input, init) => proxy.fetch(input, init), secret: env.EGRESS_PROXY_SECRET };
 }
 
 /**
- * `baseFetch` with the egress policy applied. `route` is an optional label, such as the plan's
- * path template `/backend-api/tbo/{dot}`, that the proxy logs because it never logs a path.
- * A proxied origin with a missing binding or secret rejects before anything is sent.
+ * `baseFetch` with the egress policy applied. A proxied origin with a missing binding or secret
+ * rejects before anything is sent.
  */
-export function egressFetch(env: EgressProxyEnv, baseFetch: typeof fetch, route?: string): typeof fetch {
+export function egressFetch(env: EgressProxyEnv, baseFetch: typeof fetch): typeof fetch {
   return async (input, init) => {
     const request = input instanceof Request ? input : null;
     const url = new URL(request ? request.url : String(input));
@@ -76,7 +74,6 @@ export function egressFetch(env: EgressProxyEnv, baseFetch: typeof fetch, route?
     headers.set(egressProtocol.manifestHeader, JSON.stringify(manifest));
     headers.set(egressProtocol.secretHeader, proxy.secret);
     headers.set(egressProtocol.originHeader, url.origin);
-    if (route !== undefined) headers.set(egressProtocol.routeHeader, route);
     headers.set(TRANSPORT_TRACE_HEADER, trace ?? crypto.randomUUID());
     const forwarded: RequestInit = request
       ? { method: request.method, body: request.body, redirect: request.redirect, signal: request.signal, ...init }

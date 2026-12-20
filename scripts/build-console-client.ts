@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-const buildDirectory = mkdtempSync(join(tmpdir(), "mini-console-"));
+const buildDirectory = mkdtempSync(join(tmpdir(), "agency-relay-console-"));
 const output = writeFileSync;
 try {
 mkdirSync("src/console/generated", { recursive: true });

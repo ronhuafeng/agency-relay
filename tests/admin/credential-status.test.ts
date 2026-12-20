@@ -46,7 +46,7 @@ async function fixture() {
   const read = (token: string | null = admin, input: { method?: string; host?: string; headers?: HeadersInit } = {}) => {
     const headers = new Headers(input.headers);
     headers.set("Accept", "application/json");
-    if (token) headers.set("Cookie", `__Host-mini-console=${token}`);
+    if (token) headers.set("Cookie", `__Host-agency-console=${token}`);
     return handleRequest(new Request(`${input.host ?? origin}/admin/credential-status?actorId=spoofed`, { method: input.method ?? "GET", headers }),
       env, { waitUntil: () => {} }, { now: () => now, fetch: providerFetch });
   };

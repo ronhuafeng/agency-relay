@@ -25,7 +25,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     ADMIN_DASHBOARD_HOST: "console.example.test", CONSOLE_EMAIL_DOMAIN: "example.test",
     API_KEY_HASH_PEPPER: "runtime-synthetic-pepper", ADMIN_SECRET: "runtime-synthetic-operator",
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    CODEX_EGRESS_SECRET: "runtime-synthetic-egress",
+    EGRESS_PROXY_SECRET: "runtime-synthetic-egress",
     CODEX_OAUTH_TOKEN_URL: "https://provider.invalid/token", CODEX_CLIENT_ID: "runtime-synthetic-client",
     FEISHU_APP_ID: "runtime-synthetic-app", FEISHU_APP_SECRET: "runtime-synthetic-secret", REQUEST_AUDIT_RETENTION_DAYS: "7"
   };
@@ -43,7 +43,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     await database.prepare("INSERT INTO codex_auths(id,status,expires_at) VALUES('synthetic-account','active',NULL)").run();
     const env = { ...bindings, DB: database } as Env;
     const token = await createConsoleSession(env, { id: "admin", email: "admin@example.test", sessionEpoch: 0 });
-    const headers = { Upgrade: "websocket", Origin: "https://console.example.test", Cookie: `__Host-mini-console=${token}` };
+    const headers = { Upgrade: "websocket", Origin: "https://console.example.test", Cookie: `__Host-agency-console=${token}` };
     const denied = await runtime.dispatchFetch("https://console.example.test/admin/events/credentials", { headers: { ...headers, Origin: "https://attacker.invalid" } });
     expect(denied.status).toBe(403);
     const response = await runtime.dispatchFetch("https://console.example.test/admin/events/credentials", { headers });

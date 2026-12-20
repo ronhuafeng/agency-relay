@@ -5,8 +5,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const roots = ["src/console/generated", "dist/worker", "worker-configuration.d.ts", "wrangler.jsonc",
-  "deploy/codex-egress-shim/server.mjs", "deploy/codex-egress-shim/node-transport-adapter.mjs",
-  "deploy/codex-egress-shim/transport-lifecycle.mjs", "deploy/codex-egress-shim/egress-protocol.json"];
+  "deploy/egress-proxy/server.mjs", "deploy/egress-proxy/node-transport-adapter.mjs",
+  "deploy/egress-proxy/transport-lifecycle.mjs", "deploy/egress-proxy/egress-protocol.json"];
 export interface Candidate {
   sha: string;
   tree: string;

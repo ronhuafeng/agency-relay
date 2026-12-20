@@ -22,7 +22,7 @@
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
     "egress:build": "tsx ./scripts/build-egress.ts",
-    "egress:test": "python3 -m unittest discover -s deploy/codex-egress-shim/tests -p 'test_*.py' -v",
+    "egress:test": "python3 -m unittest discover -s deploy/egress-proxy/tests -p 'test_*.py' -v",
     "dev": "pnpm run console:build && CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler dev",
     "deploy:dry-run": "wrangler deploy --dry-run",
     "scan:git-artifacts": "tsx ./scripts/scan-git-artifacts.ts",

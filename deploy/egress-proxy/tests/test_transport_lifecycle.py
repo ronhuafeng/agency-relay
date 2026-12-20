@@ -5,13 +5,13 @@ import subprocess
 import textwrap
 import unittest
 
-from egress_test_support import SHIM_DIR
+from egress_test_support import PROXY_DIR
 
 
 def run_lifecycle_script(source: str) -> object:
     completed = subprocess.run(
         ["node", "--input-type=module", "--eval", textwrap.dedent(source)],
-        cwd=SHIM_DIR,
+        cwd=PROXY_DIR,
         check=True,
         capture_output=True,
         text=True,
@@ -43,7 +43,7 @@ class TransportLifecycleTest(unittest.TestCase):
               }
             });
             const lifecycle = createTransportLifecycle({
-              traceMetadata: {}, method: "POST", path: "/responses", now: () => 10
+              traceMetadata: {}, method: "POST", origin: "https://upstream.example", now: () => 10
             });
             attachRequestRuntime({ request, lifecycle, cancelUpstream: () => {} });
             request.pipe(destination);
@@ -79,7 +79,7 @@ class TransportLifecycleTest(unittest.TestCase):
             const lifecycle = createTransportLifecycle({
               traceMetadata: {},
               method: "POST",
-              path: "/responses",
+              origin: "https://upstream.example",
               onFinish: (finalOutcome) => { outcome = finalOutcome; }
             });
             lifecycle.recordRequestUploadComplete();
@@ -113,7 +113,7 @@ class TransportLifecycleTest(unittest.TestCase):
             const lifecycle = createTransportLifecycle({
               traceMetadata: {},
               method: "GET",
-              path: "/responses",
+              origin: "https://upstream.example",
               onFinish: (finalOutcome) => { outcome = finalOutcome; }
             });
             lifecycle.recordRequestUploadComplete();
@@ -148,7 +148,7 @@ class TransportLifecycleTest(unittest.TestCase):
             const lifecycle = createTransportLifecycle({
               traceMetadata: { transport_trace_id: "trace", transport_trace_status: "ok" },
               method: "POST",
-              path: "/responses",
+              origin: "https://upstream.example",
               now: () => now,
               onFinish: (outcome) => emitted.push(outcome)
             });
@@ -184,7 +184,7 @@ class TransportLifecycleTest(unittest.TestCase):
             "transport_trace_id": "trace",
             "transport_trace_status": "ok",
             "method": "POST",
-            "path": "/responses",
+            "origin": "https://upstream.example",
             "status": 200,
             "transport_outcome": "upstream_read_failed",
             "transport_stage": "response_read",
@@ -223,7 +223,7 @@ class TransportLifecycleTest(unittest.TestCase):
               const lifecycle = createTransportLifecycle({
                 traceMetadata: {},
                 method: "GET",
-                path: "/models",
+                origin: "https://upstream.example",
                 now: () => 10
               });
               if (uploadComplete) {
@@ -271,7 +271,7 @@ class TransportLifecycleTest(unittest.TestCase):
               const lifecycle = createTransportLifecycle({
                 traceMetadata: {},
                 method: "POST",
-                path: "/responses",
+                origin: "https://upstream.example",
                 now: () => 50,
                 onFinish: () => {
                   emissions += 1;
@@ -291,7 +291,7 @@ class TransportLifecycleTest(unittest.TestCase):
 
             function incompleteUploadRace(first, second) {
               const lifecycle = createTransportLifecycle({
-                traceMetadata: {}, method: "POST", path: "/responses", now: () => 50
+                traceMetadata: {}, method: "POST", origin: "https://upstream.example", now: () => 50
               });
               const firstOutcome = lifecycle.finish(first);
               const secondOutcome = lifecycle.finish(second);
@@ -344,7 +344,7 @@ class TransportLifecycleTest(unittest.TestCase):
             let abortCleanup = 0;
             const abortedRequest = makeRequest();
             const abortedLifecycle = createTransportLifecycle({
-              traceMetadata: {}, method: "POST", path: "/responses",
+              traceMetadata: {}, method: "POST", origin: "https://upstream.example",
               now: () => 10,
               onFinish: (outcome) => { abortedOutcome = outcome; }
             });
@@ -367,7 +367,7 @@ class TransportLifecycleTest(unittest.TestCase):
             let unknownCleanup = 0;
             const completedRequest = makeRequest();
             const completedLifecycle = createTransportLifecycle({
-              traceMetadata: {}, method: "POST", path: "/responses",
+              traceMetadata: {}, method: "POST", origin: "https://upstream.example",
               now: () => 20,
               onFinish: (outcome) => { unknownOutcome = outcome; }
             });

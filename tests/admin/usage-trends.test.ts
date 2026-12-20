@@ -56,7 +56,7 @@ describe("daily SQL and honest projections", () => {
     fixture.db.seedUsage({...common, response_model: "N/A", requests: 6162, ok_requests: 6157, error_requests: 5, token_measurements: 0});
     fixture.db.seedUsage({...common, response_model: "gpt-6-luna", requests: 3, ok_requests: 3, token_measurements: 2, total_tokens: 72});
     const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d", {
-      headers: {Cookie: `__Host-mini-console=${await consoleCookie(fixture, "metering@example.com")}`}
+      headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, "metering@example.com")}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     const page = doc(await response.text());
@@ -65,7 +65,7 @@ describe("daily SQL and honest projections", () => {
     expect(page.querySelector(".day-summary")).not.toBeNull();
     expect(page.querySelector(".usage-bar-plot")).toBeNull();
     const filtered=await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d&q=gpt-6-luna", {
-      headers: {Cookie: `__Host-mini-console=${await consoleCookie(fixture, "metering@example.com")}`}
+      headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, "metering@example.com")}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     const result=doc(await filtered.text());
     expect(result.querySelector(".measurement-gap")?.textContent).toContain("筛选前共 6,165 次请求，6,162 次未记录模型");
@@ -87,7 +87,7 @@ describe("daily SQL and honest projections", () => {
     expect((await queryUsageSummary(fixture.env, query)).rows).toHaveLength(1);
     expect((await queryUsageDaily(fixture.env, query)).responses[0].requests).toBe(2002);
     expect((await queryUsageDaily(fixture.env, {...query, q: "match-%"})).responses).toHaveLength(0);
-    const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-mini-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
+    const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
     const page = await request("boss@example.com", "/admin?view=usage&range=7d&q=MEMBER%40EXAMPLE.COM");
     expect(page.status).toBe(200);
     const document = doc(await page.text());
@@ -202,7 +202,7 @@ describe("usage router scope and failure boundaries", () => {
     fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", route_profile_id: "codex.responses", requests: 2});
     fixture.db.seedUsage({user_id: "admin-own", day: "2026-06-24", route_profile_id: "codex.responses", requests: 4});
     fixture.db.seedUsage({user_id: "hidden", day: "2026-06-24", route_profile_id: "codex.responses", requests: 900, response_model: "foreign-only-model"});
-    const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-mini-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
+    const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
     for (const [email, requests] of [["member@example.com", "2"], ["boss@example.com", "4"]]) {
       const response = await request(email, "/admin?area=me&view=usage&range=7d&user_id=hidden");
       expect(response.status).toBe(200);
@@ -231,7 +231,7 @@ describe("usage router scope and failure boundaries", () => {
     const fixture = makeFixture({usageSchema: "missing"});
     await createUser(fixture, "member@example.com");
     const cookie = await consoleCookie(fixture, "member@example.com");
-    const request = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-mini-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
+    const request = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     expect((await request('/me/usage?day=2026-02-30')).status).toBe(400);
     expect((await request('/admin?view=usage&range=all')).status).toBe(400);
     expect((await request('/me/usage?day=2026-06-24')).status).toBe(503);

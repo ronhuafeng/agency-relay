@@ -11,7 +11,7 @@ const SAFE_PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$/;
 const MAX_LOGGED_PATH_BYTES = 256;
 
 /**
- * A3: single Mini-owned error exit for plan failures.
+ * A3: single Relay-owned error exit for plan failures.
  * Client envelope stays OpenAI-compatible.
  */
 export function renderPlanError(error: unknown, requestId: string): Response {
@@ -49,7 +49,7 @@ export async function routeProfilePolicyRejection(
 
   const headers = {
     ...(allow ? { Allow: allow } : {}),
-    "X-Mini-Route-Policy-Trace-Id": traceId
+    "X-Agency-Route-Policy-Trace-Id": traceId
   };
   const mapped = openAIPolicyError(reason);
   return openAIErrorResponse(status, mapped.type, mapped.message, mapped.code, traceId, headers);

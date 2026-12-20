@@ -56,7 +56,7 @@ these different time scopes interchangeable.
 
 [Domain language](../../GLOSSARY.md) distinguishes Credit Admission, Terminal
 Confirmation and Provider Usage Measurement. The Provider Attempt Module owns
-one Mini-generated attempt identity; caller correlation can repeat and is not
+one Relay-generated attempt identity; caller correlation can repeat and is not
 the accounting identity.
 
 Every positive-charge admission stores the actual charge, exact user/key,

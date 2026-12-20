@@ -1253,7 +1253,7 @@ describe("admin pages, accounts, and audit", () => {
   it("accepts a console session only on the dashboard host", async () => {
     const fixture = makeFixture();
     seedDashboardAdmin(fixture);
-    const headers = { Cookie: `__Host-mini-console=${await consoleCookie(fixture, "operator@example.com")}` };
+    const headers = { Cookie: `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}` };
 
     const dashboard = await handleRequest(new Request("https://admin.example.test/", { headers }), fixture.env, fixture.ctx, fixture.deps);
     expect(dashboard.status).toBe(200);
@@ -1289,7 +1289,7 @@ describe("admin pages, accounts, and audit", () => {
     await expect(apiAdmin.json()).resolves.toMatchObject({ error: { code: "admin_auth_required" } });
 
     const rejected = await handleRequest(new Request("https://admin.example.test/", {
-      headers: { Cookie: "__Host-mini-console=not-a-session" }
+      headers: { Cookie: "__Host-agency-console=not-a-session" }
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(rejected.status).toBe(403);
     await expect(rejected.json()).resolves.toMatchObject({ error: { code: "admin_auth_required" } });
@@ -2122,7 +2122,7 @@ async function adminForm(fixture: Fixture, url: string, body: URLSearchParams, h
   return handleRequest(new Request(url, {
     method: "POST",
     headers: {
-      Cookie: `__Host-mini-console=${await consoleCookie(fixture, "operator@example.com")}`,
+      Cookie: `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}`,
       "Content-Type": "application/x-www-form-urlencoded",
       "Accept": "text/html,application/xhtml+xml",
       "Origin": new URL(url).origin,

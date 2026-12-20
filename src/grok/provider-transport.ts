@@ -339,7 +339,7 @@ export async function beginGrokProviderAttempt(
   fallbackIdentityVersion: string | null
 ): Promise<{ attempt: AdmittedProviderAttempt; credentials: ProxyUpstreamCredentials }> {
   const attempt = await admitProviderAttempt({
-    env, ctx, now: deps.now, requestContext, auth, plan
+    env, ctx, now: deps.now, fetch: deps.fetch, requestContext, auth, plan
   });
   return {
     attempt,

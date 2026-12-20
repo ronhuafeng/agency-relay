@@ -6,7 +6,7 @@ import type { ExecutionDependencies } from "../../src/types";
 import { seedIdentityVersions, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
-const MINI_KEY = "cfwd_grok_route_profile_test_secret";
+const RELAY_KEY = "cfwd_grok_route_profile_test_secret";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("Grok Route Profile", () => {
@@ -38,7 +38,7 @@ describe("Grok Route Profile", () => {
       "/v1/models",
       "GET",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "x-xai-token-auth": "caller-must-not-pass",
         "x-grok-client-version": "caller-must-not-pass",
         "x-grok-client-mode": "caller-must-not-pass"
@@ -76,7 +76,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/models",
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
 
     expect(response.status).toBe(503);
@@ -111,7 +111,7 @@ describe("Grok Route Profile", () => {
       "/v1/language-models?limit=1",
       "GET",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "x-xai-token-auth": "caller-must-not-pass",
         "x-grok-client-version": "caller-must-not-pass",
         "x-grok-client-mode": "caller-must-not-pass"
@@ -156,7 +156,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/tokenize-text?future=1",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       requestBytes
     );
 
@@ -225,7 +225,7 @@ describe("Grok Route Profile", () => {
         `${pathname}?future=1`,
         "POST",
         {
-          Authorization: `Bearer ${MINI_KEY}`,
+          Authorization: `Bearer ${RELAY_KEY}`,
           "Content-Type": requestType,
           "x-xai-token-auth": "caller-must-not-pass",
           "x-grok-client-version": "caller-must-not-pass",
@@ -300,7 +300,7 @@ describe("Grok Route Profile", () => {
       "/v1/responses?future=1",
       "POST",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "Content-Type": "application/json",
         "x-authenticateresponse": "caller-must-not-pass",
         "x-grok-client-version": "caller-must-not-pass",
@@ -395,7 +395,7 @@ describe("Grok Route Profile", () => {
       "/v1/images/generations?future=1",
       "POST",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "Content-Type": "application/json",
         "x-xai-token-auth": "caller-must-not-pass",
         "x-grok-client-version": "caller-must-not-pass",
@@ -458,7 +458,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/images/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
 
@@ -502,7 +502,7 @@ describe("Grok Route Profile", () => {
         "xai.trustedtunnel.app",
         "/v1/images/generations",
         "POST",
-        { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+        { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
         "{}"
       );
 
@@ -528,7 +528,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/responses",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
 
@@ -562,7 +562,7 @@ describe("Grok Route Profile", () => {
       "/v1/images/generations",
       "POST",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "Content-Type": "application/json"
       },
       "{}"
@@ -608,7 +608,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/images/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
 
@@ -640,7 +640,7 @@ describe("Grok Route Profile", () => {
     const fixture=await makeFixture(async()=>new Response(bytes,{headers:{"Content-Type":"application/json"}}),["surface:grok:production"],{
       beforeRun:async(sql)=>{if(/INSERT INTO (?:observed_media_starts|media_usage_daily)\b/i.test(sql)){entered();await held;}}
     });
-    const response=await profileRequest(fixture,"grok.trustedtunnel.app","/v1/images/generations","POST",{Authorization:`Bearer ${MINI_KEY}`,"Content-Type":"application/json"},"{}");
+    const response=await profileRequest(fixture,"grok.trustedtunnel.app","/v1/images/generations","POST",{Authorization:`Bearer ${RELAY_KEY}`,"Content-Type":"application/json"},"{}");
     const reading=response.arrayBuffer();
     try{
       await reached;
@@ -674,7 +674,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/images/edits",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       requestBytes
     );
 
@@ -721,7 +721,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/files",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "multipart/form-data; boundary=x" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "multipart/form-data; boundary=x" },
       requestBytes
     );
 
@@ -743,7 +743,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/files/file_unknown/content",
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     await expectOpenAIError(response, 404, "xai_file_not_found");
     expect(fixture.slotResolveCount()).toBe(0);
@@ -767,7 +767,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       `/v1/files/${fileId}/content`,
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(content);
     await fixture.ctx.flush();
@@ -783,7 +783,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       `/v1/files/${fileId}`,
       "DELETE",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     expect(deletion.status).toBe(200);
     await deletion.arrayBuffer();
@@ -806,7 +806,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       `/v1/files/${fileId}`,
       "DELETE",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
 
     expect(response.status).toBe(200);
@@ -843,7 +843,7 @@ describe("Grok Route Profile", () => {
       "/v1/videos/generations",
       "POST",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "Content-Type": "application/json",
         "x-xai-token-auth": "caller-must-not-pass"
       },
@@ -891,7 +891,7 @@ describe("Grok Route Profile", () => {
         "grok.trustedtunnel.app",
         pathname,
         "POST",
-        { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+        { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
         requestBytes
       );
 
@@ -944,7 +944,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     expect(start.status).toBe(200);
@@ -957,7 +957,7 @@ describe("Grok Route Profile", () => {
         "grok.trustedtunnel.app",
         `/v1/videos/${providerId}`,
         "GET",
-        { Authorization: `Bearer ${MINI_KEY}` }
+        { Authorization: `Bearer ${RELAY_KEY}` }
       );
       expect(poll.status).toBe(200);
       expect(new Uint8Array(await poll.arrayBuffer())).toEqual(doneBytes);
@@ -1003,7 +1003,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     await start.arrayBuffer();
@@ -1015,7 +1015,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       `/v1/videos/${providerId}`,
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
 
     await expectOpenAIError(poll, 502, "xai_file_binding_failed");
@@ -1052,7 +1052,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/other-user-job",
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     await expectOpenAIError(response, 404, "video_job_not_found");
     expect(fixture.slotResolveCount()).toBe(0);
@@ -1066,7 +1066,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/unknown-job",
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     await expectOpenAIError(response, 404, "video_job_not_found");
     expect(fixture.slotResolveCount()).toBe(0);
@@ -1088,7 +1088,7 @@ describe("Grok Route Profile", () => {
         "grok.trustedtunnel.app",
         "/v1/videos/generations",
         "POST",
-        { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+        { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
         "{}"
       );
       expect(start.status).toBe(200);
@@ -1098,7 +1098,7 @@ describe("Grok Route Profile", () => {
         "grok.trustedtunnel.app",
         `/v1/videos/${providerId}`,
         "GET",
-        { Authorization: `Bearer ${MINI_KEY}` }
+        { Authorization: `Bearer ${RELAY_KEY}` }
       );
       expect(poll.status).toBe(200);
       await poll.arrayBuffer();
@@ -1122,7 +1122,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     await start.arrayBuffer();
@@ -1131,7 +1131,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       `/v1/videos/${providerId}`,
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     await poll.arrayBuffer();
     expect(fixture.db.videoJobs[0]).toMatchObject({
@@ -1151,7 +1151,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     await expectOpenAIError(response, 502, "video_start_response_invalid");
@@ -1181,7 +1181,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       requestChunk
     );
     await expectOpenAIError(response, 502, "provider_control_response_too_large");
@@ -1204,7 +1204,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     await expectOpenAIError(response, 502, "upstream_redirect_rejected");
@@ -1238,7 +1238,7 @@ describe("Grok Route Profile", () => {
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${MINI_KEY}`,
+          Authorization: `Bearer ${RELAY_KEY}`,
           "Content-Type": "application/json"
         },
         body: "{}",
@@ -1279,7 +1279,7 @@ describe("Grok Route Profile", () => {
       "grok.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     expect(start.status).toBe(200);
@@ -1292,7 +1292,7 @@ describe("Grok Route Profile", () => {
         "grok.trustedtunnel.app",
         `/v1/videos/${providerId}`,
         "GET",
-        { Authorization: `Bearer ${MINI_KEY}` }
+        { Authorization: `Bearer ${RELAY_KEY}` }
       );
       expect(poll.status).toBe(200);
       expect(new Uint8Array(await poll.arrayBuffer())).toEqual(doneBytes);
@@ -1323,7 +1323,7 @@ describe("Grok Route Profile", () => {
     request = new Request("https://grok.trustedtunnel.app/v1/responses", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "Content-Type": "application/octet-stream"
       },
       body,
@@ -1338,8 +1338,8 @@ describe("Grok Route Profile", () => {
   });
 
   it.each([
-    { name: "Gemini carrier", headers: new Headers({ "x-goog-api-key": MINI_KEY }) },
-    { name: "Anthropic carrier", headers: new Headers({ "x-api-key": MINI_KEY }) }
+    { name: "Gemini carrier", headers: new Headers({ "x-goog-api-key": RELAY_KEY }) },
+    { name: "Anthropic carrier", headers: new Headers({ "x-api-key": RELAY_KEY }) }
   ])("rejects $name before D1", async ({ headers }) => {
     const fixture = await makeFixture(vi.fn(), ["surface:grok:production"]);
     const response = await profileRequest(
@@ -1364,7 +1364,7 @@ describe("Grok Route Profile", () => {
           "grok.trustedtunnel.app",
           path,
           "POST",
-          { Authorization: `Bearer ${MINI_KEY}` },
+          { Authorization: `Bearer ${RELAY_KEY}` },
           "{}"
         );
         await expectOpenAIError(response, 404, "not_found");
@@ -1407,7 +1407,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       "/v1/responses",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
 
@@ -1453,7 +1453,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       "/v1/responses",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
 
@@ -1487,7 +1487,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       "/v1/images/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
 
@@ -1533,7 +1533,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       "/v1/videos/generations",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+      { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
       "{}"
     );
     expect(fixture.db.videoJobs).toHaveLength(0);
@@ -1551,7 +1551,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       `/v1/videos/${providerId}`,
       "GET",
-      { Authorization: `Bearer ${MINI_KEY}` }
+      { Authorization: `Bearer ${RELAY_KEY}` }
     );
     expect(new Uint8Array(await poll.arrayBuffer())).toEqual(doneBytes);
     await fixture.ctx.flush();
@@ -1589,7 +1589,7 @@ describe("xAI API admin surface", () => {
         "xai.trustedtunnel.app",
         "/v1/videos/generations",
         "POST",
-        { Authorization: `Bearer ${MINI_KEY}`, "Content-Type": "application/json" },
+        { Authorization: `Bearer ${RELAY_KEY}`, "Content-Type": "application/json" },
         "{}"
       );
 
@@ -1633,7 +1633,7 @@ describe("xAI API admin surface", () => {
       "/v1/responses/compact?future=1",
       "POST",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         "Content-Type": "application/octet-stream",
         "x-xai-token-auth": "caller-must-not-pass",
         "x-grok-client-version": "caller-must-not-pass",
@@ -1669,7 +1669,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       "/v1/responses/compact",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}` },
+      { Authorization: `Bearer ${RELAY_KEY}` },
       "{}"
     );
     await expectOpenAIError(deniedResponse, 403, "scope_denied");
@@ -1689,7 +1689,7 @@ describe("xAI API admin surface", () => {
       "xai.trustedtunnel.app",
       "/v1/realtime/client_secrets",
       "POST",
-      { Authorization: `Bearer ${MINI_KEY}` },
+      { Authorization: `Bearer ${RELAY_KEY}` },
       "{}"
     );
     expect(response.status).toBe(200);
@@ -1713,12 +1713,12 @@ describe("xAI API admin surface", () => {
     for (const request of [
       new Request("https://xai.trustedtunnel.app/v1/realtime/client_secrets", {
         method: "POST",
-        headers: { Authorization: `Bearer ${MINI_KEY}` },
+        headers: { Authorization: `Bearer ${RELAY_KEY}` },
         body: "{}"
       }),
       new Request("https://xai.trustedtunnel.app/v1/realtime", {
         headers: {
-          Authorization: `Bearer ${MINI_KEY}`,
+          Authorization: `Bearer ${RELAY_KEY}`,
           Upgrade: "websocket",
           Connection: "Upgrade"
         }
@@ -1762,7 +1762,7 @@ describe("Grok and xAI Responses header completion", () => {
       "/v1/responses",
       "POST",
       {
-        Authorization: `Bearer ${MINI_KEY}`,
+        Authorization: `Bearer ${RELAY_KEY}`,
         Accept: "text/event-stream",
         "Content-Type": "application/json"
       },
@@ -1784,7 +1784,7 @@ async function expectOpenAIError(
   expect(response.status).toBe(status);
   const body = await response.json() as { error: { code: string } };
   expect(body.error.code).toBe(code);
-  expect(response.headers.get("x-request-id") ?? response.headers.get("X-Mini-Route-Policy-Trace-Id"))
+  expect(response.headers.get("x-request-id") ?? response.headers.get("X-Agency-Route-Policy-Trace-Id"))
     .toMatch(UUID_V4);
 }
 
@@ -1824,8 +1824,8 @@ async function makeFixture(
     apiKey: {
       id: "key_grok",
       user_id: "user_grok",
-      key_prefix: keyPrefix(MINI_KEY),
-      key_hash: await hmacSha256Hex("pepper-secret", MINI_KEY),
+      key_prefix: keyPrefix(RELAY_KEY),
+      key_hash: await hmacSha256Hex("pepper-secret", RELAY_KEY),
       status: "active",
       scopes: JSON.stringify(scopes),
       expires_at: null,
@@ -1933,7 +1933,7 @@ async function makeFixture(
     TOKEN_ENCRYPTION_KEY_V1: "encryption-secret",
     API_KEY_HASH_PEPPER: "pepper-secret",
     ADMIN_SECRET: "admin-secret",
-    CODEX_EGRESS_SECRET: "codex-egress-secret",
+    EGRESS_PROXY_SECRET: "codex-egress-secret",
     CODEX_OAUTH_TOKEN_URL: "https://auth.example.test/token",
     CODEX_CLIENT_ID: "client",
     REQUEST_AUDIT_RETENTION_DAYS: "30"

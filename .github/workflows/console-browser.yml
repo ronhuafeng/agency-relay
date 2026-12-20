@@ -16,7 +16,7 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     env:
-      MINI_BROWSER_REFERENCE_FONTS: '1'
+      BROWSER_REFERENCE_FONTS: '1'
     strategy:
       fail-fast: false
       matrix:

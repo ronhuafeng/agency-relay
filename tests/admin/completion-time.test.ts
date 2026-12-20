@@ -25,7 +25,7 @@ function setup(onPrepare?: (sql: string) => void) {
   };
   const open = async (path: string) => {
     const session = await createConsoleSession(fixture.env, { id: "admin", email: "admin@example.com", sessionEpoch: 0 }, new Date(at));
-    return handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-mini-console=${session}`, Accept: "text/html" } }), fixture.env, fixture.ctx, { ...fixture.deps, now: () => new Date(at) });
+    return handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-agency-console=${session}`, Accept: "text/html" } }), fixture.env, fixture.ctx, { ...fixture.deps, now: () => new Date(at) });
   };
   return { db, reads, seed, open };
 }

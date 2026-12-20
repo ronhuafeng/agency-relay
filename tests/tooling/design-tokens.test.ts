@@ -33,7 +33,7 @@ describe("DTCG console projection", () => {
     expect(projected.designMd).toBe(source);
   });
   it("projects an edited canonical typography into both native CSS and design.md", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "mini-typography-"));
+    const directory = mkdtempSync(join(tmpdir(), "relay-typography-"));
     try {
       cpSync("tokens", directory, {recursive: true});
       const path = join(directory, "shared.tokens.json");

@@ -21,11 +21,11 @@ export default [
     files: ["src/console/**/*.tsx"],
     linterOptions: { noInlineConfig: true },
     languageOptions: { parser: babelParser, parserOptions },
-    plugins: { tailwindcss: eslintPluginTailwindcss, mini: visualStyle },
+    plugins: { tailwindcss: eslintPluginTailwindcss, relay: visualStyle },
     settings: tailwindSettings,
     rules: {
       "tailwindcss/no-arbitrary-value": "error",
-      "mini/visual-style": "error",
+      "relay/visual-style": "error",
     },
   },
   {

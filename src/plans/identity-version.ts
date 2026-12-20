@@ -90,7 +90,7 @@ async function readCodexStableVersion(fetchImpl: AppDependencies["fetch"]): Prom
   const response = await fetchImpl(CODEX_STABLE_RELEASE_URL, {
     headers: {
       Accept: "application/vnd.github+json",
-      "User-Agent": "mini-proxy-core",
+      "User-Agent": "agency-relay",
       "X-GitHub-Api-Version": "2022-11-28"
     }
   });

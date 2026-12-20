@@ -10,7 +10,7 @@ import {
   type Fixture
 } from "../router/fixture";
 
-const EGRESS = "http://codex-egress.internal";
+const EGRESS = "http://egress-proxy.internal";
 const CODEX = "https://api.trustedtunnel.app";
 const MODELS_BODY = '{"models":[{"slug":"upstream-model"}]}';
 const RESPONSES_SSE = [
@@ -121,7 +121,7 @@ describe("canonical Codex ingress", () => {
         expect(result.call?.authorization, item.route).toBe("Bearer shared_access");
         expect(result.call?.authorization, item.route).not.toContain(key.api_key);
         expect(result.call?.headers.get("Chatgpt-Account-Id"), item.route).toBe("acct_shared");
-        expect(result.call?.headers.get("X-Codex-Egress-Secret"), item.route).toBe("egress-secret");
+        expect(result.call?.headers.get("X-Egress-Secret"), item.route).toBe("egress-secret");
         expect(result.call?.headers.get("X-Future-Codex-Header"), item.route).toBe("preserve-me");
         expect(result.call?.url, item.route).not.toContain("api.openai.com");
         expect(result.call?.rawBody, item.route).toEqual(item.body ?? new Uint8Array());
@@ -420,7 +420,7 @@ function requestBody(bytes: Uint8Array | undefined): ArrayBuffer | undefined {
 function headerRecord(headers: Headers): Record<string, string> {
   const record: Record<string, string> = {};
   for (const [name, value] of headers) {
-    if (name.toLowerCase() === "x-mini-transport-trace-id") {
+    if (name.toLowerCase() === "x-egress-trace-id") {
       continue;
     }
     record[name.toLowerCase()] = value;

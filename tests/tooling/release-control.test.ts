@@ -7,7 +7,7 @@ it("adds only production deployment values to the verified local configuration",
     d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
   const settings = {name:"relay-primary",databaseName:"relay",databaseId:"1b26b984-8450-4220-bae0-330609b7cb9c",
     routes:[{pattern:"api.example.test/*",zone_name:"example.test"}, {pattern:"mcp.example.test",custom_domain:true}, {pattern:"console.example.test",custom_domain:true}],
-    vars:{ADMIN_DASHBOARD_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"},codexEgressServiceId:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"};
+    vars:{ADMIN_DASHBOARD_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"},egressProxyServiceId:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"};
   expect(productionConfig(base,settings)).toMatchObject({name:"relay-primary",routes:settings.routes,
     vars:{...settings.vars,RUNTIME_INSTALLATIONS:"[]"},compatibility_flags:["global_fetch_strictly_public"],
     d1_databases:[{binding:"DB",database_id:settings.databaseId,migrations_dir:"migrations"}]});
@@ -59,23 +59,23 @@ it("requires the production Codex egress VPC Service from private settings", () 
   const serviceId = "6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f";
 
   // The production VPC Service is mandatory and comes only from private settings.
-  const config = productionConfig(base, {...settings, codexEgressServiceId:serviceId});
-  expect(config.vpc_services).toEqual([{binding:"CODEX_EGRESS",service_id:serviceId}]);
+  const config = productionConfig(base, {...settings, egressProxyServiceId:serviceId});
+  expect(config.vpc_services).toEqual([{binding:"EGRESS_PROXY",service_id:serviceId}]);
   expect(config.vars).toEqual({...base.vars, ...settings.vars});
 
   for (const invalid of [
     {},
-    {codexEgressServiceId:"not-a-uuid"},
-    {codexEgressServiceId:42},
-    {codexEgressServiceId:serviceId, unexpectedSetting:true},
+    {egressProxyServiceId:"not-a-uuid"},
+    {egressProxyServiceId:42},
+    {egressProxyServiceId:serviceId, unexpectedSetting:true},
   ]) expect(() => productionConfig(base, {...settings, ...invalid})).toThrow();
 });
 
 it("requires the exact VPC Service binding before cutover", () => {
   const config = { name: "fixture", compatibility_date: "2026-06-24", compatibility_flags: ["global_fetch_strictly_public"], vars: {}, secrets: { required: [] }, d1_databases: [], durable_objects: {bindings:[]},
-    vpc_services: [{binding:"CODEX_EGRESS", service_id:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"}] };
+    vpc_services: [{binding:"EGRESS_PROXY", service_id:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"}] };
   const version = { id: "new", annotations: {"workers/message":"release sha"}, resources: {script_runtime:{compatibility_date:config.compatibility_date,compatibility_flags:config.compatibility_flags}, bindings:[
-    {name:"CODEX_EGRESS",type:"vpc_service",service_id:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"},
+    {name:"EGRESS_PROXY",type:"vpc_service",service_id:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"},
   ]}};
   expect(() => assertVersion(version, config, "sha", version)).not.toThrow();
   const otherService = structuredClone(version);

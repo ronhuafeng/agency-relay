@@ -163,7 +163,7 @@ describe("credential defaults and retirement", () => {
     const token = await createConsoleSession(env, { id: "admin_user", email: "admin@example.com", sessionEpoch: 0 }, NOW);
     const request = new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
       method: "POST",
-      headers: { Cookie: `__Host-mini-console=${token}`, Origin: "https://admin.example.test", "Content-Type": "application/json" },
+      headers: { Cookie: `__Host-agency-console=${token}`, Origin: "https://admin.example.test", "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: true, credential_account_id: "codex_a" })
     });
     let reachedBody!: () => void;
@@ -399,7 +399,7 @@ describe("credential default routes", () => {
     {
       const memberCookie = await consoleCookie(fixture, "availability@example.com");
       const member = await handleRequest(new Request("https://admin.example.test/me/service-availability", {
-        headers: { Cookie: `__Host-mini-console=${memberCookie}` }
+        headers: { Cookie: `__Host-agency-console=${memberCookie}` }
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(member.status).toBe(200);
       const body = await member.json() as { services: Array<{ surface: string; available: boolean }> };
@@ -408,7 +408,7 @@ describe("credential default routes", () => {
       const denied = await handleRequest(new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
         method: "POST",
         headers: {
-          Cookie: `__Host-mini-console=${memberCookie}`,
+          Cookie: `__Host-agency-console=${memberCookie}`,
           Origin: "https://admin.example.test",
           "Content-Type": "application/json"
         },
@@ -418,7 +418,7 @@ describe("credential default routes", () => {
       const unguarded = await handleRequest(new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
         method: "POST",
         headers: {
-          Cookie: `__Host-mini-console=${memberCookie}`,
+          Cookie: `__Host-agency-console=${memberCookie}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({ confirm: true, credential_account_id: "shared_default" })
@@ -427,7 +427,7 @@ describe("credential default routes", () => {
       const forced = await handleRequest(new Request("https://admin.example.test/admin/ui/codex-auths/shared_default/force-disconnect", {
         method: "POST",
         headers: {
-          Cookie: `__Host-mini-console=${memberCookie}`,
+          Cookie: `__Host-agency-console=${memberCookie}`,
           Origin: "https://admin.example.test",
           "Content-Type": "application/json"
         },

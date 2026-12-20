@@ -21,7 +21,7 @@ type LifecycleSnapshot = Readonly<{
 export type TransportOutcome = Readonly<
   TraceMetadata & {
     method: string;
-    path: string;
+    origin: string;
     status: number | null;
     transport_outcome: string;
     transport_stage: string;
@@ -54,7 +54,7 @@ export interface TransportLifecycle {
 export interface CreateTransportLifecycleOptions {
   traceMetadata: TraceMetadata;
   method: string;
-  path: string;
+  origin: string;
   now?: () => number;
   onFinish?: (outcome: TransportOutcome) => void;
 }
@@ -86,7 +86,7 @@ const TERMINAL_SIGNALS: Readonly<
 export function createTransportLifecycle({
   traceMetadata,
   method,
-  path,
+  origin,
   now = () => performance.now(),
   onFinish,
 }: CreateTransportLifecycleOptions): TransportLifecycle {
@@ -164,7 +164,7 @@ export function createTransportLifecycle({
       finalOutcome = Object.freeze({
         ...traceMetadata,
         method,
-        path,
+        origin,
         status,
         transport_outcome: terminal.outcome,
         transport_stage: terminal.stage,

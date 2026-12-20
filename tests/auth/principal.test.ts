@@ -34,12 +34,12 @@ async function consoleCall(
 ): Promise<Response> {
   const headers = new Headers();
   if (input.bearer) headers.set("Authorization", `Bearer ${input.bearer}`);
-  else if (input.session === "invalid") headers.set("Cookie", "__Host-mini-console=not-a-session");
+  else if (input.session === "invalid") headers.set("Cookie", "__Host-agency-console=not-a-session");
   else if (input.session === "expired") {
-    headers.set("Cookie", `__Host-mini-console=${await consoleCookie(fixture, "expired@example.com", { expired: true })}`);
+    headers.set("Cookie", `__Host-agency-console=${await consoleCookie(fixture, "expired@example.com", { expired: true })}`);
   } else if (input.session !== "none" && input.email) {
     try {
-      headers.set("Cookie", `__Host-mini-console=${await consoleCookie(fixture, input.email, {
+      headers.set("Cookie", `__Host-agency-console=${await consoleCookie(fixture, input.email, {
         subject: input.subject,
         expired: input.session === "expired"
       })}`);
@@ -376,7 +376,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
 });
 
 it("lets competing logins and mixed admin demotion/disable commit only one lawful result", async () => {
-  const root = mkdtempSync(join(tmpdir(), "mini-principal-"));
+  const root = mkdtempSync(join(tmpdir(), "relay-principal-"));
   try {
     const roleFile = join(root, "role.sqlite");
     const roleDb = createTestD1({ file: roleFile });

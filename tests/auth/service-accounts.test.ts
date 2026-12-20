@@ -157,7 +157,7 @@ it("rejects stale reviews and source drift at classification commit, without a f
 });
 
 it("concurrent issuance sees either no identity or a fully Disabled service, never positive inherited defaults", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "mini-service-race-"));
+  const directory = mkdtempSync(join(tmpdir(), "relay-service-race-"));
   const file = join(directory, "db.sqlite"); const hold = join(directory, "held");
   const db = createTestD1({ file }); db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
   const worker = new Worker(new URL("./service-account-race-worker.ts", import.meta.url), { execArgv: ["--import", "tsx"], workerData: { file, hold } });
@@ -188,9 +188,9 @@ describe("service HTTP and existing account resources", () => {
     const person = await createUser(fixture, "admin@example.com");
     await admin(fixture, `https://api.trustedtunnel.app/admin/users/${person.user.id}/role`, { method: "POST", body: { role: "admin" } });
     const cookie = await consoleCookie(fixture, "admin@example.com");
-    const call = (path: string, origin: string | null, body: unknown) => handleRequest(new Request(`https://admin.example.test${path}`, { method: "POST", headers: { Cookie: `__Host-mini-console=${cookie}`, ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body) }), fixture.env, fixture.ctx, fixture.deps);
+    const call = (path: string, origin: string | null, body: unknown) => handleRequest(new Request(`https://admin.example.test${path}`, { method: "POST", headers: { Cookie: `__Host-agency-console=${cookie}`, ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body) }), fixture.env, fixture.ctx, fixture.deps);
     for (const host of ["api.trustedtunnel.app", "admin.example.test"]) {
-      const inspected = await handleRequest(new Request(`https://${host}/admin/users/${person.user.id}`, { headers: { Cookie: `__Host-mini-console=${cookie}` } }), fixture.env, fixture.ctx, fixture.deps);
+      const inspected = await handleRequest(new Request(`https://${host}/admin/users/${person.user.id}`, { headers: { Cookie: `__Host-agency-console=${cookie}` } }), fixture.env, fixture.ctx, fixture.deps);
       expect(inspected.status).toBe(host === "api.trustedtunnel.app" ? 403 : 404);
     }
     const beforeLegacyAttempt = (await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>())!.count;

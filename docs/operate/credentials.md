@@ -223,7 +223,7 @@ observed usage.
 
 A zero limit or a measured amount at the configured limit denies new
 charged requests with `429 subscription_daily_usage_exhausted` and the next
-UTC midnight in `Retry-After` and `X-Mini-Daily-Usage-Reset-At`. A missing
+UTC midnight in `Retry-After` and `X-Agency-Daily-Usage-Reset-At`. A missing
 or incompatible observation, including a full upstream allowance that can
 no longer measure extra use, denies new charged requests with
 `503 subscription_daily_usage_unavailable`. Free plans still check their

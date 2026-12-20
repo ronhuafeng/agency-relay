@@ -100,7 +100,7 @@ jobs:
           const response = await privateFetch("https://" + CODEX_API_HOSTNAME + "/admin/readiness", {headers:{Authorization:"Bearer " + process.env.MINI_ADMIN_SECRET}, redirect:"error", signal:AbortSignal.timeout(30000)});
           if (!response.ok) throw Error("Operator readiness HTTP " + response.status);
           const readiness = await response.json().catch(() => null);
-          if (readiness?.kind !== "readiness" || readiness.database !== "available" || readiness.token_authority_binding !== "available" || readiness.codex_egress !== "configured") throw Error("Operator readiness contract failed");
+          if (readiness?.kind !== "readiness" || readiness.database !== "available" || readiness.token_authority_binding !== "available" || readiness.egress_proxy !== "configured") throw Error("Operator readiness contract failed");
           console.log("Operator readiness: HTTP 200; provider task not exercised");
           const {createHash} = await import("node:crypto");
           const {consoleClientDigest, consoleChunks} = await import("./src/console/generated/console-client.ts");

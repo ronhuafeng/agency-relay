@@ -9,13 +9,13 @@ import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 
 // A forward proxy for the Worker. The Worker decides what is sent where: each request keeps its upstream
 // path and query and names its upstream origin in a control header. This process only authenticates the
-// Worker, forwards the manifest's headers to that origin and reports redacted transport outcomes. It
+// Worker, forwards the manifest's headers to that origin and reports transport outcomes that name the origin and
+// never the path. It
 // holds no list of routes or upstreams, so neither a new operation nor a new upstream needs a release.
 const CONTROL_HEADERS = [
   egressProtocol.secretHeader,
   egressProtocol.manifestHeader,
   egressProtocol.originHeader,
-  egressProtocol.routeHeader,
   egressProtocol.transportTrace.header
 ];
 const HOP_BY_HOP_HEADERS = new Set([
@@ -44,21 +44,17 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   ...CONTROL_HEADERS
 ]);
 const TRANSPORT_TRACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-// Diagnostics never carry a path. The Worker may label a request with a path template such as
-// `/backend-api/tbo/{dot}`; a request without a usable label is logged as UNLABELED_ROUTE.
-const ROUTE_LABEL_PATTERN = /^\/[A-Za-z0-9_.~{}:\/-]{0,300}$/;
-const UNLABELED_ROUTE = "-";
 // Upstreams are https. Tests reach a plain-HTTP loopback upstream only when this is set.
-const ALLOW_LOOPBACK_UPSTREAM = process.env.CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM === "1";
+const ALLOW_LOOPBACK_UPSTREAM = process.env.EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM === "1";
 
 const bindHost = process.env.BIND_HOST ?? "127.0.0.1";
 const port = Number.parseInt(process.env.PORT ?? "8789", 10);
-const egressSecret = process.env.CODEX_EGRESS_SECRET ?? "";
-const drainTimeoutMs = Number(process.env.CODEX_EGRESS_DRAIN_TIMEOUT_MS ?? 25_000);
+const egressSecret = process.env.EGRESS_PROXY_SECRET ?? "";
+const drainTimeoutMs = Number(process.env.EGRESS_PROXY_DRAIN_TIMEOUT_MS ?? 25_000);
 let draining = false;
 
 if (!egressSecret) {
-  process.stderr.write("CODEX_EGRESS_SECRET is required\n");
+  process.stderr.write("EGRESS_PROXY_SECRET is required\n");
   process.exit(1);
 }
 if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
@@ -67,7 +63,7 @@ if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
 }
 
 if (!Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 1 || drainTimeoutMs > 2_147_483_647) {
-  process.stderr.write("CODEX_EGRESS_DRAIN_TIMEOUT_MS must be a positive timer interval in milliseconds\n");
+  process.stderr.write("EGRESS_PROXY_DRAIN_TIMEOUT_MS must be a positive timer interval in milliseconds\n");
   process.exit(1);
 }
 
@@ -90,11 +86,6 @@ function targetUrl(request) {
   if (!/^\/(?!\/)/.test(request.url ?? "")) return null;
   const target = new URL(request.url, origin);
   return target.origin === origin ? target : null;
-}
-
-function routeLabel(request) {
-  const label = singleHeader(request, egressProtocol.routeHeader);
-  return label !== null && ROUTE_LABEL_PATTERN.test(label) ? label : UNLABELED_ROUTE;
 }
 
 function hasValidSecret(request) {
@@ -310,13 +301,13 @@ function waitForDrain(response) {
   });
 }
 
-function forward(request, response, target, auditPath, manifestNames, traceMetadata, outcomeSink) {
+function forward(request, response, target, manifestNames, traceMetadata, outcomeSink) {
   const transport = target.protocol === "https:" ? https : http;
   let responseStarted = false;
   const lifecycle = createTransportLifecycle({
     traceMetadata,
     method: request.method,
-    path: auditPath,
+    origin: target.origin,
     onFinish: (outcome) => {
       emitTransportEvent(outcomeSink, "egressOutcome", {
         event: egressProtocol.transportTrace.events.egressOutcome,
@@ -328,7 +319,7 @@ function forward(request, response, target, auditPath, manifestNames, traceMetad
   process.stderr.write(`${JSON.stringify({
     event: "header_isolation",
     method: request.method,
-    path: auditPath,
+    origin: target.origin,
     ...headerIsolationEvidence(request, manifestNames)
   })}\n`);
 
@@ -356,7 +347,7 @@ function forward(request, response, target, auditPath, manifestNames, traceMetad
     process.stderr.write(`${JSON.stringify({
       event: "response_header_isolation",
       method: request.method,
-      path: auditPath,
+      origin: target.origin,
       status,
       ...responseHeaderIsolationEvidence(upstreamResponse.headers, selectedResponseHeaders)
     })}\n`);
@@ -454,7 +445,6 @@ function createRequestHandler(outcomeSink) {
       sendError(response, 403, egressProtocol.errors.invalidOrigin);
       return;
     }
-    const route = routeLabel(request);
     let manifestNames;
     try {
       manifestNames = parseManifest(request);
@@ -469,9 +459,9 @@ function createRequestHandler(outcomeSink) {
       schema_version: egressProtocol.transportTrace.schemaVersion,
       ...traceMetadata,
       method: request.method,
-      path: route
+      origin: target.origin
     });
-    forward(request, response, target, route, manifestNames, traceMetadata, outcomeSink);
+    forward(request, response, target, manifestNames, traceMetadata, outcomeSink);
   };
 }
 
@@ -495,5 +485,5 @@ process.on("SIGTERM", startDrain);
 process.on("SIGINT", startDrain);
 
 server.listen(port, bindHost, () => {
-  process.stderr.write(`codex-egress-shim listening on ${bindHost}:${port}\n`);
+  process.stderr.write(`egress-proxy listening on ${bindHost}:${port}\n`);
 });

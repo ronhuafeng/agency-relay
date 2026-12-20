@@ -57,7 +57,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       return Response.json({ access_token: "fixture-" + account, expires_in: account === "plan-ada" ? 45 : 3600,
         refresh_token: "fixture-refresh-" + account, id_token: "synthetic." + claims + ".synthetic" });
     }
-    if (path === "http://codex-egress.internal/backend-api/codex/responses") {
+    if (path === "http://egress-proxy.internal/backend-api/codex/responses") {
       const headers = new Headers(init.headers);
       const account = headers.get("ChatGPT-Account-Id");
       calls.push(account!);
@@ -74,7 +74,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   };
   vi.stubGlobal("fetch", f.deps.fetch); onTestFinished(() => { vi.unstubAllGlobals(); });
   async function web(cookie:string,path:string,body?:object){
-    return handleRequest(new Request(origin+path,{method:body?"POST":"GET",headers:{Origin:origin,Cookie:"__Host-mini-console="+cookie,
+    return handleRequest(new Request(origin+path,{method:body?"POST":"GET",headers:{Origin:origin,Cookie:"__Host-agency-console="+cookie,
       Accept:"application/json","Content-Type":"application/json"},body:body?JSON.stringify(body):null}),f.env,f.ctx,f.deps);
   }
   const interfacePath="/me/subscriptions";

@@ -9,7 +9,7 @@ async function write(accept: string, mode = "cors", amount = "42", bulk = true) 
   if (bulk) for (const surface of ['codex','grok','xai']) { body.set(surface,surface === 'codex' ? amount : '1000000'); body.set(`expected_${surface}`,'1000000'); }
   else body.set('monthly_allowance',amount);
   const response = await handleRequest(new Request(`https://admin.example.test/admin/ui/credit-defaults${bulk ? '' : '/codex'}`, {
-    method:'POST',headers:{Accept:accept,'Sec-Fetch-Mode':mode,Origin:'https://admin.example.test',Cookie:`__Host-mini-console=${await consoleCookie(fixture,'operator@example.com')}`,'Content-Type':'application/x-www-form-urlencoded'},
+    method:'POST',headers:{Accept:accept,'Sec-Fetch-Mode':mode,Origin:'https://admin.example.test',Cookie:`__Host-agency-console=${await consoleCookie(fixture,'operator@example.com')}`,'Content-Type':'application/x-www-form-urlencoded'},
     body
   }),fixture.env,fixture.ctx,fixture.deps);
   return {fixture,response};
