@@ -22,8 +22,8 @@
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=destructive] { background:var(--destructive); color:var(--destructive-foreground); }
 [data-slot=button][data-variant=outline].quiet-destructive { color:var(--destructive); border-color:var(--destructive); }
 [data-slot=button][data-variant=outline][aria-pressed=true] { background:var(--accent); border-color:var(--primary); color:var(--foreground); }
-:is([data-slot=input],[data-slot=input-group-control],[data-slot=native-select],[data-slot=textarea]) { min-height:var(--control-target); height:auto; border-radius:var(--radius); font:var(--typography-body); letter-spacing:var(--typography-body-letter-spacing); }
-[data-slot=input],[data-slot=native-select],[data-slot=textarea] { border:1px solid color-mix(in srgb,var(--border) 65%,var(--muted-foreground)); padding:var(--space-control) var(--space-3); background:var(--card); color:var(--foreground); box-shadow:none; }
+:is([data-slot=input],[data-slot=input-group-control],[data-slot=native-select]) { min-height:var(--control-target); height:auto; border-radius:var(--radius); font:var(--typography-body); letter-spacing:var(--typography-body-letter-spacing); }
+[data-slot=input],[data-slot=native-select] { border:1px solid color-mix(in srgb,var(--border) 65%,var(--muted-foreground)); padding:var(--space-control) var(--space-3); background:var(--card); color:var(--foreground); box-shadow:none; }
 [data-slot=native-select] { padding-right:calc(var(--space-6) + var(--space-1)); }
 [data-slot=input-group] { min-height:var(--control-target); height:auto; box-shadow:none; }
 [data-slot=input-group-control] { width:0; min-width:0; border:0; background:transparent; padding-block:var(--space-control); }
@@ -60,7 +60,7 @@
 [data-slot=table] { border-collapse:collapse; }
 [data-slot=table-cell] { white-space:normal; }
 @media(max-width:599px) {
-  :is([data-slot=input],[data-slot=input-group-control],[data-slot=native-select],[data-slot=textarea]) { font:var(--typography-input-phone); letter-spacing:var(--typography-input-phone-letter-spacing); }
+  :is([data-slot=input],[data-slot=input-group-control],[data-slot=native-select]) { font:var(--typography-input-phone); letter-spacing:var(--typography-input-phone-letter-spacing); }
 }
 [data-slot=empty] {   border-radius:var(--radius); }
 [data-slot=empty-header],[data-slot=empty-description],[data-slot=empty-content] { min-width:0; max-width:100%; overflow-wrap:anywhere; }
@@ -89,7 +89,7 @@
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=secondary]:active:not(:disabled) { transform:translate(2px,2px); box-shadow:none; }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=ghost]:active,
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=link]:active { background:color-mix(in srgb, var(--accent) 70%, var(--border)); }
-[data-slot=dropdown-menu-content],[data-slot=popover-content],.native-account-menu { background:var(--card); color:var(--foreground); border:1px solid var(--pixel); border-radius:var(--radius); box-shadow:var(--shadow-overlay); z-index:50; }
+[data-slot=dropdown-menu-content],.native-account-menu { background:var(--card); color:var(--foreground); border:1px solid var(--pixel); border-radius:var(--radius); box-shadow:var(--shadow-overlay); z-index:50; }
 [data-slot=dropdown-menu-content],.native-account-menu { width:var(--control-menu); max-width:calc(100vw - 32px); padding:var(--space-inset); }
 [data-slot=dropdown-menu-label] { padding:var(--space-control); display:grid; gap:var(--space-1); font-size:var(--typography-technical-font-size); overflow-wrap:anywhere; }
 [data-slot=dropdown-menu-label] span { color:var(--muted-foreground); font-weight:var(--typography-body-font-weight); }
@@ -119,16 +119,8 @@
 [data-slot=tabs-content] { padding-top:var(--space-4); outline-offset:4px; }
 [data-slot=alert-dialog-header] { grid-template-rows: auto 1fr; }
 [data-slot=alert-dialog-header]:has([data-slot=alert-dialog-media]) { grid-template-rows: auto auto 1fr; }
-[data-slot=sidebar-gap] { transition-property: width; }
-[data-slot=sidebar][data-collapsible=icon]:is([data-variant=floating],[data-variant=inset]) [data-slot=sidebar-gap] { width: calc(var(--sidebar-width-icon) + 1rem); }
-[data-slot=sidebar-container] { transition-property: left, right, width; }
-[data-slot=sidebar][data-side=left][data-collapsible=offcanvas] [data-slot=sidebar-container] { left: calc(var(--sidebar-width) * -1); }
-[data-slot=sidebar][data-side=right][data-collapsible=offcanvas] [data-slot=sidebar-container] { right: calc(var(--sidebar-width) * -1); }
-[data-slot=sidebar][data-collapsible=icon]:is([data-variant=floating],[data-variant=inset]) [data-slot=sidebar-container] { width: calc(var(--sidebar-width-icon) + 1rem + 2px); }
-[data-slot=sidebar-rail]::after { width: 2px; }
 [data-slot=sidebar-group-label] { transition-property: margin, opacity; }
 [data-slot=sidebar-menu-button] { transition-property: width, height, padding; }
-[data-slot=tooltip-arrow] { translate: 0 calc(-50% - 2px); }
 /* ConfirmationFallback: the native acknowledgement and its consequence help share one
    row sized by their own controls. Enhanced forms hide the whole prompt because the
    confirmation dialog owns the consequence, so neither mode reserves space for the other. */
