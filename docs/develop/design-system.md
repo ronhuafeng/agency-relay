@@ -24,6 +24,20 @@ a second file; do not create an uppercase duplicate.
 
 `tokens/console.resolver.json` selects the canonical DTCG inputs. One projection
 implementation supplies both runtime tokens and the `design.md` token frontmatter.
+
+Every token has one name. Its runtime CSS custom property is its DTCG id with `.`
+replaced by `-`, Terrazzo's default naming: `color.card` is `--color-card`,
+`space.related` is `--space-related`, `rounded.control` is `--rounded-control`.
+The projection renames nothing. The `design.md` frontmatter uses the same name
+within the groups the DESIGN.md format fixes (`colors`, `typography`, `rounded`,
+`spacing`); because that format has no theme modes, a dark value carries a
+`dark-` prefix. Authored CSS and markup reference tokens by these names.
+
+Tailwind utilities read tokens through the `@theme inline reference` block in
+`src/console/console.css`. A token whose name is already a Tailwind theme key,
+such as `--color-card` or `--font-sans`, is registered there as itself; other
+theme keys, such as `--color-muted` or `--radius-md`, alias a token. The block
+emits no declarations, so each token keeps its single generated definition.
 `pnpm run design:update` explicitly updates the frontmatter and preserves reviewed
 prose. `pnpm run design:check` computes the expected projection and fails on drift
 without writing files. Commit reviewed token and document changes together.
