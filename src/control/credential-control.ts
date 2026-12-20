@@ -14,6 +14,7 @@ import { surfaceGrantForCreditId } from "../auth/credits";
 import { operatorActor } from "./mutation-audit";
 import type { OperatorMutationContext } from "./operator-mutations";
 import { readJsonObject, stringArrayField } from "./input";
+import { revokeStoredTokens } from "../auth/token-authority-stub";
 import { jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
 
 export async function credentialControlResponse(
@@ -51,7 +52,7 @@ export async function credentialControlResponse(
     throw methodNotAllowed();
   }
   const actor = operatorActor(operator);
-  const cleanup = () => revokeStoredCredential(env, kind, accountId);
+  const cleanup = () => revokeStoredTokens(env, kind, accountId);
   if (action === "migrate") {
     const body = await readJsonObject(request);
     return jsonResponse(await migrateCredentialBindings(env, actor, {
@@ -72,12 +73,4 @@ export async function serviceAvailabilityResponse(env: Env, now: Date): Promise<
   return jsonResponse({
     services: await readServiceAvailability(env, defaultCredentialProbe(env), now)
   }, { headers: { "Cache-Control": "no-store" } });
-}
-
-async function revokeStoredCredential(env: Env, kind: CredentialKind, accountId: string): Promise<void> {
-  if (kind === "codex") {
-    await env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(accountId)).revoke();
-    return;
-  }
-  await env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).revokeSubscription();
 }

@@ -16,6 +16,7 @@ import {
   type IssuedApiKey as PolicyIssuedKey
 } from "../auth/api-keys";
 import { defaultCredentialProbe, disconnectCredential, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
+import { revokeStoredTokens, tokenAuthority } from "../auth/token-authority-stub";
 import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "../auth/authenticate";
 import {
   commitHumanUser,
@@ -436,7 +437,7 @@ export async function importCodexCredential(
     };
   }
 
-  readTokenResult(await codexTokenAuthority(ctx.env, authId).saveToken(token));
+  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).saveToken(token));
   const auth = await requireCodexAuth(ctx, authId);
   await audit(ctx, {
     action: "credential.codex_import",
@@ -478,7 +479,7 @@ export async function completeCodexCredentialOAuth(
 }> {
   await requireCodexAuth(ctx, authId);
   const token = await completeCodexOAuth(ctx.env, ctx.deps, input, authId, ctx.now);
-  readTokenResult(await codexTokenAuthority(ctx.env, authId).saveToken(token));
+  readTokenResult(await tokenAuthority(ctx.env, "codex", authId).saveToken(token));
   const authRow = await requireCodexAuth(ctx, authId);
   await audit(ctx, {
     action: "credential.codex_oauth_complete",
@@ -512,7 +513,7 @@ export async function refreshCodexCredential(
 }> {
   const before = await requireCodexAuth(ctx, authId);
   const previousExpiresAt = before?.expires_at ?? null;
-  const refreshed = readTokenResult(await codexTokenAuthority(ctx.env, authId).refreshNow());
+  const refreshed = readTokenResult(await tokenAuthority(ctx.env, "codex", authId).refreshNow());
   const auth = await getCodexAuth(ctx.env, authId);
   await audit(ctx, {
     action: "credential.codex_refresh",
@@ -549,7 +550,7 @@ export async function logoutCodexCredential(
   const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
     kind: "codex",
     account_id: authId
-  }, () => codexTokenAuthority(ctx.env, authId).revoke(), ctx.now);
+  }, () => revokeStoredTokens(ctx.env, "codex", authId), ctx.now);
   return {
     auth_id: authId,
     revoked: true,
@@ -728,7 +729,7 @@ async function storeGrokMaterial(
   importSource: string,
   warnings: string[]
 ): Promise<void> {
-  readTokenResult(await subscriptionTokenAuthority(ctx.env, accountId).saveSubscriptionCredential({
+  readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).saveSubscriptionCredential({
     account_id: accountId,
     capability_source: "grok",
     access_token: material.access_token,
@@ -764,7 +765,7 @@ export async function refreshGrokCredential(
   diagnostics: { account_id: string; refresh_available: boolean };
 }> {
   const account = await requireGrokSubscriptionAccount(ctx, accountId);
-  const diagnostics = readTokenResult(await subscriptionTokenAuthority(ctx.env, accountId).refreshSubscriptionNow());
+  const diagnostics = readTokenResult(await tokenAuthority(ctx.env, "grok", accountId).refreshSubscriptionNow());
   await audit(ctx, {
     action: "credential.grok_refresh",
     targetType: "credential",
@@ -790,7 +791,7 @@ export async function logoutGrokCredential(
 }> {
   const account = await getSubscriptionAccount(ctx.env, accountId);
   if (!account) {
-    const cleared = await subscriptionTokenAuthority(ctx.env, accountId).clearSubscriptionStorage();
+    const cleared = await tokenAuthority(ctx.env, "grok", accountId).clearSubscriptionStorage();
     await audit(ctx, {
       action: "credential.grok_storage_purge",
       targetType: "credential",
@@ -807,7 +808,7 @@ export async function logoutGrokCredential(
   const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
     kind: "grok",
     account_id: accountId
-  }, () => subscriptionTokenAuthority(ctx.env, accountId).revokeSubscription(), ctx.now);
+  }, () => revokeStoredTokens(ctx.env, "grok", accountId), ctx.now);
   return {
     account_id: accountId,
     revoked: true,
@@ -837,12 +838,4 @@ async function requireCodexAuth(ctx: OperatorMutationContext, authId: string): P
     throw codexAuthNotFound();
   }
   return auth;
-}
-
-function codexTokenAuthority(env: Env, authId: string) {
-  return env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(authId));
-}
-
-function subscriptionTokenAuthority(env: Env, accountId: string) {
-  return env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`));
 }

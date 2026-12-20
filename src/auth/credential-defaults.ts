@@ -4,6 +4,7 @@ import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, credentialKindSq
 import { d1ChangeCount } from "../records";
 import { operatorAuditStatement, type OperatorActor, type OperatorAuditGate } from "../control/mutation-audit";
 import { readTokenResult } from "./token-result";
+import { tokenAuthority } from "./token-authority-stub";
 import { HttpError, adminAuthRequired } from "../errors";
 import type { SurfaceCredentialSelection } from "./bindings";
 import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
@@ -293,10 +294,10 @@ export async function retryCredentialCleanup(
 export function defaultCredentialProbe(env: Env): UsabilityProbe {
   return async (_env, kind, accountId) => {
     if (kind === "codex") {
-      readTokenResult(await env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(accountId)).getFreshAccessToken());
+      readTokenResult(await tokenAuthority(env, kind, accountId).getFreshAccessToken());
       return;
     }
-    readTokenResult(await env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(`subscription:${accountId}`)).getFreshSubscriptionCredential());
+    readTokenResult(await tokenAuthority(env, kind, accountId).getFreshSubscriptionCredential());
   };
 }
 
