@@ -140,8 +140,8 @@ Read the Tunnel readiness address from its service configuration. `.env` and
 `.tunnel-token` in the service directory are service-user-only. Worker and proxy
 `EGRESS_PROXY_SECRET` must agree. The proxy holds no route, upstream or policy
 configuration ([design](../develop/responses.md#forwarding-and-egress)), so it is redeployed only when
-the proxy's own code or the Worker-to-proxy protocol changes. Egress changes require `pnpm run egress:test` and
-release-identified artifacts.
+the proxy's own code or the Worker-to-proxy protocol changes. Egress changes require `pnpm run egress:test`, the
+Vitest egress tests (`pnpm exec vitest run tests/egress`) and release-identified artifacts.
 
 For a `cloudflared` security update, follow the [official update guide](https://developers.cloudflare.com/tunnel/guides/update-cloudflared/)
 and preserve the installation method: use the same package manager for managed
@@ -175,7 +175,8 @@ A proxy release is the four runtime files built from one commit, stored in
 the active release, and `egress-proxy.service` runs `current/server.mjs`.
 
 1. On a clean checkout of the commit to deploy, run `pnpm install --frozen-lockfile`,
-   `pnpm run egress:build` and `pnpm run egress:test`. `server.mjs` and
+   `pnpm run egress:build`, `pnpm run egress:test` and
+   `pnpm exec vitest run tests/egress`. `server.mjs` and
    `egress-protocol.json` are committed; the build generates
    `node-transport-adapter.mjs` and `transport-lifecycle.mjs` from their
    TypeScript sources, and Git ignores those two. The build must leave
