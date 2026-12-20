@@ -3,19 +3,14 @@ from __future__ import annotations
 import http.client
 import http.server
 import json
-import os
-import pathlib
-import subprocess
-import tempfile
 import threading
 import time
 import unittest
 
 from egress_test_support import (
-    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, PROXY_DIR, loopback_origin,
+    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, loopback_origin, open_log, read_request_body,
+    start_proxy, stop_proxy, unused_port,
 )
-from test_models import unused_port, wait_until_healthy
-from test_streaming import read_request_body
 
 SECRET = "forward-target-secret"
 
@@ -97,29 +92,12 @@ class ForwardTargetTest(unittest.TestCase):
         RecordingUpstream.requests = []
         cls.upstream, cls.upstream_thread = start_upstream()
         cls.origin = loopback_origin(cls.upstream.server_port)
-        cls.proxy_port = unused_port()
-        handle, name = tempfile.mkstemp(prefix="egress-target-", suffix=".log")
-        os.close(handle)
-        cls.log_path = pathlib.Path(name)
-        cls.log_writer = cls.log_path.open("w")
-        cls.proxy = subprocess.Popen(
-            ["node", str(PROXY_DIR / "server.mjs")],
-            env={
-                **os.environ,
-                "BIND_HOST": "127.0.0.1",
-                "PORT": str(cls.proxy_port),
-                "EGRESS_PROXY_SECRET": SECRET,
-                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
-            },
-            stdout=subprocess.DEVNULL,
-            stderr=cls.log_writer,
-        )
-        wait_until_healthy(cls.proxy_port)
+        cls.log_path, cls.log_writer = open_log("egress-target-")
+        cls.proxy, cls.proxy_port = start_proxy(SECRET, stderr=cls.log_writer)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.proxy.terminate()
-        cls.proxy.wait(timeout=5)
+        stop_proxy(cls.proxy)
         cls.log_writer.close()
         cls.log_path.unlink(missing_ok=True)
         cls.upstream.shutdown()
@@ -238,23 +216,9 @@ class ProductionOriginTest(unittest.TestCase):
     def test_refuses_plain_http_unless_the_loopback_test_switch_is_set(self) -> None:
         RecordingUpstream.requests = []
         upstream, upstream_thread = start_upstream()
-        proxy_port = unused_port()
-        environment = {
-            **os.environ,
-            "BIND_HOST": "127.0.0.1",
-            "PORT": str(proxy_port),
-            "EGRESS_PROXY_SECRET": SECRET,
-        }
-        environment.pop("EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM", None)
-        proxy = subprocess.Popen(
-            ["node", str(PROXY_DIR / "server.mjs")],
-            env=environment,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        # The proxy needs no upstream configuration to start.
+        proxy, proxy_port = start_proxy(SECRET, allow_loopback_upstream=False)
         try:
-            # The proxy needs no upstream configuration to start.
-            wait_until_healthy(proxy_port)
             status, body = send(
                 proxy_port, "GET", "/backend-api/tbo", control(loopback_origin(upstream.server_port))
             )
@@ -266,8 +230,7 @@ class ProductionOriginTest(unittest.TestCase):
             self.assertEqual(status, 403)
             self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidOrigin"])
         finally:
-            proxy.terminate()
-            proxy.wait(timeout=5)
+            stop_proxy(proxy)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)

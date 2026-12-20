@@ -2,16 +2,12 @@ from __future__ import annotations
 
 import http.server
 import http.client
-import os
-import socket
-import subprocess
 import threading
-import time
 import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import PROXY_DIR, protected_headers
+from egress_test_support import protected_headers, start_proxy, stop_proxy
 
 MODELS_BODY = b'{"models":[{"slug":"future-model"}]}'
 OPAQUE_ERROR_BODY = bytes((0, 255, 17, 128, 3, 9))
@@ -61,24 +57,6 @@ class ModelsUpstream(http.server.BaseHTTPRequestHandler):
         return
 
 
-def unused_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-def wait_until_healthy(port: int) -> None:
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=0.2) as response:
-                if response.status == 200:
-                    return
-        except Exception:
-            time.sleep(0.02)
-    raise AssertionError("egress proxy did not become healthy")
-
-
 class ModelsPassthroughTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -87,25 +65,11 @@ class ModelsPassthroughTest(unittest.TestCase):
         cls.upstream_thread = threading.Thread(target=cls.upstream.serve_forever, daemon=True)
         cls.upstream_thread.start()
         cls.secret = "models-fixture-secret"
-        cls.proxy_port = unused_port()
-        cls.proxy = subprocess.Popen(
-            ["node", str(PROXY_DIR / "server.mjs")],
-            env={
-                **os.environ,
-                "BIND_HOST": "127.0.0.1",
-                "PORT": str(cls.proxy_port),
-                "EGRESS_PROXY_SECRET": cls.secret,
-                "EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM": "1",
-            },
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        wait_until_healthy(cls.proxy_port)
+        cls.proxy, cls.proxy_port = start_proxy(cls.secret)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.proxy.terminate()
-        cls.proxy.wait(timeout=5)
+        stop_proxy(cls.proxy)
         cls.upstream.shutdown()
         cls.upstream.server_close()
         cls.upstream_thread.join(timeout=5)
