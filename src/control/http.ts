@@ -547,100 +547,18 @@ async function routeAdminRequestState(env: Env): Promise<Response> {
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
+/** Reports what this Worker is bound to. It never calls a provider. */
 async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Response> {
-  const generatedAt = deps.now().toISOString();
-  let database: "available" | "unavailable" = "unavailable";
-  try {
-    await env.DB.prepare("SELECT 1 AS ok").first();
-    database = "available";
-  } catch {
-    database = "unavailable";
-  }
-
-  let tokenAuthority: "available" | "unavailable" = "unavailable";
-  try {
-    if (env.TOKEN_AUTHORITY) {
-      tokenAuthority = "available";
-    }
-  } catch {
-    tokenAuthority = "unavailable";
-  }
-
-  const codexAuths = database === "available" ? await listCodexAuths(env).catch(() => []) : [];
-  const egressConfigured = egressProxyReadiness(env);
-
-  const attempts = database === "available"
-    ? await queryRequestAttemptState(env).catch(() => [])
-    : [];
-
-  const subscriptionAccounts = database === "available"
-    ? await listSubscriptionAccounts(env).catch(() => [])
-    : [];
-
-  const routes = listExecutionPlans().map((plan) => {
-    const attempt = attempts.find((row) => row.plan_id === plan.id);
-    let credential: "configured" | "missing" | "active" | "reauth_required" | "pending_credential" | "degraded" | "unknown" = "unknown";
-    let accountLastSuccess: string | null = null;
-    let accountLastFailure: string | null = null;
-    const subscription_kind = plan.credentialSlot === "chatgpt" ? "official_chatgpt" : "official_grok";
-    if (plan.credentialSlot === "chatgpt") {
-      const row = codexAuths.find((candidate) => candidate.status === "active") ?? codexAuths[0] ?? null;
-      credential = row
-        ? (row.status === "active" ? "active" : row.status === "reauth_required" ? "reauth_required" : "configured")
-        : "missing";
-    } else {
-      const account = subscriptionAccounts.find(
-        (row) => row.capability_source === "grok"
-      );
-      if (!account) {
-        credential = "missing";
-      } else if (account.status === "active") {
-        credential = "active";
-      } else if (account.status === "reauth_required") {
-        credential = "reauth_required";
-      } else if (account.status === "pending_credential") {
-        credential = "pending_credential";
-      } else if (account.status === "degraded") {
-        credential = "degraded";
-      } else {
-        credential = "configured";
-      }
-      accountLastSuccess = account?.last_success_at ?? null;
-      accountLastFailure = account?.last_failure_at ?? null;
-    }
-    return {
-      plan_id: plan.id,
-      hostname: plan.hostname,
-      credential_slot: plan.credentialSlot,
-      subscription_kind,
-      credential_status: credential,
-      credential,
-      last_success_at: accountLastSuccess ?? attempt?.last_success_at ?? null,
-      last_failure_at: accountLastFailure ?? attempt?.last_failure_at ?? null,
-      request_count: attempt?.request_count ?? 0,
-      ok_count: attempt?.ok_count ?? 0,
-      error_count: attempt?.error_count ?? 0
-    };
-  });
-
+  const database = await env.DB.prepare("SELECT 1 AS ok").first().then(() => "available" as const, () => "unavailable" as const);
+  const tokenAuthority = env.TOKEN_AUTHORITY ? "available" as const : "unavailable" as const;
+  const egressProxy = egressProxyReadiness(env);
   return jsonResponse({
     kind: "readiness",
-    generated_at: generatedAt,
-    liveness_path: "/healthz",
+    generated_at: deps.now().toISOString(),
     database,
     token_authority_binding: tokenAuthority,
-    codex_auth: {
-      status: codexAuths.some((auth) => auth.status === "active") ? "active" : codexAuths[0]?.status ?? "unconfigured",
-      account_count: codexAuths.length,
-      expires_at: codexAuths.find((auth) => auth.status === "active")?.expires_at ?? null,
-      refresh_available_metadata: codexAuths.some((auth) => Boolean(auth.last_refresh_at))
-    },
-    egress_proxy: egressConfigured,
-    production_ready: database === "available"
-      && tokenAuthority === "available"
-      && egressConfigured === "configured",
-    routes,
-    note: "Readiness does not perform live provider probes. A 429 or reachability probe alone is not production_ready. Authorization accepts surface:* grants only."
+    egress_proxy: egressProxy,
+    production_ready: database === "available" && tokenAuthority === "available" && egressProxy === "configured"
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
