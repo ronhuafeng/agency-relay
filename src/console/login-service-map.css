@@ -10,9 +10,9 @@
   aspect-ratio: 49 / 34;
   margin: 0;
   overflow: hidden;
-  color: var(--code-foreground);
-  background: var(--code-surface);
-  font-family: var(--font-family-mono);
+  color: var(--color-code-foreground);
+  background: var(--color-code-surface);
+  font-family: var(--font-mono);
 }
 
 /* Fade the printed dot pattern before it reaches the service labels. */
@@ -21,8 +21,8 @@
   position: absolute;
   inset: 0;
   opacity: .22;
-  background: radial-gradient(circle, var(--code-foreground) .66px, transparent .85px) 0 0 / 5px 5px;
-  mask-image: radial-gradient(ellipse 50% 65% at 25% 48%, var(--code-surface) 12%, transparent);
+  background: radial-gradient(circle, var(--color-code-foreground) .66px, transparent .85px) 0 0 / 5px 5px;
+  mask-image: radial-gradient(ellipse 50% 65% at 25% 48%, var(--color-code-surface) 12%, transparent);
 }
 
 .relay-service-map__device {
@@ -38,7 +38,7 @@
   content: "";
   position: absolute;
   inset: 28% -9% -8%;
-  background: color-mix(in srgb, var(--primary) 48%, var(--code-surface));
+  background: color-mix(in srgb, var(--color-primary) 48%, var(--color-code-surface));
   clip-path: polygon(evenodd, 0 42%, 55% 0, 100% 29%, 45% 73%, 0 42%,
     2% 42%, 45% 71%, 98% 29%, 55% 2%, 2% 42%);
 }
@@ -49,7 +49,7 @@
   left: 0;
   width: 100%;
   height: 80%;
-  background: color-mix(in srgb, currentColor 75%, var(--code-foreground));
+  background: color-mix(in srgb, currentColor 75%, var(--color-code-foreground));
   clip-path: polygon(0 42%, 55% 0, 100% 29%, 100% 44%, 45% 87%, 0 57%);
 }
 .relay-service-map__plate::before,
@@ -63,35 +63,35 @@
   clip-path: polygon(0 42%, 55% 0, 100% 29%, 45% 72%);
 }
 .relay-service-map__plate::after {
-  background: color-mix(in srgb, currentColor 62%, var(--code-surface));
+  background: color-mix(in srgb, currentColor 62%, var(--color-code-surface));
   clip-path: polygon(0 42%, 45% 72%, 45% 87%, 0 57%);
 }
 .relay-service-map__plate--base {
   top: 24%;
-  color: color-mix(in srgb, var(--code-foreground) 42%, var(--code-surface));
+  color: color-mix(in srgb, var(--color-code-foreground) 42%, var(--color-code-surface));
 }
 .relay-service-map__plate--middle {
   top: 11%;
-  color: color-mix(in srgb, var(--code-foreground) 65%, var(--code-surface));
+  color: color-mix(in srgb, var(--color-code-foreground) 65%, var(--color-code-surface));
 }
 .relay-service-map__plate--top {
   top: 0;
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 78%, var(--code-surface));
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 78%, var(--color-code-surface));
 }
 .relay-service-map__plate--top::before {
-  background: linear-gradient(110deg, transparent 38%, color-mix(in srgb, var(--code-foreground) 40%, transparent) 38% 40%,
-    transparent 40% 42%, color-mix(in srgb, var(--code-foreground) 28%, transparent) 42% 51%, transparent 51%) 100% 0 / 260% 100% no-repeat, currentColor;
+  background: linear-gradient(110deg, transparent 38%, color-mix(in srgb, var(--color-code-foreground) 40%, transparent) 38% 40%,
+    transparent 40% 42%, color-mix(in srgb, var(--color-code-foreground) 28%, transparent) 42% 51%, transparent 51%) 100% 0 / 260% 100% no-repeat, currentColor;
 }
 .relay-service-map__plate--top::after {
-  background: repeating-linear-gradient(90deg, var(--code-surface) 0 2px, transparent 2px 5px) 13% 55% / 18% 9% no-repeat,
-    color-mix(in srgb, currentColor 62%, var(--code-surface));
+  background: repeating-linear-gradient(90deg, var(--color-code-surface) 0 2px, transparent 2px 5px) 13% 55% / 18% 9% no-repeat,
+    color-mix(in srgb, currentColor 62%, var(--color-code-surface));
 }
 .relay-service-map__mark {
   position: absolute;
   top: 28%;
   left: 50%;
-  color: var(--code-surface);
+  color: var(--color-code-surface);
   font-size: 16.5cqw;
   font-weight: var(--weight-black);
   line-height: var(--leading-mark);
@@ -118,7 +118,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  color: color-mix(in srgb, var(--primary) 52%, var(--code-surface));
+  color: color-mix(in srgb, var(--color-primary) 52%, var(--color-code-surface));
 }
 .relay-service-map__services::before,
 .relay-service-map__services::after {
@@ -154,7 +154,7 @@
   left: 100%;
   margin-left: 2.1cqw;
   translate: 0 -50%;
-  color: var(--code-foreground);
+  color: var(--color-code-foreground);
   font-size: clamp(var(--typography-technical-font-size), 4.05cqw, var(--typography-page-title-font-size));
   font-weight: var(--weight-medium);
   line-height: var(--leading-display);
@@ -169,8 +169,8 @@
   translate: -50% -50%;
   width: clamp(4px, 1cqw, 7px);
   aspect-ratio: 1;
-  border: 1px solid var(--primary);
-  background: var(--code-surface);
+  border: 1px solid var(--color-primary);
+  background: var(--color-code-surface);
 }
 .relay-packet { display: none; }
 
@@ -181,13 +181,13 @@
     bottom: 0;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-related);
     min-height: var(--control-target);
-    color: var(--code-foreground);
+    color: var(--color-code-foreground);
     font-size: var(--typography-caption-font-size);
     cursor: pointer;
   }
-  .relay-motion-control input { accent-color: var(--primary); margin: 0; }
+  .relay-motion-control input { accent-color: var(--color-primary); margin: 0; }
 
   .relay-service-map__plate--top,
   .relay-service-map__mark { animation: relay-lift var(--motion-cycle) var(--easing-both) infinite; }
@@ -207,14 +207,14 @@
     translate: -50% -50%;
     width: clamp(5px, 1.25cqw, 8px);
     aspect-ratio: 1;
-    background: var(--code-foreground);
-    outline: 2px solid var(--primary);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent);
+    background: var(--color-code-foreground);
+    outline: 2px solid var(--color-primary);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 22%, transparent);
   }
   .relay-packet--tail { animation-delay: calc(var(--departure) + var(--motion-trail)); }
   .relay-packet--tail::before {
     width: clamp(3px, .85cqw, 6px);
-    background: var(--primary);
+    background: var(--color-primary);
     outline: 0;
     box-shadow: none;
   }
@@ -223,8 +223,8 @@
     position: absolute;
     z-index: -1;
     inset: -.22em -.35em;
-    border-left: 2px solid var(--primary);
-    background: linear-gradient(to right, color-mix(in srgb, var(--primary) 28%, transparent), transparent);
+    border-left: 2px solid var(--color-primary);
+    background: linear-gradient(to right, color-mix(in srgb, var(--color-primary) 28%, transparent), transparent);
     transform-origin: left;
     opacity: 0;
     animation: relay-receive var(--motion-cycle) var(--easing-exit) var(--departure) infinite;
@@ -241,8 +241,8 @@
     85% { translate: 0 0; }
   }
   @keyframes relay-core {
-    0%, 85%, 100% { translate: 0 0; color: color-mix(in srgb, var(--code-foreground) 65%, var(--code-surface)); }
-    14%, 61% { translate: 0 -1.4cqw; color: color-mix(in srgb, var(--primary) 65%, var(--code-foreground)); }
+    0%, 85%, 100% { translate: 0 0; color: color-mix(in srgb, var(--color-code-foreground) 65%, var(--color-code-surface)); }
+    14%, 61% { translate: 0 -1.4cqw; color: color-mix(in srgb, var(--color-primary) 65%, var(--color-code-foreground)); }
   }
   @keyframes relay-scan {
     0%, 5% { background-position: 100% 0; }

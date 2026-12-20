@@ -4,33 +4,33 @@ name: Agency Relay Console
 description: Cyan actions, a horizontal task bar, cool white workspaces and deep indigo dark surfaces.
 colors:
   primary: "#00dbe9"
-  on-primary: "#002a2f"
+  primary-foreground: "#002a2f"
   background: "#eaedf2"
-  surface: "#ffffff"
-  on-surface: "#0f172a"
-  muted: "#526174"
+  card: "#ffffff"
+  foreground: "#0f172a"
+  muted-foreground: "#526174"
   border: "#cbd5e1"
-  input-border: "#182131"
+  input: "#182131"
   secondary: "#f1f5f9"
   accent: "#d9f6f8"
-  success: "#15803d"
-  warning: "#995c00"
-  error: "#b4233e"
-  on-error: "#ffffff"
+  ok: "#15803d"
+  warn: "#995c00"
+  destructive: "#b4233e"
+  destructive-foreground: "#ffffff"
   dark-primary: "#00dbe9"
-  dark-on-primary: "#002a2f"
+  dark-primary-foreground: "#002a2f"
   dark-background: "#0f0b21"
-  dark-surface: "#1c182f"
-  dark-on-surface: "#f0edf8"
-  dark-muted: "#b9b4cd"
+  dark-card: "#1c182f"
+  dark-foreground: "#f0edf8"
+  dark-muted-foreground: "#b9b4cd"
   dark-border: "#5e566f"
-  dark-input-border: "#8a81a3"
+  dark-input: "#8a81a3"
   dark-secondary: "#28233c"
   dark-accent: "#103c48"
-  dark-success: "#68e6a0"
-  dark-warning: "#ffd078"
-  dark-error: "#ff9bb0"
-  dark-on-error: "#3b0b17"
+  dark-ok: "#68e6a0"
+  dark-warn: "#ffd078"
+  dark-destructive: "#ff9bb0"
+  dark-destructive-foreground: "#3b0b17"
 typography:
   page-title:
     fontFamily: 'system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
@@ -82,72 +82,72 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
+    textColor: "{colors.primary-foreground}"
     typography: "{typography.label}"
     rounded: "{rounded.control}"
     height: 44px
   button-secondary:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
     typography: "{typography.label}"
     rounded: "{rounded.control}"
     height: 44px
   button-destructive:
-    backgroundColor: "{colors.error}"
-    textColor: "{colors.on-error}"
+    backgroundColor: "{colors.destructive}"
+    textColor: "{colors.destructive-foreground}"
     rounded: "{rounded.control}"
     height: 44px
   task-card:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
     rounded: "{rounded.container}"
     padding: 16px
   selected-row:
     backgroundColor: "{colors.accent}"
-    textColor: "{colors.on-surface}"
+    textColor: "{colors.foreground}"
   account-menu:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
     rounded: "{rounded.container}"
     width: 280px
   caption:
-    textColor: "{colors.muted}"
+    textColor: "{colors.muted-foreground}"
     typography: "{typography.caption}"
   divider:
     backgroundColor: "{colors.border}"
     height: 1px
   badge-success:
-    textColor: "{colors.success}"
+    textColor: "{colors.ok}"
   badge-warning:
-    textColor: "{colors.warning}"
+    textColor: "{colors.warn}"
   button-primary-dark:
     backgroundColor: "{colors.dark-primary}"
-    textColor: "{colors.dark-on-primary}"
+    textColor: "{colors.dark-primary-foreground}"
     rounded: "{rounded.control}"
     height: 44px
   button-secondary-dark:
-    backgroundColor: "{colors.dark-surface}"
-    textColor: "{colors.dark-on-surface}"
+    backgroundColor: "{colors.dark-card}"
+    textColor: "{colors.dark-foreground}"
     rounded: "{rounded.control}"
     height: 44px
   button-destructive-dark:
-    backgroundColor: "{colors.dark-error}"
-    textColor: "{colors.dark-on-error}"
+    backgroundColor: "{colors.dark-destructive}"
+    textColor: "{colors.dark-destructive-foreground}"
     rounded: "{rounded.control}"
     height: 44px
   page-dark:
     backgroundColor: "{colors.dark-background}"
-    textColor: "{colors.dark-on-surface}"
+    textColor: "{colors.dark-foreground}"
   badge-dark:
     backgroundColor: "{colors.dark-secondary}"
-    textColor: "{colors.dark-muted}"
+    textColor: "{colors.dark-muted-foreground}"
   badge-success-dark:
-    textColor: "{colors.dark-success}"
+    textColor: "{colors.dark-ok}"
   badge-warning-dark:
-    textColor: "{colors.dark-warning}"
+    textColor: "{colors.dark-warn}"
   selected-row-dark:
     backgroundColor: "{colors.dark-accent}"
-    textColor: "{colors.dark-on-surface}"
+    textColor: "{colors.dark-foreground}"
   divider-dark:
     backgroundColor: "{colors.dark-border}"
     height: 1px

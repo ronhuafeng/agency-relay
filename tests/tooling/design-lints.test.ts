@@ -17,24 +17,33 @@ describe("console design checks", () => {
     const rules = rejected.results[0]?.warnings.map((warning) => warning.rule) ?? [];
     expect(rules).toContain("color-no-hex");
     expect(rules).toContain("relay/token-policy");
+    // Only a non-emitting Tailwind registration may name a generated token as itself.
+    for (const code of [
+      ":root { --color-background: var(--color-background); }\n",
+      "@theme inline { --color-background: var(--color-background); }\n",
+      "@theme inline reference { --color-background: var(--color-card); }\n",
+    ]) {
+      const redeclared = await stylelint.lint({ code, codeFilename: "src/console/redeclared.css", configFile: "stylelint.config.mjs" });
+      expect(redeclared.results[0]?.warnings.some((warning) => warning.rule === "relay/token-policy" && warning.text.includes("--color-background"))).toBe(true);
+    }
   });
 
   it("accepts a structural custom property and rejects a local elevation alias", async () => {
     const accepted = await stylelint.lint({
-      code: ".sample { --track: 24px; width: var(--track); color: var(--background); }\n",
+      code: ".sample { --track: 24px; width: var(--track); color: var(--color-background); }\n",
       codeFilename: "src/console/structural.css",
       configFile: "stylelint.config.mjs",
     });
     expect(accepted.errored).toBe(false);
     const laundered = await stylelint.lint({
-      code: ".sample { --local-elevation: 4px 4px 0 var(--pixel); box-shadow: var(--local-elevation); }\n",
+      code: ".sample { --local-elevation: 4px 4px 0 var(--color-pixel); box-shadow: var(--local-elevation); }\n",
       codeFilename: "src/console/laundered.css",
       configFile: "stylelint.config.mjs",
     });
     expect(laundered.errored).toBe(true);
     expect(laundered.results[0]?.warnings.some((warning) => warning.rule === "relay/token-policy")).toBe(true);
     const fallback = await stylelint.lint({
-      code: ".sample { --local-color: var(--primary, red); color: var(--local-color); }\n",
+      code: ".sample { --local-color: var(--color-primary, red); color: var(--local-color); }\n",
       codeFilename: "src/console/fallback.css",
       configFile: "stylelint.config.mjs",
     });

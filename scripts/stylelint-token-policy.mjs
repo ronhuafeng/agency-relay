@@ -54,6 +54,14 @@ export function classifyCustomProperty(value) {
   return "structural";
 }
 
+// A generated token whose name is a Tailwind theme key is registered as itself in a
+// non-emitting theme block, so utilities read the token without redefining it.
+function registersTailwindKey(decl) {
+  const parent = decl.parent;
+  return parent?.type === "atrule" && parent.name === "theme" && /\breference\b/.test(parent.params)
+    && /\binline\b/.test(parent.params) && aliasTarget(decl.value) === decl.prop;
+}
+
 const spacing = /^(?:(?:column-|row-)?gap|(?:padding|margin)(?:-[a-z]+)*)$/;
 const typography = /^(?:font(?:-size|-weight|-family)?|line-height)$/;
 const motion = /^(?:transition|animation)(?:-duration|-delay|-timing-function)?$/;
@@ -84,7 +92,7 @@ function rule(primary) {
     const aliasDeclarations = [];
     root.walkDecls((decl) => {
       if (!decl.prop.startsWith("--") || generated.has(decl.prop)) {
-        if (decl.prop.startsWith("--") && generated.has(decl.prop)) {
+        if (decl.prop.startsWith("--") && generated.has(decl.prop) && !registersTailwindKey(decl)) {
           stylelint.utils.report({ ruleName, result, node: decl, message: messages.redeclared(decl.prop) });
         }
         return;
