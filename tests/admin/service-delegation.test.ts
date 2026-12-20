@@ -179,8 +179,11 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
     insert.run(f.service.id,"2026-05-30","service-older-model",11,11);
     insert.run(f.owner.id,"2026-06-24","human-private-model",100,100);
     insert.run(f.foreign.id,"2026-06-24","foreign-service-model",200,200);
+    // The delegated page names its owner only through its path: another owner's id is not a page field.
+    const foreignOwner=await f.call(f.prefix+`?view=usage&range=7d&user_id=${f.owner.id}`,{html:true});
+    expect(foreignOwner.status).toBe(400);expect(await foreignOwner.text()).not.toContain("human-private-model");
     for(const [range,requests,days] of [["7d",7,7],["30d",18,30]] as const) {
-      const response=await f.call(f.prefix+`?view=usage&range=${range}&user_id=${f.owner.id}`,{html:true});
+      const response=await f.call(f.prefix+`?view=usage&range=${range}`,{html:true});
       expect(response.status).toBe(200);const text=await response.text();const doc=new JSDOM(text).window.document;
       expect(doc.querySelector('main')?.getAttribute('data-dashboard-url')).toBe(f.prefix+`?view=usage&range=${range}`);
       expect(doc.querySelector('h1')?.textContent).toBe("Nightly automation · 用量");

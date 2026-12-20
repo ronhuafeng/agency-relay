@@ -100,7 +100,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await visibleFocus(login);
 
       await authenticate(context, worker, 'member');
-      await page.goto('/admin?view=keys');
+      await page.goto('/admin?area=me&view=keys');
       await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
       await inspect(page, testInfo, 'member-keys', width);
       const actionsBracketInventory = await page.locator('[data-member-key-collection]').evaluate(table => {
@@ -190,7 +190,7 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
   test.describe(`native target labels at ${scenario.width}px`, () => {
     test.use({ viewport: { width: scenario.width, height: 900 }, colorScheme: scenario.colorScheme, script: false, identity: 'member' });
     test('native confirmation and checkbox labels retain their real click area', async ({ page, context, worker }, testInfo) => {
-      await page.goto('/admin?view=keys');
+      await page.goto('/admin?area=me&view=keys');
       await inspect(page, testInfo, 'native-member-keys', scenario.width);
       await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
       await inspect(page, testInfo, 'native-member-key-detail', scenario.width);
@@ -226,7 +226,7 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
 test.describe('enlarged content', () => {
   test.use({ viewport: { width: 1440, height: 1000 }, identity: 'member' });
   test('200% CSS zoom preserves the editable value and keyboard confirmation', async ({ page, worker }, testInfo) => {
-    await page.goto('/admin?view=keys');
+    await page.goto('/admin?area=me&view=keys');
     await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     await openMemberCreate(page);
     const name = page.getByRole('textbox', { name: '名称', exact: true });

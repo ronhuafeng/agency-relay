@@ -29,7 +29,7 @@ function deferred(): Deferred {
 const READS = {
   usage: (sql: string) => /usage_daily/.test(sql),
   quota: (sql: string) => /^WITH admissions\b/.test(sql),
-  defaults: (sql: string) => /\bFROM organization_surface_credential_defaults$/.test(sql),
+  defaults: (sql: string) => /\bFROM organization_surface_credential_defaults AS d\b/.test(sql),
   inventory: (sql: string) => /\bFROM api_keys AS k JOIN users AS u\b/.test(sql),
   "organization-quota": (sql: string) => /\bFROM organization_surface_credit_defaults\s+ORDER BY surface_grant\b/.test(sql),
   completion: (sql: string) => sql.includes("completion_bucket"),

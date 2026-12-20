@@ -18,7 +18,7 @@ const isPagePath = (pathname: string): boolean => ['/', '/admin', '/admin/'].inc
 it('accepts every console page location the console renders, for each role', async () => {
   const db = createTestD1(); onTestFinished(() => db.close());
   const f = makeFixture({env: {DB: db.binding}});
-  for (const id of ['admin', 'member']) seedUser(db, {id, email: `${id}@example.com`, login_capable: true, role: id === 'admin' ? 'admin' : 'user', at});
+  for (const id of ['admin', 'member']) seedUser(db, {id, email: `${id}@example.com`, role: id === 'admin' ? 'admin' : 'user', at});
   setAllowance(db, 100);
   seedCredential(db, {id: 'shared', label: 'Display only', at: 't'});
   setDefaultCredential(db, 'surface:codex', 'shared', 't');
@@ -63,7 +63,8 @@ it('accepts every console page location the console renders, for each role', asy
   expect([...rendered.keys()].some(target => new URL(target, ORIGIN).searchParams.get('task') === 'add-credential')).toBe(true);
   expect([...rendered.keys()].some(target => { const query = new URL(target, ORIGIN).searchParams; return query.get('task') === 'sync-configuration' && query.has('key'); })).toBe(true);
   for (const [target, source] of rendered) expect(consoleReturnTarget(target), source).toBe(target);
-});
+  // Server-renders every page reached in two link levels (well over a hundred documents).
+}, 60_000);
 
 it.each([
   '/login', '/login?return=%2Fadmin%3Farea%3Dme%26view%3Dintegrations',

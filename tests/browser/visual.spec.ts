@@ -35,7 +35,7 @@ for (const scenario of [
           expect(createHash('sha256').update(readFileSync(path)).digest('hex'), `Pinned ${family} font`).toBe(checksum);
         }
       }
-      await page.goto(`/admin?view=${scenario.view}`);
+      await page.goto(`/admin?${scenario.identity === 'member' ? 'area=me&' : ''}view=${scenario.view}`);
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
       await expectNoPageOverflow(page);
@@ -119,11 +119,11 @@ test.describe('SSR and hydration parity', () => {
     try {
       await authenticate(native, worker, 'member');
       const plain = await native.newPage();
-      await plain.goto('/admin?view=keys');
+      await plain.goto('/admin?area=me&view=keys');
       const nativeExpiry = await plain.getByRole('combobox', { name: '有效期' }).inputValue();
       const nativeCodex = await plain.getByRole('checkbox', { name: 'Codex', exact: true }).isEnabled();
       const nativeGrok = await plain.getByRole('checkbox', { name: 'Grok', exact: true }).isEnabled();
-      await page.goto('/admin?view=keys');
+      await page.goto('/admin?area=me&view=keys');
       await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
       await openMemberCreate(page);
       await expect(page.getByRole('combobox', { name: '有效期' })).toHaveValue(nativeExpiry);

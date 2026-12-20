@@ -113,7 +113,9 @@ describe("daily SQL and honest projections", () => {
     const memberExport = await (await request("member@example.com", memberPage.querySelector("a[download]")!.getAttribute("href")!)).json() as { usage: { totals: { requests: number }; rows: unknown[] } };
     expect(memberExport.usage.totals.requests).toBe(2002);
     expect(memberExport.usage.rows).toHaveLength(100);
-    const own = await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=foreign-match&user_id=other");
+    // Another owner's id is not a field of the personal page.
+    expect((await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=foreign-match&user_id=other")).status).toBe(400);
+    const own = await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=foreign-match");
     expect(own.status).toBe(200);
     expect(doc(await own.text()).querySelectorAll('[data-trend-plan]')).toHaveLength(0);
   });
@@ -200,7 +202,9 @@ describe("usage router scope and failure boundaries", () => {
     fixture.db.seedUsage({user_id: "hidden", day: "2026-06-24", plan_id: "codex.responses", requests: 900, response_model: "foreign-only-model"});
     const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
     for (const [email, requests] of [["member@example.com", "2"], ["boss@example.com", "4"]]) {
-      const response = await request(email, "/admin?area=me&view=usage&range=7d&user_id=hidden");
+      const foreign = await request(email, "/admin?area=me&view=usage&range=7d&user_id=hidden");
+      expect(foreign.status).toBe(400); expect(await foreign.text()).not.toContain("foreign-only-model");
+      const response = await request(email, "/admin?area=me&view=usage&range=7d");
       expect(response.status).toBe(200);
       const html = await response.text();
       expect(html).not.toContain("foreign-only-model");
@@ -229,9 +233,9 @@ describe("usage router scope and failure boundaries", () => {
     const cookie = await consoleCookie(fixture, "member@example.com");
     const request = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     expect((await request('/me/usage?day=2026-02-30')).status).toBe(400);
-    expect((await request('/admin?view=usage&range=all')).status).toBe(400);
+    expect((await request('/admin?area=me&view=usage&range=all')).status).toBe(400);
     expect((await request('/me/usage?day=2026-06-24')).status).toBe(503);
-    const failedPage = await request('/admin?view=usage&range=7d');
+    const failedPage = await request('/admin?area=me&view=usage&range=7d');
     expect(failedPage.status).toBe(503);
     expect(doc(await failedPage.text()).querySelector('[data-trend-empty]')).toBeNull();
     for (const invalid of ["day=2026-02-30", "scope=all&day=2026-06-24", "from=2026-06-01", "from=2026-06-25&to=2026-06-24", "from=2000-01-01&to=2026-06-24"]) {

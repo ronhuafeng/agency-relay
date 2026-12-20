@@ -261,9 +261,12 @@ test("renews elapsed member access for the exact service without re-granting a d
   // This scenario exercises the enhanced dialog. The native form is also
   // operable before the client script has taken over confirmation.
   await expect(member.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
-  await member.getByRole("button",{name:"授予资格",exact:true}).click();
+  // Read the form's confirmation before the modal dialog makes the rest of the page inert.
+  const grant=member.getByRole("button",{name:"授予资格",exact:true});
+  const grantConfirmation=(await grant.locator("xpath=ancestor::form[1]").getAttribute("data-confirmation"))!;
+  await grant.click();
   const confirmation=page.getByRole("alertdialog");
-  await expect(confirmation).toContainText((await member.locator("form").filter({has:page.getByRole("button",{name:"授予资格",exact:true})}).getAttribute("data-confirmation"))!);
+  await expect(confirmation).toContainText(grantConfirmation);
   await confirmation.getByRole("button",{name:"授予资格",exact:true}).click();
   await expect(member.getByRole("button",{name:"撤回资格",exact:true})).toBeVisible();
   expect(await fixture.db.prepare("SELECT state,expires_at FROM runtime_installation_access WHERE installation_id='google-stitch' AND user_id='member'").first()).toEqual({state:"granted",expires_at:null});
@@ -562,9 +565,11 @@ for (const script of [true,false]) test.describe(`Runtime workspace script ${scr
     await expectNoPageOverflow(page);
     if(script){
       const retire=page.getByRole("button",{name:"永久退役服务",exact:true});
+      // The dialog presents exactly the retirement confirmation its form carries; read it
+      // before the modal dialog makes the rest of the page inert.
+      const retirement=(await retire.locator("xpath=ancestor::form[1]").getAttribute("data-confirmation"))!;
       await retire.click();const dialog=page.getByRole("alertdialog");
-      // The dialog presents exactly the retirement confirmation its form carries.
-      await expect(dialog).toContainText((await retire.locator("xpath=ancestor::form[1]").getAttribute("data-confirmation"))!);
+      await expect(dialog).toContainText(retirement);
       await dialog.getByRole("button",{name:"取消",exact:true}).click();
       await expect(retire).toBeFocused();
     }
