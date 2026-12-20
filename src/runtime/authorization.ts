@@ -9,10 +9,10 @@ import {createElement} from "react";
 import type {RuntimeAdmission} from "./oauth";
 import {HttpError} from "../errors";
 import {httpOnlyLaxCookie} from "../auth/console-session";
-import {copyBytes} from "../proxy/byte-stream";
+import {readBoundedText} from "./bounded-body";
 import {headerMediaType,isRecord} from "../records";
 import {larkUserAuthorizationResponse} from "./connectors/lark-doc/user-routes";
-import {logRuntimeMcp,mcpAuthorizationError,mcpDiscoveryMethod} from "./mcp-logs";
+import {logRuntimeMcp,mcpAuthorizationError,mcpDiscoveryMethod,mcpVersionSupported} from "./mcp-logs";
 
 const BINDING_COOKIE="__Host-runtime-transaction";
 const CONSENT_PATH=/^\/runtime\/consent\/[a-f0-9-]{36}$/;
@@ -72,10 +72,9 @@ export async function runtimeAuthorizationResponse(request:Request,env:Env):Prom
       let reviewedService:string|undefined;
       if(request.method==="POST") {
         if(headerMediaType(request.headers.get("Content-Type"))!=="application/x-www-form-urlencoded")return protocolResponse({error:"invalid_request"},400);
-        const form=uniqueFields(new URLSearchParams(await readOAuthBody(request)),["decision","feishu_service","feishu_tools"]);
+        const form=uniqueFields(new URLSearchParams(await readOAuthBody(request)),["decision","feishu_service"]);
         if(form.decision!=="allow"&&form.decision!=="deny")return protocolResponse({error:"invalid_request"},400);
-        // Old Allow forms described tool-specific consent. Show the service grant before accepting it.
-        if(form.decision==="deny"||!Object.hasOwn(form,"feishu_tools"))decision=form.decision;
+        decision=form.decision;
         reviewedService=form.feishu_service;
       }
       const reply=await env.RUNTIME_OAUTH.getByName("organization").consent(url.pathname.split("/").at(-1)!,await oauthHash(env,binding),await browserSessionHash(env,request),decision,reviewedService);
@@ -144,10 +143,8 @@ export async function admitRuntimeRequest(request:Request,env:Env):Promise<Runti
     if(request.method!=="POST")return protocolResponse({error:"invalid_request"},405);
     const version=request.headers.get("Mcp-Protocol-Version");
     const method=mcpDiscoveryMethod(request.headers.get("Mcp-Method"));
-    // Feishu's hosted server negotiates this version during initialize.
-    const feishuVersion=installation.profile==="lark.doc"&&version==="2025-03-26";
     // Absent during legacy initialize is forwarded, not invented by the relay.
-    const unsupported=version!==null&&!feishuVersion&&version!=="2024-11-05"&&version!=="2025-06-18"&&version!=="2025-11-25"&&version!=="2026-07-28";
+    const unsupported=version!==null&&!mcpVersionSupported(version,installation.profile);
     if(unsupported||request.headers.has("Upgrade")||request.headers.has("Mcp-Session-Id")||request.headers.has("Last-Event-ID")) {
       logRuntimeMcp({connector:installation.profile,stage:"protocol",method,protocol_version:version,http_status:400,error:"runtime_transport_unsupported"});
       return protocolResponse({error:"runtime_transport_unsupported"},400);
@@ -179,19 +176,8 @@ function resourceMetadataUrl(resource:string):string {
 function protocolResponse(body:unknown,status=200):Response {
   return Response.json(body,{status,headers:{"Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer","Access-Control-Allow-Origin":"*"}});
 }
-async function readOAuthBody(request:Request):Promise<string> {
-  const reader=request.body?.getReader();if(!reader)throw new OAuthInputError();
-  const chunks:Uint8Array[]=[];let size=0;
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const timeout=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new OAuthInputError()),5000);});
-  try {
-    for(;;){
-      const chunk=await Promise.race([reader.read(),timeout]);
-      if(chunk.done)break;size+=chunk.value.byteLength;if(size>8192)throw new OAuthInputError();chunks.push(chunk.value);
-    }
-    const bytes=copyBytes(chunks,size);
-    return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
-  } catch {await reader.cancel();throw new OAuthInputError();} finally {if(timer!==undefined)clearTimeout(timer);reader.releaseLock();}
+function readOAuthBody(request:Request):Promise<string> {
+  return readBoundedText(request,{maxBytes:8192,timeoutMs:5000,reject:()=>new OAuthInputError()});
 }
 
 function uniqueFields(params:URLSearchParams,allowed:string[],{ignoreUnknown=false}={}):Record<string,string> {

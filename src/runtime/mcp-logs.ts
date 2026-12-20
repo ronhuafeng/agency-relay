@@ -1,11 +1,17 @@
 import type {RuntimeProfileId} from "./profiles";
 import type {RuntimeTransportError} from "./oauth";
 
-const versions = new Set(["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"]);
+// Feishu's hosted server negotiates this version during initialize.
+const FEISHU_VERSION = "2025-03-26";
+const versions = new Set(["2024-11-05", FEISHU_VERSION, "2025-06-18", "2025-11-25", "2026-07-28"]);
 const authorizationErrors = ["invalid_token", "insufficient_scope", "access_denied", "runtime_capacity_exceeded", "temporarily_unavailable"] as const;
 type AuthorizationError = typeof authorizationErrors[number];
 type DiscoveryMethod = "initialize" | "tools/list";
 type ToolOutcome = "result" | "tool_error" | "rpc_error";
+
+export function mcpVersionSupported(version: string, connector: RuntimeProfileId): boolean {
+  return versions.has(version) && (version !== FEISHU_VERSION || connector === "lark.doc");
+}
 
 export function mcpDiscoveryMethod(value: unknown): DiscoveryMethod | undefined {
   return value === "initialize" || value === "tools/list" ? value : undefined;

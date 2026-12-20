@@ -122,10 +122,6 @@ export class RuntimeCredentials extends DurableObject<Env> {
     return this.personal().begin(authority,browser,callback,scopes);
   }
 
-  async finishLarkUser(authority:LarkUserAuthority,browser:{sessionHash:string;email:string},callback:string,state:string,code:string):Promise<boolean> {
-    return await this.finishLarkUserResult(authority,browser,callback,state,code)==="connected";
-  }
-
   async finishLarkUserResult(authority:LarkUserAuthority,browser:{sessionHash:string;email:string},callback:string,state:string,code:string):Promise<LarkConnectionResult> {
     this.identity(authority.installation);
     return this.personal().finish(authority,browser,callback,state,code,async()=>{

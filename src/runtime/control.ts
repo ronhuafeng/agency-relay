@@ -1,7 +1,7 @@
 import {operatorActor} from "../control/mutation-audit";
 import type {OperatorMutationContext} from "../control/operator-mutations";
 import {HttpError,jsonResponse} from "../errors";
-import {copyBytes} from "../proxy/byte-stream";
+import {readBoundedText} from "./bounded-body";
 import {headerMediaType,isRecord} from "../records";
 import {changeRuntimeInstallation,configureRuntimeInstallation,invalidRuntimeOperation,readRuntimeAccess,readRuntimeInstallation,readRuntimeOperation,setRuntimeAccess} from "./installations";
 import {runtimeInstallations} from "./profiles";
@@ -76,13 +76,9 @@ function method(){return new HttpError(405,"Method not allowed.","invalid_reques
 function keys(body:Record<string,unknown>,allowed:string[]) {if(Object.keys(body).some(key=>!allowed.includes(key)))throw invalidRuntimeOperation();}
 async function readBody(request:Request):Promise<Record<string,unknown>> {
   if(headerMediaType(request.headers.get("Content-Type"))!=="application/json")throw invalidRuntimeOperation();
-  const reader=request.body?.getReader();if(!reader)throw invalidRuntimeOperation();
-  const chunks:Uint8Array[]=[];let size=0;
   try {
-    for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>8192){await reader.cancel();throw invalidRuntimeOperation();}chunks.push(chunk.value);}
-    const bytes=copyBytes(chunks,size);
-    const parsed:unknown=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+    const parsed:unknown=JSON.parse(await readBoundedText(request,{maxBytes:8192,reject:invalidRuntimeOperation}));
     if(!isRecord(parsed))throw invalidRuntimeOperation();
     return parsed as Record<string,unknown>;
-  } catch {throw invalidRuntimeOperation();} finally {reader.releaseLock();}
+  } catch {throw invalidRuntimeOperation();}
 }
