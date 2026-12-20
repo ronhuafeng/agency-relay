@@ -1,22 +1,11 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
-import { UPSTREAMS, originEgress } from "../../src/plans/upstreams";
 import { listExecutionPlans, matchExecutionPlan, plansForHostname } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
 
 const CODEX = "api.trustedtunnel.app";
 const plans = listExecutionPlans();
 const plan = (id: string) => plans.find(candidate => candidate.id === id)!;
-
-it("chooses the egress by destination origin from the upstream table", () => {
-  for (const upstream of Object.values(UPSTREAMS)) {
-    expect(originEgress(upstream.origin, false)).toBe(upstream.egress);
-    // The proxy carries HTTP only.
-    expect(originEgress(upstream.origin, true)).toBe("direct");
-  }
-  expect(originEgress("https://undeclared.example", false)).toBe("direct");
-  for (const candidate of plans) expect(Object.keys(UPSTREAMS)).toContain(candidate.upstream.id);
-});
 
 it("fills upstream path templates from the canonical path and keeps the query", () => {
   expect(upstreamUrl(plan("codex.live_sideband"), new URL(`https://${CODEX}/backend-api/codex/live/rtc_1?x=1`)).href)

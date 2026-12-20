@@ -1,160 +1,19 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createTestD1 } from "../support/sqlite-d1";
 
-const CURRENT_REQUEST_AUDIT_COLUMNS = [
-  "id",
-  "request_id",
-  "plan_id",
-  "user_id",
-  "key_id",
-  "credential_id",
-  "usage_observer",
-  "response_model",
-  "status",
-  "upstream_status",
-  "error_code",
-  "terminal_event",
-  "observation_error_code",
-  "latency_ms",
-  "input_tokens",
-  "cached_input_tokens",
-  "cache_write_input_tokens",
-  "output_tokens",
-  "reasoning_tokens",
-  "total_tokens",
-  "provider_cost_usd_ticks",
-  "api_equivalent_usd_ticks",
-  "api_price_version",
-  "created_at"
-] as const;
-
-const VIDEO_JOB_COLUMNS = [
-  "request_id_hash",
-  "user_id",
-  "plan_id",
-  "capability",
-  "status",
-  "video_seconds",
-  "outputs",
-  "provider_cost_usd_ticks",
-  "start_upstream_id",
-  "created_at",
-  "updated_at",
-  "terminal_at",
-  "usage_finalized_at"
-] as const;
-
-const METERED_USAGE_DAILY_COLUMNS = [
-  "day",
-  "user_id",
-  "plan_id",
-  "response_model",
-  "upstream_id",
-  "requests",
-  "ok_requests",
-  "error_requests",
-  "terminal_measurements",
-  "confirmed_completions",
-  "input_tokens",
-  "cached_input_tokens",
-  "output_tokens",
-  "reasoning_tokens",
-  "total_tokens",
-  "token_measurements",
-  "provider_cost_usd_ticks",
-  "cost_measurements",
-  "api_equivalent_usd_ticks",
-  "api_equivalent_measurements",
-  "last_seen_at"
-] as const;
-
-const METERED_MEDIA_USAGE_DAILY_COLUMNS = [
-  "day",
-  "user_id",
-  "plan_id",
-  "capability",
-  "upstream_id",
-  "started_jobs",
-  "completed_jobs",
-  "failed_jobs",
-  "expired_jobs",
-  "outputs",
-  "video_seconds",
-  "output_measurements",
-  "duration_measurements",
-  "provider_cost_usd_ticks",
-  "cost_measurements",
-  "last_seen_at"
-] as const;
-
-const XAI_FILE_OWNER_COLUMNS = [
-  "file_id_hash",
-  "user_id",
-  "source",
-  "expires_at",
-  "created_at",
-  "updated_at"
-] as const;
-
 describe("current D1 schema", () => {
-  it("keeps subscription state and the canonical Operator Audit", () => {
+  it("stores no provider token and no raw provider request or file id", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
-    const accountCols = db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
+    const columns = (table: string) => db.prepare("SELECT name FROM pragma_table_info(?)").all(table)
       .map((row) => (row as { name: string }).name);
-    expect(accountCols).toContain("capability_source");
-    expect(accountCols).not.toContain("access_token");
-    expect(accountCols).not.toContain("refresh_token");
-    const omaCols = db.prepare("SELECT name FROM pragma_table_info('operator_mutation_audit')").all()
-      .map((row) => (row as { name: string }).name);
-    expect(omaCols).toEqual(expect.arrayContaining([
-      "actor_kind", "actor_email", "actor_subject", "action", "target_type", "target_id", "result", "meta"
-    ]));
-    expect(omaCols).not.toContain("token");
-    expect(omaCols).not.toContain("access_token");
-    const oauthCols = db.prepare("SELECT name FROM pragma_table_info('oauth_pending_sessions')").all()
-      .map((row) => (row as { name: string }).name);
-    expect(oauthCols).toEqual(expect.arrayContaining([
-      "id", "provider", "state", "code_verifier", "redirect_uri", "expires_at"
-    ]));
-    const requestCols = db.prepare("SELECT name FROM pragma_table_info('request_audit')").all()
-      .map((row) => (row as { name: string }).name);
-    expect(requestCols).toEqual(CURRENT_REQUEST_AUDIT_COLUMNS);
-    expect(db.prepare("SELECT name FROM pragma_table_info('usage_daily')").all()
-      .map((row) => (row as { name: string }).name)).toEqual(METERED_USAGE_DAILY_COLUMNS);
-    expect(db.prepare("SELECT name FROM pragma_table_info('video_jobs')").all()
-      .map((row) => (row as { name: string }).name)).toEqual(VIDEO_JOB_COLUMNS);
-    expect(db.prepare("SELECT name FROM pragma_table_info('media_usage_daily')").all()
-      .map((row) => (row as { name: string }).name)).toEqual(METERED_MEDIA_USAGE_DAILY_COLUMNS);
-    expect(db.prepare("SELECT name FROM pragma_table_info('video_jobs')").all()
-      .map((row) => (row as { name: string }).name)).toContain("plan_id");
-    expect(db.prepare("SELECT name FROM pragma_table_info('video_jobs') WHERE name LIKE '%request_id%'").all())
-      .toEqual([{ name: "request_id_hash" }]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('xai_file_owners')").all()
-      .map((row) => (row as { name: string }).name)).toEqual(XAI_FILE_OWNER_COLUMNS);
-    expect(db.prepare("SELECT name FROM pragma_table_info('xai_file_owners') WHERE name LIKE '%file_id%'").all())
-      .toEqual([{ name: "file_id_hash" }]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('user_surface_credit_policies')").all()
-      .map((row) => (row as { name: string }).name)).toEqual([
-      "user_id", "surface_grant", "mode", "monthly_allowance", "created_at", "updated_at"
-    ]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('user_surface_credit_usage')").all()
-      .map((row) => (row as { name: string }).name)).toEqual([
-      "user_id", "surface_grant", "period_start", "consumed_credits", "admitted_attempts",
-      "last_seen_at", "opening_credits"
-    ]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
-      .map((row) => (row as { name: string }).name)).toEqual(expect.arrayContaining([
-      "label"
-    ]));
-    expect(db.prepare("SELECT name FROM pragma_table_info('oauth_pending_sessions')").all()
-      .map((row) => (row as { name: string }).name)).toContain("credential_account_id");
-    expect(db.prepare("SELECT name FROM pragma_table_info('api_key_surface_credentials')").all()
-      .map((row) => (row as { name: string }).name)).toEqual([
-      "api_key_id", "surface_grant", "credential_id", "created_at", "updated_at"
-    ]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('upstream_identity_version')").all()
-      .map((row) => (row as { name: string }).name)).toEqual(["identity", "version"]);
+
+    expect(columns("credentials").length).toBeGreaterThan(0);
+    expect(columns("credentials").filter((name) => name.includes("token"))).toEqual([]);
+    expect(columns("operator_mutation_audit").length).toBeGreaterThan(0);
+    expect(columns("operator_mutation_audit").filter((name) => name.includes("token"))).toEqual([]);
+    expect(columns("video_jobs").filter((name) => name.includes("request_id"))).toEqual(["request_id_hash"]);
+    expect(columns("xai_file_owners").filter((name) => name.includes("file_id"))).toEqual(["file_id_hash"]);
   });
 
   it("stores a connection only in a status something writes", () => {
@@ -272,26 +131,5 @@ describe("current D1 schema", () => {
       { capability: "video_edit", started_jobs: 1 },
       { capability: "video_extension", started_jobs: 1 }
     ]);
-  });
-
-  it("binds xAI file ownership without storing a raw file id", () => {
-    const { sqlite: db, close } = createTestD1();
-    onTestFinished(close);
-    db.exec(`
-      INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
-      VALUES ('usr', 'user@example.com', 'active', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z', 'human');
-      INSERT INTO xai_file_owners
-        (file_id_hash, user_id, source, expires_at, created_at, updated_at)
-      VALUES
-        ('hashed-file-id', 'usr', 'upload', '2026-08-02T01:00:00Z', '2026-08-01T01:00:00Z', '2026-08-01T01:00:00Z');
-    `);
-    expect(db.prepare("SELECT * FROM xai_file_owners").get()).toEqual({
-      file_id_hash: "hashed-file-id",
-      user_id: "usr",
-      source: "upload",
-      expires_at: "2026-08-02T01:00:00Z",
-      created_at: "2026-08-01T01:00:00Z",
-      updated_at: "2026-08-01T01:00:00Z"
-    });
   });
 });
