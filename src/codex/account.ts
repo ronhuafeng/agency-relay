@@ -1,7 +1,7 @@
 import { fetchCodexAccountResource } from "./adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
 import { asRecord, stringOrNull as stringValue } from "../records";
-import type { CodexAccountEgressPath } from "./adapter";
+import type { CodexAccountReadPath } from "./adapter";
 import type { FreshAccessToken } from "./types";
 
 // Protocol baseline: openai/codex@1bbdb32789e1f79932df44941236ea3658f6e965.
@@ -162,7 +162,7 @@ export function unavailableCodexAccountSnapshot(): CodexAccountSnapshot {
 async function readResource<T>(
   env: Env,
   freshToken: FreshAccessToken,
-  path: CodexAccountEgressPath,
+  path: CodexAccountReadPath,
   parse: (value: unknown) => T | null,
   signal?: AbortSignal
 ): Promise<CodexAccountRead<T>> {

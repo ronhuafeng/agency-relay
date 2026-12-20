@@ -74,7 +74,7 @@ class EgressTransportFailureTest(unittest.TestCase):
         shim, shim_port, stderr_path, stderr_writer = self._start_shim(upstream_port)
         try:
             with self.assertRaises(urllib.error.HTTPError) as caught:
-                urllib.request.urlopen(self._request(shim_port, trace_id), timeout=5)
+                urllib.request.urlopen(self._request(shim_port, upstream_port, trace_id), timeout=5)
             self.assertEqual(caught.exception.code, 502)
             self.assertEqual(caught.exception.read(), b"")
             caught.exception.close()
@@ -99,7 +99,7 @@ class EgressTransportFailureTest(unittest.TestCase):
         received = b""
         try:
             try:
-                with urllib.request.urlopen(self._request(shim_port, trace_id), timeout=5) as response:
+                with urllib.request.urlopen(self._request(shim_port, upstream.server_port, trace_id), timeout=5) as response:
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers.get_content_type(), "text/event-stream")
                     received = response.read()
@@ -137,7 +137,6 @@ class EgressTransportFailureTest(unittest.TestCase):
                 "PORT": str(shim_port),
                 "CODEX_EGRESS_SECRET": "transport-failure-secret",
                 "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
-                "CODEX_UPSTREAM_BASE_URL": f"http://127.0.0.1:{upstream_port}",
             },
             stdout=subprocess.DEVNULL,
             stderr=stderr_writer,
@@ -157,7 +156,7 @@ class EgressTransportFailureTest(unittest.TestCase):
         stderr_writer.close()  # type: ignore[attr-defined]
         stderr_path.unlink(missing_ok=True)
 
-    def _request(self, shim_port: int, trace_id: str) -> urllib.request.Request:
+    def _request(self, shim_port: int, upstream_port: int, trace_id: str) -> urllib.request.Request:
         return urllib.request.Request(
             f"http://127.0.0.1:{shim_port}/backend-api/codex/responses",
             data=b'{"model":"fixture"}',
@@ -168,6 +167,7 @@ class EgressTransportFailureTest(unittest.TestCase):
                     "Content-Type": "application/json",
                 },
                 {TRACE_HEADER: trace_id},
+                upstream_port=upstream_port,
             ),
             method="POST",
         )

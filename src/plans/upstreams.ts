@@ -15,13 +15,12 @@ export const UPSTREAMS = {
 export type UpstreamId = keyof typeof UPSTREAMS;
 
 /**
- * How a request leaves Agency Relay.
- * - codex_shim: the `CODEX_EGRESS` VPC binding to the Codex egress shim. ChatGPT
- *   rejected HTTP requests originating from Cloudflare, so ChatGPT HTTP uses it.
- *   The shim carries HTTP only.
- * - direct: a fetch or WebSocket from the Worker to the fixed origin.
+ * How a request leaves Agency Relay; `src/egress/transport.ts` implements both.
+ * - proxy: through the egress proxy, for an origin that rejects requests originating from
+ *   Cloudflare. HTTP only, and only to an origin the egress protocol lists.
+ * - direct: a fetch or WebSocket from the Worker to the origin.
  */
-export type UpstreamEgress = "codex_shim" | "direct";
+export type UpstreamEgress = "proxy" | "direct";
 
 export interface UpstreamTarget {
   readonly id: UpstreamId;

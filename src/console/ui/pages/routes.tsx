@@ -39,7 +39,7 @@ export interface RouteRow {
 
 const EVIDENCE_LABEL: Record<CapabilityEvidence, string> = { tested: "已实测", unverified: "未验证", exploratory: "探索中" };
 const EVIDENCE_TONE: Record<CapabilityEvidence, string> = { tested: "ok", unverified: "neutral", exploratory: "warn" };
-const EGRESS_LABEL: Record<UpstreamEgress, string> = { codex_shim: "经 Codex 中转出口", direct: "Worker 直连" };
+const EGRESS_LABEL: Record<UpstreamEgress, string> = { proxy: "经出口代理", direct: "Worker 直连" };
 
 function methodLabel(route: RouteRow): string {
   return route.transport === "websocket" ? "WebSocket" : route.method;
@@ -158,7 +158,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
   );
 }
 
-const EGRESSES: readonly UpstreamEgress[] = ["codex_shim", "direct"];
+const EGRESSES: readonly UpstreamEgress[] = ["proxy", "direct"];
 
 export function readRoutes(value: unknown): readonly RouteRow[] | null {
   if (!Array.isArray(value)) return null;

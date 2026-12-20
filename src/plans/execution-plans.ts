@@ -1,4 +1,3 @@
-import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json" with { type: "json" };
 import type { UpstreamTarget } from "./upstreams";
 /**
  * One immutable Execution Plan per accepted ingress.
@@ -54,7 +53,7 @@ export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
 /** Path omitted: the upstream path is the plan's canonical path. */
 type UpstreamDeclaration = Omit<UpstreamTarget, "path"> & { readonly path?: string };
 
-const CHATGPT_SHIM: UpstreamDeclaration = { id: "chatgpt", egress: "codex_shim" };
+const CHATGPT_PROXY: UpstreamDeclaration = { id: "chatgpt", egress: "proxy" };
 const CHATGPT_DIRECT: UpstreamDeclaration = { id: "chatgpt", egress: "direct" };
 const OPENAI_DIRECT: UpstreamDeclaration = { id: "openai", egress: "direct" };
 const CHATGPT_API_DIRECT: UpstreamDeclaration = { id: "chatgpt_api", egress: "direct" };
@@ -178,9 +177,8 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
 /**
  * Grammar of a `{name}` path segment. Dot and message ids may be composite (`~`);
  * plugin, skill and remote-control ids may also contain dots.
- * The egress shim reads the same grammar from its egress protocol.
  */
-export const PATH_SEGMENT_PATTERNS = {
+const PATH_SEGMENT_PATTERNS = {
   default: "[A-Za-z0-9_-]{1,200}",
   dot: "[A-Za-z0-9_~-]{1,200}",
   message: "[A-Za-z0-9_~-]{1,200}",
@@ -232,14 +230,76 @@ const PERSONAL_BACKEND_ALIASES: Readonly<Record<string, readonly string[]>> = {
   custom_bundle: ["/codex/config/bundle"]
 };
 
+/** Personal ChatGPT backend operations below `/backend-api`, as `METHOD path`. Each is one plan. */
+const PERSONAL_BACKEND_OPERATIONS: Readonly<Record<string, string>> = {
+  memory_summary: "POST /codex/memories/trace_summarize",
+  user_settings: "GET /wham/settings/user",
+  config_bundle: "GET /wham/config/bundle",
+  workspace_messages: "GET /wham/workspace-messages",
+  credit_nudge: "POST /wham/accounts/send_add_credits_nudge_email",
+  feedback_share: "POST /wham/feedback/share",
+  profile: "GET /wham/profiles/me",
+  usage: "GET /wham/usage",
+  reset_credits: "GET /wham/rate-limit-reset-credits",
+  consume_reset: "POST /wham/rate-limit-reset-credits/consume",
+  task_usage: "POST /wham/usage/thread_usage/query_v2",
+  thread_usage: "POST /wham/usage/thread_usage/query",
+  plan_history: "GET /wham/usage/plan_limit_history",
+  thread_estimates: "POST /wham/usage/thread-estimates/query",
+  statsig: "POST /wham/statsig/bootstrap",
+  daily_tokens: "GET /wham/usage/daily-token-usage-breakdown",
+  credit_events: "GET /wham/usage/credit-usage-events",
+  workspace_tokens: "GET /wham/usage/daily-workspace-user-token-usage-breakdown",
+  workspace_credits: "GET /wham/usage/daily-workspace-user-credit-usage",
+  workspace_counts: "GET /wham/analytics/daily-workspace-usage-counts",
+  plugin_metrics: "GET /wham/analytics/daily-plugin-usage-metrics",
+  skill_metrics: "GET /wham/analytics/daily-skill-usage-metrics",
+  security_setup: "GET /wham/security-setup",
+  connectors: "GET /connectors/directory/list",
+  workspace_connectors: "GET /connectors/directory/list_workspace",
+  apps_batch: "POST /ps/apps/batch",
+  suggested_plugins: "GET /ps/plugins/suggested/codex",
+  plugins: "GET /ps/plugins/list",
+  shared_plugins: "GET /ps/plugins/workspace/shared",
+  plugin_search: "GET /ps/plugins/search",
+  installed_plugins: "GET /ps/plugins/installed",
+  plugin_keys: "GET /ps/plugins/signing-keys",
+  created_plugins: "GET /ps/plugins/workspace/created",
+  plugin_upload: "POST /public/plugins/workspace/upload-url",
+  plugin_create: "POST /public/plugins/workspace",
+  remote_enroll: "POST /wham/remote/control/server/enroll",
+  remote_refresh: "POST /wham/remote/control/server/refresh",
+  remote_pair: "POST /wham/remote/control/server/pair",
+  remote_pair_status: "POST /wham/remote/control/server/pair/status",
+  custom_bundle: "GET /codex/config/bundle",
+  analytics_events: "POST /codex/analytics-events/events",
+  skills: "GET /hazelnuts",
+  featured_plugins: "GET /plugins/featured",
+  mcp_post: "POST /ps/mcp",
+  mcp_get: "GET /ps/mcp",
+  mcp_delete: "DELETE /ps/mcp",
+  plugin: "GET /ps/plugins/{plugin_id}",
+  plugin_install: "POST /ps/plugins/{plugin_id}/install",
+  plugin_uninstall: "POST /ps/plugins/{remote_plugin_id}/uninstall",
+  plugin_shares: "PUT /ps/plugins/{remote_plugin_id}/shares",
+  plugin_update: "POST /public/plugins/workspace/{remote_plugin_id}",
+  plugin_delete: "DELETE /public/plugins/workspace/{remote_plugin_id}",
+  remote_clients: "GET /wham/remote/control/environments/{environment_id}/clients",
+  remote_revoke: "DELETE /wham/remote/control/environments/{environment_id}/clients/{client_id}",
+  skill_download: "POST /hazelnuts/{skill_id}/files/download",
+  plugin_skill: "GET /ps/plugins/{plugin_id}/skills/{skill_name}",
+  legacy_enable: "POST /plugins/{plugin_id}/enable",
+  legacy_uninstall: "POST /plugins/{plugin_id}/uninstall"
+};
+
 function personalBackendPlans(): PlanOperation[] {
-  return Object.entries(egressProtocol.personalBackend).map(([name, operation]) => {
+  return Object.entries(PERSONAL_BACKEND_OPERATIONS).map(([name, operation]) => {
     const [method, path] = operation.split(" ");
     if (!path?.startsWith("/") || !(method === "GET" || method === "POST" || method === "PUT" || method === "DELETE")) {
       throw new Error("Invalid Codex backend operation");
     }
     const aliases = PERSONAL_BACKEND_ALIASES[name];
-    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT_SHIM,
+    return codexTransportPlan("personal_" + name, "/backend-api" + path, method, CHATGPT_PROXY,
       { personalOnly: true, ...(aliases ? { aliases } : {}) });
   });
 }
@@ -256,7 +316,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 0,
       realTask: false,
       auditPath: "/backend-api/codex/models",
-      upstream: CHATGPT_SHIM,
+      upstream: CHATGPT_PROXY,
       aliases: ["/v1/models"],
       supportStatus: "active",
       notes: "Codex models — ChatGPT backend /backend-api/codex/models through egress"
@@ -271,7 +331,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/codex/responses",
-      upstream: CHATGPT_SHIM,
+      upstream: CHATGPT_PROXY,
       aliases: ["/v1/responses"],
       supportStatus: "active",
       notes: "Codex Responses — single-pass transparent ChatGPT backend. Compaction is a compaction_trigger input item on this path, not a separate route."
@@ -302,7 +362,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/transcribe",
-      upstream: CHATGPT_SHIM,
+      upstream: CHATGPT_PROXY,
       aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"],
       supportStatus: "active",
       notes: "Codex transcriptions — opaque ChatGPT backend /backend-api/transcribe through egress. Not a /backend-api/codex path."
@@ -317,7 +377,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/codex/realtime/calls",
-      upstream: CHATGPT_SHIM,
+      upstream: CHATGPT_PROXY,
       aliases: ["/v1/realtime/calls"],
       supportStatus: "active",
       notes: "Codex Realtime call create — opaque ChatGPT backend /realtime/calls through egress"
@@ -332,7 +392,7 @@ function codexProductionPlans(): ExecutionPlan[] {
       creditCharge: 1,
       realTask: true,
       auditPath: "/backend-api/codex/live",
-      upstream: CHATGPT_SHIM,
+      upstream: CHATGPT_PROXY,
       aliases: ["/v1/live"],
       supportStatus: "active",
       notes: "Exploratory backend /live POST through egress. Frameless WebRTC uses realtime/calls."
@@ -345,38 +405,38 @@ function codexProductionPlans(): ExecutionPlan[] {
       { ...OPENAI_DIRECT, path: "/v1/live/{call_id}" }, { aliases: ["/v1/live/{call_id}"] }),
     codexTransportPlan("audio_speech", "/backend-api/codex/audio/speech", "POST",
       { ...OPENAI_DIRECT, path: "/v1/audio/speech" }, { realTask: true, aliases: ["/v1/audio/speech"] }),
-    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT_SHIM, { aliases: ["/v1/files"] }),
-    codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", CHATGPT_SHIM,
+    codexTransportPlan("files_create", "/backend-api/files", "POST", CHATGPT_PROXY, { aliases: ["/v1/files"] }),
+    codexTransportPlan("files_uploaded", "/backend-api/files/{file_id}/uploaded", "POST", CHATGPT_PROXY,
       { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"] }),
-    codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", CHATGPT_SHIM,
+    codexTransportPlan("images_generations", "/backend-api/codex/images/generations", "POST", CHATGPT_PROXY,
       { realTask: true, aliases: ["/v1/images/generations"] }),
-    codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT_SHIM,
+    codexTransportPlan("images_edits", "/backend-api/codex/images/edits", "POST", CHATGPT_PROXY,
       { realTask: true, aliases: ["/v1/images/edits"] }),
-    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT_SHIM),
-    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT_SHIM,
+    codexTransportPlan("voices", "/backend-api/settings/voices", "GET", CHATGPT_PROXY),
+    codexTransportPlan("set_voice", "/backend-api/settings/account_user_setting", "PATCH", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("search", "/backend-api/codex/alpha/search", "POST", CHATGPT_PROXY,
       { realTask: true, aliases: ["/v1/alpha/search"] }),
-    codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_catalog", "/backend-api/tbo", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_primary", "/backend-api/tbo/primary", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("content", "/backend-api/estuary/content", "GET", CHATGPT_SHIM,
+    codexTransportPlan("dot_accounts", "/backend-api/wham/accounts/check", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_catalog", "/backend-api/tbo", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_primary", "/backend-api/tbo/primary", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_detail", "/backend-api/tbo/{dot}", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_automations", "/backend-api/tbo/{dot}/automations", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_dm", "/backend-api/messaging/dots/{dot}/dm", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_room", "/backend-api/messaging/rooms/{room}", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_messages", "/backend-api/messaging/rooms/{room}/messages", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_send", "/backend-api/messaging/rooms/{room}/messages", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_read", "/backend-api/messaging/rooms/{room}/read", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_typing", "/backend-api/messaging/rooms/{room}/responding_heartbeat", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_unreact", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions", "DELETE", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_presence", "/backend-api/messaging/rooms/{room}/live", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("dot_socket", "/backend-api/celsius/ws/user", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("room_upload", "/backend-api/messaging/rooms/{room}/files", "POST", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("room_file", "/backend-api/messaging/rooms/{room}/files/{file_id}", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("content", "/backend-api/estuary/content", "GET", CHATGPT_PROXY,
       { personalOnly: true, aliases: ["/backend-api/estuary/content/"] }),
-    codexTransportPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", CHATGPT_SHIM, { personalOnly: true }),
-    codexTransportPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", CHATGPT_SHIM, { personalOnly: true }),
+    codexTransportPlan("decryption_proxy", "/backend-api/estuary/decryption_proxy", "GET", CHATGPT_PROXY, { personalOnly: true }),
+    codexTransportPlan("encrypted_content", "/backend-api/estuary/public_content/enc/{id}", "GET", CHATGPT_PROXY, { personalOnly: true }),
     codexTransportPlan("audio_translations", "/v1/audio/translations", "POST", OPENAI_DIRECT, { realTask: true }),
     codexTransportPlan("image_variations", "/v1/images/variations", "POST", OPENAI_DIRECT, { realTask: true }),
     codexTransportPlan("videos_create", "/v1/videos", "POST", OPENAI_DIRECT, { personalOnly: true }),
@@ -1205,9 +1265,9 @@ if (PLAN_BY_ID.size !== EXECUTION_PLANS.length) {
   throw new Error("Execution Plan ids must be unique");
 }
 for (const plan of EXECUTION_PLANS) {
-  // The shim reaches ChatGPT over HTTP only.
-  if (plan.upstream.egress === "codex_shim" && (plan.upstream.id !== "chatgpt" || plan.upgrade)) {
-    throw new Error(`Execution Plan ${plan.id} cannot use the Codex egress shim`);
+  // The egress proxy carries HTTP only.
+  if (plan.upstream.egress === "proxy" && plan.upgrade) {
+    throw new Error(`Execution Plan ${plan.id} cannot send a WebSocket through the egress proxy`);
   }
   // The Grok and xAI transports forward the canonical path unchanged.
   if (plan.protocol !== "openai/codex" && plan.upstream.path !== publicExecutionPlanPath(plan)) {

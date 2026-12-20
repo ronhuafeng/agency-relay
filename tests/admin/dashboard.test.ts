@@ -978,7 +978,7 @@ describe("Dashboard", () => {
     expect(codex.querySelector('[popover]')?.textContent).toContain('ChatGPT');
     expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex:production');
     expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
-    expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('codex_shim');
+    expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('proxy');
 
     // Grouped by the upstream that serves each route, not by the Relay host it arrives on.
     const group = (upstream: string) => [...catalog.querySelectorAll(`[data-route-upstream="${upstream}"] [data-route-id]`)]

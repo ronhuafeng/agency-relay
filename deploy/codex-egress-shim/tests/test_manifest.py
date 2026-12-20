@@ -13,10 +13,9 @@ import time
 import unittest
 
 
-from egress_test_support import PROTOCOL, SHIM_DIR
-
-MANIFEST_HEADER = PROTOCOL["manifestHeader"]
-SECRET_HEADER = PROTOCOL["secretHeader"]
+from egress_test_support import (
+    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, ROUTE_HEADER, SECRET_HEADER, SHIM_DIR, TRACE_HEADER, target_headers,
+)
 
 
 class HeaderCaptureUpstream(http.server.BaseHTTPRequestHandler):
@@ -84,7 +83,6 @@ class ManifestIsolationTest(unittest.TestCase):
                 "PORT": str(cls.shim_port),
                 "CODEX_EGRESS_SECRET": cls.secret,
                 "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
-                "CODEX_UPSTREAM_BASE_URL": f"http://127.0.0.1:{cls.upstream.server_port}",
             },
             stdout=subprocess.DEVNULL,
             stderr=cls.stderr_writer,
@@ -110,6 +108,7 @@ class ManifestIsolationTest(unittest.TestCase):
             "X-End-To-End": "preserve-me",
             "X-Transport-Added": "remove-me",
             SECRET_HEADER: self.secret,
+            **target_headers(self.upstream.server_port),
             MANIFEST_HEADER: json.dumps(["authorization", "x-end-to-end"], separators=(",", ":")),
         })
         response = connection.getresponse()
@@ -140,13 +139,16 @@ class ManifestIsolationTest(unittest.TestCase):
             ([(MANIFEST_HEADER, json.dumps([]))], PROTOCOL["errors"]["invalidManifest"]),
             ([(MANIFEST_HEADER, json.dumps(["x-end-to-end", "authorization"]))], PROTOCOL["errors"]["invalidManifest"]),
             ([(MANIFEST_HEADER, json.dumps(["authorization", "authorization"]))], PROTOCOL["errors"]["invalidManifest"]),
-            ([(MANIFEST_HEADER, json.dumps([SECRET_HEADER]))], PROTOCOL["errors"]["internalManifest"]),
+            *[
+                ([(MANIFEST_HEADER, json.dumps([name]))], PROTOCOL["errors"]["internalManifest"])
+                for name in (SECRET_HEADER, ORIGIN_HEADER, ROUTE_HEADER, TRACE_HEADER, MANIFEST_HEADER)
+            ],
             ([("Connection", "X-Hop"), ("X-Hop", "hop-local-value"), (MANIFEST_HEADER, json.dumps(["authorization", "x-hop"]))], PROTOCOL["errors"]["internalManifest"]),
             ([(MANIFEST_HEADER, json.dumps(["authorization", "x-missing"]))], PROTOCOL["errors"]["unsatisfiedManifest"]),
             ([(MANIFEST_HEADER, json.dumps(["authorization"])), (MANIFEST_HEADER, json.dumps(["authorization"]))], PROTOCOL["errors"]["duplicateManifest"]),
         ]
         for manifest_headers, expected_code in cases:
-            with self.subTest(code=expected_code):
+            with self.subTest(code=expected_code, headers=manifest_headers):
                 before = len(HeaderCaptureUpstream.requests)
                 status, body = self._raw_request(manifest_headers)
                 self.assertEqual(status, 400)
@@ -155,9 +157,10 @@ class ManifestIsolationTest(unittest.TestCase):
 
     def _raw_request(self, manifest_headers: list[tuple[str, str]]) -> tuple[int, bytes]:
         headers = [
-            "GET /models HTTP/1.1",
+            "GET /backend-api/codex/models HTTP/1.1",
             "Host: 127.0.0.1",
             f"{SECRET_HEADER}: {self.secret}",
+            *[f"{name}: {value}" for name, value in target_headers(self.upstream.server_port).items()],
             "Authorization: Bearer shared-token",
             *[f"{name}: {value}" for name, value in manifest_headers],
             "Connection: close",

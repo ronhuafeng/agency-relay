@@ -63,8 +63,8 @@ an identified single-version deployment, no pending or newer D1 migrations, requ
 secrets, exact variables/DB bindings, stable Durable Object namespaces and runtime
 flags. Retained historical migration names are not pending migrations. A
 configuration change (in `wrangler.jsonc` or the private production settings), a
-migration or an authored egress-shim change stops automatic release. After applying
-the migration or deploying the shim, an operator approves the release by running CI on
+migration or an authored egress-proxy change stops automatic release. After applying
+the migration, and with the proxy deployment ordered as described below, an operator approves the release by running CI on
 `main` through `workflow_dispatch` with `approve_config_change`; that run rebuilds,
 verifies and releases the same way, still checks the D1 migration ledger, and skips
 only the comparisons against the running version. It never applies migrations, changes routes, deploys egress,
@@ -129,26 +129,29 @@ A red smoke blocks acceptance of the affected surface but does not identify its 
 
 A timeout or missing task result is not evidence that ChatGPT credentials are wrong. Use [transport debug](debug-transport.md) and the smallest next diagnostic gate. Do not repeatedly submit paid operations for a favorable sample. Read-only state/log inspection is not another product operation.
 
-## Codex egress operations
+## Egress proxy operations
 
-The production Codex egress node is accessed through the operator's SSH alias
+The egress proxy is the Node process in `deploy/codex-egress-shim/`. Its directory, systemd unit,
+VPC binding (`CODEX_EGRESS`) and secret (`CODEX_EGRESS_SECRET`) keep their deployed names.
+The production node is accessed through the operator's SSH alias
 `egress-sg`. Use that alias for maintenance; resolve its address and SSH identity
 from the operator's private configuration, not a hardcoded IP or key path.
 
 The Worker reaches the node only through the `CODEX_EGRESS` Workers VPC Service
 ([invariant](../develop/responses.md)): an `http` Service on the `egress-sg` tunnel
-targeting the shim at `127.0.0.1:8789`. The node has no public Worker-facing hostname.
+targeting the proxy at `127.0.0.1:8789`. The node has no public Worker-facing hostname.
 The connector must stay on cloudflared 2025.7.0 or later with the QUIC protocol and
 outbound UDP 7844. Before an update, read back the Tunnel connector, local service
 and active artifact directory on `egress-sg`.
 
 Use release-identified directories, with `current` selecting the active release.
 Runtime files are `server.mjs`, `node-transport-adapter.mjs`,
-`transport-lifecycle.mjs` and `egress-protocol.json`. Keep the shim and cloudflared
+`transport-lifecycle.mjs` and `egress-protocol.json`. Keep the proxy and cloudflared
 units active/enabled; unit definitions remain under `deploy/codex-egress-shim/`.
 Read the Tunnel readiness address from its service configuration. `.env` and
-`.tunnel-token` in the service directory are service-user-only. Worker and shim
-`CODEX_EGRESS_SECRET` must agree. Egress changes require `pnpm run egress:test` and
+`.tunnel-token` in the service directory are service-user-only. Worker and proxy
+`CODEX_EGRESS_SECRET` must agree. The proxy reads no upstream setting: the origins it
+forwards to are the `origins` of the released `egress-protocol.json`. Egress changes require `pnpm run egress:test` and
 release-identified artifacts.
 
 For a `cloudflared` security update, follow the [official update guide](https://developers.cloudflare.com/tunnel/guides/update-cloudflared/)
@@ -156,11 +159,11 @@ and preserve the installation method: use the same package manager for managed
 packages, or the official updater for a standalone binary. Select a release that
 includes the required security fixes and verify the downloaded artifact before
 restarting `cloudflared-codex.service`. A connector-only update does not require a
-shim restart or a Worker deployment. Stopping a connector can interrupt active
+proxy restart or a Worker deployment. Stopping a connector can interrupt active
 SSE requests; do not promise connection continuity from replica count alone.
 
 After restart, verify the running process executable's version, both services'
-active/enabled state, Tunnel `/ready`, local shim `/healthz`, and operator readiness.
+active/enabled state, Tunnel `/ready`, local proxy `/healthz`, and operator readiness.
 Health checks prove reachability, not a completed Provider task. Record the exact
 release and readback evidence in the maintenance commit or owning issue, not a
 separate current-version ledger. Do not silently restore a version excluded by the
@@ -174,11 +177,11 @@ every write. To replace the Service, create the new one and read it back, set
 `codexEgressServiceId` in the private production settings, release with an approved
 configuration change, and run a bounded smoke whose transport trace correlates the
 Worker outcome with egress acceptance and outcome. Recover with a previous VPC-bound
-version or by restoring the Service, tunnel or shim.
+version or by restoring the Service, tunnel or proxy.
 
-### Deploy or roll back the egress shim
+### Deploy or roll back the egress proxy
 
-A shim release is the four runtime files built from one commit, stored in
+A proxy release is the four runtime files built from one commit, stored in
 `~/codex-egress-shim/releases/<full SHA>/` on `egress-sg`. `current` is a symlink to
 the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
 
@@ -192,27 +195,27 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
    existing release directory. Compare `sha256sum` on the node with the checkout.
 4. Switch and restart:
    `ln -sfn ~/codex-egress-shim/releases/<SHA> ~/codex-egress-shim/current`, then
-   `sudo systemctl restart codex-egress-shim.service`. The outgoing shim closes its listener on
+   `sudo systemctl restart codex-egress-shim.service`. The outgoing process closes its listener on
    SIGTERM or SIGINT. It keeps admitted streams open until they finish or
    `CODEX_EGRESS_DRAIN_TIMEOUT_MS` expires (default 25000 ms). New connections
    are refused. Requests arriving on an existing connection, including
    `/healthz`, receive 503 while draining. A clean drain exits 0. At the
-   deadline the shim closes the remaining connections and exits 1. Look for
+   deadline it closes the remaining connections and exits 1. Look for
    `egress_drain_started` and, on timeout, `egress_drain_timeout` in the
    journal. Keep the deadline below the supervisor stop timeout (30 seconds
    in the supplied systemd unit).
 5. Verify: the unit is active, `/healthz` returns `ok`, `readlink current` names the
    new SHA, and one bounded request shows `egress_request_accepted` and
-   `egress_transport_outcome` with `transport_trace_status: ok` in the shim journal.
-6. If the change also needs a Worker release, approve it as described above. When the
-   Worker→shim wire protocol changes, deploy the shim first and keep it able to accept
-   the running Worker's requests until the new Worker is live. The shim currently
-   accepts full `/backend-api/...` ChatGPT paths and, for Workers released before
-   them, the older paths relative to `/backend-api/codex`; remove that legacy mapping
-   in a later shim release once no such Worker can run.
+   `egress_transport_outcome` with `transport_trace_status: ok` in the proxy journal,
+   its `path` being a route label.
+6. If the change also needs a Worker release, approve it as described above. Neither
+   side carries compatibility code for the other's previous version, so order the two
+   deployments by what each side requires: a side that only starts sending what the
+   other ignores goes first, and a side that starts requiring something goes after
+   its counterpart sends it. A new upstream origin is deployed to the proxy before the
+   Worker whose plans send to it.
 7. To roll back, point `current` at the previous release directory, restart, and
-   repeat step 5. Do not roll the shim back past a protocol change while a Worker that
-   needs it is live; roll the Worker back first.
+   repeat step 5. Roll back in the reverse of the deployment order.
 
 When a unit file under `deploy/codex-egress-shim/` changes, install it to
 `/etc/systemd/system/` and run `sudo systemctl daemon-reload` before the restart.

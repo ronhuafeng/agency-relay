@@ -3,6 +3,7 @@ import { HttpError, routeNotFound } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
 import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
+import type { UpstreamTransport } from "../egress/transport";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import type { ExecutionDependencies } from "../types";
 
@@ -98,12 +99,13 @@ export async function bindCreatedMedia(env: Env, auth: AuthenticatedUser, accoun
   return response;
 }
 
-export async function forwardCodexDirect(
-  request: Request, target: URL, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
-  attempt: AdmittedProviderAttempt, plan: ExecutionPlan, serverToken: string | null
+export async function forwardCodexOpaque(
+  request: Request, target: URL, transport: UpstreamTransport, deps: ExecutionDependencies,
+  ctx: Pick<ExecutionContext, "waitUntil">, attempt: AdmittedProviderAttempt, plan: ExecutionPlan, serverToken: string | null
 ) {
   const credentials = {
     baseUrl: target.origin,
+    transport,
     accessToken: serverToken ?? attempt.credential.accessToken,
     upstreamClientIdentity: "none" as const,
     fallbackIdentityVersion: null,
