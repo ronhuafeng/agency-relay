@@ -15,7 +15,7 @@ import { race, startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
-import { seedUser, setAllowance } from "../support/rows";
+import { seedCreditUsage, seedUser, setAllowance } from "../support/rows";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 const LATER = new Date("2026-08-10T12:05:00.000Z");
@@ -25,8 +25,7 @@ describe("inherited surface allowances", () => {
   it("captures historical consumption once and exposes any later unreceipted debit", async () => {
     const { env, sqlite } = fixture();
     await assign(env, { mode: "limited", monthly_allowance: 10 });
-    sqlite.exec(`INSERT INTO user_surface_credit_usage VALUES
-      ('sop-plus', 'surface:grok', '2026-08-01', 4, 3, '2026-08-01', NULL)`);
+    seedCreditUsage(sqlite, { user_id: "sop-plus", surface_grant: "surface:grok", period_start: "2026-08-01", consumed_credits: 4, admitted_attempts: 3, last_seen_at: "2026-08-01" });
     const read = async () => (await listSurfaceCreditStates(env, NOW, "sop-plus"))
       .find(({ surface_grant }) => surface_grant === GRANT)!.reconciliation;
     expect(await read()).toMatchObject({ opening_credits: 4, opening_balance_captured: false, recorded_admission_credits: 0 });
@@ -44,9 +43,7 @@ describe("inherited surface allowances", () => {
 
   it("uses an explicit personal cap instead of the organization default", async () => {
     const { env, sqlite } = fixture();
-    sqlite.prepare(
-      "UPDATE organization_surface_credit_defaults SET monthly_allowance = 5 WHERE surface_grant = ?"
-    ).run(GRANT);
+    setAllowance(sqlite, 5, { surface_grant: GRANT });
     const inherited = await listSurfaceCreditStates(env, NOW, "sop-plus");
     expect(inherited.find((state) => state.surface_grant === GRANT)).toMatchObject({
       monthly_allowance: 5,
@@ -71,9 +68,7 @@ describe("inherited surface allowances", () => {
 
   it("keeps recorded use when the override is removed or the cap changes", async () => {
     const { env, sqlite } = fixture();
-    sqlite.prepare(
-      "UPDATE organization_surface_credit_defaults SET monthly_allowance = 4 WHERE surface_grant = ?"
-    ).run(GRANT);
+    setAllowance(sqlite, 4, { surface_grant: GRANT });
     await assign(env, { mode: "limited", monthly_allowance: 2 });
     await consume(env, NOW);
     await consume(env, LATER);
@@ -156,13 +151,13 @@ describe("inherited surface allowances", () => {
 
   it("requires every requested surface to be enabled and does not drop the others", async () => {
     const { env, sqlite } = fixture();
-    sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 3 WHERE surface_grant = 'surface:codex'").run();
+    setAllowance(sqlite, 3, { surface_grant: "surface:codex" });
     await expect(assertIssuanceEntitlement(env, "sop-plus", [
       "surface:codex",
       "surface:grok"
     ], NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
-    sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 3").run();
+    setAllowance(sqlite, 3);
     await assertIssuanceEntitlement(env, "sop-plus", ["surface:codex", "surface:xai"], NOW);
   });
 
@@ -171,12 +166,8 @@ describe("inherited surface allowances", () => {
     try {
       const file = join(root, "credit.sqlite");
       const db = createTestD1({ file });
-      db.sqlite.prepare(
-        "INSERT INTO users (id, email, status, created_at, updated_at, account_kind) VALUES ('sop-plus', 'sop@example.test', 'active', 't', 't', 'human')"
-      ).run();
-      db.sqlite.prepare(
-        "UPDATE organization_surface_credit_defaults SET monthly_allowance = 1 WHERE surface_grant = ?"
-      ).run(GRANT);
+      seedUser(db, { id: "sop-plus", email: "sop@example.test", at: "t" });
+      setAllowance(db, 1, { surface_grant: GRANT });
       db.close();
       const worker = new URL("./credit-race-worker.ts", import.meta.url);
       const results = await race(
@@ -342,10 +333,7 @@ async function consume(env: Env, now: Date): Promise<void> {
 function fixture(options: { onBatch?: () => void } = {}): { env: Env; sqlite: DatabaseSync } {
   const testDb = createTestD1(options);
   onTestFinished(() => testDb.close());
-  testDb.sqlite.prepare(
-    `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
-     VALUES (?, ?, 'active', ?, ?, 'human')`
-  ).run("sop-plus", "sop-plus@example.test", NOW.toISOString(), NOW.toISOString());
+  seedUser(testDb, { id: "sop-plus", email: "sop-plus@example.test", at: NOW.toISOString() });
   return { sqlite: testDb.sqlite, env: { DB: testDb.binding } as Env };
 }
 

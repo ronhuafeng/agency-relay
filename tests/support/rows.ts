@@ -28,7 +28,7 @@ export type UserSeed = Row & Stamped & {
 };
 
 export function seedUser(db: Database, seed: UserSeed): void {
-  const { at, ...row } = seed;
+  const { at, ...row } = defined(seed);
   const canonical = row.canonical_email !== undefined || !row.login_capable || typeof row.email !== "string"
     ? row.canonical_email
     : row.email.trim().toLowerCase();
@@ -51,7 +51,7 @@ export type CredentialSeed = Row & Stamped & {
 
 /** A provider connection. Defaults: a shared, active ChatGPT connection labelled with its id. */
 export function seedCredential(db: Database, seed: CredentialSeed): void {
-  const { at, ...row } = seed;
+  const { at, ...row } = defined(seed);
   insert(db, "credentials", {
     capability_source: "chatgpt",
     label: row.id,
@@ -76,7 +76,7 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
  */
 export function seedKey(db: Database, seed: KeySeed): void {
   const { at, bindings = {}, scopes, ...columns } = seed;
-  const row = columns as Row & { id: string };
+  const row = defined(columns as Row & { id: string });
   const grants = scopes ?? (Object.keys(bindings).length > 0 ? Object.keys(bindings) : ["surface:codex"]);
   const createdAt = row.created_at ?? at ?? SEEDED_AT;
   insert(db, "api_keys", {
@@ -157,7 +157,7 @@ export type CreditUsageSeed = Row & {
 
 /** A member's consumed credits in one monthly period. */
 export function seedCreditUsage(db: Database, seed: CreditUsageSeed): void {
-  insert(db, "user_surface_credit_usage", { last_seen_at: `${seed.period_start}T00:00:00.000Z`, ...seed });
+  insert(db, "user_surface_credit_usage", { last_seen_at: `${seed.period_start}T00:00:00.000Z`, ...defined(seed) });
 }
 
 export type PersonalConnectionSeed = Row & {
@@ -179,8 +179,13 @@ export function seedPersonalConnection(db: Database, seed: PersonalConnectionSee
     upstream_account_id: `account_${seed.credential_id}`,
     credential_generation: 1,
     vault_id: `vault_${seed.credential_id}`,
-    ...seed
+    ...defined(seed)
   });
+}
+
+/** A column given as `undefined` is not named, so the builder's default still applies. */
+function defined<T extends Row>(row: T): T {
+  return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)) as T;
 }
 
 function insert(db: Database, table: string, row: Row): void {

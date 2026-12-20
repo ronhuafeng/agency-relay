@@ -4,6 +4,7 @@ import {
   replaceApiKeySurfaceCredential
 } from "../../src/auth/bindings";
 import { commitIssuedKey, type KeyActor } from "../../src/auth/api-keys";
+import { seedCredential, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-08-30T00:00:00.000Z");
@@ -84,12 +85,8 @@ describe("API key Surface Credential bindings", () => {
 
   it("issues a key for explicit unlimited when the organization default is zero", async () => {
     const { env, sqlite } = fixture();
-    sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 0").run();
-    const at = NOW.toISOString();
-    sqlite.prepare(
-      `INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, created_at, updated_at)
-       VALUES ('user_binding', 'surface:codex', 'unlimited', ?, ?)`
-    ).run(at, at);
+    setAllowance(sqlite, 0);
+    setAllowance(sqlite, "unlimited", { user_id: "user_binding", surface_grant: "surface:codex", at: NOW.toISOString() });
     const key = await commitIssuedKey(env, ACTOR, {
       user_id: "user_binding",
       name: "Unlimited",
@@ -131,23 +128,13 @@ function fixture() {
   const testDb = createTestD1();
   onTestFinished(() => testDb.close());
   const timestamp = NOW.toISOString();
-  testDb.sqlite.prepare(
-    "INSERT INTO users (id, email, status, created_at, updated_at, account_kind) VALUES ('user_binding', NULL, 'active', ?, ?, 'human')"
-  ).run(timestamp, timestamp);
-  testDb.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 10").run();
+  seedUser(testDb, { id: "user_binding", at: timestamp });
+  setAllowance(testDb, 10);
   for (const [id, label] of [["auth_a", "ChatGPT A"], ["auth_b", "ChatGPT B"]]) {
-    testDb.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, kind, label, status, created_at, updated_at, capability_source)
-       VALUES (?, 'shared', ?, 'active', ?, ?, 'chatgpt')`
-    ).run(id, label, timestamp, timestamp);
+    seedCredential(testDb, { id, label, at: timestamp });
   }
   for (const [id, label] of [["sub_a", "Grok A"], ["sub_b", "Grok B"]]) {
-    testDb.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, capability_source, label, status, created_at, updated_at)
-       VALUES (?, 'grok', ?, 'active', ?, ?)`
-    ).run(id, label, timestamp, timestamp);
+    seedCredential(testDb, { id, capability_source: "grok", label, refresh_available: 1, at: timestamp });
   }
   testDb.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_binding','sub_a','t'), ('user_binding','sub_b','t')");
   return { env: { DB: testDb.binding, API_KEY_HASH_PEPPER: "binding-test-pepper" } as Env, sqlite: testDb.sqlite };

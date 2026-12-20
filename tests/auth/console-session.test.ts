@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { verifyConsoleAccess } from "../../src/auth/authenticate";
 import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal } from "../../src/auth/principal";
+import { seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
@@ -147,7 +148,8 @@ for (const action of ["role", "status"] as const) {
     try {
       const admin = await resolveConsolePrincipal(env, "admin@example.com", now);
       db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(admin.id);
-      db.sqlite.exec("INSERT INTO users (id,email,canonical_email,role,status,login_capable,account_kind,created_at,updated_at) VALUES ('outside','outside@other.test','outside@other.test','admin','active',1,'human','t','t'), ('dormant','dormant@example.com','dormant@example.com','admin','active',0,'human','t','t')");
+      seedUser(db, { id: "outside", email: "outside@other.test", role: "admin", login_capable: true, at: "t" });
+      seedUser(db, { id: "dormant", email: "dormant@example.com", canonical_email: "dormant@example.com", role: "admin", at: "t" });
       const change = action === "role" ? commitUserRole(env, actor, admin.id, "user", now) : commitUserStatus(env, actor, admin.id, "disabled", now);
       await expect(change).rejects.toMatchObject({ code: "last_active_admin" });
       expect(db.sqlite.prepare("SELECT role,status,console_session_epoch FROM users WHERE id = ?").get(admin.id)).toEqual({ role: "admin", status: "active", console_session_epoch: 0 });
@@ -190,7 +192,8 @@ it("rejects a mailbox that another account without login already holds, even for
   const db = createTestD1();
   const env = { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
   try {
-    db.sqlite.exec("INSERT INTO users (id,email,canonical_email,role,status,login_capable,created_at,updated_at,account_kind) VALUES ('dormant-a','same@example.com','same@example.com','user','active',0,'t','t','human'), ('dormant-b','SAME@example.com','same@example.com','user','active',0,'t','t','human')");
+    seedUser(db, { id: "dormant-a", email: "same@example.com", canonical_email: "same@example.com", at: "t" });
+    seedUser(db, { id: "dormant-b", email: "SAME@example.com", canonical_email: "same@example.com", at: "t" });
     await expect(commitUserEmail(env, actor, "dormant-a", "same@example.com", now)).rejects.toMatchObject({ code: "email_conflict" });
     expect(db.sqlite.prepare("SELECT id,login_capable,console_session_epoch FROM users ORDER BY id").all()).toEqual([
       { id: "dormant-a", login_capable: 0, console_session_epoch: 0 }, { id: "dormant-b", login_capable: 0, console_session_epoch: 0 }
@@ -203,7 +206,8 @@ it.each(["bad\u0001@example.com", "bad\u00a0@example.com", "Äda@example.com"])(
   const db = createTestD1();
   const env = { DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-session-pepper", CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
   try {
-    db.sqlite.prepare("INSERT INTO users (id,email,canonical_email,status,login_capable,account_kind,created_at,updated_at) VALUES ('invalid',?,?,'active',1,'human','t','t'),('real','real@example.com','real@example.com','active',1,'human','t','t')").run(badEmail, badEmail);
+    seedUser(db, { id: "invalid", email: badEmail, canonical_email: badEmail, login_capable: true, at: "t" });
+    seedUser(db, { id: "real", email: "real@example.com", login_capable: true, at: "t" });
     db.sqlite.exec("UPDATE users SET role = 'admin'");
     await expect(commitUserRole(env, actor, "real", "user", now)).rejects.toMatchObject({ code: "last_active_admin" });
     await expect(commitUserStatus(env, actor, "real", "disabled", now)).rejects.toMatchObject({ code: "last_active_admin" });

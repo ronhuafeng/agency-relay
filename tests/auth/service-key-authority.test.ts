@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitIssuedKey, renameMemberKey, revokeKey, type KeyActor } from "../../src/auth/api-keys";
 import { getApiKeyById } from "../../src/auth/access-store";
+import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
@@ -22,12 +23,12 @@ for (const action of ["issue", "rename", "revoke"] as const) {
     const db = createTestD1({ onBatch() { if (armed) { armed = false; db.sqlite.exec(`UPDATE users SET ${change} WHERE id = 'manager'`); } } });
     const env = { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.com", API_KEY_HASH_PEPPER: "synthetic-service-key-pepper" } as Env;
     try {
-      db.sqlite.prepare("INSERT INTO users (id,email,canonical_email,role,status,login_capable,account_kind,created_at,updated_at) VALUES ('manager','manager@example.com','manager@example.com','admin','active',1,'human',?,?)").run(at, at);
+      seedUser(db, { id: "manager", email: "manager@example.com", role: "admin", login_capable: true, at });
       const service = await commitServiceAccount(env, operator, "Build automation", now);
       db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = 'surface:codex'").run(service.id);
-      db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex','limited',12,?,?)").run(service.id, at, at);
-      db.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('synthetic-account','shared','Synthetic','active',?,?,'chatgpt')").run(at, at);
-      db.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES ('existing',?,'display-only','not-a-working-hash','active','[\"surface:codex\"]','Before','family:existing','2026-12-01T00:00:00.000Z',?)").run(service.id, at);
+      setAllowance(db, 12, { user_id: service.id, surface_grant: "surface:codex", at });
+      seedCredential(db, { id: "synthetic-account", label: "Synthetic", at });
+      seedKey(db, { id: "existing", user_id: service.id, key_prefix: "display-only", key_hash: "not-a-working-hash", name: "Before", family_id: "family:existing", expires_at: "2026-12-01T00:00:00.000Z", at });
       const existing = (await getApiKeyById(env, "existing"))!;
       armed = true;
       const outcome = await (action === "issue"

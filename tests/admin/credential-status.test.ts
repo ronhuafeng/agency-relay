@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
+import { seedCredential, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
@@ -36,9 +37,7 @@ async function fixture() {
     TOKEN_AUTHORITY: authority
   } as unknown as Env;
   for (const [id, role] of [["status-admin", "admin"], ["status-member", "user"]] as const) {
-    db.sqlite.prepare(`INSERT INTO users
-      (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at)
-      VALUES (?,?,?,?,'active','human',1,?,?)`).run(id, `${id}@example.test`, `${id}@example.test`, role, now.toISOString(), now.toISOString());
+    seedUser(db, { id, email: `${id}@example.test`, role, login_capable: true, at: now.toISOString() });
   }
   const cookie = async (id: string) => createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now);
   const admin = await cookie("status-admin");
@@ -51,12 +50,8 @@ async function fixture() {
       env, { waitUntil: () => {} }, { now: () => now, fetch: providerFetch });
   };
   const seed = (id: string, status: string, expires: string | null = null, provider: "codex" | "grok" = "codex", lastRefresh: string | null = null) => {
-    if (provider === "codex") db.sqlite.prepare(`INSERT INTO credentials
-      (id,kind,label,status,expires_at,last_refresh_at,created_at,updated_at,capability_source)
-      VALUES (?,'shared','Private account label',?,?,?,?,?,'chatgpt')`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
-    else db.sqlite.prepare(`INSERT INTO credentials
-      (id,capability_source,label,status,expires_at,last_refresh_at,created_at,updated_at)
-      VALUES (?,'grok','Private account label',?,?,?,?,?)`).run(id, status, expires, lastRefresh, now.toISOString(), now.toISOString());
+    seedCredential(db, { id, capability_source: provider === "codex" ? "chatgpt" : "grok", label: "Private account label", status,
+      expires_at: expires, last_refresh_at: lastRefresh, at: now.toISOString() });
   };
   return { db, env, admin, member, read, seed, providerFetch, authority,
     failMetadata: () => { metadataFailure = true; },

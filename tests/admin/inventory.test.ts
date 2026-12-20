@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
-
+import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 import { CODEX_AUTH_COLUMNS } from "../../src/codex/credential-store";
@@ -16,25 +16,23 @@ function inventoryFixture(populated = true) {
   } });
   onTestFinished(() => db.close());
   const instant = "2026-09-12T12:00:00.000Z";
-  const person = (id: string, email: string | null = null, created = instant) => db.sqlite.prepare(
-    "INSERT INTO users(id,email,canonical_email,login_capable,account_kind,display_name,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?)"
-  ).run(id, email, email, email ? 1 : 0, email ? "human" : "service", email ? null : id, created, created);
-  const key = (id: string, owner: string, client: string, created = instant) => db.sqlite.prepare(
-    "INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES(?,?,?,?,'active',?,?,'2099-01-01T00:00:00.000Z')"
-  ).run(id, owner, `prefix_${id}`, `private_hash_${id}`, JSON.stringify([`surface:${client}`]), created);
+  const person = (id: string, email: string | null = null, created = instant) => seedUser(db, {
+    id, email, canonical_email: email, login_capable: email ? 1 : 0, account_kind: email ? "human" : "service", display_name: email ? null : id, at: created
+  });
+  const key = (id: string, owner: string, client: string, created = instant) =>
+    seedKey(db, { id, user_id: owner, key_hash: `private_hash_${id}`, scopes: [`surface:${client}`], at: created });
   if (populated) {
     for (let i = 0; i < 101; i++) person(`person-${String(i).padStart(3, "0")}`, `person${i}@example.test`, i ? instant : "2020-01-01T00:00:00.000Z");
     for (let i = 0; i < 201; i++) key(`key-${String(i).padStart(3, "0")}`, i ? "person-100" : "person-000", i > 1 ? "grok" : "codex", i > 1 ? instant : "2020-01-01T00:00:00.000Z");
   }
-  const enableCodexSetup = () => db.sqlite.exec(`
-    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source)
-      VALUES ('inventory-codex','shared','Inventory Codex','active','2026-01-01','2026-01-01','chatgpt');
-    INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      VALUES ('key-000','surface:codex','inventory-codex','2026-01-01','2026-01-01');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at)
-      VALUES ('surface:codex','inventory-codex','2026-01-01','2026-01-01');
-    UPDATE organization_surface_credit_defaults SET monthly_allowance=20 WHERE surface_grant='surface:codex';
-  `);
+  const enableCodexSetup = () => {
+    seedCredential(db, { id: "inventory-codex", label: "Inventory Codex", at: "2026-01-01" });
+    // key-000 already exists; its binding is added later than the key itself.
+    db.sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
+      VALUES ('key-000','surface:codex','inventory-codex','2026-01-01','2026-01-01')`);
+    setDefaultCredential(db, "surface:codex", "inventory-codex", "2026-01-01");
+    setAllowance(db, 20, { surface_grant: "surface:codex" });
+  };
   const render = async (query: string) => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test"}}).env,
@@ -187,10 +185,8 @@ describe("complete dashboard inventories", () => {
   it("omits an unread service choice without disabling a known provider in the creation task", async () => {
     const f = inventoryFixture();
     const at = "2026-09-12T12:00:00.000Z";
-    f.db.sqlite.prepare(`INSERT INTO credentials
-      (id,capability_source,label,status,created_at,updated_at)
-      VALUES ('grok-known','grok','Known Grok','active',?,?)`).run(at, at);
-    f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50 WHERE surface_grant='surface:grok'");
+    seedCredential(f.db, { id: "grok-known", capability_source: "grok", label: "Known Grok", refresh_available: 1, at });
+    setAllowance(f.db, 50, { surface_grant: "surface:grok" });
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
       if (sql.includes(CODEX_READ)) throw new Error("synthetic Codex inventory failure");

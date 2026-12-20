@@ -3,26 +3,20 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readMemberAccess } from "../../src/console/member-access";
 import { replaceMemberKey, type KeyActor } from "../../src/auth/api-keys";
+import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
 const actor: KeyActor = {kind:"access",userId:"owner",email:"owner@example.com",role:"user",sessionEpoch:0,subject:null,requestId:"replacement-binding"};
 type Surface = "codex" | "grok" | "xai";
 function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[]) {
-  db.sqlite.exec(`INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at)
-      VALUES ('owner','owner@example.com','owner@example.com',1,'human','user','active','t','t');
-    UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,status,expires_at,created_at,updated_at,capability_source)
-      VALUES ('codex-account','shared','Synthetic','active','2020-01-01T00:00:00Z','t','t','chatgpt');
-    INSERT INTO credentials (id,capability_source,label,status,expires_at,created_at,updated_at)
-      VALUES ('grok-account','grok','Synthetic','active','2020-01-01T00:00:00Z','t','t');
-    INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-account','t');`);
-  db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)
-    VALUES ('source','owner','display-source','invalid-hash','active',?,'Work','family:source','2026-12-01T00:00:00Z','t')`)
-    .run(JSON.stringify(surfaces.map(surface=>`surface:${surface}`)));
-  for(const surface of surfaces)db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
-    (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('source',?,?,'t','t')`)
-    .run(`surface:${surface}`,surface==="codex"?"codex-account":"grok-account");
+  seedUser(db,{id:"owner",email:"owner@example.com",login_capable:true,at:"t"});
+  setAllowance(db,100);
+  seedCredential(db,{id:"codex-account",label:"Synthetic",expires_at:"2020-01-01T00:00:00Z",at:"t"});
+  seedCredential(db,{id:"grok-account",capability_source:"grok",label:"Synthetic",expires_at:"2020-01-01T00:00:00Z",refresh_available:1,at:"t"});
+  db.sqlite.exec(`INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-account','t');`);
+  seedKey(db,{id:"source",user_id:"owner",key_prefix:"display-source",key_hash:"invalid-hash",name:"Work",family_id:"family:source",expires_at:"2026-12-01T00:00:00Z",at:"t",
+    bindings:Object.fromEntries(surfaces.map(surface=>[`surface:${surface}`,surface==="codex"?"codex-account":"grok-account"]))});
 }
 function assertNoIssuance(db: ReturnType<typeof createTestD1>) {
   expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:1});

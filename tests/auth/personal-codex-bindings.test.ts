@@ -4,6 +4,7 @@ import { listApiKeySurfaceCredentials, replaceApiKeySurfaceCredential } from "..
 import { commitCredentialDefault, disconnectCredential, migrateCredentialBindings, previewCredentialRetirement, retryCredentialCleanup } from "../../src/auth/credential-defaults";
 import { consumeSurfaceCredits } from "../../src/auth/credits";
 import { CODEX_OAUTH } from "../../src/auth/oauth";
+import { seedCredential, seedPersonalConnection, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const CODEX = "surface:codex";
@@ -18,13 +19,11 @@ function fixture(onBatch?: () => void) {
   const env = { DB: db.binding, API_KEY_HASH_PEPPER:"synthetic-pepper", CONSOLE_EMAIL_DOMAIN:"example.test",
     ADMIN_DASHBOARD_HOST:"admin.example.test" } as unknown as Env;
   for (const name of ["a","b","admin"]) {
-    sql.prepare("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES (?,?,?,1,'human',?,'active','t','t')")
-      .run(name,name+"@example.test",name+"@example.test",name==="admin"?"admin":"user");
-    sql.prepare("INSERT INTO credentials (id,kind,status,created_at,updated_at,capability_source,label) VALUES (?,'personal','active','t','t','chatgpt','ChatGPT')").run("plan_"+name);
-    sql.prepare("INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id) VALUES (?,?,0,?,?,?,1,?)")
-      .run("plan_"+name,name,CODEX_OAUTH.clientId,"sub_"+name,"account_"+name,"vault_"+name);
+    seedUser(sql,{id:name,email:name+"@example.test",role:name==="admin"?"admin":"user",login_capable:true,at:"t"});
+    seedCredential(sql,{id:"plan_"+name,kind:"personal",label:"ChatGPT",at:"t"});
+    seedPersonalConnection(sql,{credential_id:"plan_"+name,owner_user_id:name,client_id:CODEX_OAUTH.clientId,subject:"sub_"+name,upstream_account_id:"account_"+name,vault_id:"vault_"+name});
   }
-  sql.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=10; INSERT INTO credentials(id,kind,status,created_at,updated_at,capability_source,label) VALUES ('shared','shared','active','t','t','chatgpt','ChatGPT')");
+  setAllowance(sql,10);seedCredential(sql,{id:"shared",label:"ChatGPT",at:"t"});
   const issue = (actor:KeyActor,owner:string,id:string, surfaces = ["codex"]) =>
     issueMemberKey(env, actor, owner, { name:"laptop", surfaces, personal_codex_id:id }, NOW);
   const replace = (actor:KeyActor,owner:string,keyId:string) => replaceMemberKey(env, actor, owner, keyId, null, NOW);

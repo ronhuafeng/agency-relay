@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { admitProviderAttempt } from "../../src/auth/provider-attempt";
 import { consumeSurfaceCredits, listSurfaceCreditStates } from "../../src/auth/credits";
+import { seedCredential, seedCreditUsage, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const STARTED_AT = new Date("2026-08-10T08:00:00.000Z");
@@ -23,9 +24,9 @@ describe("Provider Attempt gate", () => {
 
   it("rolls back the debit and opening capture if its admission fact cannot commit", async () => {
     const { env, sqlite } = fixture();
+    seedCreditUsage(sqlite, { user_id: "user_provider_attempt", surface_grant: "surface:grok", period_start: "2026-08-01",
+      consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-08-01" });
     sqlite.exec(`
-      INSERT INTO user_surface_credit_usage VALUES
-        ('user_provider_attempt', 'surface:grok', '2026-08-01', 1, 1, '2026-08-01', NULL);
       CREATE TRIGGER reject_admission BEFORE INSERT ON credit_admissions
       BEGIN SELECT RAISE(ABORT, 'synthetic_fact_failure'); END;
     `);
@@ -352,55 +353,14 @@ function fixture(options: {
   const testDb = createTestD1();
   onTestFinished(() => testDb.close());
   const { sqlite } = testDb;
-  sqlite.prepare(
-    `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
-     VALUES (?, ?, 'active', ?, ?, 'human')`
-  ).run(
-    "user_provider_attempt",
-    "provider-attempt@example.test",
-    STARTED_AT.toISOString(),
-    STARTED_AT.toISOString()
-  );
-  sqlite.prepare(
-    `INSERT INTO credentials
-     (id, capability_source, label, status, created_at, updated_at)
-     VALUES (?, 'grok', 'Grok', 'active', ?, ?)`
-  ).run("grok_connection", STARTED_AT.toISOString(), STARTED_AT.toISOString());
-  sqlite.prepare(
-    `INSERT INTO api_keys
-       (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
-     VALUES (?, ?, ?, ?, 'active', ?, '2099-01-01T00:00:00.000Z', NULL, ?, NULL)`
-  ).run(
-    "key_provider_attempt",
-    "user_provider_attempt",
-    "cfwd_test_provider",
-    "hash",
-    '["surface:grok"]',
-    STARTED_AT.toISOString()
-  );
-  if (!options.omitBinding) {
-    sqlite.prepare(
-    `INSERT INTO api_key_surface_credentials
-       (api_key_id, surface_grant, credential_id, created_at, updated_at)
-     VALUES (?, 'surface:grok', ?, ?, ?)`
-    ).run(
-      "key_provider_attempt",
-      "grok_connection",
-      STARTED_AT.toISOString(),
-      STARTED_AT.toISOString()
-    );
-  }
-  sqlite.prepare(
-    `INSERT INTO user_surface_credit_policies
-       (user_id, surface_grant, mode, monthly_allowance, created_at, updated_at)
-     VALUES (?, ?, 'limited', ?, ?, ?)`
-  ).run(
-    "user_provider_attempt",
-    "surface:grok",
-    options.allowance ?? 2,
-    STARTED_AT.toISOString(),
-    STARTED_AT.toISOString()
-  );
+  const at = STARTED_AT.toISOString();
+  seedUser(sqlite, { id: "user_provider_attempt", email: "provider-attempt@example.test", at });
+  seedCredential(sqlite, { id: "grok_connection", capability_source: "grok", label: "Grok", refresh_available: 1, at });
+  seedKey(sqlite, {
+    id: "key_provider_attempt", user_id: "user_provider_attempt", key_prefix: "cfwd_test_provider", key_hash: "hash",
+    scopes: ["surface:grok"], at, bindings: options.omitBinding ? {} : { "surface:grok": "grok_connection" }
+  });
+  setAllowance(sqlite, options.allowance ?? 2, { user_id: "user_provider_attempt", surface_grant: "surface:grok", at });
   return {
     sqlite,
     env: {

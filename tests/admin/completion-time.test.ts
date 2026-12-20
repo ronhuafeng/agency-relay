@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
+import { seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 
@@ -12,8 +13,7 @@ function setup(onPrepare?: (sql: string) => void) {
   const db = createTestD1({ onPrepare: sql => { reads.push(sql); onPrepare?.(sql); } });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
-  for (const id of ["admin", "member", "other"]) db.sqlite.prepare(`INSERT INTO users (id, email, canonical_email, login_capable, account_kind, role, status, created_at, updated_at) VALUES (?, ?, ?, 1, 'human', ?, 'active', ?, ?)`)
-    .run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", at, at);
+  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at });
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = {
       id, request_id: "request-shared", plan_id: "codex.responses",

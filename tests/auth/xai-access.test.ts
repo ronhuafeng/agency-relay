@@ -3,6 +3,7 @@ import { setXaiAccess, XAI_SURFACE } from "../../src/auth/xai-access";
 import { replaceMemberKey } from "../../src/auth/api-keys";
 import { migrateCredentialBindings } from "../../src/auth/credential-defaults";
 import { handleRequest } from "../../src/router";
+import { seedCredential, setDefaultCredential } from "../support/rows";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 
 const operator = {kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
@@ -17,7 +18,7 @@ async function setup() {
   f.db.updateSubscriptionAccount(source, "active", "2099-01-01T00:00:00Z");
   f.tokenAuthority.currentName = "subscription:" + source;
   await f.tokenAuthority.save("grok", {access_token: "synthetic"});
-  await f.env.DB.prepare("INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('destination','grok','Other connection','active','t','t')").run();
+  seedCredential(f.db, {id: "destination", capability_source: "grok", label: "Other connection", at: "t"});
   const access = (user: string, granted: boolean, account = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + account, {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
   });
@@ -164,7 +165,7 @@ describe("connection-specific xAI access", () => {
     const created = await f.issue(f.owner);
     expect(created.status).toBe(201);
     const {key} = await created.json() as {key: {id: string}};
-    await f.env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'t','t')").bind(XAI_SURFACE,source).run();
+    setDefaultCredential(f.db, XAI_SURFACE, source, "t");
     const selected = {kind: "grok", account_id: source, replacement_account_id: "destination",
       key_ids: [key.id], default_surfaces: [XAI_SURFACE]} as const;
     for (const request of [

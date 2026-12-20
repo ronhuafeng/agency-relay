@@ -384,12 +384,8 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
   try {
     const roleFile = join(root, "role.sqlite");
     const roleDb = createTestD1({ file: roleFile });
-    roleDb.sqlite.prepare(
-      `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
-       VALUES
-         ('admin_a', 'a@example.com', 'a@example.com', 'admin', 'active', 1, 'human', 't', 't'),
-         ('admin_b', 'b@example.com', 'b@example.com', 'admin', 'active', 1, 'human', 't', 't')`
-    ).run();
+    seedUser(roleDb, { id: "admin_a", email: "a@example.com", role: "admin", login_capable: true, at: "t" });
+    seedUser(roleDb, { id: "admin_b", email: "b@example.com", role: "admin", login_capable: true, at: "t" });
     roleDb.close();
     const worker = new URL("./principal-race-worker.ts", import.meta.url);
     const roleResults = await race(

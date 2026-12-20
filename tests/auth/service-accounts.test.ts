@@ -9,6 +9,7 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { commitIssuedKey } from "../../src/auth/api-keys";
 import { listSurfaceCreditStates, consumeSurfaceCredits } from "../../src/auth/credits";
 import { startRaceWorker } from "../support/race";
+import { seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
@@ -27,7 +28,7 @@ it("trims bounded service names and rejects control characters", () => {
 it("creates explicit Disabled rather than finite zero despite positive defaults and permits later canonical grants", async () => {
   const db = createTestD1(); const env = environment(db.binding);
   try {
-    db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
+    setAllowance(db, 100);
     const service = await commitServiceAccount(env, actor, "Daily job", now);
     const second = await commitServiceAccount(env, actor, "Weekly job", now);
     expect(second.id).not.toBe(service.id);
@@ -110,7 +111,7 @@ it("rejects human conversion, service login/promotion/email/session attempts and
 it("concurrent issuance sees either no identity or a fully Disabled service, never positive inherited defaults", async () => {
   const directory = mkdtempSync(join(tmpdir(), "relay-service-race-"));
   const file = join(directory, "db.sqlite");
-  const db = createTestD1({ file }); db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
+  const db = createTestD1({ file }); setAllowance(db, 100);
   const worker = startRaceWorker<{ ok: boolean; id: string }>(
     new URL("./service-account-race-worker.ts", import.meta.url), { file }, { holdAt: "INSERT INTO user_surface_credit_policies" }
   );
@@ -195,7 +196,7 @@ for (const drift of ["demotion", "epoch", "mailbox", "disabled"] as const) it(`c
   } });
   const env = environment(db.binding);
   try {
-    db.sqlite.exec("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('actor','admin@example.com','admin@example.com',1,'human','admin','active','t','t')");
+    seedUser(db, { id: "actor", email: "admin@example.com", role: "admin", login_capable: true, at: "t" });
     const service = await commitServiceAccount(env, actor, "Robot", now);
     const consoleActor: OperatorActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "denied-policy" };
     const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
@@ -234,7 +235,7 @@ it("does not report a rejected policy as success if the actor regains admin befo
   } });
   const env = environment(db.binding);
   try {
-    db.sqlite.exec("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('actor','admin@example.com','admin@example.com',1,'human','admin','active','t','t')");
+    seedUser(db, { id: "actor", email: "admin@example.com", role: "admin", login_capable: true, at: "t" });
     const service = await commitServiceAccount(env, actor, "Robot", now);
     const consoleActor: OperatorActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "restored-admin" };
     drift = true;

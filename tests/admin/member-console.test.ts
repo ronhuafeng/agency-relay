@@ -3,7 +3,7 @@ import { JSDOM } from "jsdom";
 import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCreditUsage } from "../support/rows";
+import { seedCreditUsage, seedKey } from "../support/rows";
 
 describe("role-aware console", () => {
   it("keeps local configuration available when key, quota, binding and task metadata cannot be read", async () => {
@@ -80,10 +80,7 @@ describe("role-aware console", () => {
     const owner = await createUser(fixture, "exact-task@example.com");
     const cookie = await consoleCookie(fixture, "exact-task@example.com");
     const at = fixture.deps.now().toISOString();
-    const insertKey = db.sqlite.prepare(`INSERT INTO api_keys
-      (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-      VALUES (?,?,?,?,'active','["surface:codex"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
-    for (const id of ['selected-key','other-key']) insertKey.run(id,owner.user.id,`display-${id}`,`invalid-${id}`,id,`family:${id}`,at);
+    for (const id of ['selected-key','other-key']) seedKey(db,{id,user_id:owner.user.id,key_prefix:`display-${id}`,key_hash:`invalid-${id}`,name:id,family_id:`family:${id}`,at});
     const insertTask = db.sqlite.prepare(`INSERT INTO request_audit
       (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
       VALUES (?,?,'codex.responses',?,?,?,?,?)`);

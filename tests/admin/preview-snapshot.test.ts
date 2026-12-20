@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { seedCreditUsage, seedCredential, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { importSnapshot, reportSnapshotColumns, snapshotColumns, snapshotQueries, type PreviewSnapshot } from "../../scripts/console-preview/snapshot";
 
@@ -21,21 +22,15 @@ it("queries only the selected account and required defaults, preserving report c
   const local = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    const user = source.sqlite.prepare("INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at) VALUES (?,?,?,'user','active','human',1,?,?)");
-    user.run("target", "o'connor@example.test", "o'connor@example.test", stamp, stamp);
-    user.run("foreign", "foreign@example.test", "foreign@example.test", stamp, stamp);
-    source.sqlite.prepare("INSERT INTO users (id,status,account_kind,display_name,created_at,updated_at) VALUES ('service','active','service','Owned service',?,?)").run(stamp, stamp);
+    for (const [id, email] of [["target", "o'connor@example.test"], ["foreign", "foreign@example.test"]] as const) seedUser(source, { id, email, login_capable: true, at: stamp });
+    seedUser(source, { id: "service", account_kind: "service", display_name: "Owned service", at: stamp });
     source.sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service','target',1,?)").run(stamp);
-    const auth = source.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,upstream_account_id,created_at,updated_at,capability_source) VALUES (?,'shared',?,'active','excluded-provider-id',?,?,'chatgpt')");
-    for (const id of ["default-auth", "target-auth", "foreign-auth"]) auth.run(id, id, stamp, stamp);
-    source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','default-auth',?,?)").run(stamp, stamp);
-    const key = source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex\"]',?,'2099-01-01T00:00:00.000Z')");
-    const binding = source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex',?,?,?)");
+    for (const id of ["default-auth", "target-auth", "foreign-auth"]) seedCredential(source, { id, upstream_account_id: "excluded-provider-id", at: stamp });
+    setDefaultCredential(source, "surface:codex", "default-auth", stamp);
     for (const id of ["target", "foreign"]) {
-      key.run(`${id}-key`, id, `${id}-prefix`, stamp);
-      binding.run(`${id}-key`, `${id}-auth`, stamp, stamp);
-      source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES (?,'surface:codex','limited',100,?,?)").run(id, stamp, stamp);
-      source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex','2026-10-01',7,9,?)").run(id, stamp);
+      seedKey(source, { id: `${id}-key`, user_id: id, key_prefix: `${id}-prefix`, key_hash: "excluded-hash", at: stamp, bindings: { "surface:codex": `${id}-auth` } });
+      setAllowance(source, 100, { user_id: id, surface_grant: "surface:codex", at: stamp });
+      seedCreditUsage(source, { user_id: id, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp });
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','grok.videos_generations','video_generation',3,2,2,2,0,0,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${id}-request`, id, `${id}-key`, stamp);
@@ -68,21 +63,19 @@ it("imports the entire organization with real roles, service ownership and compl
   const local = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    const person = source.sqlite.prepare("INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at) VALUES (?,?,?,?,'active','human',1,?,?)");
-    person.run("admin", "admin@example.test", "admin@example.test", "admin", stamp, stamp);
-    person.run("member", "member@example.test", "member@example.test", "user", stamp, stamp);
-    source.sqlite.prepare("INSERT INTO users (id,role,status,account_kind,display_name,created_at,updated_at) VALUES ('service','user','active','service','Synthetic automation',?,?)").run(stamp, stamp);
+    seedUser(source, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at: stamp });
+    seedUser(source, { id: "member", email: "member@example.test", login_capable: true, at: stamp });
+    seedUser(source, { id: "service", account_kind: "service", display_name: "Synthetic automation", at: stamp });
     source.sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service','member',7,?)").run(stamp);
-    source.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,upstream_account_id,created_at,updated_at,capability_source) VALUES ('auth','shared','Synthetic Codex','active','excluded-provider-id',?,?,'chatgpt')").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO credentials (id,capability_source,label,status,upstream_account_id,created_at,updated_at) VALUES ('subscription','grok','Synthetic Grok','active','excluded-provider-reference',?,?)").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','auth',?,?)").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:grok','subscription',?,?)").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES ('member','surface:codex','limited',50,?,?)").run(stamp, stamp);
-    source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,created_at,updated_at) VALUES ('service','surface:grok','unlimited',?,?)").run(stamp, stamp);
+    seedCredential(source, { id: "auth", label: "Synthetic Codex", upstream_account_id: "excluded-provider-id", at: stamp });
+    seedCredential(source, { id: "subscription", capability_source: "grok", label: "Synthetic Grok", provider_account_ref: "excluded-provider-reference", at: stamp });
+    setDefaultCredential(source, "surface:codex", "auth", stamp);
+    setDefaultCredential(source, "surface:grok", "subscription", stamp);
+    setAllowance(source, 50, { user_id: "member", surface_grant: "surface:codex", at: stamp });
+    setAllowance(source, "unlimited", { user_id: "service", surface_grant: "surface:grok", at: stamp });
     for (const owner of ["member", "service"]) {
-      source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex\"]',?,?,'2099-01-01T00:00:00.000Z')").run(`${owner}-key`, owner, `excluded-${owner}-prefix`, `${owner}-family`, stamp);
-      source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex','auth',?,?)").run(`${owner}-key`, stamp, stamp);
-      source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex','2026-10-01',7,9,?)").run(owner, stamp);
+      seedKey(source, { id: `${owner}-key`, user_id: owner, key_prefix: `excluded-${owner}-prefix`, key_hash: "excluded-hash", family_id: `${owner}-family`, at: stamp, bindings: { "surface:codex": "auth" } });
+      seedCreditUsage(source, { user_id: owner, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp });
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
       source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
     }
@@ -119,8 +112,7 @@ it("selects the latest requests with a stable tie break and counts all matching 
   const db = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    const user = db.sqlite.prepare("INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at) VALUES (?,?,?,'user','active','human',1,?,?)");
-    for (const id of ["target", "foreign"]) user.run(id, `${id}@example.test`, `${id}@example.test`, stamp, stamp);
+    for (const id of ["target", "foreign"]) seedUser(db, { id, email: `${id}@example.test`, login_capable: true, at: stamp });
     const request = db.sqlite.prepare("INSERT INTO request_audit (id,user_id,plan_id,status,created_at) VALUES (?,?,'codex.responses','ok',?)");
     request.run("old", "target", "2026-10-01T00:00:00.000Z");
     request.run("tie-a", "target", stamp);
@@ -162,7 +154,7 @@ it("rolls back earlier inventory, report rows and default replacement when the f
   const db = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=42 WHERE surface_grant='surface:codex'").run();
+    setAllowance(db, 42, { surface_grant: "surface:codex" });
     const defaults = db.sqlite.prepare("SELECT * FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name => [name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", canonical_email: "member@example.test", role: "user", status: "active", account_kind: "human", login_capable: 1, display_name: null, created_at: stamp, updated_at: stamp }];
@@ -188,17 +180,11 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
   const source = createTestD1(), local = createTestD1();
   try {
     const stamp = "2026-10-04T00:00:00Z";
-    source.sqlite.exec(`INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at)
-      VALUES ('person','person@example.test','person@example.test','human','user','active',1,'t','t'),
-             ('other','other@example.test','other@example.test','human','user','active',1,'t','t');
-      INSERT INTO credentials(id,capability_source,label,status,created_at,updated_at)
-        VALUES ('previous','grok','A','active','t','t'),('current','grok','B','active','t','t'),('foreign','grok','C','active','t','t');
-      INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('person','previous','t'),('person','current','t'),('other','foreign','t');
-      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at,expires_at)
-        VALUES ('desk','person','invalid-preview','invalid','active','["surface:xai"]','f','t','2099-01-01T00:00:00.000Z');
-      INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at)
-        VALUES ('desk','surface:xai','previous','t','t');
-      UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='person' AND credential_id='previous'`);
+    for (const id of ["person", "other"]) seedUser(source, { id, email: `${id}@example.test`, login_capable: true, at: "t" });
+    for (const [id, label] of [["previous", "A"], ["current", "B"], ["foreign", "C"]]) seedCredential(source, { id, capability_source: "grok", label, at: "t" });
+    source.sqlite.exec("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('person','previous','t'),('person','current','t'),('other','foreign','t')");
+    seedKey(source, { id: "desk", user_id: "person", key_prefix: "invalid-preview", key_hash: "invalid", family_id: "f", at: "t", bindings: { "surface:xai": "previous" } });
+    source.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='person' AND credential_id='previous'");
     const snapshot: PreviewSnapshot = {capturedAt:stamp,domain:"example.test",tables:{}};
     for (const query of snapshotQueries("person@example.test")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
     importSnapshot(local.sqlite,snapshot);
@@ -213,14 +199,12 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
 it("replays captured paused shared and disconnected personal bindings with inert local identities",()=>{
   const source=createTestD1(),local=createTestD1();
   try {
-    source.sqlite.exec(`INSERT INTO users(id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES ('owner','owner@example.test','owner@example.test','human','user','active',1,'t','t');
-      INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES ('a','shared','A','active','t','t','chatgpt'),('b','personal','B','active','t','t','chatgpt');
-      INSERT INTO personal_codex_connections VALUES ('b','owner',0,'excluded-client','excluded-subject','excluded-provider',1,'excluded-reference');
-      INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES ('key','owner','local-only','invalid','active','["surface:codex"]','t','2099-01-01T00:00:00.000Z');
-      INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('key','surface:codex','b','t','t');
-      INSERT INTO organization_surface_credential_defaults(surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','a','t','t');
-      UPDATE credentials SET admission_state='paused' WHERE id='a';
-      UPDATE personal_codex_connections SET vault_id=NULL;`);
+    seedUser(source,{id:"owner",email:"owner@example.test",login_capable:true,at:"t"});
+    seedCredential(source,{id:"a",label:"A",at:"t"});seedCredential(source,{id:"b",kind:"personal",label:"B",at:"t"});
+    seedPersonalConnection(source,{credential_id:"b",owner_user_id:"owner",client_id:"excluded-client",subject:"excluded-subject",upstream_account_id:"excluded-provider",vault_id:"excluded-reference"});
+    seedKey(source,{id:"key",user_id:"owner",key_prefix:"local-only",key_hash:"invalid",at:"t",bindings:{"surface:codex":"b"}});
+    setDefaultCredential(source,"surface:codex","a","t");
+    source.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='a'; UPDATE personal_codex_connections SET vault_id=NULL;");
     const snapshot:PreviewSnapshot={capturedAt:"2026-12-13T00:00:00Z",domain:"example.test",tables:{}};
     for(const query of snapshotQueries("owner@example.test"))snapshot.tables[query.table]=source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
     expect(JSON.stringify(snapshot)).not.toContain("excluded-");

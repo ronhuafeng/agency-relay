@@ -8,6 +8,7 @@ import { handleRequest, handleScheduled } from "../../src/router";
 import { authenticateEndUser } from "../../src/auth/authenticate";
 import { readAssignedServiceImpact } from "../../src/console/service-owner-impact";
 import { makeFixture } from "../router/fixture";
+import { seedCredential, seedKey, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const origin="https://admin.example.test";
@@ -23,10 +24,8 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const foreign=await commitServiceAccount(f.env,operator,"Unrelated project",now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:owner.id,expected_revision:0},now);
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id=? AND surface_grant='surface:codex'").run(service.id);
-  db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,'surface:codex','limited',12,'t','t')").run(service.id);
-  db.sqlite.exec(`UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('private-upstream-id','shared','Private upstream label','active','t','t','chatgpt');
-    INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','private-upstream-id','t','t');`);
+  setAllowance(db,12,{user_id:service.id,surface_grant:"surface:codex",at:"t"});
+  setAllowance(db,100);seedCredential(db,{id:"private-upstream-id",label:"Private upstream label",at:"t"});setDefaultCredential(db,"surface:codex","private-upstream-id","t");
   await f.tokenAuthority.save("codex", {auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const call=(path:string,options:{person?:string;method?:string;body?:Record<string,unknown>;html?:boolean;origin?:string|null}={})=>{
     const method=options.method??"GET";const headers=new Headers({Cookie:`__Host-agency-console=${tokens[options.person??owner.id]}`,Accept:options.html?"text/html":"application/json"});
@@ -293,7 +292,7 @@ it("bounds the administrator impact projection and distinguishes truncation from
       const service=await commitServiceAccount(f.f.env,operator,`Service ${i.toString().padStart(2,'0')}`,f.now);
       await commitServiceOwner(f.f.env,operator,service.id,{owner_user_id:f.owner.id,expected_revision:0},f.now);
     }
-    for(let i=0;i<11;i++)f.db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at) VALUES (?,?,?,'display-only-not-a-hash','active','["surface:codex"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(`display-${i}`,f.service.id,`display_${i}`,`Build ${i}`,`family-${i}`,f.now.toISOString());
+    for(let i=0;i<11;i++)seedKey(f.db,{id:`display-${i}`,user_id:f.service.id,key_prefix:`display_${i}`,key_hash:"display-only-not-a-hash",name:`Build ${i}`,family_id:`family-${i}`,at:f.now.toISOString()});
     const impact=await readAssignedServiceImpact(f.f.env,f.owner.id);
     expect(impact.known).toBe(true);if(!impact.known)throw new Error('Expected known impact');
     expect(impact.services).toHaveLength(20);expect(impact.moreServices).toBe(true);

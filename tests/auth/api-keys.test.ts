@@ -4,7 +4,7 @@ import { commitIssuedKey, commitReplacement, listMemberKeys, normalizeKeyName, r
 import { handleRequest } from "../../src/router";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
-import { seedCreditUsage } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, seedUser, setAllowance } from "../support/rows";
 
 const NOW = new Date("2026-08-10T00:00:00.000Z");
 
@@ -145,17 +145,15 @@ describe("own API key families", () => {
 
   it("keeps a grandfathered family replaceable without opening a sixth family", async () => {
     const { env, sqlite } = database();
-    seedAccount(sqlite);
+    seedCredential(sqlite, { id: "codex_keys", label: "Codex", at: NOW.toISOString() });
     const actor = { kind: "admin_secret" as const, email: null, subject: null, userId: null, role: null, requestId: "req" };
-    for (let index = 0; index < 6; index += 1) {
-      sqlite.prepare(
-        `INSERT INTO api_keys (id, user_id, key_prefix, key_hash, status, scopes, name, family_id, expires_at, created_at)
-         VALUES (?, 'user_keys', ?, 'hash', 'active', '["surface:codex"]', 'Legacy', ?, ?, ?)`
-      ).run(`legacy_${index}`, `pfx_${index}`, `legacy:${index}`, "2020-01-01T00:00:00.000Z", NOW.toISOString());
-    }
     // Grandfathered keys still need a complete usable sticky binding to renew.
-    sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      SELECT id,'surface:codex','codex_keys',created_at,created_at FROM api_keys WHERE user_id='user_keys'`);
+    for (let index = 0; index < 6; index += 1) {
+      seedKey(sqlite, {
+        id: `legacy_${index}`, user_id: "user_keys", key_prefix: `pfx_${index}`, key_hash: "hash", name: "Legacy",
+        family_id: `legacy:${index}`, expires_at: "2020-01-01T00:00:00.000Z", at: NOW.toISOString(), bindings: { "surface:codex": "codex_keys" }
+      });
+    }
     sqlite.prepare("UPDATE api_keys SET expires_at = '2099-01-01T00:00:00.000Z'").run();
     await expect(commitIssuedKey(env, actor, {
       user_id: "user_keys",
@@ -196,16 +194,7 @@ describe("own API key families", () => {
 
 function database(): { env: Env; sqlite: DatabaseSync } {
   const testDb = createTestD1();
-  testDb.sqlite.prepare(
-    "INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at) VALUES ('user_keys', 'keys@example.com', 'keys@example.com', 'user', 'active', 1, 'human', ?, ?)"
-  ).run(NOW.toISOString(), NOW.toISOString());
-  testDb.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 10").run();
+  seedUser(testDb, { id: "user_keys", email: "keys@example.com", login_capable: true, at: NOW.toISOString() });
+  setAllowance(testDb, 10);
   return { env: { DB: testDb.binding, API_KEY_HASH_PEPPER: "pepper" } as Env, sqlite: testDb.sqlite };
-}
-
-function seedAccount(sqlite: DatabaseSync): void {
-  sqlite.prepare(
-    `INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source)
-     VALUES ('codex_keys', 'shared', 'Codex', 'active', ?, ?, 'chatgpt')`
-  ).run(NOW.toISOString(), NOW.toISOString());
 }

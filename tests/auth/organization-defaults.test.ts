@@ -2,6 +2,7 @@ import type { OperatorActor } from "../../src/control/mutation-audit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { listSurfaceCreditStates, commitOrganizationCreditDefaults, type OrganizationCreditDefaultChange } from "../../src/auth/credits";
+import { seedCreditUsage, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-05T00:00:00Z");
@@ -23,9 +24,9 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
 describe("one organization-default commit", () => {
   it("changes all defaults and records each prior value without changing personal policy or use", async () => {
     const db = fixture();
-    db.sqlite.exec(`INSERT INTO users (id, email, status, created_at, updated_at, account_kind) VALUES ('member', 'member@example.test', 'active', 't', 't', 'human');
-      INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode,monthly_allowance, created_at, updated_at) VALUES ('member', 'surface:codex', 'limited',7, 't', 't');
-      INSERT INTO user_surface_credit_usage (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at) VALUES ('member', 'surface:codex', '2026-10-01', 3, 3, 't');`);
+    seedUser(db, { id: "member", email: "member@example.test", at: "t" });
+    setAllowance(db, 7, { user_id: "member", surface_grant: "surface:codex", at: "t" });
+    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 3, admitted_attempts: 3, last_seen_at: "t" });
     const policies = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
     const usage = db.sqlite.prepare("SELECT * FROM user_surface_credit_usage").all();
     const result = await commitOrganizationCreditDefaults(db.env, ACTOR, CHANGES, NOW);
@@ -39,11 +40,9 @@ describe("one organization-default commit", () => {
   it("applies the saved amounts only to inheriting subjects and preserves independent service modes", async () => {
     const db = fixture();
     const service = await commitServiceAccount(db.env,ACTOR,"Nightly service",NOW);
-    for (const id of ["inheriting","custom"]) db.sqlite.prepare(
-      "INSERT INTO users(id,account_kind,role,status,created_at,updated_at) VALUES (?,'human','user','active',?,?)"
-    ).run(id,NOW.toISOString(),NOW.toISOString());
+    for (const id of ["inheriting","custom"]) seedUser(db,{id,at:NOW.toISOString()});
     const grant = 'surface:xai';
-    db.sqlite.prepare("INSERT INTO user_surface_credit_policies(user_id,surface_grant,mode,monthly_allowance,created_at,updated_at) VALUES ('custom',?,'limited',17,?,?)").run(grant,NOW.toISOString(),NOW.toISOString());
+    setAllowance(db,17,{user_id:'custom',surface_grant:grant,at:NOW.toISOString()});
     await commitOrganizationCreditDefaults(db.env,ACTOR,CHANGES,NOW);
     const effective = async (id: string) => (await listSurfaceCreditStates(db.env,NOW,id)).find(row => row.surface_grant === grant);
     expect(await effective('inheriting')).toMatchObject({source:'organization',mode:'limited',monthly_allowance:12});
@@ -54,7 +53,7 @@ describe("one organization-default commit", () => {
 
   it("rejects one stale value without updating the other services or recording success", async () => {
     const db = fixture();
-    db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 99 WHERE surface_grant = 'surface:grok'");
+    setAllowance(db, 99, { surface_grant: "surface:grok" });
     const before = db.defaults();
     await expect(commitOrganizationCreditDefaults(db.env, ACTOR, CHANGES, NOW)).rejects.toMatchObject({status:409,code:"credit_defaults_changed"});
     expect(db.defaults()).toEqual(before);
@@ -82,7 +81,7 @@ describe("one organization-default commit", () => {
   it.each(["role", "status", "epoch"])("rejects %s revocation at the SQL commit boundary", async boundary => {
     let revoke = () => {};
     const db = fixture({onBatch:() => revoke()});
-    db.sqlite.exec("INSERT INTO users (id, email, canonical_email, role, status, account_kind, login_capable, created_at, updated_at) VALUES ('admin', 'admin@example.test', 'admin@example.test', 'admin', 'active', 'human', 1, 't', 't')");
+    seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at: "t" });
     const actor: OperatorActor = {...ACTOR,kind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
     revoke = () => db.sqlite.exec(`UPDATE users SET ${boundary === "role" ? "role = 'user'" : boundary === "status" ? "status = 'disabled'" : "console_session_epoch = 1"} WHERE id = 'admin'`);
     const before = db.defaults();

@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import { type DashboardMutationFlash } from "../../src/console/dashboard-data";
 import { unavailableCodexAccountSnapshot, type CodexAccountSnapshot } from "../../src/codex/account";
+import { seedCredential, seedKey, seedUser, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { CODEX_AUTH_COLUMNS } from "../../src/codex/credential-store";
 
@@ -15,11 +16,10 @@ function fixture(failure?: string) {
   onTestFinished(() => db.close());
   const at = "2026-09-12T09:00:00.000Z";
   for (const id of ["collision", "chatgpt-only", "name / & 中文"]) {
-    db.sqlite.prepare("INSERT INTO credentials(id,kind,label,status,expires_at,created_at,updated_at,capability_source) VALUES(?,'shared',?,'active',?,?,?,'chatgpt')")
-      .run(id, id === "name / & 中文" ? "Long <script> label & 中文" : "Same label", at, at, at);
+    seedCredential(db, { id, label: id === "name / & 中文" ? "Long <script> label & 中文" : "Same label", expires_at: at, at });
   }
   for (const id of ["twin", "grok-only"]) {
-    db.sqlite.prepare("INSERT INTO credentials(id,capability_source,label,status,created_at,updated_at) VALUES(?,'grok','Same label','reauth_required',?,?)").run(id, at, at);
+    seedCredential(db, { id, capability_source: "grok", label: "Same label", status: "reauth_required", at });
   }
   const load = vi.fn(async () => unavailableCodexAccountSnapshot());
   const render = async (query = "", mutationFlash?: DashboardMutationFlash, path = "/admin", view = "credentials") => {
@@ -41,15 +41,12 @@ function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { perso
   const person = input.person ?? `Person ${id}`;
   const grants = input.grants ?? ["surface:grok", "surface:xai"];
   const at = "2026-09-12T09:00:00.000Z";
-  f.db.sqlite.prepare("INSERT OR IGNORE INTO users(id,status,created_at,updated_at,account_kind) VALUES(?,?,?,?,'human')").run(person, input.personStatus ?? "active", at, at);
-  f.db.sqlite.prepare("INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)")
-    .run(id, person, `prefix_${id}`, `private_hash_${id}`, input.status ?? "active", input.rawScopes ?? JSON.stringify(grants), input.expires ?? "2099-01-01T00:00:00.000Z", at);
+  seedUser(f.db, { id: person, status: input.personStatus ?? "active", at });
   const account = input.account ?? (input.provider === "codex" ? "collision" : "twin");
-  for (const grant of input.bound ?? grants) {
-    if (grant === "surface:xai") f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES(?,?,?)").run(person, account, at);
-    f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES(?,?,?,?,?)")
-      .run(id, grant, account, at, at);
-  }
+  const bound = input.bound ?? grants;
+  if (bound.includes("surface:xai")) f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES(?,?,?)").run(person, account, at);
+  seedKey(f.db, { id, user_id: person, key_hash: `private_hash_${id}`, status: input.status ?? "active", scopes: input.rawScopes ?? grants,
+    expires_at: input.expires ?? "2099-01-01T00:00:00.000Z", at, bindings: Object.fromEntries(bound.map(grant => [grant, account])) });
 }
 
 describe("account linked access", () => {
@@ -369,7 +366,7 @@ describe("ChatGPT admission presentation", () => {
   // or a selectable replacement. Equivalent control layout changes remain valid.
   it.each([["active", "已连接"], ["reauth_required", "需要重新连接"], ["revoked", "已断开"]])("retains %s health while paused and excludes new assignment", async (status, health) => {
     const f = fixture();
-    f.db.sqlite.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','collision','2026-09-12','2026-09-12')").run();
+    setDefaultCredential(f.db, "surface:codex", "collision", "2026-09-12");
     seedLinkedKey(f, "pause-bound", {provider: "codex", grants: ["surface:codex"]});
     f.db.sqlite.prepare("UPDATE credentials SET admission_state='paused',status=?,expires_at=NULL WHERE id='collision'").run(status);
     const {html} = await f.render("&account=codex%3Acollision");
