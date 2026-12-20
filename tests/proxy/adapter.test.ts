@@ -280,7 +280,7 @@ describe("Native Provider Execution adapter", () => {
         "Proxy-Authenticate": "Basic secret",
         "Set-Cookie": "secret=value",
         "Content-Length": "999",
-        "CF-Ray": "secret-internal",
+        "CF-Ray": "provider-ray",
         "CF-Access-Client-Id": "secret-internal",
         "CF-Access-Client-Secret": "secret-internal",
         "X-Mini-Future": "secret-internal",
@@ -288,7 +288,7 @@ describe("Native Provider Execution adapter", () => {
         "X-Mini-Transport-Trace-Id": "secret-internal",
         "X-Codex-Egress-Secret": "secret-internal",
         "Chatgpt-Account-Id": "secret-internal",
-        Via: "secret-internal",
+        Via: "1.1 provider-edge",
         Connection: "keep-alive, X-Hop",
         "X-Hop": "secret-internal"
       }
@@ -311,7 +311,8 @@ describe("Native Provider Execution adapter", () => {
     expect(response.headers.get("Proxy-Authenticate")).toBeNull();
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(response.headers.get("Content-Length")).toBeNull();
-    expect(response.headers.get("CF-Ray")).toBeNull();
+    // Provider diagnostics are preserved; only credentials, session state and Relay control headers are removed.
+    expect(response.headers.get("CF-Ray")).toBe("provider-ray");
     expect(response.headers.get("CF-Access-Client-Id")).toBeNull();
     expect(response.headers.get("CF-Access-Client-Secret")).toBeNull();
     expect(response.headers.get("X-Mini-Future")).toBeNull();
@@ -319,7 +320,7 @@ describe("Native Provider Execution adapter", () => {
     expect(response.headers.get("X-Mini-Transport-Trace-Id")).toBeNull();
     expect(response.headers.get("X-Codex-Egress-Secret")).toBeNull();
     expect(response.headers.get("Chatgpt-Account-Id")).toBeNull();
-    expect(response.headers.get("Via")).toBeNull();
+    expect(response.headers.get("Via")).toBe("1.1 provider-edge");
     expect(response.headers.get("X-Hop")).toBeNull();
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(encoded);
   });
