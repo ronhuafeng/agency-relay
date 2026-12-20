@@ -1,4 +1,4 @@
-export type AccountKind = "human" | "service" | "legacy_unresolved";
+export type AccountKind = "human" | "service";
 
 export interface UserRow {
   id: string;

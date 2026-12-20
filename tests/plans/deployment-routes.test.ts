@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-describe("Route Profile deployment activation", () => {
+describe("Execution Plan deployment activation", () => {
   it("keeps the public build configuration local and leaves production ingress closed", () => {
     const config = JSON.parse(
       readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8")

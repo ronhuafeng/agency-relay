@@ -19,7 +19,7 @@ import { userRole, userStatus } from "../auth/principal";
 import { commitCredentialDefault, credentialActor, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardAccountForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, assertGrokCapability, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, logoutCodexCredential, logoutGrokCredential, assertGrokCapability, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefault, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertServiceAdmin } from "../auth/service-accounts";
@@ -179,17 +179,14 @@ export async function routeDashboardUiMutation(
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"service_error",user_id:id,action:"owner",display_name:"",...consoleError(error.code)},error.status,stringField(body,"person_return"));
     }
   }
-  const serviceMatch = /^\/admin\/ui\/services(?:\/([^/]+)\/(name|classify))?$/.exec(url.pathname);
+  const serviceMatch = /^\/admin\/ui\/services(?:\/([^/]+)\/name)?$/.exec(url.pathname);
   if (serviceMatch) {
     const id = serviceMatch[1] ? decodeURIComponent(serviceMatch[1]) : undefined;
-    const action = serviceMatch[2] === "classify" ? "classify" : id ? "rename" : "create";
+    const action = id ? "rename" : "create";
     // Normalize only when committing so a rejected draft stays editable as typed.
     const displayName = typeof body.display_name === "string" ? body.display_name : "";
     try {
-      if (action === "classify") requireConfirmation(body, "Classify legacy service");
-      const user = action === "create" ? await createServiceAccount(operator, displayName)
-        : action === "rename" ? await renameServiceAccount(operator, id!, displayName)
-        : await classifyServiceAccount(operator, id!, { display_name: displayName, expected_updated_at: requiredTrimmedString(body, "expected_updated_at") });
+      const user = id ? await renameServiceAccount(operator, id, displayName) : await createServiceAccount(operator, displayName);
       if (!wantsHtml(request)) return jsonResponse({ user: publicService(user) }, { status: action === "create" ? 201 : 200 });
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200, stringField(body, "person_return"));
     } catch (error) {

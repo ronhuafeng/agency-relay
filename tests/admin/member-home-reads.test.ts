@@ -29,7 +29,7 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
     (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
     VALUES (?,'surface:codex:production','2026-06-01',9,1,?)`).run(owner.user.id, at);
   db.sqlite.prepare(`INSERT INTO request_audit
-    (id,request_id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+    (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
     VALUES ('home-task','home-correlation','codex.responses',?,'home-key','ok',200,?)`).run(owner.user.id, at);
   const open = (path = "/admin?area=me&view=home") => handleRequest(new Request(origin + path, {
     headers: {Cookie: `__Host-agency-console=${cookie}`, Accept: "text/html"}

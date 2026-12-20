@@ -612,7 +612,7 @@ async function finalizeImageObservation(
     await recordImageMediaUsage(env, {
       user_id: userId,
       upstream_id: upstreamId,
-      route_profile_id: plan.id,
+      plan_id: plan.id,
       capability: imageCapability(plan),
       status: ok && !bindingFailed ? "ok" : "error",
       outputs: ok ? observation.outputs : null,

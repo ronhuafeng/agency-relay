@@ -47,25 +47,21 @@ Email reuse is an explicit trust assumption: a verified email alone cannot disti
 
 ### Unresolved identity
 
-An account with missing, invalid or ambiguous mailbox identity cannot sign in. An administrator must review the exact account before linking an organization mailbox or classifying a service. Preserve internal IDs, foreign keys, usage and secrets. Do not fabricate mailboxes, auto-merge people, or grant admin because an email appeared in an operator log. Active console users must satisfy the canonical identity contract.
+An account with missing, invalid or ambiguous mailbox identity cannot sign in. An administrator must review the exact account before linking an organization mailbox. Preserve internal IDs, foreign keys, usage and secrets. Do not fabricate mailboxes, auto-merge people, or grant admin because an email appeared in an operator log. Active console users must satisfy the canonical identity contract.
 
-### Service accounts and unresolved legacy owners
+### Service accounts
 
-`users.id` remains the ownership and metering identity for humans, services and
-unresolved legacy rows. `account_kind` distinguishes `human`, `service` and
-`legacy_unresolved`; missing email alone never classifies an account as a service.
-All supported writers store account kind explicitly. The database does not infer
-human identity through compatibility triggers. Unresolved accounts retain their
-API keys, policies and usage until an administrator reviews their identity.
-Historical/non-login `POST /admin/users` creation is protected operator-only;
-browser admins use explicit human or service creation instead. The existing outer
-host/route allowlist returns 404 for browser-host `POST /admin/users`; this change
-does not introduce or remove a browser version of that operator endpoint.
+`users.id` is the ownership and metering identity for humans and services.
+`account_kind` is `human` or `service`, stored explicitly by every writer and
+fixed for the life of the account: the database rejects a change of kind, and a
+missing email never makes an account a service. `POST /admin/users` creates a
+human with a mailbox and is protected operator-only; the outer host/route
+allowlist returns 404 for it on the browser host, where admins use explicit human
+or service creation instead.
 
 Services have a trimmed, safe 1–64-character name, unique across active and
-disabled service accounts in the organization. Creation, rename and legacy
-classification preserve the submitted case but ignore ASCII case and outer
-whitespace when comparing names. The database enforces uniqueness at commit.
+disabled service accounts in the organization. Creation and rename preserve the
+submitted case but ignore ASCII case and outer whitespace when comparing names. The database enforces uniqueness at commit.
 Conflicts return HTTP 409 (`service_name_conflict`) without changing identity,
 policies or success audit. Renaming frees the old name. Names confer no login
 authority. Management and metering continue to use the stable account ID.
@@ -82,21 +78,12 @@ or Unlimited policy or restore inheritance; the same keys, families, bindings
 and usage ledgers apply, with no service-specific accounting system.
 
 The operator can inspect one exact ID with `GET /admin/users/:id` to obtain its
-kind, mailbox/login status, role, display label and review timestamp; the existing
+kind, mailbox/login status, role, display label and update time; the existing
 credit read supplies its policies. The response includes no keys, hashes, binding
 credentials or session material. Browser admins inspect the same account in People.
 
-Classification is a separate explicit operation on a reviewed unresolved,
-non-login ordinary row with no mailbox identity. It verifies the review timestamp
-and source identity/status/epoch at commit. Human accounts and already-classified
-services are not conversion candidates. A stale review or concurrent human
-remediation rejects without partial state or a success audit. Classification
-changes only kind, label, identity epoch and update time; it preserves exact API
-material, families, expiry, grants, active status, sticky bindings, finite and
-Unlimited policies, consumption and history. It never initializes Disabled policy.
-
-Admins and the protected operator may create, inspect, rename, explicitly
-classify, disable and enable services. Disabling affects subsequent data-plane
+Admins and the protected operator may create, inspect, rename, disable and
+enable services. Disabling affects subsequent data-plane
 authentication; it does not cancel established upstream work. Enabling restores
 only otherwise-valid keys and never revives revoked keys or old sessions. Current
 human-admin authority is checked inside service and credit mutation commits;
@@ -374,8 +361,8 @@ These are target interfaces, not a claim that the baseline exposes them:
 | `POST /me/keys/:keyId/replace` | Own bounded family replacement |
 | `GET /me/credits`, `GET /me/usage` | Own effective policy/reporting only |
 | `/me/subscriptions` | Current human manages their own personal ChatGPT connections only |
-| API-host `GET /admin/users/:id` | Protected operator only; exact-ID allowlisted identity and classification review timestamp; browser admins inspect People |
-| API-host `/admin/services` creation and `/admin/services/:id` inspection; `/:id/name`, `/:id/classify` mutations | Protected operator; browser admins use `/admin/ui/services` forms; exact target; no human-to-service conversion |
+| API-host `GET /admin/users/:id` | Protected operator only; exact-ID allowlisted identity; browser admins inspect People |
+| API-host `/admin/services` creation and `/admin/services/:id` inspection; `/:id/name` mutation | Protected operator; browser admins use `/admin/ui/services` forms; exact target; no human-to-service conversion |
 | `/admin/users/*` role/status/email/keys | Current active admin; exact target; last-admin safeguards |
 | `/admin/*` organization defaults, credentials, bindings, usage and audit | Current active admin |
 | Native `/me/ui/*`, `/admin/ui/*` actions | Same services, ownership and browser-mutation guard |

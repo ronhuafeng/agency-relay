@@ -25,7 +25,7 @@ interface DashboardUsageSeed {
   day: string;
   user_id: string;
   email?: string;
-  route_profile_id: string;
+  plan_id: string;
   response_model: string;
   requests: number;
   ok_requests: number;
@@ -45,7 +45,7 @@ interface DashboardMediaSeed {
   day: string;
   user_id: string;
   email?: string;
-  route_profile_id: string;
+  plan_id: string;
   capability: string;
   started_jobs: number;
   completed_jobs: number;
@@ -80,7 +80,7 @@ class DashboardTestDatabase {
       `INSERT OR REPLACE INTO users (id, email, canonical_email, account_kind, login_capable, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(input.id, input.email ?? null, input.account_kind === "human" ? input.email ?? null : null,
-      input.account_kind ?? "legacy_unresolved", input.account_kind === "human" ? 1 : 0,
+      "human", input.account_kind === "human" ? 1 : 0,
       input.status ?? "active", createdAt, createdAt);
   }
 
@@ -143,7 +143,7 @@ class DashboardTestDatabase {
   }>): void {
     const statement = this.testDb.sqlite.prepare(
       `INSERT INTO request_audit
-         (id, request_id, route_profile_id, user_id, status, upstream_status,
+         (id, request_id, plan_id, user_id, status, upstream_status,
           latency_ms, created_at, key_id)
        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
     );
@@ -167,7 +167,7 @@ class DashboardTestDatabase {
   seedUsageRows(...rows: DashboardUsageSeed[]): void {
     const statement = this.testDb.sqlite.prepare(
       `INSERT INTO usage_daily
-         (user_id, day, route_profile_id, response_model, requests, ok_requests,
+         (user_id, day, plan_id, response_model, requests, ok_requests,
           error_requests, input_tokens, cached_input_tokens, output_tokens,
           reasoning_tokens, total_tokens, token_measurements,
           provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at)
@@ -180,7 +180,7 @@ class DashboardTestDatabase {
         statement.run(
           row.user_id,
           firstDay,
-          row.route_profile_id,
+          row.plan_id,
           row.response_model,
           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
           `${firstDay}T00:00:00.000Z`,
@@ -190,7 +190,7 @@ class DashboardTestDatabase {
       statement.run(
         row.user_id,
         row.day,
-        row.route_profile_id,
+        row.plan_id,
         row.response_model,
         row.requests,
         row.ok_requests,
@@ -212,7 +212,7 @@ class DashboardTestDatabase {
   seedMediaRows(...rows: DashboardMediaSeed[]): void {
     const statement = this.testDb.sqlite.prepare(
       `INSERT INTO media_usage_daily
-         (user_id, day, route_profile_id, capability, started_jobs,
+         (user_id, day, plan_id, capability, started_jobs,
           completed_jobs, failed_jobs, expired_jobs, outputs, video_seconds,
           output_measurements, duration_measurements, first_seen_at, last_seen_at,
           provider_cost_usd_ticks, cost_measurements)
@@ -223,7 +223,7 @@ class DashboardTestDatabase {
       statement.run(
         row.user_id,
         row.day,
-        row.route_profile_id,
+        row.plan_id,
         row.capability,
         row.started_jobs,
         row.completed_jobs,
@@ -243,8 +243,8 @@ class DashboardTestDatabase {
 
   private ensureUser(id: string, email?: string): void {
     this.testDb.sqlite.prepare(
-      `INSERT OR IGNORE INTO users (id, email, status, created_at, updated_at)
-       VALUES (?, ?, 'active', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+      `INSERT OR IGNORE INTO users (id, email, status, created_at, updated_at, account_kind)
+       VALUES (?, ?, 'active', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'human')`
     ).run(id, email ?? null);
   }
 }
@@ -259,11 +259,11 @@ describe("Dashboard", () => {
   it.each([
     "view=quotas", "view=credentials&task=add-account", "view=access&task=add-person",
     "view=access&person=Alex&task=give-access", "view=access&person=Alex&key=key-Alex",
-    "view=access&person=legacy", "view=setup&person=Alex&key=key-Alex"
+    "view=access&person=Sam", "view=setup&person=Alex&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
     db.seedUser({id:"Alex", email:"alex@example.com", account_kind:"human"});
-    db.seedUser({id:"legacy"});
+    db.seedUser({id:"Sam"});
     db.seedApiKeys({id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex:production"], created_at:"2026-07-01T00:00:00.000Z"});
     const response = await adminDashboardResponse({
       env, url:new URL(`https://admin.example.test/admin?${query}`),
@@ -782,7 +782,7 @@ describe("Dashboard", () => {
         day: "2026-07-24",
         user_id: "usr_1",
         email: "a@example.com",
-        route_profile_id: "codex.responses",
+        plan_id: "codex.responses",
         response_model: "gpt-5.1-codex",
         requests: 9,
         ok_requests: 8,
@@ -801,7 +801,7 @@ describe("Dashboard", () => {
         day: "2026-07-24",
         user_id: "usr_1",
         email: "a@example.com",
-        route_profile_id: "grok.production.responses",
+        plan_id: "grok.production.responses",
         response_model: "grok-4.5-build",
         requests: 1,
         ok_requests: 1,
@@ -818,9 +818,9 @@ describe("Dashboard", () => {
       },
       {
         day: "2026-07-22",
-        user_id: "usr_legacy_codex",
-        email: "legacy-codex@example.com",
-        route_profile_id: "codex.historical.responses",
+        user_id: "usr_unmeasured",
+        email: "unmeasured@example.com",
+        plan_id: "xai.production.responses",
         response_model: "gpt-5.6-sol",
         requests: 3,
         ok_requests: 3,
@@ -837,10 +837,10 @@ describe("Dashboard", () => {
       },
       {
         day: "2026-07-22",
-        user_id: "usr_legacy",
-        email: "legacy@example.com",
-        route_profile_id: "N/A",
-        response_model: "legacy-model",
+        user_id: "usr_retired",
+        email: "retired@example.com",
+        plan_id: "retired.plan",
+        response_model: "retired-model",
         requests: 2,
         ok_requests: 2,
         error_requests: 0,
@@ -859,7 +859,7 @@ describe("Dashboard", () => {
       day: "2026-07-24",
       user_id: "usr_1",
       email: "a@example.com",
-      route_profile_id: "xai.production.images_generations",
+      plan_id: "xai.production.images_generations",
       capability: "image_generation",
       started_jobs: 1,
       completed_jobs: 1,
@@ -895,9 +895,9 @@ describe("Dashboard", () => {
     expect(record("codex.responses")?.querySelector('[data-cost-basis="api_equivalent"]')).not.toBeNull();
     expect(record("grok.production.responses")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0006");
     expect(record("xai.production.images_generations")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0500");
-    expect(record("codex.historical.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
-    expect(record("N/A")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
-    expect(record("N/A")?.getAttribute("data-subscription-authority")).toBe("unattributed");
+    expect(record("xai.production.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
+    expect(record("retired.plan")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
+    expect(record("retired.plan")?.getAttribute("data-subscription-authority")).toBe("unattributed");
     expect(html).not.toContain("123,456"); expect(html).not.toContain("987,654");
     expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000&breakdown=upstream");
     expect(html).not.toContain("Settled charge");
@@ -1224,7 +1224,7 @@ describe("Dashboard", () => {
     expect(document.querySelector('.request-filter-actions .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
     expect(document.querySelectorAll('#activity-summary')).toHaveLength(0);
     expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
-    expect(db.preparedSql.some((sql) => /group by\s+(?:[\w.]+\.)?route_profile_id/i.test(sql))).toBe(false);
+    expect(db.preparedSql.some((sql) => /group by\s+(?:[\w.]+\.)?plan_id/i.test(sql))).toBe(false);
     expect(db.preparedSql.some((sql) => sql.includes("completion_bucket"))).toBe(false);
     expect(
       db.preparedSql.some(
@@ -1277,7 +1277,7 @@ describe("Dashboard", () => {
         day: "2026-07-24",
         user_id: "usr_1",
         email: "a@example.com",
-        route_profile_id: "codex.responses",
+        plan_id: "codex.responses",
         response_model: "gpt-5.1-codex",
         requests: 2,
         ok_requests: 2,
@@ -1296,7 +1296,7 @@ describe("Dashboard", () => {
         day: "2026-07-25",
         user_id: "usr_1",
         email: "a@example.com",
-        route_profile_id: "codex.responses",
+        plan_id: "codex.responses",
         response_model: "gpt-5.2-codex",
         requests: 4,
         ok_requests: 4,
@@ -1343,7 +1343,7 @@ describe("Dashboard", () => {
       {
         day: "2026-07-01",
         user_id: "usr_1",
-        route_profile_id: "codex.responses",
+        plan_id: "codex.responses",
         response_model: "gpt-5.1-codex",
         requests: 5,
         ok_requests: 5,
@@ -1361,7 +1361,7 @@ describe("Dashboard", () => {
       {
         day: "2026-07-15",
         user_id: "usr_2",
-        route_profile_id: "codex.responses",
+        plan_id: "codex.responses",
         response_model: "gpt-5.1-codex",
         requests: 15,
         ok_requests: 13,

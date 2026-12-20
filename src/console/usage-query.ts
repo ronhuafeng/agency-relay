@@ -4,7 +4,7 @@ import { isUtcCalendarDay, utcDay } from "../records";
 const MAX_USAGE_LIMIT = 1000;
 const DAY_MS = 86_400_000;
 export const MAX_USAGE_RANGE_DAYS = 3660;
-const USAGE_QUERY_PARAMS = new Set(["scope", "day", "from", "to", "user_id", "route_profile_id", "response_model", "q", "limit"]);
+const USAGE_QUERY_PARAMS = new Set(["scope", "day", "from", "to", "user_id", "plan_id", "response_model", "q", "limit"]);
 
 interface UsageQueryFilters {
   scope: "all" | null;
@@ -12,7 +12,7 @@ interface UsageQueryFilters {
   from: string | null;
   to: string | null;
   user_id: string | null;
-  route_profile_id: string | null;
+  plan_id: string | null;
   response_model: string | null;
   q: string | null;
   limit: number;
@@ -30,7 +30,7 @@ export function parseUsageQuery(url: URL, options: { allowUpstream?: boolean; de
   const from = optionalDayQueryParam(url, "from");
   const to = optionalDayQueryParam(url, "to");
   const userId = optionalUsageQueryParam(url, "user_id", "invalid_usage_filters");
-  const routeProfileId = optionalUsageQueryParam(url, "route_profile_id", "invalid_usage_filters");
+  const planId = optionalUsageQueryParam(url, "plan_id", "invalid_usage_filters");
   const responseModel = optionalUsageQueryParam(url, "response_model", "invalid_usage_filters");
 
   if (scope && scope !== "all") {
@@ -62,7 +62,7 @@ export function parseUsageQuery(url: URL, options: { allowUpstream?: boolean; de
       from,
       to,
       user_id: userId,
-      route_profile_id: routeProfileId,
+      plan_id: planId,
       response_model: responseModel,
       q: parseUsageSearch(url) || null,
       limit

@@ -8,7 +8,6 @@ export const REQUEST_HISTORY_PAGE_SIZE = 25;
 export const REQUEST_HISTORY_FIELDS = ["record", "audit_from", "audit_to", "audit_plan", "audit_user", "audit_result", "audit_request", "audit_request_type", "audit_record_id", "audit_cursor", "audit_direction"] as const;
 const diagnosticUrl = "https://github.com/ronhuafeng/agency-relay/blob/main/docs/operate/debug-transport.md";
 const plans = listExecutionPlans();
-const canonicalPaths = new Set(plans.map(publicExecutionPlanPath));
 const safeId = (value: unknown): string | null => typeof value === "string" && isSafePublicId(value) ? value : null;
 
 export interface RequestHistoryQuery {
@@ -59,9 +58,9 @@ export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
 }
 
 interface StoredRequest {
-  id: string; request_id: string | null; route_profile_id: string; route: string | null;
+  id: string; request_id: string | null; plan_id: string;
   user_id: string; current_email: string | null; service_name: string | null; key_id: string | null; current_key_name: string | null;
-  codex_auth_id: string | null; subscription_account_id: string | null; status: string;
+  credential_id: string | null; status: string;
   upstream_status: number | null; error_code: string | null; latency_ms: number | null;
   total_tokens: number | null; input_tokens: number | null; cached_input_tokens: number | null;
   output_tokens: number | null; reasoning_tokens: number | null; provider_cost_usd_ticks: number | null; created_at: string;
@@ -69,18 +68,17 @@ interface StoredRequest {
 
 // Explicit field allowlist. response_id, session/thread values, bodies, raw resource IDs,
 // account provider IDs, key hashes and live credentials never enter this read model.
-const selection = `SELECT a.id, a.request_id, a.route_profile_id, a.route, a.user_id,
+const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
   CASE WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS current_email,
   CASE WHEN u.account_kind = 'service' THEN u.display_name END AS service_name,
   a.key_id, CASE WHEN length(k.name) > 256 THEN substr(k.name, 1, 255) || '…' ELSE k.name END AS current_key_name,
-  CASE WHEN c.codex_auth_id IS NULL THEN a.codex_auth_id END AS codex_auth_id,
-  CASE WHEN c.codex_auth_id IS NULL THEN a.subscription_account_id END AS subscription_account_id,
+  CASE WHEN c.codex_auth_id IS NULL THEN a.credential_id END AS credential_id,
   a.status, a.upstream_status,
   a.error_code, a.latency_ms, a.total_tokens, a.input_tokens, a.cached_input_tokens,
   a.output_tokens, a.reasoning_tokens, a.provider_cost_usd_ticks, a.created_at
   FROM request_audit a LEFT JOIN users u ON u.id = a.user_id
   LEFT JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
-  LEFT JOIN personal_codex_connections c ON c.codex_auth_id = a.codex_auth_id`;
+  LEFT JOIN personal_codex_connections c ON c.codex_auth_id = a.credential_id`;
 
 const reasons: Record<string, { reason: string; check: "key" | "person" | "diagnosis" }> = {
   invalid_api_key: { reason: "Relay 记录了密钥验证拒绝", check: "key" },
@@ -118,7 +116,8 @@ export interface RequestHistoryRecord {
 }
 
 function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
-  const id = safeId(row.id) ?? "", plan = safeId(row.route_profile_id), userId = safeId(row.user_id), keyId = safeId(row.key_id);
+  const id = safeId(row.id) ?? "", plan = safeId(row.plan_id), userId = safeId(row.user_id), keyId = safeId(row.key_id);
+  const credentialId = safeId(row.credential_id);
   const catalog = plans.find(candidate => candidate.id === plan);
   const recognized = row.error_code ? reasons[row.error_code] : undefined;
   const personUrl = userId ? `/admin?view=access&person=${encodeURIComponent(userId)}` : null;
@@ -130,13 +129,13 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
   const upstreamStatus = nonNegativeIntegerOrNull(row.upstream_status);
   return {
     id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
-    service: catalog || plan === "codex.historical.responses" ? executionPlanPresentation(plan!).usageLabel : "历史服务（当前目录无标签）",
-    path: row.route && canonicalPaths.has(row.route) ? row.route : null,
+    service: catalog ? executionPlanPresentation(catalog.id).usageLabel : "历史服务（当前目录无标签）",
+    path: catalog ? publicExecutionPlanPath(catalog) : null,
     catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email, serviceName: row.service_name,
     keyId, currentKeyName: row.current_key_name,
-    connectionKey: safeId(row.codex_auth_id) && !row.subscription_account_id ? `codex:${row.codex_auth_id}`
-      : safeId(row.subscription_account_id) && !row.codex_auth_id && plan?.startsWith("grok.") ? `grok:${row.subscription_account_id}` : null,
-    credentialId: safeId(row.codex_auth_id) ?? safeId(row.subscription_account_id),
+    connectionKey: credentialId && plan?.startsWith("codex.") ? `codex:${credentialId}`
+      : credentialId && plan?.startsWith("grok.") ? `grok:${credentialId}` : null,
+    credentialId,
     status: row.status === "ok" || row.status === "error" ? row.status : "unknown",
     upstreamStatus: upstreamStatus !== null && upstreamStatus >= 100 && upstreamStatus <= 599 ? upstreamStatus : null,
     errorCode: recognized ? row.error_code : null, unrecognizedError: Boolean(row.error_code && !recognized), latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
@@ -162,7 +161,7 @@ export function requestHistoryFilterOptions(env: Env): Pick<RequestHistoryModel,
 async function requestAdmission(env: Env, row: StoredRequest) {
   return env.DB.prepare(`SELECT credit_charge FROM credit_admissions
     WHERE attempt_id = ? AND user_id = ? AND key_id IS ? AND plan_id = ? LIMIT 1`)
-    .bind(row.id, row.user_id, row.key_id, row.route_profile_id).first<{credit_charge: number}>();
+    .bind(row.id, row.user_id, row.key_id, row.plan_id).first<{credit_charge: number}>();
 }
 
 export async function readRequestHistory(env: Env, url: URL): Promise<RequestHistoryModel> {
@@ -173,7 +172,7 @@ export async function readRequestHistory(env: Env, url: URL): Promise<RequestHis
   const filter = (sql: string, value: unknown) => { where.push(sql); values.push(value); };
   if (query.from) filter("a.created_at >= ?", utcDayStart(query.from));
   if (query.to) filter("a.created_at < ?", nextUtcDayStart(query.to));
-  if (query.plan) filter("a.route_profile_id = ?", query.plan);
+  if (query.plan) filter("a.plan_id = ?", query.plan);
   if (query.user) { where.push("(a.user_id = ? OR u.email = ?)"); values.push(query.user, query.user); }
   if (query.result === "unknown") where.push("a.status NOT IN ('ok', 'error')");
   else if (query.result) filter("a.status = ?", query.result);

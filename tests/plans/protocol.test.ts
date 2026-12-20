@@ -24,8 +24,8 @@ describe("Execution Plan protocol", () => {
     }
   });
 
-  it("rejects route-profile grants at issue time", () => {
-    expect(() => assertIssuableSurfaceGrants(["route-profile:codex"])).toThrow();
+  it("issues only grants of the surface catalog", () => {
+    expect(() => assertIssuableSurfaceGrants(["not-a-surface-grant"])).toThrow();
     expect(() => assertIssuableSurfaceGrants(["surface:codex:production"])).not.toThrow();
   });
 });

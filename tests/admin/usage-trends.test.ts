@@ -52,7 +52,7 @@ describe("daily SQL and honest projections", () => {
   it("keeps historical HTTP successes unconfirmed and reports model and token coverage independently", async () => {
     const fixture = makeFixture();
     const {user} = await createUser(fixture, "metering@example.com");
-    const common = {user_id: user.id, day: "2026-06-24", route_profile_id: "codex.responses"};
+    const common = {user_id: user.id, day: "2026-06-24", plan_id: "codex.responses"};
     fixture.db.seedUsage({...common, response_model: "N/A", requests: 6162, ok_requests: 6157, error_requests: 5, token_measurements: 0});
     fixture.db.seedUsage({...common, response_model: "gpt-6-luna", requests: 3, ok_requests: 3, token_measurements: 2, total_tokens: 72});
     const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d", {
@@ -81,8 +81,8 @@ describe("daily SQL and honest projections", () => {
     const fixture = makeFixture();
     const member = await createUser(fixture, "member@example.com");
     fixture.db.seedConsoleUser({id: "admin-own", email: "boss@example.com", role: "admin"});
-    for (let index = 0; index < 1001; index++) fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", route_profile_id: "codex.responses", response_model: `match-${index}`, requests: 2, total_tokens: 0, token_measurements: 1});
-    fixture.db.seedUsage({user_id: "other", day: "2026-06-24", route_profile_id: "codex.responses", response_model: "foreign-match", requests: 99});
+    for (let index = 0; index < 1001; index++) fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", plan_id: "codex.responses", response_model: `match-${index}`, requests: 2, total_tokens: 0, token_measurements: 1});
+    fixture.db.seedUsage({user_id: "other", day: "2026-06-24", plan_id: "codex.responses", response_model: "foreign-match", requests: 99});
     const query = {mode: "range", from: "2026-06-18", to: "2026-06-24", q: "MATCH-", user_id: member.user.id, limit: 1} as const;
     expect((await queryUsageSummary(fixture.env, query)).rows).toHaveLength(1);
     expect((await queryUsageDaily(fixture.env, query)).responses[0].requests).toBe(2002);
@@ -123,13 +123,13 @@ describe("daily SQL and honest projections", () => {
   });
   it("distinguishes coexisting exact plans and uses integral low-count axis ticks", async () => {
     const fixture = makeFixture();
-    for (const plan of ["codex.responses", "codex.responses_compact", "codex.historical.responses"]) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", route_profile_id: plan, requests: 1, total_tokens: 1, token_measurements: 1});
+    for (const plan of ["codex.responses", "codex.responses_compact", "codex.audio_transcriptions"]) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: plan, requests: 1, total_tokens: 1, token_measurements: 1});
     const daily = await queryUsageDaily(fixture.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", limit: 1});
     const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
     const series = [...document.querySelectorAll('[data-trend-plan]')];
     expect(new Set(series.map(node => node.querySelector('button')?.textContent)).size).toBe(3);
     expect(new Set(series.map(node => node.querySelector('[data-series-color]')?.getAttribute('data-series-color'))).size).toBe(3);
-    expect(series.map(node => node.getAttribute("data-trend-plan")).sort()).toEqual(["codex.historical.responses", "codex.responses", "codex.responses_compact"]);
+    expect(series.map(node => node.getAttribute("data-trend-plan")).sort()).toEqual(["codex.audio_transcriptions", "codex.responses", "codex.responses_compact"]);
     expect([...document.querySelectorAll('.usage-chart-y span')].map(node => node.textContent)).toEqual(["2", "1", "0"]);
     for (const bar of document.querySelectorAll('[data-chart-day="2026-06-24"] .usage-chart-bar')) {
       expect(bar.getAttribute('y')).toBe("75");
@@ -138,11 +138,11 @@ describe("daily SQL and honest projections", () => {
   });
   it("sums every matching ledger row beyond the display/export limit and keeps exact plans apart", async () => {
     const fixture = makeFixture();
-    for (let i = 0; i < 251; i++) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", route_profile_id: "grok.production.responses", response_model: `model-${i}`, requests: 2, ok_requests: 1, error_requests: 1, total_tokens: 0, token_measurements: 1, cost_measurements: 1});
-    fixture.db.seedUsage({user_id: "mine", day: "2026-06-23", route_profile_id: "grok.production.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
-    fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", route_profile_id: "xai.production.responses", requests: 3, total_tokens: 50, token_measurements: 1});
-    fixture.db.seedUsage({user_id: "foreign", day: "2026-06-24", route_profile_id: "grok.production.responses", requests: 999});
-    fixture.db.seedUsage({user_id: "mine", day: "2026-05-24", route_profile_id: "grok.production.responses", requests: 999});
+    for (let i = 0; i < 251; i++) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: "grok.production.responses", response_model: `model-${i}`, requests: 2, ok_requests: 1, error_requests: 1, total_tokens: 0, token_measurements: 1, cost_measurements: 1});
+    fixture.db.seedUsage({user_id: "mine", day: "2026-06-23", plan_id: "grok.production.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
+    fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: "xai.production.responses", requests: 3, total_tokens: 50, token_measurements: 1});
+    fixture.db.seedUsage({user_id: "foreign", day: "2026-06-24", plan_id: "grok.production.responses", requests: 999});
+    fixture.db.seedUsage({user_id: "mine", day: "2026-05-24", plan_id: "grok.production.responses", requests: 999});
     const query = {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", limit: 100} as const;
     const summary = await queryUsageSummary(fixture.env, query);
     const daily = await queryUsageDaily(fixture.env, query);
@@ -158,14 +158,14 @@ describe("daily SQL and honest projections", () => {
     expect(document.querySelector("[data-text-plan]")).toBeNull();
     expect(document.querySelectorAll("[data-chart-day]")).toHaveLength(7);
     expect(document.querySelectorAll('[data-trend-plan]')).toHaveLength(2);
-    const filtered = await queryUsageDaily(fixture.env, {...query, route_profile_id: "grok.production.responses", response_model: "previous"});
+    const filtered = await queryUsageDaily(fixture.env, {...query, plan_id: "grok.production.responses", response_model: "previous"});
     expect(filtered.responses).toHaveLength(1);
     expect(filtered.responses[0].requests).toBe(1);
     await expect(queryUsageDaily(fixture.env, {...query, from: "2026-01-01"})).rejects.toThrow();
   });
   it("applies inclusive UTC leap-day boundaries in real SQL", async () => {
     const fixture = makeFixture();
-    for (const day of ["2024-02-28", "2024-02-29", "2024-03-01", "2024-03-02"]) fixture.db.seedUsage({user_id: "mine", day, route_profile_id: "codex.responses", requests: 1});
+    for (const day of ["2024-02-28", "2024-02-29", "2024-03-01", "2024-03-02"]) fixture.db.seedUsage({user_id: "mine", day, plan_id: "codex.responses", requests: 1});
     const range = await queryUsageDaily(fixture.env, {mode: "range", from: "2024-02-29", to: "2024-03-01", user_id: "mine", limit: 1});
     expect(range.responses.map(row => row.day)).toEqual(["2024-02-29", "2024-03-01"]);
     const day = await queryUsageDaily(fixture.env, {mode: "day", day: "2024-02-29", user_id: "mine", limit: 1});
@@ -173,11 +173,11 @@ describe("daily SQL and honest projections", () => {
   });
   it("preserves media event days and per-capability measurement denominators", async () => {
     const fixture = makeFixture();
-    const base: MediaUsageSummaryRow = {user_id: "mine", email: null, first_day: "2026-06-23", last_day: "2026-06-23", route_profile_id: "xai.production.videos_generations", capability: "video_generation", started_jobs: 0, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, outputs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, provider_cost_usd_ticks: 0, cost_measurements: 0, last_seen_at: "2026-06-23T12:00:00Z"};
+    const base: MediaUsageSummaryRow = {user_id: "mine", email: null, first_day: "2026-06-23", last_day: "2026-06-23", plan_id: "xai.production.videos_generations", capability: "video_generation", started_jobs: 0, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, outputs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, provider_cost_usd_ticks: 0, cost_measurements: 0, last_seen_at: "2026-06-23T12:00:00Z"};
     fixture.db.seedMediaUsageSummary(base, [
       {...base, started_jobs: 3},
       {...base, first_day: "2026-06-24", last_day: "2026-06-24", completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, output_measurements: 1, video_seconds: 1.5, duration_measurements: 1, cost_measurements: 1},
-      {...base, route_profile_id: "xai.production.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 1, outputs: 1, output_measurements: 1},
+      {...base, plan_id: "xai.production.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 1, outputs: 1, output_measurements: 1},
       {...base, user_id: "foreign", started_jobs: 99}
     ]);
     const daily = await queryUsageDaily(fixture.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", response_model: "no-model", limit: 1});
@@ -199,9 +199,9 @@ describe("usage router scope and failure boundaries", () => {
     const fixture = makeFixture();
     const member = await createUser(fixture, "member@example.com");
     fixture.db.seedConsoleUser({id: "admin-own", email: "boss@example.com", role: "admin"});
-    fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", route_profile_id: "codex.responses", requests: 2});
-    fixture.db.seedUsage({user_id: "admin-own", day: "2026-06-24", route_profile_id: "codex.responses", requests: 4});
-    fixture.db.seedUsage({user_id: "hidden", day: "2026-06-24", route_profile_id: "codex.responses", requests: 900, response_model: "foreign-only-model"});
+    fixture.db.seedUsage({user_id: member.user.id, day: "2026-06-24", plan_id: "codex.responses", requests: 2});
+    fixture.db.seedUsage({user_id: "admin-own", day: "2026-06-24", plan_id: "codex.responses", requests: 4});
+    fixture.db.seedUsage({user_id: "hidden", day: "2026-06-24", plan_id: "codex.responses", requests: 900, response_model: "foreign-only-model"});
     const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
     for (const [email, requests] of [["member@example.com", "2"], ["boss@example.com", "4"]]) {
       const response = await request(email, "/admin?area=me&view=usage&range=7d&user_id=hidden");
@@ -252,7 +252,7 @@ describe("usage router scope and failure boundaries", () => {
 });
 
 it('keeps video seconds and independent coverage in one record detail',()=>{
- const media:MediaUsageSummaryRow={user_id:'mine',email:null,first_day:'2026-06-24',last_day:'2026-06-24',route_profile_id:'xai.production.videos_generations',capability:'video_generation',started_jobs:3,completed_jobs:2,failed_jobs:1,expired_jobs:0,outputs:2,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
+ const media:MediaUsageSummaryRow={user_id:'mine',email:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.production.videos_generations',capability:'video_generation',started_jobs:3,completed_jobs:2,failed_jobs:1,expired_jobs:0,outputs:2,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
  const document=doc(renderToStaticMarkup(createElement(UsagePage,{model:{rows:[],mediaRows:[media],rowsTruncated:false,mediaRowsTruncated:false,range:{emptyLabel:'empty',rawUsageUrl:'/admin/usage'}}})));
  const detail=document.querySelector('.usage-record [popover]')!;
  expect(textFor(detail,'已记录时长')).toBe('1.5 秒');

@@ -1,5 +1,5 @@
 import { generateId, nowIso } from "../crypto";
-import { HttpError, adminRequired, userNotFound } from "../errors";
+import { HttpError, adminRequired } from "../errors";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
@@ -62,7 +62,7 @@ async function rejected(env: Env, actor: LifecycleActor): Promise<never> {
   throw new HttpError(409, "The account changed. Review its current identity before trying again.", "invalid_request_error", "service_identity_changed");
 }
 
-/** Creation alone initializes Disabled. Classification never calls this path. */
+/** Creation initializes every surface as Disabled. */
 export async function commitServiceAccount(env: Env, actor: LifecycleActor, displayName: unknown, now = new Date()): Promise<UserRow> {
   const name = normalizeServiceName(displayName);
   const id = generateId("usr");
@@ -95,25 +95,3 @@ export async function commitServiceName(env: Env, actor: LifecycleActor, id: str
   return (await getUser(env, id))!;
 }
 
-/** Explicit, reviewed legacy classification changes metadata only. The source
- * identity and review version must still match at commit; no human conversion. */
-export async function commitLegacyServiceClassification(env: Env, actor: LifecycleActor, id: string,
-  input: { display_name: unknown; expected_updated_at: string }, now = new Date()): Promise<UserRow> {
-  const name = normalizeServiceName(input.display_name);
-  const current = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id)
-    .first<UserRow & { console_session_epoch: number }>();
-  if (!current) throw userNotFound();
-  if (current.account_kind !== "legacy_unresolved" || current.login_capable !== 0 || current.role !== "user"
-    || current.email !== null || current.canonical_email !== null || current.updated_at !== input.expected_updated_at) return rejected(env, actor);
-  const at = nowIso(now);
-  const results = await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET account_kind = 'service', display_name = ?, updated_at = ?, console_session_epoch = console_session_epoch + 1
-      WHERE id = ? AND account_kind = 'legacy_unresolved' AND login_capable = 0 AND role = 'user'
-        AND email IS NULL AND canonical_email IS NULL AND status = ? AND updated_at = ? AND console_session_epoch = ?
-        AND ${serviceAdminAuthoritySql}`)
-      .bind(name, at, id, current.status, input.expected_updated_at, current.console_session_epoch, ...serviceAdminAuthorityBindings(env, actor)),
-    audit(env, actor, id, "service.classify", { previous_kind: "legacy_unresolved", account_kind: "service", display_name: name }, at, 1)
-  ]).catch(handleServiceNameError);
-  if (d1ChangeCount(results[1]) !== 1) return rejected(env, actor);
-  return (await getUser(env, id))!;
-}

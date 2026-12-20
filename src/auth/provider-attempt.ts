@@ -8,8 +8,7 @@ import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
 import { resolveCredentialSlot } from "./slots";
 import { commitProviderAttemptAccounting } from "../usage/accounting";
-import { isChatgptProductionSlot, publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
-import { planAuditFields } from "../plans/audit";
+import { isChatgptProductionSlot, type ExecutionPlan } from "../plans/execution-plans";
 import { stampSubscriptionProviderAttempt } from "./subscription-accounts";
 import { consumeExecutionPlanCredits } from "./credits";
 import { enforceCodexDailyUsage } from "../codex/daily-usage";
@@ -25,7 +24,6 @@ export interface ProviderAttemptOutcome {
   providerResult: ProviderResult;
   upstreamStatus: number | null;
   errorCode: string | null;
-  resolvedModel?: string | null;
   usage?: CapturedResponseUsage | null;
   observation?: Pick<CodexTransportObservation,
     "observation_status" | "observation_error_code" | "terminal_event" | "client_aborted">;
@@ -174,9 +172,6 @@ async function commitTerminalOutcome(
 ): Promise<ProviderAttemptCommitResult> {
   const completedAt = input.now();
   const accountingAt = new Date(input.requestContext.startedAt);
-  const codexAuthId = isChatgptProductionSlot(input.plan.credentialSlot)
-    ? input.physicalAccountId ?? null
-    : null;
   const usage = input.plan.usageObserver === "responses"
     ? outcome.usage ?? null
     : null;
@@ -187,11 +182,10 @@ async function commitTerminalOutcome(
     await commitProviderAttemptAccounting(input.env, {
       audit_id: input.attemptId,
       request_id: input.requestContext.requestId,
-      route_profile_id: input.plan.id,
-      route: publicExecutionPlanPath(input.plan),
+      plan_id: input.plan.id,
       user_id: input.auth.user.id,
       key_id: input.auth.apiKey.id,
-      codex_auth_id: codexAuthId,
+      credential_id: input.physicalAccountId ?? null,
       status: outcome.requestStatus,
       upstream_status: outcome.upstreamStatus,
       error_code: outcome.errorCode,
@@ -202,11 +196,7 @@ async function commitTerminalOutcome(
       usage_capture: usage,
       terminal_event: observation?.observation_status === "ok" && !observation.client_aborted
         ? observation.terminal_event : null,
-      observation_error_code: observation?.observation_error_code ?? null,
-      ...planAuditFields(input.plan, {
-        physicalAccountId: input.physicalAccountId,
-        resolvedModel: outcome.resolvedModel ?? usage?.model ?? null
-      })
+      observation_error_code: observation?.observation_error_code ?? null
     }, accountingAt);
   } catch {
     accountingCommitted = false;

@@ -6,8 +6,8 @@ describe("SQLite D1 test Adapter", () => {
     const testDb = createTestD1();
     try {
       await testDb.binding.prepare(
-        `INSERT INTO users (id, email, status, created_at, updated_at)
-         VALUES (?, ?, 'active', ?, ?)`
+        `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+         VALUES (?, ?, 'active', ?, ?, 'human')`
       ).bind("user_test", "test@example.test", "2026-08-10T00:00:00.000Z", "2026-08-10T00:00:00.000Z").run();
 
       await expect(testDb.binding.prepare("SELECT id, status FROM users WHERE id = ?")
@@ -21,12 +21,12 @@ describe("SQLite D1 test Adapter", () => {
     const testDb = createTestD1();
     try {
       const first = testDb.binding.prepare(
-        `INSERT INTO users (id, email, status, created_at, updated_at)
-         VALUES (?, ?, 'active', ?, ?)`
+        `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+         VALUES (?, ?, 'active', ?, ?, 'human')`
       ).bind("duplicate", "one@example.test", "2026-08-10T00:00:00.000Z", "2026-08-10T00:00:00.000Z");
       const second = testDb.binding.prepare(
-        `INSERT INTO users (id, email, status, created_at, updated_at)
-         VALUES (?, ?, 'active', ?, ?)`
+        `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+         VALUES (?, ?, 'active', ?, ?, 'human')`
       ).bind("duplicate", "two@example.test", "2026-08-10T00:00:00.000Z", "2026-08-10T00:00:00.000Z");
 
       await expect(testDb.binding.batch([first, second])).rejects.toThrow();

@@ -128,7 +128,7 @@ describe("inherited surface allowances", () => {
   it("does not invent credit use from the usage ledger and fails closed when the read fails", async () => {
     const { env, sqlite } = fixture();
     sqlite.prepare(
-      `INSERT INTO usage_daily (user_id, day, route_profile_id, response_model, requests, last_seen_at)
+      `INSERT INTO usage_daily (user_id, day, plan_id, response_model, requests, last_seen_at)
        VALUES ('sop-plus', '2026-08-10', 'grok.production.responses', 'grok', 9, ?)`
     ).run(NOW.toISOString());
     const state = (await listSurfaceCreditStates(env, NOW, "sop-plus"))
@@ -171,7 +171,7 @@ describe("inherited surface allowances", () => {
       const file = join(root, "credit.sqlite");
       const db = createTestD1({ file });
       db.sqlite.prepare(
-        "INSERT INTO users (id, email, status, created_at, updated_at) VALUES ('sop-plus', 'sop@example.test', 'active', 't', 't')"
+        "INSERT INTO users (id, email, status, created_at, updated_at, account_kind) VALUES ('sop-plus', 'sop@example.test', 'active', 't', 't', 'human')"
       ).run();
       db.sqlite.prepare(
         "UPDATE organization_surface_credit_defaults SET monthly_allowance = 1 WHERE surface_grant = ?"
@@ -340,8 +340,8 @@ function fixture(options: { onBatch?: () => void } = {}): { env: Env; sqlite: Da
   const testDb = createTestD1(options);
   onTestFinished(() => testDb.close());
   testDb.sqlite.prepare(
-    `INSERT INTO users (id, email, status, created_at, updated_at)
-     VALUES (?, ?, 'active', ?, ?)`
+    `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+     VALUES (?, ?, 'active', ?, ?, 'human')`
   ).run("sop-plus", "sop-plus@example.test", NOW.toISOString(), NOW.toISOString());
   return { sqlite: testDb.sqlite, env: { DB: testDb.binding } as Env };
 }

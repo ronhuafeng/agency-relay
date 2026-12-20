@@ -102,7 +102,6 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     for (const [id, name, status] of [["service-build", "每日构建", "active"], ["service-report", "用量周报", "disabled"]]) {
       insert.run(id, null, null, "user", status, "service", 0, name, stamp, stamp);
     }
-    insert.run("usr_6a0cd219-4b33-4279-8696-29445903d07e", null, null, "user", "active", "legacy_unresolved", 0, null, stamp, stamp);
     db.sqlite.prepare(`INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('preview-codex','shared','团队 Codex','production','active',?,?)`).run(stamp, stamp);
     db.sqlite.prepare(`INSERT INTO subscription_accounts (id,capability_source,label,environment,status,refresh_available,created_at,updated_at)
       VALUES ('preview-xai','grok','共享团队连接','production','active',0,?,?)`).run(stamp,stamp);
@@ -125,14 +124,14 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     // Display-only metadata exercises records, exact-key evidence and coverage.
     // It contains no traffic body, prompt, provider token or usable key material.
     const request = db.sqlite.prepare(`INSERT INTO request_audit
-      (id,request_id,route_profile_id,route,user_id,key_id,codex_auth_id,status,
+      (id,request_id,plan_id,user_id,key_id,credential_id,usage_observer,status,
        upstream_status,error_code,latency_ms,total_tokens,created_at,response_model,api_equivalent_usd_ticks)
-      VALUES (?,?,'codex.responses','/v1/responses',?,?,?,?,?,?,?,?,?,'gpt-5.5',?)`);
+      VALUES (?,?,'codex.responses',?,?,?,'responses',?,?,?,?,?,?,'gpt-5.5',?)`);
     const usage = db.sqlite.prepare(`INSERT INTO usage_daily
-      (user_id,day,route_profile_id,response_model,requests,ok_requests,error_requests,
+      (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,
        total_tokens,token_measurements,first_seen_at,last_seen_at,api_equivalent_usd_ticks,api_equivalent_measurements)
       VALUES (?,?,'codex.responses','gpt-5.5',1,?,?,?,?,?,?,?,?)
-      ON CONFLICT(user_id,day,route_profile_id,response_model) DO UPDATE SET
+      ON CONFLICT(user_id,day,plan_id,response_model) DO UPDATE SET
         requests=requests+1,ok_requests=ok_requests+excluded.ok_requests,
         error_requests=error_requests+excluded.error_requests,
         total_tokens=total_tokens+excluded.total_tokens,
@@ -150,7 +149,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       usage.run(owner,at.slice(0,10),failed ? 0 : 1,failed ? 1 : 0,tokens ?? 0,tokens === null ? 0 : 1,at,at,tokens === null ? 0 : tokens * 50000,tokens === null ? 0 : 1);
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }
-    db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,route_profile_id,response_model,requests,ok_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,first_seen_at,last_seen_at)
+    db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,first_seen_at,last_seen_at)
       VALUES ('member',?,'grok.production.responses','grok-4.6',3,3,800,2,5944000,2,?,?)`).run(stamp.slice(0,10),stamp,stamp);
   }
   const cookies = new Map<string, string>();

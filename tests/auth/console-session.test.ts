@@ -140,13 +140,13 @@ it("rejects a concurrent stale rename without recording a false previous email",
 });
 
 for (const action of ["role", "status"] as const) {
-  it(`does not count an off-domain or non-login legacy admin for last-admin ${action}`, async () => {
+  it(`does not count an off-domain or non-login admin for last-admin ${action}`, async () => {
     const db = createTestD1();
     const env = { DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-session-pepper", CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
     try {
       const admin = await resolveConsolePrincipal(env, "admin@example.com", now);
       db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(admin.id);
-      db.sqlite.exec("INSERT INTO users (id,email,canonical_email,role,status,login_capable,account_kind,created_at,updated_at) VALUES ('outside','outside@other.test','outside@other.test','admin','active',1,'human','t','t'), ('legacy',NULL,NULL,'admin','active',0,'legacy_unresolved','t','t')");
+      db.sqlite.exec("INSERT INTO users (id,email,canonical_email,role,status,login_capable,account_kind,created_at,updated_at) VALUES ('outside','outside@other.test','outside@other.test','admin','active',1,'human','t','t'), ('dormant','dormant@example.com','dormant@example.com','admin','active',0,'human','t','t')");
       const change = action === "role" ? commitUserRole(env, actor, admin.id, "user", now) : commitUserStatus(env, actor, admin.id, "disabled", now);
       await expect(change).rejects.toMatchObject({ code: "last_active_admin" });
       expect(db.sqlite.prepare("SELECT role,status,console_session_epoch FROM users WHERE id = ?").get(admin.id)).toEqual({ role: "admin", status: "active", console_session_epoch: 0 });
@@ -185,14 +185,14 @@ it("domain or collision rejection preserves the old session and produces no succ
   } finally { db.close(); }
 });
 
-it("classifies an unresolved legacy collision even when the target already has that canonical mailbox", async () => {
+it("rejects a mailbox that another account without login already holds, even for the same target", async () => {
   const db = createTestD1();
   const env = { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
   try {
-    db.sqlite.exec("INSERT INTO users (id,email,canonical_email,role,status,login_capable,created_at,updated_at) VALUES ('legacy-a','same@example.com','same@example.com','user','active',0,'t','t'), ('legacy-b','SAME@example.com','same@example.com','user','active',0,'t','t')");
-    await expect(commitUserEmail(env, actor, "legacy-a", "same@example.com", now)).rejects.toMatchObject({ code: "email_conflict" });
+    db.sqlite.exec("INSERT INTO users (id,email,canonical_email,role,status,login_capable,created_at,updated_at,account_kind) VALUES ('dormant-a','same@example.com','same@example.com','user','active',0,'t','t','human'), ('dormant-b','SAME@example.com','same@example.com','user','active',0,'t','t','human')");
+    await expect(commitUserEmail(env, actor, "dormant-a", "same@example.com", now)).rejects.toMatchObject({ code: "email_conflict" });
     expect(db.sqlite.prepare("SELECT id,login_capable,console_session_epoch FROM users ORDER BY id").all()).toEqual([
-      { id: "legacy-a", login_capable: 0, console_session_epoch: 0 }, { id: "legacy-b", login_capable: 0, console_session_epoch: 0 }
+      { id: "dormant-a", login_capable: 0, console_session_epoch: 0 }, { id: "dormant-b", login_capable: 0, console_session_epoch: 0 }
     ]);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
   } finally { db.close(); }

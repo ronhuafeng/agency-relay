@@ -6,10 +6,10 @@ import type { ExecutionDependencies } from "../../src/types";
 import { seedIdentityVersions, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
-const RELAY_KEY = "cfwd_grok_route_profile_test_secret";
+const RELAY_KEY = "cfwd_grok_plan_test_secret";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-describe("Grok Route Profile", () => {
+describe("Grok Execution Plans", () => {
   it("forwards the Grok catalog opaquely to the CLI gateway", async () => {
     const upstreamBody = JSON.stringify({
       object: "list",
@@ -52,12 +52,9 @@ describe("Grok Route Profile", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      route_profile_id: "grok.production.models",
-      route: "/v1/models",
+      plan_id: "grok.production.models",
       status: "ok",
       upstream_status: 200,
-      capability_source: "grok",
-      ingress_protocol: "xai/grok",
       response_model: "N/A",
       total_tokens: null
     });
@@ -84,7 +81,7 @@ describe("Grok Route Profile", () => {
     await fixture.ctx.flush();
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toEqual([expect.objectContaining({
-      route_profile_id: "grok.production.models",
+      plan_id: "grok.production.models",
       status: "error",
       upstream_status: 503
     })]);
@@ -124,12 +121,9 @@ describe("Grok Route Profile", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      route_profile_id: "grok.production.language_models",
-      route: "/v1/language-models",
+      plan_id: "grok.production.language_models",
       status: "ok",
       upstream_status: 200,
-      capability_source: "grok",
-      ingress_protocol: "xai/grok",
       response_model: "N/A",
       total_tokens: null
     });
@@ -166,8 +160,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      route_profile_id: "grok.production.tokenize_text",
-      route: "/v1/tokenize-text",
+      plan_id: "grok.production.tokenize_text",
       status: "error",
       upstream_status: 422,
       response_model: "N/A",
@@ -242,12 +235,9 @@ describe("Grok Route Profile", () => {
       expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
       expect(fixture.db.audit).toHaveLength(1);
       expect(fixture.db.audit[0]).toMatchObject({
-        route_profile_id: planId,
-        route: pathname,
+        plan_id: planId,
         status: "ok",
         upstream_status: 200,
-        capability_source: "grok",
-        ingress_protocol: "xai/grok",
         response_model: "N/A",
         total_tokens: null
       });
@@ -317,18 +307,15 @@ describe("Grok Route Profile", () => {
     await fixture.ctx.flush();
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      route: "/v1/responses",
       status: "ok",
       upstream_status: 201,
-      capability_source: "grok",
-      ingress_protocol: "xai/grok",
       response_model: "grok-4.5",
       total_tokens: 18
     });
     expect(fixture.db.usageWrites).toBe(1);
     expect(fixture.db.usageDaily[0]).toMatchObject({
       user_id: "user_grok",
-      route_profile_id: "grok.production.responses",
+      plan_id: "grok.production.responses",
       response_model: "grok-4.5",
       total_tokens: 18,
       token_measurements: 1,
@@ -409,12 +396,9 @@ describe("Grok Route Profile", () => {
     await fixture.ctx.flush();
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      route_profile_id: "grok.production.images_generations",
-      route: "/v1/images/generations",
+      plan_id: "grok.production.images_generations",
       status: "ok",
       upstream_status: 200,
-      capability_source: "grok",
-      ingress_protocol: "xai/grok",
       response_model: "N/A",
       total_tokens: null
     });
@@ -427,7 +411,7 @@ describe("Grok Route Profile", () => {
     });
     expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
       user_id: "user_grok",
-      route_profile_id: "grok.production.images_generations",
+      plan_id: "grok.production.images_generations",
       capability: "image_generation",
       completed_jobs: 1,
       failed_jobs: 0,
@@ -535,13 +519,13 @@ describe("Grok Route Profile", () => {
     await expectOpenAIError(response, 502, "upstream_redirect_rejected");
     await fixture.ctx.flush();
     expect(fixture.db.audit).toEqual([expect.objectContaining({
-      route_profile_id: "grok.production.responses",
+      plan_id: "grok.production.responses",
       status: "error",
       upstream_status: 302,
       error_code: "upstream_redirect_rejected"
     })]);
     expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
-      route_profile_id: "grok.production.responses",
+      plan_id: "grok.production.responses",
       requests: 1,
       ok_requests: 0,
       error_requests: 1,
@@ -573,7 +557,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      route_profile_id: "grok.production.images_generations",
+      plan_id: "grok.production.images_generations",
       status: "error",
       upstream_status: 302,
       response_model: "N/A"
@@ -615,7 +599,7 @@ describe("Grok Route Profile", () => {
     await expect(response.arrayBuffer()).rejects.toThrow("ownership could not be committed");
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.images_generations",
+      plan_id: "grok.production.images_generations",
       status: "error",
       upstream_status: 200,
       error_code: "xai_file_binding_failed"
@@ -682,8 +666,7 @@ describe("Grok Route Profile", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.images_edits",
-      route: "/v1/images/edits",
+      plan_id: "grok.production.images_edits",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A"
@@ -772,7 +755,7 @@ describe("Grok Route Profile", () => {
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(content);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.files_content",
+      plan_id: "grok.production.files_content",
       status: "ok",
       upstream_status: 200
     });
@@ -813,7 +796,7 @@ describe("Grok Route Profile", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.files_delete",
+      plan_id: "grok.production.files_delete",
       status: "ok",
       upstream_status: 200
     });
@@ -856,7 +839,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.db.videoJobs).toHaveLength(1);
     expect(fixture.db.videoJobs[0]).toMatchObject({
       user_id: "user_grok",
-      route_profile_id: "grok.production.videos_generations",
+      plan_id: "grok.production.videos_generations",
       status: "pending",
       capability: "video_generation"
     });
@@ -864,8 +847,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.db.mediaStartedJobs).toBe(1);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.videos_generations",
-      route: "/v1/videos/generations",
+      plan_id: "grok.production.videos_generations",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A"
@@ -905,8 +887,7 @@ describe("Grok Route Profile", () => {
       expect(fixture.db.mediaStartedByCapability.get(capability)).toBe(1);
       await fixture.ctx.flush();
       expect(fixture.db.audit.at(-1)).toMatchObject({
-        route_profile_id: planId,
-        route: pathname,
+        plan_id: planId,
         status: "ok",
         upstream_status: 200
       });
@@ -1021,7 +1002,7 @@ describe("Grok Route Profile", () => {
     await expectOpenAIError(poll, 502, "xai_file_binding_failed");
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.videos_poll",
+      plan_id: "grok.production.videos_poll",
       status: "error",
       upstream_status: 200,
       error_code: "xai_file_binding_failed"
@@ -1035,7 +1016,7 @@ describe("Grok Route Profile", () => {
     fixture.db.seedVideoJob({
       request_id_hash: await hmacSha256Hex("pepper-secret", "video-job:v1:other-user-job"),
       user_id: "another_user",
-      route_profile_id: "grok.production.videos_poll",
+      plan_id: "grok.production.videos_poll",
       capability: "video_generation",
       status: "pending",
       video_seconds: null,
@@ -1159,7 +1140,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.db.mediaStartedJobs).toBe(0);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.videos_generations",
+      plan_id: "grok.production.videos_generations",
       status: "error",
       upstream_status: 200,
       error_code: "video_start_response_invalid"
@@ -1188,7 +1169,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.db.videoJobs).toHaveLength(0);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.videos_generations",
+      plan_id: "grok.production.videos_generations",
       status: "error",
       error_code: "provider_control_response_too_large"
     });
@@ -1212,7 +1193,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.videoJobs).toHaveLength(0);
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.videos_generations",
+      plan_id: "grok.production.videos_generations",
       status: "error",
       upstream_status: 302,
       error_code: "upstream_redirect_rejected"
@@ -1254,7 +1235,7 @@ describe("Grok Route Profile", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.videoJobs).toHaveLength(0);
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.videos_generations",
+      plan_id: "grok.production.videos_generations",
       status: "error",
       error_code: "client_request_aborted"
     });
@@ -1416,14 +1397,14 @@ describe("xAI API admin surface", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.audit).toEqual([expect.objectContaining({
-      route_profile_id: "xai.production.responses",
+      plan_id: "xai.production.responses",
       status: "ok",
       upstream_status: 200,
       response_model: "grok-4.5",
       provider_cost_usd_ticks: 5944000
     })]);
     expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
-      route_profile_id: "xai.production.responses",
+      plan_id: "xai.production.responses",
       response_model: "grok-4.5",
       total_tokens: 12,
       token_measurements: 1,
@@ -1460,7 +1441,7 @@ describe("xAI API admin surface", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
-      route_profile_id: "xai.production.responses",
+      plan_id: "xai.production.responses",
       input_tokens: 7,
       total_tokens: 0,
       token_measurements: 0,
@@ -1495,12 +1476,12 @@ describe("xAI API admin surface", () => {
     await fixture.ctx.flush();
     expect(fixture.db.fileOwners).toHaveLength(0);
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "xai.production.images_generations",
+      plan_id: "xai.production.images_generations",
       status: "ok",
       upstream_status: 200
     });
     expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
-      route_profile_id: "xai.production.images_generations",
+      plan_id: "xai.production.images_generations",
       capability: "image_generation",
       completed_jobs: 1,
       outputs: 1,
@@ -1541,7 +1522,7 @@ describe("xAI API admin surface", () => {
     await fixture.ctx.flush();
     expect(fixture.db.videoJobs).toEqual([expect.objectContaining({
       user_id: "user_grok",
-      route_profile_id: "xai.production.videos_generations",
+      plan_id: "xai.production.videos_generations",
       capability: "video_generation",
       status: "pending"
     })]);
@@ -1567,7 +1548,7 @@ describe("xAI API admin surface", () => {
     expect(fixture.db.mediaProviderCostTicks).toBe(700000000);
     expect(fixture.db.mediaCostMeasurements).toBe(1);
     expect(fixture.db.fileOwners).toHaveLength(0);
-    expect(fixture.db.audit.map((row) => row.route_profile_id)).toEqual([
+    expect(fixture.db.audit.map((row) => row.plan_id)).toEqual([
       "xai.production.videos_generations",
       "xai.production.video"
     ]);
@@ -1597,7 +1578,7 @@ describe("xAI API admin surface", () => {
       await fixture.ctx.flush();
       expect(fixture.db.videoJobs).toHaveLength(0);
       expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
-        route_profile_id: "xai.production.videos_generations",
+        plan_id: "xai.production.videos_generations",
         capability: "video_generation",
         started_jobs: 1,
         completed_jobs: 0,
@@ -1652,12 +1633,9 @@ describe("xAI API admin surface", () => {
     expect(allowed.slotResolveCount()).toBe(1);
     expect(allowed.fetchMock).toHaveBeenCalledTimes(1);
     expect(allowed.db.audit[0]).toMatchObject({
-      route_profile_id: "xai.production.responses_compact",
-      route: "/v1/responses/compact",
+      plan_id: "xai.production.responses_compact",
       status: "ok",
       upstream_status: 202,
-      capability_source: "grok",
-      ingress_protocol: "xai/api",
       response_model: "N/A",
       total_tokens: null
     });
@@ -1700,12 +1678,9 @@ describe("xAI API admin surface", () => {
     await allowed.ctx.flush();
     expect(allowed.db.audit).toHaveLength(1);
     expect(allowed.db.audit[0]).toMatchObject({
-      route_profile_id: "xai.production.realtime_client_secrets",
-      route: "/v1/realtime/client_secrets",
+      plan_id: "xai.production.realtime_client_secrets",
       status: "ok",
       upstream_status: 200,
-      capability_source: "grok",
-      ingress_protocol: "xai/api",
       total_tokens: null
     });
 
@@ -1807,7 +1782,7 @@ interface Fixture {
   env: Env;
   deps: ExecutionDependencies;
   ctx: FakeExecutionContext;
-  db: RouteProfileDatabase;
+  db: PlanDatabase;
   fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
   slotResolveCount: () => number;
 }
@@ -1820,7 +1795,7 @@ async function makeFixture(
 ): Promise<Fixture> {
   const seedGrok = options.seedGrok !== false;
   const now = "2026-07-23T00:00:00.000Z";
-  const db = new RouteProfileDatabase({
+  const db = new PlanDatabase({
     apiKey: {
       id: "key_grok",
       user_id: "user_grok",
@@ -1961,7 +1936,7 @@ class FakeExecutionContext {
   }
 }
 
-class RouteProfileDatabase {
+class PlanDatabase {
   readonly binding: D1Database;
   readonly sqlite: DatabaseSync;
   private readonly testDb: TestD1;
@@ -1986,8 +1961,8 @@ class RouteProfileDatabase {
       "UPDATE organization_surface_credit_defaults SET monthly_allowance = 1000000"
     ).run();
     this.sqlite.prepare(
-      `INSERT INTO users (id, email, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+       VALUES (?, ?, ?, ?, ?, 'human')`
     ).run(...sqliteValues(
       rows.user.id,
       rows.user.email,
@@ -2122,12 +2097,12 @@ class RouteProfileDatabase {
   seedVideoJob(row: Record<string, unknown>): void {
     this.sqlite.prepare(
       `INSERT INTO video_jobs
-         (request_id_hash, user_id, route_profile_id, capability, status,
+         (request_id_hash, user_id, plan_id, capability, status,
           video_seconds, outputs, provider_cost_usd_ticks, created_at, updated_at,
           terminal_at, usage_finalized_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
-      row.request_id_hash, row.user_id, row.route_profile_id, row.capability,
+      row.request_id_hash, row.user_id, row.plan_id, row.capability,
       row.status, row.video_seconds, row.outputs, row.provider_cost_usd_ticks,
       row.created_at, row.updated_at, row.terminal_at, row.usage_finalized_at
     ));
@@ -2135,8 +2110,8 @@ class RouteProfileDatabase {
 
   seedUser(id: string): void {
     this.sqlite.prepare(
-      `INSERT INTO users (id, email, status, created_at, updated_at)
-       VALUES (?, NULL, 'active', ?, ?)`
+      `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+       VALUES (?, NULL, 'active', ?, ?, 'human')`
     ).run(id, "2026-07-23T00:00:00.000Z", "2026-07-23T00:00:00.000Z");
   }
 

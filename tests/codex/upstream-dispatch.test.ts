@@ -203,7 +203,7 @@ async function dispatchFixture() {
       target: call ? call.url.split("?")[0] : null,
       upgrade: call?.headers.get("Upgrade") ?? null,
       proxyOrigin: call?.headers.get("x-egress-origin") ?? null,
-      plan: audit?.route_profile_id ?? null
+      plan: audit?.plan_id ?? null
     };
   }
   // Resource-bound operations need their creating call first.

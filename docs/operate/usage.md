@@ -15,7 +15,7 @@ Authorization: Bearer <ADMIN_SECRET>
 
 Use that bearer only for protected operator work, not normal browser login. The existing query requires one explicit time mode and a limit; no query parameters returns a machine-readable guide rather than reading D1.
 
-Supported administrator filters are one of `scope=all`, `day=YYYY-MM-DD`, or `from=YYYY-MM-DD&to=YYYY-MM-DD`; optional exact `user_id`, `route_profile_id`, provider-reported `response_model`; optional literal `q` search (up to 256 characters); and `limit` from 1 to 1000. Both APIs use the same exact UTC date parser. `scope=all` on `/me/usage` means all time for the current user only, never all users. The personal API retains its no-parameter all-time default and default row limit of 100; explicit `limit` uses the same 1–1000 bounds.
+Supported administrator filters are one of `scope=all`, `day=YYYY-MM-DD`, or `from=YYYY-MM-DD&to=YYYY-MM-DD`; optional exact `user_id`, `plan_id`, provider-reported `response_model`; optional literal `q` search (up to 256 characters); and `limit` from 1 to 1000. Both APIs use the same exact UTC date parser. `scope=all` on `/me/usage` means all time for the current user only, never all users. The personal API retains its no-parameter all-time default and default row limit of 100; explicit `limit` uses the same 1–1000 bounds.
 
 Explicit `from`/`to` ranges are limited to 3,660 inclusive UTC days, independently of the trend UI's 30-day maximum; larger ranges must be split or use explicit `scope=all`. Impossible dates, repeated/unknown parameters, conflicting modes, incomplete or inverted ranges, and oversized ranges produce repairable 400 responses before database reads. A database read failure remains unavailable (503), never an empty result.
 
@@ -71,9 +71,9 @@ exist without provider usage; a missing confirmation does not establish zero
 Credit consumption. Responses totals count committed terminal outcomes, including
 errors, only on observed Responses plans. They do not count every admitted route.
 
-The retained `route_profile_id` reporting column identifies the exact Execution Plan for current data. Do not collapse the same model reached through Grok and xAI into one authority bucket. `response_model` is provider-reported and applies to Responses rows, not media rows.
+The `plan_id` reporting column identifies the exact Execution Plan. Do not collapse the same model reached through Grok and xAI into one authority bucket. `response_model` is provider-reported and applies to Responses rows, not media rows.
 
-The non-routable `codex.historical.responses` attribution preserves old data whose source can be identified without inferring a live plan. Unattributed `N/A` rows and historical missing coverage stay explicit; organization migration must not rewrite them as newly observed measurements.
+A plan id that is no longer in the catalog is reported as itself, never mapped to a current plan. Missing coverage stays explicit and is never rewritten as a newly observed measurement.
 
 Image requests belong in the media ledger, not synthetic zero-token Responses rows. Video start and first terminal observation retain exactly-once accounting. User email migration retains internal user IDs so historical ledgers stay attached to the account without copying records.
 

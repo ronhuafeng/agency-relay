@@ -13,7 +13,6 @@ async function alignedPageSize(page: import('@playwright/test').Page): Promise<v
 
 test('native category reads keep the current collection until commit and preserve the exact selected person', async ({page, worker}) => {
   const service = await worker.seedDelegatedService();
-  worker.seedLegacyService('unresolved-build');
   await page.goto('/admin?view=access&person=admin&range=30d&page_size=10&page=2');
   const kinds = page.getByRole('navigation', {name:'账号类型', exact:true});
   await expect(kinds.getByRole('link', {name:'全部', exact:true})).toHaveCount(0);
@@ -46,8 +45,6 @@ test('native category reads keep the current collection until commit and preserv
   await expect(page.locator('.people-table [data-user-id]')).toHaveCount(1);
   await expect(page.locator('.people-table [data-user-id]')).toHaveAttribute('data-user-id',service);
   await expect(page.locator('[data-person-detail=admin]')).toBeVisible();
-  await kinds.getByRole('link', {name:'待确认',exact:true}).click();
-  await expect(page.locator('.people-table [data-user-id]')).toHaveAttribute('data-user-id','unresolved-build');
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 

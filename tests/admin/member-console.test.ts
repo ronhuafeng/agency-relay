@@ -86,7 +86,7 @@ describe("role-aware console", () => {
       VALUES (?,?,?,?,'active','["surface:codex:production"]',?, ?,?)`);
     for (const id of ['selected-key','other-key']) insertKey.run(id,owner.user.id,`display-${id}`,`invalid-${id}`,id,`family:${id}`,at);
     const insertTask = db.sqlite.prepare(`INSERT INTO request_audit
-      (id,request_id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+      (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
       VALUES (?,?,'codex.responses',?,?,?,?,?)`);
     insertTask.run('selected-task','selected-correlation',owner.user.id,'selected-key','error',500,at);
     insertTask.run('other-task','other-correlation',owner.user.id,'other-key','ok',200,new Date(Date.parse(at)-3600000).toISOString());
@@ -231,7 +231,7 @@ describe("role-aware console", () => {
     fixture.db.seedUsage({
       user_id: owner.user.id,
       day: "2026-06-24",
-      route_profile_id: "codex.responses",
+      plan_id: "codex.responses",
       response_model: "gpt-5",
       requests: 2,
       ok_requests: 2,
@@ -248,7 +248,7 @@ describe("role-aware console", () => {
     fixture.db.seedUsage({
       user_id: other.user.id,
       day: "2026-06-24",
-      route_profile_id: "codex.responses",
+      plan_id: "codex.responses",
       response_model: "gpt-5",
       requests: 9,
       ok_requests: 9,
@@ -286,7 +286,7 @@ describe("role-aware console", () => {
   it("shows a bounded personal usage list and keeps the export limit truthful", async () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "bounded-usage@example.com");
-    for (let i = 0; i < 101; i++) fixture.db.seedUsage({user_id: owner.user.id, day: "2026-06-24", route_profile_id: "codex.responses", response_model: `model-${i}`, requests: 1, ok_requests: 1, error_requests: 0, input_tokens: 1, output_tokens: 0, total_tokens: 1, token_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 0});
+    for (let i = 0; i < 101; i++) fixture.db.seedUsage({user_id: owner.user.id, day: "2026-06-24", plan_id: "codex.responses", response_model: `model-${i}`, requests: 1, ok_requests: 1, error_requests: 0, input_tokens: 1, output_tokens: 0, total_tokens: 1, token_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 0});
     const cookie = await consoleCookie(fixture, "bounded-usage@example.com");
     const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const html = await (await open('/admin?view=usage')).text();

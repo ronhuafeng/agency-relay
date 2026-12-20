@@ -6,7 +6,7 @@ import { setXaiAccess, hasXaiAccess } from "../../src/auth/xai-access";
 import { readControlAudit } from "../../src/console/control-audit";
 import { ControlAuditPage } from "../../src/console/ui/pages/organization";
 import { createTestD1 } from "../support/sqlite-d1";
-import { commitServiceAccount, commitServiceName, commitLegacyServiceClassification } from "../../src/auth/service-accounts";
+import { commitServiceAccount, commitServiceName } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
 
 const fixtures: ReturnType<typeof createTestD1>[] = [];
@@ -29,21 +29,19 @@ describe('bounded human control audit', () => {
     const service = await commitServiceAccount(f.env, actor, 'Nightly service', now);
     await commitServiceName(f.env, actor, service.id, 'Renamed service', now);
     await commitServiceOwner(f.env, actor, service.id, {owner_user_id: null, expected_revision: 0}, now);
-    f.db.sqlite.prepare("INSERT INTO users (id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at) VALUES ('legacy',NULL,NULL,'legacy_unresolved','user','active',0,?,?)").run(now.toISOString(),now.toISOString());
-    await commitLegacyServiceClassification(f.env, actor, 'legacy', {display_name:'Reviewed legacy service',expected_updated_at:now.toISOString()}, now);
     const model = await readControlAudit(f.env, '/admin?view=control-audit');
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
     const expected = new Map([
       ['service.create', '创建服务账号'], ['service.rename', '更改服务账号名称'],
-      ['service.classify', '确认为服务账号'], ['service.owner.change', '更改服务管理人']
+      ['service.owner.change', '更改服务管理人']
     ]);
-    expect(model.rows).toHaveLength(4);
+    expect(model.rows).toHaveLength(3);
     expect(new Set(model.rows.map(row => row.action))).toEqual(new Set(expected.keys()));
     for (const [index, row] of model.rows.entries()) {
       expect(row.result).toBe('ok');
-      expect(row.target_id).toBe(row.action === 'service.classify' ? 'legacy' : service.id);
+      expect(row.target_id).toBe(service.id);
       expect(row.target_href).toBe(`/admin?view=access&person=${encodeURIComponent(row.target_id)}`);
-      expect(row.target_label).toBe(row.action === 'service.classify' ? 'Reviewed legacy service' : 'Renamed service');
+      expect(row.target_label).toBe('Renamed service');
       expect(doc.querySelectorAll('.control-record-object>strong')[index]?.textContent).toBe(expected.get(row.action));
     }
   });

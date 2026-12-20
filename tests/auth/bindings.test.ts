@@ -132,7 +132,7 @@ function fixture() {
   onTestFinished(() => testDb.close());
   const timestamp = NOW.toISOString();
   testDb.sqlite.prepare(
-    "INSERT INTO users (id, email, status, created_at, updated_at) VALUES ('user_binding', NULL, 'active', ?, ?)"
+    "INSERT INTO users (id, email, status, created_at, updated_at, account_kind) VALUES ('user_binding', NULL, 'active', ?, ?, 'human')"
   ).run(timestamp, timestamp);
   testDb.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 10").run();
   for (const [id, label] of [["auth_a", "ChatGPT A"], ["auth_b", "ChatGPT B"]]) {

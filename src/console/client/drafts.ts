@@ -13,7 +13,7 @@ export interface Drafts {
   dispose(): void;
 }
 const fields: Readonly<Record<string, readonly string[]>> = {
-  person: ["id", "email"], service: ["display_name"], "service-name": ["display_name"], "service-classify": ["display_name"], account: ["label"],
+  person: ["id", "email"], service: ["display_name"], "service-name": ["display_name"], account: ["label"],
   access: ["name", "clients", "expires_at_utc", "codex_credential_account_id", "grok_credential_account_id", "xai_credential_account_id"],
   "runtime-rename": ["label"], "runtime-path": ["path"], "runtime-tools": [],
   binding: ["credential_account_id"], replacement: ["expires_at_utc"], credit: ["mode", "monthly_allowance"], "credit-defaults":["codex","grok","xai"], sync: ["client"]

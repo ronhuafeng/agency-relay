@@ -13,8 +13,7 @@ const changes = {
   demotion: "role = 'user'",
   disabled: "status = 'disabled'",
   mailbox: "email = 'changed@example.com', canonical_email = 'changed@example.com'",
-  epoch: "console_session_epoch = console_session_epoch + 1",
-  kind: "account_kind = 'legacy_unresolved'"
+  epoch: "console_session_epoch = console_session_epoch + 1"
 };
 
 for (const action of ["issue", "rename", "revoke"] as const) {

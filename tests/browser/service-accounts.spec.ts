@@ -97,38 +97,6 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(page.locator('[data-user-id]')).toHaveAttribute('data-user-id', id!);
 });
 
-test.describe('narrow keyboard classification and recovery', () => {
-  test.use({ viewport: { width: 390, height: 900 } });
-  test('a stale reviewed target rejects safely, then a fresh keyboard confirmation preserves the legacy allowance', async ({ page, worker }) => {
-    worker.seedLegacyService('legacy-build');
-    await page.goto('/admin?view=access&person=legacy-build');
-    const form = page.locator('form[action="/admin/ui/services/legacy-build/classify"]');
-    await form.getByRole('textbox', { name: '服务名称' }).fill('Existing build');
-    worker.driftLegacyService('legacy-build');
-    await form.getByRole('button', { name: '确认为服务账号' }).click();
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toContainText('legacy-build');
-    await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(dialog.getByRole('button', { name: '确认为服务账号' })).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('[data-dashboard-notice]')).toContainText('账号身份已变化');
-    await expect(form.getByRole('textbox', { name: '服务名称' })).toHaveValue('Existing build');
-    expect(worker.serviceIdentity('legacy-build')?.account_kind).toBe('legacy_unresolved');
-    await page.screenshot({ path: 'tmp/browser-results/service-stale-narrow.png', fullPage: true });
-    await page.reload();
-    await form.getByRole('textbox', { name: '服务名称' }).fill('Existing build');
-    await form.getByRole('button', { name: '确认为服务账号' }).click();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
-    await expect(page.locator('[data-mutation-flash="service_changed"]')).toContainText('原有密钥、绑定、额度、消耗和历史保留');
-    expect(worker.serviceIdentity('legacy-build')).toMatchObject({ account_kind: 'service', display_name: 'Existing build' });
-    expect(worker.servicePolicy('legacy-build')).toEqual([{ surface_grant: 'surface:codex:production', monthly_allowance: 17 }]);
-    await page.screenshot({ path: 'tmp/browser-results/service-classified-narrow.png', fullPage: true });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-});
-
 test.describe('native service creation', () => {
   test.use({ script: false });
   test('rejects invalid label and retains input before native successful creation', async ({ page, worker }) => {

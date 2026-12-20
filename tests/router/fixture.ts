@@ -569,7 +569,7 @@ export class RouterTestDatabase {
     return this.tableMap("usage_daily", (row) => [
       row.user_id,
       row.day,
-      row.route_profile_id,
+      row.plan_id,
       row.response_model
     ].map(String).join(":"));
   }
@@ -699,19 +699,11 @@ export class RouterTestDatabase {
       this.ensureUser(userId, null);
       this.sqlite.prepare(
         `INSERT INTO request_audit
-           (id, request_id, route_profile_id, route, user_id, key_id,
-            codex_auth_id, response_model, status, upstream_status, error_code,
-            session_id, thread_id, latency_ms, response_id, input_tokens,
-            cached_input_tokens, output_tokens, reasoning_tokens, total_tokens,
-            provider_cost_usd_ticks, created_at, ingress_profile_id,
-            ingress_protocol, resolved_model, capability_source,
-            subscription_account_id, egress_profile_id)
-         VALUES (?, NULL, ?, NULL, ?, NULL, NULL, 'N/A', ?, NULL, NULL,
-                 NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                 NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL)`
+           (id, plan_id, user_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?)`
       ).run(...sqliteValues(
         row.id,
-        row.route_profile_id ?? "codex.responses",
+        row.plan_id ?? "codex.responses",
         userId,
         row.status,
         row.created_at
@@ -724,7 +716,7 @@ export class RouterTestDatabase {
     this.ensureUser(userId, row.email ?? null);
     this.sqlite.prepare(
       `INSERT INTO usage_daily
-         (user_id, day, route_profile_id, response_model, requests, ok_requests,
+         (user_id, day, plan_id, response_model, requests, ok_requests,
           error_requests, input_tokens, cached_input_tokens, output_tokens,
           reasoning_tokens, total_tokens, token_measurements,
           provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at,
@@ -733,7 +725,7 @@ export class RouterTestDatabase {
     ).run(...sqliteValues(
       userId,
       row.day,
-      row.route_profile_id ?? "N/A",
+      row.plan_id ?? "codex.responses",
       row.response_model ?? "N/A",
       row.requests ?? 0,
       row.ok_requests ?? 0,
@@ -759,7 +751,7 @@ export class RouterTestDatabase {
       this.ensureUser(userId, null);
       this.sqlite.prepare(
         `INSERT INTO video_jobs
-           (request_id_hash, user_id, route_profile_id, capability, status,
+           (request_id_hash, user_id, plan_id, capability, status,
             video_seconds, outputs, provider_cost_usd_ticks, created_at,
             updated_at, terminal_at, usage_finalized_at)
          VALUES (?, ?, 'grok.production.videos_generations', 'video_generation',
@@ -801,7 +793,7 @@ export class RouterTestDatabase {
       this.ensureUser(userId, row.email ?? null);
       this.sqlite.prepare(
         `INSERT INTO media_usage_daily
-           (user_id, day, route_profile_id, capability, started_jobs,
+           (user_id, day, plan_id, capability, started_jobs,
             completed_jobs, failed_jobs, expired_jobs, outputs, video_seconds,
             output_measurements, duration_measurements, provider_cost_usd_ticks,
             cost_measurements, first_seen_at, last_seen_at)
@@ -809,7 +801,7 @@ export class RouterTestDatabase {
       ).run(...sqliteValues(
         userId,
         row.last_day,
-        row.route_profile_id,
+        row.plan_id,
         row.capability,
         row.started_jobs,
         row.completed_jobs,
@@ -855,14 +847,14 @@ export class RouterTestDatabase {
       input.role ?? "user",
       input.status ?? "active",
       loginCapable ? 1 : 0,
-      loginCapable ? "human" : "legacy_unresolved"
+      "human"
     );
   }
 
   private ensureUser(id: string, email: unknown): void {
     this.sqlite.prepare(
-      `INSERT OR IGNORE INTO users (id, email, status, created_at, updated_at)
-       VALUES (?, ?, 'active', '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z')`
+      `INSERT OR IGNORE INTO users (id, email, status, created_at, updated_at, account_kind)
+       VALUES (?, ?, 'active', '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z', 'human')`
     ).run(id, email as SQLInputValue);
   }
 

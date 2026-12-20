@@ -21,7 +21,7 @@ import {
 import {
   hasReservedCredentialQuery,
   renderPlanError,
-  routeProfilePolicyRejection
+  planPolicyRejection
 } from "./proxy/protocol";
 import { isAdminSurface, routeAdmin } from "./control/http";
 import { egressFetch } from "./egress/fetch";
@@ -90,7 +90,7 @@ export async function handleRequest(
     const matched = matchExecutionPlan(request, hostPlans);
     if (!matched) {
       const pathKnown = hostPlans.some((plan) => pathnameMatches(plan.pathname, url.pathname));
-      const response = await routeProfilePolicyRejection(
+      const response = await planPolicyRejection(
         request,
         auth,
         { id: surfaceProbe.id },
@@ -104,7 +104,7 @@ export async function handleRequest(
 
     // A2: reserved credential query names rejected on every surface after auth+grant.
     if (hasReservedCredentialQuery(url)) {
-      const response = await routeProfilePolicyRejection(
+      const response = await planPolicyRejection(
         request,
         auth,
         { id: plan.id },

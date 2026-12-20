@@ -34,7 +34,7 @@ interface StoredUser {
   role: string;
   status: string;
   login_capable: number;
-  account_kind: "human" | "service" | "legacy_unresolved";
+  account_kind: "human" | "service";
   admin_protected: number;
   console_session_epoch: number;
   created_at: string;
@@ -267,9 +267,9 @@ export async function commitUserEmail(
   try {
     const committed = await commitLifecycle(env, actor, {
       update: `UPDATE users
-        SET email = ?1, canonical_email = ?1, login_capable = 1, account_kind = 'human', updated_at = ?2,
+        SET email = ?1, canonical_email = ?1, login_capable = 1, updated_at = ?2,
             console_session_epoch = console_session_epoch + 1
-        WHERE id = ?3 AND console_session_epoch = ?6 AND account_kind <> 'service' AND admin_protected = 0
+        WHERE id = ?3 AND console_session_epoch = ?6 AND account_kind = 'human' AND admin_protected = 0
           AND (?4 IS NULL OR EXISTS (
             SELECT 1 FROM users AS actor
             WHERE actor.id = ?4 AND actor.role = 'admin' AND actor.status = 'active'

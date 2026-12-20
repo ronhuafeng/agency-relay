@@ -73,7 +73,7 @@ export function consoleReturnTarget(value: string): string | null {
   if (view === "search" && (!query.get("q")?.trim() || query.has("range"))) return null;
   if (!fields || [...query.keys()].some(field => !['view', 'range', ...fields].includes(field))) return null;
   if (query.has('group') && !['upstream', 'user', 'model'].includes(query.get('group')!)) return null;
-  if (query.has('kind') && !['all', 'everyone', 'human', 'admin', 'service', 'legacy_unresolved'].includes(query.get('kind')!)) return null;
+  if (query.has('kind') && !['all', 'everyone', 'human', 'admin', 'service'].includes(query.get('kind')!)) return null;
   if(query.has('installation')&&!/^[a-z][a-z0-9-]{0,63}$/.test(query.get('installation')!))return null;
   if(view==='runtime'&&(query.has('q')||query.has('page')||query.has('section'))&&!query.has('installation'))return null;
   if(query.has('section')&&!isRuntimeSection(query.get('section')!))return null;

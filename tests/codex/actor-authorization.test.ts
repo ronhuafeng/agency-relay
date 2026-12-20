@@ -95,7 +95,7 @@ describe("Codex actor authorization isolation", () => {
         expect.objectContaining({
           user_id: user.user.id,
           key_id: key.key.id,
-          route_profile_id: item.plan,
+          plan_id: item.plan,
           status: "ok",
           upstream_status: 200
         })

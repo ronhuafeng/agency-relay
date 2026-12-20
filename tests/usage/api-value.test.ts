@@ -88,10 +88,10 @@ describe("OpenAI Standard API-equivalent USD", () => {
     expect(value("gpt-reserved", pricedUsage)).toBeNull();
 
     const fixture = makeFixture();
-    fixture.db.seedUsage({user_id: "reserve-user", day: "2026-12-14", route_profile_id: "codex.responses", requests: 1});
+    fixture.db.seedUsage({user_id: "reserve-user", day: "2026-12-14", plan_id: "codex.responses", requests: 1});
     for (const plan of ["codex.responses", "grok.production.responses"]) {
       await commitProviderAttemptAccounting(fixture.env, {
-        audit_id: plan, route_profile_id: plan, user_id: "reserve-user", status: "ok",
+        audit_id: plan, plan_id: plan, user_id: "reserve-user", status: "ok",
         usage_observer: "responses", usage_capture: {model: "gpt-reserve", response_id: null, usage: pricedUsage}
       }, new Date("2026-12-15T08:00:00Z"));
       const expectCodex = plan === "codex.responses";
@@ -103,7 +103,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
         api_price_version: expectCodex ? "openai-standard-30m-2026-12-15-r2" : null
       });
       const result = await queryUsageSummary(fixture.env, {
-        mode: "day", day: "2026-12-15", route_profile_id: plan, response_model: "gpt-reserve", limit: 10
+        mode: "day", day: "2026-12-15", plan_id: plan, response_model: "gpt-reserve", limit: 10
       });
       expect(result.totals).toMatchObject({
         requests: 1, api_equivalent_usd_ticks: expectCodex ? 299000 : 0,
@@ -113,10 +113,10 @@ describe("OpenAI Standard API-equivalent USD", () => {
   });
   it("commits exact per-attempt values and coverage atomically with audit and daily SQL", async () => {
     const fixture = makeFixture();
-    fixture.db.seedUsage({ user_id: "priced-user", day: "2026-10-06", route_profile_id: "codex.responses", requests: 1 });
+    fixture.db.seedUsage({ user_id: "priced-user", day: "2026-10-06", plan_id: "codex.responses", requests: 1 });
     const commit = (id: string, plan: string, model: string, overrides: Partial<CapturedProviderUsage> = {}) =>
       commitProviderAttemptAccounting(fixture.env, {
-        audit_id: id, route_profile_id: plan, user_id: "priced-user", status: "ok", upstream_status: 200,
+        audit_id: id, plan_id: plan, user_id: "priced-user", status: "ok", upstream_status: 200,
         usage_observer: "responses", usage_capture: {model, response_id: null, usage: {...usage, ...overrides}}
       }, new Date("2026-10-07T08:00:00Z"));
     await commit("priced-short", "codex.responses", "gpt-5.5");
@@ -124,7 +124,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
     await commit("unpriced", "codex.responses", "gpt-6.1-sol");
     await commit("priced-write", "codex.responses", "gpt-6.1-sol", {cache_write_input_tokens: 30});
     await commit("reported", "grok.production.responses", "gpt-5.5", {provider_cost_usd_ticks: 123});
-    const query = {mode: "day", day: "2026-10-07", route_profile_id: "codex.responses", limit: 100} as const;
+    const query = {mode: "day", day: "2026-10-07", plan_id: "codex.responses", limit: 100} as const;
     const summary = await queryUsageSummary(fixture.env, query);
     expect(summary.totals).toMatchObject({requests: 4, token_measurements: 4, provider_cost_usd_ticks: 0,
       cost_measurements: 0, api_equivalent_usd_ticks: 27214470000, api_equivalent_measurements: 3});
@@ -133,7 +133,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
     const audit = await fixture.env.DB.prepare("SELECT cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version FROM request_audit WHERE id=?").bind("priced-write").first();
     expect(audit).toEqual({cache_write_input_tokens: 30, api_equivalent_usd_ticks: 2770000, api_price_version: OPENAI_PRICE_VERSION});
     expect(await fixture.env.DB.prepare("SELECT api_equivalent_usd_ticks, api_price_version FROM request_audit WHERE id='unpriced'").first()).toEqual({api_equivalent_usd_ticks: null, api_price_version: null});
-    const grok = await queryUsageSummary(fixture.env, {...query, route_profile_id: "grok.production.responses"});
+    const grok = await queryUsageSummary(fixture.env, {...query, plan_id: "grok.production.responses"});
     expect(grok.totals).toMatchObject({provider_cost_usd_ticks: 123, cost_measurements: 1, api_equivalent_usd_ticks: 0, api_equivalent_measurements: 0});
     const history = await queryUsageSummary(fixture.env, {...query, day: "2026-10-06"});
     expect(history.totals).toMatchObject({requests: 1, api_equivalent_usd_ticks: 0, api_equivalent_measurements: 0});

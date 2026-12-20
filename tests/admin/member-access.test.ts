@@ -4,7 +4,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
 function seed(db: ReturnType<typeof createTestD1>) {
-  db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at) VALUES ('owner','active','t','t'),('other','active','t','t');
+  db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at,account_kind) VALUES ('owner','active','t','t','human'),('other','active','t','t','human');
     UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
     INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('old','shared','Synthetic','production','active','t','t'),('new','shared','Synthetic','production','active','t','t');
     INSERT INTO organization_surface_credential_defaults (surface_grant,codex_auth_id,created_at,updated_at) VALUES ('surface:codex:production','new','t','t');
@@ -116,7 +116,7 @@ it("keeps incumbent xAI access, issuance on the default and dated task evidence 
         VALUES ('work','owner','invalid-work','display-work','active','["surface:xai:production"]','family-work','t');
       INSERT INTO api_key_surface_credentials(api_key_id,surface_grant,subscription_account_id,created_at,updated_at)
         VALUES ('work','surface:xai:production','desk-a','t','t');
-      INSERT INTO request_audit(id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+      INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at)
         VALUES ('historical','xai.production.responses','owner','work','ok',200,'2026-10-01T01:00:00Z')`);
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const current = await read();

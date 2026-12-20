@@ -284,7 +284,7 @@ filenames and short identifiers, and for overview metrics. Table heads and state
 keep the sans caption: their columns are sized by content, and wider glyphs change how
 native and enhanced rows wrap. Prefer tabular numerals for metrics and times.
 Do not turn an internal UUID into the largest item in a row when a useful identity
-exists. Legacy objects without a human identity need a truthful label and a
+exists. An object without a human identity needs a truthful label and a
 secondary stable identifier.
 
 A visible 24px title names a creation or consequential task. Compact task views use their established heading size.
@@ -480,7 +480,7 @@ not ordinary onboarding copy.
 
 | Context | Preferred visible wording | Avoid |
 | --- | --- | --- |
-| People categories | `成员`, `管理员`, `服务账号`, `待确认` | A repeated sentence explaining each row's type. |
+| People categories | `成员`, `管理员`, `服务账号` | A repeated sentence explaining each row's type. |
 | Account-state action | `已启用` / `已停用`; confirmation `启用账号` / `停用账号` | An isolated “enable” fact that looks editable but has no control. |
 | Setup selection | `选择成员与密钥` | `使用已有密钥` when the action actually opens a selection list. |
 | Local file generation | `生成配置文件` | Wording that suggests it creates a key or verifies a task. |
@@ -504,7 +504,6 @@ Identities:
 | Human with an organization email | `成员` | all | `用户`, `人员` (the page name `成员与服务` stays) |
 | Administrator role | `管理员` | all | |
 | Non-login identity for automation | `服务账号` | all | `服务` alone when the identity is meant |
-| Legacy identity needing classification | `待确认账号` | admin | |
 | Console identity of either kind | `账号` | all | `账号` for a provider credential |
 
 Upstream connections:

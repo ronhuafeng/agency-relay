@@ -92,9 +92,9 @@ My usage remains own-only, including for an administrator in the personal area. 
 
 ## Administrator People and Quotas
 
-People uses canonical email as the visible member identity, with role and active/disabled state. JIT is normal onboarding; manually invented names with optional email are not the new identity model. Administrative provisioning, when used, requires a valid unique organization email and grants no implicit key or administrator role. The server generates the internal ID. Unresolved historical rows remain explicitly non-login and retain their API rights.
+People uses canonical email as the visible member identity, with role and active/disabled state. JIT is normal onboarding; manually invented names with optional email are not the new identity model. Administrative provisioning, when used, requires a valid unique organization email and grants no implicit key or administrator role. The server generates the internal ID.
 
-The inventory opens on Members. The organization overview links its account total to **All accounts**, which includes every account type and shows the role or type beside its stable account ID. Members, Administrators, Service accounts and Pending classification filter their own categories before server search and pagination. Category context replaces repeated role badges in rows; exact details still identify the target's role. People defaults to 20 rows, with explicit 10/20/40 choices retained in navigation. Resizing does not change the current page or size. Add member and Create service account open one inline form beside the inventory toolbar; switching or cancelling retains editable input in the current document. Native links open the same inline task without scripting.
+The inventory opens on Members. The organization overview links its account total to **All accounts**, which includes every account type and shows the role or type beside its stable account ID. Members, Administrators and Service accounts filter their own categories before server search and pagination. Category context replaces repeated role badges in rows; exact details still identify the target's role. People defaults to 20 rows, with explicit 10/20/40 choices retained in navigation. Resizing does not change the current page or size. Add member and Create service account open one inline form beside the inventory toolbar; switching or cancelling retains editable input in the current document. Native links open the same inline task without scripting.
 
 Selecting a member opens a shareable, exact-user detail with keys, allowance overrides and lifecycle controls. Search/pagination must not change the exact selected target. Service-key coverage uses the complete authorized read, independently of the visible key page or search. Account state, key validity and request admission remain separate facts. Counts represent the authorized inventory, not only the visible page. Detail links lead directly to access, keys, service-specific allowance forms, identity/management and account status. Assigned-service facts remain reachable when present or unread. Hide a verified-empty assignment region, but retain the copied-service-key consequence in disable confirmation.
 
@@ -108,7 +108,7 @@ Member Home and My keys evaluate each existing xAI key against its stored connec
 
 ### Service accounts in People
 
-People also shows **Service account** and **Unresolved legacy account** context.
+People also shows **Service account** context.
 The same exact-account detail owns keys, current allowance and access state;
 there is no separate service ledger or duplicate management application. A service
 uses its unique display name. The stable ID in detail identifies the same service
@@ -118,10 +118,7 @@ for services, and the server rejects those operations independently.
 **Add service account** asks for a label, explains the non-login identity and
 Disabled initial policies, then opens the created target. Administrators name,
 disable/enable, configure allowance and manage keys through that detail.
-Classification is offered only for eligible unresolved non-login rows, names the
-exact ID, and explicitly says existing rights and history are preserved. A stale
-review stays rejected until the administrator refreshes and reviews current state.
-Creating, renaming or classifying a service with a name already held by another
+Creating or renaming a service with a name already held by another
 service, including a disabled one, keeps the entered name editable and shows the
 conflict beside the field in both native and enhanced forms. No plaintext key
 or upstream secret belongs in service metadata, identity audit or screenshots.

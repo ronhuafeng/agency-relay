@@ -31,7 +31,7 @@ describe("admin pages, accounts, and audit", () => {
       granularity: "user_plan_model",
       query_required: true,
       params: {
-        route_profile_id: "optional exact execution plan id",
+        plan_id: "optional exact execution plan id",
         response_model: "optional string",
         limit: "required integer, 1..1000"
       }
@@ -471,8 +471,7 @@ describe("admin pages, accounts, and audit", () => {
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_setup_grok_models_only",
       key_id: modelOnlyKey.key.id,
-      route_profile_id: "grok.production.models",
-      route: "/v1/models",
+      plan_id: "grok.production.models",
       user_id: modelOnlyUser.user.id,
       status: "ok",
       upstream_status: 200,
@@ -482,8 +481,7 @@ describe("admin pages, accounts, and audit", () => {
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_setup_grok_works",
       key_id: String(issued!.id),
-      route_profile_id: "grok.production.responses",
-      route: "/v1/responses",
+      plan_id: "grok.production.responses",
       user_id: user.user.id,
       status: "ok",
       upstream_status: 200,
@@ -684,7 +682,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("returns person mutations to the same selected person and refreshes by GET", async () => {
     const fixture = makeFixture();
-    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "Alex & Morgan / 团队" } });
+    const created = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "Alex & Morgan / 团队", email: "alex.morgan@example.com" } });
     expect(created.status).toBe(201);
     const id = "Alex & Morgan / 团队";
     const encoded = encodeURIComponent(id);
@@ -1413,7 +1411,7 @@ describe("admin pages, accounts, and audit", () => {
       last_day: "2026-06-24",
       user_id: "usr_bob",
       email: "bob-usage@example.com",
-      route_profile_id: "xai.production.images_generations",
+      plan_id: "xai.production.images_generations",
       capability: "image_generation",
       started_jobs: 1,
       completed_jobs: 1,
@@ -1442,7 +1440,7 @@ describe("admin pages, accounts, and audit", () => {
         from: null,
         to: null,
         user_id: null,
-        route_profile_id: null,
+        plan_id: null,
         response_model: null,
         q: null,
         limit: 10
@@ -1471,7 +1469,7 @@ describe("admin pages, accounts, and audit", () => {
           last_day: "2026-06-24",
           user_id: "usr_bob",
           email: "bob-usage@example.com",
-          route_profile_id: "codex.responses",
+          plan_id: "codex.responses",
           response_model: "gpt-5.5",
           requests: 5,
           terminal_measurements: 0,
@@ -1496,7 +1494,7 @@ describe("admin pages, accounts, and audit", () => {
           last_day: "2026-06-24",
           user_id: "usr_alice",
           email: "alice-usage@example.com",
-          route_profile_id: "codex.responses",
+          plan_id: "codex.responses",
           response_model: "gpt-5.5",
           requests: 3,
           terminal_measurements: 0,
@@ -1521,7 +1519,7 @@ describe("admin pages, accounts, and audit", () => {
           last_day: "2026-06-24",
           user_id: "usr_alice",
           email: "alice-usage@example.com",
-          route_profile_id: "codex.responses",
+          plan_id: "codex.responses",
           response_model: "gpt-5.4",
           requests: 3,
           terminal_measurements: 0,
@@ -1559,7 +1557,7 @@ describe("admin pages, accounts, and audit", () => {
         last_day: "2026-06-24",
         user_id: "usr_bob",
         email: "bob-usage@example.com",
-        route_profile_id: "xai.production.images_generations",
+        plan_id: "xai.production.images_generations",
         capability: "image_generation",
         started_jobs: 1,
         completed_jobs: 1,
@@ -1612,7 +1610,7 @@ describe("admin pages, accounts, and audit", () => {
       })
     ]);
 
-    const response = await admin(fixture, `https://admin.example.test/admin/usage?day=2026-06-24&user_id=${userId}&route_profile_id=codex.responses&response_model=gpt-5.5-2026-07-01&limit=100`, { method: "GET" });
+    const response = await admin(fixture, `https://admin.example.test/admin/usage?day=2026-06-24&user_id=${userId}&plan_id=codex.responses&response_model=gpt-5.5-2026-07-01&limit=100`, { method: "GET" });
 
     expect(response.status).toBe(200);
     const body = await response.json() as {
@@ -1626,7 +1624,7 @@ describe("admin pages, accounts, and audit", () => {
       from: null,
       to: null,
       user_id: userId,
-      route_profile_id: "codex.responses",
+      plan_id: "codex.responses",
       response_model: "gpt-5.5-2026-07-01",
       q: null,
       limit: 100
@@ -1643,8 +1641,8 @@ describe("admin pages, accounts, and audit", () => {
     });
     expect(fixture.db.preparedSql.join("\n")).toContain("ud.day = ?");
     expect(fixture.db.preparedSql.join("\n")).toContain("ud.user_id = ?");
-    expect(fixture.db.preparedSql.join("\n")).toContain("ud.route_profile_id = ?");
-    expect(fixture.db.preparedSql.join("\n")).toContain("mu.route_profile_id = ?");
+    expect(fixture.db.preparedSql.join("\n")).toContain("ud.plan_id = ?");
+    expect(fixture.db.preparedSql.join("\n")).toContain("mu.plan_id = ?");
     expect(fixture.db.preparedSql.join("\n")).toContain("ud.response_model = ?");
     expect(fixture.db.preparedBindings).toEqual(expect.arrayContaining([
       ["2026-06-24", userId, "codex.responses", "gpt-5.5-2026-07-01"],
@@ -1741,7 +1739,6 @@ describe("admin pages, accounts, and audit", () => {
       expect(fixture.db.audit[0]).toMatchObject({
         user_id: user.user.id,
         key_id: key.key.id,
-        route: "/backend-api/codex/responses",
         status: "ok",
         upstream_status: 200,
         response_id: "resp_stream_usage",
@@ -1796,7 +1793,6 @@ describe("admin pages, accounts, and audit", () => {
         total_tokens: 0
       });
       expect(fixture.db.audit[0]).toMatchObject({
-        route: "/backend-api/codex/responses",
         status: "ok",
         response_id: null,
         input_tokens: null,
@@ -1970,7 +1966,7 @@ describe("admin pages, accounts, and audit", () => {
     fixture.db.seedUsage({
       user_id: "usr_old",
       day: "2026-05-01",
-      route_profile_id: "N/A",
+      plan_id: "codex.responses",
       response_model: "N/A",
       requests: 10
     });
@@ -1983,7 +1979,7 @@ describe("admin pages, accounts, and audit", () => {
       cutoff: "2026-05-25T00:00:00.000Z"
     });
     expect(fixture.db.audit.map((row) => row.id)).toEqual(["fresh"]);
-    expect(fixture.db.usageDaily.get("usr_old:2026-05-01:N/A:N/A")).toMatchObject({ requests: 10 });
+    expect(fixture.db.usageDaily.get("usr_old:2026-05-01:codex.responses:N/A")).toMatchObject({ requests: 10 });
   });
 
   it("runs scheduled request_audit cleanup with the admin retention logic", async () => {
@@ -1997,7 +1993,7 @@ describe("admin pages, accounts, and audit", () => {
       fixture.db.seedUsage({
         user_id: "usr_old",
         day: "2026-06-01",
-        route_profile_id: "N/A",
+        plan_id: "codex.responses",
         response_model: "N/A",
         requests: 3
       });
@@ -2017,7 +2013,7 @@ describe("admin pages, accounts, and audit", () => {
 
       expect(fixture.db.audit.map((row) => row.id)).toEqual(["fresh"]);
       expect(fixture.db.videoJobs.map((row) => row.request_id_hash)).toEqual(["fresh"]);
-      expect(fixture.db.usageDaily.get("usr_old:2026-06-01:N/A:N/A")).toMatchObject({ requests: 3 });
+      expect(fixture.db.usageDaily.get("usr_old:2026-06-01:codex.responses:N/A")).toMatchObject({ requests: 3 });
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"retention_days\":10"));
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"cutoff\":\"2026-06-14T00:00:00.000Z\""));
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"video_jobs_deleted\":1"));
@@ -2108,7 +2104,7 @@ function usageRow(row: Partial<UsageSummaryRow> & Pick<UsageSummaryRow, "first_d
   const { model, ...rest } = row;
   return {
     ...zeroUsageTotals(),
-    route_profile_id: row.route_profile_id ?? "codex.responses",
+    plan_id: row.plan_id ?? "codex.responses",
     response_model: row.response_model ?? model,
     ...rest
   };

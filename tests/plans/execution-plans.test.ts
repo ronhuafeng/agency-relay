@@ -205,13 +205,6 @@ describe("Execution Plans", () => {
     });
     expect(executionPlanPresentation("grok.production.images_generations").usageLabel).toBe("Grok 图像");
     expect(executionPlanPresentation("xai.production.video").usageLabel).toBe("xAI 视频");
-    expect(executionPlanPresentation("codex.historical.responses")).toEqual({
-      clientLabel: "Codex",
-      usageLabel: "Codex",
-      usageObserver: "responses",
-      costBasis: "openai_standard"
-    });
-    expect(executionPlanPresentation("N/A").usageLabel).toBe("历史记录 · 来源未记录");
     expect(executionPlanPresentation("xai.unknown")).toEqual({
       clientLabel: "Client",
       usageLabel: "xai.unknown",

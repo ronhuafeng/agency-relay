@@ -16,6 +16,8 @@ export async function createConsoleSession(env: Env, principal: Pick<ConsolePrin
   }
   const token = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
   const expires = new Date(now.getTime() + SESSION_SECONDS * 1000);
+  // An expired session can never authenticate; the next login removes it.
+  await env.DB.prepare("DELETE FROM console_sessions WHERE expires_at <= ?").bind(nowIso(now)).run();
   // The identity snapshot comes from verified login resolution. Never upgrade a stale
   // login to a newer epoch after email migration or disable/re-enable.
   const result = await env.DB.prepare(

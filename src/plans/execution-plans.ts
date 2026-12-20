@@ -1271,26 +1271,9 @@ export interface ExecutionPlanPresentation {
 
 /**
  * One exact projection for operator-facing Execution Plan labels and billing.
- * Historical ids are explicit exceptions. Unknown ids are never inferred.
+ * An id outside the catalog is shown as itself and never inferred.
  */
 export function executionPlanPresentation(planId: string): ExecutionPlanPresentation {
-  if (planId === "codex.historical.responses") {
-    return {
-      clientLabel: "Codex",
-      usageLabel: "Codex",
-      usageObserver: "responses",
-      costBasis: "openai_standard"
-    };
-  }
-  if (planId === "N/A") {
-    return {
-      clientLabel: "Client",
-      usageLabel: "历史记录 · 来源未记录",
-      usageObserver: "none",
-      costBasis: "none"
-    };
-  }
-
   const plan = PLAN_BY_ID.get(planId);
   if (!plan) {
     return {

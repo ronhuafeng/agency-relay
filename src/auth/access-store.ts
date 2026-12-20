@@ -27,10 +27,10 @@ export interface EndUserAuthCandidate {
   user: UserRow | null;
 }
 
-export async function createUser(env: Env, input: { id?: string; email?: string | null; status?: string }, now = new Date()): Promise<UserRow> {
-  const requested = input.email ?? null;
-  const canonical = requested == null || requested.trim() === "" ? null : canonicalMailbox(requested);
-  if (requested != null && requested.trim() !== "" && canonical == null) {
+/** A person is created by mailbox. A service account is created by name in service-accounts. */
+export async function createUser(env: Env, input: { id?: string; email: string; status?: string }, now = new Date()): Promise<UserRow> {
+  const canonical = canonicalMailbox(input.email);
+  if (canonical == null) {
     throw new HttpError(400, "Enter a valid email address.", "invalid_request_error", "invalid_email");
   }
   const row: UserRow = {
@@ -39,21 +39,16 @@ export async function createUser(env: Env, input: { id?: string; email?: string 
     canonical_email: canonical,
     role: "user",
     status: input.status ?? "active",
-    login_capable: canonical ? 1 : 0,
-    account_kind: canonical ? "human" : "legacy_unresolved",
+    login_capable: 1,
+    account_kind: "human",
     created_at: nowIso(now),
     updated_at: nowIso(now)
   };
-  const result = canonical
-    ? await env.DB.prepare(
-      `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
-       SELECT ?, ?, ?, 'user', ?, 1, 'human', ?, ?
-       WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?)`
-    ).bind(row.id, canonical, canonical, row.status, row.created_at, row.updated_at, canonical).run()
-    : await env.DB.prepare(
-      `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
-       VALUES (?, NULL, NULL, 'user', ?, 0, 'legacy_unresolved', ?, ?)`
-    ).bind(row.id, row.status, row.created_at, row.updated_at).run();
+  const result = await env.DB.prepare(
+    `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
+     SELECT ?, ?, ?, 'user', ?, 1, 'human', ?, ?
+     WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?)`
+  ).bind(row.id, canonical, canonical, row.status, row.created_at, row.updated_at, canonical).run();
   if (d1ChangeCount(result) !== 1) {
     throw emailConflict();
   }

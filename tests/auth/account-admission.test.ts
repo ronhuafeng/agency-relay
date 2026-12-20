@@ -1,4 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitCodexAdmission } from "../../src/auth/account-admission";
@@ -12,7 +11,7 @@ import {
 import { resolveCredentialSlot } from "../../src/auth/slots";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { readTokenResult } from "../../src/auth/token-result";
-import { createCodexAuth, getCodexAuth } from "../../src/codex/credential-store";
+import { getCodexAuth } from "../../src/codex/credential-store";
 import { readDailyUsageSettings, saveDailyUsageSettings } from "../../src/codex/daily-usage";
 import { decryptJson, hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
@@ -36,25 +35,6 @@ const OPERATOR: CredentialActor = { ...ACTOR, kind: "admin_secret", userId: null
 // helper organization may change without changing these persisted outcomes.
 describe("ChatGPT account admission", () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
-
-  it("migrates existing accounts as enabled without rewriting their data or sticky assignments", async () => {
-    const migration = "0039_codex_account_admission.sql";
-    const migrations = readdirSync(new URL("../../migrations/", import.meta.url))
-      .filter(name => /^\d{4}_.+\.sql$/.test(name) && name < migration).sort();
-    const f = fixture({ migrations });
-    const before = preserved(f.db.sqlite);
-    const accounts = f.db.sqlite.prepare("SELECT * FROM codex_auths ORDER BY id").all();
-    f.db.sqlite.exec(readFileSync(new URL(`../../migrations/${migration}`, import.meta.url), "utf8"));
-    expect(f.db.sqlite.prepare("SELECT id, admission_state FROM codex_auths ORDER BY id").all()).toEqual([
-      { id: "account_a", admission_state: "enabled" }, { id: "account_b", admission_state: "enabled" }
-    ]);
-    expect(f.db.sqlite.prepare("SELECT * FROM codex_auths ORDER BY id").all()
-      .map(({ admission_state: _state, ...row }) => row)).toEqual(accounts);
-    expect(preserved(f.db.sqlite)).toEqual(before);
-    expect(await createCodexAuth(f.env, { label: "New account" }, NOW)).toMatchObject({ admission_state: "enabled" });
-    expect(() => f.db.sqlite.exec("UPDATE codex_auths SET admission_state='unknown' WHERE id='account_a'"))
-      .toThrow(/CHECK constraint failed/);
-  });
 
   it("repeated pause/resume preserves credentials, keys, defaults, allowances and historical usage", async () => {
     const f = fixture();
@@ -624,7 +604,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
       VALUES ('owner','${CODEX}',40,'t','t');
     INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
       VALUES ('owner','${CODEX}','2026-09-01',7,7,'2026-09-05T00:00:00.000Z');
-    INSERT INTO usage_daily (user_id,day,route_profile_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
+    INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
       VALUES ('owner','2026-09-05','codex.responses','synthetic-model',7,7,100,'2026-09-05T00:00:00.000Z');`);
   if (!options.migrations) db.sqlite.exec("INSERT INTO xai_connection_access (user_id,account_id,updated_at) VALUES ('owner','account_a','t')");
   for (const [id, grants] of [["key_a", [CODEX]], ["key_b", [CODEX]], ["key_grok", [GROK, XAI]]] as const) {

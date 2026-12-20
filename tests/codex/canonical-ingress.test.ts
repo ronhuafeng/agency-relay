@@ -55,7 +55,6 @@ describe("canonical Codex ingress", () => {
         egressUrl: `${EGRESS}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`,
         output: MODELS_BODY,
         plan: "codex.models",
-        route: "/backend-api/codex/models",
         charge: 0,
         usageRequests: null
       },
@@ -67,7 +66,6 @@ describe("canonical Codex ingress", () => {
         egressUrl: `${EGRESS}/backend-api/codex/responses?future=keep%2F1`,
         output: RESPONSES_SSE,
         plan: "codex.responses",
-        route: "/backend-api/codex/responses",
         charge: 1,
         usageRequests: 1
       },
@@ -79,7 +77,6 @@ describe("canonical Codex ingress", () => {
         egressUrl: `${EGRESS}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
         output: OPAQUE_SSE,
         plan: "codex.realtime_calls",
-        route: "/backend-api/codex/realtime/calls",
         charge: 1,
         usageRequests: null
       },
@@ -91,7 +88,6 @@ describe("canonical Codex ingress", () => {
         egressUrl: `${EGRESS}/backend-api/codex/live?client=selected`,
         output: OPAQUE_SSE,
         plan: "codex.live",
-        route: "/backend-api/codex/live",
         charge: 1,
         usageRequests: null
       },
@@ -103,7 +99,6 @@ describe("canonical Codex ingress", () => {
         egressUrl: `${EGRESS}/backend-api/transcribe?language=en`,
         output: OPAQUE_SSE,
         plan: "codex.audio_transcriptions",
-        route: "/backend-api/transcribe",
         charge: 1,
         usageRequests: null
       }
@@ -113,30 +108,29 @@ describe("canonical Codex ingress", () => {
       const first = await dispatch(fixture, item.canonical, key.api_key, user.user.id, item.method, item.body);
       const second = await dispatch(fixture, item.legacy, key.api_key, user.user.id, item.method, item.body);
       for (const result of [first, second]) {
-        expect(result.response.status, item.route).toBe(200);
-        expect(result.text, item.route).toBe(item.output);
-        expect(result.fetchCount, item.route).toBe(1);
-        expect(result.call?.url, item.route).toBe(item.egressUrl);
-        expect(result.call?.method, item.route).toBe(item.method);
-        expect(result.call?.authorization, item.route).toBe("Bearer shared_access");
-        expect(result.call?.authorization, item.route).not.toContain(key.api_key);
-        expect(result.call?.headers.get("Chatgpt-Account-Id"), item.route).toBe("acct_shared");
-        expect(result.call?.headers.get("X-Egress-Secret"), item.route).toBe("egress-secret");
-        expect(result.call?.headers.get("X-Future-Codex-Header"), item.route).toBe("preserve-me");
-        expect(result.call?.url, item.route).not.toContain("api.openai.com");
-        expect(result.call?.rawBody, item.route).toEqual(item.body ?? new Uint8Array());
-        expect(result.audits, item.route).toEqual([
+        expect(result.response.status, item.plan).toBe(200);
+        expect(result.text, item.plan).toBe(item.output);
+        expect(result.fetchCount, item.plan).toBe(1);
+        expect(result.call?.url, item.plan).toBe(item.egressUrl);
+        expect(result.call?.method, item.plan).toBe(item.method);
+        expect(result.call?.authorization, item.plan).toBe("Bearer shared_access");
+        expect(result.call?.authorization, item.plan).not.toContain(key.api_key);
+        expect(result.call?.headers.get("Chatgpt-Account-Id"), item.plan).toBe("acct_shared");
+        expect(result.call?.headers.get("X-Egress-Secret"), item.plan).toBe("egress-secret");
+        expect(result.call?.headers.get("X-Future-Codex-Header"), item.plan).toBe("preserve-me");
+        expect(result.call?.url, item.plan).not.toContain("api.openai.com");
+        expect(result.call?.rawBody, item.plan).toEqual(item.body ?? new Uint8Array());
+        expect(result.audits, item.plan).toEqual([
           expect.objectContaining({
             user_id: user.user.id,
             key_id: key.key.id,
-            route_profile_id: item.plan,
-            route: item.route,
+            plan_id: item.plan,
             status: "ok",
             upstream_status: 200
           })
         ]);
-        expect(result.credit.consumed - result.creditBefore.consumed, item.route).toBe(item.charge);
-        expect(result.credit.admitted - result.creditBefore.admitted, item.route).toBe(item.charge);
+        expect(result.credit.consumed - result.creditBefore.consumed, item.plan).toBe(item.charge);
+        expect(result.credit.admitted - result.creditBefore.admitted, item.plan).toBe(item.charge);
       }
       expect(second.call?.url).toBe(first.call?.url);
       expect(second.call?.method).toBe(first.call?.method);
@@ -328,8 +322,7 @@ describe("canonical Codex ingress", () => {
     expect(fixture.fetchCalls[0]?.authorization).toBe("Bearer grok-production-provider-secret");
     expect(fixture.fetchCalls[0]?.authorization).not.toBe("Bearer shared_access");
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      route_profile_id: "grok.production.models",
-      route: "/v1/models"
+      plan_id: "grok.production.models",
     });
 
     const xai = await handleRequest(new Request("https://xai.trustedtunnel.app/v1/models", {
