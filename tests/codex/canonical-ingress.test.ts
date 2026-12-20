@@ -163,6 +163,50 @@ describe("canonical Codex ingress", () => {
     expect(mixedCase.text).toBe(MODELS_BODY);
   });
 
+  it("forwards a multipart realtime call and its Codex client headers byte for byte", async () => {
+    const fixture = makeFixture();
+    const user = await createUser(fixture, "realtime-calls@example.com");
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
+    await importSharedAuth(fixture);
+    const body = [
+      "--codex-realtime-call-boundary\r",
+      "Content-Disposition: form-data; name=\"sdp\"\r",
+      "Content-Type: application/sdp\r",
+      "\r",
+      "v=offer\r",
+      "\r",
+      "--codex-realtime-call-boundary\r",
+      "Content-Disposition: form-data; name=\"session\"\r",
+      "Content-Type: application/json\r",
+      "\r",
+      "{\"type\":\"quicksilver\",\"model\":\"gpt-realtime-1.5\"}\r",
+      "--codex-realtime-call-boundary--\r",
+      ""
+    ].join("\n");
+    const calls = await handleRequest(new Request(`${CODEX}/v1/realtime/calls?intent=quicksilver&architecture=avas`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key.api_key}`,
+        "Content-Type": "multipart/form-data; boundary=codex-realtime-call-boundary",
+        "OpenAI-Alpha": "quicksilver=v1",
+        Originator: "codex_cli_rs"
+      },
+      body
+    }), fixture.env, fixture.ctx, fixture.deps);
+    expect(calls.status).toBe(200);
+    expect(fixture.fetchCalls).toHaveLength(1);
+    const [call] = fixture.fetchCalls;
+    expect(call).toMatchObject({
+      url: `${EGRESS}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
+      method: "POST",
+      authorization: "Bearer shared_access"
+    });
+    expect(call!.rawBody).toEqual(new TextEncoder().encode(body));
+    expect(call!.headers.get("Content-Type")).toBe("multipart/form-data; boundary=codex-realtime-call-boundary");
+    expect(call!.headers.get("OpenAI-Alpha")).toBe("quicksilver=v1");
+    expect(call!.headers.get("Originator")).toBe("codex_cli_rs");
+  });
+
   it("forwards canonical and legacy Responses upgrades with the selected account", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "upgrade@example.com");
