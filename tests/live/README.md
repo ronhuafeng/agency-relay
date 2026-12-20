@@ -98,18 +98,7 @@ pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.
 
 ## Selection and ownership
 
-`.github/workflows/live.yml` is the single entry point. Each normal job selects a single test file. The manual personal scope groups the three API files above. Focused STT reuses one test in the WebSocket file. Jobs that wait for the same parent, and that no other job waits for, are legs of one matrix: Grok Audio and Files, and the seven xAI capabilities after Responses. Each leg is still a separate job with its own file and timeout, and a failed leg does not cancel the others. [The Live configuration](../../vitest.live.config.ts) runs files one at a time. `.github/actions/setup/action.yml` only prepares the pinned Node/pnpm environment for these jobs; it does not select or wrap tests.
-
-`needs` follows a result dependency, not a directory:
-
-- In Full, Reachability checks `/healthz` on the three production hosts before the normal provider graph.
-- Codex runs Catalog, then Contract, then Responses. Realtime and the Codex CLI wait for Responses.
-- Grok runs Catalog, then Responses. Audio, Files, Images, Videos and the Grok text CLI wait for Responses. The Grok image CLI waits for Images. The Grok video CLI waits for Videos. The video owner check uses the separate `agency-relay-2` Grok key. It does not create a user or use the admin secret.
-- xAI runs Catalog, then Responses. Audio, Files, Images, Videos, WebSocket, Resources and Public URL wait for Responses. Responses also receives the Grok surface key because that file checks cross-surface denial.
-- Authority · Access waits only for Reachability. Authority · Credits waits only for Reachability; it creates its own user.
-- Accounting · Billing waits until every Job that can write the Codex Responses, Grok Responses, Grok Images or Grok Videos ledgers has finished. It still runs when one of those Jobs failed, and it does not run after cancellation. Its own calls must be the only new rows in that window.
-
-Schedules and manual Full runs use the normal graph. Codex Media, Video, Diagnostics and Personal are manual only. One scope runs at a time. A failed parent skips its children. Each file runs once. A new Live file needs its own Job, or its own leg in a matrix whose parent it shares, and an explicit `needs` edge. Do not add it by widening a directory glob.
+[The Live workflow](../../.github/workflows/live.yml) is the single entry point; it owns the jobs, scopes, schedule and `needs` graph. Each job, or matrix leg, runs one test file once, and [the Live configuration](../../vitest.live.config.ts) runs files one at a time. A `needs` edge follows a result dependency, not a directory: a failed parent skips its children, and Accounting · Billing waits for every job that can write the ledgers it checks so that its own calls are the only new rows in its window. A new Live file needs its own job or matrix leg and an explicit `needs` edge; do not add it by widening a directory glob. A selected job fails when its credential is missing; it never skips.
 
 Credit-Reconciliation runs only
 the fixed Credit reconciliation Job: three successful Responses invocations,
@@ -174,7 +163,7 @@ its separate limit; the CI Job still has its declared overall cancellation bound
 
 This suite still does **not** establish successful xAI Batch submission/results/cancel, deferred Chat completion retrieval, Documents Search, or creation of realtime client secrets. Those shared-authority workflows require explicit valid fixtures and honest independent outcome oracles before being counted as covered. Deployed Feishu login and production MCP authorization are separate release acceptance boundaries.
 
-See [surfaces](../../docs/product/surfaces.md) for the exact Plan allowlists and [verification gates](../../docs/develop/gates.md) for the L2/L3 evidence boundary. No executed Live history or key availability is inferred from this source tree.
+See the [execution plans](../../src/plans/execution-plans.ts) for the exact Plan allowlists and [verification gates](../../docs/develop/gates.md) for the L2/L3 evidence boundary. No executed Live history or key availability is inferred from this source tree.
 
 ### Online verification scenarios
 

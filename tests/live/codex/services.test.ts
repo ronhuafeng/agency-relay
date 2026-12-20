@@ -5,7 +5,6 @@ import { parseJson } from "../runtime";
 
 // These examples are independent of the production route map. No mutation targets
 // are selected from a member's inventory. Never print an upstream object or URL.
-const probe = it.runIf(Boolean(process.env.LIVE_PERSONAL_CHATGPT_TEST_KEY?.trim()));
 const base = "/backend-api";
 const wham = base + "/wham";
 const key = () => env("LIVE_PERSONAL_CHATGPT_TEST_KEY");
@@ -38,7 +37,7 @@ for (const path of [
   "/analytics/daily-workspace-usage-counts" + workspace,
   "/analytics/daily-plugin-usage-metrics" + workspace + "&top_plugin_limit=5",
   "/analytics/daily-skill-usage-metrics" + workspace + "&top_skill_limit=5"
-]) probe("GET " + wham + path.split("?")[0], async () => { await query(wham + path); });
+]) it("GET " + wham + path.split("?")[0], async () => { await query(wham + path); });
 
 for (const path of [
   "/v1/organization-messages", "/v1/usage/me", "/v2/models?limit=5", base + "/codex/config/bundle",
@@ -47,7 +46,7 @@ for (const path of [
   base + "/ps/plugins/workspace/shared?limit=5", base + "/ps/plugins/workspace/created?limit=5",
   base + "/ps/plugins/search?q=docs&limit=5", base + "/ps/plugins/installed?limit=5",
   base + "/ps/plugins/signing-keys", base + "/plugins/featured?platform=codex"
-]) probe("GET " + path.split("?")[0], async () => { await query(path); });
+]) it("GET " + path.split("?")[0], async () => { await query(path); });
 
 for (const [path, body] of [
   [wham + "/usage/thread_usage/query_v2", { threads: [{thread_id: thread, descendant_thread_ids: []}] }],
@@ -56,9 +55,9 @@ for (const [path, body] of [
   ["/v1/analytics/codex/turn-costs", {turn_ids: [turn]}],
   [wham + "/statsig/bootstrap", {target_app: "PUBLIC-EVERYTHING-LEAKS-codex-cli", stable_id: randomUUID(),
     app_version: "0.1.0", locale: "en-US", system_name: process.platform, system_version: "1", window_type: "cli", brand_name: "codex"}]
-] as const) probe("POST " + path, async () => { await query(path, body); });
+] as const) it("POST " + path, async () => { await query(path, body); });
 
-probe("POST /backend-api/codex/memories/trace_summarize", async () => {
+it("POST /backend-api/codex/memories/trace_summarize", async () => {
   const value = await query(base + "/codex/memories/trace_summarize", {
     model: process.env.LIVE_MEMORY_MODEL || "gpt-5.4-mini",
     traces: [{id: randomUUID(), metadata: {source_path: "example.json"}, items: [
@@ -75,13 +74,13 @@ async function listPlugins() {
 }
 let catalog: ReturnType<typeof listPlugins> | undefined;
 const plugins = () => catalog ??= listPlugins();
-probe("GET /backend-api/ps/plugins/list", async () => { await plugins(); });
-probe("GET /backend-api/ps/plugins/{plugin_id}", async ctx => {
+it("GET /backend-api/ps/plugins/list", async () => { await plugins(); });
+it("GET /backend-api/ps/plugins/{plugin_id}", async ctx => {
   const id = (await plugins()).find(p => safe(p.id))?.id;
   if (!safe(id)) return ctx.skip("No plugin");
   await query(base + "/ps/plugins/" + id);
 });
-probe("GET /backend-api/ps/plugins/{plugin_id}/skills/{skill_name}", async ctx => {
+it("GET /backend-api/ps/plugins/{plugin_id}/skills/{skill_name}", async ctx => {
   for (const plugin of await plugins()) {
     if (!safe(plugin.id) || !isRecord(plugin.release) || !Array.isArray(plugin.release.skills)) continue;
     const name = plugin.release.skills.find(s => safe(s?.name))?.name;
@@ -92,7 +91,7 @@ probe("GET /backend-api/ps/plugins/{plugin_id}/skills/{skill_name}", async ctx =
   }
   ctx.skip("No catalog skill");
 });
-probe("POST /backend-api/ps/apps/batch", async ctx => {
+it("POST /backend-api/ps/apps/batch", async ctx => {
   const id = (await plugins()).flatMap(p => isRecord(p.release) && Array.isArray(p.release.app_ids) ? p.release.app_ids : []).find(safe);
   if (!id) return ctx.skip("No catalog app");
   await query(base + "/ps/apps/batch", {app_ids: [id], include_tools: false});
@@ -105,8 +104,8 @@ async function listSkills() {
 }
 let inventory: ReturnType<typeof listSkills> | undefined;
 const skills = () => inventory ??= listSkills();
-probe("GET /backend-api/hazelnuts", async () => { await skills(); });
-probe("POST /backend-api/hazelnuts/{skill_id}/files/download", async ctx => {
+it("GET /backend-api/hazelnuts", async () => { await skills(); });
+it("POST /backend-api/hazelnuts/{skill_id}/files/download", async ctx => {
   const skill = (await skills()).find(s => safe(s.id) && isRecord(s.files) && Object.hasOwn(s.files, "SKILL.md")
     && isRecord(s.permissions) && s.permissions.can_read === true);
   if (!skill) return ctx.skip("No readable account skill");
@@ -116,13 +115,13 @@ probe("POST /backend-api/hazelnuts/{skill_id}/files/download", async ctx => {
   if (file.status !== 200 || !file.bytes.length) throw new Error("Skill download HTTP " + file.status);
 });
 
-probe("GET /backend-api/wham/remote/control/environments/{environment_id}/clients", async ctx => {
+it("GET /backend-api/wham/remote/control/environments/{environment_id}/clients", async ctx => {
   const id = process.env.LIVE_REMOTE_ENVIRONMENT_ID;
   if (!safe(id)) return ctx.skip("No enrolled environment");
   await query(wham + "/remote/control/environments/" + id + "/clients?limit=5");
 });
 
-probe("MCP /backend-api/ps/mcp", async () => {
+it("MCP /backend-api/ps/mcp", async () => {
   // Protocol negotiation only. Never invoke a connected tool.
   const response = await call(HOST.codex + base + "/ps/mcp", key(), {
     method: "POST", redirect: "manual", headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },

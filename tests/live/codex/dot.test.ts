@@ -7,9 +7,8 @@ import { uploadAndRead } from "./attachment";
 
 const base = HOST.codex + "/backend-api";
 const key = () => env("LIVE_PERSONAL_CHATGPT_TEST_KEY");
-const enabled = Boolean(process.env.LIVE_PERSONAL_CHATGPT_TEST_KEY?.trim());
-const writes = enabled && process.env.LIVE_DOT_WRITE === "1";
-const probe = it.runIf(enabled);
+// A selected Dot run fails without the dedicated personal key; only writes and shared DMs are opt-in.
+const writes = process.env.LIVE_DOT_WRITE === "1";
 const segment = (value: unknown): value is string => typeof value === "string" && /^[\w~-]{1,200}$/.test(value);
 
 async function request(path: string, method = "GET", data?: object) {
@@ -41,14 +40,14 @@ async function catalog() {
   }
 }
 
-probe("reads the account inventory", async () => {
+it("reads the account inventory", async () => {
   const inventory = await json("/wham/accounts/check");
   if (!Array.isArray(inventory.accounts) || !inventory.accounts.length) throw new Error("No account inventory");
 });
 
-probe("lists available Dots", async () => { await catalog(); });
+it("lists available Dots", async () => { await catalog(); });
 
-probe("opens the primary Dot profile", async () => {
+it("opens the primary Dot profile", async () => {
   const { profile } = await json("/tbo/primary");
   if (profile !== null && (!isRecord(profile) || !segment(profile.id))) throw new Error("Invalid primary profile");
 });
@@ -79,9 +78,9 @@ async function personalRoom() {
 let selected: ReturnType<typeof personalRoom> | undefined;
 const current = () => selected ??= personalRoom();
 
-probe("resolves the owner Dot and checks active room membership", async () => { await current(); });
+it("resolves the owner Dot and checks active room membership", async () => { await current(); });
 
-it.runIf(enabled && process.env.LIVE_DOT_SHARED_DM === "1")("opens a viewer DM for an explicitly selected shared Dot", async () => {
+it.runIf(process.env.LIVE_DOT_SHARED_DM === "1")("opens a viewer DM for an explicitly selected shared Dot", async () => {
   const id = env("LIVE_SHARED_DOT_ID");
   if (!segment(id) || !(await catalog()).some(d => d.id === id && d.scope === "shared")) throw new Error("Unknown shared Dot");
   const dm = await json("/messaging/dots/" + id + "/dm", "POST");
@@ -96,18 +95,18 @@ async function messages(path: string) {
   return page.items.filter(isRecord);
 }
 
-probe("reads a message page", async () => { await messages((await current()).path); });
-probe("reads selected Dot details", async () => {
+it("reads a message page", async () => { await messages((await current()).path); });
+it("reads selected Dot details", async () => {
   const { dot, id } = await current();
   const details = await json("/tbo/" + dot);
   if (details.id !== dot || details.messaging_room_id !== id) throw new Error("Unexpected Dot details");
 });
-probe("reads Dot automations", async () => {
+it("reads Dot automations", async () => {
   const { dot } = await current();
   if (!Array.isArray((await json("/tbo/" + dot + "/automations?limit=100")).items)) throw new Error("Missing automations");
 });
 
-probe("opens a presence stream and receives the room lease", async () => {
+it("opens a presence stream and receives the room lease", async () => {
   const { id, path } = await current();
   const response = await fetchLive(base + path + "/live", { method: "POST", redirect: "error",
     headers: { Authorization: "Bearer " + key(), Accept: "text/event-stream" }, signal: AbortSignal.timeout(20000) });
@@ -130,7 +129,7 @@ probe("opens a presence stream and receives the room lease", async () => {
   } finally { await reader.cancel(); }
 });
 
-probe("subscribes to messaging and room events without forwarding a Relay key", async () => {
+it("subscribes to messaging and room events without forwarding a Relay key", async () => {
   const { id } = await current();
   const result = await json("/celsius/ws/user");
   if (typeof result.websocket_url !== "string" || !URL.canParse(result.websocket_url)) throw new Error("Missing notification URL");
