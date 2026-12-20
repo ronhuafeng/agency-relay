@@ -90,10 +90,7 @@ The [request classifier](../../src/console/request.ts) also accepts the followin
 | Interface | Contract outside the normal UI flow |
 | --- | --- |
 | `GET /me/service-accounts`, `GET /me/subscriptions`, `GET /me/service-availability`, `GET /runtime/integrations` | Direct read models. The workspace obtains its summaries on the server. |
-| `GET /me/service-accounts/{service}/setup` | Alternate document address for delegated configuration. |
 | `GET P/credits`, `GET P/keys` | Explicit reads for the owner. The service scope is checked again after reads. |
 | `POST P/keys`, `POST P/keys/{key}/replace`, `POST P/keys/revoke-all`, `PATCH P/keys/{key}`, `DELETE P/keys/{key}` | Programmatic key management. Browser forms use the scoped UI routes above. |
-| `POST /admin/ui/credit-defaults/{surface}` | Single-service update. The current policy editor submits all three together. |
-| `GET /admin/console.js` | Compatibility address for the console client. Current documents point to content-addressed assets. |
 
 Service execution, MCP registration/token exchange and operator-only APIs are separate consumers. A route existing in [the router](../../src/router.ts) does not establish a website call. Copying, selecting a client, opening an editor, computing a file or expanding local details does not submit a command. The site cannot observe installation of a downloaded file.
