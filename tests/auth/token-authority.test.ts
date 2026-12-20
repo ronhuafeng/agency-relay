@@ -334,6 +334,7 @@ describe("TokenAuthority", () => {
 
       await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
       expect(await fixture.storage.get(provider.key)).toBeUndefined();
+      expect(await fixture.storage.get("lifecycle_generation")).toBeUndefined();
       expect(fixture.storage.alarmAt).toBeUndefined();
       expect(fixture.db.statusOf(provider.id)).toBe("active");
       await expect(fixture.authority.purge(provider.kind)).resolves.toEqual({ cleared: false });

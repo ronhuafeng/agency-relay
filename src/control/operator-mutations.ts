@@ -15,7 +15,7 @@ import {
   revokeKey,
   type IssuedApiKey as PolicyIssuedKey
 } from "../auth/api-keys";
-import { defaultCredentialProbe, disconnectCredential, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
+import { defaultCredentialProbe, disconnectCredential, selectIssuanceDefaults, type CredentialKind, type OrganizationSurface } from "../auth/credential-defaults";
 import { revokeStoredTokens, tokenAuthority } from "../auth/token-authority-stub";
 import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "../auth/authenticate";
 import {
@@ -535,7 +535,10 @@ export async function setCodexAdmission(ctx: OperatorMutationContext, authId: st
   return commitCodexAdmission(ctx.env, operatorActor(ctx), authId, state, ctx.now);
 }
 
-/** Disconnect one ChatGPT Credential Account. Live bindings block this path. */
+/**
+ * Disconnect one ChatGPT Credential Account. Live bindings block this path. An id with
+ * no ChatGPT row only clears token storage left behind by a deleted row.
+ */
 export async function logoutCodexCredential(
   ctx: OperatorMutationContext,
   authId: string
@@ -545,8 +548,8 @@ export async function logoutCodexCredential(
   completion: "complete" | "partial";
   token_cleanup: "cleared" | "failed";
   recovery?: "retry_cleanup";
-}> {
-  await requireCodexAuth(ctx, authId);
+} | OrphanedStoragePurge> {
+  if (!await getCodexAuth(ctx.env, authId)) return purgeOrphanedStorage(ctx, "codex", authId);
   const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
     kind: "codex",
     account_id: authId
@@ -781,35 +784,22 @@ export async function refreshGrokCredential(
   };
 }
 
-/** Sever subscription credential (Logout). Live bindings block an existing account. */
+/**
+ * Sever subscription credential (Logout). Live bindings block an existing account. An id
+ * with no Grok row only clears token storage left behind by a deleted row.
+ */
 export async function logoutGrokCredential(
   ctx: OperatorMutationContext,
   accountId: string
 ): Promise<{
   account_id: string;
   revoked: true;
-  d1: "revoked" | "absent";
-  storage_cleared?: boolean;
-  completion?: "complete" | "partial";
-  token_cleanup?: "cleared" | "failed";
+  d1: "revoked";
+  completion: "complete" | "partial";
+  token_cleanup: "cleared" | "failed";
   recovery?: "retry_cleanup";
-}> {
-  const account = await getSubscriptionAccount(ctx.env, accountId);
-  if (!account) {
-    const cleared = await tokenAuthority(ctx.env, "grok", accountId).purge();
-    await audit(ctx, {
-      action: "credential.grok_storage_purge",
-      targetType: "credential",
-      targetId: accountId,
-      meta: { d1: "absent", storage_cleared: cleared.cleared }
-    });
-    return {
-      account_id: accountId,
-      revoked: true,
-      d1: "absent",
-      storage_cleared: cleared.cleared
-    };
-  }
+} | OrphanedStoragePurge> {
+  if (!await getSubscriptionAccount(ctx.env, accountId)) return purgeOrphanedStorage(ctx, "grok", accountId);
   const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
     kind: "grok",
     account_id: accountId
@@ -822,6 +812,25 @@ export async function logoutGrokCredential(
     token_cleanup: outcome.token_cleanup,
     ...(outcome.recovery ? { recovery: outcome.recovery } : {})
   };
+}
+
+interface OrphanedStoragePurge {
+  account_id: string;
+  revoked: true;
+  d1: "absent";
+  storage_cleared: boolean;
+}
+
+/** Removes all token storage of a connection of this kind whose row no longer exists. */
+async function purgeOrphanedStorage(ctx: OperatorMutationContext, kind: CredentialKind, accountId: string): Promise<OrphanedStoragePurge> {
+  const { cleared } = await tokenAuthority(ctx.env, kind, accountId).purge();
+  await audit(ctx, {
+    action: "credential.storage_purge",
+    targetType: "credential",
+    targetId: accountId,
+    meta: { kind, d1: "absent", storage_cleared: cleared }
+  });
+  return { account_id: accountId, revoked: true, d1: "absent", storage_cleared: cleared };
 }
 
 function requireNonEmpty(value: string | null | undefined, field: string): string {
