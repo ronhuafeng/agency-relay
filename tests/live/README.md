@@ -4,7 +4,7 @@ All files under this directory use actual Agency Relay API keys and deployed Pro
 
 ## Codex API examples
 
-Use a scoped Relay test key in `MINI_ONLY_CODEX_SURFACE_API_KEY`. Never pass ChatGPT tokens to these examples. They spend real credits. For a CLI-free run choose **Codex-API** in [Live](../../.github/workflows/live.yml), or run the explicit files below with the pinned Node and pnpm versions. An unfiltered Live run includes external clients.
+Use a scoped Relay test key in `LIVE_ONLY_CODEX_SURFACE_API_KEY`. Never pass ChatGPT tokens to these examples. They spend real credits. For a CLI-free run choose **Codex-API** in [Live](../../.github/workflows/live.yml), or run the explicit files below with the pinned Node and pnpm versions. An unfiltered Live run includes external clients.
 
 ```sh
 pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/catalog.test.ts tests/live/codex/contract.test.ts tests/live/codex/core.test.ts tests/live/codex/realtime.test.ts tests/live/codex/media.test.ts tests/live/codex/video.test.ts
@@ -23,7 +23,7 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 ## Personal service queries
 
 Run `pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/services.test.ts --no-file-parallelism`
-with `MINI_PERSONAL_CHATGPT_TEST_KEY`. The examples use synthetic threads, a synthetic
+with `LIVE_PERSONAL_CHATGPT_TEST_KEY`. The examples use synthetic threads, a synthetic
 trace and a seven-day report window. Each admission uses Relay credit and the summary
 request can consume model quota. Override `LIVE_MEMORY_MODEL` for another available model.
 List plugins before loading app or skill details. Obtain readable account skills from the
@@ -39,16 +39,16 @@ a checked-in configuration, report or workflow input.
 ## Personal subscription
 
 Use an owner-issued Relay key bound to the member’s personal ChatGPT connection.
-The local example assumes `MINI_PERSONAL_CHATGPT_TEST_KEY` is already available in the process environment.
+The local example assumes `LIVE_PERSONAL_CHATGPT_TEST_KEY` is already available in the process environment.
 Keep OAuth tokens, key files and real room IDs outside the checkout.
 
 ```sh
-export MINI_ONLY_CODEX_SURFACE_API_KEY="$MINI_PERSONAL_CHATGPT_TEST_KEY"
+export LIVE_ONLY_CODEX_SURFACE_API_KEY="$LIVE_PERSONAL_CHATGPT_TEST_KEY"
 LIVE_REAPPLY_VOICE=1 pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
 ```
 
 The manual `Codex-Personal` workflow on `main` requires a separately provisioned
-`MINI_PERSONAL_CHATGPT_TEST_KEY` secret. It never uses the team key. It sends no
+`LIVE_PERSONAL_CHATGPT_TEST_KEY` secret. It never uses the team key. It sends no
 real room ID. It may spend credits and reports unavailable API operations as failures.
 Only dispatch it for an authorized test subscription.
 
@@ -57,7 +57,7 @@ Only dispatch it for an authorized test subscription.
 | Realtime and Live | Check the WebRTC call with both Sideband routes and the standalone Realtime WebSocket separately from standalone Live WebSockets. A Live session denial does not imply a failed Sideband connection. |
 | Voice preference | With `LIVE_REAPPLY_VOICE=1`, read the selected voice, PATCH the same value with an empty body and read it again. This checks acceptance of an unchanged setting. |
 | Realtime client credential | Request a 60-second credential, check value, expiry and no-store handling in memory. Issuance does not establish a downstream connection. |
-| Room attachment | Locally set `MINI_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and fetch Estuary content via Relay or use the issued HTTPS storage URL without credentials. Reject redirects. Local attachment checks require FFmpeg to compare decoded pixels. |
+| Room attachment | Locally set `LIVE_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and fetch Estuary content via Relay or use the issued HTTPS storage URL without credentials. Reject redirects. Local attachment checks require FFmpeg to compare decoded pixels. |
 | Content variants | The issuer can select `content`, `decryption_proxy` or `public_content/enc/{id}`. Never construct alternate signed URLs. A successful download covers only the issued variant. |
 | Video job | Attempt one four-second request and read back a returned job ID. The [Sora API is discontinued](https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation). The route remains available for diagnostics. |
 | Rejections | Random missing IDs exercise upload, metadata, three content routes and video status separately. These checks do not count as successful resource use. |
@@ -67,7 +67,7 @@ Do not retry uncertain creates. Keep media, credentials, SDP, signed links, tran
 ## Dot messaging
 
 The manual `Codex-Dot` scope runs [the Dot API client](codex/dot.test.ts) on main with
-`MINI_PERSONAL_CHATGPT_TEST_KEY`. It checks discovery, account inventory, room membership,
+`LIVE_PERSONAL_CHATGPT_TEST_KEY`. It checks discovery, account inventory, room membership,
 history, automation listing, SSE and the provider-issued notification socket. It signals
 presence but never sends messages or changes read receipts. Use a dedicated personal test key.
 
@@ -80,7 +80,7 @@ personally owned Dot or the only eligible personal entry. It sends a typing hear
 leaves one synthetic image and one message, adds and removes a reaction and marks the
 message read. Confirm the send by request ID in history even if the acknowledgement failed. Filter retries by test name. Never repeat an uncertain upload or message.
 Opening a shared viewer DM requires separate permission, `LIVE_DOT_SHARED_DM=1` and
-`MINI_SHARED_DOT_ID`. It does not select that DM for personal writes.
+`LIVE_SHARED_DOT_ID`. It does not select that DM for personal writes.
 
 ## Video conversation
 
@@ -110,9 +110,9 @@ pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/
 - Authority · Access waits only for Reachability. Authority · Credits waits only for Reachability; it creates its own user.
 - Accounting · Billing waits until every Job that can write the Codex Responses, Grok Responses, Grok Images or Grok Videos ledgers has finished. It still runs when one of those Jobs failed, and it does not run after cancellation. Its own calls must be the only new rows in that window.
 
-Schedules and manual Full runs use the normal graph. Codex Media, Video, Diagnostics and Personal are manual only. The selector rejects conflicting choices. Keep Full selected when using a legacy boolean. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
+Schedules and manual Full runs use the normal graph. Codex Media, Video, Diagnostics and Personal are manual only. One scope runs at a time. A failed parent skips its children. Each file runs once. A new Live file needs its own Job and an explicit `needs` edge. Do not add it by widening a directory glob.
 
-Credit-Reconciliation or legacy `credit_reconciliation_only=true` with the other selectors false runs only
+Credit-Reconciliation runs only
 the fixed Credit reconciliation Job: three successful Responses invocations,
 one Grok provider-rejected model invocation, one wrong-grant denial and required
 free catalog/operator reads. It changes no permissions, policies or bindings and
@@ -122,9 +122,9 @@ and audit identity readback by the release operator, as specified in
 [Credit operations](../../docs/operate/credits.md#live-acceptance). A Job PASS alone
 is not a complete receipt-identity proof or a full Live PASS.
 
-Full and the legacy `realtime_only=true` selector use one call with the first configured model. The latter runs only Realtime. Use Codex-Realtime for both requested models and the independent socket. A focused pass does not establish full Live acceptance.
+Full uses one Realtime call with the first configured model. Codex-Realtime runs both requested models and the independent socket. A focused pass does not establish full Live acceptance.
 
-xAI-Audio or legacy `audio_diagnostic=true` selects only the STT case in
+xAI-Audio selects only the STT case in
 [WebSocket](xai/websocket.test.ts). It sends the same fixture as the normal job.
 
 The PCM16 WAV reader accepts observed unknown-size data declarations

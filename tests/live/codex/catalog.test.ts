@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { HOST, call, env, expectJson, isRecord } from "../support";
 
 it("lists Codex models on both paths with a common selectable model", async () => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const clientBase = await call(`${HOST.codex}/backend-api/codex/models`, key);
   const publicBase = await call(`${HOST.codex}/v1/models`, key);
   expect(clientBase.status).toBe(200);

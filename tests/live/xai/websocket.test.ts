@@ -8,21 +8,21 @@ import { StorySocket, type SocketMessage } from "../websocket";
 const HOST = "https://xai.trustedtunnel.app";
 
 it("completes xAI Responses over a real WebSocket", async () => {
-  const key = requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const key = requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY");
   await responsesSocket(key, await languageModel(HOST, key));
 }, 240_000);
 
 it("completes xAI TTS over a real WebSocket", async () => {
-  const key = requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const key = requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY");
   await ttsSocket(key, await voiceId(key));
 }, 180_000);
 
 it("completes xAI STT over a real WebSocket", async () => {
-  await sttSocket(requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY"));
+  await sttSocket(requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY"));
 }, 180_000);
 
 it("completes xAI Realtime over a real WebSocket", async () => {
-  const key = requireEnv("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const key = requireEnv("LIVE_ONLY_XAI_SURFACE_API_KEY");
   await realtimeSocket(key, await voiceModel(key), await voiceId(key));
 }, 300_000);
 

@@ -5,7 +5,7 @@ import { SocketOutcome, assertResponseHasText } from "../oracles";
 import { assertNoSecret, isRecord, parseJson } from "../runtime";
 
 it.each(["/backend-api/codex/responses", "/v1/responses"])("completes Codex Responses over WebSocket at %s", async path => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
   const socket = await StorySocket.connect(HOST.codex.replace("https:", "wss:") + path, {
     Authorization: `Bearer ${key}`, "OpenAI-Beta": "responses_websockets=2026-02-06"
@@ -29,8 +29,8 @@ it.each(["/backend-api/codex/responses", "/v1/responses"])("completes Codex Resp
 }, 240_000);
 
 it("rejects a Codex response with an unknown stream option", async () => {
-  const model = await codexLanguageModel(env("MINI_ONLY_CODEX_SURFACE_API_KEY"));
-  const response = await call(`${HOST.codex}/backend-api/codex/responses`, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {
+  const model = await codexLanguageModel(env("LIVE_ONLY_CODEX_SURFACE_API_KEY"));
+  const response = await call(`${HOST.codex}/backend-api/codex/responses`, env("LIVE_ONLY_CODEX_SURFACE_API_KEY"), {
     method: "POST",
     headers: {
       Accept: "text/event-stream",
@@ -48,7 +48,7 @@ it("rejects a Codex response with an unknown stream option", async () => {
 });
 
 it.each(["/backend-api/codex/responses", "/v1/responses"])("rejects malformed JSON at %s", async path => {
-  const response = await call(HOST.codex + path, env("MINI_ONLY_CODEX_SURFACE_API_KEY"), {
+  const response = await call(HOST.codex + path, env("LIVE_ONLY_CODEX_SURFACE_API_KEY"), {
     method: "POST",
     headers: {
       Accept: "text/event-stream",
@@ -60,7 +60,7 @@ it.each(["/backend-api/codex/responses", "/v1/responses"])("rejects malformed JS
 });
 
 it("checks unary HTTP compatibility without counting a 400 as inference", async context => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
   const response = await call(`${HOST.codex}/backend-api/codex/responses`, key, {
     method: "POST",

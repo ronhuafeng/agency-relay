@@ -3,11 +3,11 @@ import { HOST, assertJsonShape, call, env, expectJson, isRecord } from "../suppo
 import { fetchLive, providerUrl, withCleanup } from "../runtime";
 
 it("creates and revokes a public URL only for a temporary synthetic xAI image file", async () => {
-  const apiKey = env("MINI_ONLY_XAI_SURFACE_API_KEY");
+  const apiKey = env("LIVE_ONLY_XAI_SURFACE_API_KEY");
   // Minimal valid 1x1 GIF; no real user document or upstream content is exposed.
   const pixel = Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACAUwAOw==", "base64");
   const form = new FormData();
-  form.append("file", new Blob([Uint8Array.from(pixel)], { type: "image/gif" }), "mini-live-probe.gif");
+  form.append("file", new Blob([Uint8Array.from(pixel)], { type: "image/gif" }), "relay-live-probe.gif");
   form.append("purpose", "assistants");
   const uploaded = expectJson(await call(`${HOST.xai}/v1/files`, apiKey, {
     method: "POST", body: form

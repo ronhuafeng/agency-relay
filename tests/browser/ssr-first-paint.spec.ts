@@ -83,7 +83,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
           // client picker proves enhancement; download still needs an explicit client.
           await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
         } else await page.waitForFunction(() => document.querySelector('#console-dialog-root') !== null
-          && typeof history.state?.miniEntry === 'string');
+          && typeof history.state?.relayEntry === 'string');
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         const after = await geometry(page); valid(after);
         expect(after.scrollPaddingTop, `${view} native and enhanced scroll inset agree`).toBe(before.scrollPaddingTop);

@@ -11,7 +11,7 @@ beforeEach(() => {
   browserLayout();
 });
 afterEach(() => {dispose?.(); dispose = null; vi.restoreAllMocks(); vi.unstubAllGlobals();});
-const html = (body: string): string => `<!doctype html><html><head><title>我的密钥 · Mini</title></head><body class="console-simple"><header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><main id="content">${body}</main></body></html>`;
+const html = (body: string): string => `<!doctype html><html><head><title>我的密钥 · Agency Relay</title></head><body class="console-simple"><header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><main id="content">${body}</main></body></html>`;
 describe("member mutation outcomes", () => {
   it.each(["response lost", "navigation abort"])("keeps unknown exit protection after transport rejects before beforeunload: %s", async failure => {
     let reject!: (error: Error) => void;

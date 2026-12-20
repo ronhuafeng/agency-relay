@@ -55,7 +55,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
       const reopen = page.getByRole('link', {name: '查看当前页面', exact: true});
       await expect(reopen).toHaveAttribute('href', target);
-      testInfo.annotations.push({type: 'history-reentry', description: 'Actual persisted pageshow on the original production Mini document; cleared content and exact GET recovery required'});
+      testInfo.annotations.push({type: 'history-reentry', description: 'Actual persisted pageshow on the original production Agency Relay document; cleared content and exact GET recovery required'});
       const loaded = page.waitForEvent('load');
       await reopen.click();
       await loaded;

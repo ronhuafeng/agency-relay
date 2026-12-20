@@ -45,7 +45,7 @@ Document known capabilities even before implementation or successful upstream ve
 
 ## Codex
 
-[Execution plans](../../src/plans/execution-plans.ts) own the exact method, path, Upgrade and Credit charge. Each plan also declares its upstream and historical alias paths, and never an egress: the [upstream table](../../src/plans/upstreams.ts) holds the egress policy for each destination origin; [plan paths](../../src/plans/plan-paths.ts) rewrites aliases without converting bodies. Unmatched operations fail before admission.
+[Execution plans](../../src/plans/execution-plans.ts) own the exact method, path, Upgrade and Credit charge. Each plan also declares its upstream and alias paths, and never an egress: the [upstream table](../../src/plans/upstreams.ts) holds the egress policy for each destination origin; [plan paths](../../src/plans/plan-paths.ts) rewrites aliases without converting bodies. Unmatched operations fail before admission.
 
 Use the API key's bound ChatGPT credential for each attempt. A personal connection must pass owner, session and credential-generation checks. Never fall back to another connection. Relay requires a personal connection for voice preference writes, private rooms and content, video job creation and status, and temporary Realtime credentials. See the [personal API examples](../../tests/live/README.md#personal-subscription). A returned temporary credential can outlive Relay authorization and must be kept private.
 

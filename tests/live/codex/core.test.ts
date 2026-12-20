@@ -4,7 +4,7 @@ import { HOST, call, codexLanguageModel, env } from "../support";
 import { completedSseText, compactionItem } from "../oracles";
 
 it.each(["/backend-api/codex/responses", "/v1/responses"])("streams the requested answer at %s", async path => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
   const response = await call(HOST.codex + path, key, {
     method: "POST",
@@ -26,7 +26,7 @@ it.each(["/backend-api/codex/responses", "/v1/responses"])("streams the requeste
 });
 
 it("compacts a Codex response", async () => {
-  const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+  const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
   const model = await codexLanguageModel(key);
   const remembered = `fact-${randomUUID()}`;
   const response = await call(`${HOST.codex}/backend-api/codex/responses`, key, {

@@ -30,9 +30,9 @@ it("requires a nonempty reply and a completed turn instead of a successful proce
 });
 
 it("does not inherit unrelated CI/provider credentials into third-party client environments", () => {
-  const client = createHome("mini-env-check-");
+  const client = createHome("relay-env-check-");
   try {
-    expect(Object.keys(client.baseEnv).some((name) => name.startsWith("MINI_"))).toBe(false);
+    expect(Object.keys(client.baseEnv).some((name) => name.startsWith("LIVE_"))).toBe(false);
     expect(client.baseEnv.OPENAI_API_KEY).toBeUndefined();
     expect(client.baseEnv.XAI_API_KEY).toBeUndefined();
     expect(client.baseEnv.HOME).toBe(client.home);

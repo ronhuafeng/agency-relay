@@ -100,8 +100,8 @@ function nativeCodexIdentity(
 }
 
 /**
- * Models catalog identity applies to the canonical plan path. The historical
- * path stays recognized for a direct caller that has not been aliased.
+ * Models catalog identity applies to the canonical plan path and to its alias,
+ * which a caller can reach before the alias is rewritten.
  */
 function isCodexModelsCatalog(pathname: string): boolean {
   return pathname === "/backend-api/codex/models" || pathname === "/v1/models";

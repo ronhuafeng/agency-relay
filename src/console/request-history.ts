@@ -83,15 +83,15 @@ const selection = `SELECT a.id, a.request_id, a.route_profile_id, a.route, a.use
   LEFT JOIN personal_codex_connections c ON c.codex_auth_id = a.codex_auth_id`;
 
 const reasons: Record<string, { reason: string; check: "key" | "person" | "diagnosis" }> = {
-  invalid_api_key: { reason: "Mini 记录了密钥验证拒绝", check: "key" },
-  scope_denied: { reason: "Mini 记录了服务权限拒绝", check: "key" },
-  surface_not_entitled: { reason: "Mini 记录了服务未启用", check: "person" },
-  surface_credit_exhausted: { reason: "Mini 记录了额度不足", check: "person" },
-  missing_credential_binding: { reason: "Mini 记录了缺少固定的上游连接绑定", check: "key" },
-  invalid_credential_binding: { reason: "Mini 记录了固定的上游连接绑定不可用", check: "key" },
-  missing_credential_account: { reason: "Mini 记录了绑定的上游连接不可用", check: "key" },
-  missing_subscription_credential: { reason: "Mini 记录了上游连接凭据缺失", check: "key" },
-  reauth_required: { reason: "Mini 记录了上游连接需要重新授权", check: "key" },
+  invalid_api_key: { reason: "Relay 记录了密钥验证拒绝", check: "key" },
+  scope_denied: { reason: "Relay 记录了服务权限拒绝", check: "key" },
+  surface_not_entitled: { reason: "Relay 记录了服务未启用", check: "person" },
+  surface_credit_exhausted: { reason: "Relay 记录了额度不足", check: "person" },
+  missing_credential_binding: { reason: "Relay 记录了缺少固定的上游连接绑定", check: "key" },
+  invalid_credential_binding: { reason: "Relay 记录了固定的上游连接绑定不可用", check: "key" },
+  missing_credential_account: { reason: "Relay 记录了绑定的上游连接不可用", check: "key" },
+  missing_subscription_credential: { reason: "Relay 记录了上游连接凭据缺失", check: "key" },
+  reauth_required: { reason: "Relay 记录了上游连接需要重新授权", check: "key" },
   upstream_transport_failed: { reason: "记录了上游传输失败；未确证根因", check: "diagnosis" },
   codex_upstream_transport_error: { reason: "记录了 Codex 传输失败；未确证根因", check: "diagnosis" },
   provider_upstream_transport_error: { reason: "记录了提供商传输失败；未确证根因", check: "diagnosis" },
@@ -141,7 +141,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     upstreamStatus: upstreamStatus !== null && upstreamStatus >= 100 && upstreamStatus <= 599 ? upstreamStatus : null,
     errorCode: recognized ? row.error_code : null, unrecognizedError: Boolean(row.error_code && !recognized), latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
     tokens: nonNegativeIntegerOrNull(row.total_tokens), inputTokens: nonNegativeIntegerOrNull(row.input_tokens), cachedTokens: nonNegativeIntegerOrNull(row.cached_input_tokens), outputTokens: nonNegativeIntegerOrNull(row.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(row.reasoning_tokens), costTicks: nonNegativeIntegerOrNull(row.provider_cost_usd_ticks),
-    reason: recognized?.reason ?? (row.error_code ? "错误原因未能安全识别" : row.status === "error" ? "Mini 记录为失败；具体原因未记录" : "没有记录可确认的失败原因"), check
+    reason: recognized?.reason ?? (row.error_code ? "错误原因未能安全识别" : row.status === "error" ? "Relay 记录为失败；具体原因未记录" : "没有记录可确认的失败原因"), check
   };
 }
 

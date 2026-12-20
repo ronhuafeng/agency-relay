@@ -13,8 +13,8 @@ import { commitUserEmail, resolveConsolePrincipal } from "../../src/auth/princip
 import { createTestD1 } from "../support/sqlite-d1";
 import {oauthFixture} from "../runtime/oauth-fixture";
 
-export const ORIGIN = "https://console.mini.test";
-export const ATTACKER_ORIGIN = "https://attacker.mini.test";
+export const ORIGIN = "https://console.relay.test";
+export const ATTACKER_ORIGIN = "https://attacker.relay.test";
 export const NOW = "2026-06-24T12:00:00.000Z";
 export type Identity = "member" | "admin" | "other" | "backup";
 interface RequestMatch { method?: string; path?: string; view?: string }
@@ -43,7 +43,7 @@ function loadConsoleHandler(): Promise<ConsoleHandler> {
   })();
 }
 
-/** Real Mini routes, SSR, generated assets and SQL. Only external authority is replaced.
+/** Real Agency Relay routes, SSR, generated assets and SQL. Only external authority is replaced.
  * This is a Node request adapter, not evidence of deployed D1/Feishu/Workers behavior. */
 export async function startConsoleWorker(options: { measure?: boolean; runtime?: boolean|"connectors" } = {}) {
   const timings: Array<{ kind: "html" | "script" | "other"; handlerMs: number }> = [];
@@ -138,7 +138,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       VALUES (?, 'surface:codex:production', 'fixture-codex', ?, ?)`).run(`${owner}-key`, NOW, NOW);
   }
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-    "-subj", "/CN=console.mini.test", "-addext", "subjectAltName=DNS:console.mini.test,DNS:attacker.mini.test",
+    "-subj", "/CN=console.relay.test", "-addext", "subjectAltName=DNS:console.relay.test,DNS:attacker.relay.test",
     "-keyout", join(directory, "localhost.key"), "-out", join(directory, "localhost.crt")], { stdio: "ignore" });
   const server = createHttpsServer({ key: readFileSync(join(directory, "localhost.key")), cert: readFileSync(join(directory, "localhost.crt")) }, async (incoming, outgoing) => {
     try {
@@ -166,7 +166,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       const response = runtimeFixture?await runtimeFixture.runtime.dispatchFetch(request.url,{method,headers:Object.fromEntries(headers),...(body.length?{body}:{}),redirect:"manual"}):await handleRequest(request, env, { waitUntil: (promise) => { void promise.catch(() => unexpected.push("background failure")); } }, {
         now: () => new Date(clock),
         fetch: async (input) => {
-          // Explicit synthetic IdP responses for the Mini callback boundary only.
+          // Explicit synthetic IdP responses for the Agency Relay callback boundary only.
           // No actual Feishu or provider network is contacted.
           if (loginIdentity && String(input) === "https://accounts.feishu.cn/oauth/v3/token") return Response.json({access_token: "fixture-login-token"});
           if (loginIdentity && String(input) === "https://open.feishu.cn/open-apis/authen/v1/user_info") {
@@ -191,7 +191,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       const authorization = responseHeaders.get("Location");
       if (loginIdentity && authorization?.startsWith("https://accounts.feishu.cn/open-apis/authen/v1/authorize?")) {
         // Browser routing does not intercept every redirect hop. Keep this
-        // synthetic IdP hop inside loopback, using the real opaque Mini state.
+        // synthetic IdP hop inside loopback, using the real opaque Agency Relay state.
         const state = new URL(authorization).searchParams.get("state")!;
         responseHeaders.set("Location", `${ORIGIN}/login/callback?${new URLSearchParams({state, code: "synthetic-login-code"})}`);
       }

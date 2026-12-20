@@ -153,7 +153,7 @@ const WEBSOCKET_REQUEST_HEADER_DENYLIST = new Set([
   "sec-websocket-key",
   "sec-websocket-version",
   "sec-websocket-extensions",
-  // May carry an xAI ephemeral credential. Mini authenticates upstream with
+  // May carry an xAI ephemeral credential. Agency Relay authenticates upstream with
   // its own slot bearer, so caller-provided subprotocol credentials are never
   // forwarded.
   "sec-websocket-protocol"

@@ -7,7 +7,7 @@ import { waveAudio } from "../oracles";
 import { modelFor } from "./model";
 import { liveModels, offer, socketSpeech } from "./live-session";
 
-const key = () => env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+const key = () => env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
 
 // These probes deliberately fail on a rejected or incomplete task. Never gate the daily graph on them.
 it("synthesizes independent speech", async () => {

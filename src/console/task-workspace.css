@@ -1,4 +1,4 @@
-/* Contextual task geometry. Tokens and Mini primitives own visual values. */
+/* Contextual task geometry. Tokens and Agency Relay primitives own visual values. */
 .people-workspace { display:block; }
 .accounts-workspace,.setup-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); }
 .object-workspace { min-width:0; container:object-workspace / inline-size; }

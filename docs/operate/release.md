@@ -85,23 +85,9 @@ The MCP origin is HTTPS without a trailing slash. The candidate archive contains
 the local template. The production file and Wrangler command output stay on
 the release runner. Public results omit production configuration values.
 
-On the initial connector cutover, apply migration `0042` through the native
-D1 workflow and verify the existing Stitch installation's resource, revisions
-and credential binding. Use the same MCP origin as the existing resource. The
-migration reserves existing URLs and preserves those values. The automatic
-code-release guard stops on this configuration and migration change, so an
-operator must perform the initial cutover. Before allowing path or header
-changes, use a recovery version that understands the new configuration.
-
-Apply `0043` before releasing Feishu tool selection. It preserves the configured
-URL, credential binding and member access. After a service-level consent release,
-existing valid Feishu clients discover enabled tools through their next refresh.
-Verify the enabled tool list from the console and confirm
-the Stitch URL and authority revision through readback.
-
 Repository Secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` authorize
 Worker version upload/deployment and read-only D1 ledger verification;
-`MINI_ADMIN_SECRET` is used only for operator readiness. PR jobs receive no release
+`ADMIN_SECRET` is used only for operator readiness. PR jobs receive no release
 credentials. `CLOUDFLARE_API_TOKEN` is an account-owned token limited to Workers
 Scripts Edit (version upload/deployment and readback), D1 Read (the preflight
 `d1_migrations` query) and Connectivity Directory Bind (uploading a version with the
@@ -222,25 +208,6 @@ the active release, and `egress-proxy.service` runs `current/server.mjs`.
 When a unit file under `deploy/egress-proxy/` changes, install it to
 `/etc/systemd/system/` and run `sudo systemctl daemon-reload` before the restart.
 Record the deployed SHA and the readback in the owning issue.
-
-### xAI connection permission cutover
-
-Coordinate migration 0045 and the grant-aware Worker. During the transition,
-quiesce xAI traffic and writes that can change xAI access, bindings, defaults
-or effective policy. The migration snapshots previously eligible existing
-owners and their exact qualifying connections once. Check the projected grants
-against effective issuance and existing bindings before reopening. The lookup
-index migration 0046 must also be present before serving the new Worker.
-
-If an existing key has an ambiguous legacy expiry and its eligibility depends
-on that date, 0045 aborts with `xai_migration_requires_legacy_expiry_review`.
-Resolve that stored instant under the existing key expiry rules and use its
-equivalent UTC ISO representation before retrying the uncommitted migration.
-
-Keep a grant-aware Worker for rollback. A previous binary that only checks
-the allowance can admit a key after its connection grant has been revoked.
-Keep xAI traffic closed if that binary must run. Reapplying the snapshot would
-also risk restoring revoked grants.
 
 ## Rollback
 

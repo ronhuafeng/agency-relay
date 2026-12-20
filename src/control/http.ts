@@ -403,7 +403,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         credential_slot: plan.credentialSlot,
         credit_charge: plan.creditCharge,
         mode: plan.mode,
-        support_status: plan.supportStatus,
         notes: plan.notes
       }))
     }, { headers: { "Cache-Control": "no-store" } });

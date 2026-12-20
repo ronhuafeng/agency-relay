@@ -161,7 +161,7 @@ differences remain explicitly outside request-level coverage.
 
 Normal administration uses a Feishu-authenticated active admin in Quotas/People. Members see only their own state through `GET /me/credits`. `/me` is personal for admins too.
 
-Existing operator paths are the transition seam:
+Operator paths:
 
 | Path | Target meaning |
 | --- | --- |
@@ -169,26 +169,16 @@ Existing operator paths are the transition seam:
 | `PUT /admin/users/:userId/credits/:surface` | Set a personal policy: `{monthly_allowance}` for a finite cap, or `{mode:"unlimited"}` / `{mode:"disabled"}` with no allowance |
 | `DELETE /admin/users/:userId/credits/:surface` | Remove override and inherit organization default |
 
-Here `:surface` is `codex`, `grok` or `xai`. Organization default management is a new admin-only capability. The operator API on `api.trustedtunnel.app` continues requiring `ADMIN_SECRET` for bootstrap/recovery; a console session never authorizes that host's operator routes. Do not advertise new endpoints as deployed until their implementation has shipped.
+Here `:surface` is `codex`, `grok` or `xai`. Organization default management is admin-only. The operator API on `api.trustedtunnel.app` continues requiring `ADMIN_SECRET` for bootstrap/recovery; a console session never authorizes that host's operator routes.
 
 Every default/override mutation records actor, scope, previous/new mode and finite value, and result in canonical audit. Removing a policy must preserve usage. UI says Unlimited only for an explicit Unlimited policy and does not invent a remaining balance. It names whether a finite value is personal or inherited.
 
 The organization settings form saves all three defaults in one database transaction with per-service audit records. Current administrator authority and all displayed prior caps must match before any default changes. A stale cap, missing service or audit failure leaves the complete settings unchanged. This does not reset recorded use or modify personal overrides. Per-service operator calls use the same commit boundary for their one requested default.
 
-## Verification and cutover
+## Verification
 
 Use synthetic users with real D1-compatible SQL tests for inheritance, explicit zero, zero-charge denial, positive-but-exhausted free operations, policy deletion, cap lowering/raising, month rollover, shared use across keys, database failure and concurrent last-credit admission.
 
-A bounded deployed check may use a temporary user and small explicit allowances, then confirm metadata and revoke test keys. Do not publish secrets, prompts, output or provider credentials. Do not mass-reset usage to simplify migration.
+A bounded deployed check may use a temporary user and small explicit allowances, then confirm metadata and revoke test keys. Do not publish secrets, prompts, output or provider credentials.
 
-Before Phase B, inventory existing missing policies. Existing Unlimited usage was not necessarily recorded in the credit ledger; do not invent historical consumption from token or monetary totals. Record this measurement limit in the release evidence. Explicit defaults and reviewed personal overrides determine the forward policy.
-
-## Completed legacy policy migration
-
-The one-time cutover made a usable legacy key grant with no personal policy explicitly Unlimited. Existing finite caps, including zero, kept their values and recorded consumption. A surface with no usable grant and no personal policy became disabled; disabled accounts were not repaired. This mapping preserved existing access at cutover and is not the policy for later accounts or newly granted surfaces.
-
-The [recorded application](https://github.com/ronhuafeng/agency-relay/issues/336#issuecomment-5926312735) wrote 66 mode rows and their audit records on 2026-10-01 and recorded post-apply parity as ready. That result belongs to that checkpoint; it does not establish current row-by-row parity. The [retired implementation](https://github.com/ronhuafeng/agency-relay/blob/40211ae64e211f97bcdc1a98b6bdb07b670b3927/src/auth/credit-migration.ts) remains available for historical audit and recovery review, not as a supported command to reapply.
-
-Current reads, admission, issuance and replacement use explicit personal policies and organization inheritance. An existing key grant does not turn a missing policy into Unlimited. Inspect effective state through the operator credit read above and make any intended policy change through the normal audited policy interfaces. Do not rerun the old grant-based inference after key, account, policy or default changes, or during code rollback.
-
-The finite-policy and explicit-mode tables, their mutual-exclusion constraints, recorded consumption and migration audits are retained state, not temporary migration machinery. Retiring the helper does not change keys, their families, hashes, owners, names, expiry, scopes or sticky bindings, and does not require a schema migration.
+Reads, admission, issuance and replacement use explicit personal policies and organization inheritance. An existing key grant does not turn a missing policy into Unlimited. Inspect effective state through the operator credit read above and make any intended policy change through the normal audited policy interfaces.

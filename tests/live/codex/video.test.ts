@@ -46,7 +46,7 @@ async function connection(page: Page) {
 // A client can answer a delegation using its current frame. Do not execute arbitrary tool requests.
 for (const model of [...liveModels, "gpt-live-1.1-codex"]) {
   it("supports a spoken exchange with the camera on using " + model, async () => {
-    const key = env("MINI_ONLY_CODEX_SURFACE_API_KEY");
+    const key = env("LIVE_ONLY_CODEX_SURFACE_API_KEY");
     const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
     try {
       const page = await browser.newPage();

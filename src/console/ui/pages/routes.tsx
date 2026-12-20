@@ -22,7 +22,7 @@ export interface RouteRow {
   readonly method: string;
   readonly transport: "http" | "websocket";
   readonly path: string;
-  /** Historical paths on the same host that reach this route. */
+  /** Other paths on the same host that reach this route. */
   readonly aliases: readonly string[];
   readonly personalOnly: boolean;
   readonly evidence?: CapabilityEvidence;

@@ -1,5 +1,5 @@
 /**
- * Path projections of the Execution Plan catalog: historical ingress aliases and
+ * Path projections of the Execution Plan catalog: ingress aliases and
  * the upstream URL a plan sends to. Both read the plan's declarations; neither
  * parses bodies, chooses between upstreams or matches prefixes.
  */
@@ -88,7 +88,7 @@ function aliasRules(plans: readonly ExecutionPlan[]): ReadonlyMap<string, readon
 
 const ALIAS_RULES = aliasRules(listExecutionPlans());
 
-/** Canonical path for an exact historical alias on this host, or null. */
+/** Canonical path for an exact alias on this host, or null. */
 export function canonicalAliasPath(hostname: string, pathname: string): string | null {
   for (const rule of ALIAS_RULES.get(hostname.toLowerCase()) ?? []) {
     if (rule.pattern === null) {
@@ -103,7 +103,7 @@ export function canonicalAliasPath(hostname: string, pathname: string): string |
 }
 
 /**
- * Rewrite an exact historical alias onto its canonical plan path. Method and
+ * Rewrite an exact alias onto its canonical plan path. Method and
  * Upgrade stay on the request, so plan matching still rejects the wrong combination.
  */
 export function canonicalIngressRequest(request: Request): Request {

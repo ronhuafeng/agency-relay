@@ -17,7 +17,7 @@ Use that bearer only for protected operator work, not normal browser login. The 
 
 Supported administrator filters are one of `scope=all`, `day=YYYY-MM-DD`, or `from=YYYY-MM-DD&to=YYYY-MM-DD`; optional exact `user_id`, `route_profile_id`, provider-reported `response_model`; optional literal `q` search (up to 256 characters); and `limit` from 1 to 1000. Both APIs use the same exact UTC date parser. `scope=all` on `/me/usage` means all time for the current user only, never all users. The personal API retains its no-parameter all-time default and default row limit of 100; explicit `limit` uses the same 1–1000 bounds.
 
-Compatibility changes: explicit `from`/`to` ranges are now limited to 3,660 inclusive UTC days, independently of the trend UI's 30-day maximum. Earlier valid ranges of at most that length, valid `day`, and explicit `scope=all` retain their meaning; larger ranges must be split or use explicit `scope=all`. Impossible dates, repeated/unknown parameters, conflicting modes, incomplete or inverted ranges, and oversized ranges produce repairable 400 responses before database reads. Personal queries no longer silently prioritize `day` over conflicting modes or turn a partial range into all time. A database read failure remains unavailable (503), never an empty result.
+Explicit `from`/`to` ranges are limited to 3,660 inclusive UTC days, independently of the trend UI's 30-day maximum; larger ranges must be split or use explicit `scope=all`. Impossible dates, repeated/unknown parameters, conflicting modes, incomplete or inverted ranges, and oversized ranges produce repairable 400 responses before database reads. A database read failure remains unavailable (503), never an empty result.
 
 ## Organization breakdown
 

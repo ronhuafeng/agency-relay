@@ -105,7 +105,7 @@ export async function admin(
   path: string,
   body?: unknown
 ): Promise<{ status: number; json: unknown }> {
-  const secret = requireEnv("MINI_ADMIN_SECRET");
+  const secret = requireEnv("ADMIN_SECRET");
   const response = await fetchLive(`https://api.trustedtunnel.app${path}`, {
     method,
     headers: {

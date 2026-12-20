@@ -1,5 +1,5 @@
 name: Live
-run-name: ${{ inputs.credit_reconciliation_only && 'Live · Credit reconciliation only' || inputs.audio_diagnostic && 'Live · xAI STT' || inputs.realtime_only && 'Live · Codex Realtime only' || inputs.scope || 'Full' }}
+run-name: Live · ${{ inputs.scope || 'Full' }}
 
 on:
   schedule:
@@ -7,28 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Run one scope. Leave Full selected when using a legacy switch.
+        description: Run one scope.
         type: choice
         default: Full
         options: [Full, Codex-API, Codex-Realtime, Codex-Media, Codex-Video, Codex-Diagnostics, Codex-Personal, Codex-Dot, Codex-Services, Credit-Reconciliation, xAI-Audio]
-      credit_reconciliation_only:
-        description: Four Responses invocations for Credit reconciliation; no other Live jobs
-        type: boolean
-        default: false
-      realtime_only:
-        description: Run only Codex Realtime (one real call; no other Live jobs)
-        type: boolean
-        default: false
-      audio_diagnostic:
-        description: Focused STT proof (one STT WebSocket; no other Live calls)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: mini-live-dispatch
+  group: live-dispatch
   cancel-in-progress: false
 
 jobs:
@@ -41,18 +29,7 @@ jobs:
       - id: pick
         env:
           REQUESTED: ${{ inputs.scope || 'Full' }}
-          CREDIT: ${{ inputs.credit_reconciliation_only }}
-          AUDIO: ${{ inputs.audio_diagnostic }}
-          REALTIME: ${{ inputs.realtime_only }}
-        run: |
-          scope="$REQUESTED"
-          for entry in "$CREDIT:Credit-Reconciliation" "$AUDIO:xAI-Audio" "$REALTIME:Codex-Realtime"; do
-            if [[ "$entry" == true:* ]]; then
-              [[ "$scope" == Full ]] || { echo "Choose one Live scope"; exit 1; }
-              scope="${entry#*:}"
-            fi
-          done
-          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+        run: echo "scope=$REQUESTED" >> "$GITHUB_OUTPUT"
 
   credit_reconciliation:
     name: Accounting · Credit reconciliation
@@ -69,11 +46,11 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify bounded Credit reconciliation
         env:
-          MINI_ADMIN_SECRET: ${{ secrets.MINI_ADMIN_SECRET }}
-          MINI_LIVE_RECONCILIATION_USER_ID: ${{ secrets.MINI_LIVE_RECONCILIATION_USER_ID }}
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          LIVE_RECONCILIATION_USER_ID: ${{ secrets.LIVE_RECONCILIATION_USER_ID }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credit-reconciliation.test.ts --no-file-parallelism
 
   audio_diagnostic:
@@ -91,7 +68,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify spoken input over WebSocket
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/websocket.test.ts -t "completes xAI STT over a real WebSocket" --no-file-parallelism
 
   reachability:
@@ -124,10 +101,10 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Authority · Access
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
-          MINI_ONLY_GROK_SURFACE_CONTROL_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_CONTROL_API_KEY }}
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_CONTROL_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_CONTROL_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/access.test.ts --no-file-parallelism
 
   codex_catalog:
@@ -145,7 +122,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Codex · Catalog
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/catalog.test.ts --no-file-parallelism
 
   codex_contract:
@@ -162,7 +139,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Codex · Contract
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/contract.test.ts --no-file-parallelism
 
   codex_responses:
@@ -179,7 +156,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Codex · Responses
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/core.test.ts --no-file-parallelism
 
   codex_realtime:
@@ -187,7 +164,7 @@ jobs:
     needs: [select, codex_responses]
     if: ${{ !cancelled() && (needs.select.outputs.scope == 'Codex-Realtime' || needs.codex_responses.result == 'success') }}
     env:
-      LIVE_SINGLE_CALL: ${{ (inputs.realtime_only || needs.select.outputs.scope == 'Full') && '1' || '0' }}
+      LIVE_SINGLE_CALL: ${{ needs.select.outputs.scope == 'Full' && '1' || '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -199,7 +176,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Codex · Realtime
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/realtime.test.ts --no-file-parallelism
 
   codex_media:
@@ -224,7 +201,7 @@ jobs:
           fi
       - name: Verify Codex · Media
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/media.test.ts --no-file-parallelism
 
   codex_video:
@@ -243,7 +220,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: Verify Codex · Video
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/video.test.ts --no-file-parallelism
 
   codex_diagnostics:
@@ -263,7 +240,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: Verify Codex · Diagnostics
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/codex/diagnostics.test.ts --no-file-parallelism
 
   codex_dot:
@@ -281,9 +258,9 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Check Dot discovery, presence and subscriptions
         env:
-          MINI_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.MINI_PERSONAL_CHATGPT_TEST_KEY }}
+          LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
         run: |
-          if [[ -z "${MINI_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
+          if [[ -z "${LIVE_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
             echo "Missing dedicated personal Relay test key"
             exit 1
           fi
@@ -304,9 +281,9 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Check personal service reads and protocol negotiation
         env:
-          MINI_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.MINI_PERSONAL_CHATGPT_TEST_KEY }}
+          LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
         run: |
-          if [[ -z "${MINI_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
+          if [[ -z "${LIVE_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
             echo "Missing dedicated personal Relay test key"
             exit 1
           fi
@@ -329,14 +306,14 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: Check personal routes and exploratory APIs
         env:
-          MINI_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.MINI_PERSONAL_CHATGPT_TEST_KEY }}
+          LIVE_PERSONAL_CHATGPT_TEST_KEY: ${{ secrets.LIVE_PERSONAL_CHATGPT_TEST_KEY }}
           LIVE_REAPPLY_VOICE: '1'
         run: |
-          if [[ -z "${MINI_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
+          if [[ -z "${LIVE_PERSONAL_CHATGPT_TEST_KEY//[[:space:]]/}" ]]; then
             echo "Missing dedicated personal Relay test key"
             exit 1
           fi
-          export MINI_ONLY_CODEX_SURFACE_API_KEY="$MINI_PERSONAL_CHATGPT_TEST_KEY"
+          export LIVE_ONLY_CODEX_SURFACE_API_KEY="$LIVE_PERSONAL_CHATGPT_TEST_KEY"
           pnpm exec vitest run --config vitest.live.config.ts --no-file-parallelism tests/live/codex/personal.test.ts tests/live/codex/realtime.test.ts tests/live/codex/diagnostics.test.ts
 
   codex_client:
@@ -354,7 +331,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Clients · Codex
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/codex.test.ts --no-file-parallelism
 
   grok_catalog:
@@ -371,7 +348,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Grok · Catalog
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/catalog.test.ts --no-file-parallelism
 
   grok_responses:
@@ -388,7 +365,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Grok · Responses
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/core.test.ts --no-file-parallelism
 
   grok_audio:
@@ -405,7 +382,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Grok · Audio
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/audio.test.ts --no-file-parallelism
 
   grok_files:
@@ -422,7 +399,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Grok · Files
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/files.test.ts --no-file-parallelism
 
   grok_images:
@@ -440,7 +417,7 @@ jobs:
       - *media_decoder
       - name: Verify Grok · Images
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/images.test.ts --no-file-parallelism
 
   grok_videos:
@@ -458,8 +435,8 @@ jobs:
       - *media_decoder
       - name: Verify Grok · Videos
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
-          MINI_AGENCY_RELAY_2_GROK_SURFACE_API_KEY: ${{ secrets.MINI_AGENCY_RELAY_2_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_AGENCY_RELAY_2_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/grok/videos.test.ts --no-file-parallelism
 
   grok_client_text:
@@ -476,7 +453,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Clients · Grok text
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-text.test.ts --no-file-parallelism
 
   grok_client_image:
@@ -494,7 +471,7 @@ jobs:
       - *media_decoder
       - name: Verify Clients · Grok image
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-image.test.ts --no-file-parallelism
 
   grok_client_video:
@@ -512,7 +489,7 @@ jobs:
       - *media_decoder
       - name: Verify Clients · Grok video
         env:
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/clients/grok-video.test.ts --no-file-parallelism
 
   xai_catalog:
@@ -529,7 +506,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · Catalog
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/catalog.test.ts --no-file-parallelism
 
   xai_responses:
@@ -546,8 +523,8 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · Responses
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/core.test.ts --no-file-parallelism
 
   xai_audio:
@@ -564,7 +541,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · Audio
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/audio.test.ts --no-file-parallelism
 
   xai_files:
@@ -581,7 +558,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · Files
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/files.test.ts --no-file-parallelism
 
   xai_images:
@@ -599,7 +576,7 @@ jobs:
       - *media_decoder
       - name: Verify xAI · Images
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/images.test.ts --no-file-parallelism
 
   xai_videos:
@@ -617,7 +594,7 @@ jobs:
       - *media_decoder
       - name: Verify xAI · Videos
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/videos.test.ts --no-file-parallelism
 
   xai_websocket:
@@ -634,7 +611,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · WebSocket
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/websocket.test.ts --no-file-parallelism
 
   xai_resources:
@@ -651,7 +628,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · Resources
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/resources.test.ts --no-file-parallelism
 
   xai_public_url:
@@ -668,7 +645,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify xAI · Public URL
         env:
-          MINI_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_XAI_SURFACE_API_KEY }}
+          LIVE_ONLY_XAI_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_XAI_SURFACE_API_KEY }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/xai/public-url.test.ts --no-file-parallelism
 
   credits:
@@ -685,7 +662,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Authority · Credits
         env:
-          MINI_ADMIN_SECRET: ${{ secrets.MINI_ADMIN_SECRET }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/credits.test.ts --no-file-parallelism
 
   billing:
@@ -703,7 +680,7 @@ jobs:
         uses: ./.github/actions/setup-live
       - name: Verify Accounting · Billing
         env:
-          MINI_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_CODEX_SURFACE_API_KEY }}
-          MINI_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.MINI_ONLY_GROK_SURFACE_API_KEY }}
-          MINI_ADMIN_SECRET: ${{ secrets.MINI_ADMIN_SECRET }}
+          LIVE_ONLY_CODEX_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_CODEX_SURFACE_API_KEY }}
+          LIVE_ONLY_GROK_SURFACE_API_KEY: ${{ secrets.LIVE_ONLY_GROK_SURFACE_API_KEY }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
         run: pnpm exec vitest run --config vitest.live.config.ts tests/live/billing.test.ts --no-file-parallelism

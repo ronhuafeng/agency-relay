@@ -1,8 +1,7 @@
 import { PRODUCT_ACCESS, type ProductAccessId } from "../console/client-setup";
 import {
   publicExecutionPlanPath,
-  type ExecutionPlan,
-  type PlanSupportStatus
+  type ExecutionPlan
 } from "./execution-plans";
 
 export interface SurfaceCapabilitySurface {
@@ -33,7 +32,6 @@ export interface SurfaceCapabilityRoute {
   method: ExecutionPlan["method"];
   path: string;
   transport: "http" | "websocket";
-  supportStatus: PlanSupportStatus;
   personalOnly: boolean;
 }
 
@@ -601,8 +599,7 @@ function publicRoute(plan: ExecutionPlan): SurfaceCapabilityRoute {
     method: plan.method,
     path: publicExecutionPlanPath(plan),
     transport: plan.upgrade === "websocket" ? "websocket" : "http",
-    personalOnly: plan.personalOnly === true,
-    supportStatus: plan.supportStatus
+    personalOnly: plan.personalOnly === true
   };
 }
 
