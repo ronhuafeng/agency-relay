@@ -80,9 +80,9 @@ export function assertVersion(version: Version, config: Config, sha: string, pre
   }
 }
 /**
- * Automatic release must not apply a configuration, migration or egress-shim change. An
+ * Automatic release must not apply a configuration, migration or egress-proxy change. An
  * operator approves one by dispatching CI on main with `approve_config_change`, after
- * applying the migration or deploying the shim; that also accepts that the running
+ * applying the migration and ordering the proxy deployment; that also accepts that the running
  * version's bindings and variables differ from the candidate configuration. The D1
  * migration ledger is still verified either way.
  */

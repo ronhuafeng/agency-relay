@@ -1,6 +1,6 @@
 # Product surfaces and authority
 
-This page owns host, grant, provider and resource-authority boundaries. The execution plans in `src/plans/execution-plans.ts` include the personal backend methods shared with the egress shim in `deploy/codex-egress-shim/egress-protocol.json`; Worker host routing remains in `wrangler.jsonc`. [Organization access](organization-access.md) defines the accepted control-plane target. The provider route catalog is not expanded by that design.
+This page owns host, grant, provider and resource-authority boundaries. The execution plans in `src/plans/execution-plans.ts` are the only route catalog; Worker host routing remains in `wrangler.jsonc`. [Organization access](organization-access.md) defines the accepted control-plane target. The provider route catalog is not expanded by that design.
 
 ## Human console and operator API
 
@@ -49,8 +49,8 @@ Document known capabilities even before implementation or successful upstream ve
 
 Use the API key's bound ChatGPT credential for each attempt. A personal connection must pass owner, session and credential-generation checks. Never fall back to another connection. Relay requires a personal connection for voice preference writes, private rooms and content, video job creation and status, and temporary Realtime credentials. See the [personal API examples](../../tests/live/README.md#personal-subscription). A returned temporary credential can outlive Relay authorization and must be kept private.
 
-- The Worker sends the HTTP shim each plan's declared ChatGPT path, such as `/backend-api/codex/responses` or `/backend-api/transcribe`, unchanged. The shim forwards to `https://chatgpt.com` only the methods, paths and queries listed in the shared [egress protocol](../../deploy/codex-egress-shim/egress-protocol.json); a test keeps that list equal to the shim plans and account reads. V2 compaction uses a `compaction_trigger` input on Responses.
-- The Worker connects Responses WebSockets directly to the ChatGPT Responses path. Realtime and Live WebSockets go to fixed `api.openai.com/v1` paths. Standalone speech, audio translation, image variations, video creation and status, temporary Realtime credentials and hangup are exploratory HTTP operations on that origin. Replace the client bearer before dispatch. The HTTP shim carries no upgrades or WebRTC media.
+- ChatGPT HTTP plans declare the `proxy` egress. The Worker sends the egress proxy each plan's declared ChatGPT path, such as `/backend-api/codex/responses` or `/backend-api/transcribe`, unchanged, and names the upstream origin and a route label in control headers. The proxy holds no route list: it authenticates the Worker, forwards only to the origins in the shared [egress protocol](../../deploy/codex-egress-shim/egress-protocol.json), forwards only the header names the Worker lists, and logs the route label in place of the path. Which operations exist is decided by the plans alone. V2 compaction uses a `compaction_trigger` input on Responses.
+- The Worker connects Responses WebSockets directly to the ChatGPT Responses path. Realtime and Live WebSockets go to fixed `api.openai.com/v1` paths. Standalone speech, audio translation, image variations, video creation and status, temporary Realtime credentials and hangup are exploratory HTTP operations on that origin. Replace the client bearer before dispatch. The egress proxy carries no upgrades or WebRTC media.
 - Bind call IDs from Location and file IDs from the creation envelope to the user, key and credential account before returning them. Store HMACs only. Sideband, hangup and file finalization require a matching binding within 24 hours. Clients PUT bytes to the issued upload URL, then confirm the upload. Signed download URLs and optional voice preview URLs are also dynamic. Keep Relay and subscription credentials off third-party storage requests. The gateway has no arbitrary URL forwarding route.
 - Each admitted socket handshake costs one Credit. Frames remain opaque. An accepted handshake proves neither task completion nor token usage.
 
@@ -70,8 +70,8 @@ Generated setup uses `/backend-api/codex` for inference and the Relay's `wss://a
 ### Personal Codex services
 
 Use a Relay key bound to your own ChatGPT connection on `api.trustedtunnel.app`. The
-[personalBackend map](../../deploy/codex-egress-shim/egress-protocol.json) lists exact methods
-and suffixes below `/backend-api`. Each admitted request costs one Relay Credit. Responses
+personal backend operations in the [execution plans](../../src/plans/execution-plans.ts) list exact
+methods and suffixes below `/backend-api`. Each admitted request costs one Relay Credit. Responses
 are private and use `no-store`. Upstream plans, workspace roles and enrollment still apply.
 The [service examples](../../tests/live/codex/services.test.ts) exercise reads without
 publishing content or changing the member's connections.

@@ -1,22 +1,27 @@
 import { expect, it } from "vitest";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
 import { UPSTREAMS } from "../../src/plans/upstreams";
-import { PATH_SEGMENT_PATTERNS, listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
+import { listExecutionPlans, matchExecutionPlan, plansForHostname, publicExecutionPlanPath } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
-import { CODEX_ACCOUNT_READ_PATHS } from "../../src/codex/adapter";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 
 const CODEX = "api.trustedtunnel.app";
 const plans = listExecutionPlans();
 const plan = (id: string) => plans.find(candidate => candidate.id === id)!;
 
-it("reaches the Codex egress shim only for ChatGPT HTTP", () => {
+it("sends through the egress proxy only HTTP to an origin the proxy forwards to", () => {
   for (const candidate of plans) {
     expect(Object.keys(UPSTREAMS)).toContain(candidate.upstream.id);
-    if (candidate.upstream.egress === "codex_shim") {
-      expect(candidate.upstream.id, candidate.id).toBe("chatgpt");
+    if (candidate.upstream.egress === "proxy") {
+      expect(egressProtocol.origins, candidate.id).toContain(UPSTREAMS[candidate.upstream.id].origin);
       expect(candidate.upgrade, candidate.id).toBeUndefined();
     }
+  }
+  // Every origin the proxy forwards to is a declared HTTPS upstream origin.
+  const declared = Object.values(UPSTREAMS).map(upstream => upstream.origin as string);
+  for (const origin of egressProtocol.origins) {
+    expect(declared).toContain(origin);
+    expect(new URL(origin).protocol).toBe("https:");
   }
   // The one ChatGPT WebSocket leaves the Worker directly.
   expect(plan("codex.responses_websocket").upstream).toEqual({ id: "chatgpt", egress: "direct", path: "/backend-api/codex/responses" });
@@ -69,24 +74,14 @@ it("states evidence for every Codex route", () => {
   expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
 });
 
-it("allowlists in the shared egress protocol exactly the shim plans and account reads", () => {
-  const declared = new Set([
-    ...plans.filter(candidate => candidate.upstream.egress === "codex_shim").map(candidate => `${candidate.method} ${candidate.upstream.path}`),
-    ...CODEX_ACCOUNT_READ_PATHS.map(path => `GET ${path}`)
-  ]);
-  // The shim admits chatgptRoutes plus each personal backend operation below /backend-api.
-  const admitted = [
-    ...egressProtocol.chatgptRoutes.map(route => `${route.method} ${route.path}`),
-    ...Object.values(egressProtocol.personalBackend).map(operation => operation.replace(" ", " /backend-api"))
-  ];
-  expect(new Set(admitted).size).toBe(admitted.length);
-  expect([...new Set(admitted)].sort()).toEqual([...declared].sort());
-  for (const route of egressProtocol.chatgptRoutes) expect(route.path.startsWith("/backend-api/"), route.path).toBe(true);
+it("gives every proxied plan a route label the proxy accepts in place of its path", () => {
+  // The proxy logs this label and never the request path, so it must carry no identifier.
+  for (const candidate of plans.filter(candidate => candidate.upstream.egress === "proxy")) {
+    expect(candidate.upstream.path, candidate.id).toMatch(/^\/[A-Za-z0-9_.~{}\/-]{0,300}$/);
+  }
 });
 
-it("shares the path segment grammar with the egress shim", () => {
-  expect(egressProtocol.segmentPatterns).toEqual(PATH_SEGMENT_PATTERNS);
-  // Composite Dot and message ids, but never a composite room or file id.
+it("accepts composite Dot and message ids but never a composite room or file id", () => {
   expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/tbo/d~1"), plansForHostname("api.trustedtunnel.app") ?? [])?.id).toBe("codex.dot_detail");
   expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/messaging/rooms/r~1"), plansForHostname("api.trustedtunnel.app") ?? [])).toBeNull();
 });

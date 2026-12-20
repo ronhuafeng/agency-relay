@@ -3,6 +3,7 @@ import type { ExecutionPlan } from "../plans/execution-plans";
 import { UPSTREAMS } from "../plans/upstreams";
 import { copyBytes } from "../proxy/byte-stream";
 import { assertProviderBaseUrl } from "../proxy/origin";
+import { resolveUpstreamTransport, type UpstreamTransport } from "../egress/transport";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
 import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderAttemptOutcome, type ProviderResult } from "../auth/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
@@ -338,22 +339,26 @@ export async function beginGrokProviderAttempt(
   plan: ExecutionPlan,
   fallbackIdentityVersion: string | null
 ): Promise<{ attempt: AdmittedProviderAttempt; credentials: ProxyUpstreamCredentials }> {
+  // Resolved before admission, so a misconfigured egress never spends a credential.
+  const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
   const attempt = await admitProviderAttempt({
     env, ctx, now: deps.now, requestContext, auth, plan
   });
   return {
     attempt,
-    credentials: npeTransparentCredentials(plan, attempt.credential.accessToken, fallbackIdentityVersion)
+    credentials: npeTransparentCredentials(plan, transport, attempt.credential.accessToken, fallbackIdentityVersion)
   };
 }
 
 function npeTransparentCredentials(
   plan: ExecutionPlan,
+  transport: UpstreamTransport,
   accessToken: string,
   fallbackIdentityVersion: string | null
 ): ProxyUpstreamCredentials {
   const credentials: ProxyUpstreamCredentials = {
     baseUrl: providerBaseUrl(plan),
+    transport,
     accessToken,
     upstreamClientIdentity: plan.upstreamClientIdentity,
     fallbackIdentityVersion

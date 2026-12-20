@@ -1,7 +1,7 @@
 /**
  * Codex (openai/codex) Execution Plan handlers.
  */
-import { bindCreatedMedia, forwardCodexDirect, requestedResource, requireMediaOwner } from "./media";
+import { bindCreatedMedia, forwardCodexOpaque, requestedResource, requireMediaOwner } from "./media";
 import egressProtocol from "../../deploy/codex-egress-shim/egress-protocol.json";
 import {
   forwardCodexChatGptBackend,
@@ -11,7 +11,8 @@ import {
 } from "./adapter";
 import { HttpError } from "../errors";
 import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
-import { chatgptShimPath, upstreamUrl } from "../plans/plan-paths";
+import { upstreamUrl } from "../plans/plan-paths";
+import { resolveUpstreamTransport } from "../egress/transport";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
 import type { CodexTransportObservation } from "./types";
@@ -72,7 +73,8 @@ export async function executeCodexPlan(
     const attempt = await admitProviderAttempt({
       env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
     });
-    return await forwardModels(request, env, codexFreshToken(attempt), chatgptShimPath(plan, new URL(request.url)), {
+    const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+    return await forwardModels(request, transport, codexFreshToken(attempt), upstreamUrl(plan, new URL(request.url)), {
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
       onTerminal: (outcome) => completeCodexProviderAttempt(attempt, outcome)
@@ -108,9 +110,14 @@ export async function executeCodexPlan(
       ? account => requireMediaOwner(env, auth, account, resource, deps.now())
       : undefined
   });
-  if (plan.upstream.egress === "direct") return forwardCodexDirect(request, target, deps, ctx, attempt, plan, serverToken);
+  const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+  // ChatGPT backend HTTP keeps its Codex header projection and transport trace. Other origins and
+  // WebSockets are forwarded opaquely. The plan's egress applies to either and selects neither.
+  if (plan.upstream.id !== "chatgpt" || plan.upgrade) {
+    return forwardCodexOpaque(request, target, transport, deps, ctx, attempt, plan, serverToken);
+  }
   const token = serverToken ? { access_token: serverToken } : codexFreshToken(attempt);
-  const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, token, chatgptShimPath(plan, url), body, {
+  const response = await forwardCodexChatGptBackend(request, transport, deps, requestContext, token, target, body, {
     upstreamClientIdentity: plan.upstreamClientIdentity,
     fallbackIdentityVersion,
     onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
@@ -143,7 +150,8 @@ async function routeResponses(
         observation: outcome.observation
       });
     };
-    return await forwardResponses(request, env, deps, requestContext, codexFreshToken(attempt), chatgptShimPath(plan, new URL(request.url)), body, {
+    const transport = resolveUpstreamTransport(env, deps.fetch, plan.upstream);
+    return await forwardResponses(request, transport, deps, requestContext, codexFreshToken(attempt), upstreamUrl(plan, new URL(request.url)), body, {
       onTerminal,
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,

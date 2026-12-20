@@ -3,6 +3,7 @@
  * the upstream URL a plan sends to. Both read the plan's declarations; neither
  * parses bodies, chooses between upstreams or matches prefixes.
  */
+import { EGRESS_PROXY_ORIGINS } from "../egress/transport";
 import { UPSTREAMS } from "./upstreams";
 import {
   listExecutionPlans,
@@ -50,13 +51,10 @@ export function upstreamUrl(plan: ExecutionPlan, request: URL): URL {
   return target;
 }
 
-/** The ChatGPT backend path of a plan that reaches ChatGPT through the Codex egress shim. */
-export function chatgptShimPath(plan: ExecutionPlan, request: URL): `/backend-api/${string}` {
-  const path = upstreamUrl(plan, request).pathname;
-  if (plan.upstream.id !== "chatgpt" || plan.upstream.egress !== "codex_shim" || !path.startsWith("/backend-api/")) {
-    throw new Error(`Execution Plan ${plan.id} does not reach ChatGPT through the Codex egress shim`);
+for (const plan of listExecutionPlans()) {
+  if (plan.upstream.egress === "proxy" && !EGRESS_PROXY_ORIGINS.includes(UPSTREAMS[plan.upstream.id].origin)) {
+    throw new Error(`Execution Plan ${plan.id} names an origin the egress proxy does not forward to`);
   }
-  return path as `/backend-api/${string}`;
 }
 
 interface AliasRule {

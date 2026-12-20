@@ -4,7 +4,7 @@ This file owns how Agency Relay verifies its own behavior. Use the smallest nati
 
 ## Native authority
 
-Use TypeScript, Vitest and Wrangler for Worker code; the owning native egress checker/tests for the shim; and the actual deployment plus bounded live tests for deployed behavior. Current commands are declared in [package.json](../../package.json).
+Use TypeScript, Vitest and Wrangler for Worker code; the owning native egress checker/tests for the egress proxy; and the actual deployment plus bounded live tests for deployed behavior. Current commands are declared in [package.json](../../package.json).
 
 Select relevant commands; do not run every expensive or paid gate merely because a file changed. Do not add wrappers whose purpose is only to dispatch, parse or aggregate other native runners. Documentation headings, Markdown wording and file inventories must not become executable product acceptance inputs.
 

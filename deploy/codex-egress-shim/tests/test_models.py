@@ -96,7 +96,6 @@ class ModelsPassthroughTest(unittest.TestCase):
                 "PORT": str(cls.shim_port),
                 "CODEX_EGRESS_SECRET": cls.secret,
                 "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
-                "CODEX_UPSTREAM_BASE_URL": f"http://127.0.0.1:{cls.upstream.server_port}",
             },
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -124,7 +123,7 @@ class ModelsPassthroughTest(unittest.TestCase):
             }, {
                 "Cookie": "local-cookie=value",
                 "Forwarded": "for=127.0.0.1",
-            }),
+            }, upstream_port=self.upstream.server_port),
             method="GET",
         )
 
@@ -161,23 +160,6 @@ class ModelsPassthroughTest(unittest.TestCase):
             },
         )
 
-    def test_rejects_chatgpt_compact_path_before_upstream(self) -> None:
-        before = len(ModelsUpstream.requests)
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.shim_port}/backend-api/codex/responses/compact",
-            data=b"{}",
-            headers=protected_headers(self.secret, {
-                "Authorization": "Bearer shared-token",
-                "Content-Type": "application/json",
-            }),
-            method="POST",
-        )
-        with self.assertRaises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(request, timeout=5)
-        self.assertEqual(caught.exception.code, 404)
-        caught.exception.close()
-        self.assertEqual(len(ModelsUpstream.requests), before)
-
     def test_requires_egress_secret_before_forwarding(self) -> None:
         before = len(ModelsUpstream.requests)
         request = urllib.request.Request(
@@ -191,63 +173,13 @@ class ModelsPassthroughTest(unittest.TestCase):
         caught.exception.close()
         self.assertEqual(len(ModelsUpstream.requests), before)
 
-    def test_requires_an_allowed_upstream_target_at_startup(self) -> None:
-        cases = [
-            ({}, "CODEX_UPSTREAM_BASE_URL is required"),
-            ({"CODEX_UPSTREAM_BASE_URL": "https://attacker.example/codex"}, "CODEX_UPSTREAM_BASE_URL is not an allowed target"),
-            ({"CODEX_UPSTREAM_BASE_URL": "http://127.0.0.1:8789"}, "CODEX_UPSTREAM_BASE_URL is not an allowed target"),
-        ]
-        for overrides, expected in cases:
-            with self.subTest(expected=expected):
-                environment = {
-                    **os.environ,
-                    "BIND_HOST": "127.0.0.1",
-                    "PORT": str(unused_port()),
-                    "CODEX_EGRESS_SECRET": "startup-fixture-secret",
-                }
-                environment.pop("CODEX_UPSTREAM_BASE_URL", None)
-                environment.pop("CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM", None)
-                environment.update(overrides)
-                completed = subprocess.run(
-                    ["node", str(SHIM_DIR / "server.mjs")],
-                    env=environment,
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-                self.assertNotEqual(completed.returncode, 0)
-                self.assertIn(expected, completed.stderr)
-                self.assertNotIn("startup-fixture-secret", completed.stderr)
-
-    def test_accepts_the_exact_production_upstream_target_at_startup(self) -> None:
-        port = unused_port()
-        environment = {
-            **os.environ,
-            "BIND_HOST": "127.0.0.1",
-            "PORT": str(port),
-            "CODEX_EGRESS_SECRET": "startup-fixture-secret",
-            "CODEX_UPSTREAM_BASE_URL": "https://chatgpt.com/backend-api/codex",
-        }
-        environment.pop("CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM", None)
-        process = subprocess.Popen(
-            ["node", str(SHIM_DIR / "server.mjs")],
-            env=environment,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        try:
-            wait_until_healthy(port)
-        finally:
-            process.terminate()
-            process.wait(timeout=5)
-
     def test_preserves_non_2xx_opaque_chunked_body_and_headers(self) -> None:
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.shim_port}/backend-api/codex/models?client_version=0.144.0&status=429",
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
                 "Accept-Encoding": "zstd",
-            }),
+            }, upstream_port=self.upstream.server_port),
             method="GET",
         )
         with self.assertRaises(urllib.error.HTTPError) as caught:
@@ -269,7 +201,7 @@ class ModelsPassthroughTest(unittest.TestCase):
         connection.request(
             "GET",
             "/backend-api/codex/models?client_version=0.144.0",
-            headers=protected_headers(self.secret, {"Authorization": "Bearer shared-token"}),
+            headers=protected_headers(self.secret, {"Authorization": "Bearer shared-token"}, upstream_port=self.upstream.server_port),
         )
         response = connection.getresponse()
         self.assertEqual(response.status, 200)

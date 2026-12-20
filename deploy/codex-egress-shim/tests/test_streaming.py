@@ -16,7 +16,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, SHIM_DIR, TRACE_HEADER, manifest_value, protected_headers
+from egress_test_support import MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, SHIM_DIR, TRACE_HEADER, manifest_value, protected_headers, target_lines
 
 CREATED = b'event: response.created\ndata: {"type":"response.created"}\n\n'
 DELTA = b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"early"}\n\n'
@@ -252,7 +252,6 @@ def start_shim(upstream_port: int, secret: str, stderr: object,
             "CODEX_EGRESS_DRAIN_TIMEOUT_MS": str(drain_timeout_ms),
             "CODEX_EGRESS_SECRET": secret,
             "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
-            "CODEX_UPSTREAM_BASE_URL": f"http://127.0.0.1:{upstream_port}",
         },
         stdout=subprocess.DEVNULL,
         stderr=stderr,
@@ -317,8 +316,8 @@ class EgressDrainTest(unittest.TestCase):
         self.addCleanup(stop)
         client = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.addCleanup(client.close)
-        headers = protected_headers("drain-fixture", {"Content-Type": "application/json"})
-        request = "POST /responses HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n"
+        headers = protected_headers("drain-fixture", {"Content-Type": "application/json"}, upstream_port=self.upstream.server_port)
+        request = "POST /backend-api/codex/responses HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n"
         request += "".join(f"{name}: {value}\r\n" for name, value in headers.items())
         client.sendall((request + "\r\n{}").encode())
         received = b""
@@ -387,7 +386,7 @@ class EgressStreamingTest(unittest.TestCase):
                 headers=protected_headers(secret, {
                     "Authorization": "Bearer shared-token",
                     "Content-Type": "application/json",
-                }),
+                }, upstream_port=upstream.server_port),
                 method="POST",
             )
             with urllib.request.urlopen(request, timeout=5) as response:
@@ -422,8 +421,8 @@ class EgressStreamingTest(unittest.TestCase):
 
         try:
             headers = (
-                f"POST /responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                f"{SECRET_HEADER}: {secret}\r\n{MANIFEST_HEADER}: "
+                f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port)}{MANIFEST_HEADER}: "
                 f"{manifest_value(['authorization', 'content-type'])}\r\n"
                 f"Authorization: Bearer shared-token\r\nContent-Type: application/octet-stream\r\n"
                 f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
@@ -483,8 +482,8 @@ class EgressStreamingTest(unittest.TestCase):
                 else "Transfer-Encoding: chunked\r\n"
             )
             headers = (
-                f"POST /responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                f"{SECRET_HEADER}: {secret}\r\n{MANIFEST_HEADER}: "
+                f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port)}{MANIFEST_HEADER}: "
                 f"{manifest_value(['authorization', 'content-type'])}\r\n"
                 f"{TRACE_HEADER}: {trace_id}\r\n"
                 f"Authorization: Bearer shared-token\r\nContent-Type: application/octet-stream\r\n"
@@ -563,8 +562,8 @@ class EgressStreamingTest(unittest.TestCase):
                 client = socket.create_connection(("127.0.0.1", shim_port), timeout=5)
                 clients.append(client)
                 headers = (
-                    f"POST /responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                    f"{SECRET_HEADER}: {secret}\r\n{MANIFEST_HEADER}: "
+                    f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                    f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port)}{MANIFEST_HEADER}: "
                     f"{manifest_value(['authorization', 'content-type'])}\r\n"
                     f"{TRACE_HEADER}: {trace_id}\r\n"
                     f"Authorization: Bearer shared-token\r\nContent-Type: application/octet-stream\r\n"
@@ -663,8 +662,8 @@ class EgressStreamingMatrixTest(unittest.TestCase):
         trace_id = "22222222-2222-4222-8222-222222222222"
         payload = json.dumps({"case": "disconnect"}).encode()
         raw_request = (
-            f"POST /responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            f"{SECRET_HEADER}: {self.secret}\r\n{MANIFEST_HEADER}: "
+            f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            f"{SECRET_HEADER}: {self.secret}\r\n{target_lines(self.upstream.server_port)}{MANIFEST_HEADER}: "
             f"{manifest_value(['authorization', 'content-type'])}\r\n"
             f"{TRACE_HEADER}: {trace_id}\r\n"
             f"Authorization: Bearer shared-token\r\nContent-Type: application/json\r\n"
@@ -705,8 +704,8 @@ class EgressStreamingMatrixTest(unittest.TestCase):
         trace_id = "55555555-5555-4555-8555-555555555555"
         payload = json.dumps({"case": "write_failure"}).encode()
         raw_request = (
-            f"POST /responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            f"{SECRET_HEADER}: {self.secret}\r\n{MANIFEST_HEADER}: "
+            f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            f"{SECRET_HEADER}: {self.secret}\r\n{target_lines(self.upstream.server_port)}{MANIFEST_HEADER}: "
             f"{manifest_value(['authorization', 'content-type'])}\r\n"
             f"{TRACE_HEADER}: {trace_id}\r\n"
             f"Authorization: Bearer shared-token\r\nContent-Type: application/json\r\n"
@@ -750,7 +749,7 @@ class EgressStreamingMatrixTest(unittest.TestCase):
             headers=protected_headers(self.secret, {
                 "Authorization": "Bearer shared-token",
                 "Content-Type": "application/json",
-            }),
+            }, upstream_port=self.upstream.server_port),
             method="POST",
         )
 

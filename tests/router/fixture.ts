@@ -205,7 +205,7 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
     },
     now: () => new Date("2026-06-24T00:00:00.000Z")
   };
-  // Codex egress reaches the shim only through the CODEX_EGRESS VPC binding. The fixture's
+  // Proxied egress leaves only through the CODEX_EGRESS VPC binding. The fixture's
   // upstream double stands in for that binding, resolved per call so tests may replace it.
   if (!("CODEX_EGRESS" in (options.env ?? {}))) {
     env.CODEX_EGRESS = { fetch: (input: RequestInfo | URL, init?: RequestInit) => deps.fetch(input, init) } as unknown as Fetcher;

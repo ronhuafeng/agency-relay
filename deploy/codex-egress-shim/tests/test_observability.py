@@ -56,6 +56,8 @@ class DelayedUpstream(http.server.BaseHTTPRequestHandler):
     def log_message(self, _format: str, *_args: object) -> None:
         return
 
+RESPONSES_ROUTE = "/backend-api/codex/responses"
+
 
 def unused_port() -> int:
     with socket.socket() as sock:
@@ -79,7 +81,6 @@ class EgressObservabilityTest(unittest.TestCase):
             "PORT": str(shim_port),
             "CODEX_EGRESS_SECRET": secret,
             "CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM": "1",
-            "CODEX_UPSTREAM_BASE_URL": f"http://127.0.0.1:{upstream.server_port}",
         }
         stderr_file = tempfile.NamedTemporaryFile(prefix="egress-observability-", suffix=".log", delete=False)
         stderr_path = pathlib.Path(stderr_file.name)
@@ -106,7 +107,7 @@ class EgressObservabilityTest(unittest.TestCase):
                     "Cookie": "fixture-cookie",
                     "Forwarded": "for=fixture-forwarded-identity",
                     TRACE_HEADER: trace_id,
-                }),
+                }, upstream_port=upstream.server_port, route=RESPONSES_ROUTE),
                 method="POST",
             )
             started_at = time.monotonic()
@@ -127,7 +128,7 @@ class EgressObservabilityTest(unittest.TestCase):
                     headers=protected_headers(secret, {
                         "Content-Type": "application/json",
                         "Authorization": "Bearer fixture-bearer-token",
-                    }, transport_headers),
+                    }, transport_headers, upstream_port=upstream.server_port, route=RESPONSES_ROUTE),
                     method="POST",
                 )
                 with urllib.request.urlopen(uncorrelated_request, timeout=5) as response:
