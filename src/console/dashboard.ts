@@ -44,7 +44,7 @@ export function dashboardAccountForMutation(flash: DashboardMutationFlash | null
 
 export async function adminDashboardResponse(input: AdminDashboardInput, read?: ConsoleRead): Promise<Response> {
   const nonce = randomNonce();
-  let range: DashboardRange;
+  let range: DashboardRange | null;
   let view: DashboardViewKey;
   try {
     range = parseDashboardRange(input.url, input.now);
@@ -106,7 +106,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   }
   const base = {
     appEnabled: input.url.hostname === input.env.ADMIN_DASHBOARD_HOST,
-    canonicalUrl: `${input.url.pathname}?view=${view}${view === "overview" || view === "usage" ? `&range=${range.key}` : ""}${runtimeQuery.size ? `&${runtimeQuery}` : ""}${requestedPerson === null ? "" : `&person=${encodeURIComponent(requestedPerson)}`}${task ? `&task=${task}` : ""}${requestedKey === null ? "" : `&key=${encodeURIComponent(requestedKey)}`}${requestedAccount === null ? "" : `&account=${encodeURIComponent(requestedAccount)}`}${inventoryQuery.size ? `&${inventoryQuery}` : ""}`,
+    canonicalUrl: `${input.url.pathname}?view=${view}${range ? `&range=${range.trend.key}` : ""}${runtimeQuery.size ? `&${runtimeQuery}` : ""}${requestedPerson === null ? "" : `&person=${encodeURIComponent(requestedPerson)}`}${task ? `&task=${task}` : ""}${requestedKey === null ? "" : `&key=${encodeURIComponent(requestedKey)}`}${requestedAccount === null ? "" : `&account=${encodeURIComponent(requestedAccount)}`}${inventoryQuery.size ? `&${inventoryQuery}` : ""}`,
     documentTitle: `${requestedAccount !== null ? "连接详情" : task === "add-account" ? "添加上游连接" : task === "sync-configuration" ? "生成配置文件" : requestedKey !== null ? view === "setup" ? "客户端配置" : "密钥详情" : task === "give-access" ? "创建密钥" : task === "add-person" ? "添加成员" : task === "add-service" ? "创建服务账号" : dashboardViewTitle(view)} · Agency Relay 控制台`,
     operatorId: input.identity.userId ?? null,
     operatorLabel: input.identity.email ?? "已登录的管理员",
@@ -114,7 +114,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
     dataAsOf,
     mutationFlash: input.mutationFlash ?? null
   };
-  const page = view === "overview" || view === "usage" ? { ...base, view, range } : { ...base, view };
+  const page = view === "overview" || view === "usage" ? { ...base, view, range: range! } : { ...base, view };
   const trace = read ?? new ConsoleRead(undefined, view);
   trace.stage = "view";
   try {
@@ -146,7 +146,8 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   }
 }
 
-function parseDashboardRange(url: URL, now: Date): DashboardRange {
+/** Validates the whole page query. Only the overview and usage pages have a range. */
+function parseDashboardRange(url: URL, now: Date): DashboardRange | null {
   try { parseRequestHistoryQuery(url); } catch (error) {
     if (error instanceof RequestHistoryDateRangeError) throw error;
     throw new DashboardInputError("invalid request history query");
@@ -201,23 +202,11 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
         if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
       }
       if (usage) params.set("breakdown", "upstream");
-      parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowUpstream: usage});
-      return {key: trend.key, title: trend.key === "1d" ? "1 天" : trend.key === "7d" ? "7 天" : "30 天", label: `${trend.from} 至 ${trend.to} UTC`,
-        emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, mode: "range", day: null, from: trend.from, to: trend.to,
-        rawUsageUrl: `/admin/usage?${params}`};
+      const query = parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowUpstream: usage});
+      return {trend, query, emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, rawUsageUrl: `/admin/usage?${params}`};
     } catch { throw new DashboardInputError("invalid usage query"); }
   }
-  return {
-    key: "7d",
-    title: "7 天",
-    label: "",
-    emptyLabel: "",
-    mode: "range",
-    day: null,
-    from: null,
-    to: null,
-    rawUsageUrl: "/admin/usage"
-  };
+  return null;
 }
 
 export function dashboardReadView(url: URL): DashboardViewKey | "unknown" | "personal" {
