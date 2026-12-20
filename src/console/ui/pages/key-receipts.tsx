@@ -1,4 +1,5 @@
 import type { AdmissionReceipt, readKeyReceipts } from "../../../usage/admission-receipts";
+import { productLabel } from "../../client-setup";
 import { memberHref, memberReceiptsHref } from "../../member-href";
 import { useMemberScope } from "../../member-scope";
 import { isSafePublicId } from "../../return-target";
@@ -26,9 +27,6 @@ export function KeyReceiptsPage({ report, keyId, match }: {
   const serviceId = scope.service?.id;
   const unconfirmed = report.rows.filter(row=>!row.terminal_confirmed).length;
   const recent = memberReceiptsHref(keyId, serviceId);
-  const services: Record<string, string> = {
-    "surface:codex": "Codex", "surface:grok": "Grok", "surface:xai": "xAI API"
-  };
   const filter = <form method="post" action={`${scope.prefix}/keys/${encodeURIComponent(keyId)}/receipts`} autoComplete="off" className="receipt-search">
       <Label htmlFor="receipt-id">Codex 客户端请求编号</Label>
       <Input id="receipt-id" name="client_request_id" required minLength={36} maxLength={36} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" placeholder="UUID" />
@@ -46,7 +44,7 @@ export function KeyReceiptsPage({ report, keyId, match }: {
       <TableHeader><TableRow><TableHead>放行时间</TableHead><TableHead>服务</TableHead><TableHead>所用额度</TableHead><TableHead>结果</TableHead><TableHead>Relay 记录编号</TableHead></TableRow></TableHeader>
       <TableBody>{report.rows.map(row => <TableRow key={row.attempt_id} data-terminal-confirmed={Boolean(row.terminal_confirmed)}>
         <TableCell><span className="receipt-label" aria-hidden="true">放行时间</span><time dateTime={row.admitted_at}>{row.admitted_at.replace("T", " ").replace(/Z$/, " UTC")}</time></TableCell>
-        <TableCell><span className="receipt-label" aria-hidden="true">服务</span>{services[row.surface_grant] ?? "其他服务"}</TableCell><TableCell><span className="receipt-label" aria-hidden="true">所用额度</span>{row.credit_charge}</TableCell>
+        <TableCell><span className="receipt-label" aria-hidden="true">服务</span>{productLabel(row.surface_grant) ?? "其他服务"}</TableCell><TableCell><span className="receipt-label" aria-hidden="true">所用额度</span>{row.credit_charge}</TableCell>
         <TableCell><span className="receipt-label" aria-hidden="true">结果</span><Badge data-tone={row.terminal_confirmed && row.upstream_status !== null && row.upstream_status >= 400 ? "bad" : undefined}>{outcome(row)}</Badge></TableCell><TableCell><span className="receipt-label" aria-hidden="true">Relay 记录编号</span>{isSafePublicId(row.attempt_id) ? <Input aria-label="Relay 记录编号" readOnly value={row.attempt_id} /> : "—"}</TableCell>
       </TableRow>)}</TableBody>
     </Table> : <p data-empty="receipts">此范围内没有匹配记录。上游是否执行仍需核对。</p>}

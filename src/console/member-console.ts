@@ -12,13 +12,13 @@ import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { readKeyReceipts } from "../usage/admission-receipts";
 import { KeyReceiptsPage } from "./ui/pages/key-receipts";
-import { memberHref, memberReceiptsHref } from "./member-href";
+import { isMemberView, MEMBER_VIEWS, memberHref, memberReceiptsHref, type MemberView } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
 import { HttpError, jsonResponse } from "../errors";
 import type { ConsolePrincipal } from "../auth/principal";
-import { Icon, type IconName } from "./ui/icon";
+import { Icon } from "./ui/icon";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/components/sidebar";
 import { Badge } from "./ui/components/badge";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
@@ -29,7 +29,6 @@ import {isRuntimeMemberSection,runtimeMemberHref,type RuntimeMemberSection} from
 import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./http";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {
-  isMemberView,
   MemberHomePage,
   MemberDelegatedServices,
   MemberKeysPage,
@@ -38,8 +37,7 @@ import {
   MemberSetupPage,
   MemberUnavailablePage,
   MemberMissingPage,
-  MemberUsagePage,
-  type MemberView
+  MemberUsagePage
 } from "./ui/pages/member";
 
 export async function memberConsoleResponse(input: {
@@ -294,7 +292,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     createElement(SidebarMenuItem, {key:item},
       createElement(SidebarMenuButton, {isActive:item===section},
         createElement("a", {href:memberHref(item, undefined, service?.id), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
-          createElement(Icon, {name:item==="keys"?"access":memberIcon(item)}),
+          createElement(Icon, {name:item==="keys"?"access":MEMBER_VIEWS[item].icon}),
           createElement("span", null, {home:service?"服务概况":"首页",keys:service?"服务设置":"设置",usage:"使用分析"}[item])
         )
       )
@@ -303,7 +301,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
   const peers:MemberView[] = section==="keys" ? service ? ["keys","setup"] : ["keys","setup","subscriptions","integrations"] : [];
   const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":"设置"},
     ...peers.map(item=>createElement("a",{key:item,href:memberHref(item,undefined,service?.id),"aria-current":item===view?"page":undefined},
-      {home:"模型服务",keys:"我的密钥",setup:"客户端配置",integrations:"我的工具",subscriptions:"个人订阅",usage:"用量",quota:"额度"}[item]))) : null;
+      tabLabel(item)))) : null;
   const nonce = randomNonce();
   const document = consoleDocument({
     nonce,
@@ -331,22 +329,13 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
   return response;
 }
 
-const memberNavigation: Record<MemberView, { icon: IconName; label: string }> = {
-  home: { icon: "overview", label: "首页" },
-  keys: { icon: "keys", label: "我的密钥" },
-  usage: { icon: "usage", label: "我的用量" },
-  quota: { icon: "quotas", label: "我的额度" },
-  setup: { icon: "setup", label: "客户端配置" },
-  integrations: { icon: "surfaces", label: "我的工具" },
-  subscriptions: { icon: "credentials", label: "我的订阅" }
-};
-
-function memberIcon(view: MemberView): IconName {
-  return memberNavigation[view].icon;
+function label(view: MemberView): string {
+  return MEMBER_VIEWS[view].label;
 }
 
-function label(view: MemberView): string {
-  return memberNavigation[view].label;
+function tabLabel(view: MemberView): string {
+  const entry: { label: string; tab?: string } = MEMBER_VIEWS[view];
+  return entry.tab ?? entry.label;
 }
 
 export function memberReceiptQueryError(principal: ConsolePrincipal, keyId: string, requestId: string, service?: ServiceContext): Response {

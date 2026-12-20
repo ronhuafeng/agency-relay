@@ -8,9 +8,10 @@ import type { RuntimeMemberInstallation } from "../../../runtime/installations";
 import { generateId } from "../../../crypto";
 import type { ServiceContext } from "../../../auth/service-delegation";
 import { memberHref, memberReceiptsHref } from "../../member-href";
-import { formatNumber } from "../../format";
+import { formatNumber, formatOperatorInstant } from "../../format";
+import { keyLifecycleLabel } from "../../key-label";
 import type { SurfaceCreditState } from "../../../auth/credits";
-import type { ClientSetupFile } from "../../client-setup";
+import { productLabel, type ClientSetupFile } from "../../client-setup";
 import { type MemberAccessModel, type MemberKeyFact, type MemberSurfaceFact, type ReadFact, verificationSurface } from "../../member-access";
 import { useMemberScope } from "../../member-scope";
 import { Button } from "../components/button";
@@ -27,10 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Icon } from "../icon";
 import { consoleErrorMessage } from "../messages";
 
-export type MemberView = "home" | "keys" | "usage" | "quota" | "setup" | "integrations" | "subscriptions";
-export const MEMBER_VIEWS: readonly MemberView[] = ["home", "keys", "setup", "integrations", "usage", "quota", "subscriptions"];
-export function isMemberView(value: string): value is MemberView { return MEMBER_VIEWS.includes(value as MemberView); }
-const label = (surface: string) => ({codex:"Codex",grok:"Grok",xai:"xAI API"}[surface] ?? surface);
+const label = (surface: string) => productLabel(surface) ?? surface;
 const scopeNames = (scopes: readonly string[]) => scopes.map(scope => scope.split(":")[1] ?? scope);
 function keySetupHref(href: string, key: MemberKeyFact["key"], surface?: string): string {
   const clients = scopeNames(key.scopes);
@@ -38,9 +36,7 @@ function keySetupHref(href: string, key: MemberKeyFact["key"], surface?: string)
   return href+"&key="+encodeURIComponent(key.id)+(target ? "&client="+target : "");
 }
 function instant(value: string | null): string {
-  if (!value) return "未记录";
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? `${new Date(time).toISOString().slice(0,16).replace("T"," ")} UTC` : value;
+  return value ? formatOperatorInstant(value) : "未记录";
 }
 const serviceStatus: Record<MemberSurfaceFact["reason"],string> = {"access-denied":"当前连接未获 xAI 访问权限",unknown:"状态无法读取",unconfigured:"待配置",disabled:"已停用",zero:"额度为 0",exhausted:"本月额度已用完",capacity:"有效密钥组数已达上限","no-key":"待创建密钥","default-unavailable":"新建连接需管理员处理","default-unknown":"新建连接状态未知",expired:"密钥已失效","binding-unavailable":"连接需处理","binding-unknown":"连接状态未知","metadata-ready":"待任务验证"};
 function shortDate(value:string):string { return instant(value).slice(0,10); }
@@ -205,7 +201,6 @@ function ConfirmForm({action,message,details,submitLabel,keyId,children,quiet=fa
   message = `${message} ${owner}。`;
   return <form className="member-form" method="post" action={action} data-confirmation={message} data-confirmation-details={details}><ReturnField keyId={keyId}/><ConfirmationFallback message={message} details={details}/>{children}<Button type="submit" variant={quiet?"outline":"destructive"} className={quiet?"quiet-destructive":undefined}>{submitLabel}</Button></form>;
 }
-const lifecycleLabels: Record<MemberKeyFact["key"]["lifecycle"]["state"],string> = {active:"有效",expired:"已过期",revoked:"已撤销",paused:"已暂停 — 账号已停用",inactive:"已停用",unknown:"状态未知"};
 function TaskEvidence({item}: {item:MemberKeyFact}) {
   return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务请求结果</h3>
     {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.scopes).map(surface=>{
@@ -241,7 +236,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
       <h3>同一密钥的其他版本</h3>
       <ul className="grid gap-2">{item.family.relatives.map(other => <li key={other.id} className="flex flex-wrap items-center gap-2">
         <a href={memberHref("keys",other.id)} data-member-key-toggle={other.id}><code>{other.prefix}</code></a>
-        <Badge data-related-key-state={other.state} data-tone={other.state === "active" ? "ok" : ["paused","expired","revoked"].includes(other.state) ? "bad" : undefined}>{lifecycleLabels[other.state as keyof typeof lifecycleLabels] ?? other.state}</Badge>
+        <Badge data-related-key-state={other.state} data-tone={other.state === "active" ? "ok" : ["paused","expired","revoked"].includes(other.state) ? "bad" : undefined}>{keyLifecycleLabel({state: other.state, owner_active: key.lifecycle.owner_active})}</Badge>
       </li>)}</ul>
       <p className="caption">新旧密钥需要分别撤销。</p>
     </section>}
@@ -300,7 +295,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {!selectedId && createRow}
         {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。请创建第一个密钥。" : "还没有密钥。当前不能新建，请展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=><Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
           <TableCell><a className="key-manage-link" href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name ?? "未命名密钥"}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
-          <TableCell>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</TableCell><TableCell><Badge data-key-state={item.key.lifecycle.state}>{lifecycleLabels[item.key.lifecycle.state]}</Badge></TableCell>
+          <TableCell>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</TableCell><TableCell><Badge data-key-state={item.key.lifecycle.state}>{keyLifecycleLabel(item.key.lifecycle)}</Badge></TableCell>
           <TableCell>{shortDate(item.key.expires_at)}</TableCell><TableCell>{item.key.last_used_at ? shortDate(item.key.last_used_at) : "尚未使用"}</TableCell>
           <TableCell className="row-actions">{item.key.lifecycle.state === "active" && item.bindings.some(binding => binding.state === "ready") ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(memberHref("setup"),item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button> : null}<Button asChild variant="ghost" size="icon"><a href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-label={`管理密钥：${item.key.name ?? item.key.key_prefix}`} title="管理密钥"><Icon name="expand"/></a></Button></TableCell>
         </TableRow><TableRow className="member-key-expanded-row" id={`member-key-detail-${item.key.id}`} data-member-key-row={item.key.id} data-member-key-open={selectedId === item.key.id ? "true" : undefined} hidden={selectedId !== item.key.id}><TableCell colSpan={6}><KeyDetail item={item} now={now} ownerEmail={ownerEmail}/></TableCell></TableRow></Fragment>)}

@@ -3,6 +3,7 @@ import { isRuntimeMemberSection, isRuntimeSection } from "./runtime-location";
  * action/API URL, external origin, or arbitrary query payload. Authority remains
  * with the destination's current server-side role and object checks. */
 import { isDashboardPageToken } from './dashboard-page';
+import { isMemberView } from './member-href';
 import { DASHBOARD_PEOPLE_PAGE_SIZES } from './ui/href';
 import { isUtcCalendarDay } from '../records';
 import { UPSTREAMS, type UpstreamId } from '../plans/upstreams';
@@ -16,7 +17,6 @@ export const CONSOLE_RETURN_SECTIONS = [
   // Exact upstream tab headings of the route catalog, verified against rendered links.
   ...(Object.keys(UPSTREAMS) as UpstreamId[]).map(upstream => `#${routeUpstreamAnchor(upstream)}`)
 ] as const;
-const memberViews = new Set(['home', 'keys', 'quota', 'usage', 'setup', 'integrations', 'subscriptions']);
 const adminFields: Record<string, readonly string[]> = {
   search: ["q"], overview: [], credentials: ['account', 'task', 'q', 'page'],
   access: ['kind', 'person', 'key', 'task', 'q', 'page', 'page_size', 'key_q', 'key_page'],
@@ -55,7 +55,7 @@ export function consoleReturnTarget(value: string): string | null {
   const view = query.get('view') ?? (service || query.has('area') ? 'home' : 'overview');
   // An unqualified member view is retained for existing member links. Ambiguous
   // setup/usage addresses use the union of their actual owning HTML grammars.
-  const personal = (): boolean => memberViews.has(view)
+  const personal = (): boolean => isMemberView(view)
     && !(service && ['integrations', 'subscriptions'].includes(view))
     && [...query.keys()].every(field => ['view', ...(service ? [] : ['area']), ...(['keys', 'setup'].includes(view) ? ['key'] : []), ...(view==='setup' || (view==='keys' && !query.has('key') && !query.has('receipts')) ? ['client']:[]), ...(view==='keys'?['receipts','before','connection']:[]), ...(view === 'usage' ? ['range', 'q'] : []),...(view==='integrations'?['installation','section','consent']:[])].includes(field))
     && (!query.has('receipts') || isSafePublicId(query.get('key') ?? '') && /^(?:recent|[0-9a-f]{64})$/.test(query.get('receipts')!))

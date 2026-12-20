@@ -71,6 +71,12 @@ export function productAccessFromScopes(scopes: readonly string[]): Record<Produ
   };
 }
 
+/** The client name of a product, by its id or its surface grant. */
+export function productLabel(product: string): string | undefined {
+  const id = product.startsWith("surface:") ? product.slice("surface:".length) : product;
+  return Object.hasOwn(PRODUCT_ACCESS, id) ? PRODUCT_ACCESS[id as ProductAccessId].label : undefined;
+}
+
 export function productAccessLabels(scopes: readonly string[]): string[] {
   const access = productAccessFromScopes(scopes);
   return (Object.keys(PRODUCT_ACCESS) as ProductAccessId[])
