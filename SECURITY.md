@@ -104,10 +104,17 @@ to 300 per organization and 30 per client per UTC minute, with at most 300 pendi
 transactions. Protocol bodies are limited to 8 KiB and a five-second read budget.
 
 No CIMD, JWKS fetch, third-party registration metadata fetch, automatic consent,
-or persistent MCP session is selected for V1. DCR allocates an independent public
-client ID for each registration; the synthetic fixture's one fixed client ID is
-not the production registration policy. The `runtime.use` scope grants
-installation use. A consent screen must state the upstream authority
+or persistent MCP session is selected for V1. Discovery advertises only the
+authorization-code response, authorization-code and refresh-token grants, PKCE
+`S256`, and public-client authentication `none`. Registration accepts one
+redirect URI and allocates an independent public client ID; it does not update
+or replace an older registration. An HTTP loopback redirect on `127.0.0.1`,
+`localhost`, or `::1` may change only its port. The verifier has 43–128
+characters. Unsupported self-asserted metadata is ignored without fetching it,
+as required by [RFC 7591 §2](https://www.rfc-editor.org/rfc/rfc7591.html#section-2);
+client-secret and JWK-based registration are rejected. The `runtime.use` scope
+grants installation use, not per-tool or read-only authority; advertising a
+scope does not enforce it. A consent screen must state the upstream authority
 consequence. All token material stays out of audit and diagnostics.
 
 Feishu requires explicit client consent for the exact service installation.
@@ -131,10 +138,11 @@ Each current resource owns its path-specific metadata at
 [RFC 9728 section 3.1](https://www.rfc-editor.org/rfc/rfc9728.html#section-3.1).
 Resources use exact HTTPS URLs with one lowercase letter-led path segment
 (letters, digits and hyphens, at most 64 characters), without a query or fragment.
+`/healthz` is reserved. A descendant path is a different resource.
 Selection and token admission use the full URL, never the first matching origin.
 Distinct installations may share an origin, but not a resource URL. A resource
-origin cannot also be a Provider or console origin. D1 reserves previous and
-retired resources. A path change invalidates authorization for the old URL.
+origin cannot also be a Provider or console origin. [Organization access](docs/product/organization-access.md#runtime-installation-and-member-authority)
+owns resource reservation and the effect of a path change.
 Registration and token exchange require no browser cookie/Origin; their explicit
 uncredentialed CORS never advertises credentialed wildcard access. Consent and
 client revocation use the existing console principal and exact-Origin write guard.
@@ -145,14 +153,12 @@ when that verified identity first enters consent. Neither can adopt a newer
 installation authority after rebind.
 
 Tokens are opaque: the dedicated OAuth authority looks up their domain-separated
-HMAC, expiry, exact resource and actual granted `runtime.use` scope. Provider
+HMAC, expiry, exact resource and actual granted `runtime.use` scope. A bearer for
+one resource is rejected by another. Provider
 keys, upstream tokens, operator secrets and console cookies are not Runtime
 bearers. Missing/invalid tokens receive a resource-metadata challenge; current
 permission loss receives 403 and unavailable authority receives 503. Own consent
-metadata is not a cached entitlement. DCR allocates a new public client ID and
-does not update an older registration. Unsupported self-asserted metadata is
-ignored without fetching it, as required by [RFC 7591 §2](https://www.rfc-editor.org/rfc/rfc7591.html#section-2);
-client-secret and JWK-based registration are rejected.
+metadata is not a cached entitlement.
 
 The admitted snapshot freezes resource, profile/version, Authority Revision,
 credential request header and the exact secret reference/version. Transport may not replace it with current
@@ -165,16 +171,9 @@ not a permission leak: expiry is enforced before the next reservation. Neither
 a lease nor transport completion is a provider tool-success fact.
 
 Runtime header projection is an explicit content/MCP allowlist, not a generic
-credential denylist. The relay injects the exact admitted credential under a
-validated administrator-configured header at the code-owned upstream URL.
-Profile-owned headers, including the Feishu tool allowlist, come from code.
-No cookie, downstream bearer, custom key/routing header, upstream authentication
-challenge or session handle is exported. Upstream redirects are not followed;
-401/403 bodies and challenges are replaced with a safe upstream failure, never
-an Agency Relay OAuth login loop. Bodies remain opaque. No request replay,
-session translation, persistent-session ownership claim or Provider accounting
-is introduced. Exact supported versions, headers and transport limits are owned
-by [surfaces](docs/product/surfaces.md#runtime-mcp-authorization).
+credential denylist. [Surfaces](docs/product/surfaces.md#runtime-mcp-authorization)
+owns the exact request and response headers, credential injection, upstream
+redirect and 401/403 handling, supported versions and transport limits.
 
 Keep automatic invocation logs and traces off for this Worker. Cloudflare's
 [invocation logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#invocation-logs)
@@ -190,9 +189,7 @@ browser tracing or diagnostics.
 
 ## Browser protection
 
-Guard the console-session write interface, including JSON POST/PUT/PATCH/DELETE and native UI POST forms, with exact canonical same-origin verification and cross-site Fetch Metadata rejection. Missing/invalid Origin is rejected on the browser-only write interface. Confirmation dialogs and SameSite assumptions do not replace the guard. The operator bearer API is a distinct non-cookie boundary. Personal Codex authorization completion uses a same-origin POST and checks the unexpired initiating console session, one-use state and PKCE exchange.
-
-Validate the Worker-side session and host boundary. An alternate Worker URL must not bypass authentication or expose sensitive console data.
+The console-session write guard, the Worker-side session and host boundary, and private non-cacheable console responses are defined in [Browser and transport safety](docs/product/organization-access.md#7-browser-and-transport-safety).
 
 Member and administrator console documents require a per-response nonce for
 executable scripts when scripts are enabled. They allow same-origin stylesheets
@@ -200,25 +197,21 @@ and inline CSS for UI controls and browser annotation overlays. This permits
 inline styles to affect the entire page. Keep untrusted content out of HTML
 and CSS and enforce authorization on the server.
 
-Use private/non-cacheable responses for console data and one-time key results. Never cache privileged HTML, identity responses or key material in service workers, shared caches, history payloads, local storage or analytics. Clear transient sensitive content on logout/page restoration. A lost mutation response is uncertain, not permission for blind replay.
-
 ## Keys and credentials
 
-Return a new Agency Relay key plaintext once; persist only its prefix and HMAC and use timing-safe verification. Hashes and peppers are not public metadata. New/replacement keys have bounded validity and family/overlap limits; legacy metadata exceptions never exempt a key from status, grant or allowance checks.
-
-Members can select their own personal ChatGPT connection for a Codex key. Organization defaults are resolved server-side and stored as sticky key/surface bindings. Runtime must not silently choose a latest/default fallback. Validate compatibility and usability, and create the complete key/binding set atomically.
+Key issuance, one-time plaintext, validity, family and overlap limits follow [API-key lifecycle](docs/product/organization-access.md#5-api-key-lifecycle); default and sticky bindings follow [Default and sticky credentials](docs/product/organization-access.md#6-default-and-sticky-credentials). Verify a key against its stored HMAC with a timing-safe comparison. Hashes and peppers are not public metadata.
 
 Provider secrets stay encrypted in TokenAuthority; D1 holds only allowed metadata. Admin endpoints must not return raw shared token material. Upstream OAuth material, callback codes and refresh responses never enter saved drafts or audit. The browser console does not accept manual provider tokens/auth files.
 
-Retirement with live bindings requires explicit migration, impact acknowledgement and confirmed cleanup. Forced disconnection is a protected break-glass operation. D1 and TokenAuthority are separate effect boundaries; a partial cleanup must not restore retired authority or be presented as success.
+Connection retirement, forced disconnection and their staged cleanup follow [Default and sticky credentials](docs/product/organization-access.md#6-default-and-sticky-credentials).
 
 ## Admission and residual provider authority
 
-Effective allowance is personal override, then organization default, then zero. Disabled-surface checks apply to zero-charge plans too. Database failure is not Unlimited. Atomic admission prevents concurrent overspend of Agency Relay credits, but those credits are not a hard provider-cost budget.
+Allowance resolution, disabled-surface checks and atomic credit admission follow [Credit operations](docs/operate/credits.md).
 
-The explicit xAI surface deliberately delegates shared provider-team authority. It does not isolate provider resources per relay user and includes derived client-secret creation. Console RBAC does not prevent an authorized xAI caller from acting on those team resources. A current grant for the key owner's exact xAI connection and a credit policy permitting the operation are both required. The initial allowance is zero. [Surface boundary](docs/product/surfaces.md).
+The explicit xAI surface deliberately delegates shared provider-team authority, including derived client-secret creation. Console RBAC does not isolate provider resources per relay user. [Surfaces](docs/product/surfaces.md#explicit-xai-api-shared-team-authority) owns the grant rule and the residual authority.
 
-Disabling a user rejects subsequent Agency Relay authorization/admission. It does not retroactively cancel already-admitted operations, close every opaque WebSocket, or revoke a provider-derived credential already returned outside Agency Relay. Offboarding also requires removing Feishu app availability and, where necessary, permanent Agency Relay-key/provider-side revocation.
+Disabling a user rejects subsequent Agency Relay authorization/admission only. [Disable and logout](docs/product/organization-access.md#disable-and-logout) lists what it cannot recall and what offboarding also requires.
 
 ## Secret and evidence handling
 

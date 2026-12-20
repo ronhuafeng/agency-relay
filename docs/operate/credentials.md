@@ -6,9 +6,9 @@ This runbook owns credential bindings, defaults and retirement operations. [Orga
 
 A member logs in through Feishu. Agency Relay keeps a host-only session for the verified organization mailbox. A Agency Relay API key authenticates a client. A provider credential authenticates Agency Relay upstream. `ADMIN_SECRET` is the protected non-interactive bootstrap/recovery identity. None is interchangeable with another.
 
-Normal human administration uses the Feishu console session plus an active D1 admin role. On `https://api.trustedtunnel.app/admin/*`, the operator credential is `Authorization: Bearer <ADMIN_SECRET>`; a console session does not authorize that API. Never use the operator bearer as a dashboard fallback or a member client key.
+Normal human administration uses the Feishu console session plus an active D1 admin role. On `https://api.trustedtunnel.app/admin/*`, the operator credential is `Authorization: Bearer <ADMIN_SECRET>`. [Surfaces](../product/surfaces.md#human-console-and-operator-api) owns the rule that neither substitutes for the other.
 
-The browser console supports upstream OAuth and account management, not uploaded auth/session files or manually pasted provider token values. Restricted operator import is a recovery interface. Keep provider secrets encrypted in TokenAuthority and outside D1 public projections, browser responses and logs.
+The browser console supports upstream OAuth and account management. Restricted operator import is a recovery interface. [Security](../../SECURITY.md#keys-and-credentials) owns where provider secrets may live and what the console refuses to accept.
 
 ## Bootstrap and member lifecycle
 
@@ -24,7 +24,7 @@ API key + exact surface grant
  -> isolated provider attempt
 ```
 
-The plan owns the slot type; the stored binding selects one physical account. Clients cannot select an origin or override an account. A request does not choose the latest account or organization default.
+The plan owns the slot type; the stored binding selects one physical account. Clients cannot select an origin or override an account. [Default and sticky credentials](../product/organization-access.md#6-default-and-sticky-credentials) owns how a binding is chosen and kept.
 
 ## Runtime installations
 
@@ -36,8 +36,7 @@ paths, enablement and access for Google Stitch and Feishu Docs on the configured
 MCP origin.
 
 In **Tool services**, choose a connector and create its configuration with an
-unused path. Paths consist of a slash and one lowercase letter-led segment
-(letters, digits and hyphens, 64 characters maximum). `/healthz` is reserved.
+unused path that follows the [resource path rule](../../SECURITY.md#runtime-admission-and-lifecycle).
 Bind a credential, enable the service and grant access to eligible members.
 
 The credential request header defaults to `X-Goog-Api-Key` for Stitch and
@@ -47,7 +46,7 @@ Feishu Docs, enter the dedicated application's App ID and App Secret. The relay
 obtains and caches an application token (TAT) on demand and renews it near
 expiry. Each credential version has its own cache. Automatic token renewal
 preserves Relay OAuth consent. Saving a different credential or header in the
-Feishu form is a rebind and requires fresh client consent.
+Feishu form is a rebind.
 
 In **Tool services → Feishu Docs → 飞书工具**, select the tools to enable.
 The console groups the tools published for the hosted endpoint
@@ -78,13 +77,12 @@ in the bound Feishu app. Publish `contact:user.email:readonly`,
 enabled tools. Include the members in the app's availability range. Enable
 user token refresh if Feishu exposes that setting. Members connect or update
 their Feishu authorization under **My tool services → Feishu Docs**, then grant
-their MCP client access to that service in its login flow. Existing clients can
-use tools enabled later, subject to the Feishu identity and resource permissions.
+their MCP client access to that service in its login flow.
 
-Relay prefers UAT when it carries the tool's required scopes. A dual-identity
-tool may use TAT when the member token lacks those scopes. An existing binding
+[Surfaces](../product/surfaces.md#runtime-mcp-authorization) owns which Feishu
+identity a tool call uses. An existing binding
 with a manual TAT supports application-capable tools until that token expires.
-Feishu still checks object permissions for the selected identity. Relay refreshes
+Relay refreshes
 each member's token on demand and stores the rotated tokens encrypted.
 For OpenAPI calls with TAT, Relay checks the scopes returned by the OAuth
 client-credentials exchange. A manual TAT does not supply scope evidence for
@@ -93,19 +91,17 @@ Reconnect when Feishu no longer accepts renewal. See
 [Feishu remote tools and permissions](https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server)
 and [Feishu user token refresh](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token-v3).
 
-Updating a path closes the old URL and invalidates client consent for that
-installation. The old path stays reserved. Members retain administrator-granted
-access and must update the URL and authorize the client again. Changing the
-authentication header or binding a different upstream authority also invalidates
-consent. Use the operator API for an explicit future member access expiry.
+The [revision table](../product/organization-access.md#runtime-installation-and-member-authority)
+defines what a path change, a header change or a different upstream authority
+invalidates. After a path change, members must update the URL and authorize the
+client again. Use the operator API for an explicit future member access expiry.
 
 Native Runtime forms allow 16 KiB for percent encoding a valid 4096-byte credential.
 The Feishu installation form allows 128 KiB for the full list of tool IDs.
 The decoded credential limit stays the same.
 
-After an uncertain HTML operation, use its read-only recovery link. The `writing`
-state offers explicit abort-and-disable; `cleaning` offers exact cleanup recovery.
-Both require the current revision and original pending operation ID. A known write
+After an uncertain HTML operation, use its read-only recovery link. It offers
+the recovery for the pending phase described below. A known write
 stays known when a subsequent page read fails. Do not reload a native POST to seek
 another result. Production activation still requires the Runtime release issue's
 separate domain, fresh credential and operator authority.
@@ -135,23 +131,19 @@ bytes. JSON bodies are limited to 8192 bytes; extra fields are rejected.
 
 Access PUT takes `state` (`granted` or `revoked`), `expectedRevision` (zero for an
 absent relation) and `expiresAt` (null or a future canonical UTC timestamp). It
-does not issue OAuth consent. Role, Provider credits and browser login do not
-grant Runtime access. Access revisions survive revocation and human re-enable.
+does not issue OAuth consent.
 
-Credential operations reserve a D1 revision, write an encrypted candidate to the
-separate per-installation `RuntimeCredentials` SQLite Durable Object, conditionally
-bind it, then clean obsolete versions. `writing` and `cleaning` deny admission.
-The configured `state` is not readiness: check `phase` and `credential_ready`.
-`disable` preserves the bound credential but invalidates consent; `retire` also
-clears it and cannot be undone. A previously admitted request may finish.
+[Organization access](../product/organization-access.md#runtime-installation-and-member-authority)
+owns what grants Runtime access, how revisions behave, the staged credential
+sequence, the `writing` and `cleaning` phases and their recovery. The encrypted
+candidate lives in the separate per-installation `RuntimeCredentials` SQLite
+Durable Object. The configured `state` is not readiness: check `phase` and
+`credential_ready`. `disable` preserves the bound credential; `retire` also
+clears it and cannot be undone.
 
 After a lost response, read the installation and operation stages; never resend
 secret supply blindly. `recover` requires the current revision and the pending
-operation ID. For `cleaning`, it retries the exact cleanup and confirms readiness.
-For `writing`, it explicitly aborts the unknown candidate, disables the
-installation and clears **all** versions. Supply a new credential afterwards.
-A stale completion cannot restore a newer disabled or retired state. Metadata
-and successful stage audit share a SQL transaction; D1 and DO do not.
+operation ID. After a `writing` recovery, supply a new credential.
 
 Runtime encryption uses a domain-separated HMAC subkey from
 `TOKEN_ENCRYPTION_KEY_V1`, bound to the installation and immutable version, then
@@ -177,8 +169,6 @@ The ChatGPT operator endpoints manage shared connections only.
 | Disconnect | `DELETE /admin/codex-auths/:id` | `DELETE /admin/subscriptions/:id` |
 
 ChatGPT creation takes a safe label; Grok creation also specifies `capability_source=grok`. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
-
-An expired access token with refresh capability is not automatically a revoked account. Conversely, a compatible database row is not enough to prove usability. New default selection and issuance must consider the current credential state and fresh-token path, without claiming a prior test guarantees future availability.
 
 The administrator console's `GET /admin/events/credentials` WebSocket sends only invalidation messages after credential metadata commits. `GET /admin/credential-status` reads safe local state without refreshing tokens or probing providers. Both require a current administrator console session; the operator bearer and member sessions cannot subscribe. The channel uses the separate `CREDENTIAL_EVENTS` Durable Object binding and `v2-credential-events` migration. It rechecks session authority before notifications and on a one-minute alarm; reconnect and browser polling recover missed events. Notification delivery failure does not change a credential operation's outcome. Deploy the binding and migration with the Worker under the [release procedure](release.md); local checks do not establish deployed connectivity.
 
@@ -280,17 +270,14 @@ production account mutation.
 
 Administrators configure independent default mappings for Codex, Grok and xAI. Grok and xAI may select the same account but remain independently configurable. Using an xAI connection requires a separate grant for the key owner. Provision a distinct connection when changing upstream teams. A connection label alone cannot establish that two teams are the same. For shared team authority, see [surfaces](../product/surfaces.md).
 
-For `POST /me/keys`, require a safe name, eligible services and finite expiry.
-Resolve defaults on the server unless the human explicitly selects an eligible
-personal ChatGPT connection using `personal_codex_id` with the Codex surface.
+`POST /me/keys` takes a safe name, eligible services and finite expiry. The human
+may explicitly select an eligible personal ChatGPT connection using
+`personal_codex_id` with the Codex surface.
 The ID identifies an owner-scoped connection, not a provider credential. Omit it
 to use the organization default. An unavailable explicit choice fails the entire
-creation: it does not fall back to the shared connection. Commit the key/family,
-complete bindings and success audit together.
+creation: it does not fall back to the shared connection.
 
 The operator seam `POST /admin/users/:userId/keys` supports explicit exact scopes and one `credential_bindings` entry per grant. All issuance follows the [canonical key policy](../product/organization-access.md#5-api-key-lifecycle); the interface cannot bypass expiry, capacity, entitlement or actor checks. Administrative assignment chooses among compatible organization connections only; it cannot attach, replace or rebind a member’s personal Codex binding.
-
-Default changes are issuance-time only: old keys keep A, future new keys use B. Replacement copies A. Do not implement hidden failover or request-time default routing.
 
 ## Personal ChatGPT connections
 
@@ -327,15 +314,13 @@ Normal retirement with live bindings is **Migrate bindings and disconnect**:
 3. Prevent concurrent new assignment to the retiring account. Commit the intended binding/default changes and metadata audit without partial D1 results.
 4. Revoke the old encrypted TokenAuthority state, then confirm cleanup. If cleanup fails, leave the old account non-selectable and expose a retry-safe recovery state.
 
-No replacement means normal disconnection is blocked while live bindings exist. That includes `DELETE /admin/codex-auths/:id`, `DELETE /admin/subscriptions/:id`, and dashboard logout. Break-glass is only `POST /admin/codex-auths/:id/force-disconnect` or `POST /admin/subscriptions/:id/force-disconnect` with `ADMIN_SECRET`; it names the affected keys and writes an audit. No silent migration is permitted.
+The blocked normal disconnection covers `DELETE /admin/codex-auths/:id`, `DELETE /admin/subscriptions/:id`, and dashboard logout. Break-glass is only `POST /admin/codex-auths/:id/force-disconnect` or `POST /admin/subscriptions/:id/force-disconnect` with `ADMIN_SECRET`; it names the affected keys and writes an audit.
 
-D1 and TokenAuthority do not share a transaction. Implement and test staged failure/retry semantics. Do not claim disconnection is complete because only metadata changed. Migration switches future upstream identity; it does not migrate files, stored responses, jobs, histories or derived secrets held by the provider.
+[Default and sticky credentials](../product/organization-access.md#6-default-and-sticky-credentials) owns the retirement policy: when disconnection is blocked, the staged sequence across D1 and TokenAuthority, truthful partial-completion reporting and the limit on provider-owned resources.
 
 ## Replacement and revocation
 
-An eligible personal-bound key can be replaced only by its owner, with the same connection. A replacement copies the source family, name, scopes and sticky bindings under [API-key lifecycle](../product/organization-access.md#5-api-key-lifecycle). Issuance does not change the source lifecycle: a usable old key remains usable until expiry or explicit revocation, and an expired source does not revive. Expiry and capacity limits are defined by that contract, not repeated in this runbook.
-
-Creation shows plaintext once and persists only the prefix/HMAC. A lost response requires metadata reconciliation followed by explicit recovery, not secret retrieval. Rename affects display metadata only. Revocation is permanent and cannot be undone by login or account enable.
+Replacement, rename, revocation, one-time plaintext, expiry, capacity and recovery from a lost response follow [API-key lifecycle](../product/organization-access.md#5-api-key-lifecycle). This runbook adds no key policy.
 
 Legacy keys keep existing secrets and bindings and may retain null names; every key has an expiry. Grandfathering never exempts them from active-user, exact-grant or current allowance checks. Replacement follows the new policy.
 

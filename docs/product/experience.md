@@ -68,17 +68,17 @@ Creation asks for a name, eligible services and expiry. The server resolves curr
 
 When issuance is unavailable, show its current eligibility or family-capacity reason in the creation task. Replacement confirmation explains rotation overlap; do not call overlapping secrets one secret. Preserve legacy inventory and show why new issuance is unavailable rather than hiding existing keys.
 
-Creation is all-or-nothing. If one selected surface lacks a usable default, show which service needs administrator setup without disclosing credentials. Do not issue a partial key or silently drop that service.
+Creation is all-or-nothing under the [issuance contract](organization-access.md#6-default-and-sticky-credentials). If one selected surface lacks a usable default, show which service needs administrator setup without disclosing credentials.
 
-Show plaintext only in the confirmed successful creation response. A required page-data read failing afterward must not discard this one-time result. If the response is lost, offer the exact read-only metadata address for this submission. When a key exists and the member did not save its secret, they can revoke it and create a new key. A recognized native submission replay returns metadata only under the [issuance contract](organization-access.md#5-api-key-lifecycle). No old-key reveal, stored setup package, local-storage recovery or analytics capture is allowed.
+Show plaintext only in the confirmed successful creation response. A required page-data read failing afterward must not discard this one-time result. If the response is lost, offer the exact read-only metadata address for this submission. When a key exists and the member did not save its secret, they can revoke it and create a new key. A recognized native submission replay returns metadata only under the [issuance contract](organization-access.md#5-api-key-lifecycle).
 
 ### Replace safely
 
-**Replace key** creates a fresh secret in the same family with the same name, exact scopes and sticky account bindings. It does not use the latest organization default. The user chooses a fresh expiry under the canonical lifecycle policy.
+**Replace key** follows the [replacement contract](organization-access.md#replacement). The user chooses a fresh expiry.
 
-Show both key prefixes and the actual old-key lifecycle. A currently authenticating source remains usable until expiry or separate revocation; an expired source does not revive when a replacement is issued. Verify the new configuration against the replacement itself, then explicitly revoke the old key. Do not automatically retire the old secret after a download or a guessed timer. Block another replacement while that overlap remains live.
+Show both key prefixes and the actual old-key lifecycle. Verify the new configuration against the replacement itself, then explicitly revoke the old key. Do not automatically retire the old secret after a download or a guessed timer. Block another replacement while that overlap remains live.
 
-A no-longer-enabled copied surface or unusable copied credential blocks replacement rather than silently changing authority. Explain the available recovery: create a separately eligible key or ask an admin to repair bindings.
+When the contract blocks a replacement, explain the available recovery: create a separately eligible key or ask an admin to repair bindings.
 
 Rename and revoke act on the selected key. Before revocation show the member account or service name and stable service ID, the key name and its public prefix. Other keys stay usable under their own policies. Work already in progress can continue. A confirmed write with a failed refresh retains its result. A lost response locks further writes and offers a read-only check of this key. A new attempt requires a new confirmation under current authority.
 
@@ -163,7 +163,7 @@ uncertain outcomes.
 
 Accounts remain ChatGPT and Grok upstream credential accounts, not Agency Relay member accounts. Ordinary members never see this inventory. Search/read models, exact selection, state and pagination remain bounded and truthful. Duplicate labels or IDs across providers do not change selection.
 
-Create an account record, then connect through OAuth. The browser console does not accept uploaded auth/session files or manual provider token values. Restricted operator import remains a recovery function. Opening the inventory must not probe every provider account; opening a selected detail may load its own optional snapshot.
+Create an account record, then connect through OAuth; the console offers no file upload or token field ([Security](../../SECURITY.md#keys-and-credentials)). Opening the inventory must not probe every provider account; opening a selected detail may load its own optional snapshot.
 
 An unfinished OAuth session and callback remain only in the current task response. The retained account inventory, linked-key navigation and other workspace mutations are read-only until completion or explicit cancellation. Cancel, close or page departure ends that page's authorization step; returning requires a fresh start. Do not put callbacks or pending sessions into drafts, GET recovery URLs or cached pages.
 
@@ -183,19 +183,16 @@ Account detail groups disconnect with the number of unrevoked keys and default c
 
 Migration moves future requests to another upstream identity. It does not copy provider files, conversations, jobs, or other provider-owned resources. Show this limitation before execution.
 
-After submission, report the actual stage: bindings/defaults migrated, old account unavailable for new assignment, and token cleanup confirmed or still requiring recovery. Do not claim one all-or-nothing D1 transaction includes encrypted TokenAuthority state. Unknown results require readback, not a second blind migration.
+After submission, report the actual stage of the [staged retirement](organization-access.md#6-default-and-sticky-credentials): bindings/defaults migrated, old account unavailable for new assignment, and token cleanup confirmed or still requiring recovery. Unknown results require readback, not a second blind migration.
 
 ### Pause and resume ChatGPT admission
 
 Administrators can pause one exact ChatGPT account without disconnecting it.
 Show administrative admission independently from credential health, with the
-impacted keys and retained default references before confirmation. Pausing blocks
-future admissions and new assignments; it preserves credentials, refresh,
-bindings, keys, grants, allowances and history. It does not stop already-admitted
-requests or external jobs. Resume removes only the administrative block and never
-repairs revoked or expired credentials. Refresh and reconnect do not silently
-resume a paused account. See [credential operations](../operate/credentials.md#pause-one-chatgpt-account)
-for the precise boundary and recovery read.
+impacted keys and retained default references before confirmation.
+[Credential operations](../operate/credentials.md#pause-one-shared-chatgpt-account)
+defines what pause blocks, what it preserves, what resume restores and the
+recovery read.
 
 ## Setup and safe verbs
 
@@ -260,18 +257,15 @@ Feishu account. Withdrawn service access requires an organization administrator.
 After a failed token exchange the member can start a fresh authorization. If
 Relay cannot verify the cause, the recovery link opens the current configuration.
 
-Login preserves only an opaque, browser-bound transaction. A changed identity or
-authority cannot silently adopt a replacement after login. Expired, invalid or
+Expired, invalid or
 unavailable consent shows a safe recovery: return to the client and start a new
 authorization. Do not automatically repeat a decision, restore permission or
 switch accounts. A successful protocol return is not a completed upstream task.
 
-Current-member consent metadata and exact revoke are separate from administrator
-Installation Access. Revocation stops subsequent admissions for that client,
-not other clients or an already admitted tool action. A recorded consent does
-not prove current entitlement or provider health. See
-[organization access](organization-access.md#runtime-installation-and-member-authority)
-and [Security](../../SECURITY.md#runtime-admission-and-lifecycle).
+[Organization access](organization-access.md#runtime-installation-and-member-authority)
+and [Security](../../SECURITY.md#runtime-admission-and-lifecycle) define what a
+revocation stops and what a recorded consent proves. Present a recorded consent
+as a record, never as current entitlement or provider health.
 
 My tools lists only the member's current Installation Access, including
 disabled, retired and cleanup-pending states. An administrator in My space has
@@ -306,14 +300,14 @@ pending cleanup needs administrator recovery, not repeated member OAuth login.
 Tool services in organization management exposes the reviewed connectors on the
 configured MCP host. Administrators can create and change each resource path,
 configure the credential request header and bind a write-only credential.
-Changing the path closes the old URL, keeps member access and requires fresh
-client consent. Current revision guards also own enablement and retirement. Same-authority material rotation and authority
-rebind are distinct confirmed actions. The latter invalidates old consent without
-migrating upstream resources. Native forms and enhanced forms use the same lifecycle;
+The [revision table](organization-access.md#runtime-installation-and-member-authority)
+defines what each change invalidates; show that consequence before confirmation.
+Same-authority material rotation and authority
+rebind are distinct confirmed actions; a rebind does not migrate upstream
+resources. Native forms and enhanced forms use the same lifecycle;
 credential fields are write-only and enhanced submission clears them immediately.
 They are never saved as drafts or exported to members.
-The Feishu form accepts App ID and App Secret. On-demand token renewal preserves
-client consent. Saving app credentials in the form rebinds the installation.
+The Feishu form accepts App ID and App Secret; saving them rebinds the installation.
 The tool editor counts the full draft, including matches outside the visible
 list. Before either an enhanced or a native save, the administrator can review
 each newly enabled high-risk write tool and the number being disabled. A stale
@@ -326,8 +320,8 @@ the access revision history. Only
 eligible active organization humans can receive a grant; existing access for an
 ineligible human remains visible for revocation. A retired installation is final.
 An uncertain write leaves a public read-only recovery page and never resubmits.
-`writing` recovery explicitly aborts and disables; `cleaning` recovery completes
-the exact pending operation. The UI uses its stored operation ID and fresh revision.
+The page offers the [recovery](organization-access.md#runtime-installation-and-member-authority)
+for the pending phase, using its stored operation ID and a fresh revision.
 
 Last Runtime transport is the latest member/installation fact, not a request log
 or a tool-task success assertion. Status, observed bytes, terminal state and duration
