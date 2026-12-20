@@ -1,4 +1,3 @@
-import { isRecord } from "../../records";
 
 export interface FieldControl {
   readonly label: string;
@@ -137,106 +136,7 @@ export interface UsageReportControl {
 }
 
 
-function readOption(value: unknown): SelectOption | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.value !== "string" || typeof value.label !== "string" || typeof value.disabled !== "boolean") return null;
-  return { value: value.value, label: value.label, disabled: value.disabled };
-}
-
-export function readSelectControl(value: unknown): SelectControl | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.id !== "string" || typeof value.name !== "string" || typeof value.label !== "string") return null;
-  if (typeof value.required !== "boolean" || typeof value.value !== "string" || !Array.isArray(value.options)) return null;
-  const options: SelectOption[] = [];
-  for (const option of value.options) {
-    const parsed = readOption(option);
-    if (!parsed) return null;
-    options.push(parsed);
-  }
-  return { id: value.id, name: value.name, label: value.label, required: value.required, options, value: value.value };
-}
-
 export function isCreditPolicyMode(value: unknown): value is CreditPolicyMode {
   return value === "limited" || value === "unlimited" || value === "disabled";
 }
 
-export function readCreditPolicy(value: unknown): CreditPolicyControl | null {
-  if (!isRecord(value) || !isCreditPolicyMode(value.mode)) return null;
-  if (typeof value.id !== "string" || typeof value.action !== "string" || !value.action.startsWith("/admin/ui/users/")) return null;
-  if (typeof value.clientLabel !== "string" || typeof value.personId !== "string" || typeof value.monthlyAllowance !== "string") return null;
-  if (value.personReturn !== undefined && typeof value.personReturn !== "string") return null;
-  if (value.personLabel !== undefined && typeof value.personLabel !== "string") return null;
-  if (value.monthlyAllowance !== "" && !/^\d+$/.test(value.monthlyAllowance)) return null;
-  return {
-    id: value.id,
-    action: value.action,
-    clientLabel: value.clientLabel,
-    personId: value.personId,
-    ...(typeof value.personReturn === "string" ? {personReturn: value.personReturn} : {}),
-    personLabel: typeof value.personLabel === "string" && value.personLabel.trim() ? value.personLabel : value.personId,
-    mode: value.mode,
-    monthlyAllowance: value.monthlyAllowance
-  };
-}
-
-export function readAddAccount(value: unknown): AddAccountControl | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.query !== "string" || typeof value.page !== "string") return null;
-  return { query: value.query, page: value.page };
-}
-
-export function readAccessChoice(value: unknown): AccessChoiceControl | null {
-  if (!isRecord(value) || !isAccessId(value.id)) return null;
-  if (value.accessLevel !== "everyday" && value.accessLevel !== "selected") return null;
-  if (typeof value.label !== "string" || typeof value.description !== "string") return null;
-  if (value.badge !== null && typeof value.badge !== "string") return null;
-  return {
-    id: value.id,
-    accessLevel: value.accessLevel,
-    disabled: value.disabled === true,
-    label: value.label,
-    badge: value.badge,
-    description: value.description
-  };
-}
-
-export function readCheckControl(value: unknown): CheckControl | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.name !== "string" || typeof value.value !== "string" || typeof value.label !== "string") return null;
-  if (typeof value.disabled !== "boolean" || typeof value.checked !== "boolean") return null;
-  return { name: value.name, value: value.value, label: value.label, disabled: value.disabled, checked: value.checked };
-}
-
-function isAccessId(value: unknown): value is "codex" | "grok" | "xai" {
-  return value === "codex" || value === "grok" || value === "xai";
-}
-
-export function readCopySecret(value: unknown): CopySecretControl | null {
-  if (!isRecord(value) || typeof value.token !== "string" || value.token.length === 0) return null;
-  return { token: value.token };
-}
-
-export function readDisclosure(value: unknown): DisclosureControl | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.id !== "string" || typeof value.title !== "string" || typeof value.token !== "string") return null;
-  return { id: value.id, title: value.title, token: value.token };
-}
-
-export function readMemberKeyForm(value: unknown): MemberKeyFormModel | null {
-  if (!isRecord(value) || !Array.isArray(value.surfaces)) return null;
-  if (value.lead !== null && typeof value.lead !== "string") return null;
-  if (typeof value.canCreate !== "boolean") return null;
-  const expiry = readSelectControl(value.expiry);
-  if (!expiry) return null;
-  const codexConnection = value.codexConnection === undefined ? undefined : readSelectControl(value.codexConnection);
-  if (codexConnection === null) return null;
-  const surfaces: CheckControl[] = [];
-  for (const surface of value.surfaces) {
-    const parsed = readCheckControl(surface);
-    if (!parsed) return null;
-    surfaces.push(parsed);
-  }
-  if (value.action !== undefined && (typeof value.action !== "string" || !/^\/me(?:\/service-accounts\/[^/]+)?\/ui\/keys$/.test(value.action))) return null;
-  if (value.returnHref !== undefined && typeof value.returnHref !== "string") return null;
-  return { action: value.action as string | undefined, returnHref: value.returnHref as string | undefined, codexConnection, surfaces, expiry, lead: value.lead, canCreate: value.canCreate, ...(typeof value.submissionId === "string" ? {submissionId: value.submissionId} : {}) };
-}

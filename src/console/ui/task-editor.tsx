@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { isRecord } from "../../records";
 import { Button } from "./components/button";
 import { Field, ConfirmationFallback } from "./fields";
 import { SelectView } from "./forms";
@@ -20,26 +19,6 @@ export interface TaskEditorControl {
   readonly confirmEmail?: boolean;
   readonly draftKind?: "person";
   readonly draftScope?: string;
-}
-export function readTaskEditor(value: unknown): TaskEditorControl | null {
-  if (!isRecord(value)) return null;
-  const control = value as unknown as TaskEditorControl;
-  if (typeof control.id !== "string" || typeof control.label !== "string" || typeof control.action !== "string"
-    || !/^\/(?:admin|me)(?:\/|$)/.test(control.action) || typeof control.submitLabel !== "string"
-    || !Array.isArray(control.fields) || !control.fields.every(field => field && typeof field.name === "string"
-      && typeof field.label === "string" && (field.value === undefined || typeof field.value === "string"))
-    || !isRecord(control.hidden)
-    || !Object.values(control.hidden).every(value => typeof value === "string")) return null;
-  if (control.select !== undefined && (!control.select || !Array.isArray(control.select.options)
-    || !control.select.options.every(option => option && typeof option.value === "string" && typeof option.label === "string" && typeof option.disabled === "boolean")
-    || typeof control.select.name !== "string" || typeof control.select.id !== "string"
-    || typeof control.select.label !== "string" || typeof control.select.value !== "string" || typeof control.select.required !== "boolean")) return null;
-  if (control.confirmation !== undefined && typeof control.confirmation !== "string"
-    || control.confirmationDetails !== undefined && typeof control.confirmationDetails !== "string"
-    || control.confirmEmail !== undefined && typeof control.confirmEmail !== "boolean"
-    || control.draftKind !== undefined && control.draftKind !== "person"
-    || control.draftScope !== undefined && (typeof control.draftScope !== "string" || !control.draftScope)) return null;
-  return control;
 }
 /** A task stays mounted while collapsed, so drafts and native forms keep their meaning. */
 export function TaskEditorView({control}: {readonly control: TaskEditorControl}) {

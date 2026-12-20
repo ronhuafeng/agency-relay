@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
 import { createDrafts, type Drafts } from "../../src/console/client/drafts";
-import { TaskEditorView, readTaskEditor, type TaskEditorControl } from "../../src/console/ui/task-editor";
+import { TaskEditorView, type TaskEditorControl } from "../../src/console/ui/task-editor";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {configurable: true, value: true});
 let root: Root | null = null; let drafts: Drafts | null = null;
@@ -25,7 +25,6 @@ it("retains only safe email input for its exact task while keeping island IDs se
   document.querySelector<HTMLButtonElement>('[data-discard-draft]')!.click();
   expect(document.querySelector<HTMLInputElement>('[name="email"]')!.value).toBe("");
   expect(document.querySelector<HTMLInputElement>('[name="confirm"]')!.value).toBe("1");
-  expect(readTaskEditor({...control("other"),draftKind:"email-other"})).toBeNull();
 });
 
 it("cancels a mounted editor back to its visible trigger while preserving input", async () => {

@@ -14,14 +14,7 @@ import { initializeMemberMutations } from "./member-mutations";
 import { initializeMemberKeyRows, disposeMemberKeyRows } from "./member-key-rows";
 import { initializeVisibleRowFilters } from "./filters";
 import { initializeSetup } from "./setup";
-import { AccessChoiceView, AddAccountView, MemberKeyForm } from "../ui/forms";
-import { CopySecretView, DisclosureView } from "../ui/secrets";
-import { readAccessChoice, readAddAccount, readCopySecret, readDisclosure, readMemberKeyForm } from "../ui/models";
-import { AccountMenuView, readAccountMenu } from "../ui/account-menu";
-import { SetupFilesView, readSetupFiles } from "../ui/setup-files";
-import { TaskEditorView, readTaskEditor } from "../ui/task-editor";
-import { CreditTableView, readCreditTable } from "../ui/credit-table";
-import { PeopleCreateView, readPeopleCreate } from "../ui/people-create";
+import { ISLANDS, isIslandKind, type IslandKind, type IslandProps, type IslandRender } from "../ui/island-registry";
 import { ReviewCounts } from "../ui/review-counts";
 
 interface PendingConfirmation {
@@ -137,10 +130,6 @@ function ConfirmDialog() {
   </AlertDialog>;
 }
 
-function parseJson(text: string): unknown {
-  try { return JSON.parse(text); } catch { return null; }
-}
-
 const pendingTrees = new WeakSet<HTMLElement>();
 const hydrated = new Map<HTMLElement, Root>();
 const consumed = new WeakSet<HTMLScriptElement>();
@@ -155,117 +144,29 @@ function showLoadFailure(node: Element): void {
   node.after(message);
 }
 
+// Island props are emitted by the server of this same build (content-addressed
+// bundle, nonce'd document), so the registry's types describe them.
 function hydrateControl(node: HTMLScriptElement): void {
   if (consumed.has(node) || !node.textContent) return;
   consumed.add(node);
-  const value = parseJson(node.textContent);
-  if (node.dataset.uiProps === "people-create") {
-    const control = readPeopleCreate(value); const root = document.getElementById("people-create-root");
-    if (control && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <PeopleCreateView control={control}/>));
-    return;
-  }
-  if (node.dataset.uiProps === "credit-table") {
-    const rows = readCreditTable(value); const root = document.getElementById("person-credit-table-root");
-    if (rows && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <CreditTableView rows={rows}/>));
-    return;
-  }
-  if (node.dataset.uiProps === "task-editor") {
-    const control = readTaskEditor(value); const root = control && document.getElementById(`${control.id}-root`);
-    if (control && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <TaskEditorView control={control}/>));
-    return;
-  }
-  if(node.dataset.uiProps==="verification"){
-    void import("./page-controls").then(({Verification})=>{
-      const root=document.getElementById("verification-root");
-      if(node.isConnected && root && !hydrated.has(root)) hydrated.set(root,hydrateRoot(root,<Verification/>));
-    }).catch(()=>showLoadFailure(node));
-    return;
-  }
-  if (node.dataset.uiProps === "routes") {
-    void import("./page-controls").then(({readRoutes, RoutesView}) => {
-      if (!node.isConnected) return;
-      const routes = readRoutes(value); const root = document.getElementById("routes-root");
-      if (routes && root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, <RoutesView routes={routes}/>));
-    }).catch(() => showLoadFailure(node));
-    return;
-  }
-  if (node.dataset.uiProps === "usage-comparison") {
-    void import("./page-controls").then(({readUsageComparison, UsageComparison}) => {
-      if (!node.isConnected) return;
-      const control = readUsageComparison(value); const root = control && document.getElementById(`${control.id}-root`);
-      if (!control || !root || hydrated.has(root)) return;
-      hydrated.set(root, hydrateRoot(root, <UsageComparison control={control}/>));
-    }).catch(() => showLoadFailure(node));
-    return;
-  }
-  if (node.dataset.uiProps === "request-filters") {
-    void import("./page-controls").then(({readRequestFilters, RequestFiltersView}) => {
-      if (!node.isConnected) return;
-      const control = readRequestFilters(value); const root = document.getElementById("request-filters-root");
-      if (!control || !root || hydrated.has(root)) return;
-      hydrated.set(root, hydrateRoot(root, <RequestFiltersView control={control}/>));
-    }).catch(() => showLoadFailure(node));
-    return;
-  }
-  if (node.dataset.uiProps === "account-menu") {
-    const control = readAccountMenu(value); const root = document.getElementById("account-menu-root");
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <AccountMenuView control={control}/>));
-    return;
-  }
-  if (node.dataset.uiProps === "setup-files") {
-    const control = readSetupFiles(value); const root = control && document.getElementById(`${control.id}-root`);
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <SetupFilesView control={control}/>));
-    return;
-  }
-  if (node.dataset.uiProps === "setup-workbench") {
-    void import("./page-controls").then(({readSetupWorkbench, SetupWorkbenchView}) => {
-      if (!node.isConnected) return;
-      const control = readSetupWorkbench(value); const root = control && document.getElementById(`${control.id}-root`);
-      if (!control || !root || hydrated.has(root)) return;
-      hydrated.set(root, hydrateRoot(root, <SetupWorkbenchView control={control}/>));
-    }).catch(() => showLoadFailure(node));
-    return;
-  }
-  if (node.dataset.uiProps === "member-key-form") {
-    const model = readMemberKeyForm(value);
-    const root = document.getElementById("member-key-form");
-    if (!model || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <MemberKeyForm model={model} />));
-    return;
-  }
-  if (node.dataset.uiProps === "disclosure") {
-    const control = readDisclosure(value);
-    if (!control) return;
-    const root = document.getElementById(`${control.id}-root`);
-    if (!root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <DisclosureView control={control} />));
-    return;
-  }
-  if (node.dataset.uiProps === "copy-secret") {
-    const control = readCopySecret(value);
-    const root = document.getElementById("copy-secret-root");
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <CopySecretView control={control} />));
-    return;
-  }
-  if (node.dataset.uiProps === "add-account") {
-    const control = readAddAccount(value);
-    const root = document.getElementById("add-account-root");
-    if (!control || !root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <AddAccountView control={control} />));
-    return;
-  }
-  if (node.dataset.uiProps === "access-choice") {
-    const choice = readAccessChoice(value);
-    if (!choice) return;
-    const root = document.getElementById(`access-choice-${choice.id}-root`);
-    if (!root || hydrated.has(root)) return;
-    hydrated.set(root, hydrateRoot(root, <AccessChoiceView choice={choice} />));
-    return;
-  }
+  const kind = node.dataset.uiProps;
+  if (!isIslandKind(kind)) return;
+  let value: unknown;
+  try { value = JSON.parse(node.textContent); } catch { return; }
+  hydrateIsland(kind, value as IslandProps[typeof kind], node);
+}
 
+function hydrateIsland<K extends IslandKind>(kind: K, value: IslandProps[K], node: HTMLScriptElement): void {
+  const island = ISLANDS[kind];
+  const mount = (render: IslandRender<K>): void => {
+    if (!node.isConnected) return;
+    const root = document.getElementById(island.root(value));
+    if (root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, render(value)));
+  };
+  if (island.view !== "lazy") { mount(island.view); return; }
+  void import("./page-controls").then(({LAZY_ISLAND_VIEWS}) => {
+    mount((LAZY_ISLAND_VIEWS as {readonly [P in IslandKind]?: IslandRender<P>})[kind]!);
+  }).catch(() => showLoadFailure(node));
 }
 
 // Only acknowledgements whose result is still visible on the page may expire.

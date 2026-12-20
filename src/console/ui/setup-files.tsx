@@ -5,17 +5,6 @@ import { Button } from "./components/button";
 import { useEnhanced } from "./use-enhanced";
 export interface SetupFileTarget { readonly client: string; readonly clientLabel: string; readonly filename: string; readonly installTarget: string; readonly template?: string }
 export interface SetupFilesControl { readonly id: string; readonly files: readonly SetupFileTarget[]; readonly clientSelectId?: string }
-export function readSetupFiles(value: unknown): SetupFilesControl | null {
-  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" || !("files" in value) || !Array.isArray(value.files)) return null;
-  const files: SetupFileTarget[] = [];
-  for (const file of value.files) {
-    if (!file || typeof file !== "object" || typeof file.client !== "string" || typeof file.clientLabel !== "string" || typeof file.filename !== "string" || typeof file.installTarget !== "string") return null;
-    if (file.template !== undefined && typeof file.template !== "string") return null;
-    files.push({client:file.client,clientLabel:file.clientLabel,filename:file.filename,installTarget:file.installTarget,template:file.template});
-  }
-  if ("clientSelectId" in value && value.clientSelectId !== undefined && typeof value.clientSelectId !== "string") return null;
-  return {id:value.id,files,clientSelectId:"clientSelectId" in value ? value.clientSelectId as string|undefined : undefined};
-}
 export function SetupTemplate({file}: {readonly file: SetupFileTarget}) {
   return file.template ? <figure className="setup-template"><figcaption>配置模板 · 密钥为占位符</figcaption><pre tabIndex={0}>{file.template}</pre></figure> : null;
 }

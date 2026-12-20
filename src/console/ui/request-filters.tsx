@@ -13,22 +13,6 @@ export interface RequestFiltersControl {
   readonly services: readonly {readonly id: string; readonly label: string}[];
   readonly retentionDays: number | null;
 }
-export function readRequestFilters(value: unknown): RequestFiltersControl | null {
-  if (!value || typeof value !== "object" || !("action" in value) || typeof value.action !== "string"
-    || !("query" in value) || !value.query || typeof value.query !== "object"
-    || !("services" in value) || !Array.isArray(value.services)
-    || !("retentionDays" in value) || value.retentionDays !== null && typeof value.retentionDays !== "number") return null;
-  const q = value.query as Record<string, unknown>;
-  if (["from", "to", "plan", "user", "result", "request"].some(field => typeof q[field] !== "string")) return null;
-  if (q.recordId !== undefined && typeof q.recordId !== "string") return null;
-  if (q.result !== "" && q.result !== "ok" && q.result !== "error" && q.result !== "unknown") return null;
-  const services: {id: string; label: string}[] = [];
-  for (const service of value.services) {
-    if (!service || typeof service !== "object" || typeof service.id !== "string" || typeof service.label !== "string") return null;
-    services.push({id: service.id, label: service.label});
-  }
-  return {action: value.action, services, retentionDays: value.retentionDays, query: {from:q.from as string,to:q.to as string,plan:q.plan as string,user:q.user as string,result:q.result,request:q.request as string,recordId:q.recordId as string | undefined}};
-}
 
 export function RequestScope({retentionDays, id = "request-history-scope"}: {readonly retentionDays: number | null; readonly id?: string}) {
   return <InfoPopover id={id} label="记录范围" iconOnly><p>仅显示当前仍保留的请求元数据{retentionDays === null ? "；保留配置暂时无法确认" : `；保留 ${retentionDays} 天`}。并非每次入口拒绝都采集，旧记录可能已清理。</p><p>用量报告和管理记录分别保存。历史成功不代表当前服务健康。</p></InfoPopover>;

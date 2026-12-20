@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MemberKeyForm } from "../../src/console/ui/forms";
-import { readMemberKeyForm } from "../../src/console/ui/models";
+import type { MemberKeyFormModel } from "../../src/console/ui/models";
 import { PersonalSubscriptionsPage } from "../../src/console/ui/pages/personal-subscriptions";
 import { consoleReturnTarget } from "../../src/console/return-target";
 
@@ -30,15 +30,14 @@ describe("member personal subscriptions", () => {
     expect(row.textContent).toContain("0 / 3");
   });
 
-  it("keeps the personal choice through SSR and the client island parser", () => {
-    const model = readMemberKeyForm({
+  it("submits the personal connection choice from the native form", () => {
+    const model: MemberKeyFormModel = {
       action: "/me/ui/keys", canCreate: true, lead: null, surfaces: [],
       expiry: {id:"expiry", name:"expires_at", label:"到期", value:"", required:false, options: []},
       codexConnection: {id:"connection", name:"personal_codex_id", label:"Codex 使用的连接", value:"", required:false,
         options:[{value:"",label:"组织默认",disabled:false},{value:"mine",label:"我的连接",disabled:false}]}
-    });
-    expect(model).not.toBeNull();
-    document.body.innerHTML = renderToStaticMarkup(createElement(MemberKeyForm, {model: model!}));
+    };
+    document.body.innerHTML = renderToStaticMarkup(createElement(MemberKeyForm, {model}));
     const form = document.querySelector('form')!;
     const select = form.querySelector('select[name="personal_codex_id"]') as unknown as HTMLSelectElement;
     expect(new FormData(form).get("personal_codex_id")).toBe("");

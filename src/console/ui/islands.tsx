@@ -1,98 +1,47 @@
-import {Verification} from "./verification";
-export function VerificationIsland(){return <><div id="verification-root"><Verification/></div><IslandData id="verification-props" kind="verification" value={true}/></>}
 import { buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "../client-setup";
-import { AddAccountView, AccessChoiceView, MemberKeyForm } from "./forms";
-import { CopySecretView, DisclosureView } from "./secrets";
 import type { AddAccountControl, AccessChoiceControl, MemberKeyFormModel, CopySecretControl, DisclosureControl } from "./models";
-import { AccountMenuView, type AccountMenuControl } from "./account-menu";
-import { SetupFilesView, type SetupFilesControl } from "./setup-files";
-import { SetupWorkbenchView, type SetupWorkbenchControl } from "./setup-workbench";
-import { RequestFiltersView, type RequestFiltersControl } from "./request-filters";
-import { UsageComparison, type UsageComparisonControl } from "./usage-comparison";
-import { TaskEditorView, type TaskEditorControl } from "./task-editor";
-import { RoutesView, type RouteRow } from "./pages/routes";
-import { CreditTableView, type CreditTableRow } from "./credit-table";
-import { PeopleCreateView, type PeopleCreateControl } from "./people-create";
+import type { AccountMenuControl } from "./account-menu";
+import type { SetupFilesControl } from "./setup-files";
+import type { SetupWorkbenchControl } from "./setup-workbench";
+import type { RequestFiltersControl } from "./request-filters";
+import type { UsageComparisonControl } from "./usage-comparison";
+import type { TaskEditorControl } from "./task-editor";
+import type { RouteRow } from "./pages/routes";
+import type { CreditTableRow } from "./credit-table";
+import type { PeopleCreateControl } from "./people-create";
+import { ISLANDS, islandPropsId, type IslandKind, type IslandProps, type IslandRender } from "./island-registry";
+import { LAZY_ISLAND_VIEWS } from "./lazy-islands";
 
-export function PeopleCreateIsland({control}: {readonly control: PeopleCreateControl}) {
-  return <><div id="people-create-root" className="people-create-root"><PeopleCreateView control={control}/></div><IslandData id="people-create-props" kind="people-create" value={control}/></>;
-}
-
-export function CreditTableIsland({rows}: {readonly rows: readonly CreditTableRow[]}) {
-  return <><div id="person-credit-table-root"><CreditTableView rows={rows}/></div><IslandData id="person-credit-table-props" kind="credit-table" value={rows}/></>;
-}
-
-export function TaskEditorIsland({control}: {readonly control: TaskEditorControl}) {
-  return <><div id={`${control.id}-root`}><TaskEditorView control={control}/></div><IslandData id={`${control.id}-props`} kind="task-editor" value={control}/></>;
-}
-export function RoutesIsland({routes}: {readonly routes: readonly RouteRow[]}) {
-  return <><div id="routes-root"><RoutesView routes={routes}/></div><IslandData id="routes-props" kind="routes" value={routes}/></>;
+function islandView<K extends IslandKind>(kind: K): IslandRender<K> {
+  const view = ISLANDS[kind].view;
+  return view === "lazy" ? (LAZY_ISLAND_VIEWS as {readonly [P in IslandKind]?: IslandRender<P>})[kind]! : view;
 }
 
-export function UsageComparisonIsland({control}: {readonly control: UsageComparisonControl}) {
-  return <><div id={`${control.id}-root`}><UsageComparison control={control}/></div><IslandData id={`${control.id}-props`} kind="usage-comparison" value={control}/></>;
+/** Server render of one registry island: its view in the root element, then its props. */
+function Island<K extends IslandKind>({kind, value}: {readonly kind: K; readonly value: IslandProps[K]}) {
+  const {root, className} = ISLANDS[kind];
+  const id = root(value);
+  return <><div id={id} className={className}>{islandView(kind)(value)}</div><script type="application/json" id={islandPropsId(id)} data-ui-props={kind} dangerouslySetInnerHTML={{__html: JSON.stringify(value).replaceAll("<", "\\u003c")}} /></>;
 }
 
-export function RequestFiltersIsland({control}: {readonly control: RequestFiltersControl}) {
-  return <><div id="request-filters-root"><RequestFiltersView control={control}/></div><IslandData id="request-filters-props" kind="request-filters" value={control}/></>;
-}
-
-export function AccountMenuIsland({control}: {readonly control: AccountMenuControl}) {
-  return <><div id="account-menu-root" className="account-menu-root"><AccountMenuView control={control}/></div><IslandData id="account-menu-props" kind="account-menu" value={control}/></>;
-}
+export function VerificationIsland() { return <Island kind="verification" value={true}/>; }
+export function PeopleCreateIsland({control}: {readonly control: PeopleCreateControl}) { return <Island kind="people-create" value={control}/>; }
+export function CreditTableIsland({rows}: {readonly rows: readonly CreditTableRow[]}) { return <Island kind="credit-table" value={rows}/>; }
+export function TaskEditorIsland({control}: {readonly control: TaskEditorControl}) { return <Island kind="task-editor" value={control}/>; }
+export function RoutesIsland({routes}: {readonly routes: readonly RouteRow[]}) { return <Island kind="routes" value={routes}/>; }
+export function UsageComparisonIsland({control}: {readonly control: UsageComparisonControl}) { return <Island kind="usage-comparison" value={control}/>; }
+export function RequestFiltersIsland({control}: {readonly control: RequestFiltersControl}) { return <Island kind="request-filters" value={control}/>; }
+export function AccountMenuIsland({control}: {readonly control: AccountMenuControl}) { return <Island kind="account-menu" value={control}/>; }
 export function SetupFilesIsland({control}: {readonly control: SetupFilesControl}) {
+  // Only the public file targets are published; never any other field of the caller's control.
   const published = {id:control.id,clientSelectId:control.clientSelectId,files:control.files.map(({client,clientLabel,filename,installTarget,template})=>({client,clientLabel,filename,installTarget,template}))};
-  return <><div id={`${control.id}-root`}><SetupFilesView control={published}/></div><IslandData id={`${control.id}-props`} kind="setup-files" value={published}/></>;
+  return <Island kind="setup-files" value={published}/>;
 }
 export function SetupWorkbenchIsland({control}: {readonly control: SetupWorkbenchControl}) {
-  return <><script type="application/json" id="console-setup-config" dangerouslySetInnerHTML={{__html: JSON.stringify({templates: buildClientSetupTemplates(), placeholder: CLIENT_SETUP_TOKEN_PLACEHOLDER}).replaceAll("<", "\\u003c")}} /><div id={`${control.id}-root`}><SetupWorkbenchView control={control}/></div><IslandData id={`${control.id}-props`} kind="setup-workbench" value={control}/></>;
+  return <><script type="application/json" id="console-setup-config" dangerouslySetInnerHTML={{__html: JSON.stringify({templates: buildClientSetupTemplates(), placeholder: CLIENT_SETUP_TOKEN_PLACEHOLDER}).replaceAll("<", "\\u003c")}} /><Island kind="setup-workbench" value={control}/></>;
 }
-
-export function AddAccountIsland({ control }: { readonly control: AddAccountControl }) {
-  return (
-    <>
-      <div id="add-account-root"><AddAccountView control={control} /></div>
-      <IslandData id="add-account-props" kind="add-account" value={control} />
-    </>
-  );
-}
-
-export function AccessChoiceIsland({ choice }: { readonly choice: AccessChoiceControl }) {
-  return (
-    <>
-      <div id={`access-choice-${choice.id}-root`}><AccessChoiceView choice={choice} /></div>
-      <IslandData id={`access-choice-${choice.id}-props`} kind="access-choice" value={choice} />
-    </>
-  );
-}
-
-export function MemberKeyFormIsland({model}: {readonly model: MemberKeyFormModel}) {
-  return <><div id="member-key-form"><MemberKeyForm model={model} /></div><IslandData id="member-key-form-props" kind="member-key-form" value={model} /></>;
-}
-export function CopySecretIsland({control}: {readonly control: CopySecretControl}) {
-  return <><div id="copy-secret-root"><CopySecretView control={control} /></div><IslandData id="copy-secret-props" kind="copy-secret" value={control} /></>;
-}
-type IslandModel =
-  | {readonly kind: "people-create"; readonly value: PeopleCreateControl}
-  | {readonly kind: "credit-table"; readonly value: readonly CreditTableRow[]}
-  | {readonly kind: "task-editor"; readonly value: TaskEditorControl}
-  | {readonly kind:"verification";readonly value:true}
-  | {readonly kind: "routes"; readonly value: readonly RouteRow[]}
-  | {readonly kind: "usage-comparison"; readonly value: UsageComparisonControl}
-  | {readonly kind: "request-filters"; readonly value: RequestFiltersControl}
-  | {readonly kind: "account-menu"; readonly value: AccountMenuControl}
-  | {readonly kind: "setup-files"; readonly value: SetupFilesControl}
-  | {readonly kind: "setup-workbench"; readonly value: SetupWorkbenchControl}
-  | {readonly kind: "add-account"; readonly value: AddAccountControl}
-  | {readonly kind: "access-choice"; readonly value: AccessChoiceControl}
-  | {readonly kind: "member-key-form"; readonly value: MemberKeyFormModel}
-  | {readonly kind: "copy-secret"; readonly value: CopySecretControl}
-  | {readonly kind: "disclosure"; readonly value: DisclosureControl};
-function IslandData({id, kind, value}: IslandModel & {readonly id: string}) {
-  return <script type="application/json" id={id} data-ui-props={kind} dangerouslySetInnerHTML={{__html: JSON.stringify(value).replaceAll("<", "\\u003c")}} />;
-}
-
-export function DisclosureIsland({control}: {readonly control: DisclosureControl}) {
-  return <><div id={`${control.id}-root`}><DisclosureView control={control} /></div><IslandData id={`${control.id}-props`} kind="disclosure" value={control} /></>;
-}
-
+export function AddAccountIsland({control}: {readonly control: AddAccountControl}) { return <Island kind="add-account" value={control}/>; }
+export function AccessChoiceIsland({choice}: {readonly choice: AccessChoiceControl}) { return <Island kind="access-choice" value={choice}/>; }
+export function MemberKeyFormIsland({model}: {readonly model: MemberKeyFormModel}) { return <Island kind="member-key-form" value={model}/>; }
+export function CopySecretIsland({control}: {readonly control: CopySecretControl}) { return <Island kind="copy-secret" value={control}/>; }
+export function DisclosureIsland({control}: {readonly control: DisclosureControl}) { return <Island kind="disclosure" value={control}/>; }
