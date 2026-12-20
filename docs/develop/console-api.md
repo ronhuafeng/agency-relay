@@ -74,7 +74,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | Suffix | Decision or consequence |
 | --- | --- |
 | `users`, `users/{person}/{role,email,status}` | Create or manage a member. Account changes can require a new login. |
-| `services`, `services/{service}/{owner,name,classify}` | Create, assign, rename or classify a service account. |
+| `services`, `services/{service}/{owner,name}` | Create, assign or rename a service account. |
 | `keys`, `keys/{key}/{replace,revoke}`, `keys/{key}/credential-bindings/{surface}` | Issue, replace, revoke or change one service binding. |
 | `users/{person}/xai-access/{account}` | Grant or withdraw access to the selected shared team. |
 | `credit-defaults`, `users/{person}/credits/{surface}` | Set organization policy or set or inherit a user limit. |

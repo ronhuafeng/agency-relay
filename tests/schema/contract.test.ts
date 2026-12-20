@@ -4,60 +4,53 @@ import { createTestD1 } from "../support/sqlite-d1";
 const CURRENT_REQUEST_AUDIT_COLUMNS = [
   "id",
   "request_id",
-  "route_profile_id",
-  "route",
+  "plan_id",
   "user_id",
   "key_id",
-  "codex_auth_id",
+  "credential_id",
+  "usage_observer",
   "response_model",
   "status",
   "upstream_status",
   "error_code",
+  "terminal_event",
+  "observation_error_code",
   "session_id",
   "thread_id",
-  "latency_ms",
   "response_id",
+  "latency_ms",
   "input_tokens",
   "cached_input_tokens",
+  "cache_write_input_tokens",
   "output_tokens",
   "reasoning_tokens",
   "total_tokens",
-  "created_at",
-  "ingress_profile_id",
-  "ingress_protocol",
-  "resolved_model",
-  "capability_source",
-  "subscription_account_id",
-  "egress_profile_id",
   "provider_cost_usd_ticks",
-  "cache_write_input_tokens",
   "api_equivalent_usd_ticks",
   "api_price_version",
-  "terminal_event",
-  "observation_error_code",
-  "usage_observer"
+  "created_at"
 ] as const;
 
 const VIDEO_JOB_COLUMNS = [
   "request_id_hash",
   "user_id",
+  "plan_id",
+  "capability",
   "status",
   "video_seconds",
   "outputs",
+  "provider_cost_usd_ticks",
+  "start_upstream_id",
   "created_at",
   "updated_at",
   "terminal_at",
-  "usage_finalized_at",
-  "capability",
-  "provider_cost_usd_ticks",
-  "route_profile_id",
-  "start_upstream_id"
+  "usage_finalized_at"
 ] as const;
 
 const METERED_USAGE_DAILY_COLUMNS = [
   "user_id",
   "day",
-  "route_profile_id",
+  "plan_id",
   "response_model",
   "requests",
   "ok_requests",
@@ -81,7 +74,7 @@ const METERED_USAGE_DAILY_COLUMNS = [
 const METERED_MEDIA_USAGE_DAILY_COLUMNS = [
   "user_id",
   "day",
-  "route_profile_id",
+  "plan_id",
   "capability",
   "started_jobs",
   "completed_jobs",
@@ -142,7 +135,7 @@ describe("current D1 schema", () => {
     expect(db.prepare("SELECT name FROM pragma_table_info('media_usage_daily')").all()
       .map((row) => (row as { name: string }).name)).toEqual(METERED_MEDIA_USAGE_DAILY_COLUMNS);
     expect(db.prepare("SELECT name FROM pragma_table_info('video_jobs')").all()
-      .map((row) => (row as { name: string }).name)).toContain("route_profile_id");
+      .map((row) => (row as { name: string }).name)).toContain("plan_id");
     expect(db.prepare("SELECT name FROM pragma_table_info('video_jobs') WHERE name LIKE '%request_id%'").all())
       .toEqual([{ name: "request_id_hash" }]);
     expect(db.prepare("SELECT name FROM pragma_table_info('xai_file_owners')").all()
@@ -180,12 +173,13 @@ describe("current D1 schema", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
     db.exec(`
-      INSERT INTO users (id, email, status, created_at, updated_at)
-      VALUES ('usr', 'user@example.com', 'active', '2026-07-31T00:00:00Z', '2026-07-31T00:00:00Z');
+      INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+      VALUES ('usr', 'user@example.com', 'active', '2026-07-31T00:00:00Z', '2026-07-31T00:00:00Z', 'human');
       INSERT INTO video_jobs
-        (request_id_hash, user_id, status, video_seconds, outputs, created_at, updated_at)
+        (request_id_hash, user_id, plan_id, capability, status, video_seconds, outputs, created_at, updated_at)
       VALUES
-        ('hashed-id', 'usr', 'pending', 0, 0, '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
+        ('hashed-id', 'usr', 'grok.production.videos_generations', 'video_generation', 'pending', 0, 0,
+         '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
       UPDATE video_jobs
       SET status = 'done', video_seconds = 6, outputs = 1,
           provider_cost_usd_ticks = 500000000,
@@ -224,12 +218,13 @@ describe("current D1 schema", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
     db.exec(`
-      INSERT INTO users (id, email, status, created_at, updated_at)
-      VALUES ('usr', 'user@example.com', 'active', '2026-07-31T00:00:00Z', '2026-07-31T00:00:00Z');
+      INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+      VALUES ('usr', 'user@example.com', 'active', '2026-07-31T00:00:00Z', '2026-07-31T00:00:00Z', 'human');
       INSERT INTO video_jobs
-        (request_id_hash, user_id, status, created_at, updated_at)
+        (request_id_hash, user_id, plan_id, capability, status, created_at, updated_at)
       VALUES
-        ('hashed-id', 'usr', 'pending', '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
+        ('hashed-id', 'usr', 'grok.production.videos_generations', 'video_generation', 'pending',
+         '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
       UPDATE video_jobs
       SET status = 'done',
           updated_at = '2026-07-31T01:02:00Z',
@@ -254,13 +249,15 @@ describe("current D1 schema", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
     db.exec(`
-      INSERT INTO users (id, email, status, created_at, updated_at)
-      VALUES ('usr', 'user@example.com', 'active', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z');
+      INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+      VALUES ('usr', 'user@example.com', 'active', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z', 'human');
       INSERT INTO video_jobs
-        (request_id_hash, user_id, capability, status, created_at, updated_at)
+        (request_id_hash, user_id, plan_id, capability, status, created_at, updated_at)
       VALUES
-        ('edit-id', 'usr', 'video_edit', 'pending', '2026-08-01T01:00:00Z', '2026-08-01T01:00:00Z'),
-        ('extension-id', 'usr', 'video_extension', 'pending', '2026-08-01T01:01:00Z', '2026-08-01T01:01:00Z');
+        ('edit-id', 'usr', 'grok.production.videos_edits', 'video_edit', 'pending',
+         '2026-08-01T01:00:00Z', '2026-08-01T01:00:00Z'),
+        ('extension-id', 'usr', 'grok.production.videos_extensions', 'video_extension', 'pending',
+         '2026-08-01T01:01:00Z', '2026-08-01T01:01:00Z');
     `);
     expect(db.prepare(`
       SELECT capability, started_jobs
@@ -277,8 +274,8 @@ describe("current D1 schema", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
     db.exec(`
-      INSERT INTO users (id, email, status, created_at, updated_at)
-      VALUES ('usr', 'user@example.com', 'active', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z');
+      INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+      VALUES ('usr', 'user@example.com', 'active', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z', 'human');
       INSERT INTO xai_file_owners
         (file_id_hash, user_id, source, expires_at, created_at, updated_at)
       VALUES

@@ -54,7 +54,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
       <p className="panel-caption">服务账号 <code>{flash.user_id}</code> 的密钥没有更改。原管理人保存的密钥仍可能调用 API。需要轮换时，请先验证新密钥，再撤销旧密钥。</p>
       <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>核对并轮换服务密钥</a>
     </section>;
-    case "service_changed": title = flash.action === "create" ? "服务账号已创建" : flash.action === "classify" ? "已确认为服务账号" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务额度均为停用，请明确配置额度后再创建密钥。" : "原有密钥、绑定、额度、消耗和历史保留。"}服务账号不能登录或成为管理员。`; break;
+    case "service_changed": title = flash.action === "create" ? "服务账号已创建" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务额度均为停用，请明确配置额度后再创建密钥。" : "原有密钥、绑定、额度、消耗和历史保留。"}服务账号不能登录或成为管理员。`; break;
     case "key_revoked": title = flash.already_revoked ? "已经撤销" : "密钥已撤销"; detail = `密钥 ${flash.key_prefix ?? "未记录前缀"}${flash.already_revoked ? "之前已经撤销。" : "已撤销。正在使用它的客户端会立刻失败。"}`; break;
     case "user_role": title = "角色已更新"; detail = `当前角色为${flash.role === "admin" ? "管理员" : "普通成员"}。密钥的权限和额度未改变。`; break;
     case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email ?? "未确认邮箱"} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;

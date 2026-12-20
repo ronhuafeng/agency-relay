@@ -40,12 +40,12 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
     env.DB.prepare(`SELECT b.codex_auth_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.codex_auth_id=b.codex_auth_id AND k.user_id=c.owner_user_id
       WHERE c.owner_user_id=? AND k.status='active' AND (k.expires_at IS NULL OR julianday(k.expires_at)>julianday(?)) ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
-    env.DB.prepare(`SELECT r.codex_auth_id AS connection,r.key_id AS keyId,k.name AS keyName,count(*) AS requests,
+    env.DB.prepare(`SELECT r.credential_id AS connection,r.key_id AS keyId,k.name AS keyName,count(*) AS requests,
       count(r.total_tokens) AS measured,sum(r.total_tokens) AS totalTokens FROM request_audit r
-      JOIN personal_codex_connections c ON c.codex_auth_id=r.codex_auth_id AND c.owner_user_id=r.user_id
+      JOIN personal_codex_connections c ON c.codex_auth_id=r.credential_id AND c.owner_user_id=r.user_id
       LEFT JOIN api_keys k ON k.id=r.key_id AND k.user_id=r.user_id
-      WHERE c.owner_user_id=? AND r.route_profile_id='codex.responses'
-      GROUP BY r.codex_auth_id,r.key_id,k.name ORDER BY r.key_id`).bind(principal.id)
+      WHERE c.owner_user_id=? AND r.plan_id='codex.responses'
+      GROUP BY r.credential_id,r.key_id,k.name ORDER BY r.key_id`).bind(principal.id)
   ]);
   return {configured:!!env.CODEX_CLIENT_ID,connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,
     activeKeys:(keys!.results as unknown as ({connection:string}&PersonalConnectionView["activeKeys"][number])[]).filter(k=>k.connection===c.id).map(({connection:_,...key})=>key),

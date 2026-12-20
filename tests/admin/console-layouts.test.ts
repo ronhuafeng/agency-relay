@@ -45,7 +45,7 @@ describe('task-oriented console layouts',()=>{
     expect(connections.querySelector('[aria-label="账号"] [role=alert]')).not.toBeNull();
     expect(connections.querySelector('a[href*="account=codex%3Alayout-account"]')?.getAttribute('href')).toMatch(/#account-detail$/);
     failPeople=false;
-    f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,codex_auth_id,status,created_at) VALUES ('trace-001','codex.responses','member','first','layout-account','error',?)").run(at);
+    f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,credential_id,status,created_at) VALUES ('trace-001','codex.responses','member','first','layout-account','error',?)").run(at);
     const trace=await search('trace-001');
     const exact=trace.querySelector('a[href*="record=trace-001"]')?.getAttribute('href');
     expect(exact).toMatch(/#request-detail$/);
@@ -57,7 +57,7 @@ describe('task-oriented console layouts',()=>{
     const f=fixture();
     const next=async()=> (await f.open('/admin?area=me&view=home','member'))
       .querySelector('section[aria-label="下一步"] a')?.getAttribute('href');
-    const observe=f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses',?,?,?,?)");
+    const observe=f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses',?,?,?,?)");
     observe.run('foreign','other','first','error',at);
     expect(await next()).toBeUndefined();
     observe.run('fail','member','second','error','2026-06-23T00:00:00.000Z');
@@ -315,7 +315,7 @@ describe('task-oriented console layouts',()=>{
     expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
   });
   it('links Home failures to the observed plan, UTC date and failure result',()=>{
-    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},range:{from:'2026-06-18',to:'2026-06-24'},userCount:2,keyCount:3,accounts:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{route_profile_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
+    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},range:{from:'2026-06-18',to:'2026-06-24'},userCount:2,keyCount:3,accounts:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{plan_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
     const doc=new JSDOM(renderToStaticMarkup(createElement(HomePage,{model}))).window.document;
     const link=doc.querySelector('[data-attention="client-failure"] a')!;
     const url=new URL(link.getAttribute('href')!,'https://console.invalid');
@@ -326,7 +326,7 @@ describe('task-oriented console layouts',()=>{
     expect(new JSDOM(renderToStaticMarkup(createElement(HomePage,{model:{...model,attempts:[]}}))).window.document.querySelector('[data-attention-queue]')).toBeNull();
   });
   it('opens the UTC day observations and explicit failures that produced each rate',async()=>{
-    const f=fixture(); const insert=f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses','member','first',?,?)");
+    const f=fixture(); const insert=f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses','member','first',?,?)");
     for(const [id,status,when] of [
       ['before','error','2026-06-17T23:59:59.999Z'],['first-day','ok','2026-06-18T00:00:00.000Z'],
       ['uncertain','historical','2026-06-24T00:00:00.000Z'],['final','error','2026-06-24T23:59:59.999Z'],
@@ -350,7 +350,7 @@ describe('task-oriented console layouts',()=>{
     const f=fixture(sql=>{
       if(sql.includes("COUNT(*) AS observed") && sql.includes("FROM request_audit")) throw new Error("daily aggregate unavailable");
     });
-    f.db.sqlite.prepare("INSERT INTO request_audit (id,route_profile_id,user_id,key_id,status,created_at) VALUES ('known-failure','codex.responses','member','first','error',?)").run(at);
+    f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES ('known-failure','codex.responses','member','first','error',?)").run(at);
     const doc=await f.open('/admin?view=overview&range=7d');
     expect(doc.querySelector('[data-panel=daily-requests] [role=alert]')?.textContent).toContain('暂时无法读取');
     expect(doc.querySelector('[data-attention="client-failure"] a')?.textContent).toContain('查看这 1 次失败');
@@ -359,7 +359,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelector('#usage-trends')).not.toBeNull();
   });
   it('uses one server request filter and retains exact record details without independent summaries',async()=>{
-    const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,route_profile_id,route,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','/v1/responses','member','first','error',NULL,?)`).run(at);
+    const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','member','first','error',NULL,?)`).run(at);
     const doc=await f.open('/admin?view=audit');
     expect(doc.querySelector('#activity-summary')).toBeNull();
     expect(doc.querySelector('[data-traffic-summary]')).toBeNull();

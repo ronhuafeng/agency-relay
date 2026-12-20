@@ -87,7 +87,7 @@ function ServiceBreakdown({series}: {series: readonly ReportSeries[]}) {
 
 function responseSeries(plan: string, source: readonly UsageDailyPoint[], range: UsageTrendRange): ReportSeries {
   const presentation = executionPlanPresentation(plan);
-  const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroResponses, day, route_profile_id: plan});
+  const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroResponses, day, plan_id: plan});
   const totals = sum(zeroResponses, source);
   return {
     summary: {count: totals.requests, value: totals.total_tokens, recorded: totals.token_measurements, opportunities: totals.requests, unit: "次请求"},
@@ -106,7 +106,7 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
   const presentation = executionPlanPresentation(plan);
   const video = capability.startsWith("video");
   const opportunities = (row: typeof zeroMedia) => video ? row.completed_jobs + row.failed_jobs + row.expired_jobs : row.started_jobs;
-  const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroMedia, day, route_profile_id: plan, capability});
+  const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroMedia, day, plan_id: plan, capability});
   const totals = sum(zeroMedia, source); const denominator = opportunities(totals);
   const measurement = (value: number, coverage: number, count: number, money = false, unit = "") => measured(value, coverage, count, money, unit, video ? "次终态" : "次请求");
   return {
@@ -125,11 +125,11 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
 export function UsageTrends({model, emptyAction, className = "", visibleSummary = false}: {model: UsageTrendsModel; visibleSummary?: boolean; emptyAction?: ReactNode; className?: string}) {
   const {daily, range} = model;
   const filtered = Boolean(model.search || model.filterLabel);
-  const plans = [...new Set(daily.responses.map(row => row.route_profile_id))];
-  const mediaGroups = [...new Map(daily.media.map(row => [`${row.route_profile_id}:${row.capability}`, {plan: row.route_profile_id, capability: row.capability}])).values()];
-  const series = [...plans.map(plan => responseSeries(plan, daily.responses.filter(row => row.route_profile_id === plan), range)),
-    ...mediaGroups.map(({plan, capability}) => mediaSeries(plan, capability, daily.media.filter(row => row.route_profile_id === plan && row.capability === capability), range))];
-  const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact", "codex.historical.responses": "Codex · 历史"};
+  const plans = [...new Set(daily.responses.map(row => row.plan_id))];
+  const mediaGroups = [...new Map(daily.media.map(row => [`${row.plan_id}:${row.capability}`, {plan: row.plan_id, capability: row.capability}])).values()];
+  const series = [...plans.map(plan => responseSeries(plan, daily.responses.filter(row => row.plan_id === plan), range)),
+    ...mediaGroups.map(({plan, capability}) => mediaSeries(plan, capability, daily.media.filter(row => row.plan_id === plan && row.capability === capability), range))];
+  const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact"};
   const distinctSeries = series.map(item => series.filter(other => other.title === item.title).length > 1 ? {...item, title: labels[item.plan] ?? `${item.title} · ${item.plan}`} : item);
   const single=visibleSummary && range.key==="1d" && distinctSeries.length===1 ? distinctSeries[0] : undefined;
   return <section id="usage-trends" tabIndex={-1} className={`usage-trends view-stack ${className}`} aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>

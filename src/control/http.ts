@@ -15,7 +15,7 @@ import { credentialControlResponse } from "./credential-control";
 import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createUser, createServiceAccount, assignServiceOwner, renameServiceAccount, classifyServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary } from "../usage/queries";
 import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
@@ -24,7 +24,6 @@ import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from ".
 import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, isChatgptProductionSlot, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
-import { subscriptionKindForPlan } from "../plans/audit";
 import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount, type CapabilitySource, type SubscriptionEnvironment } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
@@ -115,7 +114,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const body = await readJsonObject(request);
     const user = await createUser(operator, {
       id: stringField(body, "id"),
-      email: nullableStringField(body, "email")
+      email: stringField(body, "email") ?? ""
     });
     return jsonResponse({ user }, { status: 201 });
   }
@@ -144,7 +143,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       return jsonResponse({owner:await assignServiceOwner(operator,id,ownerInput(body)),credentials_unchanged:true});
     }
   }
-  const serviceMatch = /^\/admin\/services\/([^/]+)(?:\/(name|classify))?$/.exec(url.pathname);
+  const serviceMatch = /^\/admin\/services\/([^/]+)(\/name)?$/.exec(url.pathname);
   if (serviceMatch) {
     const id = decodeURIComponent(serviceMatch[1]!);
     if (!serviceMatch[2] && request.method === "GET") {
@@ -154,10 +153,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
     if (request.method === "POST" && serviceMatch[2]) {
       const body = await readJsonObject(request);
-      const user = serviceMatch[2] === "name"
-        ? await renameServiceAccount(operator, id, body.display_name)
-        : await classifyServiceAccount(operator, id, { display_name: body.display_name, expected_updated_at: requiredTrimmedString(body, "expected_updated_at") });
-      return jsonResponse({ user: publicService(user) });
+      return jsonResponse({ user: publicService(await renameServiceAccount(operator, id, body.display_name)) });
     }
   }
 
@@ -529,7 +525,7 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
       from: parsed.filters.from,
       to: parsed.filters.to,
       user_id: parsed.filters.user_id,
-      route_profile_id: parsed.filters.route_profile_id,
+      plan_id: parsed.filters.plan_id,
       q: parsed.filters.q,
       limit: parsed.filters.limit
     };
@@ -597,11 +593,11 @@ async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Res
     : [];
 
   const routes = listExecutionPlans().map((plan) => {
-    const attempt = attempts.find((row) => row.route_profile_id === plan.id);
+    const attempt = attempts.find((row) => row.plan_id === plan.id);
     let credential: "configured" | "missing" | "active" | "reauth_required" | "pending_credential" | "degraded" | "unknown" = "unknown";
     let accountLastSuccess: string | null = null;
     let accountLastFailure: string | null = null;
-    const subscription_kind = subscriptionKindForPlan(plan);
+    const subscription_kind = isChatgptProductionSlot(plan.credentialSlot) ? "official_chatgpt" : "official_grok";
     if (isChatgptProductionSlot(plan.credentialSlot)) {
       // Official ChatGPT: production Credential Account metadata only.
       const row = codexAuths.find((candidate) => candidate.status === "active") ?? codexAuths[0] ?? null;
@@ -630,7 +626,6 @@ async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Res
     }
     return {
       plan_id: plan.id,
-      route_profile_id: plan.id,
       hostname: plan.hostname,
       environment: plan.environment,
       credential_slot: plan.credentialSlot,
@@ -691,7 +686,7 @@ function usageQueryGuide() {
       from: "YYYY-MM-DD",
       to: "YYYY-MM-DD",
       user_id: "optional string",
-      route_profile_id: "optional exact execution plan id",
+      plan_id: "optional exact execution plan id",
       response_model: "optional string",
       q: "optional literal person or Responses model search, at most 256 characters",
       limit: "required integer, 1..1000"
@@ -701,7 +696,7 @@ function usageQueryGuide() {
       "last_day",
       "user_id",
       "email",
-      "route_profile_id",
+      "plan_id",
       "response_model",
       "requests",
       "ok_requests",
@@ -720,7 +715,7 @@ function usageQueryGuide() {
       "last_seen_at"
     ],
     media_row_schema: [
-      "first_day", "last_day", "user_id", "email", "route_profile_id", "capability",
+      "first_day", "last_day", "user_id", "email", "plan_id", "capability",
       "started_jobs", "completed_jobs", "failed_jobs", "expired_jobs", "outputs",
       "video_seconds", "output_measurements", "duration_measurements",
       "provider_cost_usd_ticks", "cost_measurements", "last_seen_at"

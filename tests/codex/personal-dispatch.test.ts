@@ -104,10 +104,10 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
       if (turn === 1) history.push(...completed.response.output, next);
     }
     await f.ctx.flush();
-    const rows = f.db.audit.filter(row => row.user_id === member.owner && row.route_profile_id === "codex.responses");
+    const rows = f.db.audit.filter(row => row.user_id === member.owner && row.plan_id === "codex.responses");
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row).toMatchObject({
-      key_id: member.id, codex_auth_id: member.connection, subscription_account_id: member.connection,
+      key_id: member.id, credential_id: member.connection,
       status: "ok"
     });
     expect(rows.map(row => [row.response_id, row.total_tokens])).toEqual([[member.owner + "_1", null], [member.owner + "_2", 0]]);
@@ -223,7 +223,7 @@ it("preserves a provider payload rejection as one charged attempt without fallba
   await f.ctx.flush();
   expect(dispatches).toBe(1);
   expect(f.db.audit.filter(r => r.key_id === id)).toMatchObject([{
-    status: "error", upstream_status: 400, codex_auth_id: connection, total_tokens: null
+    status: "error", upstream_status: 400, credential_id: connection, total_tokens: null
   }]);
   expect((await f.env.DB.prepare("SELECT credit_charge FROM credit_admissions WHERE key_id=?").bind(id).all()).results)
     .toEqual([{ credit_charge: 1 }]);

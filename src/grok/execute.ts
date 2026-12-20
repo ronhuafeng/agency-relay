@@ -87,7 +87,7 @@ async function executeTransparentGrokPlan(
       ctx.waitUntil(recordImageMediaUsage(env, {
         user_id: auth.user.id,
         upstream_id: attempt.credential.physicalAccountId,
-        route_profile_id: plan.id,
+        plan_id: plan.id,
         capability: imageCapability(plan),
         status: "error",
         outputs: null,

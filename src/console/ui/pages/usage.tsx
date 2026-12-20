@@ -40,27 +40,27 @@ function usageOwner(row: UsageRow) {
   return presentText(personLabel({id: fallback, email: row.email, account_kind: row.account_kind ?? undefined, display_name: row.display_name}));
 }
 
-function recentService(row: { last_seen_at: string | null; route_profile_id: string }) {
+function recentService(row: { last_seen_at: string | null; plan_id: string }) {
   return [
     {label: "最近使用", value: formatOperatorInstantOrDash(row.last_seen_at)},
-    {label: "服务", value: executionPlanPresentation(row.route_profile_id).usageLabel}
+    {label: "服务", value: executionPlanPresentation(row.plan_id).usageLabel}
   ];
 }
 
 function responseRecord(row: UsageSummaryRow, index: number): UsageRecord {
-  const source = service(row.route_profile_id);
+  const source = service(row.plan_id);
   const measured = row.token_measurements > 0;
   const metrics: UsageFact[] = [{metric:"count",label: "请求", value: formatNumber(row.requests)}, {metric:"measurement",coverage:{recorded:row.token_measurements,total:row.requests},label: "已记录令牌", value: measured ? formatNumber(row.total_tokens) : "未记录"}];
-  const cost = usageCost(row.route_profile_id, row);
+  const cost = usageCost(row.plan_id, row);
   if (cost) metrics.push({metric:"cost",basis:cost.basis,explanation:cost.help,coverage:{recorded:cost.measurements,total:row.requests},label: cost.label, value: cost.measurements > 0 ? formatUsdColumn(cost.ticks) : "未提供"});
   if (row.error_requests > 0) metrics.push({metric:"failure",label: "失败请求", value: formatNumber(row.error_requests), tone: "bad"});
   const cache = measured && row.input_tokens > 0 ? formatRatioPercent(row.cached_input_tokens, row.input_tokens) : "—";
   return {
-    id: `responses-${index}`, authority: source.authority, service: source.label, plan: row.route_profile_id,
+    id: `responses-${index}`, authority: source.authority, service: source.label, plan: row.plan_id,
     owner: usageOwner(row), title: presentText(row.response_model), metrics,
     note: null,
     details: [
-      {label: row.route_profile_id === "codex.responses" ? "HTTP 成功" : "请求成功", value: formatNumber(row.ok_requests)},
+      {label: row.plan_id === "codex.responses" ? "HTTP 成功" : "请求成功", value: formatNumber(row.ok_requests)},
       {metric:"failure",label: "失败请求", value: formatNumber(row.error_requests)},
       {label: "模型已完成", value: row.terminal_measurements ? formatNumber(row.confirmed_completions ?? 0) : "未确认"},
       {label: "结束状态未记录", value: formatNumber(row.requests - (row.terminal_measurements ?? 0))},
@@ -72,15 +72,15 @@ function responseRecord(row: UsageSummaryRow, index: number): UsageRecord {
   };
 }
 function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
-  const source = service(row.route_profile_id);
+  const source = service(row.plan_id);
   const titles = {image_generation: "生成图像", image_edit: "编辑图像", video_generation: "生成视频", video_edit: "编辑视频", video_extension: "延长视频"};
   const opportunities = row.capability === "image_generation" || row.capability === "image_edit" ? row.started_jobs : row.completed_jobs + row.failed_jobs + row.expired_jobs;
   const metrics: UsageFact[] = [{metric:"count",label: "已开始", value: formatNumber(row.started_jobs)}, {metric:"measurement",coverage:{recorded:row.output_measurements,total:opportunities},label: "已记录输出", value: row.output_measurements > 0 ? formatNumber(row.outputs) : "未记录"}];
   if (row.capability.startsWith("video")) metrics.push({label: "已记录时长", value: row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录"});
-  const cost = usageCost(row.route_profile_id, row);
+  const cost = usageCost(row.plan_id, row);
   if (cost) metrics.push({metric:"cost",basis:cost.basis,explanation:cost.help,coverage:{recorded:cost.measurements,total:opportunities},label: cost.label, value: cost.measurements > 0 ? formatUsdColumn(cost.ticks) : "未提供"});
   return {
-    id: `media-${index}`, authority: source.authority, service: source.label, plan: row.route_profile_id,
+    id: `media-${index}`, authority: source.authority, service: source.label, plan: row.plan_id,
     owner: usageOwner(row), title: titles[row.capability], metrics, note: null,
     details: [
       ...(row.capability.startsWith("video") ? [{label:"已记录时长",value:row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录",coverage:{recorded:row.duration_measurements,total:opportunities}}] : []),

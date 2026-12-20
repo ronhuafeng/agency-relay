@@ -44,11 +44,11 @@ function freshAccessHref(userId: string, base: string): string {
 }
 function verificationText(client: string, verifications: readonly KeyClientVerificationRow[] | null, userId: string, keyId: string) {
   if (!verifications) return {result:"not-verified" as const,text:"请求记录暂时无法读取"};
-  const rows = verifications.filter(row=>row.user_id===userId && row.key_id===keyId && executionPlanPresentation(row.route_profile_id).clientLabel===client);
+  const rows = verifications.filter(row=>row.user_id===userId && row.key_id===keyId && executionPlanPresentation(row.plan_id).clientLabel===client);
   const latestSuccess = rows.map(row=>row.last_success_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
   const latestFailure = rows.map(row=>row.last_failure_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
   if (latestFailure && (!latestSuccess || latestFailure>latestSuccess)) return {result:"failed" as const,text:"请求记录失败 "+formatOperatorInstant(latestFailure)};
-  if (latestSuccess) return {result:rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.route_profile_id)==="http_acceptance") ? "not-verified" as const : "works" as const,text:(rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.route_profile_id)==="http_acceptance") ? "请求已接受 " : "请求记录成功 ")+formatOperatorInstant(latestSuccess)};
+  if (latestSuccess) return {result:rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "not-verified" as const : "works" as const,text:(rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "请求已接受 " : "请求记录成功 ")+formatOperatorInstant(latestSuccess)};
   return {result:"not-verified" as const,text:"尚无任务请求记录"};
 }
 function localFiles() {

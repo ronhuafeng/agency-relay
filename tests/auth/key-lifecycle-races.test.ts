@@ -6,7 +6,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 const now = new Date("2026-10-02T00:00:00.000Z");
 const actor: KeyActor = { kind: "admin_secret", userId: null, email: null, subject: null, role: null, requestId: "key-race" };
 function seed(db: ReturnType<typeof createTestD1>) {
-  db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at) VALUES ('owner','active','t','t');
+  db.sqlite.exec(`INSERT INTO users (id,status,created_at,updated_at,account_kind) VALUES ('owner','active','t','t','human');
     UPDATE organization_surface_credit_defaults SET monthly_allowance = 100;
     INSERT INTO codex_auths (id,kind,label,environment,status,created_at,updated_at) VALUES ('account','shared','Synthetic','production','active','t','t');
     INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at)

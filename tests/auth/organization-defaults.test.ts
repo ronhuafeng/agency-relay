@@ -22,7 +22,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
 describe("one organization-default commit", () => {
   it("changes all defaults and records each prior value without changing personal policy or use", async () => {
     const db = fixture();
-    db.sqlite.exec(`INSERT INTO users (id, email, status, created_at, updated_at) VALUES ('member', 'member@example.test', 'active', 't', 't');
+    db.sqlite.exec(`INSERT INTO users (id, email, status, created_at, updated_at, account_kind) VALUES ('member', 'member@example.test', 'active', 't', 't', 'human');
       INSERT INTO user_surface_credit_policies (user_id, surface_grant, monthly_allowance, created_at, updated_at) VALUES ('member', 'surface:codex:production', 7, 't', 't');
       INSERT INTO user_surface_credit_usage (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at) VALUES ('member', 'surface:codex:production', '2026-10-01', 3, 3, 't');`);
     const policies = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();

@@ -59,9 +59,9 @@ function historicalFailures(model: HomeModel): AttentionItem[] {
   return failures.map((row) => ({
     kind: "client-failure",
     tone: "bad",
-    title: executionPlanPresentation(row.route_profile_id).usageLabel,
+    title: executionPlanPresentation(row.plan_id).usageLabel,
     detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
-    href: inventoryUrl(model.canonicalUrl, { view: "audit", range: null, audit_plan: row.route_profile_id, audit_result: "error", audit_from: model.range.from, audit_to: model.range.to }, "request-history"),
+    href: inventoryUrl(model.canonicalUrl, { view: "audit", range: null, audit_plan: row.plan_id, audit_result: "error", audit_from: model.range.from, audit_to: model.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,
   }));
 }

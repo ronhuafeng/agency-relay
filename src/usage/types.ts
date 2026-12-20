@@ -32,7 +32,7 @@ export interface UsageSummaryRow extends UsageSummaryTotals, UsageIdentity {
   last_day: string;
   user_id: string;
   email: string | null;
-  route_profile_id: string;
+  plan_id: string;
   response_model: string;
   last_seen_at: string | null;
 }
@@ -55,7 +55,7 @@ export interface MediaUsageSummaryRow extends MediaUsageSummaryTotals, UsageIden
   last_day: string;
   user_id: string;
   email: string | null;
-  route_profile_id: string;
+  plan_id: string;
   capability: "image_generation" | "image_edit" | "video_generation" | "video_edit" | "video_extension";
   last_seen_at: string | null;
 }
@@ -73,11 +73,11 @@ export interface UsageSummaryResult {
 }
 
 /** Daily projections retain exact plan/capability authority; no displayed-row limit. */
-export interface UsageDailyPoint extends UsageSummaryTotals { day: string; route_profile_id: string }
+export interface UsageDailyPoint extends UsageSummaryTotals { day: string; plan_id: string }
 
 export interface MediaUsageDailyPoint extends MediaUsageSummaryTotals {
   day: string;
-  route_profile_id: string;
+  plan_id: string;
   capability: MediaUsageSummaryRow["capability"];
 }
 

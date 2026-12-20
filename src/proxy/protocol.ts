@@ -18,7 +18,7 @@ export function renderPlanError(error: unknown, requestId: string): Response {
   return errorResponse(error, requestId);
 }
 
-export async function routeProfilePolicyRejection(
+export async function planPolicyRejection(
   request: Request,
   auth: AuthenticatedUser,
   profile: { id: string },
@@ -32,7 +32,7 @@ export async function routeProfilePolicyRejection(
   const event: Record<string, unknown> = {
     event: "route_policy_rejection",
     route_policy_trace_id: traceId,
-    route_profile_id: profile.id,
+    plan_id: profile.id,
     reason,
     method: request.method,
     pathname_sha256: await sha256Hex(pathnameBytes),

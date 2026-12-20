@@ -21,7 +21,7 @@ export function latestRequest(keys: readonly MemberKeyFact[], surface?: MemberSu
   for (const {key,tasks} of keys) {
     if (!tasks.known) continue;
     for (const task of tasks.value) {
-      const plan = task.route_profile_id;
+      const plan = task.plan_id;
       if (surface && verificationSurface(plan) !== surface) continue;
       const success = task.last_success_at;
       const failure = task.last_failure_at;

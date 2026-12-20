@@ -12,8 +12,8 @@ function inventoryFixture(populated = true) {
   onTestFinished(() => db.close());
   const instant = "2026-09-12T12:00:00.000Z";
   const person = (id: string, email: string | null = null, created = instant) => db.sqlite.prepare(
-    "INSERT INTO users(id,email,canonical_email,login_capable,account_kind,status,created_at,updated_at) VALUES(?,?,?,?,?,'active',?,?)"
-  ).run(id, email, email, email ? 1 : 0, email ? "human" : "legacy_unresolved", created, created);
+    "INSERT INTO users(id,email,canonical_email,login_capable,account_kind,display_name,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?)"
+  ).run(id, email, email, email ? 1 : 0, email ? "human" : "service", email ? null : id, created, created);
   const key = (id: string, owner: string, client: string, created = instant) => db.sqlite.prepare(
     "INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at) VALUES(?,?,?,?,'active',?,?)"
   ).run(id, owner, `prefix_${id}`, `private_hash_${id}`, JSON.stringify([`surface:${client}:production`]), created);
@@ -72,16 +72,11 @@ describe("complete dashboard inventories", () => {
 
   it("filters disjoint account categories before search and pagination and retains exact selection", async () => {
     const f = inventoryFixture();
-    f.db.sqlite.exec("UPDATE users SET account_kind='legacy_unresolved', login_capable=0, canonical_email=NULL WHERE id='person-000'");
     f.db.sqlite.exec("UPDATE users SET role='admin' WHERE id BETWEEN 'person-001' AND 'person-015'");
     f.person("build-service");
     f.db.sqlite.exec("UPDATE users SET account_kind='service', display_name='Nightly build' WHERE id='build-service'");
-    const legacy = await f.render("view=access&kind=legacy_unresolved");
-    expect(ids(legacy.html, "data-user-id")).toEqual(["person-000"]);
-    expect(hrefs(legacy.html).find(url => url.searchParams.get("person") === "person-000")?.searchParams.get("kind")).toBe("legacy_unresolved");
     const humans = await f.render("view=access&kind=human&page=3&person=person-005&page_size=20");
     expect(ids(humans.html, "data-user-id")).toHaveLength(20);
-    expect(ids(humans.html, "data-user-id")).not.toContain("person-000");
     expect(ids(humans.html, "data-user-id").every(id => id > "person-015")).toBe(true);
     const humanDoc = new JSDOM(humans.html).window.document;
     expect(humanDoc.querySelector('[data-person-detail="person-005"]')).not.toBeNull();
@@ -112,10 +107,10 @@ describe("complete dashboard inventories", () => {
     expect(listed).toHaveLength(total);
     expect(new Set(listed).size).toBe(total);
     expect(listed).toEqual(expect.arrayContaining(["person-000","person-005","person-025","build-service"]));
-    const legacyAll = await f.render("view=access&kind=all");
+    const all = await f.render("view=access&kind=all");
     const members = await f.render("view=access");
-    expect(ids(legacyAll.html, "data-user-id")).toEqual(ids(members.html, "data-user-id"));
-    expect(new JSDOM(legacyAll.html).window.document.querySelector('.people-kinds [aria-current="page"]')?.textContent).toBe("成员");
+    expect(ids(all.html, "data-user-id")).toEqual(ids(members.html, "data-user-id"));
+    expect(new JSDOM(all.html).window.document.querySelector('.people-kinds [aria-current="page"]')?.textContent).toBe("成员");
     expect((await f.render("view=access&kind=unknown")).status).toBe(400);
     expect((await f.render("view=overview&kind=human")).status).toBe(400);
   });
@@ -489,7 +484,7 @@ describe("complete dashboard inventories", () => {
 
   it("finds older setup packages and attributes real-task evidence to the displayed key", async () => {
     const f = inventoryFixture();
-    f.db.sqlite.prepare("INSERT INTO request_audit(id,route_profile_id,user_id,key_id,status,upstream_status,created_at) VALUES('proof','codex.responses','person-000','key-000','ok',200,'2026-09-12T11:00:00.000Z')").run();
+    f.db.sqlite.prepare("INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES('proof','codex.responses','person-000','key-000','ok',200,'2026-09-12T11:00:00.000Z')").run();
     const { html } = await f.render("view=setup&q=person0@example.test&person=person-000&key=key-000");
     expect(ids(html, "data-setup-key-id")).toEqual(["key-000"]);
     expect(html).toContain("请求已接受");

@@ -86,7 +86,7 @@ const aggregate = (userFilter: boolean) => `WITH measured AS (
     AND (request_audit.output_tokens IS NOT NULL OR request_audit.reasoning_tokens IS NOT NULL)
     AND COALESCE(request_audit.output_tokens, 0) >= 0
     AND COALESCE(request_audit.reasoning_tokens, 0) >= 0
-    AND request_audit.route_profile_id = ?
+    AND request_audit.plan_id = ?
     AND request_audit.created_at >= ?
     AND request_audit.created_at < ?
     ${userFilter ? "AND (request_audit.user_id = ? OR users.email = ?)" : ""}

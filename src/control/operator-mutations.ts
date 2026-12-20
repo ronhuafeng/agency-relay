@@ -5,7 +5,7 @@ import { commitServiceOwner } from "../auth/service-delegation";
  * HTTP authentication, confirmation, parsing, and response projection stay in route-admin.ts.
  */
 import { keyLifecycle } from "../auth/key-state";
-import { commitServiceAccount, commitServiceName, commitLegacyServiceClassification } from "../auth/service-accounts";
+import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
 import type { AdminIdentity } from "../auth/authenticate";
 import {
   commitIssuedKey,
@@ -148,7 +148,7 @@ function auditOk(ctx: OperatorMutationContext, input: OperatorAuditInput): Promi
 
 export async function createUser(
   ctx: OperatorMutationContext,
-  input: { id?: string; email?: string | null }
+  input: { id?: string; email: string }
 ): Promise<UserRow> {
   const user = await insertUser(ctx.env, input, ctx.now);
   await auditOk(ctx, {
@@ -173,9 +173,6 @@ export async function createServiceAccount(ctx: OperatorMutationContext, name: u
 }
 export async function renameServiceAccount(ctx: OperatorMutationContext, id: string, name: unknown): Promise<UserRow> {
   return commitServiceName(ctx.env, lifecycleActor(ctx), id, name, ctx.now);
-}
-export async function classifyServiceAccount(ctx: OperatorMutationContext, id: string, input: { display_name: unknown; expected_updated_at: string }): Promise<UserRow> {
-  return commitLegacyServiceClassification(ctx.env, lifecycleActor(ctx), id, input, ctx.now);
 }
 
 export async function issueApiKey(

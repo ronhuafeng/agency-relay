@@ -357,11 +357,11 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     expireSessions() { clock = new Date(new Date(NOW).getTime() + 9 * 60 * 60 * 1000); },
     advanceClock(milliseconds: number) { clock = new Date(clock.getTime() + milliseconds); },
     seedPriorXaiTask() {
-      db.sqlite.prepare(`INSERT INTO request_audit(id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+      db.sqlite.prepare(`INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at)
         VALUES ('past-xai-task','xai.production.responses','member','task-keep','ok',200,'2026-06-23T12:00:00.000Z')`).run();
     },
     recordObservedRequest(owner: string = "member") {
-      db.sqlite.prepare("UPDATE usage_daily SET requests = requests + 1, ok_requests = ok_requests + 1 WHERE user_id = ? AND route_profile_id = 'grok.production.responses' AND response_model = 'grok-observed-zero'").run(owner);
+      db.sqlite.prepare("UPDATE usage_daily SET requests = requests + 1, ok_requests = ok_requests + 1 WHERE user_id = ? AND plan_id = 'grok.production.responses' AND response_model = 'grok-observed-zero'").run(owner);
     },
     countKeys(owner: string = "member") { return Number(db.sqlite.prepare("SELECT count(*) AS count FROM api_keys WHERE user_id = ?").get(owner)?.count); },
     person(email: string) { return db.sqlite.prepare("SELECT id, role, canonical_email, status FROM users WHERE canonical_email = ?").get(email); },
@@ -379,28 +379,23 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     setServiceStatus(id: string, status: "active" | "disabled") { db.sqlite.prepare("UPDATE users SET status = ? WHERE id = ? AND account_kind = 'service'").run(status, id); },
     serviceOwner(id: string) { return db.sqlite.prepare("SELECT owner_user_id, revision FROM service_account_owners WHERE service_user_id = ?").get(id); },
     withdrawServiceOwner(id: string) { db.sqlite.prepare("UPDATE service_account_owners SET owner_user_id = NULL, revision = revision + 1 WHERE service_user_id = ?").run(id); },
-    seedLegacyService(id: string) {
-      db.sqlite.prepare("INSERT INTO users (id,email,status,created_at,updated_at) VALUES (?,NULL,'active',?,?)").run(id, NOW, NOW);
-      db.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,monthly_allowance,created_at,updated_at) VALUES (?,'surface:codex:production',17,?,?)").run(id,NOW,NOW);
-    },
-    driftLegacyService(id: string) { db.sqlite.prepare("UPDATE users SET updated_at = '2026-06-25T00:00:00.000Z' WHERE id = ?").run(id); },
     servicePolicy(id: string) { return db.sqlite.prepare("SELECT surface_grant, monthly_allowance FROM user_surface_credit_policies WHERE user_id = ?").all(id); },
     status(id: string) { return db.sqlite.prepare("SELECT status FROM users WHERE id = ?").get(id)?.status; },
     keyMetadata(owner: string = "member") { return db.sqlite.prepare("SELECT id, name, family_id, status, expires_at FROM api_keys WHERE user_id = ? ORDER BY created_at, id").all(owner); },
     keyGrants(id: string): string[] { return JSON.parse(String(db.sqlite.prepare("SELECT scopes FROM api_keys WHERE id = ?").get(id)?.scopes ?? "[]")) as string[]; },
     seedUsageTrends(owner: string = "member") {
       const response = db.sqlite.prepare(`INSERT INTO usage_daily
-        (user_id, day, route_profile_id, response_model, requests, ok_requests, error_requests,
+        (user_id, day, plan_id, response_model, requests, ok_requests, error_requests,
          total_tokens, token_measurements, provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       response.run(owner, "2026-06-24", "grok.production.responses", "grok-observed-zero", 4, 3, 1, 0, 1, 0, 1, NOW, NOW);
       response.run(owner, "2026-06-23", "codex.responses", "codex-unmeasured", 2, 2, 0, 0, 0, 0, 0, NOW, NOW);
-      db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,route_profile_id,response_model,requests,ok_requests,total_tokens,token_measurements,api_equivalent_usd_ticks,api_equivalent_measurements,first_seen_at,last_seen_at)
+      db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,token_measurements,api_equivalent_usd_ticks,api_equivalent_measurements,first_seen_at,last_seen_at)
         VALUES (?,'2026-06-24','codex.responses','gpt-5.5',2,2,110,1,7100000,1,?,?)`).run(owner,NOW,NOW);
       response.run(owner, "2026-05-30", "grok.production.responses", "older-observation", 8, 8, 0, 80, 8, 100, 8, NOW, NOW);
       response.run("other", "2026-06-24", "codex.responses", "other-private-model", 900, 900, 0, 0, 0, 0, 0, NOW, NOW);
       db.sqlite.prepare(`INSERT INTO media_usage_daily
-        (user_id, day, route_profile_id, capability, started_jobs, completed_jobs, outputs,
+        (user_id, day, plan_id, capability, started_jobs, completed_jobs, outputs,
          output_measurements, provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at)
         VALUES (?, '2026-06-24', 'xai.production.images_generations', 'image_generation', 2, 1, 0, 1, 0, 1, ?, ?)`)
         .run(owner, NOW, NOW);
@@ -440,14 +435,14 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
         VALUES (?,'member','member-key','surface:codex:production','2026-06-01','codex.responses',1,?)`).run(recordId, NOW);
       db.sqlite.prepare(`INSERT INTO request_audit
-        (id,route_profile_id,user_id,key_id,status,upstream_status,created_at)
+        (id,plan_id,user_id,key_id,status,upstream_status,created_at)
         VALUES (?,'codex.responses','member','member-key','error',503,?)`).run(recordId, NOW);
     },
     seedRequestHistory() {
       const statement = db.sqlite.prepare(`INSERT INTO request_audit
-        (id, request_id, route_profile_id, route, user_id, key_id, codex_auth_id, status,
+        (id, request_id, plan_id, user_id, key_id, credential_id, status,
          upstream_status, error_code, latency_ms, total_tokens, provider_cost_usd_ticks, created_at)
-        VALUES (?, 'request-shared', 'codex.responses', '/v1/responses', 'member',
+        VALUES (?, 'request-shared', 'codex.responses', 'member',
           'member-key', 'fixture-codex', ?, ?, ?, ?, ?, ?, ?)`);
       for (let index = 0; index < 28; index++) statement.run(`history-${String(index).padStart(2, "0")}`,
         index === 27 ? "error" : "ok", index === 27 ? null : 200,

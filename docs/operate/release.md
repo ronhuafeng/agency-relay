@@ -14,7 +14,7 @@ Documentation-only changes do not require provider probes, a Worker deployment o
 
 Use the native Wrangler migration path. List pending migrations against the intended D1 database, apply them in ascending order, then read back the migration list and the affected schema/data invariants. A local schema test does not establish deployed D1 state. Do not run a migration again after an unknown outcome until its authoritative state is reconciled.
 
-Current writers set human/service identity explicitly. Retired compatibility triggers are not a supported rollback path. A rollback target must preserve explicit account kinds, session epochs, RBAC, ownership and fail-closed credit policy. Unresolved accounts require deliberate administrator classification; missing mailboxes do not imply service identity. Database changes must preserve existing keys, bindings, policies and usage unless their change is explicitly authorized.
+Every account is explicitly a human or a service, and the database rejects a change of kind. A rollback target must preserve account kinds, session epochs, RBAC, ownership and fail-closed credit policy. Database changes must preserve existing keys, bindings, policies and usage unless their change is explicitly authorized.
 
 Keep one-time upgrade proofs only while the upgrade is pending. Once its effects are confirmed, remove copies of retired writers and completed transition tests. Test the current schema and current operations instead. Migration files remain inputs to Wrangler and fresh database construction; they are not a development narrative.
 

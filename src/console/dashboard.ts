@@ -168,7 +168,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
     || url.searchParams.getAll("task").length > 1
     || url.searchParams.getAll("key").length > 1
     || url.searchParams.getAll("account").length > 1
-    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["all", "everyone", "human", "admin", "service", "legacy_unresolved"].includes(url.searchParams.get("kind")!)))
+    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "access" || !["all", "everyone", "human", "admin", "service"].includes(url.searchParams.get("kind")!)))
     || (url.searchParams.has("page_size") && (url.searchParams.getAll("page_size").length !== 1 || url.searchParams.get("view") !== "access" || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === url.searchParams.get("page_size"))))
     || (url.searchParams.has("account") && (url.searchParams.get("view") !== "credentials" || !/^(codex|grok):\S[\s\S]*$/.test(url.searchParams.get("account")!) || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("account")!) || url.searchParams.has("task")))
     || (url.searchParams.has("key") && (!["access", "setup"].includes(url.searchParams.get("view") ?? "") || !url.searchParams.get("person")?.trim() || !url.searchParams.get("key")?.trim() || url.searchParams.has("task") && !(url.searchParams.get("view") === "setup" && url.searchParams.get("task") === "sync-configuration")))
@@ -196,7 +196,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
       const params = new URLSearchParams({from: trend.from, to: trend.to, limit: "1000"});
       if (url.searchParams.has("q")) params.set("q", url.searchParams.get("q")!);
       if (url.searchParams.getAll("q").length > 1) throw new Error("Repeated usage search");
-      for (const [page, api] of [["person", "user_id"], ["plan", "route_profile_id"], ["model", "response_model"]]) {
+      for (const [page, api] of [["person", "user_id"], ["plan", "plan_id"], ["model", "response_model"]]) {
         if (url.searchParams.getAll(page).length > 1) throw new Error("Repeated usage filter");
         if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
       }

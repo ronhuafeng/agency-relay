@@ -16,7 +16,7 @@ function setup() {
     .run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", at, at);
   db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, status, scopes, created_at) VALUES ('historical-key', 'other', 'display_only', 'must-not-render-key-hash', 'Renamed workstation', 'active', '[]', ?)`).run(at);
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
-    const row = { id, request_id: "request-duplicate", route_profile_id: "codex.responses", route: "/v1/responses", user_id: "other", key_id: "historical-key", codex_auth_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
+    const row = { id, request_id: "request-duplicate", plan_id: "codex.responses", user_id: "other", key_id: "historical-key", credential_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
     const fields = Object.keys(row);
     db.sqlite.prepare(`INSERT INTO request_audit (${fields.join(",")}) VALUES (${fields.map(() => "?").join(",")})`).run(...Object.values(row));
   };
@@ -34,8 +34,7 @@ describe("retained request SQL projection", () => {
     f.db.sqlite.prepare(`INSERT INTO personal_codex_connections
       (codex_auth_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation)
       VALUES ('personal-private','other','fixture','subject','account',0,1)`).run();
-    f.seed("private-attempt", { codex_auth_id: "personal-private", subscription_account_id: "personal-private",
-      total_tokens: 42 });
+    f.seed("private-attempt", { credential_id: "personal-private", total_tokens: 42 });
     f.seed("shared-attempt");
     const result = await readRequestHistory(f.env, f.url("&record=private-attempt"));
     expect(result.detail).toMatchObject({ credentialId: null, userId: "other", keyId: "historical-key", tokens: 42 });
@@ -45,7 +44,7 @@ describe("retained request SQL projection", () => {
   it("paginates stable timestamp ties by internal ID and preserves exact filter context", async () => {
     const f = setup();
     for (let n = 0; n < 53; n++) f.seed(`audit-${String(n).padStart(3, "0")}`);
-    f.seed("different-service", { route_profile_id: "xai.responses" });
+    f.seed("different-service", { plan_id: "xai.responses" });
     const first = await readRequestHistory(f.env, f.url("&audit_plan=codex.responses&audit_user=other@example.com&audit_request=request-duplicate&audit_result=ok&audit_from=2026-06-24&audit_to=2026-06-24"));
     expect(first.rows).toHaveLength(25);
     expect(first.rows[0]?.id).toBe("audit-052");
@@ -126,10 +125,10 @@ describe("retained request SQL projection", () => {
   });
 
   it("omits forbidden fields and unsafe historical values without inventing missing measurements", async () => {
-    const f = setup(); f.seed("audit-old", { route_profile_id: "retired.plan", route: "/v1/files/raw-provider-resource", key_id: null, codex_auth_id: null, upstream_status: null, error_code: "secret-error-contents", request_id: "https://temporary.invalid/token", session_id: "secret-session", response_id: "secret-provider-resource", thread_id: "secret-thread", latency_ms: null, input_tokens: 9, total_tokens: null });
+    const f = setup(); f.seed("audit-old", { plan_id: "retired.plan", key_id: null, credential_id: null, upstream_status: null, error_code: "secret-error-contents", request_id: "https://temporary.invalid/token", session_id: "secret-session", response_id: "secret-provider-resource", thread_id: "secret-thread", latency_ms: null, input_tokens: 9, total_tokens: null });
     const history = await readRequestHistory(f.env, f.url("&record=audit-old"));
     expect(history.detail).toMatchObject({ path: null, catalogMethod: null, credentialId: null, tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, unrecognizedError: true });
-    expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|raw-provider-resource|must-not-render/);
+    expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|must-not-render/);
     expect(f.reads.find(sql => sql.includes("FROM request_audit a"))).not.toMatch(/session_id|thread_id|response_id|key_hash|upstream_account_id/);
   });
 
@@ -280,11 +279,11 @@ it("shows service names across history, grouping and export without widening per
       VALUES ('usr_service_record', 'service', 'Daily builds', 'user', 'active', 0, 't', 't');
     INSERT INTO codex_auths (id, kind, label, status, created_at, updated_at)
       VALUES ('test-a', 'shared', 'Primary', 'active', 't', 't'), ('test-b', 'shared', 'Reserve', 'active', 't', 't');
-    INSERT INTO usage_daily (user_id, day, route_profile_id, response_model, requests, ok_requests, total_tokens, token_measurements, first_seen_at, last_seen_at)
+    INSERT INTO usage_daily (user_id, day, plan_id, response_model, requests, ok_requests, total_tokens, token_measurements, first_seen_at, last_seen_at)
       VALUES ('usr_service_record','2026-06-24','codex.responses','model-a',2,2,70,2,'t','t');
   `);
   for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
-    f.seed(connection, {user_id:"usr_service_record", key_id:null, codex_auth_id:connection, response_model:"model-a", total_tokens:tokens});
+    f.seed(connection, {user_id:"usr_service_record", key_id:null, credential_id:connection, response_model:"model-a", total_tokens:tokens});
   }
   const report = "/admin?view=usage&range=7d&q=builds";
   const page = async (path:string) => {

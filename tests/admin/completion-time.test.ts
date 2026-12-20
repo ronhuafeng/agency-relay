@@ -16,7 +16,7 @@ function setup(onPrepare?: (sql: string) => void) {
     .run(id, `${id}@example.com`, `${id}@example.com`, id === "admin" ? "admin" : "user", at, at);
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = {
-      id, request_id: "request-shared", route_profile_id: "codex.responses", route: "/backend-api/codex/responses",
+      id, request_id: "request-shared", plan_id: "codex.responses",
       user_id: "other", status: "ok", upstream_status: 200, latency_ms: 1000, output_tokens: 10, reasoning_tokens: 0,
       created_at: "2026-06-24T08:00:00.000Z", ...changes
     };
@@ -48,7 +48,7 @@ describe("request completion-time interval", () => {
     for (const latency of [1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 9000]) f.seed(`measured-${latency}`, { latency_ms: latency, output_tokens: 10 });
     for (const latency of [100, 200, 300, 400]) f.seed(`short-${latency}`, { latency_ms: latency, output_tokens: 500 });
     f.seed("other-person", { id: "other-person", user_id: "admin", latency_ms: 50, output_tokens: 10 });
-    f.seed("other-plan", { id: "other-plan", route_profile_id: "grok.production.responses", latency_ms: 50, output_tokens: 10 });
+    f.seed("other-plan", { id: "other-plan", plan_id: "grok.production.responses", latency_ms: 50, output_tokens: 10 });
     f.seed("failed", { id: "failed", status: "error", latency_ms: 50, output_tokens: 10 });
     f.seed("outside", { id: "outside", created_at: "2026-06-23T23:00:00.000Z", latency_ms: 50, output_tokens: 10 });
     f.seed("unmeasured", { id: "unmeasured", output_tokens: null, reasoning_tokens: null, latency_ms: 50 });
@@ -144,7 +144,7 @@ describe("request completion-time interval", () => {
   it("does not query for another page, a non-Responses plan, or a filter the interval cannot honor", async () => {
     const f = setup();
     f.seed("one");
-    const pages = ["/admin?view=overview", "/admin?view=usage", "/admin?view=surfaces", "/admin?view=audit", "/admin?view=audit&audit_plan=codex.models", "/admin?view=audit&audit_plan=codex.historical.responses", "/admin?view=audit&audit_plan=codex.responses&audit_result=error", "/admin?view=audit&audit_plan=codex.responses&audit_result=unknown", "/admin?view=audit&audit_plan=codex.responses&audit_request=request-shared"];
+    const pages = ["/admin?view=overview", "/admin?view=usage", "/admin?view=surfaces", "/admin?view=audit", "/admin?view=audit&audit_plan=codex.models", "/admin?view=audit&audit_plan=codex.responses&audit_result=error", "/admin?view=audit&audit_plan=codex.responses&audit_result=unknown", "/admin?view=audit&audit_plan=codex.responses&audit_request=request-shared"];
     const states: Array<string | null> = [];
     for (const path of pages) {
       const response = await f.open(path);

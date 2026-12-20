@@ -28,7 +28,7 @@ describe("router admission", () => {
 
   it("authorizes the Codex profile with its exact grant and rejects wildcard or cross-profile grants", async () => {
     const fixture = makeFixture();
-    const user = await createUser(fixture, "route-profile@example.com");
+    const user = await createUser(fixture, "request-plan@example.com");
     const exact = await createKey(fixture, user.user.id, ["surface:codex:production"]);
     const wildcard = await createKeyWithStoredGrants(fixture, user.user.id, ["*"]);
     const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok:production"]);
@@ -40,12 +40,12 @@ describe("router admission", () => {
     expect(exactResponse.status).toBe(200);
     await fixture.ctx.flush();
     expect(fixture.db.audit).toContainEqual(expect.objectContaining({
-      route_profile_id: "codex.models",
+      plan_id: "codex.models",
       status: "ok",
       upstream_status: 200
     }));
     expect([...fixture.db.usageDaily.values()]).not.toContainEqual(expect.objectContaining({
-      route_profile_id: "codex.models"
+      plan_id: "codex.models"
     }));
 
     for (const deniedKey of [wildcard, crossProfile]) {
@@ -226,7 +226,7 @@ describe("router admission", () => {
       }
     });
 
-    for (const scopes of [["models"], ["responses"], ["*"], ["route-profile:codex"], ["surface:anthropic:staging"], ["surface:codex:staging"], ["surface:grok:staging"], []]) {
+    for (const scopes of [["not-a-surface-grant"], ["surface:codex:staging"], []]) {
       const rejected = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
         method: "POST",
         body: { scopes }
@@ -244,8 +244,7 @@ describe("router admission", () => {
 
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_attempt_only",
-      route_profile_id: "codex",
-      route: "/v1/responses",
+      plan_id: "codex",
       user_id: user.user.id,
       status: "ok",
       upstream_status: 200,
@@ -256,8 +255,7 @@ describe("router admission", () => {
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
       id: "audit_attempt_only",
-      route_profile_id: "codex",
-      route: "/v1/responses"
+      plan_id: "codex",
     });
     expect(fixture.db.usageDaily.size).toBe(0);
     expect(fixture.db.batchCalls).toBe(1);

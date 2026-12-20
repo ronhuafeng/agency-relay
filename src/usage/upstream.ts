@@ -18,7 +18,7 @@ export function detailSource(alias: "ud" | "mu", where: string, byUpstream?: boo
   if (!byUpstream) return { cte: "", source: ledger, fields: "", joins: "", grouping: "", where };
 
   const detail = media ? "media_usage_upstream_daily" : "usage_upstream_daily";
-  const keys = ["day", "user_id", "route_profile_id", media ? "capability" : "response_model"];
+  const keys = ["day", "user_id", "plan_id", media ? "capability" : "response_model"];
   const measures = media ? mediaMeasures : responseMeasures;
   const dailyKeys = keys.map(key => `b.${key}`).join(", ");
   const match = keys.map(key => `v.${key} = d.${key}`).join(" AND ");
@@ -41,9 +41,9 @@ export function detailSource(alias: "ud" | "mu", where: string, byUpstream?: boo
     )`,
     source: "attributed",
     fields: `users.account_kind, users.display_name, ${id} AS upstream_id, COALESCE(c.label, s.label) AS upstream_label,`,
-    joins: `LEFT JOIN codex_auths c ON ${alias}.route_profile_id LIKE 'codex.%' AND c.kind = 'shared'
+    joins: `LEFT JOIN codex_auths c ON ${alias}.plan_id LIKE 'codex.%' AND c.kind = 'shared'
               AND c.id = ${alias}.upstream_id
-            LEFT JOIN subscription_accounts s ON (${alias}.route_profile_id LIKE 'grok.%' OR ${alias}.route_profile_id LIKE 'xai.%')
+            LEFT JOIN subscription_accounts s ON (${alias}.plan_id LIKE 'grok.%' OR ${alias}.plan_id LIKE 'xai.%')
               AND s.capability_source = 'grok' AND s.id = ${alias}.upstream_id`,
     grouping: `, ${id}`,
     where: ""

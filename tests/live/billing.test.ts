@@ -116,12 +116,12 @@ interface UsageCounts {
 
 async function usageCounts(): Promise<UsageCounts> {
   const totals = async (plan: string, ledger: "rows" | "media_rows", field: "requests" | "started_jobs"): Promise<number> => {
-    const response = await admin("GET", `/admin/usage?scope=all&route_profile_id=${encodeURIComponent(plan)}&limit=1000`);
+    const response = await admin("GET", `/admin/usage?scope=all&plan_id=${encodeURIComponent(plan)}&limit=1000`);
     expect(response.status).toBe(200);
     const list = isRecord(response.json) && Array.isArray(response.json[ledger]) ? response.json[ledger] : undefined;
     expect(Array.isArray(list)).toBe(true);
     return (list ?? []).filter(isRecord).reduce<number>((total, row) => {
-      expect(row.route_profile_id === plan).toBe(true);
+      expect(row.plan_id === plan).toBe(true);
       const count = row[field];
       expect(typeof count).toBe("number");
       return total + (count as number);

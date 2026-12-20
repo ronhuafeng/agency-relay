@@ -59,7 +59,7 @@ describe("Provider Attempt gate", () => {
     expect(sqlite.prepare("SELECT terminal_confirmed FROM credit_admissions").get()).toEqual({ terminal_confirmed: 1 });
     expect(() => sqlite.exec("UPDATE credit_admissions SET terminal_confirmed = 0"))
       .toThrow("credit_admission_immutable");
-    expect(() => sqlite.exec(`INSERT INTO request_audit (id, route_profile_id, user_id, status, created_at)
+    expect(() => sqlite.exec(`INSERT INTO request_audit (id, plan_id, user_id, status, created_at)
       SELECT attempt_id, 'wrong_plan', user_id, 'ok', admitted_at FROM credit_admissions`))
       .toThrow("credit_terminal_identity_mismatch");
   });
@@ -194,16 +194,16 @@ describe("Provider Attempt gate", () => {
       SELECT count(*) AS count FROM credit_admissions AS admission
       JOIN request_audit AS audit ON audit.id = admission.attempt_id
       WHERE admission.user_id = audit.user_id AND admission.key_id = audit.key_id
-        AND admission.plan_id = audit.route_profile_id
+        AND admission.plan_id = audit.plan_id
     `).get()).toEqual({ count: 1 });
 
     expect(sqlite.prepare(`
-      SELECT route_profile_id, status, upstream_status, error_code, response_model,
+      SELECT plan_id, status, upstream_status, error_code, response_model,
              response_id, input_tokens, cached_input_tokens, output_tokens,
              reasoning_tokens, total_tokens, provider_cost_usd_ticks
       FROM request_audit
     `).get()).toEqual({
-      route_profile_id: "grok.production.responses",
+      plan_id: "grok.production.responses",
       status: "error",
       upstream_status: 200,
       error_code: "relay_postprocess_failed",
@@ -371,8 +371,8 @@ function fixture(options: {
   onTestFinished(() => testDb.close());
   const { sqlite } = testDb;
   sqlite.prepare(
-    `INSERT INTO users (id, email, status, created_at, updated_at)
-     VALUES (?, ?, 'active', ?, ?)`
+    `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+     VALUES (?, ?, 'active', ?, ?, 'human')`
   ).run(
     "user_provider_attempt",
     "provider-attempt@example.test",

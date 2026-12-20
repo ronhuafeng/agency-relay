@@ -8,11 +8,11 @@ import { apiEquivalentValue } from "./api-value";
 
 interface RequestAuditSubject {
   request_id?: string | null;
-  route_profile_id: string;
-  route?: string | null;
+  plan_id: string;
   user_id: string;
   key_id?: string | null;
-  codex_auth_id?: string | null;
+  /** The credential account the attempt used; null when it stopped before one was selected. */
+  credential_id?: string | null;
   upstream_status?: number | null;
   error_code?: string | null;
   session_id?: string | null;
@@ -20,16 +20,6 @@ interface RequestAuditSubject {
   latency_ms?: number | null;
   terminal_event?: CodexTransportObservation["terminal_event"];
   observation_error_code?: CodexTransportObservation["observation_error_code"];
-}
-
-/** Current execution snapshot columns retained in request_audit. */
-export interface RouteDecisionAuditFields {
-  ingress_profile_id?: string | null;
-  ingress_protocol?: string | null;
-  resolved_model?: string | null;
-  capability_source?: string | null;
-  subscription_account_id?: string | null;
-  egress_profile_id?: string | null;
 }
 
 function prepareAuditInsert(
@@ -42,26 +32,24 @@ function prepareAuditInsert(
     response_id?: string | null;
     usage?: CapturedProviderUsage | null;
     apiValue?: { ticks: number; version: string } | null;
-  } & RouteDecisionAuditFields,
+  },
   now: Date
 ): D1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO request_audit
-     (id, request_id, route_profile_id, route, user_id, key_id, codex_auth_id, response_model, status, upstream_status, error_code, session_id, thread_id, latency_ms,
+     (id, request_id, plan_id, user_id, key_id, credential_id, response_model, status, upstream_status, error_code, session_id, thread_id, latency_ms,
       response_id, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens,
       provider_cost_usd_ticks, created_at,
-      ingress_profile_id, ingress_protocol, resolved_model, capability_source, subscription_account_id,
-      egress_profile_id, cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version,
+      cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version,
       terminal_event, observation_error_code, usage_observer)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.id,
     input.request_id ?? null,
-    input.route_profile_id,
-    input.route ?? null,
+    input.plan_id,
     input.user_id,
     input.key_id ?? null,
-    input.codex_auth_id ?? null,
+    input.credential_id ?? null,
     modelIdOrNA(input.response_model),
     input.status,
     input.upstream_status ?? null,
@@ -77,12 +65,6 @@ function prepareAuditInsert(
     input.usage?.total_tokens ?? null,
     input.usage?.provider_cost_usd_ticks ?? null,
     nowIso(now),
-    input.ingress_profile_id ?? null,
-    input.ingress_protocol ?? null,
-    input.resolved_model ?? null,
-    input.capability_source ?? null,
-    input.subscription_account_id ?? null,
-    input.egress_profile_id ?? null,
     input.usage?.cache_write_input_tokens ?? null,
     input.apiValue?.ticks ?? null,
     input.apiValue?.version ?? null,
@@ -96,7 +78,7 @@ function prepareUsageDailyUpsert(
   env: Env,
   input: {
     user_id: string;
-    route_profile_id: string;
+    plan_id: string;
     response_model?: string | null;
     requests: number;
     ok_requests: number;
@@ -122,13 +104,13 @@ function prepareUsageDailyUpsert(
 
   return env.DB.prepare(
     `INSERT INTO usage_daily
-     (user_id, day, route_profile_id, response_model, requests, ok_requests,
+     (user_id, day, plan_id, response_model, requests, ok_requests,
       error_requests, input_tokens, cached_input_tokens, output_tokens,
       reasoning_tokens, total_tokens, token_measurements,
       provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at,
       api_equivalent_usd_ticks, api_equivalent_measurements, terminal_measurements, confirmed_completions)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, day, route_profile_id, response_model) DO UPDATE SET
+     ON CONFLICT(user_id, day, plan_id, response_model) DO UPDATE SET
        requests = usage_daily.requests + excluded.requests,
        terminal_measurements = usage_daily.terminal_measurements + excluded.terminal_measurements,
        confirmed_completions = usage_daily.confirmed_completions + excluded.confirmed_completions,
@@ -153,7 +135,7 @@ function prepareUsageDailyUpsert(
   ).bind(
     input.user_id,
     day,
-    input.route_profile_id,
+    input.plan_id,
     responseModel,
     input.requests,
     input.ok_requests,
@@ -183,26 +165,25 @@ export async function commitProviderAttemptAccounting(
     status: "ok" | "error";
     usage_observer: UsageObserver;
     usage_capture: CapturedResponseUsage | null;
-  } & RouteDecisionAuditFields,
+  },
   now = new Date()
 ): Promise<void> {
   if (input.usage_observer !== "responses" && input.usage_capture !== null) {
-    throw new Error(`Execution Plan ${input.route_profile_id} cannot commit Responses usage`);
+    throw new Error(`Execution Plan ${input.plan_id} cannot commit Responses usage`);
   }
 
   const usage = input.usage_capture?.usage;
   const apiValue = input.usage_observer === "responses"
-    && executionPlanPresentation(input.route_profile_id).costBasis === "openai_standard"
+    && executionPlanPresentation(input.plan_id).costBasis === "openai_standard"
     ? apiEquivalentValue(input.usage_capture) : null;
   const statements: D1PreparedStatement[] = [prepareAuditInsert(env, {
     id: input.audit_id,
     usage_observer: input.usage_observer,
     request_id: input.request_id,
-    route_profile_id: input.route_profile_id,
-    route: input.route,
+    plan_id: input.plan_id,
     user_id: input.user_id,
     key_id: input.key_id,
-    codex_auth_id: input.codex_auth_id,
+    credential_id: input.credential_id,
     response_model: input.usage_capture?.model,
     status: input.status,
     upstream_status: input.upstream_status,
@@ -214,19 +195,13 @@ export async function commitProviderAttemptAccounting(
     observation_error_code: input.observation_error_code,
     response_id: input.usage_capture?.response_id,
     usage,
-    apiValue,
-    ingress_profile_id: input.ingress_profile_id,
-    ingress_protocol: input.ingress_protocol,
-    resolved_model: input.resolved_model,
-    capability_source: input.capability_source,
-    subscription_account_id: input.subscription_account_id,
-    egress_profile_id: input.egress_profile_id
+    apiValue
   }, now)];
 
   if (input.usage_observer === "responses") {
     statements.push(prepareUsageDailyUpsert(env, {
       user_id: input.user_id,
-      route_profile_id: input.route_profile_id,
+      plan_id: input.plan_id,
       response_model: input.usage_capture?.model,
       requests: 1,
       terminal_measurements: input.terminal_event ? 1 : 0,

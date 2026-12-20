@@ -36,8 +36,8 @@ function projection(document: Document) {
 describe("organization Home usage projection", () => {
   it("defaults to the same inclusive UTC seven-day projection as an explicit range", async () => {
     const fixture = makeFixture();
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", route_profile_id: "codex.responses", response_model: "current", requests: 1});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-01", route_profile_id: "codex.responses", response_model: "outside-seven-days", requests: 9});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "codex.responses", response_model: "current", requests: 1});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-01", plan_id: "codex.responses", response_model: "outside-seven-days", requests: 9});
     const implicit = await open(fixture, "");
     const explicit = await open(fixture, "view=overview&range=7d");
     expect(implicit.response.status).toBe(200);
@@ -49,15 +49,15 @@ describe("organization Home usage projection", () => {
   it.each(["7d", "30d"])("reuses the report's complete %s ledger projection and measurement coverage", async range => {
     const fixture = makeFixture();
     for (let index = 0; index < 251; index++) {
-      fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", route_profile_id: "grok.production.responses", response_model: `model-${index}`, requests: 2, ok_requests: 1, error_requests: 1, token_measurements: 1, cost_measurements: 1});
+      fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "grok.production.responses", response_model: `model-${index}`, requests: 2, ok_requests: 1, error_requests: 1, token_measurements: 1, cost_measurements: 1});
     }
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-23", route_profile_id: "grok.production.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-01", route_profile_id: "grok.production.responses", response_model: "older", requests: 8, ok_requests: 8});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", route_profile_id: "grok.production.responses", response_model: "outside", requests: 999});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", route_profile_id: "xai.production.responses", requests: 3});
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", route_profile_id: "codex.responses", requests: 2, ok_requests: 2, total_tokens: 50, token_measurements: 2, provider_cost_usd_ticks: 123, cost_measurements: 2});
-    const media: MediaUsageSummaryRow = {user_id: "usage-owner", email: null, first_day: "2026-06-24", last_day: "2026-06-24", route_profile_id: "xai.production.videos_generations", capability: "video_generation", started_jobs: 3, completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, video_seconds: 1.5, output_measurements: 1, duration_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 1, last_seen_at: "2026-06-24T12:00:00.000Z"};
-    fixture.db.seedMediaUsageSummary(media, [media, {...media, route_profile_id: "xai.production.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, cost_measurements: 0}]);
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-23", plan_id: "grok.production.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-01", plan_id: "grok.production.responses", response_model: "older", requests: 8, ok_requests: 8});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", plan_id: "grok.production.responses", response_model: "outside", requests: 999});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "xai.production.responses", requests: 3});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "codex.responses", requests: 2, ok_requests: 2, total_tokens: 50, token_measurements: 2, provider_cost_usd_ticks: 123, cost_measurements: 2});
+    const media: MediaUsageSummaryRow = {user_id: "usage-owner", email: null, first_day: "2026-06-24", last_day: "2026-06-24", plan_id: "xai.production.videos_generations", capability: "video_generation", started_jobs: 3, completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, video_seconds: 1.5, output_measurements: 1, duration_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 1, last_seen_at: "2026-06-24T12:00:00.000Z"};
+    fixture.db.seedMediaUsageSummary(media, [media, {...media, plan_id: "xai.production.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, cost_measurements: 0}]);
 
     const home = await open(fixture, `view=overview&range=${range}`);
     const report = await open(fixture, `view=usage&range=${range}`);
@@ -89,7 +89,7 @@ describe("organization Home usage projection", () => {
 
   it("shows no series or numerical usage metrics when the range has no observed ledger rows", async () => {
     const fixture = makeFixture();
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", route_profile_id: "grok.production.responses", requests: 999});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-05-01", plan_id: "grok.production.responses", requests: 999});
     const {response, document} = await open(fixture, "view=overview&range=7d");
     expect(response.status).toBe(200);
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
@@ -102,7 +102,7 @@ describe("organization Home usage projection", () => {
   it("keeps known inventory visible and marks usage unknown when its ledger read fails", async () => {
     const fixture = makeFixture({usageSchema: "missing"});
     fixture.db.seedConsoleUser({id: "known-member", email: "known@example.com", role: "user"});
-    fixture.db.seedAudits({id: "observed-failure", user_id: "known-member", route_profile_id: "codex.responses", status: "error", created_at: now.toISOString()});
+    fixture.db.seedAudits({id: "observed-failure", user_id: "known-member", plan_id: "codex.responses", status: "error", created_at: now.toISOString()});
     const {response, document} = await open(fixture, "view=overview&range=30d");
     expect(response.status).toBe(200);
     expect([...document.querySelectorAll("[data-home-summary] strong")].map(node => node.textContent)).toEqual(["1", "0", "0"]);
@@ -122,13 +122,13 @@ describe("organization Home usage projection", () => {
 
   it("changes the quiet-read revision for ledger facts, not a later read clock on the same UTC day", async () => {
     const fixture = makeFixture();
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", route_profile_id: "codex.responses", response_model: "first", requests: 1});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "codex.responses", response_model: "first", requests: 1});
     const first = await open(fixture, "view=overview&range=7d");
     const later = await open(fixture, "view=overview&range=7d", new Date("2026-06-24T12:02:00.000Z"));
     const revision = (document: Document) => document.querySelector("main")?.getAttribute("data-console-revision");
     expect(revision(first.document)).toMatch(/^[a-f0-9]{64}$/);
     expect(revision(later.document)).toBe(revision(first.document));
-    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", route_profile_id: "codex.responses", response_model: "second", requests: 1});
+    fixture.db.seedUsage({user_id: "usage-owner", day: "2026-06-24", plan_id: "codex.responses", response_model: "second", requests: 1});
     const changed = await open(fixture, "view=overview&range=7d", new Date("2026-06-24T12:04:00.000Z"));
     expect(revision(changed.document)).not.toBe(revision(first.document));
     expect(metric(changed.document.querySelector('[data-trend-plan="codex.responses"]')!, "请求")).toBe("2");

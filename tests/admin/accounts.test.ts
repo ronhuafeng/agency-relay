@@ -36,7 +36,7 @@ function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { perso
   const person = input.person ?? `Person ${id}`;
   const grants = input.grants ?? ["surface:grok:production", "surface:xai:production"];
   const at = "2026-09-12T09:00:00.000Z";
-  f.db.sqlite.prepare("INSERT OR IGNORE INTO users(id,status,created_at,updated_at) VALUES(?,?,?,?)").run(person, input.personStatus ?? "active", at, at);
+  f.db.sqlite.prepare("INSERT OR IGNORE INTO users(id,status,created_at,updated_at,account_kind) VALUES(?,?,?,?,'human')").run(person, input.personStatus ?? "active", at, at);
   f.db.sqlite.prepare("INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)")
     .run(id, person, `prefix_${id}`, `private_hash_${id}`, input.status ?? "active", input.rawScopes ?? JSON.stringify(grants), input.expires ?? null, at);
   for (const grant of input.bound ?? grants) {

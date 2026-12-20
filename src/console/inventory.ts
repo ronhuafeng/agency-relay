@@ -43,8 +43,7 @@ export async function dashboardCreditImpact(env: Env) {
 export async function dashboardPeoplePage(env: Env, search: string, page: number, kind = "human", pageSize = DASHBOARD_PEOPLE_PAGE_SIZE): Promise<DashboardPage<DashboardPerson>> {
   const filter = kind === "everyone" ? "1" : kind === "human" ? "account_kind = 'human' AND role = 'user'"
     : kind === "admin" ? "account_kind = 'human' AND role = 'admin'"
-    : kind === "service" ? "account_kind = 'service'"
-    : kind === "legacy_unresolved" ? "account_kind = 'legacy_unresolved'" : null;
+    : kind === "service" ? "account_kind = 'service'" : null;
   if (!filter || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => size === pageSize)) throw new Error("Invalid people inventory query");
   const result = await env.DB.prepare(
     `WITH page AS (SELECT ${USER_ROW_COLUMNS} FROM users

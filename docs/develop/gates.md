@@ -80,7 +80,7 @@ Documentation/issue metadata needs no product correctness gate: inspect consiste
 | --- | --- |
 | Trusted identity | Feishu code exchange, organization mailbox, tenant present, session expiry; missing/invalid human email; untrusted email-header/body/cookie spoofing rejected. |
 | Email/JIT | Canonical case/whitespace policy; no alias/sub merging; concurrent first login produces one account; disabled never auto-enables. |
-| Email migration | Stable user ID/history; target collision rejects without merge; old email cannot resolve renamed account; legacy null/collision remediation is explicit. |
+| Email migration | Stable user ID/history; target collision rejects without merge; old email cannot resolve renamed account. |
 | RBAC | Every old/new admin HTML/JSON/setup/read/mutation path rejects a normal member; current role/status rechecked; API key cannot authenticate administration. |
 | Ownership | Foreign and absent `/me` object IDs produce equivalent denial; queries, counts, summaries, pagination and exports stay scoped; admin `/me` stays personal. |
 | Administrator lifecycle | No first-visitor admin; bootstrap targets exact account; concurrent demotions/disables cannot remove all active admins. |

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it } from "vitest";
-import { commitServiceAccount, commitServiceName, commitLegacyServiceClassification, normalizeServiceName } from "../../src/auth/service-accounts";
+import { commitServiceAccount, commitServiceName, normalizeServiceName } from "../../src/auth/service-accounts";
 import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal, type LifecycleActor } from "../../src/auth/principal";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitIssuedKey } from "../../src/auth/api-keys";
@@ -14,14 +14,9 @@ import { handleRequest } from "../../src/router";
 import { authenticateEndUser } from "../../src/auth/authenticate";
 
 const now = new Date("2026-08-10T00:00:00.000Z");
-const at = now.toISOString();
 const actor: LifecycleActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "service-test" };
 const environment = (DB: D1Database) => ({ DB, CONSOLE_EMAIL_DOMAIN: "example.com", API_KEY_HASH_PEPPER: "synthetic-pepper" } as Env);
 const grant = "surface:codex:production";
-const legacy = (id: string) => ({ display_name: id, expected_updated_at: at });
-function seedLegacy(db: ReturnType<typeof createTestD1>, id = "legacy") {
-  db.sqlite.prepare("INSERT INTO users (id, email, status, created_at, updated_at) VALUES (?, NULL, 'active', ?, ?)").run(id, at, at);
-}
 
 it("trims bounded service names and rejects control characters", () => {
   expect(normalizeServiceName("  Nightly build  ")).toBe("Nightly build");
@@ -44,13 +39,12 @@ it("creates explicit Disabled rather than finite zero despite positive defaults 
   } finally { db.close(); }
 });
 
-it("reserves disabled names across creation, rename and classification without changing rejected accounts or their audit", async () => {
+it("reserves disabled names across creation and rename without changing rejected accounts or their audit", async () => {
   const db = createTestD1(); const env = environment(db.binding);
   try {
     const owner = await commitServiceAccount(env, actor, "  Build  ", now);
     const other = await commitServiceAccount(env, actor, "Publish", now);
     await commitUserStatus(env, actor, owner.id, "disabled", now);
-    seedLegacy(db);
     const snapshot = () => ({
       accounts: db.sqlite.prepare("SELECT * FROM users ORDER BY id").all(),
       policies: db.sqlite.prepare("SELECT * FROM user_surface_credit_modes ORDER BY user_id, surface_grant").all(),
@@ -60,12 +54,11 @@ it("reserves disabled names across creation, rename and classification without c
     const conflict = {status: 409, code: "service_name_conflict"};
     await expect(commitServiceAccount(env, actor, "build", now)).rejects.toMatchObject(conflict);
     await expect(commitServiceName(env, actor, other.id, " BUILD ", now)).rejects.toMatchObject(conflict);
-    await expect(commitLegacyServiceClassification(env, actor, "legacy", legacy("Build"), now)).rejects.toMatchObject(conflict);
     expect(() => db.sqlite.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(" buiLD ", other.id)).toThrow();
     expect(snapshot()).toEqual(before);
     await expect(commitServiceName(env, actor, owner.id, "BUILD", now)).resolves.toMatchObject({id: owner.id, display_name: "BUILD"});
     await commitServiceName(env, actor, owner.id, "Retired build", now);
-    await expect(commitLegacyServiceClassification(env, actor, "legacy", legacy("Build"), now)).resolves.toMatchObject({id: "legacy", display_name: "Build"});
+    await expect(commitServiceAccount(env, actor, "Build", now)).resolves.toMatchObject({display_name: "Build"});
   } finally { db.close(); }
 });
 
@@ -93,38 +86,14 @@ it("rejects a stale actor atomically with no dependent policies or success audit
   } finally { db.close(); }
 });
 
-it("classification preserves finite, Unlimited, usage, families, material, expiry and sticky bindings exactly", async () => {
-  const fixture = makeFixture(); const db = fixture.env.DB;
-  const created = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: {} });
-  const { user } = await created.json() as { user: { id: string } };
-  const key = await createKey(fixture, user.id, [grant]);
-  await db.prepare("UPDATE api_keys SET name = NULL, expires_at = NULL WHERE id = ?").bind(key.key.id).run();
-  await db.prepare("INSERT INTO user_surface_credit_policies VALUES (?, ?, 9, ?, ?)").bind(user.id, grant, at, at).run();
-  await db.prepare("INSERT INTO user_surface_credit_modes VALUES (?, 'surface:grok:production', 'unlimited', ?, ?)").bind(user.id, at, at).run();
-  await db.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?, ?, '2026-08-01', 7, 7, ?)").bind(user.id, grant, at).run();
-  await db.prepare("INSERT INTO request_audit (id, route_profile_id, user_id, key_id, status, created_at, total_tokens) VALUES ('historical-request','codex.production.responses',?,?,'ok',?,123)").bind(user.id, key.key.id, at).run();
-  await db.prepare("INSERT INTO usage_daily (user_id,day,route_profile_id,requests,ok_requests,total_tokens,token_measurements,last_seen_at) VALUES (?,'2026-08-10','codex.production.responses',1,1,123,1,?)").bind(user.id, at).run();
-  const inspected = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.id}`, { method: "GET" });
-  expect(inspected.status).toBe(200);
-  expect(await inspected.json()).toMatchObject({ user: { account_kind: "legacy_unresolved", login_capable: 0, email: null } });
-  const tables = ["request_audit", "usage_daily", "api_keys", "api_key_surface_credentials", "user_surface_credit_policies", "user_surface_credit_modes", "user_surface_credit_usage"];
-  const before = await Promise.all(tables.map(async table => (await db.prepare(`SELECT * FROM ${table}`).all()).results));
-  const target = (await db.prepare("SELECT updated_at FROM users WHERE id = ?").bind(user.id).first<{ updated_at: string }>())!;
-  const classified = await commitLegacyServiceClassification(fixture.env, actor, user.id, { display_name: "Old project", expected_updated_at: String(target.updated_at) }, now);
-  expect(classified).toMatchObject({ id: user.id, status: "active", account_kind: "service", display_name: "Old project" });
-  expect(await Promise.all(tables.map(async table => (await db.prepare(`SELECT * FROM ${table}`).all()).results))).toEqual(before);
-  await commitServiceName(fixture.env, actor, user.id, "Renamed project", now);
-  expect(await Promise.all(tables.map(async table => (await db.prepare(`SELECT * FROM ${table}`).all()).results))).toEqual(before);
-  expect((await db.prepare("SELECT action FROM operator_mutation_audit WHERE target_id = ? AND action LIKE 'service.%' ORDER BY rowid").bind(user.id).all()).results).toEqual([{ action: "service.classify" }, { action: "service.rename" }]);
-});
-
 it("rejects human conversion, service login/promotion/email/session attempts and protects the last human admin", async () => {
   const db = createTestD1(); const env = environment(db.binding);
   try {
     const human = await resolveConsolePrincipal(env, "admin@example.com", now);
     await commitUserRole(env, actor, human.id, "admin", now);
     const service = await commitServiceAccount(env, actor, "Robot", now);
-    await expect(commitLegacyServiceClassification(env, actor, human.id, legacy("Robot"), now)).rejects.toMatchObject({ code: "service_identity_changed" });
+    expect(() => db.sqlite.prepare("UPDATE users SET account_kind = 'service' WHERE id = ?").run(human.id)).toThrow("invalid_service_identity");
+    expect(() => db.sqlite.prepare("UPDATE users SET account_kind = 'human' WHERE id = ?").run(service.id)).toThrow("invalid_service_identity");
     await expect(commitUserRole(env, actor, service.id, "admin", now)).rejects.toMatchObject({ code: "human_identity_required" });
     await expect(commitUserEmail(env, actor, service.id, "robot@example.com", now)).rejects.toMatchObject({ code: "human_identity_required" });
     await expect(createConsoleSession(env, { id: service.id, email: "robot@example.com", sessionEpoch: 0 }, now)).rejects.toMatchObject({ code: "console_identity_changed" });
@@ -134,25 +103,6 @@ it("rejects human conversion, service login/promotion/email/session attempts and
     await expect(commitUserRole(env, actor, human.id, "user", now)).rejects.toMatchObject({ code: "last_active_admin" });
     // A similarly named verified mailbox is a new human, never the service ID.
     expect((await resolveConsolePrincipal(env, "robot@example.com", now)).id).not.toBe(service.id);
-  } finally { db.close(); }
-});
-
-it("rejects stale reviews and source drift at classification commit, without a false success audit", async () => {
-  let changed = false;
-  const db = createTestD1({ onBatch: () => {
-    if (changed) return;
-    changed = true;
-    db.sqlite.exec("UPDATE users SET status = 'disabled' WHERE id = 'legacy'");
-  } }); const env = environment(db.binding);
-  try {
-    seedLegacy(db);
-    await expect(commitLegacyServiceClassification(env, actor, "legacy", { ...legacy("Robot"), expected_updated_at: "old" }, now)).rejects.toMatchObject({ code: "service_identity_changed" });
-    await expect(commitLegacyServiceClassification(env, actor, "legacy", legacy("Robot"), now)).rejects.toMatchObject({ code: "service_identity_changed" });
-    expect(db.sqlite.prepare("SELECT account_kind, status FROM users").get()).toEqual({ account_kind: "legacy_unresolved", status: "disabled" });
-    expect(db.sqlite.prepare("SELECT * FROM operator_mutation_audit").all()).toEqual([]);
-    db.sqlite.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON operator_mutation_audit BEGIN SELECT RAISE(ABORT, 'injected'); END;");
-    await expect(commitLegacyServiceClassification(env, actor, "legacy", legacy("Robot"), now)).rejects.toThrow("injected");
-    expect(db.sqlite.prepare("SELECT account_kind, display_name FROM users").get()).toEqual({ account_kind: "legacy_unresolved", display_name: null });
   } finally { db.close(); }
 });
 
@@ -193,12 +143,13 @@ describe("service HTTP and existing account resources", () => {
       const inspected = await handleRequest(new Request(`https://${host}/admin/users/${person.user.id}`, { headers: { Cookie: `__Host-agency-console=${cookie}` } }), fixture.env, fixture.ctx, fixture.deps);
       expect(inspected.status).toBe(host === "api.trustedtunnel.app" ? 403 : 404);
     }
-    const beforeLegacyAttempt = (await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>())!.count;
-    expect((await call("/admin/users", "https://admin.example.test", { id: "forbidden-legacy", email: null })).status).toBe(404);
-    expect((await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>())!.count).toBe(beforeLegacyAttempt);
-    const protectedLegacy = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "operator-legacy", email: null } });
-    expect(protectedLegacy.status).toBe(201);
-    expect(await protectedLegacy.json()).toMatchObject({ user: { id: "operator-legacy", account_kind: "legacy_unresolved", login_capable: 0 } });
+    const accounts = async () => (await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>())!.count;
+    const before = await accounts();
+    expect((await call("/admin/users", "https://admin.example.test", { id: "console-origin", email: "console-origin@example.com" })).status).toBe(404);
+    const withoutMailbox = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "no-mailbox" } });
+    expect(withoutMailbox.status).toBe(400);
+    expect(await withoutMailbox.json()).toMatchObject({ error: { code: "invalid_email" } });
+    expect(await accounts()).toBe(before);
     for (const origin of [null, "https://foreign.test"]) expect((await call("/admin/ui/services", origin, { display_name: "Robot" })).status).toBe(403);
     const response = await call("/admin/ui/services", "https://admin.example.test", { display_name: "Robot" });
     expect(response.status).toBe(201);

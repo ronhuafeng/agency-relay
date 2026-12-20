@@ -14,6 +14,8 @@ export async function insertOAuthPendingSession(
     expiresAt: string;
   }
 ): Promise<void> {
+  // An abandoned authorization is never read again; the next start removes it.
+  await env.DB.prepare("DELETE FROM oauth_pending_sessions WHERE expires_at <= ?").bind(row.createdAt).run();
   await env.DB.prepare(
     `INSERT INTO oauth_pending_sessions
        (id, provider, state, code_verifier, redirect_uri,

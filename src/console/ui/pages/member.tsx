@@ -209,9 +209,9 @@ const lifecycleLabels: Record<MemberKeyFact["key"]["lifecycle"]["state"],string>
 function TaskEvidence({item}: {item:MemberKeyFact}) {
   return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务请求结果</h3>
     {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.scopes).map(surface=>{
-      const rows=item.tasks.known?item.tasks.value.filter(row=>verificationSurface(row.route_profile_id)===surface):[];
+      const rows=item.tasks.known?item.tasks.value.filter(row=>verificationSurface(row.plan_id)===surface):[];
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
-      const accepted=rows.some(row=>row.last_success_at===success && executionPlanEvidence(row.route_profile_id)==="http_acceptance");
+      const accepted=rows.some(row=>row.last_success_at===success && executionPlanEvidence(row.plan_id)==="http_acceptance");
       const failure=rows.map(row=>row.last_failure_at).filter((value):value is string=>value!==null).sort().at(-1);
       return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"请求已接受 ":"请求记录成功 "}{instant(success)}</time> : <span>未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
     })}

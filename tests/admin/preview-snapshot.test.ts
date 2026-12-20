@@ -36,9 +36,9 @@ it("queries only the selected account and required defaults, preserving report c
       binding.run(`${id}-key`, `${id}-auth`, stamp, stamp);
       source.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,monthly_allowance,created_at,updated_at) VALUES (?,'surface:codex:production',100,?,?)").run(id, stamp, stamp);
       source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex:production','2026-10-01',7,9,?)").run(id, stamp);
-      source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,route_profile_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
-      source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,route_profile_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,first_seen_at,last_seen_at) VALUES (?,'2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?,?)").run(id, stamp, stamp);
-      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,route_profile_id,status,request_id,session_id,thread_id,response_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request','excluded-session','excluded-thread','excluded-response',?)").run(`${id}-request`, id, `${id}-key`, stamp);
+      source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
+      source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,first_seen_at,last_seen_at) VALUES (?,'2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?,?)").run(id, stamp, stamp);
+      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,session_id,thread_id,response_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request','excluded-session','excluded-thread','excluded-response',?)").run(`${id}-request`, id, `${id}-key`, stamp);
     }
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
     for (const query of snapshotQueries(" O'Connor@example.test ")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
@@ -83,10 +83,10 @@ it("imports the entire organization with real roles, service ownership and compl
       source.sqlite.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,family_id,created_at) VALUES (?,?,?,'excluded-hash','active','[\"surface:codex:production\"]',?,?)").run(`${owner}-key`, owner, `excluded-${owner}-prefix`, `${owner}-family`, stamp);
       source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,codex_auth_id,created_at,updated_at) VALUES (?,'surface:codex:production','auth',?,?)").run(`${owner}-key`, stamp, stamp);
       source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex:production','2026-10-01',7,9,?)").run(owner, stamp);
-      source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,route_profile_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
-      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,route_profile_id,status,request_id,session_id,thread_id,response_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request','excluded-session','excluded-thread','excluded-response',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
+      source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
+      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,session_id,thread_id,response_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request','excluded-session','excluded-thread','excluded-response',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
     }
-    source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,route_profile_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,first_seen_at,last_seen_at) VALUES ('service','2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?,?)").run(stamp, stamp);
+    source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,first_seen_at,last_seen_at) VALUES ('service','2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?,?)").run(stamp, stamp);
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
     for (const query of snapshotQueries(undefined, 5000)) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
     expect(snapshot.tables.users.map(row => row.id).sort()).toEqual(["admin", "member", "service"]);
@@ -121,7 +121,7 @@ it("selects the latest requests with a stable tie break and counts all matching 
   try {
     const user = db.sqlite.prepare("INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at) VALUES (?,?,?,'user','active','human',1,?,?)");
     for (const id of ["target", "foreign"]) user.run(id, `${id}@example.test`, `${id}@example.test`, stamp, stamp);
-    const request = db.sqlite.prepare("INSERT INTO request_audit (id,user_id,route_profile_id,status,created_at) VALUES (?,?,'codex.responses','ok',?)");
+    const request = db.sqlite.prepare("INSERT INTO request_audit (id,user_id,plan_id,status,created_at) VALUES (?,?,'codex.responses','ok',?)");
     request.run("old", "target", "2026-10-01T00:00:00.000Z");
     request.run("tie-a", "target", stamp);
     request.run("tie-z", "foreign", stamp);
@@ -169,7 +169,7 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     snapshot.tables.api_keys = [{ id: "key", user_id: "member", status: "active", scopes: "[]", expires_at: null, last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
     snapshot.tables.organization_surface_credit_defaults = [{ surface_grant: "surface:codex:production", monthly_allowance: 100, created_at: stamp, updated_at: stamp }];
     snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex:production", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp }];
-    snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", route_profile_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];
+    snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", plan_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];
     expect(() => importSnapshot(db.sqlite, snapshot)).toThrow();
     expect(db.sqlite.prepare("SELECT count(*) AS n FROM users").get()?.n).toBe(0);
     expect(db.sqlite.prepare("SELECT count(*) AS n FROM api_keys").get()?.n).toBe(0);

@@ -36,7 +36,7 @@ describe("Codex forwarding", () => {
       });
     }
     await fixture.ctx.flush();
-    expect(fixture.db.audit.map(row => row.route_profile_id)).toEqual(["codex.audio_speech", "codex.audio_speech"]);
+    expect(fixture.db.audit.map(row => row.plan_id)).toEqual(["codex.audio_speech", "codex.audio_speech"]);
     expect(fixture.db.usageDaily.size).toBe(0);
   });
 
@@ -557,7 +557,6 @@ describe("Codex forwarding", () => {
       expect(fetchAttempts).toBe(1);
       expect(fixture.db.audit).toHaveLength(1);
       expect(fixture.db.audit[0]).toMatchObject({
-        route: "/backend-api/codex/responses",
         status: "error",
         upstream_status: null,
         error_code: "client_request_aborted"
@@ -677,8 +676,7 @@ describe("Codex forwarding", () => {
       expect(fixture.db.audit[0]).toMatchObject({
         user_id: user.user.id,
         key_id: key.key.id,
-        codex_auth_id: SHARED_CODEX_AUTH_ID,
-        route: "/backend-api/codex/responses",
+        credential_id: SHARED_CODEX_AUTH_ID,
         status: "ok",
         upstream_status: 200,
         error_code: null
@@ -801,7 +799,7 @@ describe("Codex forwarding", () => {
       expect(usage).toMatchObject({
         user_id: user.user.id,
         day: "2026-06-24",
-        route_profile_id: "codex.responses",
+        plan_id: "codex.responses",
         response_model: "gpt-5.4",
         requests: 1,
         ok_requests: 1,

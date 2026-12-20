@@ -446,8 +446,8 @@ class SubscriptionTestDatabase {
 
   seedUser(row: Record<string, unknown>): void {
     this.sqlite.prepare(
-      `INSERT INTO users (id, email, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
+       VALUES (?, ?, ?, ?, ?, 'human')`
     ).run(...sqliteValues(row.id, row.email, row.status, row.created_at, row.updated_at));
   }
 

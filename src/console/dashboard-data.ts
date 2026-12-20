@@ -85,7 +85,7 @@ export type DashboardMutationFlash =
   | { kind: "user_lifecycle_error"; user_id: string; action: string; email: string; message: string; error_code?: string }
   | { kind: "user_created"; user_id: string; email?: string | null }
   | { kind: "service_owner_changed"; user_id: string }
-  | { kind: "service_changed"; user_id: string; action: "create" | "rename" | "classify"; display_name: string }
+  | { kind: "service_changed"; user_id: string; action: "create" | "rename"; display_name: string }
   | { kind: "service_error"; user_id?: string; action: string; display_name: string; message: string; error_code?: string }
   | { kind: "user_create_error"; email: string; message: string; error_code?: string }
   | { kind: "xai_access"; user_id: string; account_id: string; granted: boolean }
@@ -210,7 +210,7 @@ export interface AdminDashboardAccessModel extends AdminDashboardPageModelBase {
   peoplePage: DashboardPage<AdminDashboardAccessModel["users"][number]>;
   keyPage: DashboardPage<DashboardKey> | null;
   accessKeys: DashboardAccessKey[];
-  users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service" | "legacy_unresolved"; display_name?: string | null; status: string; created_at: string }>;
+  users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; login_capable?: 0 | 1; account_kind?: "human" | "service"; display_name?: string | null; status: string; created_at: string }>;
   keys: DashboardKey[];
   creditStates: SurfaceCreditState[] | null;
   xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
@@ -329,7 +329,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
       trends: {range: parseUsageTrendRange(input.url, input.now), initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
-        filterLabel: [requestedPerson ? `账号：${personLabel(account, requestedPerson)}` : "", usageQuery.route_profile_id ? `执行计划：${usageQuery.route_profile_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
+        filterLabel: [requestedPerson ? `账号：${personLabel(account, requestedPerson)}` : "", usageQuery.plan_id ? `执行计划：${usageQuery.plan_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       rowsTruncated: usage.rows.length > LEDGER_DISPLAY_LIMIT,
@@ -339,7 +339,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "surfaces": {
     const plans = listExecutionPlans();
-    const outcomes = new Map((await queryRouteRecentOutcomes(input.env, plans.map(plan => plan.id))).map(row => [row.route_profile_id, row]));
+    const outcomes = new Map((await queryRouteRecentOutcomes(input.env, plans.map(plan => plan.id))).map(row => [row.plan_id, row]));
     const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
     const routes = plans.map((plan): RouteRow => {
       const attempt = outcomes.get(plan.id);

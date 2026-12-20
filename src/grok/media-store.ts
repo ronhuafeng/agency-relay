@@ -4,7 +4,7 @@ import { nowIso } from "../crypto";
 export interface VideoJobRow {
   request_id_hash: string;
   user_id: string;
-  route_profile_id: string;
+  plan_id: string;
   capability: "video_generation" | "video_edit" | "video_extension";
   status: "pending" | "done" | "failed" | "expired";
   video_seconds: number | null;
@@ -18,7 +18,7 @@ export interface VideoJobRow {
 
 interface MediaStart {
   user_id: string;
-  route_profile_id: string;
+  plan_id: string;
   upstream_id: string;
 }
 
@@ -33,14 +33,14 @@ export async function createVideoJob(
   const timestamp = nowIso(now);
   await env.DB.prepare(
     `INSERT INTO video_jobs
-     (request_id_hash, user_id, route_profile_id, capability, status, video_seconds, outputs,
+     (request_id_hash, user_id, plan_id, capability, status, video_seconds, outputs,
       provider_cost_usd_ticks, created_at,
       updated_at, terminal_at, usage_finalized_at, start_upstream_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.request_id_hash,
     input.user_id,
-    input.route_profile_id,
+    input.plan_id,
     input.capability,
     "pending",
     null,
@@ -197,11 +197,11 @@ async function recordMediaStart(
   const image = "status" in input ? input : null;
   await env.DB.prepare(
     `INSERT INTO observed_media_starts
-       (user_id, day, route_profile_id, capability, upstream_id, completed_jobs, failed_jobs,
+       (user_id, day, plan_id, capability, upstream_id, completed_jobs, failed_jobs,
         outputs, output_measurements, provider_cost_usd_ticks, cost_measurements, last_seen_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
-    input.user_id, utcDay(now), input.route_profile_id, input.capability, input.upstream_id,
+    input.user_id, utcDay(now), input.plan_id, input.capability, input.upstream_id,
     image?.status === "ok" ? 1 : 0, image?.status === "error" ? 1 : 0,
     image?.outputs ?? 0, image?.outputs != null ? 1 : 0,
     image?.provider_cost_usd_ticks ?? 0, image?.provider_cost_usd_ticks != null ? 1 : 0,

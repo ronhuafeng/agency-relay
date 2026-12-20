@@ -58,7 +58,7 @@ export async function executeVideoStartPlan(
       request_id_hash: requestIdHash,
       user_id: auth.user.id,
       upstream_id: attempt.credential.physicalAccountId,
-      route_profile_id: plan.id,
+      plan_id: plan.id,
       capability: plan.mediaCapability
     }, deps.now());
   } catch {
@@ -150,8 +150,7 @@ export async function executeVideoPollPlan(
       requestStatus: "error",
       providerResult: "accepted",
       upstreamStatus: upstream.status,
-      errorCode: "xai_file_binding_failed",
-      resolvedModel: observation?.model ?? null
+      errorCode: "xai_file_binding_failed"
     });
     throw new ProxyUpstreamError(
       502,
@@ -164,8 +163,7 @@ export async function executeVideoPollPlan(
     requestStatus: "ok",
     providerResult: "accepted",
     upstreamStatus: upstream.status,
-    errorCode: null,
-    resolvedModel: observation?.model ?? null
+    errorCode: null
   });
   return replayProviderControlResponse(upstream, bytes);
 }
@@ -254,7 +252,7 @@ export function createTransparentVideoPlanObserver(
           ctx.waitUntil(recordUntrackedVideoStart(env, {
             user_id: userId,
             upstream_id: upstreamId,
-            route_profile_id: plan.id,
+            plan_id: plan.id,
             capability: plan.mediaCapability
           }, now()).catch(() => {
             console.error(JSON.stringify({ event: "video_start_observation_failed", plan_id: plan.id }));
@@ -314,7 +312,7 @@ async function observeTransparentVideoLifecycle(
       await recordUntrackedVideoStart(env, {
         user_id: userId,
         upstream_id: upstreamId,
-        route_profile_id: plan.id,
+        plan_id: plan.id,
         capability: plan.mediaCapability
       }, now());
       return;
@@ -323,7 +321,7 @@ async function observeTransparentVideoLifecycle(
       request_id_hash: await videoRequestIdHash(env, requestId),
       user_id: userId,
       upstream_id: upstreamId,
-      route_profile_id: plan.id,
+      plan_id: plan.id,
       capability: plan.mediaCapability
     }, now());
     return;

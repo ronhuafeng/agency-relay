@@ -159,7 +159,7 @@ function actionLabel(action: string): string {
     "runtime.path": "更改服务地址", "runtime.rename": "更改工具服务名称", "runtime.tools": "更新工具选择",
     "runtime.credential.staged": "开始更新服务凭据", "runtime.credential.bound": "绑定服务凭据",
     "runtime.credential.aborted": "中止更新服务凭据", "runtime.cleanup.completed": "完成服务凭据清理",
-    "service.create": "创建服务账号", "service.rename": "更改服务账号名称", "service.classify": "确认为服务账号", "service.owner.change": "更改服务管理人",
+    "service.create": "创建服务账号", "service.rename": "更改服务账号名称", "service.owner.change": "更改服务管理人",
     "user.create": "添加成员", "user.enable": "启用账号", "user.disable": "停用账号", "user.promote": "设为管理员", "user.demote": "设为成员", "user.email": "更改邮箱",
     "key.create": "创建密钥", "key.replace.create": "更换密钥", "key.rename": "更改密钥名称", "key.revoke": "撤销密钥", "key.revoke_all": "撤销全部密钥", "key.credential_binding.set": "更改密钥的上游连接",
     "xai_access.grant": "授予 xAI 连接访问权限", "xai_access.revoke": "收回 xAI 连接访问权限",
