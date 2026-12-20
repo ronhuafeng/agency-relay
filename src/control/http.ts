@@ -23,7 +23,7 @@ import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, isChatgptProductionSlot, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
-import { egressProxyReadiness } from "../egress/transport";
+import { egressProxyReadiness } from "../egress/fetch";
 import { subscriptionKindForPlan } from "../plans/audit";
 import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount, type CapabilitySource, type SubscriptionEnvironment } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";

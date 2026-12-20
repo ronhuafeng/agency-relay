@@ -1,5 +1,4 @@
 import { HttpError } from "../errors";
-import { EGRESS_CONTROL_HEADERS, type UpstreamTransport } from "../egress/transport";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import { assertProviderBaseUrl } from "./origin";
 import {
@@ -14,11 +13,9 @@ import type { CodexTransportObservation } from "../codex/types";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
 import {cancelUnreadBody, clientDrivenStream} from "./byte-stream";
 
-/** Mini-owned upstream origin, egress and credentials for an opaque forward. */
+/** Mini-owned provider credentials (Grok opaque path). */
 export interface ProxyUpstreamCredentials {
   baseUrl: string;
-  /** The plan's egress. Omitted: a direct fetch through `deps.fetch`. */
-  transport?: UpstreamTransport;
   accessToken: string;
   /** Plan-selected Provider client identity; never used as authority. */
   upstreamClientIdentity: UpstreamClientIdentity;
@@ -113,7 +110,7 @@ const REQUEST_HEADER_DENYLIST = new Set([
   "x-real-ip",
   "true-client-ip",
   "via",
-  ...EGRESS_CONTROL_HEADERS,
+  "x-codex-egress-secret",
   "chatgpt-account-id",
   "cf-access-client-id",
   "cf-access-client-secret"
@@ -127,7 +124,7 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   "set-cookie",
   "content-length",
   "via",
-  ...EGRESS_CONTROL_HEADERS,
+  "x-codex-egress-secret",
   "chatgpt-account-id",
   "cf-access-client-id",
   "cf-access-client-secret"
@@ -165,7 +162,7 @@ export async function forwardTransparentProxy(
 ): Promise<Response> {
   validateCredentials(credentials);
   const projected = requestProjection(request, credentials, REQUEST_HEADER_DENYLIST);
-  const upstream = await fetchManualProvider(request, deps, credentials, projected, body);
+  const upstream = await fetchManualProvider(request, deps, targetUrl(request, credentials.baseUrl, projected.search), projected.headers, body);
   await rejectProviderRedirect(upstream);
 
   if(!upstream.body&&options.beforeResponseClose){
@@ -179,21 +176,21 @@ export async function forwardTransparentProxy(
 async function fetchManualProvider(
   request: Request,
   deps: AppDependencies,
-  credentials: ProxyUpstreamCredentials,
-  projected: { headers: Headers; search: string },
+  upstreamUrl: string,
+  headers: Headers,
   body?: BodyInit | null
 ): Promise<Response> {
-  const url = targetUrl(request, credentials.baseUrl, projected.search);
-  const init = {
-    method: request.method,
-    headers: projected.headers,
-    ...(body === undefined ? {} : { body }),
-    redirect: "manual" as const,
-    signal: request.signal
-  };
   try {
-    return await (credentials.transport ? credentials.transport.fetch(new URL(url), init) : deps.fetch(url, init));
-  } catch {
+    return await deps.fetch(upstreamUrl, {
+      method: request.method,
+      headers,
+      ...(body === undefined ? {} : { body }),
+      redirect: "manual",
+      signal: request.signal
+    });
+  } catch (error) {
+    // A misconfigured egress is this deployment's fault, not an upstream fetch failure.
+    if (error instanceof HttpError) throw error;
     throw classifyUpstreamFetchError(request);
   }
 }
@@ -226,7 +223,7 @@ export async function forwardTransparentWebSocket(
   validateCredentials(credentials);
   const projected = requestProjection(request, credentials, WEBSOCKET_REQUEST_HEADER_DENYLIST);
   projected.headers.set("Upgrade", "websocket");
-  const upstream = await fetchManualProvider(request, deps, credentials, projected);
+  const upstream = await fetchManualProvider(request, deps, targetUrl(request, credentials.baseUrl, projected.search), projected.headers);
   await rejectProviderRedirect(upstream);
 
   if (!upstream.webSocket) {

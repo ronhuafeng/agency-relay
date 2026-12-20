@@ -185,17 +185,20 @@ class ForwardTargetTest(unittest.TestCase):
         self.assertNotIn("item-secret-7", logged)
         self.assertNotIn("private-cursor", logged)
 
-    def test_rejects_origins_outside_the_protocol(self) -> None:
+    def test_rejects_an_origin_header_that_is_not_one_plain_origin(self) -> None:
         port = self.upstream.server_port
         origins: list[list[tuple[str, str]]] = [
             control(None),
-            control("https://attacker.example"),
-            control("https://chatgpt.com.attacker.example"),
+            control("chatgpt.com"),
+            control("null"),
+            # Plain HTTP is for the loopback test upstream only.
+            control("http://upstream.invalid"),
             control(f"http://localhost:{port}"),
+            control("ftp://127.0.0.1"),
+            # More than an origin: a path, credentials or a query.
             control(f"http://127.0.0.1:{port}/"),
             control(f"http://127.0.0.1:{port}/backend-api"),
             control(f"http://user@127.0.0.1:{port}"),
-            control(f"https://127.0.0.1:{port}"),
             control(f"http://127.0.0.1:{port}?x=1"),
             # Two values: neither is trusted.
             [*control(self.origin), (ORIGIN_HEADER, self.origin)],
@@ -213,21 +216,31 @@ class ForwardTargetTest(unittest.TestCase):
                 status, _ = self.assert_never_forwarded("GET", target, control(self.origin))
                 self.assertIn(status, (400, 403))
 
-    def test_rejects_a_missing_or_malformed_route_label(self) -> None:
+    def test_forwards_without_a_usable_route_label_and_logs_none_of_it(self) -> None:
         labels: list[list[tuple[str, str]]] = [
             control(self.origin, None),
-            control(self.origin, "backend-api/tbo"),
-            control(self.origin, "/backend-api/tbo?cursor=1"),
-            control(self.origin, "/backend-api/tbo#fragment"),
-            control(self.origin, "/backend-api/t bo"),
-            control(self.origin, "/" + "a" * 301),
-            [*control(self.origin), (ROUTE_HEADER, FIXTURE_ROUTE)],
+            control(self.origin, "label-no-slash/x"),
+            control(self.origin, "/label-query?cursor=1"),
+            control(self.origin, "/label-fragment#f"),
+            control(self.origin, "/label space"),
+            control(self.origin, "/label-" + "a" * 301),
+            [*control(self.origin, "/label-first"), (ROUTE_HEADER, "/label-second")],
         ]
+        unlabeled_before = [event.get("path") for event in self.events("egress_transport_outcome")].count("-")
         for headers in labels:
             with self.subTest(headers=[value[:40] for name, value in headers if name == ROUTE_HEADER]):
-                status, body = self.assert_never_forwarded("GET", "/backend-api/tbo", headers)
-                self.assertEqual(status, 400)
-                self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidRoute"])
+                # The label only annotates diagnostics; it never decides whether a request is forwarded.
+                status, _ = send(self.shim_port, "GET", "/backend-api/tbo", headers)
+                self.assertEqual(status, 200)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            unlabeled = [event.get("path") for event in self.events("egress_transport_outcome")].count("-")
+            if unlabeled - unlabeled_before >= len(labels):
+                break
+            time.sleep(0.05)
+        self.assertEqual(unlabeled - unlabeled_before, len(labels))
+        self.log_writer.flush()
+        self.assertNotIn("label-", self.log_path.read_text())
 
     def test_authenticates_before_reading_the_target(self) -> None:
         for secret in (None, "wrong-secret"):
@@ -250,7 +263,7 @@ class ForwardTargetTest(unittest.TestCase):
 
 
 class ProductionOriginTest(unittest.TestCase):
-    def test_refuses_a_loopback_origin_unless_the_test_switch_is_set(self) -> None:
+    def test_refuses_plain_http_unless_the_loopback_test_switch_is_set(self) -> None:
         RecordingUpstream.requests = []
         upstream, upstream_thread = start_upstream()
         shim_port = unused_port()
@@ -276,16 +289,16 @@ class ProductionOriginTest(unittest.TestCase):
             self.assertEqual(status, 403)
             self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidOrigin"])
             self.assertEqual(RecordingUpstream.requests, [])
+            # Production upstreams are https; nothing is sent over plain HTTP.
+            status, body = send(shim_port, "GET", "/backend-api/tbo", control("http://upstream.invalid"))
+            self.assertEqual(status, 403)
+            self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidOrigin"])
         finally:
             shim.terminate()
             shim.wait(timeout=5)
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=5)
-
-    def test_admits_only_https_origins_in_production(self) -> None:
-        for origin in PROTOCOL["origins"]:
-            self.assertRegex(origin, r"^https://[a-z0-9.-]+$")
 
 
 if __name__ == "__main__":

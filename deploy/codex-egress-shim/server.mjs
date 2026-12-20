@@ -7,10 +7,10 @@ import egressProtocol from "./egress-protocol.json" with { type: "json" };
 import { attachDownstreamRuntime, attachRequestRuntime } from "./node-transport-adapter.mjs";
 import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 
-// A forward proxy for the Worker. The Worker's Execution Plans decide what is sent where: each request
-// keeps its upstream path and query and names its upstream origin and a route label in control headers.
-// This process only authenticates the Worker, confines targets to the protocol's origins, forwards the
-// manifest's headers and reports redacted transport outcomes.
+// A forward proxy for the Worker. The Worker decides what is sent where: each request keeps its upstream
+// path and query and names its upstream origin in a control header. This process only authenticates the
+// Worker, forwards the manifest's headers to that origin and reports redacted transport outcomes. It
+// holds no list of routes or upstreams, so neither a new operation nor a new upstream needs a release.
 const CONTROL_HEADERS = [
   egressProtocol.secretHeader,
   egressProtocol.manifestHeader,
@@ -44,13 +44,12 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   ...CONTROL_HEADERS
 ]);
 const TRANSPORT_TRACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-// A route label is a path template such as `/backend-api/tbo/{dot}`; diagnostics carry it, never the path.
+// Diagnostics never carry a path. The Worker may label a request with a path template such as
+// `/backend-api/tbo/{dot}`; a request without a usable label is logged as UNLABELED_ROUTE.
 const ROUTE_LABEL_PATTERN = /^\/[A-Za-z0-9_.~{}\/-]{0,300}$/;
-// Tests reach a loopback upstream only when this is set; production targets are the protocol's origins.
-const LOOPBACK_ORIGIN_PATTERN = process.env.CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM === "1"
-  ? /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/
-  : null;
-const ALLOWED_ORIGINS = new Set(egressProtocol.origins);
+const UNLABELED_ROUTE = "-";
+// Upstreams are https. Tests reach a plain-HTTP loopback upstream only when this is set.
+const ALLOW_LOOPBACK_UPSTREAM = process.env.CODEX_ALLOW_INSECURE_LOCAL_UPSTREAM === "1";
 
 const bindHost = process.env.BIND_HOST ?? "127.0.0.1";
 const port = Number.parseInt(process.env.PORT ?? "8789", 10);
@@ -77,14 +76,25 @@ function singleHeader(request, name) {
   return values.length === 1 ? values[0] : null;
 }
 
-/** The upstream URL a request names, or null. The origin comes only from the allowed set. */
+/** The upstream URL a request names, or null. The origin header alone names the authority. */
 function targetUrl(request) {
   const origin = singleHeader(request, egressProtocol.originHeader);
-  if (origin === null || !(ALLOWED_ORIGINS.has(origin) || LOOPBACK_ORIGIN_PATTERN?.test(origin))) return null;
+  if (origin === null || !URL.canParse(origin)) return null;
+  const named = new URL(origin);
+  // Exactly a serialized origin: no credentials, path, query or fragment.
+  if (named.origin !== origin) return null;
+  if (named.protocol !== "https:" && !(ALLOW_LOOPBACK_UPSTREAM && named.protocol === "http:" && named.hostname === "127.0.0.1")) {
+    return null;
+  }
   // Origin-form only: `//host/path` or an absolute request target would name another authority.
   if (!/^\/(?!\/)/.test(request.url ?? "")) return null;
   const target = new URL(request.url, origin);
   return target.origin === origin ? target : null;
+}
+
+function routeLabel(request) {
+  const label = singleHeader(request, egressProtocol.routeHeader);
+  return label !== null && ROUTE_LABEL_PATTERN.test(label) ? label : UNLABELED_ROUTE;
 }
 
 function hasValidSecret(request) {
@@ -444,11 +454,7 @@ function createRequestHandler(outcomeSink) {
       sendError(response, 403, egressProtocol.errors.invalidOrigin);
       return;
     }
-    const route = singleHeader(request, egressProtocol.routeHeader);
-    if (route === null || !ROUTE_LABEL_PATTERN.test(route)) {
-      sendError(response, 400, egressProtocol.errors.invalidRoute);
-      return;
-    }
+    const route = routeLabel(request);
     let manifestNames;
     try {
       manifestNames = parseManifest(request);

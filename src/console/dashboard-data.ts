@@ -21,7 +21,7 @@ import { listCodexAuths } from "../codex/credential-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import type { CodexAuthRow } from "../codex/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
-import { UPSTREAMS, upstreamEgress } from "../plans/upstreams";
+import { UPSTREAMS, originEgress } from "../plans/upstreams";
 import { isChatgptProductionSlot, listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../plans/capabilities";
 import type { RouteRow } from "./ui/pages/routes";
@@ -359,7 +359,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         upstream: upstream.id,
         upstreamLabel: upstream.label,
         upstreamPath: plan.upstream.path,
-        egress: upstreamEgress(plan.upstream.id, plan.upgrade),
+        egress: originEgress(upstream.origin, plan.upgrade === "websocket"),
         grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
         slotLabel: isChatgptProductionSlot(plan.credentialSlot) ? "ChatGPT" : plan.credentialSlot === "grok_production" ? "Grok" : "未记录连接",
         last_success_at: attempt?.last_success_at ?? null,
