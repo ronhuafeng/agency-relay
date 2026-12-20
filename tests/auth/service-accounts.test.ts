@@ -1,14 +1,14 @@
 import type { OperatorActor } from "../../src/control/mutation-audit";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
 import { describe, expect, it } from "vitest";
 import { commitServiceAccount, commitServiceName, normalizeServiceName } from "../../src/auth/service-accounts";
 import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal } from "../../src/auth/principal";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitIssuedKey } from "../../src/auth/api-keys";
 import { listSurfaceCreditStates, consumeSurfaceCredits } from "../../src/auth/credits";
+import { startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
@@ -109,27 +109,27 @@ it("rejects human conversion, service login/promotion/email/session attempts and
 
 it("concurrent issuance sees either no identity or a fully Disabled service, never positive inherited defaults", async () => {
   const directory = mkdtempSync(join(tmpdir(), "relay-service-race-"));
-  const file = join(directory, "db.sqlite"); const hold = join(directory, "held");
+  const file = join(directory, "db.sqlite");
   const db = createTestD1({ file }); db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
-  const worker = new Worker(new URL("./service-account-race-worker.ts", import.meta.url), { execArgv: ["--import", "tsx"], workerData: { file, hold } });
-  const completed = new Promise<{ ok: boolean; id: string }>((resolve, reject) => { worker.once("message", resolve); worker.once("error", reject); });
+  const worker = startRaceWorker<{ ok: boolean; id: string }>(
+    new URL("./service-account-race-worker.ts", import.meta.url), { file }, { holdAt: "INSERT INTO user_surface_credit_policies" }
+  );
   try {
-    const deadline = Date.now() + 8_000;
-    while (!existsSync(hold) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
-    expect(existsSync(hold)).toBe(true);
-    const id = readFileSync(hold, "utf8");
+    const held = await worker.held;
+    expect(held.inTransaction).toBe(true);
+    const id = String(held.value);
     expect(db.sqlite.prepare("SELECT id FROM users WHERE id = ?").get(id)).toBeUndefined();
     await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "Concurrent", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "user_not_found" });
-    worker.postMessage("release");
+    worker.release();
     // Compete for the in-flight name from a separate SQL connection.
     await expect(commitServiceAccount(environment(db.binding), actor, " BUILD AGENT ", now)).rejects.toMatchObject({code: "service_name_conflict"});
-    const created = await completed; expect(created).toMatchObject({ ok: true, id });
+    const created = await worker.result; expect(created).toMatchObject({ ok: true, id });
     expect(db.sqlite.prepare("SELECT id FROM users WHERE account_kind = 'service'").all()).toEqual([{id}]);
     expect(db.sqlite.prepare("SELECT target_id FROM operator_mutation_audit WHERE action = 'service.create'").all()).toEqual([{target_id:id}]);
     await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "After", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT * FROM api_keys").all()).toEqual([]);
     expect(db.sqlite.prepare("SELECT mode FROM user_surface_credit_policies WHERE user_id = ?").all(id)).toEqual(Array(3).fill({ mode: "disabled" }));
-  } finally { await worker.terminate(); db.close(); rmSync(directory, { recursive: true, force: true }); }
+  } finally { await worker.stop(); db.close(); rmSync(directory, { recursive: true, force: true }); }
 }, 15_000);
 
 describe("service HTTP and existing account resources", () => {
