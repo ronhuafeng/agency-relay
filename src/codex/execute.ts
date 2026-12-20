@@ -144,6 +144,38 @@ function settleCodexTerminal(
   }));
 }
 
+/** Every field the Worker outcome event may carry besides the three `logOutcome` appends, in emitted order. */
+const WORKER_OUTCOME_FIELDS = [
+  "event",
+  "schema_version",
+  "transport_trace_id",
+  "request_id",
+  "route",
+  "user_id",
+  "key_id",
+  "codex_auth_id",
+  "status",
+  "upstream_status",
+  "error_code",
+  "session_id",
+  "thread_id",
+  "latency_ms",
+  "usage_captured",
+  "upstream_headers_ms",
+  "first_sse_chunk_ms",
+  "first_sse_event_ms",
+  "stream_duration_ms",
+  "stream_bytes",
+  "stream_chunks",
+  "terminal_event",
+  "client_aborted",
+  "transport",
+  "observation_status",
+  "observation_error_code",
+  "observation_stage",
+  "content_encoding"
+] as const;
+
 function logOutcome(
   deps: AppDependencies,
   requestContext: RequestContext,
@@ -169,7 +201,7 @@ function logOutcome(
   const contentEncoding = observation?.content_encoding ?? null;
 
   const outcome = {
-    event: egressProtocol.transportTrace.events.workerOutcome,
+    event: "worker_request_outcome",
     schema_version: egressProtocol.transportTrace.schemaVersion,
     request_id: requestContext.requestId,
     route,
@@ -190,7 +222,7 @@ function logOutcome(
     content_encoding: contentEncoding
   };
   const allowlistedOutcome = Object.fromEntries(
-    egressProtocol.transportTrace.eventFields.workerOutcome
+    WORKER_OUTCOME_FIELDS
       .filter((field) => Object.hasOwn(outcome, field))
       .map((field) => [field, outcome[field as keyof typeof outcome]])
   );
