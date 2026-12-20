@@ -1,4 +1,4 @@
-import { forwardNpeWithAudit, beginGrokProviderAttempt } from "./provider-transport";
+import { forwardTransparentPlan, beginGrokProviderAttempt } from "./provider-transport";
 import { executeFileUploadPlan, executeFileOwnerPlan } from "./file-control";
 import { executeVideoStartPlan, executeVideoPollPlan, createTransparentVideoPlanObserver } from "./video-control";
 import { createImagePlanObserver, isImagePlan, imageCapability } from "./image-observation";
@@ -72,7 +72,7 @@ async function executeTransparentGrokPlan(
     : undefined;
   let response: Response;
   try {
-    response = await forwardNpeWithAudit(
+    response = await forwardTransparentPlan(
       request,
       ctx,
       deps,

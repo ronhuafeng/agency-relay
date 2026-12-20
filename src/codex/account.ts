@@ -1,7 +1,7 @@
-import { fetchCodexAccountResource } from "./adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
+import { forwardableRequestHeaders, rejectProviderRedirect } from "../proxy/adapter";
+import { UPSTREAMS } from "../plans/upstreams";
 import { asRecord, stringOrNull as stringValue } from "../records";
-import type { CodexAccountReadPath } from "./adapter";
 import type { FreshAccessToken } from "../auth/token-records";
 
 // Protocol baseline: openai/codex@1bbdb32789e1f79932df44941236ea3658f6e965.
@@ -12,6 +12,30 @@ const DAILY_USAGE_DISPLAY_LIMIT = 366;
 const RESET_CREDIT_DISPLAY_LIMIT = 100;
 const ADDITIONAL_RATE_LIMIT_DISPLAY_LIMIT = 50;
 const ACCOUNT_RESOURCE_TIMEOUT_MS = 5_000;
+
+/** ChatGPT account reads. No Execution Plan serves them; they follow the ChatGPT egress policy. */
+export type CodexAccountReadPath =
+  | "/backend-api/wham/usage"
+  | "/backend-api/wham/profiles/me"
+  | "/backend-api/wham/rate-limit-reset-credits";
+
+/** One account read with the connection's own credential, under the forwarders' header and redirect rules. */
+export async function fetchCodexAccountResource(
+  upstreamFetch: typeof fetch,
+  freshToken: FreshAccessToken,
+  path: CodexAccountReadPath,
+  signal?: AbortSignal
+): Promise<Response> {
+  const headers = forwardableRequestHeaders(new Headers({ Accept: "application/json" }));
+  headers.set("Authorization", `Bearer ${freshToken.access_token}`);
+  if (freshToken.upstream_account_id) headers.set("Chatgpt-Account-Id", freshToken.upstream_account_id);
+  return rejectProviderRedirect(await upstreamFetch(new URL(path, UPSTREAMS.chatgpt.origin).href, {
+    method: "GET",
+    headers,
+    redirect: "manual",
+    signal
+  }));
+}
 
 export type CodexAccountRead<T> =
   | { status: "available"; data: T }

@@ -157,7 +157,7 @@ describe("Native Provider Execution adapter", () => {
     expect(response).toBe(clientResponse);
     expect(upstreamSocket.acceptOptions).toEqual({ allowHalfOpen: true });
     expect(downstreamServer.acceptOptions).toEqual({ allowHalfOpen: true });
-    expect(completion).toHaveBeenCalledWith({ kind: "completed", upstreamStatus: 101 });
+    expect(completion).toHaveBeenCalledWith(expect.objectContaining({ kind: "completed", upstreamStatus: 101, usage: null }));
 
     downstreamServer.emitMessage("client-frame");
     upstreamSocket.emitMessage(new Uint8Array([1, 2, 3]));
@@ -490,7 +490,7 @@ describe("Native Provider Execution adapter", () => {
 
     await reader.cancel("downstream disconnected");
     expect(upstreamCancelled).toBe(true);
-    expect(outcomes).toEqual([{ kind: "cancelled", upstreamStatus: 200 }]);
+    expect(outcomes).toEqual([expect.objectContaining({ kind: "cancelled", upstreamStatus: 200 })]);
   });
 
   it("propagates client cancellation to the only upstream attempt", async () => {

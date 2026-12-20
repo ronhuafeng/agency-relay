@@ -160,7 +160,6 @@ describe("Provider Attempt gate", () => {
     });
     const outcome = {
       requestStatus: "error" as const,
-      providerResult: "accepted" as const,
       upstreamStatus: 200,
       errorCode: "relay_postprocess_failed",
       usage: {
@@ -248,13 +247,11 @@ describe("Provider Attempt gate", () => {
     try {
       attempt.complete({
         requestStatus: "error",
-        providerResult: "rejected",
         upstreamStatus: 503,
         errorCode: null
       });
       attempt.complete({
         requestStatus: "ok",
-        providerResult: "accepted",
         upstreamStatus: 200,
         errorCode: null
       });
@@ -337,7 +334,7 @@ describe("Provider Attempt gate", () => {
   });
 });
 
-const OK = { requestStatus: "ok" as const, providerResult: "accepted" as const, upstreamStatus: 200, errorCode: null };
+const OK = { requestStatus: "ok" as const, upstreamStatus: 200, errorCode: null };
 function admit(env: Env) {
   return admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
     requestContext: { requestId: "repeatable_caller_id", startedAt: STARTED_AT.getTime() },

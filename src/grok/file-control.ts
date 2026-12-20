@@ -1,4 +1,4 @@
-import { forwardProviderControl, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, failAttemptedProxy, isSuccess, beginGrokProviderAttempt, providerResultForBodyOutcome } from "./provider-transport";
+import { forwardProviderControl, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, failAttemptedProxy, isSuccess, beginGrokProviderAttempt } from "./provider-transport";
 import { xaiFileNotFound, xaiFileIdFromPath, xaiFileIdHash, bindFileId, parseXaiFileMetadata } from "./file-ownership";
 import { deleteXaiFileOwner, findXaiFileOwner } from "./media-store";
 import { type ExecutionPlan } from "../plans/execution-plans";
@@ -20,7 +20,7 @@ export async function executeFileUploadPlan(
     request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const { upstream, bytes } = await forwardProviderControl(
-    request, deps, target, credentials, attempt, request.body
+    request, deps, requestContext, target, credentials, attempt, request.body
   );
   const rejected = rejectedControlResponse(attempt, upstream, bytes);
   if (rejected) return rejected;
@@ -53,15 +53,16 @@ export async function executeFileOwnerPlan(
   );
   try {
     const response = await forwardTransparentProxy(request, deps, target, credentials, request.body, {
+      context: requestContext,
       onResponseBodyDone: (outcome) => {
         const ok = outcome.kind === "completed" && isSuccess(outcome.upstreamStatus);
-        attempt.complete({
+        void attempt.complete({
           requestStatus: ok ? "ok" : "error",
-          providerResult: providerResultForBodyOutcome(outcome),
           upstreamStatus: outcome.upstreamStatus,
           errorCode: outcome.kind === "cancelled"
             ? "client_request_aborted"
-            : outcome.kind === "error" ? "provider_response_read_failed" : null
+            : outcome.kind === "error" ? "provider_response_read_failed" : null,
+          observation: outcome.observation
         });
       }
     });

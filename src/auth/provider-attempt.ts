@@ -15,17 +15,14 @@ import type { AuthenticatedUser } from "./types";
 import type { TransportObservation } from "../proxy/observation";
 import type { CapturedResponseUsage } from "../usage/types";
 import type { RequestContext } from "../types";
-
-export type ProviderResult = "accepted" | "rejected" | "transport_error";
+import { logProviderAttemptOutcome } from "../proxy/attempt-outcome-log";
 
 export interface ProviderAttemptOutcome {
   requestStatus: "ok" | "error";
-  providerResult: ProviderResult;
   upstreamStatus: number | null;
   errorCode: string | null;
   usage?: CapturedResponseUsage | null;
-  observation?: Pick<TransportObservation,
-    "observation_status" | "observation_error_code" | "terminal_event" | "client_aborted">;
+  observation?: TransportObservation;
 }
 
 export interface ProviderAttemptCommitResult {
@@ -96,11 +93,20 @@ export async function admitProviderAttempt(input: {
     }
   );
   const admittedAt = input.now().getTime();
+  const timing: ProviderAttemptAdmissionTiming = {
+    auth_ms: input.requestContext.authCompletedAt === undefined
+      ? null
+      : elapsedMs(input.requestContext.authCompletedAt, input.requestContext.startedAt),
+    credential_slot_ms: elapsedMs(admissionStartedAt.getTime(), credentialStartedAt),
+    credit_admission_ms: elapsedMs(admittedAt, admissionStartedAt.getTime()),
+    request_to_admission_ms: elapsedMs(admittedAt, input.requestContext.startedAt)
+  };
 
   const lifecycle = createProviderAttemptLifecycle({
     ...input,
     attemptId,
-    credentialId: slot.credentialId
+    credentialId: slot.credentialId,
+    timing
   });
   return {
     credential: {
@@ -108,14 +114,7 @@ export async function admitProviderAttempt(input: {
       ...(slot.upstreamAccountId ? { upstreamAccountId: slot.upstreamAccountId } : {}),
       credentialId: slot.credentialId
     },
-    timing: {
-      auth_ms: input.requestContext.authCompletedAt === undefined
-        ? null
-        : elapsedMs(input.requestContext.authCompletedAt, input.requestContext.startedAt),
-      credential_slot_ms: elapsedMs(admissionStartedAt.getTime(), credentialStartedAt),
-      credit_admission_ms: elapsedMs(admittedAt, admissionStartedAt.getTime()),
-      request_to_admission_ms: elapsedMs(admittedAt, input.requestContext.startedAt)
-    },
+    timing,
     complete: lifecycle.complete
   };
 }
@@ -133,6 +132,7 @@ function createProviderAttemptLifecycle(input: {
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
   credentialId?: string | null;
+  timing: ProviderAttemptAdmissionTiming;
 }): Pick<AdmittedProviderAttempt, "complete"> {
   let completion: Promise<ProviderAttemptCommitResult> | undefined;
   let terminalFingerprint: string | undefined;
@@ -167,6 +167,7 @@ async function commitTerminalOutcome(
     auth: AuthenticatedUser;
     plan: ExecutionPlan;
     credentialId?: string | null;
+    timing: ProviderAttemptAdmissionTiming;
   },
   outcome: ProviderAttemptOutcome
 ): Promise<ProviderAttemptCommitResult> {
@@ -206,5 +207,19 @@ async function commitTerminalOutcome(
     }));
   }
 
+  logProviderAttemptOutcome({
+    requestContext: input.requestContext,
+    planId: input.plan.id,
+    userId: input.auth.user.id,
+    keyId: input.auth.apiKey.id,
+    credentialId: input.credentialId ?? null,
+    status: outcome.requestStatus,
+    upstreamStatus: outcome.upstreamStatus,
+    errorCode: outcome.errorCode,
+    accountingCommitted,
+    completedAt: completedAt.getTime(),
+    timing: input.timing,
+    observation: outcome.observation
+  });
   return { accountingCommitted };
 }

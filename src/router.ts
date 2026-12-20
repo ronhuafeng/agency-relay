@@ -12,7 +12,6 @@ import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
 import { canonicalIngressRequest } from "./plans/plan-paths";
 import {
-  listExecutionPlans,
   matchExecutionPlan,
   planPathMatches,
   plansForHostname
@@ -23,8 +22,6 @@ import { egressFetch } from "./egress/fetch";
 import type { AppDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
 import {relayRuntimeRequest} from "./runtime/relay";
-
-const codexResponsesPlan = listExecutionPlans().find((plan) => plan.id === "codex.responses");
 
 export async function handleRequest(
   request: Request,
@@ -45,22 +42,23 @@ export async function handleRequest(
     request = canonicalIngressRequest(request);
     const url = new URL(request.url);
 
-    if (codexResponsesPlan && url.hostname === codexResponsesPlan.hostname
-      && request.method === codexResponsesPlan.method && planPathMatches(codexResponsesPlan, url.pathname)) {
-      const traceId = crypto.randomUUID();
-      requestContext.codexResponsesTraceId = traceId;
-      console.log(JSON.stringify({
-        event: "codex_responses_ingress",
-        transport_trace_id: traceId,
-        ingress_at_ms: requestContext.startedAt
-      }));
-    }
-
     if (url.pathname === "/healthz" && request.method === "GET") {
       return jsonResponse({ ok: true, service: "agency-relay", kind: "liveness" });
     }
 
     const hostPlans = plansForHostname(url.hostname);
+    // The exact plan is known before authentication, so local denials stay in its ingress cohort.
+    const plan = hostPlans ? matchExecutionPlan(request, hostPlans) : null;
+    if (plan) {
+      requestContext.traceId = crypto.randomUUID();
+      requestContext.planId = plan.id;
+      console.log(JSON.stringify({
+        event: "plan_ingress",
+        transport_trace_id: requestContext.traceId,
+        plan_id: plan.id,
+        ingress_at_ms: requestContext.startedAt
+      }));
+    }
     if (!hostPlans) {
       // Runtime never shares a host with an Execution Plan; its routes are tried before the console's.
       const runtime = await runtimeAuthorizationResponse(request, env)
@@ -76,25 +74,23 @@ export async function handleRequest(
     if (!hostPlans) {
       throw routeNotFound();
     }
-    const surfaceProbe = hostPlans[0]!;
+    // Every plan on a host requires that host's one surface grant.
     const auth = await authenticateEndUser(request, env, ctx, {
-      requiredSurfaceGrant: surfaceProbe.surfaceGrant
+      requiredSurfaceGrant: hostPlans[0]!.surfaceGrant
     }, deps.now());
     requestContext.authCompletedAt = deps.now().getTime();
 
-    const plan = matchExecutionPlan(request, hostPlans);
     if (!plan) {
       const pathPlans = hostPlans.filter((candidate) => planPathMatches(candidate, url.pathname));
       const pathKnown = pathPlans.length > 0;
-      const response = await planPolicyRejection(
+      return await planPolicyRejection(
         request,
         auth,
-        { id: surfaceProbe.id },
+        null,
         pathKnown ? "method_not_allowed" : "path_not_allowed",
         pathKnown ? 405 : 404,
         pathKnown ? [...new Set(pathPlans.map((candidate) => candidate.method))].join(", ") : undefined
       );
-      return recordLocalResponsesRejection(requestContext, response);
     }
 
     // Reserved credential query names are rejected on every surface after auth+grant.
@@ -102,11 +98,11 @@ export async function handleRequest(
       const response = await planPolicyRejection(
         request,
         auth,
-        { id: plan.id },
+        plan.id,
         "query_credential_not_allowed",
         400
       );
-      return recordLocalResponsesRejection(requestContext, response);
+      return recordLocalRejection(requestContext, response);
     }
 
     if (plan.protocol === "openai/codex") {
@@ -115,15 +111,17 @@ export async function handleRequest(
 
     return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
   } catch (error) {
-    return recordLocalResponsesRejection(requestContext, errorResponse(error, requestContext.requestId));
+    return recordLocalRejection(requestContext, errorResponse(error, requestContext.requestId));
   }
 }
 
-function recordLocalResponsesRejection(context: RequestContext, response: Response): Response {
-  if (context.codexResponsesTraceId && !context.codexResponsesDispatched && response.status >= 400) {
+/** An error generated before the upstream fetch for a request that matched a plan at ingress. */
+function recordLocalRejection(context: RequestContext, response: Response): Response {
+  if (context.traceId && !context.dispatched && response.status >= 400) {
     console.log(JSON.stringify({
-      event: "codex_responses_local_rejection",
-      transport_trace_id: context.codexResponsesTraceId,
+      event: "plan_local_rejection",
+      transport_trace_id: context.traceId,
+      plan_id: context.planId ?? null,
       ingress_at_ms: context.startedAt,
       http_status: response.status
     }));

@@ -412,9 +412,10 @@ describe("Codex forwarding", () => {
       expect(fixture.db.audit[0].response_model).toBe("N/A");
       const outcome = logSpy.mock.calls
         .map(([value]) => JSON.parse(String(value)) as Record<string, unknown>)
-        .find((value) => value.route === "/backend-api/codex/responses");
+        .find((value) => value.event === "provider_attempt_outcome" && value.plan_id === "codex.responses");
+      expect(outcome).toBeDefined();
       expect(outcome).not.toHaveProperty("model");
-      expect(outcome).not.toHaveProperty("requested_model");
+      expect(outcome).toHaveProperty("requested_model", null);
     } finally {
       logSpy.mockRestore();
     }
@@ -450,9 +451,10 @@ describe("Codex forwarding", () => {
       });
       const outcome = logSpy.mock.calls
         .map(([value]) => JSON.parse(String(value)) as Record<string, unknown>)
-        .find((value) => value.route === "/backend-api/codex/responses");
+        .find((value) => value.event === "provider_attempt_outcome" && value.plan_id === "codex.responses");
+      expect(outcome).toBeDefined();
       expect(outcome).not.toHaveProperty("model");
-      expect(outcome).not.toHaveProperty("requested_model");
+      expect(outcome).toHaveProperty("requested_model", null);
     } finally {
       logSpy.mockRestore();
     }
@@ -704,7 +706,7 @@ describe("Codex forwarding", () => {
       expect(fixture.db.audit).toHaveLength(0);
       expect(fixture.db.usageDaily.size).toBe(0);
       const events = logSpy.mock.calls.map(([value]) => JSON.parse(String(value)).event);
-      expect(events).toEqual(["codex_responses_ingress", "codex_responses_local_rejection"]);
+      expect(events).toEqual(["plan_ingress", "plan_local_rejection"]);
     } finally {
       logSpy.mockRestore();
     }
@@ -743,7 +745,7 @@ describe("Codex forwarding", () => {
         await fixture.ctx.flush();
       }
       const outcomes = logSpy.mock.calls.map(([value]) => JSON.parse(String(value)))
-        .filter(row => row.event === "worker_request_outcome");
+        .filter(row => row.event === "provider_attempt_outcome");
       expect(outcomes.map(row => row.requested_model)).toEqual(Array(5).fill("gpt-5.5"));
       expect(fixture.db.audit).toMatchObject([
         { terminal_event: "completed", response_model: "gpt-5.4", total_tokens: 17 },
@@ -866,8 +868,8 @@ describe("Codex forwarding", () => {
       expect(response.status).toBe(502);
       await expect(response.json()).resolves.toMatchObject({
         error: {
-          code: "upstream_redirect_rejected",
-          message: "Codex upstream redirect was rejected"
+          type: "api_error",
+          code: "upstream_redirect_rejected"
         }
       });
       await fixture.ctx.flush();
@@ -880,7 +882,7 @@ describe("Codex forwarding", () => {
       expect(JSON.stringify(logSpy.mock.calls)).not.toContain("attacker.example");
       const outcomes = logSpy.mock.calls
         .map(([value]) => JSON.parse(String(value)))
-        .filter((row) => row.event === "worker_request_outcome");
+        .filter((row) => row.event === "provider_attempt_outcome");
       expect(outcomes).toHaveLength(1);
       expect(outcomes[0]).toMatchObject({
         upstream_status: 307,

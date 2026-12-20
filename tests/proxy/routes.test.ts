@@ -323,16 +323,16 @@ describe("Grok Execution Plans", () => {
     });
     expect(logSpy.mock.calls.map(([entry]) => JSON.parse(String(entry))))
       .toContainEqual(expect.objectContaining({
-        event: "provider_attempt_timing",
+        event: "provider_attempt_outcome",
         plan_id: "grok.responses",
-        outcome: "completed",
+        status: "ok",
         upstream_status: 201,
+        accounting_committed: true,
         auth_ms: 0,
         credential_slot_ms: 0,
         credit_admission_ms: 0,
         request_to_admission_ms: 0,
-        provider_headers_ms: 0,
-        request_to_upstream_headers_ms: 0
+        upstream_headers_ms: 0
       }));
   });
 

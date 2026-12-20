@@ -1,13 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
-import {
-  fetchCodexAccountResource,
-  forwardCodexBackend,
-  forwardResponses as forwardResponsesAt,
-  type CodexProviderTerminalOutcome
-} from "../../src/codex/adapter";
+import { fetchCodexAccountResource } from "../../src/codex/account";
+import { codexCredentials } from "../../src/codex/execute";
+import { diagnoseMissingContentType } from "../../src/codex/response-prefix-diagnostic";
+import { attemptedFailure, forwardTransparentProxy } from "../../src/proxy/adapter";
 import { egressFetch } from "../../src/egress/fetch";
-import { MAX_RESPONSE_OBSERVATION_LAG_BYTES } from "../../src/proxy/observation";
+import { MAX_RESPONSE_OBSERVATION_LAG_BYTES, type TransportObservation } from "../../src/proxy/observation";
+import type { UpstreamClientIdentity } from "../../src/plans/execution-plans";
 import type { AppDependencies, RequestContext } from "../../src/types";
 import type { CapturedResponseUsage } from "../../src/usage/types";
 import type { FreshAccessToken } from "../../src/auth/token-records";
@@ -15,32 +14,75 @@ import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
 
-// The Models and Responses plans reach ChatGPT through the egress proxy. Models takes the forwarder
-// every unobserved Codex HTTP operation takes.
-type BackendArgs = Parameters<typeof forwardCodexBackend>;
-type ResponsesArgs = Parameters<typeof forwardResponsesAt>;
+// The Models and Responses plans reach ChatGPT through the egress proxy and the one shared
+// forwarder, configured as the Codex executor configures it: Models settles at its response
+// headers, Responses when its observed body ends.
 const MODELS = "/backend-api/codex/models";
 const RESPONSES = "/backend-api/codex/responses";
 const noDirectFetch: typeof fetch = async () => { throw new Error("ChatGPT HTTP must leave through the egress proxy"); };
-const forwardModels = async (request: BackendArgs[0], env: Env, token: BackendArgs[3], options?: BackendArgs[6]) =>
-  forwardCodexBackend(
-    request, { ...deps(), fetch: egressFetch(env, noDirectFetch) }, requestContext(), token,
-    new URL(MODELS, "https://chatgpt.com"), null, options
-  );
+
+/** What the forwarder reports once for an attempt: at headers, at body end, or as an attempted failure. */
+interface Terminal {
+  upstreamStatus: number | null;
+  errorCode: string | null;
+  usage: CapturedResponseUsage | null;
+  observation?: TransportObservation;
+}
+
+interface CodexForwardOptions {
+  upstreamClientIdentity?: UpstreamClientIdentity;
+  fallbackIdentityVersion?: string | null;
+  onTerminal?: (outcome: Terminal) => void;
+  waitUntil?: (promise: Promise<void>) => void;
+}
+
+async function forwardCodex(
+  request: Request,
+  deps: AppDependencies,
+  path: string,
+  token: FreshAccessToken,
+  body: ReadableStream<Uint8Array> | null,
+  observed: boolean,
+  options: CodexForwardOptions = {}
+): Promise<Response> {
+  const report = options.onTerminal ?? (() => undefined);
+  const credentials = codexCredentials(token, options.upstreamClientIdentity ?? "none", options.fallbackIdentityVersion ?? null);
+  try {
+    return await forwardTransparentProxy(request, deps, new URL(path, "https://chatgpt.com"), credentials, body, {
+      encodeBody: "manual",
+      ...(observed ? {
+        observeUsage: true,
+        responseDiagnostic: diagnoseMissingContentType,
+        waitUntil: options.waitUntil,
+        onResponseBodyDone: ({ upstreamStatus, usage, observation }) =>
+          report({ upstreamStatus, errorCode: null, usage, observation })
+      } : {
+        onResponseHeaders: (upstreamStatus, observation) =>
+          report({ upstreamStatus, errorCode: null, usage: null, observation })
+      })
+    });
+  } catch (error) {
+    const failure = attemptedFailure(error);
+    if (failure) {
+      report({ upstreamStatus: failure.upstreamStatus, errorCode: failure.errorCode, usage: null, observation: failure.observation });
+    }
+    throw error;
+  }
+}
+
+const forwardModels = async (request: Request, env: Env, token: FreshAccessToken, options?: CodexForwardOptions) =>
+  forwardCodex(request, { ...deps(), fetch: egressFetch(env, noDirectFetch) }, MODELS, token, request.body, false, options);
 const forwardResponses = async (
-  request: ResponsesArgs[0], env: Env, deps: ResponsesArgs[1], context: ResponsesArgs[2],
-  token: ResponsesArgs[3], body: ResponsesArgs[5], options?: ResponsesArgs[6]
-) => forwardResponsesAt(
-  request, { ...deps, fetch: egressFetch(env, deps.fetch) }, context, token,
-  new URL(RESPONSES, "https://chatgpt.com"), body, options
-);
+  request: Request, env: Env, deps: AppDependencies, _context: RequestContext,
+  token: FreshAccessToken, body: ReadableStream<Uint8Array> | null, options?: CodexForwardOptions
+) => forwardCodex(request, { ...deps, fetch: egressFetch(env, deps.fetch) }, RESPONSES, token, body, true, options);
 
 const completedSse = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\"}}\n\n";
 
 function collectTerminal(
   captured?: CapturedResponseUsage[],
   observations?: Array<Record<string, unknown>>
-): (outcome: CodexProviderTerminalOutcome) => void {
+): (outcome: Terminal) => void {
   return ({ usage, observation }) => {
     if (usage) {
       captured?.push(usage);
@@ -49,7 +91,7 @@ function collectTerminal(
   };
 }
 
-describe("codex adapter", () => {
+describe("Codex upstream transport", () => {
   it("projects one Codex fallback identity before signing the egress header manifest", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(
@@ -78,7 +120,7 @@ describe("codex adapter", () => {
 
   it("transparently proxies models with owned auth and header isolation", async () => {
     const expected = new TextEncoder().encode('{"models":[{"slug":"future-model"}]}');
-    const outcomes: CodexProviderTerminalOutcome[] = [];
+    const outcomes: Terminal[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe("http://egress-proxy.internal/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future");
       expect(init?.method).toBe("GET");
@@ -151,9 +193,6 @@ describe("codex adapter", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(outcomes).toEqual([expect.objectContaining({
-      attempted: true,
-      requestStatus: "ok",
-      providerResult: "accepted",
       upstreamStatus: 203,
       errorCode: null,
       usage: null
@@ -162,7 +201,7 @@ describe("codex adapter", () => {
 
   it("rejects a models redirect without following or exposing its Location", async () => {
     let bodyCanceled = false;
-    const outcomes: CodexProviderTerminalOutcome[] = [];
+    const outcomes: Terminal[] = [];
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect(init?.redirect).toBe("manual");
       return new Response(new ReadableStream({
@@ -182,22 +221,19 @@ describe("codex adapter", () => {
       { onTerminal: (outcome) => outcomes.push(outcome) }
     )).rejects.toMatchObject({
       status: 502,
-      code: "upstream_redirect_rejected",
-      message: "Codex upstream redirect was rejected"
+      type: "api_error",
+      code: "upstream_redirect_rejected"
     });
     expect(bodyCanceled).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(outcomes).toEqual([expect.objectContaining({
-      attempted: true,
-      requestStatus: "error",
-      providerResult: "rejected",
       upstreamStatus: 302,
       errorCode: "upstream_redirect_rejected"
     })]);
   });
 
   it("reports one models transport failure after the provider attempt starts", async () => {
-    const outcomes: CodexProviderTerminalOutcome[] = [];
+    const outcomes: Terminal[] = [];
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       await expect(forwardModels(
@@ -205,13 +241,10 @@ describe("codex adapter", () => {
         env({}, vi.fn(async () => { throw new Error("network failed"); })),
         token(),
         { onTerminal: (outcome) => outcomes.push(outcome) }
-      )).rejects.toMatchObject({ code: "codex_upstream_transport_error" });
+      )).rejects.toMatchObject({ type: "api_error", code: "provider_upstream_transport_error" });
       expect(outcomes).toEqual([expect.objectContaining({
-        attempted: true,
-        requestStatus: "error",
-        providerResult: "transport_error",
         upstreamStatus: null,
-        errorCode: "codex_upstream_transport_error"
+        errorCode: "provider_upstream_transport_error"
       })]);
     } finally {
       errorSpy.mockRestore();
@@ -245,8 +278,7 @@ describe("codex adapter", () => {
         }
       )).rejects.toMatchObject({
         status: 502,
-        code: "upstream_redirect_rejected",
-        message: "Codex upstream redirect was rejected"
+        code: "upstream_redirect_rejected"
       });
       expect(bodyCanceled).toBe(true);
       expect(observations).toEqual([expect.objectContaining({
@@ -1007,13 +1039,13 @@ describe("codex adapter", () => {
         request(), env({}, transport), deps(), requestContext(), token(), stream(new Uint8Array())
       )).rejects.toMatchObject({
         status: 502,
-        code: "codex_upstream_transport_error",
-        message: "Codex upstream request failed"
+        type: "api_error",
+        code: "provider_upstream_transport_error"
       });
       const sentTrace = new Headers(transport.mock.calls[0]![1]?.headers).get(egressProtocol.transportTrace.header);
       expect(sentTrace).toMatch(/^[0-9a-f-]{36}$/);
       expect(errorSpy.mock.calls.map(([line]) => JSON.parse(line))).toEqual([{
-        event: "codex_upstream_transport_error", stage: "upstream_fetch", transport_trace_id: sentTrace, vpc_error: null
+        event: "provider_upstream_transport_error", stage: "upstream_fetch", transport_trace_id: sentTrace, vpc_error: null
       }]);
     } finally {
       errorSpy.mockRestore();

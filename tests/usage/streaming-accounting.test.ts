@@ -267,11 +267,10 @@ describe("streaming Responses accounting through the router", () => {
 
       expect(fixture.db.audit).toHaveLength(0);
       const outcomes = logSpy.mock.calls.map(([value]) => String(value))
-        .filter((value) => JSON.parse(value).event === "worker_request_outcome");
+        .filter((value) => JSON.parse(value).event === "provider_attempt_outcome");
       expect(outcomes).toHaveLength(1);
       const [outcome] = outcomes;
-      expect(outcome).toContain('"observation_error_code":"request_accounting_failed"');
-      expect(outcome).toContain('"observation_stage":"request_accounting"');
+      expect(JSON.parse(outcome!)).toMatchObject({ accounting_committed: false });
       expect(outcome).not.toContain("no column named request_id");
       expect(errorSpy).toHaveBeenCalledTimes(1);
       expect(String(errorSpy.mock.calls[0][0])).toBe(
