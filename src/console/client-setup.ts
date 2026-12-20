@@ -102,10 +102,10 @@ export function buildClientSetupFiles(input: {
       installTarget: "~/.codex/config.toml",
       content: `${CODEX_HEADER}
 model = ${tomlString(codexModel)}
-model_provider = "agency_relay"
+model_provider = "mini_codex"
 experimental_realtime_ws_base_url = "wss://${codexProfile.hostname}/v1"
 
-[model_providers.agency_relay]
+[model_providers.mini_codex]
 name = "Agency Relay Codex"
 base_url = "${CODEX_BASE_URL}"
 model_catalog_url = "${CODEX_BASE_URL}/models"
@@ -127,9 +127,9 @@ capabilities.remote_compaction = "v2"
 xai_api_base_url = "${GROK_BASE_URL}"
 
 [models]
-default = "agency-grok-4-7"
+default = "mini-grok-4-7"
 
-[model.agency-grok-4-7]
+[model.mini-grok-4-7]
 model = ${tomlString(grokModel)}
 base_url = "${GROK_BASE_URL}"
 name = "Agency Relay Grok 4.7"

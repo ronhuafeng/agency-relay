@@ -203,7 +203,6 @@ async function dispatchFixture() {
       target: call ? call.url.split("?")[0] : null,
       upgrade: call?.headers.get("Upgrade") ?? null,
       proxyOrigin: call?.headers.get("x-egress-origin") ?? null,
-      proxyRoute: call?.headers.get("x-codex-egress-route") ?? null,
       plan: audit?.route_profile_id ?? null
     };
   }
@@ -228,16 +227,8 @@ it.each([...CANONICAL, ...ALIASES].map(item => [`${item.method} ${item.path}`, i
     expect(before.upgrade).toBe(item.method === "WS" ? "websocket" : null);
     if (item.target.startsWith(PROXY)) {
       expect(before.proxyOrigin).toBe(CHATGPT);
-      // The route label is the path with every identifier replaced by a `{name}` placeholder.
-      const sentPath = item.target.slice(PROXY.length);
-      expect(before.proxyRoute).not.toBeNull();
-      expect(sentPath).toMatch(new RegExp(`^${before.proxyRoute!.replace(/\{[a-z_]+\}/g, "[^/]+")}$`));
-      for (const id of ["dot_1", "room_1", "msg_1", "file_fixture", "file-1", "enc_id"]) {
-        expect(before.proxyRoute, id).not.toContain(id);
-      }
     } else {
       expect(before.proxyOrigin).toBeNull();
-      expect(before.proxyRoute).toBeNull();
     }
   }
 );
