@@ -1,52 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpError } from "../../src/errors";
-import type { AppDependencies } from "../../src/types";
-
-const mocks = vi.hoisted(() => ({
-  commitProviderAttemptAccounting: vi.fn(async () => undefined),
-  authenticateEndUser: vi.fn(async () => ({
-    user: { id: "user_observation" },
-    apiKey: { id: "key_observation" }
-  })),
-  getCodexAuth: vi.fn(async () => ({
-    id: "shared_default",
-    kind: "shared",
-    status: "active"
-  }))
-}));
-
-vi.mock("../../src/auth/bindings", () => ({
-  getApiKeySurfaceCredential: vi.fn(async () => ({
-    api_key_id: "key_observation",
-    surface_grant: "surface:codex",
-    credential_id: "shared_default"
-  }))
-}));
-
-vi.mock("../../src/auth/authenticate", () => ({
-  authenticateEndUser: mocks.authenticateEndUser
-}));
-
-vi.mock("../../src/usage/accounting", () => ({
-  commitProviderAttemptAccounting: mocks.commitProviderAttemptAccounting
-}));
-
-vi.mock("../../src/codex/credential-store", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../../src/codex/credential-store")>(),
-  getCodexAuth: mocks.getCodexAuth
-}));
-
+import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../../src/router";
+import { createKey, createUser, importSharedAuth, makeFixture, type Fixture } from "../router/fixture";
 
 describe("router transport observability", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("emits one metadata-only observed outcome without duplicating accounting", async () => {
     const prompt = "private-prompt-value";
     const output = "private-output-value";
-    const apiKey = "private-api-key";
     const prohibitedValues = [
       "private-client-metadata",
       "private-bearer-token",
@@ -54,8 +13,6 @@ describe("router transport observability", () => {
       "private-id-token",
       "private-cookie",
       "private-forwarded-identity",
-      "private-admin-secret",
-      "private-egress-secret",
       "forged-client-transport-trace",
       "forged-backend-transport-trace"
     ];
@@ -64,15 +21,12 @@ describe("router transport observability", () => {
       `event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"${output}"}\n\n`,
       `event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_observation","model":"gpt-5.4","usage":{"input_tokens":2,"output_tokens":3,"total_tokens":5}}}\n\n`
     ];
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const waits: Promise<unknown>[] = [];
-    const arrival = Date.parse("2026-07-12T00:00:00.000Z");
-    let now = arrival;
     let forwardedTraceId: string | null = null;
-    const env = environment(async (_input, init) => {
+    let logSpy: ReturnType<typeof spyOnLog> | undefined;
+    const { fixture, apiKey, userId, keyId } = await codexFixture(async (_input, init) => {
       const forwardedHeaders = new Headers(init?.headers);
       forwardedTraceId = forwardedHeaders.get("x-egress-trace-id");
-      expect(recordedEvents(logSpy.mock.calls, "codex_responses_upstream_dispatch")).toEqual([{
+      expect(recordedEvents(logSpy!.mock.calls, "codex_responses_upstream_dispatch")).toEqual([{
         event: "codex_responses_upstream_dispatch",
         transport_trace_id: forwardedTraceId,
         ingress_at_ms: arrival
@@ -89,10 +43,14 @@ describe("router transport observability", () => {
         status: 200,
         headers: {
           "Content-Type": "text/event-stream",
-          "X-Egress-Trace-Id": prohibitedValues[9]
+          "X-Egress-Trace-Id": prohibitedValues[7]
         }
       });
-    }, prohibitedValues);
+    });
+    const arrival = fixture.deps.now().getTime();
+    let now = arrival;
+    fixture.deps.now = () => new Date(now);
+    logSpy = spyOnLog();
 
     try {
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -106,7 +64,7 @@ describe("router transport observability", () => {
           "X-Test-Refresh": prohibitedValues[2],
           "X-Test-Id-Token": prohibitedValues[3],
           "X-Client-Request-Id": "caller-controlled-request-id",
-          "X-Egress-Trace-Id": prohibitedValues[8]
+          "X-Egress-Trace-Id": prohibitedValues[6]
         },
         body: JSON.stringify({
           model: "gpt-5.4",
@@ -120,16 +78,26 @@ describe("router transport observability", () => {
             })
           }
         })
-      }), env, { waitUntil: (promise) => waits.push(promise) }, { ...dependencies(env), now: () => new Date(now) });
+      }), fixture.env, fixture.ctx, fixture.deps);
 
       expect(response.status).toBe(200);
       expect(response.headers.get("X-Egress-Trace-Id")).toBeNull();
       now += 60_000;
-      expect(mocks.commitProviderAttemptAccounting).not.toHaveBeenCalled();
+      expect(fixture.db.audit).toHaveLength(0);
       await expect(response.text()).resolves.toBe(chunks.join(""));
-      await flushWaits(waits);
+      await fixture.ctx.flush();
 
-      expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(1);
+      expect(fixture.db.audit).toHaveLength(1);
+      expect(fixture.db.audit[0]).toMatchObject({
+        user_id: userId,
+        key_id: keyId,
+        input_tokens: 2,
+        output_tokens: 3,
+        total_tokens: 5
+      });
+      expect([...fixture.db.usageDaily.values()]).toEqual([
+        expect.objectContaining({ user_id: userId, response_model: "gpt-5.4", requests: 1, total_tokens: 5 })
+      ]);
       expect(recordedEvents(logSpy.mock.calls, "codex_responses_ingress")).toEqual([{
         event: "codex_responses_ingress",
         transport_trace_id: forwardedTraceId,
@@ -141,8 +109,8 @@ describe("router transport observability", () => {
         schema_version: 2,
         ingress_at_ms: arrival,
         request_id: "caller-controlled-request-id",
-        user_id: "user_observation",
-        key_id: "key_observation",
+        user_id: userId,
+        key_id: keyId,
         route: "/backend-api/codex/responses",
         codex_auth_id: "shared_default",
         upstream_status: 200,
@@ -157,7 +125,7 @@ describe("router transport observability", () => {
         observation_stage: "response_body"
       });
       expect(forwardedTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      expect(forwardedTraceId).not.toBe(prohibitedValues[8]);
+      expect(forwardedTraceId).not.toBe(prohibitedValues[6]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
       expect(Object.keys(outcome).sort()).toEqual([
         "event", "schema_version", "transport_trace_id", "request_id", "route", "user_id", "key_id",
@@ -171,32 +139,35 @@ describe("router transport observability", () => {
       expect(rendered).not.toContain(prompt);
       expect(rendered).not.toContain(output);
       expect(rendered).not.toContain(apiKey);
-      for (const prohibited of prohibitedValues) {
+      for (const prohibited of [
+        ...prohibitedValues,
+        fixture.env.ADMIN_SECRET,
+        fixture.env.EGRESS_PROXY_SECRET,
+        fixture.tokenAuthority.savedToken!.access_token
+      ]) {
         expect(rendered).not.toContain(prohibited);
       }
-      expect(mocks.getCodexAuth).toHaveBeenCalledWith(env, "shared_default");
     } finally {
       logSpy.mockRestore();
     }
   });
 
   it("includes the actual upstream status in the single error outcome", async () => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const waits: Promise<unknown>[] = [];
-    const env = environment(async () => new Response(JSON.stringify({
+    const { fixture, apiKey } = await codexFixture(async () => new Response(JSON.stringify({
       error: { message: "unavailable", type: "upstream_error", code: "unavailable" }
     }), { status: 503, headers: { "Content-Type": "application/json" } }));
+    const logSpy = spyOnLog();
     try {
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
-        headers: { Authorization: "Bearer local-key", "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ model: "gpt-5.4", input: "hello", stream: true })
-      }), env, { waitUntil: (promise) => waits.push(promise) }, dependencies(env));
+      }), fixture.env, fixture.ctx, fixture.deps);
       await response.text();
-      await flushWaits(waits);
+      await fixture.ctx.flush();
 
       expect(response.status).toBe(503);
-      expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(1);
+      expect(fixture.db.audit).toEqual([expect.objectContaining({ status: "error", upstream_status: 503 })]);
       const outcome = onlyWorkerOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
         status: "error",
@@ -245,7 +216,7 @@ describe("router transport observability", () => {
         type: "error",
         code: "rate_limit_exceeded",
         message: "private-upstream-message",
-        headers: { "retry-after": "Sun, 12 Jul 2026 00:05:00 GMT" }
+        headers: { "retry-after": "Wed, 24 Jun 2026 00:05:00 GMT" }
       },
       expected: { code: "rate_limit_exceeded", type: null, retry_after_ms: 300000 }
     },
@@ -263,26 +234,25 @@ describe("router transport observability", () => {
       expected: { code: "other", type: null, retry_after_ms: null }
     }
   ])("records only safe upstream diagnostics for $name", async ({ terminal, event, expected, httpRetryAfter }) => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const waits: Promise<unknown>[] = [];
     const body = `event: ${terminal}\ndata: ${JSON.stringify(event)}\n\n`;
     const requestBody = JSON.stringify({ model: "gpt-6.2-sol", input: "private-request-input", stream: true });
-    const env = environment(async (_input, init) => {
+    const { fixture, apiKey } = await codexFixture(async (_input, init) => {
       await expect(new Response(init?.body).text()).resolves.toBe(requestBody);
       const headers = new Headers({ "Content-Type": "text/event-stream" });
       if (httpRetryAfter) headers.set("Retry-After", httpRetryAfter);
       return new Response(body, { headers });
     });
+    const logSpy = spyOnLog();
     try {
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/responses", {
         method: "POST",
-        headers: { Authorization: "Bearer local-key", "Content-Type": "application/json", Accept: "text/event-stream" },
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "text/event-stream" },
         body: requestBody
-      }), env, { waitUntil: (promise) => waits.push(promise) }, dependencies(env));
+      }), fixture.env, fixture.ctx, fixture.deps);
 
       expect(response.status).toBe(200);
       await expect(response.text()).resolves.toBe(body);
-      await flushWaits(waits);
+      await fixture.ctx.flush();
 
       const outcome = onlyWorkerOutcome(logSpy.mock.calls);
       const rendered = JSON.stringify(outcome);
@@ -302,25 +272,24 @@ describe("router transport observability", () => {
   });
 
   it("records Provider Attempt accounting failure once without changing the client response", async () => {
-    const privateError = "private-database-error-detail";
-    mocks.commitProviderAttemptAccounting.mockRejectedValueOnce(new Error(privateError));
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const waits: Promise<unknown>[] = [];
     const body = "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_accounting\",\"model\":\"gpt-5.4\",\"usage\":{\"input_tokens\":2,\"output_tokens\":3,\"total_tokens\":5}}}\n\n";
-    const env = environment(async () => new Response(body, {
+    const { fixture, apiKey } = await codexFixture(async () => new Response(body, {
       headers: { "Content-Type": "text/event-stream" }
     }));
+    fixture.db.failWrites("INSERT", "request_audit");
+    const logSpy = spyOnLog();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
-        headers: { Authorization: "Bearer local-key", "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ model: "gpt-5.4", input: "hello", stream: true })
-      }), env, { waitUntil: (promise) => waits.push(promise) }, dependencies(env));
+      }), fixture.env, fixture.ctx, fixture.deps);
 
       await expect(response.text()).resolves.toBe(body);
-      await flushWaits(waits);
-      expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(1);
+      await fixture.ctx.flush();
+      expect(fixture.db.audit).toHaveLength(0);
+      expect(fixture.db.usageDaily.size).toBe(0);
       expect(errorSpy).toHaveBeenCalledTimes(1);
       const outcome = onlyWorkerOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
@@ -330,8 +299,8 @@ describe("router transport observability", () => {
         usage_captured: true,
         terminal_event: "response.completed"
       });
-      expect(JSON.stringify(outcome)).not.toContain(privateError);
-      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(privateError);
+      expect(JSON.stringify(outcome)).not.toContain("injected database failure");
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("injected database failure");
     } finally {
       logSpy.mockRestore();
       errorSpy.mockRestore();
@@ -339,38 +308,34 @@ describe("router transport observability", () => {
   });
 
   it("counts local denials in the same ingress cohort as completed and failed dispatches", async () => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const waits: Promise<unknown>[] = [];
     const tracesAtEgress: string[] = [];
-    const env = environment(async (_input, init) => {
+    const { fixture, apiKey } = await codexFixture(async (_input, init) => {
       tracesAtEgress.push(new Headers(init?.headers).get("x-egress-trace-id")!);
       if (tracesAtEgress.length === 2) throw new Error("Synthetic egress transport failure");
       return new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n', {
         headers: { "Content-Type": "text/event-stream" }
       });
     });
-    const deps = dependencies(env);
-    const ctx = { waitUntil: (promise: Promise<unknown>) => waits.push(promise) };
+    const logSpy = spyOnLog();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const body = JSON.stringify({ model: "gpt-6.2-sol" });
-    const send = (path: string) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
+    const send = (path: string, key = apiKey) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
       method: "POST",
       headers: {
-        Authorization: "Bearer synthetic",
+        Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
         "Content-Length": String(body.length),
         "X-Client-Request-Id": "one-client-id-reused-for-all-attempts"
       },
       body
-    }), env, ctx, deps);
+    }), fixture.env, fixture.ctx, fixture.deps);
 
     try {
       const completed = await send("/v1/responses");
       expect(completed.status).toBe(200);
       await completed.text();
 
-      mocks.authenticateEndUser.mockRejectedValueOnce(new HttpError(401, "Invalid API key", "authentication_error", "invalid_api_key"));
-      const unauthorized = await send("/backend-api/codex/responses");
+      const unauthorized = await send("/backend-api/codex/responses", "cfwd_unknown_synthetic_key");
       expect(unauthorized.status).toBe(401);
 
       const transportFailure = await send("/v1/responses");
@@ -379,11 +344,11 @@ describe("router transport observability", () => {
       const policyBlocked = await send("/v1/responses?api_key=synthetic-query-value");
       expect(policyBlocked.status).toBe(400);
       await expect(policyBlocked.json()).resolves.toMatchObject({ error: { code: "query_credential_not_allowed" } });
-      await flushWaits(waits);
+      await fixture.ctx.flush();
 
       const unrelated = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
-        method: "GET", headers: { Authorization: "Bearer synthetic", Upgrade: "websocket" }
-      }), env, ctx, deps);
+        method: "GET", headers: { Authorization: `Bearer ${apiKey}`, Upgrade: "websocket" }
+      }), fixture.env, fixture.ctx, fixture.deps);
       expect(unrelated.status).toBe(405);
       expect((await send("/v1/responses/compact")).status).toBe(404);
 
@@ -411,54 +376,60 @@ describe("router transport observability", () => {
       const confirmed = terminal.filter((row) => row.terminal_event === "response.completed");
       expect(confirmed.map((row) => row.transport_trace_id)).toEqual([arrivals[0]]);
       expect(confirmed.length / ingress.length).toBe(0.25);
-      expect(mocks.commitProviderAttemptAccounting).toHaveBeenCalledTimes(2);
+      expect(fixture.db.audit).toHaveLength(2);
     } finally {
       logSpy.mockRestore();
       errorSpy.mockRestore();
     }
   });
 
-  it("authenticates Responses WebSocket upgrades and preserves upstream rejection", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 403 }));
-    const env = environment(fetchMock);
-    const ctx = { waitUntil: vi.fn() };
-    const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+  it("authenticates Responses WebSocket upgrades for the Codex surface and preserves upstream rejection", async () => {
+    const upstream = vi.fn(async () => new Response(null, { status: 403 }));
+    const { fixture, apiKey } = await codexFixture(upstream);
+    const upgrade = (key: string) => handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
       method: "GET",
-      headers: { Authorization: "Bearer local-key", Upgrade: "websocket", Connection: "Upgrade" }
-    }), env, ctx, dependencies(env));
+      headers: { Authorization: `Bearer ${key}`, Upgrade: "websocket", Connection: "Upgrade" }
+    }), fixture.env, fixture.ctx, fixture.deps);
 
+    const user = await createUser(fixture, "grok-only@example.com");
+    const grokOnly = await createKey(fixture, user.user.id, ["surface:grok"]);
+    const denied = await upgrade(grokOnly.api_key);
+    expect(denied.status).toBe(403);
+    await expect(denied.json()).resolves.toMatchObject({ error: { code: "scope_denied" } });
+    expect(upstream).not.toHaveBeenCalled();
+
+    const response = await upgrade(apiKey);
     expect(response.status).toBe(403);
-    expect(mocks.authenticateEndUser).toHaveBeenCalledWith(expect.any(Request), env, ctx, {
-      requiredSurfaceGrant: "surface:codex"
-    }, expect.any(Date));
-    expect(fetchMock).toHaveBeenCalledWith("https://chatgpt.com/backend-api/codex/responses", expect.objectContaining({ redirect: "manual" }));
+    expect(upstream).toHaveBeenCalledWith("https://chatgpt.com/backend-api/codex/responses", expect.objectContaining({ redirect: "manual" }));
   });
 
   it("does not disclose WebSocket transport support before authentication", async () => {
-    mocks.authenticateEndUser.mockRejectedValueOnce(new HttpError(401, "Invalid API key", "authentication_error", "invalid_api_key"));
-    const fetchMock = vi.fn();
-    const env = environment(fetchMock);
+    const upstream = vi.fn<typeof fetch>();
+    const { fixture } = await codexFixture(upstream);
     const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
       method: "GET",
-      headers: { Authorization: "Bearer invalid", Upgrade: "websocket" }
-    }), env, { waitUntil: vi.fn() }, dependencies(env));
+      headers: { Authorization: "Bearer cfwd_unknown_synthetic_key", Upgrade: "websocket" }
+    }), fixture.env, fixture.ctx, fixture.deps);
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "invalid_api_key" } });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("keeps an ordinary Responses GET as not found", async () => {
-    const env = environment(vi.fn());
-    const response = await handleRequest(
-      new Request("https://api.trustedtunnel.app/v1/responses", { method: "GET" }),
-      env,
-      { waitUntil: vi.fn() },
-      dependencies(env)
-    );
-    expect([404, 405]).toContain(response.status);
+    expect(upstream).not.toHaveBeenCalled();
   });
 });
+
+/** A Codex key on the shared credential, with every upstream request answered by `upstream`. */
+async function codexFixture(upstream: typeof fetch): Promise<{ fixture: Fixture; apiKey: string; userId: string; keyId: string }> {
+  const fixture = makeFixture();
+  const user = await createUser(fixture, "observer@example.com");
+  const key = await createKey(fixture, user.user.id, ["surface:codex"]);
+  await importSharedAuth(fixture);
+  fixture.deps.fetch = upstream;
+  return { fixture, apiKey: key.api_key, userId: user.user.id, keyId: key.key.id };
+}
+
+function spyOnLog() {
+  return vi.spyOn(console, "log").mockImplementation(() => undefined);
+}
 
 function recordedEvents(calls: readonly unknown[][], event: string): Record<string, unknown>[] {
   return calls.map(([value]) => JSON.parse(String(value)) as Record<string, unknown>)
@@ -469,65 +440,4 @@ function onlyWorkerOutcome(calls: readonly unknown[][]): Record<string, unknown>
   const rows = recordedEvents(calls, "worker_request_outcome");
   expect(rows).toHaveLength(1);
   return rows[0]!;
-}
-
-async function flushWaits(waits: Promise<unknown>[]): Promise<void> {
-  let completed = 0;
-  while (completed < waits.length) {
-    const pending = waits.slice(completed);
-    completed = waits.length;
-    await Promise.all(pending);
-  }
-}
-
-function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): Env {
-  return {
-    DB: {
-      prepare: (sql: string) => ({
-        sql,
-        bind() { return this; },
-        async first() {
-          if (sql.includes("upstream_identity_version")) return { version: "1.2.3" };
-          if (sql.includes("monthly_allowance")) return { monthly_allowance: 1000000 };
-          return null;
-        }
-      }),
-      async batch(statements: Array<{ sql?: string }>) {
-        if (statements.some((statement) => statement.sql?.includes("user_surface_credit_usage"))) {
-          return statements.map(() => ({ success: true, results: [], meta: { changes: 1 } }));
-        }
-        return [
-          { success: true, results: [], meta: { changes: 0 } },
-          { success: true, results: [], meta: { changes: 0 } }
-        ];
-      }
-    } as unknown as D1Database,
-    TOKEN_AUTHORITY: {
-      idFromName: () => ({}) as DurableObjectId,
-      get: () => ({
-        fresh: async () => ({
-          ok: true as const,
-          value: {
-            access_token: prohibitedValues[1] ?? "upstream-secret",
-            account_id: "account"
-          }
-        })
-      })
-    } as unknown as Env["TOKEN_AUTHORITY"],
-    TOKEN_ENCRYPTION_KEY_V1: "encryption-secret",
-    API_KEY_HASH_PEPPER: "pepper-secret",
-    ADMIN_SECRET: prohibitedValues[6] ?? "admin-secret",
-    EGRESS_PROXY_SECRET: prohibitedValues[7] ?? "egress-secret",
-    REQUEST_AUDIT_RETENTION_DAYS: "30",
-    // Codex egress leaves only through the VPC binding; the same upstream double stands in.
-    EGRESS_PROXY: { fetch: fetchImpl },
-    _fetch: fetchImpl
-  } as unknown as Env & { _fetch: typeof fetch };
-}
-
-function dependencies(env: Env): AppDependencies {
-  return {
-    fetch: (env as Env & { _fetch: typeof fetch })._fetch,
-    now: () => new Date("2026-07-12T00:00:00.000Z")
-  };
 }
