@@ -13,6 +13,7 @@ import { admissionLookupHash } from "../usage/admission-receipts";
 import { memberHref, memberReceiptsHref, memberSubmissionKeyId } from "./member-href";
 import { requireOperator, verifyConsoleAccess } from "../auth/authenticate";
 import { consoleActor, type Actor } from "../auth/actor";
+import { memberKeyCommand, type MemberKeyCommand, type MemberKeyOperation } from "./member-routes";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { assertConsoleReadAuthority } from "./read-authority";
 import { consoleError } from "./ui/messages";
@@ -69,21 +70,23 @@ export async function authorizeConsole(
       return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberHref("credentials"),
         label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，请重新打开我的订阅。"});
     }
-    if (wantsHtml(request) && request.method === "POST" && /^\/me(?:\/service-accounts\/[^/]+)?\/ui\/keys/.test(url.pathname)) {
-      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberKeyActionReturn(url.pathname),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次密钥操作没有执行。重新登录后查看当前状态。"});
+    const command = wantsHtml(request) ? memberKeyCommand(url.pathname, request.method) : null;
+    if (command?.operation === "receipts") {
+      const address = memberKeyAddress(command);
+      return new Response(null, {status: 303, headers: {
+        Location: consoleLoginHref(memberReceiptsHref(address.keyId!, address.serviceId)), "Set-Cookie": clearConsoleSessionCookie(),
+        "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
+      }});
+    }
+    if (command?.write) {
+      let returnTarget: string | undefined;
+      try { const address = memberKeyAddress(command); returnTarget = memberHref("keys", address.keyId, address.serviceId); } catch { /* the login page is the safe return */ }
+      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget,label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次密钥操作没有执行。重新登录后查看当前状态。"});
     }
     if (request.method === "POST" && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) {
       return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效，这次管理操作没有执行。重新登录后查看当前状态。" });
     }
     if (wantsHtml(request) && request.method === "POST") {
-      const lookup = receiptAddress(url.pathname);
-      if (lookup) {
-        const target = memberReceiptsHref(lookup.keyId, lookup.serviceId);
-        return new Response(null, {status: 303, headers: {
-          Location: consoleLoginHref(target), "Set-Cookie": clearConsoleSessionCookie(),
-          "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
-        }});
-      }
       const installation=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
       const client=/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(url.pathname);
       if(installation||client)return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:installation?`/admin?view=runtime&installation=${installation[1]}`:runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
@@ -230,24 +233,23 @@ async function ownKeyResponse(
   service?: ServiceContext
 ): Promise<Response> {
   const actor = consoleActor(principal, requestId, service?.id);
+  const command = memberKeyCommand(url.pathname, request.method);
+  if (!command) throw adminRouteNotFound();
+  const {keyId} = memberKeyAddress(command);
   const body = request.method === "GET" ? {} : await readOwnBody(request);
-  if("personal_codex_id" in body && !["/me/keys","/me/ui/keys"].includes(url.pathname))
+  if ("personal_codex_id" in body && command.operation !== "create")
     throw new HttpError(400,"A replacement keeps its existing connection.","invalid_request_error","credential_selection_forbidden");
-  const lookup = receiptAddress(url.pathname);
-  if (lookup && request.method === "POST") {
-    const {keyId} = lookup;
-    const hash = await admissionLookupHash(env, service?.id ?? principal.id, keyId, body.client_request_id);
-    if (!hash) return memberReceiptQueryError(principal, keyId, requestId, service);
+  if (command.operation === "receipts") {
+    const hash = await admissionLookupHash(env, service?.id ?? principal.id, keyId!, body.client_request_id);
+    if (!hash) return memberReceiptQueryError(principal, keyId!, requestId, service);
     return new Response(null, { status: 303, headers: {
-      Location: memberReceiptsHref(keyId, service?.id, hash), "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
+      Location: memberReceiptsHref(keyId!, service?.id, hash), "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
     } });
   }
-  const pathKey = /^\/me\/(?:ui\/)?keys\/([^/]+)(?:\/(?:rename|revoke|replace))?$/.exec(url.pathname)?.[1];
-  const keyId = pathKey && pathKey !== "revoke-all" ? decodeURIComponent(pathKey) : undefined;
   let issuanceId: string | undefined;
   let fingerprint: string | undefined;
   try {
-    if (wantsHtml(request) && request.method === "POST" && (url.pathname === "/me/ui/keys" || url.pathname.endsWith("/replace"))) {
+    if (wantsHtml(request) && (command.operation === "create" || command.operation === "replace")) {
       if (typeof body.submission_id !== "string" || !/^submit_[0-9a-f-]{36}$/.test(body.submission_id)) {
         throw new HttpError(400, "Reopen the form before issuing a key.", "invalid_request_error", "key_submission_required");
       }
@@ -265,7 +267,7 @@ async function ownKeyResponse(
       const replay = await memberSubmissionReplay(env, principal, actor.requestId ?? "", issuanceId, fingerprint, service);
       if (replay) return replay;
     }
-    return await ownKeyOperation(request, env, url, principal, actor, body, now, issuanceId, fingerprint, service);
+    return await ownKeyOperation(request, env, command.operation, keyId, principal, actor, body, now, issuanceId, fingerprint, service);
   } catch (error) {
     // A racing replay can hit the primary key after the preliminary read.
     if (issuanceId && fingerprint) {
@@ -299,65 +301,60 @@ async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, req
   return memberMutationPage({principal,service,requestId,keyId,message:"这次提交之前已经完成。请查看当前密钥状态。如果未保存完整密钥，请撤销这把密钥，再创建新密钥。"});
 }
 
-async function ownKeyOperation(request: Request, env: Env, url: URL, principal: ConsolePrincipal,
+async function ownKeyOperation(request: Request, env: Env, operation: Exclude<MemberKeyOperation, "receipts">, keyId: string | undefined, principal: ConsolePrincipal,
   actor: Parameters<typeof issueMemberKey>[1], body: JsonObject, now: Date, issuanceId?: string, fingerprint?: string, service?: ServiceContext): Promise<Response> {
   const privateJson = { headers: { "Cache-Control": "no-store" } };
-  if (url.pathname === "/me/keys" && request.method === "GET") {
-    return jsonResponse({ keys: await listMemberKeys(env, service?.id ?? principal.id, now) }, privateJson);
-  }
-  if ((url.pathname === "/me/keys" || url.pathname === "/me/ui/keys") && request.method === "POST") {
-    rejectMemberCredentialChoice(body, Boolean(service));
-    const issued = await issueMemberKey(env, actor, service?.id ?? principal.id, {
-      name: body.name,
-      ...(body.personal_codex_id ? {personal_codex_id:body.personal_codex_id as string} : {}),
-      surfaces: memberStringList(body, "surfaces"),
-      expires_at: nullableStringField(body, "expires_at")
-    }, now, issuanceId, fingerprint);
-    if (wantsHtml(request)) {
-      return memberSecretPage({ principal, service, token: issued.token, key: memberKey(issued), requestId: actor.requestId ?? "" });
+  const owner = service?.id ?? principal.id;
+  const html = wantsHtml(request);
+  switch (operation) {
+    case "list":
+      return jsonResponse({ keys: await listMemberKeys(env, owner, now) }, privateJson);
+    case "create": {
+      rejectMemberCredentialChoice(body, Boolean(service));
+      const issued = await issueMemberKey(env, actor, owner, {
+        name: body.name,
+        ...(body.personal_codex_id ? {personal_codex_id:body.personal_codex_id as string} : {}),
+        surfaces: memberStringList(body, "surfaces"),
+        expires_at: nullableStringField(body, "expires_at")
+      }, now, issuanceId, fingerprint);
+      if (html) return memberSecretPage({ principal, service, token: issued.token, key: memberKey(issued), requestId: actor.requestId ?? "" });
+      return jsonResponse({ api_key: issued.token, key: memberKey(issued) }, { status: 201, ...privateJson });
     }
-    return jsonResponse({ api_key: issued.token, key: memberKey(issued) }, { status: 201, ...privateJson });
-  }
-  if ((url.pathname === "/me/keys/revoke-all" || url.pathname === "/me/ui/keys/revoke-all") && request.method === "POST") {
-    const result = await revokeAllMemberKeys(env, actor, service?.id ?? principal.id, now);
-    if (wantsHtml(request)) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", message: `已撤销 ${result.revoked} 个密钥。`});
-    return jsonResponse(result, privateJson);
-  }
-  const replace = /^\/me\/(?:ui\/)?keys\/([^/]+)\/replace$/.exec(url.pathname);
-  if (replace && request.method === "POST") {
-    const result = await replaceMemberKey(env, actor, service?.id ?? principal.id, decodeURIComponent(replace[1]!), nullableStringField(body, "expires_at"), now, issuanceId, fingerprint);
-    if (wantsHtml(request)) {
-      return memberSecretPage({
-        principal, service,
-        token: result.replacement.token,
+    case "revoke-all": {
+      const result = await revokeAllMemberKeys(env, actor, owner, now);
+      if (html) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", message: `已撤销 ${result.revoked} 个密钥。`});
+      return jsonResponse(result, privateJson);
+    }
+    case "replace": {
+      const result = await replaceMemberKey(env, actor, owner, keyId!, nullableStringField(body, "expires_at"), now, issuanceId, fingerprint);
+      if (html) {
+        return memberSecretPage({
+          principal, service,
+          token: result.replacement.token,
+          key: memberKey(result.replacement),
+          requestId: actor.requestId ?? "",
+          previousPrefix: result.previous.key_prefix,
+          oldKeyRemainsActive: result.old_key_remains_active
+        });
+      }
+      return jsonResponse({
+        api_key: result.replacement.token,
         key: memberKey(result.replacement),
-        requestId: actor.requestId ?? "",
-        previousPrefix: result.previous.key_prefix,
-        oldKeyRemainsActive: result.old_key_remains_active
-      });
+        previous: result.previous,
+        old_key_remains_active: result.old_key_remains_active
+      }, { status: 201, ...privateJson });
     }
-    return jsonResponse({
-      api_key: result.replacement.token,
-      key: memberKey(result.replacement),
-      previous: result.previous,
-      old_key_remains_active: result.old_key_remains_active
-    }, { status: 201, ...privateJson });
+    case "rename": {
+      const key = await renameMemberKey(env, actor, owner, keyId!, body.name, now);
+      if (html) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: `名称已保存：${key.name}。密钥、范围和绑定不变。`});
+      return jsonResponse({key}, privateJson);
+    }
+    case "revoke": {
+      const result = await revokeMemberKey(env, actor, owner, keyId!, now);
+      if (html) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: result.already_revoked ? `密钥原本已撤销（${result.key_prefix}）。本次没有再次变更。` : `密钥已撤销（${result.key_prefix}）。这把密钥的后续新请求将被拒绝。已开始的任务可能继续。`});
+      return jsonResponse(result, privateJson);
+    }
   }
-  const rename = /^\/me\/ui\/keys\/([^/]+)\/rename$/.exec(url.pathname);
-  if ((rename && request.method === "POST") || (/^\/me\/keys\/[^/]+$/.test(url.pathname) && request.method === "PATCH")) {
-    const keyId = decodeURIComponent((rename ?? /^\/me\/keys\/([^/]+)$/.exec(url.pathname))![1]!);
-    const key = await renameMemberKey(env, actor, service?.id ?? principal.id, keyId, body.name, now);
-    if (wantsHtml(request)) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: `名称已保存：${key.name}。密钥、范围和绑定不变。`});
-    return jsonResponse({key}, privateJson);
-  }
-  const revoke = /^\/me\/ui\/keys\/([^/]+)\/revoke$/.exec(url.pathname);
-  if ((revoke && request.method === "POST") || (/^\/me\/keys\/[^/]+$/.test(url.pathname) && request.method === "DELETE")) {
-    const keyId = decodeURIComponent((revoke ?? /^\/me\/keys\/([^/]+)$/.exec(url.pathname))![1]!);
-    const result = await revokeMemberKey(env, actor, service?.id ?? principal.id, keyId, now);
-    if (wantsHtml(request)) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: result.already_revoked ? `密钥原本已撤销（${result.key_prefix}）。本次没有再次变更。` : `密钥已撤销（${result.key_prefix}）。这把密钥的后续新请求将被拒绝。已开始的任务可能继续。`});
-    return jsonResponse(result, privateJson);
-  }
-  throw adminRouteNotFound();
 }
 
 function memberKey(key: PublicApiKey & { token?: string }): PublicApiKey {
@@ -410,25 +407,16 @@ async function readOwnBody(request: Request): Promise<JsonObject> {
   return parsed as JsonObject;
 }
 
-function receiptAddress(pathname: string): {keyId: string; serviceId?: string} | null {
-  const match = /^\/me(?:\/service-accounts\/([^/]+))?\/keys\/([^/]+)\/receipts$/.exec(pathname);
-  if (!match) return null;
-  let keyId: string;
+/** The decoded key and service of a command; a malformed segment is a missing route. */
+function memberKeyAddress(command: MemberKeyCommand): {keyId?: string; serviceId?: string} {
+  let keyId: string | undefined;
   let serviceId: string | undefined;
   try {
-    keyId = decodeURIComponent(match[2]!);
-    serviceId = match[1] && decodeURIComponent(match[1]);
+    keyId = command.keySegment === undefined ? undefined : decodeURIComponent(command.keySegment);
+    serviceId = command.serviceSegment === undefined ? undefined : decodeURIComponent(command.serviceSegment);
   } catch { throw adminRouteNotFound(); }
-  if (!isSafePublicId(keyId) || (serviceId && !isSafePublicId(serviceId))) throw adminRouteNotFound();
+  if (command.operation === "receipts" && (!isSafePublicId(keyId!) || serviceId !== undefined && !isSafePublicId(serviceId))) throw adminRouteNotFound();
   return {keyId, serviceId};
-}
-
-function memberKeyActionReturn(pathname: string): string | undefined {
-  const action = /^\/me(?:\/service-accounts\/([^/]+))?\/ui\/keys(?:\/([^/]+)\/(?:rename|revoke|replace)|\/revoke-all)?$/.exec(pathname);
-  if (!action) return undefined;
-  try {
-    return memberHref("keys", action[2] ? decodeURIComponent(action[2]) : undefined, action[1] ? decodeURIComponent(action[1]) : undefined);
-  } catch { return undefined; }
 }
 
 function meCreditResponse(states: Awaited<ReturnType<typeof listSurfaceCreditStates>>): Response {

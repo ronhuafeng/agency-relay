@@ -1,5 +1,6 @@
 import { isRuntimeControlPath } from "../runtime/control";
 import { isConsoleAsset, isDashboardAppPath } from "./app";
+import { memberKeyCommand } from "./member-routes";
 
 export function isDashboardRoute(request: Request, url: URL, env: Env): boolean {
   if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
@@ -50,18 +51,8 @@ export function isOwnConsolePath(pathname: string, method: string): boolean {
   if (["/me/credentials/connect", "/me/credentials/complete", "/me/credentials/cancel"].includes(pathname) || /^\/me\/credentials\/personal_[a-f0-9-]{36}\/(disconnect|reconnect)$/.test(pathname)) return method === "POST";
   if(/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(pathname))return method==="POST";
   if (pathname === "/me/service-accounts") return method === "GET";
+  if (memberKeyCommand(pathname, method)) return true;
   const service = /^\/me\/service-accounts\/[^/]+(.*)$/.exec(pathname);
-  if (service) {
-    const suffix = service[1]!;
-    if (suffix === "") return method === "GET";
-    return /^\/(?:credits|usage|keys(?:\/|$)|ui\/keys(?:\/|$))/.test(suffix) && isOwnConsolePath(`/me${suffix}`, method);
-  }
-  if (pathname === "/me" || pathname === "/me/credits" || pathname === "/me/service-availability" || pathname === "/me/usage") return method === "GET";
-  if (/^\/me\/keys\/[^/]+\/receipts$/.test(pathname)) return method === "POST";
-  if (pathname === "/me/keys") return method === "GET" || method === "POST";
-  if (pathname === "/me/keys/revoke-all" || pathname === "/me/ui/keys" || pathname === "/me/ui/keys/revoke-all") return method === "POST";
-  if (/^\/me\/keys\/[^/]+$/.test(pathname)) return method === "PATCH" || method === "DELETE";
-  if (/^\/me\/keys\/[^/]+\/replace$/.test(pathname)) return method === "POST";
-  if (/^\/me\/ui\/keys\/[^/]+\/(?:rename|revoke|replace)$/.test(pathname)) return method === "POST";
-  return false;
+  if (service) return (service[1] === "" || service[1] === "/credits" || service[1] === "/usage") && method === "GET";
+  return (pathname === "/me" || pathname === "/me/credits" || pathname === "/me/service-availability" || pathname === "/me/usage") && method === "GET";
 }

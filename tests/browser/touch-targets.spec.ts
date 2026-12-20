@@ -195,10 +195,10 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
       await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
       await inspect(page, testInfo, 'native-member-key-detail', scenario.width);
       await page.getByRole('button',{name:'更换密钥',exact:true}).click();
-      await openNativeConfirmation(page.locator('form[action="/me/ui/keys/member-key/replace"]'));
-      const confirmation = page.locator('form[action="/me/ui/keys/member-key/replace"] label[data-confirmation-fallback]');
+      await openNativeConfirmation(page.locator('form[action="/me/keys/member-key/replace"]'));
+      const confirmation = page.locator('form[action="/me/keys/member-key/replace"] label[data-confirmation-fallback]');
       await reachable(confirmation);
-      await page.locator('form[action="/me/ui/keys/member-key/replace"]').getByRole('button',{name:'更换',exact:true}).click();
+      await page.locator('form[action="/me/keys/member-key/replace"]').getByRole('button',{name:'更换',exact:true}).click();
       await expect(confirmation.getByRole('checkbox')).toBeFocused();
       expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);
       await confirmation.click({ position: { x: 4, y: 4 } });
@@ -248,7 +248,7 @@ test.describe('enlarged content', () => {
     await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
     await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
     await inspect(page, testInfo, 'enlarged-member-key-detail', 1440);
-    const selectedName = page.locator('form[action="/me/ui/keys/member-key/rename"] input[name="name"]');
+    const selectedName = page.locator('form[action="/me/keys/member-key/rename"] input[name="name"]');
     await openKeyEditor(page, 'rename');
     await selectedName.fill('Synthetic selected key with enlarged content');
     await openKeyEditor(page, 'replace');

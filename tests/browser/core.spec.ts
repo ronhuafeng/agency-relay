@@ -68,8 +68,8 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
     const outcome = new DOMParser().parseFromString(await form.text(), 'text/html').querySelector('[data-console-terminal-result]');
     return {
       admin: { status: form.status, next: outcome?.getAttribute('data-console-next') },
-      foreign: await request('/me/keys/other-key', { method: 'DELETE' }),
-      absent: await request('/me/keys/absent-key', { method: 'DELETE' })
+      foreign: await request('/me/keys/other-key/revoke', { method: 'POST' }),
+      absent: await request('/me/keys/absent-key/revoke', { method: 'POST' })
     };
   });
   expect(outcomes.admin).toEqual({ status: 403, next: '/admin?area=me&view=keys' });
@@ -79,12 +79,12 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   // SameSite allows this same-site form to carry the target's host-only cookie,
   // while the actual foreign Origin is rejected.
   await page.goto(ATTACKER_ORIGIN);
-  const attack = page.waitForResponse(response => response.url().endsWith('/me/ui/keys/member-key/revoke'));
+  const attack = page.waitForResponse(response => response.url().endsWith('/me/keys/member-key/revoke'));
   await page.getByRole('button', { name: 'Attempt foreign-origin revoke' }).click();
   const rejectedAttack = await attack;
   expect(rejectedAttack.status()).toBe(403);
   expect((await rejectedAttack.json() as { error: { code: string } }).error.code).toBe('browser_write_rejected');
-  expect(worker.requests.at(-1)).toMatchObject({ path: '/me/ui/keys/member-key/revoke', cookiePresent: true, origin: ATTACKER_ORIGIN, fetchSite: 'same-site' });
+  expect(worker.requests.at(-1)).toMatchObject({ path: '/me/keys/member-key/revoke', cookiePresent: true, origin: ATTACKER_ORIGIN, fetchSite: 'same-site' });
   expect(worker.keyMetadata().find((key) => key.id === 'member-key')?.status).toBe('active');
   const own = await page.goto('/admin?area=me&view=credentials');
   expect(own?.status()).toBe(200);
@@ -97,8 +97,8 @@ test('cookie-free API transport failures cannot carry browser-session authority 
   expect(worker.requests.some(request => request.cookiePresent)).toBe(true);
   const probe = await apiRequest.newContext({ baseURL: ORIGIN, proxy: { server: worker.proxy }, ignoreHTTPSErrors: true });
   try {
-    const fault = worker.hold({ method: 'POST', path: '/me/ui/keys/member-key/revoke' });
-    const result = probe.post('/me/ui/keys/member-key/revoke', { maxRetries: 0 }).then(() => ({ failed: false, credentialInError: false }), error => ({
+    const fault = worker.hold({ method: 'POST', path: '/me/keys/member-key/revoke' });
+    const result = probe.post('/me/keys/member-key/revoke', { maxRetries: 0 }).then(() => ({ failed: false, credentialInError: false }), error => ({
       failed: true,
       credentialInError: /__Host-agency-console=|(?:^|\n)\s*-?\s*(?:cookie|authorization):/i.test(String(error))
     }));
@@ -304,7 +304,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await openMemberCreate(page);
     await page.getByRole('textbox', { name: '名称', exact: true }).fill('Browser laptop');
     await page.getByRole('checkbox', { name: 'Codex', exact: true }).check();
-    const created = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/me/ui/keys'));
+    const created = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/me/keys'));
     await page.locator('[data-member-key-create]').getByRole('button', { name: '创建密钥' }).click();
     expect((await created).headers()['cache-control']).toBe('no-store');
     await expect.poll(() => page.locator('[data-one-time-key]').isVisible()).toBe(true);
@@ -353,7 +353,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
 
   test('stop waiting reconciles a created key without automatic replay', async ({ page, worker }) => {
     await page.goto('/admin?area=me&view=keys'); await ready(page);
-    const held = worker.hold({ method: 'POST', path: '/me/ui/keys' });
+    const held = worker.hold({ method: 'POST', path: '/me/keys' });
     await openMemberCreate(page);
     await page.getByRole('textbox', { name: '名称', exact: true }).fill('Uncertain result');
     await page.getByRole('checkbox', { name: 'Codex', exact: true }).check();
@@ -367,7 +367,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect(page.getByRole('table', { name: '密钥', exact: true })).toContainText('Uncertain result');
     await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
     expect(worker.countKeys()).toBe(2);
-    expect(worker.requests.filter((request) => request.method === 'POST' && request.path === '/me/ui/keys')).toHaveLength(1);
+    expect(worker.requests.filter((request) => request.method === 'POST' && request.path === '/me/keys')).toHaveLength(1);
   });
 });
 

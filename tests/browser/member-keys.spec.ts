@@ -29,10 +29,10 @@ test('client choice reaches an editable, unsubmitted key form', async ({page,wor
   await expect(submit).toBeDisabled();
   await choice.click();
   await expect(submit).toBeEnabled();
-  expect(worker.requests.filter(r=>r.path==='/me/ui/keys' && r.method==='POST')).toHaveLength(0);
+  expect(worker.requests.filter(r=>r.path==='/me/keys' && r.method==='POST')).toHaveLength(0);
 });
 test('a lost revoke response reconciles only the selected key before another confirmed write', async ({page, worker}) => {
-  const path = '/me/ui/keys/member-key/revoke';
+  const path = '/me/keys/member-key/revoke';
   const target = '/admin?area=me&view=keys&key=member-key';
   await page.goto(target);
   const revoke = page.locator('[data-key-detail="member-key"]').getByRole('button', {name:'撤销密钥', exact:true});
@@ -103,7 +103,7 @@ test('same-name old and new keys both authenticate until the reviewed old key al
   await expect(dialog).toContainText('member@example.test');
   await page.keyboard.press('Escape');
   await expect(revoke).toBeFocused();
-  const path = '/me/ui/keys/' + oldId + '/revoke';
+  const path = '/me/keys/' + oldId + '/revoke';
   expect(worker.requests.filter(item => item.method==='POST' && item.path===path)).toHaveLength(0);
   expect(await worker.probeXaiBatches(oldToken,'member')).toEqual({status:204, calls:1, charges:1});
   expect(await worker.probeXaiBatches(newToken,'member')).toEqual({status:204, calls:1, charges:2});

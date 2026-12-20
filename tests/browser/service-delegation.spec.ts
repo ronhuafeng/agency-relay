@@ -118,7 +118,7 @@ test.describe('delegated service management', () => {
       await manager.getByRole('alertdialog').getByRole('button', {name: '更新管理人', exact: true}).click();
       await expect(manager.locator('[data-mutation-flash="service_owner_changed"]')).toContainText('密钥没有更改');
       expect(worker.serviceOwner(id)?.owner_user_id).toBe('other'); expect(worker.keyMetadata(id)[0]?.status).toBe('active');
-      const staleRevoke = oldConfirmation.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname===`${prefix}/ui/keys/${keyId}/revoke`);
+      const staleRevoke = oldConfirmation.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname===`${prefix}/keys/${keyId}/revoke`);
       await oldConfirmation.getByRole('alertdialog').getByRole('button', {name:'撤销密钥',exact:true}).click();
       expect((await staleRevoke).status()).toBe(404);
       await expect(oldConfirmation.locator('[data-console-recovery]')).toBeVisible();
@@ -126,7 +126,7 @@ test.describe('delegated service management', () => {
       expect(await worker.probeCodexModels(oldToken)).toEqual({status:200,calls:1});
       await openKeyEditor(page, 'rename');
       await page.locator(`[data-key-detail="${keyId}"]`).getByRole('textbox', {name: '密钥名称', exact: true}).fill('Rejected former-owner rename');
-      const rejected = page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===`${prefix}/ui/keys/${keyId}/rename`);
+      const rejected = page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===`${prefix}/keys/${keyId}/rename`);
       await page.locator(`[data-key-detail="${keyId}"]`).getByRole('button', {name: '保存名称', exact: true}).click();
       const response=await rejected;
       expect(response.status()).toBe(404);
@@ -137,7 +137,7 @@ test.describe('delegated service management', () => {
       expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-service-id],[data-key-detail],[data-ui-props]').count()).toBe(0);
       expect(worker.keyMetadata(id)[0]?.name).toBe('Automation key');
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
-      expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/ui/keys/${keyId}/rename`)).toHaveLength(1);
+      expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/keys/${keyId}/rename`)).toHaveLength(1);
       await manager.getByRole('link', {name: '管理服务密钥', exact: true}).click();
       await authenticate(admin,worker,'other');
       await manager.goto(prefix + '?view=keys&key=' + keyId);
@@ -161,7 +161,7 @@ test.describe('delegated service management', () => {
 
   test('stopping the wait for service creation leads to readback without a repeated write', async ({page, worker}) => {
     const id = await worker.seedDelegatedService(); const prefix = `/me/service-accounts/${id}`;
-    await page.goto(prefix + '?view=keys'); const gate = worker.hold({method: 'POST', path: prefix + '/ui/keys'});
+    await page.goto(prefix + '?view=keys'); const gate = worker.hold({method: 'POST', path: prefix + '/keys'});
     await openMemberCreate(page);
     const form = page.locator('[data-member-key-create]');
     await form.getByRole('textbox', {name: '名称', exact: true}).fill('Uncertain build');
@@ -174,7 +174,7 @@ test.describe('delegated service management', () => {
     const issued = worker.keyMetadata(id)[0]!;
     await expect(page).toHaveURL(prefix + '?view=keys&key=' + issued.id);
     await expect(page.locator(`[data-key-detail="${issued.id}"]`)).toBeVisible();
-    expect(worker.requests.filter(request => request.method === 'POST' && request.path === prefix + '/ui/keys')).toHaveLength(1);
+    expect(worker.requests.filter(request => request.method === 'POST' && request.path === prefix + '/keys')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0);
   });
 });
@@ -202,7 +202,7 @@ test.describe('native delegated recovery', () => {
     await expect(page.locator('[data-member-key-create] button')).toBeDisabled();
     await expect(page.getByRole('button', {name: '更换', exact: true})).toHaveCount(0);
     await expect(page.locator('[data-key-detail]:visible [data-replacement-state="service-disabled"]')).toBeVisible();
-    const form = page.locator(`form[action="${prefix}/ui/keys/revoke-all"]`);
+    const form = page.locator(`form[action="${prefix}/keys/revoke-all"]`);
     await page.locator('button[popovertarget=key-bulk-actions]').click();
     await openNativeConfirmation(form);
     await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));

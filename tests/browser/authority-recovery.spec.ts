@@ -64,7 +64,7 @@ test.describe('stable member actor',()=>{
     await openMemberCreate(page);
     await form.getByRole('textbox',{name:'名称',exact:true}).fill('Private pending result');
     await form.getByRole('checkbox',{name:'Codex',exact:true}).check();
-    const write=worker.hold({method:'POST',path:'/me/ui/keys'});
+    const write=worker.hold({method:'POST',path:'/me/keys'});
     await form.getByRole('button',{name:'创建密钥',exact:true}).click(); await write.entered;
     const authority=worker.hold({method:'GET',path:'/me'}); await foreground(page); await authority.entered;
     write.release(); await expect.poll(()=>page.locator('[data-one-time-key]').count()).toBe(1);
@@ -73,7 +73,7 @@ test.describe('stable member actor',()=>{
     authority.release(403); await expect(page.locator('[data-console-recovery]')).toBeVisible();
     await expect(page.locator('[data-console-recovery] [data-console-outcome]')).toHaveAttribute('data-console-outcome','confirmed');
     expect(await page.locator('[data-one-time-key],[data-created-token],[data-console-email],[data-ui-props]').count()).toBe(0);
-    expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/me/ui/keys').length).toBe(1);
+    expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/me/keys').length).toBe(1);
     expect(worker.countKeys()).toBe(2);
   });
 });

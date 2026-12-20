@@ -95,7 +95,7 @@ export interface DisclosureControl {
 }
 
 export interface MemberKeyFormModel {
-  readonly action?: string;
+  readonly action: string;
   readonly returnHref?: string;
   readonly submissionId?: string;
   readonly codexConnection?: SelectControl;

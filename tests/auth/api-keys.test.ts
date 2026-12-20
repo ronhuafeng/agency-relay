@@ -58,7 +58,7 @@ describe("own API key families", () => {
     expect(fixture.db.apiKeys.get(createdBody.key.id)?.user_id).toBe(owner.user.id);
     expect(JSON.stringify(fixture.db.apiKeys.get(createdBody.key.id))).not.toContain(createdBody.api_key);
 
-    const duplicate = await call("owner@example.com", "/me/ui/keys", "POST", { name: "First", surfaces: ["codex"] });
+    const duplicate = await call("owner@example.com", "/me/keys", "POST", { name: "First", surfaces: ["codex"] });
     expect(duplicate.status).toBe(201);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${other.user.id}/keys`, {
       method: "POST",
@@ -110,14 +110,14 @@ describe("own API key families", () => {
     const again = await call("owner@example.com", `/me/keys/${createdBody.key.id}/replace`, "POST", {});
     expect(again.status).toBe(409);
 
-    const missing = await call("owner@example.com", "/me/keys/missing", "DELETE");
-    const foreign = await call("other@example.com", `/me/keys/${createdBody.key.id}`, "DELETE");
+    const missing = await call("owner@example.com", "/me/keys/missing/revoke", "POST");
+    const foreign = await call("other@example.com", `/me/keys/${createdBody.key.id}/revoke`, "POST");
     expect(missing.status).toBe(404);
     expect(foreign.status).toBe(404);
     expect((await missing.json() as { error: { code: string } }).error.code)
       .toBe((await foreign.json() as { error: { code: string } }).error.code);
 
-    const renamed = await call("owner@example.com", `/me/keys/${replacedBody.key.id}`, "PATCH", { name: "Renamed" });
+    const renamed = await call("owner@example.com", `/me/keys/${replacedBody.key.id}/rename`, "POST", { name: "Renamed" });
     expect(renamed.status).toBe(200);
     expect(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash)
       .toBe(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash);
@@ -126,7 +126,7 @@ describe("own API key families", () => {
       admitted_attempts: 1,
       last_seen_at: NOW.toISOString()
     });
-    const revoked = await call("owner@example.com", `/me/keys/${createdBody.key.id}`, "DELETE");
+    const revoked = await call("owner@example.com", `/me/keys/${createdBody.key.id}/revoke`, "POST");
     expect(revoked.status).toBe(200);
     const credits = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits`, { method: "GET" });
     expect(await credits.json()).toMatchObject({

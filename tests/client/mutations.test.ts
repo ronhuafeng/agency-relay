@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeMutations } from "../../src/console/client/mutations";
+import { organizationWrites } from "../../src/console/client/organization-writes";
 import type { TaskController } from "../../src/console/client/navigation";
 import { createTaskController } from "../../src/console/client/navigation";
 import { createDrafts } from "../../src/console/client/drafts";
@@ -21,12 +22,12 @@ beforeEach(() => {
 afterEach(() => { dispose?.(); dispose = null; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function start(): TaskController {
   const navigation: TaskController = {notice: vi.fn(), currentUrl: () => new URL(location.href), discardDraft: vi.fn(), setMutationPending: vi.fn(), showMutationResult: vi.fn(), acceptBackground: vi.fn(), dispose: () => {}};
-  dispose = initializeMutations(navigation); return navigation;
+  dispose = initializeMutations(organizationWrites(navigation)); return navigation;
 }
 describe("bounded mutation outcomes", () => {
   it.each(["response lost", "navigation abort"])("keeps exit protection after transport rejects before beforeunload: %s", async failure => {
     const navigation = createTaskController(() => {}, createDrafts());
-    const stopMutations = initializeMutations(navigation);
+    const stopMutations = initializeMutations(organizationWrites(navigation));
     dispose = () => {stopMutations(); navigation.dispose();};
     let reject!: (error: Error) => void;
     const fetch = vi.fn().mockReturnValueOnce(new Promise<Response>((_resolve, fail) => {reject = fail;}))
@@ -55,7 +56,7 @@ describe("bounded mutation outcomes", () => {
     const main = element("main", HTMLElement);
     main.insertAdjacentHTML("beforeend", '<form method="get" action="/admin" data-dashboard-search><input name="q"><button type="submit">搜索人员</button></form>');
     const navigation = createTaskController(() => {}, createDrafts());
-    const stopMutations = initializeMutations(navigation);
+    const stopMutations = initializeMutations(organizationWrites(navigation));
     dispose = () => {stopMutations(); navigation.dispose();};
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {message: "invalid input"}}), {status, headers: {"Content-Type": "application/json"}})));
     submit(element('form[method="post"]', HTMLFormElement));
