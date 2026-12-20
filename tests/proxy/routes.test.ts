@@ -1820,19 +1820,12 @@ async function makeFixture(
   let currentName = "shared_default";
   let grokSlotResolutions = 0;
   const authority = {
-    async saveToken() {},
-    async getFreshAccessToken() {
-      return { ok: true as const, value: { access_token: "chatgpt-access" } };
-    },
-    async refreshNow() {
-      return { ok: true as const, value: { auth_id: "shared_default", refresh_available: true } };
-    },
-    async revoke() {},
-    async saveSubscriptionCredential(credential: Record<string, unknown>) {
-      subscriptionByName.set(currentName, { credential: { ...credential } });
+    async save(kind: string, credential: Record<string, unknown>) {
+      if (kind === "grok") subscriptionByName.set(currentName, { credential: { ...credential } });
       return { ok: true as const, value: null };
     },
-    async getFreshSubscriptionCredential() {
+    async fresh(kind: string) {
+      if (kind !== "grok") return { ok: true as const, value: { access_token: "chatgpt-access" } };
       grokSlotResolutions += 1;
       const slot = subscriptionByName.get(currentName);
       if (!slot?.credential) {
@@ -1844,10 +1837,10 @@ async function makeFixture(
         value: { access_token: String(slot.credential.access_token) }
       };
     },
-    async refreshSubscriptionNow() {
-      return { ok: true as const, value: { account_id: "x", refresh_available: false } };
+    async refreshNow(kind: string) {
+      return { ok: true as const, value: { refresh_available: kind !== "grok" } };
     },
-    async revokeSubscription() {}
+    async revoke() {}
   };
   if (seedGrok) {
     for (const [id, token] of [
@@ -1871,7 +1864,7 @@ async function makeFixture(
         updated_at: now
       });
       currentName = `subscription:${id}`;
-      await authority.saveSubscriptionCredential({
+      await authority.save("grok", {
         account_id: id,
         capability_source: "grok",
         access_token: token,

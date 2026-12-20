@@ -4,7 +4,8 @@ import { CODEX_AUTH_COLUMNS, SHARED_CODEX_AUTH_ID } from "../../src/codex/creden
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
-import type { CodexAuthRefreshResult, CodexToken, FreshAccessToken } from "../../src/codex/types";
+import type { CodexToken, FreshAccessToken } from "../../src/codex/types";
+import type { CredentialKind } from "../../src/auth/credential-defaults";
 import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
@@ -359,7 +360,14 @@ export class FakeTokenAuthority {
 
   constructor(private readonly db: RouterTestDatabase) {}
 
-  async saveToken(token: CodexToken): Promise<{ ok: true; value: null }> {
+  async save(kind: CredentialKind, record: CodexToken | Record<string, unknown>): Promise<{ ok: true; value: null }> {
+    if (kind === "grok") {
+      const slot = this.subscriptionSlot();
+      slot.credential = { ...record };
+      slot.revoked = false;
+      return { ok: true, value: null };
+    }
+    const token = record as CodexToken;
     this.savedToken = token;
     this.revoked = false;
     const existing = this.db.codexAuths.get(token.auth_id);
@@ -377,7 +385,23 @@ export class FakeTokenAuthority {
     return { ok: true, value: null };
   }
 
-  async getFreshAccessToken(): Promise<{ ok: true; value: FreshAccessToken }> {
+  async fresh(kind: CredentialKind): Promise<{ ok: true; value: FreshAccessToken }> {
+    if (kind === "grok") {
+      const slot = this.subscriptionSlot();
+      if (!slot.credential) {
+        throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
+      }
+      if (slot.revoked) {
+        throw new HttpError(401, "Subscription account is not active", "authentication_error", "subscription_inactive");
+      }
+      return {
+        ok: true,
+        value: {
+          access_token: String(slot.credential.access_token),
+          ...(slot.credential.account_ref ? { account_id: String(slot.credential.account_ref) } : {})
+        }
+      };
+    }
     if (this.revoked || !this.savedToken || this.savedToken.status === "revoked") {
       throw new HttpError(401, "Codex auth is not active", "authentication_error", "codex_auth_inactive");
     }
@@ -393,7 +417,19 @@ export class FakeTokenAuthority {
     };
   }
 
-  async refreshNow(): Promise<{ ok: true; value: CodexAuthRefreshResult }> {
+  async refreshNow(kind: CredentialKind): Promise<{ ok: true; value: { refresh_available: boolean } }> {
+    if (kind === "grok") {
+      const slot = this.subscriptionSlot();
+      if (!slot.credential) {
+        throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
+      }
+      slot.credential = {
+        ...slot.credential,
+        access_token: "refreshed_subscription_access",
+        last_refresh_at: "2026-06-24T00:00:00.000Z"
+      };
+      return { ok: true, value: { refresh_available: Boolean(slot.credential.refresh_token) } };
+    }
     if (this.revoked || !this.savedToken || this.savedToken.status === "revoked") {
       throw new HttpError(401, "Codex auth is not active", "authentication_error", "codex_auth_inactive");
     }
@@ -415,68 +451,35 @@ export class FakeTokenAuthority {
       last_refresh_at: this.savedToken.last_refresh_at,
       updated_at: "2026-06-24T00:00:00.000Z"
     });
-    return {
-      ok: true as const,
-      value: {
-        auth_id: SHARED_CODEX_AUTH_ID,
-        refresh_available: true
-      }
-    };
+    return { ok: true as const, value: { refresh_available: true } };
   }
 
-  async revoke(): Promise<void> {
+  async revoke(kind: CredentialKind): Promise<void> {
+    if (kind === "grok") {
+      const slot = this.subscriptionSlot();
+      slot.revoked = true;
+      if (slot.credential) {
+        slot.credential = { account_id: slot.credential.account_id, capability_source: "grok", access_token: "", status: "revoked" };
+      }
+      return;
+    }
     this.revoked = true;
     if (this.savedToken) {
-      this.savedToken = { ...this.savedToken, status: "revoked" };
+      this.savedToken = { auth_id: this.savedToken.auth_id, access_token: "", status: "revoked" };
     }
   }
 
-  async saveSubscriptionCredential(credential: Record<string, unknown>): Promise<{ ok: true; value: null }> {
-    const slot = this.subscriptionSlot();
-    slot.credential = { ...credential };
-    slot.revoked = false;
-    return { ok: true, value: null };
-  }
-
-  async getFreshSubscriptionCredential(): Promise<{ ok: true; value: { access_token: string; account_ref?: string } }> {
-    const slot = this.subscriptionSlot();
-    if (slot.revoked || !slot.credential) {
-      throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
+  async purge(kind: CredentialKind): Promise<{ cleared: boolean }> {
+    if (kind === "grok") {
+      const slot = this.subscriptionSlot();
+      const cleared = slot.credential !== undefined;
+      this.subscriptionByName.delete(this.currentName);
+      return { cleared };
     }
-    return {
-      ok: true,
-      value: {
-        access_token: String(slot.credential.access_token),
-        ...(slot.credential.account_ref ? { account_ref: String(slot.credential.account_ref) } : {})
-      }
-    };
-  }
-
-  async refreshSubscriptionNow(): Promise<{ ok: true; value: { account_id: string; refresh_available: boolean } }> {
-    const slot = this.subscriptionSlot();
-    if (!slot.credential) {
-      throw new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential");
-    }
-    slot.credential = {
-      ...slot.credential,
-      access_token: "refreshed_subscription_access",
-      last_refresh_at: "2026-06-24T00:00:00.000Z"
-    };
-    return {
-      ok: true,
-      value: {
-        account_id: String(slot.credential.account_id),
-        refresh_available: Boolean(slot.credential.refresh_token)
-      }
-    };
-  }
-
-  async revokeSubscription(): Promise<void> {
-    const slot = this.subscriptionSlot();
-    slot.revoked = true;
-    if (slot.credential) {
-      slot.credential = { ...slot.credential, status: "revoked" };
-    }
+    const cleared = this.savedToken !== undefined;
+    this.savedToken = undefined;
+    this.revoked = false;
+    return { cleared };
   }
 
   private subscriptionSlot() {

@@ -1,50 +1,159 @@
 import { PersonalGrantVault, type PersonalGrantRecord } from "./personal-grant-vault";
-import { credentialDisconnected } from "./credential-policy";
+import { CREDENTIAL_CONNECTED_SQL, credentialDisconnected, credentialKindSql } from "./credential-policy";
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson, encryptJson, nowIso, parseIsoMillis, secureJitterMillis } from "../crypto";
-import { markCodexAuthReauthRequiredIfMutable, projectCodexRefreshIfMutable, readCodexAuthStatus, updateCodexAuthAfterRefresh } from "../codex/credential-store";
 import { HttpError } from "../errors";
-import { nonNegativeIntegerOrNull } from "../records";
+import { d1ChangeCount, nonNegativeIntegerOrNull } from "../records";
 import { refreshCodexToken } from "../codex/oauth";
-import {
-  classifyGrokRefreshFailure,
-  markSubscriptionReauthRequiredIfMutable,
-  projectSubscriptionRefreshIfMutable,
-  readSubscriptionAccountStatus,
-  updateSubscriptionAccountMetadata,
-  type CapabilitySource,
-  type FreshSubscriptionCredential,
-  type SubscriptionCredential
-} from "./subscription-accounts";
+import type { SubscriptionCredential } from "./subscription-accounts";
 import { refreshGrokOidcToken } from "../grok/oauth";
 import type { AppDependencies } from "../types";
-import type { CodexAuthRefreshResult, CodexToken, FreshAccessToken } from "../codex/types";
+import type { CodexToken, FreshAccessToken } from "../codex/types";
 import type { TokenCiphertext } from "../crypto";
+import type { CredentialKind } from "./credential-defaults";
 import { tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "../control/credential-notifications";
 
-const TOKEN_STORAGE_KEY = "token";
-const SUBSCRIPTION_STORAGE_KEY = "subscription_credential";
 const LIFECYCLE_GENERATION_KEY = "lifecycle_generation";
 const REFRESH_LEAD_MS = 10 * 60 * 1000;
 const MIN_ALARM_DELAY_MS = 60 * 1000;
 const ALARM_JITTER_MS = 60 * 1000;
 
-interface CodexSnapshot {
-  token: CodexToken;
+/** The record each kind of connection stores, in the shape it has always been stored in. */
+export interface TokenRecords {
+  codex: CodexToken;
+  grok: SubscriptionCredential;
+}
+
+type TokenRecord = TokenRecords[CredentialKind];
+
+/** What the lifecycle reads from either record. */
+interface LifecycleRecord {
+  access_token: string;
+  refresh_token?: string;
+  expires_at?: string;
+  status: string;
+}
+
+/** Columns of the connection's `credentials` row. Undefined keeps the stored value; null clears it. */
+interface CredentialProjection {
+  status?: string;
+  upstream_email?: string | null;
+  upstream_account_id?: string | null;
+  expires_at?: string | null;
+  last_refresh_at?: string | null;
+}
+
+const PROJECTED_COLUMNS = ["upstream_email", "upstream_account_id", "expires_at", "last_refresh_at"] as const;
+
+/** How one kind of connection stores, refreshes and projects its record. */
+interface RecordKind<R extends LifecycleRecord> {
+  kind: CredentialKind;
+  storageKey: string;
+  missingCode: string;
+  inactiveCode: string;
+  id(record: R): string;
+  /** Validates a record supplied to `save`. */
+  normalize(record: R, now: Date): R;
+  /** The revoked record: its identity and status, and no token material. */
+  tombstone(record: R): R;
+  fresh(record: R): FreshAccessToken;
+  refresh(deps: AppDependencies, record: R, now: Date): Promise<R>;
+  /** The typed refresh failures that only a new sign-in can resolve. */
+  permanentFailures: ReadonlySet<string>;
+  projection(record: R): CredentialProjection;
+}
+
+const CODEX: RecordKind<CodexToken> = {
+  kind: "codex",
+  storageKey: "token",
+  missingCode: "missing_codex_auth",
+  inactiveCode: "codex_auth_inactive",
+  id: (token) => token.auth_id,
+  normalize(token, now) {
+    if (!token.auth_id) {
+      throw new HttpError(400, "auth_id is required", "invalid_request_error", "missing_auth_id");
+    }
+    if (!token.access_token) throw missingAccessToken();
+    return { ...token, last_refresh_at: token.last_refresh_at ?? nowIso(now) };
+  },
+  tombstone: (token) => ({ auth_id: token.auth_id, access_token: "", status: "revoked" }),
+  fresh: (token) => ({ access_token: token.access_token, account_id: token.account_id }),
+  refresh: (deps, token, now) => refreshCodexToken(deps, token, now),
+  // A 401 or a terminal OAuth error code from the token endpoint.
+  permanentFailures: new Set(["reauth_required"]),
+  projection: (token) => ({
+    status: token.status ?? undefined,
+    upstream_email: token.email ?? undefined,
+    upstream_account_id: token.account_id ?? undefined,
+    expires_at: token.expires_at ?? undefined,
+    last_refresh_at: token.last_refresh_at ?? undefined
+  })
+};
+
+const GROK: RecordKind<SubscriptionCredential> = {
+  kind: "grok",
+  storageKey: "subscription_credential",
+  missingCode: "missing_subscription_credential",
+  inactiveCode: "subscription_inactive",
+  id: (credential) => credential.account_id,
+  normalize(credential, now) {
+    if (!credential.account_id) {
+      throw new HttpError(400, "account_id is required", "invalid_request_error", "missing_account_id");
+    }
+    if (!credential.access_token) throw missingAccessToken();
+    if (credential.capability_source !== "chatgpt" && credential.capability_source !== "grok") {
+      throw new HttpError(400, "capability_source is invalid", "invalid_request_error", "invalid_capability_source");
+    }
+    return {
+      ...credential,
+      status: credential.status || "active",
+      last_refresh_at: credential.last_refresh_at ?? nowIso(now)
+    };
+  },
+  tombstone: (credential) => ({
+    account_id: credential.account_id,
+    capability_source: credential.capability_source,
+    access_token: "",
+    status: "revoked"
+  }),
+  fresh: (credential) => ({
+    access_token: credential.access_token,
+    ...(credential.account_ref ? { account_id: credential.account_ref } : {})
+  }),
+  refresh: (deps, credential, now) => refreshGrokOidcToken(deps, credential, now),
+  permanentFailures: new Set(["invalid_grant", "invalid_client", "missing_grok_oidc_metadata"]),
+  projection: (credential) => ({
+    status: credential.status,
+    upstream_account_id: credential.account_ref ?? null,
+    expires_at: credential.expires_at ?? null,
+    last_refresh_at: credential.last_refresh_at ?? null
+  })
+};
+
+const KINDS = { codex: CODEX, grok: GROK };
+
+function recordKind(kind: CredentialKind): RecordKind<LifecycleRecord> {
+  const described = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
+  if (!described) throw new Error("Unknown credential kind");
+  return described as unknown as RecordKind<LifecycleRecord>;
+}
+
+interface Snapshot<R> {
+  record: R;
   generation: number;
 }
 
-interface SubscriptionSnapshot {
-  credential: SubscriptionCredential;
-  generation: number;
-}
-
+/**
+ * Holds one connection's encrypted tokens. Every write that follows a provider call is
+ * guarded by the lifecycle generation, which a save, revoke or purge advances. D1 is a
+ * separate store: its row is projected after the record is committed, never in one
+ * transaction with it.
+ */
 export class TokenAuthority extends DurableObject<Env> {
   private readonly deps: AppDependencies;
   private readonly personalVault: PersonalGrantVault;
-  private codexRefresh?: { generation: number; promise: Promise<CodexToken> };
-  private subscriptionRefresh?: { generation: number; promise: Promise<SubscriptionCredential> };
+  private readonly refreshes = new Map<string, { generation: number; promise: Promise<LifecycleRecord> }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -62,108 +171,65 @@ export class TokenAuthority extends DurableObject<Env> {
   }
   async discardPersonalGrant() { await this.personalVault.discard(); }
 
-  async saveToken(token: CodexToken): Promise<TokenResult<null>> {
+  async save(kind: CredentialKind, record: TokenRecord): Promise<TokenResult<null>> {
     return this.asResult(async () => {
-      const normalized = normalizeToken(token, this.deps.now());
+      const k = recordKind(kind);
+      const normalized = k.normalize(record, this.deps.now());
       const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, normalized);
-      await this.replaceSecret(TOKEN_STORAGE_KEY, ciphertext);
-      await this.syncD1(normalized);
+      await this.ctx.storage.transaction(async (txn) => {
+        await txn.put(k.storageKey, ciphertext);
+        await bumpLifecycleGeneration(txn);
+      });
+      await projectCredential(this.env, k.kind, k.id(normalized), k.projection(normalized), this.deps.now(), false);
+      this.notifyChange();
       await this.scheduleRefresh(normalized);
       return null;
     });
   }
 
-  async getFreshAccessToken(): Promise<TokenResult<FreshAccessToken>> {
+  async fresh(kind: CredentialKind): Promise<TokenResult<FreshAccessToken>> {
     return this.asResult(async () => {
-      const snapshot = await this.loadCodexSnapshot();
-      this.assertUsable(snapshot.token);
-      const fresh = await this.ensureFreshSharedToken(snapshot);
-      return {
-        access_token: fresh.access_token,
-        account_id: fresh.account_id
-      };
+      const k = recordKind(kind);
+      const snapshot = await this.load(k);
+      assertUsable(k, snapshot.record);
+      return k.fresh(await this.ensureFresh(k, snapshot));
     });
   }
 
-  async refreshNow(): Promise<TokenResult<CodexAuthRefreshResult>> {
+  async refreshNow(kind: CredentialKind): Promise<TokenResult<{ refresh_available: boolean }>> {
     return this.asResult(async () => {
-      const snapshot = await this.loadCodexSnapshot();
-      this.assertUsable(snapshot.token);
-      const refreshed = await this.refreshOnceShared(snapshot);
-      return {
-        auth_id: refreshed.auth_id,
-        refresh_available: Boolean(refreshed.refresh_token)
-      };
+      const k = recordKind(kind);
+      const snapshot = await this.load(k);
+      assertUsable(k, snapshot.record);
+      const refreshed = await this.refreshShared(k, snapshot);
+      return { refresh_available: Boolean(refreshed.refresh_token) };
     });
-  }
-
-  async revoke(): Promise<void> {
-    const token = await this.loadToken().catch(() => undefined);
-    await this.replaceWithTombstone(TOKEN_STORAGE_KEY, token && codexTombstone(token));
-  }
-
-  /** Phase 1: import/save Relay-owned Subscription Account credential (encrypted). */
-  async saveSubscriptionCredential(credential: SubscriptionCredential): Promise<TokenResult<null>> {
-    return this.asResult(async () => {
-      const normalized = normalizeSubscriptionCredential(credential, this.deps.now());
-      const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, normalized);
-      await this.replaceSecret(SUBSCRIPTION_STORAGE_KEY, ciphertext);
-      await this.syncSubscriptionD1(normalized);
-      await this.scheduleRefresh(normalized);
-      return null;
-    });
-  }
-
-  async getFreshSubscriptionCredential(): Promise<TokenResult<FreshSubscriptionCredential>> {
-    return this.asResult(async () => {
-      const snapshot = await this.loadSubscriptionSnapshot();
-      this.assertSubscriptionUsable(snapshot.credential);
-      const fresh = await this.ensureFreshSubscriptionCredential(snapshot);
-      return {
-        access_token: fresh.access_token,
-        ...(fresh.account_ref ? { account_ref: fresh.account_ref } : {})
-      };
-    });
-  }
-
-  async refreshSubscriptionNow(): Promise<TokenResult<{ account_id: string; refresh_available: boolean }>> {
-    return this.asResult(async () => {
-      const snapshot = await this.loadSubscriptionSnapshot();
-      this.assertSubscriptionUsable(snapshot.credential);
-      const refreshed = await this.refreshSubscriptionOnceShared(snapshot);
-      return {
-        account_id: refreshed.account_id,
-        refresh_available: Boolean(refreshed.refresh_token)
-      };
-    });
-  }
-
-  async revokeSubscription(): Promise<void> {
-    const credential = await this.loadSubscriptionCredential().catch(() => undefined);
-    await this.replaceWithTombstone(SUBSCRIPTION_STORAGE_KEY, credential && subscriptionTombstone(credential));
   }
 
   /**
-   * Keeps no token material: a readable record becomes a tombstone that still answers
-   * "not active", and a record that cannot be read is deleted.
+   * Keeps no token material: a readable record becomes its tombstone, which still
+   * answers "not active", and a record that cannot be read is deleted.
    */
-  private async replaceWithTombstone(key: string, tombstone: unknown): Promise<void> {
-    const ciphertext = tombstone === undefined ? undefined : await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, tombstone);
+  async revoke(kind: CredentialKind): Promise<void> {
+    const k = recordKind(kind);
+    const stored = await this.load(k).catch(() => undefined);
+    const ciphertext = stored && await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, k.tombstone(stored.record));
     await this.ctx.storage.transaction(async (txn) => {
-      if (ciphertext) await txn.put(key, ciphertext);
-      else await txn.delete(key);
+      if (ciphertext) await txn.put(k.storageKey, ciphertext);
+      else await txn.delete(k.storageKey);
       await bumpLifecycleGeneration(txn);
     });
     await this.ctx.storage.deleteAlarm();
     this.notifyChange();
   }
 
-  /** Delete subscription credential ciphertext + alarm (idempotent; no D1 required). */
-  async clearSubscriptionStorage(): Promise<{ cleared: boolean }> {
+  /** Deletes the record of a connection whose D1 row no longer exists. Idempotent. */
+  async purge(kind: CredentialKind): Promise<{ cleared: boolean }> {
+    const k = recordKind(kind);
     let cleared = false;
     await this.ctx.storage.transaction(async (txn) => {
-      cleared = (await txn.get(SUBSCRIPTION_STORAGE_KEY)) !== undefined;
-      await txn.delete(SUBSCRIPTION_STORAGE_KEY);
+      cleared = (await txn.get(k.storageKey)) !== undefined;
+      await txn.delete(k.storageKey);
       await bumpLifecycleGeneration(txn);
     });
     await this.ctx.storage.deleteAlarm();
@@ -173,24 +239,18 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     if(await this.personalVault.alarm()) return;
-    const subscription = await this.loadSubscriptionSnapshot().catch(() => undefined);
-    if (subscription) {
-      await this.alarmSubscription(subscription);
+    for (const k of [recordKind("grok"), recordKind("codex")]) {
+      const snapshot = await this.load(k).catch(() => undefined);
+      if (!snapshot) continue;
+      if (snapshot.record.status !== "active") break;
+      try {
+        await this.ensureFresh(k, snapshot);
+      } catch (error) {
+        if (!isSettledRefresh(error)) throw error;
+      }
       return;
     }
-
-    const snapshot = await this.loadCodexSnapshot().catch(() => undefined);
-    if (!snapshot || snapshot.token.status !== "active") {
-      await this.ctx.storage.deleteAlarm();
-      return;
-    }
-
-    try {
-      await this.ensureFreshSharedToken(snapshot);
-    } catch (error) {
-      if (isSettledRefresh(error)) return;
-      throw error;
-    }
+    await this.ctx.storage.deleteAlarm();
   }
 
   private async asResult<T>(run: () => Promise<T>): Promise<TokenResult<T>> {
@@ -203,143 +263,64 @@ export class TokenAuthority extends DurableObject<Env> {
     }
   }
 
-  private async alarmSubscription(snapshot: SubscriptionSnapshot): Promise<void> {
-    if (snapshot.credential.status !== "active") {
-      await this.ctx.storage.deleteAlarm();
-      return;
+  /** Expired or near expiry without refresh material: reconnect required, and a local failure. */
+  private async ensureFresh(k: RecordKind<LifecycleRecord>, snapshot: Snapshot<LifecycleRecord>): Promise<LifecycleRecord> {
+    if (!this.expiresWithinRefreshLead(snapshot.record.expires_at)) return snapshot.record;
+    if (!snapshot.record.refresh_token) {
+      if (!await this.commitReauth(k, snapshot)) throw lifecycleChanged();
+      throw reauthRequired();
     }
-    try {
-      await this.ensureFreshSubscriptionCredential(snapshot);
-    } catch (error) {
-      if (isSettledRefresh(error)) return;
-      throw error;
-    }
+    return this.refreshShared(k, snapshot);
   }
 
-  /**
-   * Centralized expiry policy for ChatGPT shared tokens.
-   * Expired/near-expiry without refresh → reauth_required and local fail.
-   */
-  private async ensureFreshSharedToken(snapshot: CodexSnapshot): Promise<CodexToken> {
-    if (!this.expiresWithinRefreshLead(snapshot.token.expires_at)) return snapshot.token;
-    if (!snapshot.token.refresh_token) {
-      if (!await this.commitCodexReauth(snapshot)) throw lifecycleChanged();
-      throw new HttpError(401, "Codex auth expired and has no refresh token", "authentication_error", "reauth_required");
-    }
-    return this.refreshOnceShared(snapshot);
-  }
-
-  private async ensureFreshSubscriptionCredential(snapshot: SubscriptionSnapshot): Promise<SubscriptionCredential> {
-    if (!this.expiresWithinRefreshLead(snapshot.credential.expires_at)) return snapshot.credential;
-    if (!snapshot.credential.refresh_token) {
-      if (!await this.commitSubscriptionReauth(snapshot)) throw lifecycleChanged();
-      throw new HttpError(
-        401,
-        "Subscription credential expired and has no refresh token",
-        "authentication_error",
-        "reauth_required"
-      );
-    }
-    return this.refreshSubscriptionOnceShared(snapshot);
-  }
-
-  private refreshOnceShared(snapshot: CodexSnapshot): Promise<CodexToken> {
-    return this.singleFlight(
-      () => this.codexRefresh,
-      (slot) => { this.codexRefresh = slot; },
-      snapshot.generation,
-      () => this.refreshOnce(snapshot)
-    );
-  }
-
-  private async refreshOnce(snapshot: CodexSnapshot): Promise<CodexToken> {
-    try {
-      const refreshed = await refreshCodexToken(this.deps, snapshot.token, this.deps.now());
-      if (!await this.commitCodexCandidate(snapshot.generation, refreshed)) throw lifecycleChanged();
-      return refreshed;
-    } catch (error) {
-      if (error instanceof HttpError && error.code === "credential_lifecycle_changed") throw error;
-      if (!(error instanceof HttpError && error.code === "reauth_required")) throw error;
-      if (!await this.commitCodexReauth(snapshot)) throw lifecycleChanged();
-      throw codexReauthRequired();
-    }
-  }
-
-  private refreshSubscriptionOnceShared(snapshot: SubscriptionSnapshot): Promise<SubscriptionCredential> {
-    return this.singleFlight(
-      () => this.subscriptionRefresh,
-      (slot) => { this.subscriptionRefresh = slot; },
-      snapshot.generation,
-      () => this.refreshSubscriptionOnce(snapshot)
-    );
-  }
-
-  private singleFlight<T>(
-    read: () => { generation: number; promise: Promise<T> } | undefined,
-    write: (slot: { generation: number; promise: Promise<T> } | undefined) => void,
-    generation: number,
-    run: () => Promise<T>
-  ): Promise<T> {
-    const current = read();
-    if (current?.generation === generation) return current.promise;
-    const promise = run().finally(() => {
-      if (read()?.promise === promise) write(undefined);
+  /** One provider refresh per record generation; callers of the same generation share it. */
+  private refreshShared(k: RecordKind<LifecycleRecord>, snapshot: Snapshot<LifecycleRecord>): Promise<LifecycleRecord> {
+    const current = this.refreshes.get(k.storageKey);
+    if (current?.generation === snapshot.generation) return current.promise;
+    const promise = this.refreshOnce(k, snapshot).finally(() => {
+      if (this.refreshes.get(k.storageKey)?.promise === promise) this.refreshes.delete(k.storageKey);
     });
-    write({ generation, promise });
+    this.refreshes.set(k.storageKey, { generation: snapshot.generation, promise });
     return promise;
   }
 
-  private async refreshSubscriptionOnce(snapshot: SubscriptionSnapshot): Promise<SubscriptionCredential> {
+  private async refreshOnce(k: RecordKind<LifecycleRecord>, snapshot: Snapshot<LifecycleRecord>): Promise<LifecycleRecord> {
     try {
-      const refreshed = await refreshGrokOidcToken(this.deps, snapshot.credential, this.deps.now());
-      if (!await this.commitSubscriptionCandidate(snapshot.generation, refreshed)) throw lifecycleChanged();
+      const refreshed = await k.refresh(this.deps, snapshot.record, this.deps.now());
+      if (!await this.commitCandidate(k, snapshot.generation, refreshed)) throw lifecycleChanged();
       return refreshed;
     } catch (error) {
       if (error instanceof HttpError && error.code === "credential_lifecycle_changed") throw error;
-      const classified = classifyGrokRefreshFailure(error);
-      if (classified.permanent) {
-        const marked = await this.commitSubscriptionReauth(snapshot);
-        console.error(JSON.stringify({
-          event: "subscription_refresh_failed",
-          account_id: snapshot.credential.account_id,
-          failure_code: marked ? "reauth_required" : "credential_lifecycle_changed",
-          permanent: true
-        }));
-        if (!marked) throw lifecycleChanged();
-        throw subscriptionReauthRequired();
-      }
+      const code = error instanceof HttpError ? error.code : undefined;
+      const permanent = code !== undefined && k.permanentFailures.has(code);
+      const marked = permanent && await this.commitReauth(k, snapshot);
       console.error(JSON.stringify({
-        event: "subscription_refresh_failed",
-        account_id: snapshot.credential.account_id,
-        failure_code: classified.code,
-        permanent: false
+        event: "credential_refresh_failed",
+        kind: k.kind,
+        credential_id: k.id(snapshot.record),
+        failure_code: permanent ? (marked ? "reauth_required" : "credential_lifecycle_changed") : code ?? "unclassified",
+        permanent
       }));
-      throw error;
+      if (!permanent) throw error;
+      if (!marked) throw lifecycleChanged();
+      throw reauthRequired();
     }
   }
 
-  private async commitCodexCandidate(generation: number, refreshed: CodexToken): Promise<boolean> {
-    if (await this.currentGeneration() !== generation || await this.terminalCodex(refreshed.auth_id)) return false;
+  private async commitCandidate(k: RecordKind<LifecycleRecord>, generation: number, refreshed: LifecycleRecord): Promise<boolean> {
+    const id = k.id(refreshed);
+    if (await this.currentGeneration() !== generation || await this.terminal(k, id)) return false;
     const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, refreshed);
-    if (!await this.storeIfCurrent(TOKEN_STORAGE_KEY, generation, ciphertext)) return false;
+    if (!await this.storeIfCurrent(k.storageKey, generation, ciphertext)) return false;
     let projected = false;
     try {
-      projected = await projectCodexRefreshIfMutable(this.env, refreshed.auth_id, {
-        account_id: refreshed.account_id,
-        email: refreshed.email,
-        expires_at: refreshed.expires_at,
-        last_refresh_at: refreshed.last_refresh_at,
-        status: refreshed.status
-      }, this.deps.now());
+      projected = await projectCredential(this.env, k.kind, id, k.projection(refreshed), this.deps.now(), true);
     } catch {
-      console.error(JSON.stringify({
-        event: "token_authority_d1_projection_failed",
-        auth_id: refreshed.auth_id
-      }));
-      projected = !await this.terminalCodex(refreshed.auth_id);
+      console.error(JSON.stringify({ event: "credential_projection_failed", kind: k.kind, credential_id: id }));
+      projected = !await this.terminal(k, id);
     }
-    if (!projected || await this.currentGeneration() !== generation || await this.terminalCodex(refreshed.auth_id)) {
-      await this.revokeCodexIfCurrent(generation, refreshed);
+    if (!projected || await this.currentGeneration() !== generation || await this.terminal(k, id)) {
+      await this.revokeIfCurrent(k, generation, refreshed);
       return false;
     }
     this.notifyChange();
@@ -351,53 +332,14 @@ export class TokenAuthority extends DurableObject<Env> {
     return true;
   }
 
-  private async commitSubscriptionCandidate(
-    generation: number,
-    refreshed: SubscriptionCredential
-  ): Promise<boolean> {
-    if (await this.currentGeneration() !== generation || await this.terminalSubscription(refreshed.account_id)) {
-      return false;
-    }
-    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, refreshed);
-    if (!await this.storeIfCurrent(SUBSCRIPTION_STORAGE_KEY, generation, ciphertext)) return false;
-    let projected = false;
-    try {
-      projected = await projectSubscriptionRefreshIfMutable(this.env, refreshed.account_id, {
-        status: refreshed.status,
-        upstream_account_id: refreshed.account_ref ?? null,
-        expires_at: refreshed.expires_at ?? null,
-        last_refresh_at: refreshed.last_refresh_at ?? null
-      }, this.deps.now());
-    } catch {
-      console.error(JSON.stringify({
-        event: "subscription_d1_projection_failed",
-        account_id: refreshed.account_id
-      }));
-      projected = !await this.terminalSubscription(refreshed.account_id);
-    }
-    if (!projected || await this.currentGeneration() !== generation || await this.terminalSubscription(refreshed.account_id)) {
-      await this.revokeSubscriptionIfCurrent(generation, refreshed);
-      return false;
-    }
-    this.notifyChange();
-    try {
-      await this.scheduleRefresh(refreshed);
-    } catch {
-      // best-effort
-    }
-    return true;
-  }
-
-  private async commitCodexReauth(snapshot: CodexSnapshot): Promise<boolean> {
-    if (await this.currentGeneration() !== snapshot.generation || await this.terminalCodex(snapshot.token.auth_id)) {
-      return false;
-    }
-    const next: CodexToken = { ...snapshot.token, status: "reauth_required" };
-    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, next);
-    if (!await this.storeIfCurrent(TOKEN_STORAGE_KEY, snapshot.generation, ciphertext)) return false;
-    const marked = await markCodexAuthReauthRequiredIfMutable(this.env, snapshot.token.auth_id, this.deps.now());
-    if (!marked || await this.terminalCodex(snapshot.token.auth_id)) {
-      await this.revokeCodexIfCurrent(snapshot.generation, snapshot.token);
+  private async commitReauth(k: RecordKind<LifecycleRecord>, snapshot: Snapshot<LifecycleRecord>): Promise<boolean> {
+    const id = k.id(snapshot.record);
+    if (await this.currentGeneration() !== snapshot.generation || await this.terminal(k, id)) return false;
+    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...snapshot.record, status: "reauth_required" });
+    if (!await this.storeIfCurrent(k.storageKey, snapshot.generation, ciphertext)) return false;
+    const marked = await markReauthRequired(this.env, k.kind, id, this.deps.now());
+    if (!marked || await this.terminal(k, id)) {
+      await this.revokeIfCurrent(k, snapshot.generation, snapshot.record);
       return false;
     }
     this.notifyChange();
@@ -405,78 +347,23 @@ export class TokenAuthority extends DurableObject<Env> {
     return true;
   }
 
-  private async commitSubscriptionReauth(snapshot: SubscriptionSnapshot): Promise<boolean> {
-    if (
-      await this.currentGeneration() !== snapshot.generation
-      || await this.terminalSubscription(snapshot.credential.account_id)
-    ) return false;
-    const next: SubscriptionCredential = { ...snapshot.credential, status: "reauth_required" };
-    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, next);
-    if (!await this.storeIfCurrent(SUBSCRIPTION_STORAGE_KEY, snapshot.generation, ciphertext)) return false;
-    const marked = await markSubscriptionReauthRequiredIfMutable(
-      this.env,
-      snapshot.credential.account_id,
-      this.deps.now()
-    );
-    if (!marked || await this.terminalSubscription(snapshot.credential.account_id)) {
-      await this.revokeSubscriptionIfCurrent(snapshot.generation, snapshot.credential);
-      return false;
-    }
-    this.notifyChange();
-    await this.ctx.storage.deleteAlarm();
-    return true;
+  private async revokeIfCurrent(k: RecordKind<LifecycleRecord>, generation: number, record: LifecycleRecord): Promise<void> {
+    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, k.tombstone(record));
+    if (await this.storeIfCurrent(k.storageKey, generation, ciphertext)) await this.ctx.storage.deleteAlarm();
   }
 
-  private async revokeCodexIfCurrent(generation: number, token: CodexToken): Promise<void> {
-    await this.revokeIfCurrent(TOKEN_STORAGE_KEY, generation, codexTombstone(token));
-  }
-
-  private async revokeSubscriptionIfCurrent(generation: number, credential: SubscriptionCredential): Promise<void> {
-    await this.revokeIfCurrent(SUBSCRIPTION_STORAGE_KEY, generation, subscriptionTombstone(credential));
-  }
-
-  private async revokeIfCurrent(key: string, generation: number, value: unknown): Promise<void> {
-    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, value);
-    if (await this.storeIfCurrent(key, generation, ciphertext)) await this.ctx.storage.deleteAlarm();
-  }
-
-  private async loadCodexSnapshot(): Promise<CodexSnapshot> {
-    const { encrypted, generation } = await this.readV1Snapshot(TOKEN_STORAGE_KEY, new HttpError(401, "Codex auth is not configured", "authentication_error", "missing_codex_auth"));
-    return { token: await decryptJson<CodexToken>(this.env.TOKEN_ENCRYPTION_KEY_V1, encrypted), generation };
-  }
-
-  private async loadSubscriptionSnapshot(): Promise<SubscriptionSnapshot> {
-    const { encrypted, generation } = await this.readV1Snapshot(SUBSCRIPTION_STORAGE_KEY, new HttpError(401, "Subscription credential is not configured", "authentication_error", "missing_subscription_credential"));
-    return { credential: await decryptJson<SubscriptionCredential>(this.env.TOKEN_ENCRYPTION_KEY_V1, encrypted), generation };
-  }
-
-  private async readV1Snapshot(key: string, missing: HttpError): Promise<{ encrypted: TokenCiphertext; generation: number }> {
+  private async load(k: RecordKind<LifecycleRecord>): Promise<Snapshot<LifecycleRecord>> {
     let encrypted: TokenCiphertext | undefined;
     let generation = 0;
     await this.ctx.storage.transaction(async (txn) => {
-      encrypted = await txn.get<TokenCiphertext>(key);
+      encrypted = await txn.get<TokenCiphertext>(k.storageKey);
       generation = generationValue(await txn.get<number>(LIFECYCLE_GENERATION_KEY));
     });
-    if (!encrypted) throw missing;
+    if (!encrypted) throw new HttpError(401, "Credential is not configured", "authentication_error", k.missingCode);
     if (encrypted.kid !== "v1") {
       throw new HttpError(500, "Unsupported token encryption key version", "server_error", "unsupported_token_kid");
     }
-    return { encrypted, generation };
-  }
-
-  private async loadToken(): Promise<CodexToken> {
-    return (await this.loadCodexSnapshot()).token;
-  }
-
-  private async loadSubscriptionCredential(): Promise<SubscriptionCredential> {
-    return (await this.loadSubscriptionSnapshot()).credential;
-  }
-
-  private async replaceSecret(key: string, ciphertext: TokenCiphertext): Promise<void> {
-    await this.ctx.storage.transaction(async (txn) => {
-      await txn.put(key, ciphertext);
-      await bumpLifecycleGeneration(txn);
-    });
+    return { record: await decryptJson<LifecycleRecord>(this.env.TOKEN_ENCRYPTION_KEY_V1, encrypted), generation };
   }
 
   private async storeIfCurrent(key: string, generation: number, ciphertext: TokenCiphertext): Promise<boolean> {
@@ -493,61 +380,12 @@ export class TokenAuthority extends DurableObject<Env> {
     return generationValue(await this.ctx.storage.get<number>(LIFECYCLE_GENERATION_KEY));
   }
 
-  private async terminalCodex(authId: string): Promise<boolean> {
-    return credentialDisconnected(await readCodexAuthStatus(this.env, authId));
-  }
-
-  private async terminalSubscription(accountId: string): Promise<boolean> {
-    return credentialDisconnected(await readSubscriptionAccountStatus(this.env, accountId));
-  }
-
-  private async syncD1(token: CodexToken): Promise<void> {
-    await updateCodexAuthAfterRefresh(this.env, token.auth_id, {
-      account_id: token.account_id,
-      email: token.email,
-      expires_at: token.expires_at,
-      last_refresh_at: token.last_refresh_at,
-      status: token.status
-    }, this.deps.now());
-    this.notifyChange();
-  }
-
-  private async syncSubscriptionD1(credential: SubscriptionCredential): Promise<void> {
-    await updateSubscriptionAccountMetadata(this.env, credential.account_id, {
-      status: credential.status,
-      upstream_account_id: credential.account_ref ?? null,
-      expires_at: credential.expires_at ?? null,
-      last_refresh_at: credential.last_refresh_at ?? null
-    }, this.deps.now());
-    this.notifyChange();
+  private async terminal(k: RecordKind<LifecycleRecord>, id: string): Promise<boolean> {
+    return credentialDisconnected(await readCredentialStatus(this.env, k.kind, id));
   }
 
   private notifyChange(): void {
     if (this.env.CREDENTIAL_EVENTS) this.ctx.waitUntil(notifyCredentialChange(this.env));
-  }
-
-  private assertUsable(token: CodexToken): void {
-    if (token.status === "reauth_required") {
-      throw codexReauthRequired();
-    }
-    if (token.status !== "active") {
-      throw new HttpError(401, "Codex auth is not active", "authentication_error", "codex_auth_inactive");
-    }
-    if (!token.access_token) {
-      throw new HttpError(401, "Codex auth does not have an access token", "authentication_error", "missing_access_token");
-    }
-  }
-
-  private assertSubscriptionUsable(credential: SubscriptionCredential): void {
-    if (credential.status === "reauth_required") {
-      throw subscriptionReauthRequired();
-    }
-    if (credential.status !== "active") {
-      throw new HttpError(401, "Subscription account is not active", "authentication_error", "subscription_inactive");
-    }
-    if (!credential.access_token) {
-      throw new HttpError(401, "Subscription credential is missing an access token", "authentication_error", "missing_access_token");
-    }
   }
 
   private expiresWithinRefreshLead(expiresAt?: string | null): boolean {
@@ -555,13 +393,9 @@ export class TokenAuthority extends DurableObject<Env> {
     return expires !== undefined && expires - this.deps.now().getTime() <= REFRESH_LEAD_MS;
   }
 
-  private async scheduleRefresh(credential: { refresh_token?: string; status: string; expires_at?: string }): Promise<void> {
-    if (!credential.refresh_token || credential.status !== "active") {
-      await this.ctx.storage.deleteAlarm();
-      return;
-    }
-    const expiresAt = parseIsoMillis(credential.expires_at);
-    if (expiresAt === undefined) {
+  private async scheduleRefresh(record: LifecycleRecord): Promise<void> {
+    const expiresAt = parseIsoMillis(record.expires_at);
+    if (!record.refresh_token || record.status !== "active" || expiresAt === undefined) {
       await this.ctx.storage.deleteAlarm();
       return;
     }
@@ -570,30 +404,56 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 }
 
+function assertUsable(k: RecordKind<LifecycleRecord>, record: LifecycleRecord): void {
+  if (record.status === "reauth_required") throw reauthRequired();
+  if (record.status !== "active") {
+    throw new HttpError(401, "Credential is not active", "authentication_error", k.inactiveCode);
+  }
+  if (!record.access_token) {
+    throw new HttpError(401, "Credential is missing an access token", "authentication_error", "missing_access_token");
+  }
+}
+
+/**
+ * Writes the record's projection to its `credentials` row. A retiring row keeps its status.
+ * With `ifConnected`, a disconnected row is authoritative and is not rewritten.
+ */
+async function projectCredential(
+  env: Env, kind: CredentialKind, id: string, projection: CredentialProjection, now: Date, ifConnected: boolean
+): Promise<boolean> {
+  const columns = PROJECTED_COLUMNS.filter((column) => projection[column] !== undefined);
+  const assignments = [
+    "status = CASE WHEN status = 'retiring' THEN status ELSE COALESCE(?, status) END",
+    ...columns.map((column) => `${column} = ?`),
+    "updated_at = ?"
+  ];
+  const result = await env.DB.prepare(
+    `UPDATE credentials SET ${assignments.join(", ")}
+     WHERE id = ? AND ${credentialKindSql(kind)}${ifConnected ? ` AND ${CREDENTIAL_CONNECTED_SQL}` : ""}`
+  ).bind(projection.status ?? null, ...columns.map((column) => projection[column]), nowIso(now), id).run();
+  return d1ChangeCount(result) > 0;
+}
+
+async function markReauthRequired(env: Env, kind: CredentialKind, id: string, now: Date): Promise<boolean> {
+  const result = await env.DB.prepare(
+    `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
+     WHERE id = ? AND ${credentialKindSql(kind)} AND ${CREDENTIAL_CONNECTED_SQL}`
+  ).bind(nowIso(now), id).run();
+  return d1ChangeCount(result) > 0;
+}
+
+async function readCredentialStatus(env: Env, kind: CredentialKind, id: string): Promise<string | null> {
+  const row = await env.DB.prepare(`SELECT status FROM credentials WHERE id = ? AND ${credentialKindSql(kind)}`)
+    .bind(id).first<{ status: string }>();
+  return row?.status ?? null;
+}
+
 async function bumpLifecycleGeneration(txn: { get<T>(key: string): Promise<T | undefined>; put(key: string, value: number): Promise<void> }): Promise<void> {
   await txn.put(LIFECYCLE_GENERATION_KEY, generationValue(await txn.get<number>(LIFECYCLE_GENERATION_KEY)) + 1);
 }
 
-/** A revoked record keeps its identity and status and no token material. */
-function codexTombstone(token: CodexToken): CodexToken {
-  return { auth_id: token.auth_id, access_token: "", status: "revoked" };
-}
-
-function subscriptionTombstone(credential: SubscriptionCredential): SubscriptionCredential {
-  return {
-    account_id: credential.account_id,
-    capability_source: credential.capability_source,
-    access_token: "",
-    status: "revoked"
-  };
-}
-
-function codexReauthRequired(): HttpError {
-  return new HttpError(401, "Codex auth requires reauthorization", "authentication_error", "reauth_required");
-}
-
-function subscriptionReauthRequired(): HttpError {
-  return new HttpError(401, "Subscription requires reauthorization", "authentication_error", "reauth_required");
+function reauthRequired(): HttpError {
+  return new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
 }
 
 function generationValue(value: unknown): number {
@@ -611,38 +471,4 @@ function isSettledRefresh(error: unknown): boolean {
 
 function missingAccessToken(): HttpError {
   return new HttpError(400, "access_token is required", "invalid_request_error", "missing_access_token");
-}
-
-function normalizeToken(token: CodexToken, now = new Date()): CodexToken {
-  if (!token.auth_id) {
-    throw new HttpError(400, "auth_id is required", "invalid_request_error", "missing_auth_id");
-  }
-  if (!token.access_token) {
-    throw missingAccessToken();
-  }
-  return {
-    ...token,
-    last_refresh_at: token.last_refresh_at ?? nowIso(now)
-  };
-}
-
-function normalizeSubscriptionCredential(
-  credential: SubscriptionCredential,
-  now = new Date()
-): SubscriptionCredential {
-  if (!credential.account_id) {
-    throw new HttpError(400, "account_id is required", "invalid_request_error", "missing_account_id");
-  }
-  if (!credential.access_token) {
-    throw missingAccessToken();
-  }
-  const source = credential.capability_source as CapabilitySource;
-  if (source !== "chatgpt" && source !== "grok") {
-    throw new HttpError(400, "capability_source is invalid", "invalid_request_error", "invalid_capability_source");
-  }
-  return {
-    ...credential,
-    status: credential.status || "active",
-    last_refresh_at: credential.last_refresh_at ?? nowIso(now)
-  };
 }

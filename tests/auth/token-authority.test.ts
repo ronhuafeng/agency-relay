@@ -2,83 +2,359 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { decryptJson, encryptJson } from "../../src/crypto";
 import { SHARED_CODEX_AUTH_ID } from "../../src/codex/credential-store";
-import { TokenAuthority } from "../../src/auth/token-authority";
+import { TokenAuthority, type TokenRecords } from "../../src/auth/token-authority";
 import { readTokenResult, type TokenResult } from "../../src/auth/token-result";
+import type { CredentialKind } from "../../src/auth/credential-defaults";
 import type { SubscriptionCredential } from "../../src/auth/subscription-accounts";
 import type { TokenCiphertext } from "../../src/crypto";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
+const EXPIRED = "2026-06-24T00:00:00.000Z";
+const FUTURE = "2099-01-01T00:00:00.000Z";
+
+/** The two kinds of connection, each with its own stored shape, D1 row and error vocabulary. */
+const PROVIDERS = [
+  {
+    kind: "codex" as const,
+    key: "token",
+    id: SHARED_CODEX_AUTH_ID,
+    inactiveCode: "codex_auth_inactive",
+    transientCode: "codex_token_refresh_failed",
+    record: (overrides: Record<string, unknown> = {}) => ({
+      auth_id: SHARED_CODEX_AUTH_ID,
+      access_token: "old_access",
+      refresh_token: "old_refresh",
+      expires_at: EXPIRED,
+      status: "active",
+      ...overrides
+    }),
+    tombstone: { auth_id: SHARED_CODEX_AUTH_ID, access_token: "", status: "revoked" }
+  },
+  {
+    kind: "grok" as const,
+    key: "subscription_credential",
+    id: "sub_grok",
+    inactiveCode: "subscription_inactive",
+    transientCode: "grok_token_refresh_failed",
+    record: (overrides: Record<string, unknown> = {}) => ({
+      account_id: "sub_grok",
+      capability_source: "grok",
+      access_token: "old_access",
+      refresh_token: "old_refresh",
+      oidc_client_id: "grok-client",
+      expires_at: EXPIRED,
+      status: "active",
+      ...overrides
+    }),
+    tombstone: { account_id: "sub_grok", capability_source: "grok", access_token: "", status: "revoked" }
+  }
+];
+
+type Provider = (typeof PROVIDERS)[number];
+
+function save(fixture: TokenAuthorityFixture, provider: Provider, overrides: Record<string, unknown> = {}) {
+  return fixture.authority.save(provider.kind, provider.record(overrides) as TokenRecords[CredentialKind]);
+}
+
 describe("TokenAuthority", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
-  it("marks reauth_required when shared token is expired without refresh material", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-24T12:00:00.000Z"));
-    const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "stale_access",
-      expires_at: "2026-06-24T00:00:00.000Z",
-      status: "active"
+  describe.each(PROVIDERS)("one record lifecycle for $kind", (provider) => {
+    it("marks reauth_required locally when the record is expired without refresh material", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      await save(fixture, provider, { refresh_token: undefined });
+
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: "reauth_required" });
+      expect(fixture.db.statusOf(provider.id)).toBe("reauth_required");
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: "reauth_required" });
+      expect(fixture.fetchMock).not.toHaveBeenCalled();
     });
 
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-  });
+    it("returns an unexpired access token without refresh", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      await save(fixture, provider, { access_token: "current_access", expires_at: FUTURE });
 
-  it("returns an unexpired shared access token without refresh", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "current_access",
-      refresh_token: "refresh",
-      expires_at: "2099-06-24T01:00:00.000Z",
-      status: "active"
+      await expect(fixture.authority.fresh(provider.kind)).resolves.toMatchObject({ access_token: "current_access" });
+      expect(fixture.fetchMock).not.toHaveBeenCalled();
+      expect(fixture.storage.alarmAt).toBeTypeOf("number");
     });
 
-    await expect(fixture.authority.getFreshAccessToken()).resolves.toMatchObject({
-      access_token: "current_access"
-    });
-    expect(fixture.fetchMock).not.toHaveBeenCalled();
-    expect(fixture.storage.alarmAt).toBeTypeOf("number");
-  });
+    it.each(["active", "retiring"])("refreshes a %s connection once for concurrent callers and keeps its row status", async (status) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
+      const fixture = makeTokenAuthorityFixture({
+        fetch: async (_input, init) => {
+          expect(new URLSearchParams(String(init?.body)).get("refresh_token")).toBe("old_refresh");
+          return Response.json({ access_token: "new_access", refresh_token: "new_refresh", expires_in: 3600 });
+        }
+      });
+      await save(fixture, provider, { expires_at: "2026-07-26T00:05:00.000Z" });
+      fixture.db.setStatus(provider.id, status);
 
-  it("refreshes a shared token once for concurrent callers", async () => {
-    const fixture = makeTokenAuthorityFixture({
-      tokenResponse: {
+      const results = await Promise.all([
+        fixture.authority.fresh(provider.kind),
+        fixture.authority.fresh(provider.kind),
+        fixture.authority.fresh(provider.kind)
+      ]);
+
+      expect(results.map((result) => (result as unknown as { access_token: string }).access_token))
+        .toEqual(["new_access", "new_access", "new_access"]);
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
+      await expect(stored(fixture, provider)).resolves.toMatchObject({
         access_token: "new_access",
         refresh_token: "new_refresh",
-        expires_in: 3600
+        expires_at: "2026-07-26T01:00:00.000Z",
+        status: "active"
+      });
+      expect(fixture.db.row(provider.id)).toMatchObject({
+        status,
+        expires_at: "2026-07-26T01:00:00.000Z",
+        last_refresh_at: "2026-07-26T00:00:00.000Z"
+      });
+    });
+
+    it("uses alarm refresh and reschedules the next alarm", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
+      const fixture = makeTokenAuthorityFixture({
+        tokenResponse: { access_token: "alarm_access", refresh_token: "alarm_refresh", expires_in: 3600 }
+      });
+      await save(fixture, provider, { expires_at: "2026-07-26T00:00:30.000Z" });
+
+      await fixture.authority.alarm();
+
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
+      await expect(fixture.authority.fresh(provider.kind)).resolves.toMatchObject({ access_token: "alarm_access" });
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
+      expect(fixture.storage.alarmAt).toBeGreaterThanOrEqual(Date.parse("2026-07-26T00:50:00.000Z"));
+    });
+
+    it("fails closed for a persisted record without a current status", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      for (const status of [undefined, "unknown"]) {
+        // JSON drops an undefined status, as a record written without one would read back.
+        await fixture.storage.put(provider.key, await encryptJson("secret", provider.record({ expires_at: FUTURE, status })));
+
+        await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: provider.inactiveCode });
       }
     });
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "old_access",
-      refresh_token: "old_refresh",
-      expires_at: "2026-06-24T00:00:30.000Z",
-      status: "active"
+
+    it("marks reauth_required on a permanent refresh failure and blocks later callers", async () => {
+      const fixture = makeTokenAuthorityFixture({ refreshStatus: 400, refreshBody: { error: "invalid_grant" } });
+      await save(fixture, provider);
+
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: "reauth_required" });
+      expect(fixture.db.statusOf(provider.id)).toBe("reauth_required");
+      await expect(stored(fixture, provider)).resolves.toMatchObject({ status: "reauth_required" });
+      expect(fixture.storage.alarmAt).toBeUndefined();
+
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: "reauth_required" });
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    const results = await Promise.all([
-      fixture.authority.getFreshAccessToken(),
-      fixture.authority.getFreshAccessToken(),
-      fixture.authority.getFreshAccessToken()
-    ]);
+    it("treats an untyped failure as transient even when its message names invalid_grant", async () => {
+      const fixture = makeTokenAuthorityFixture({ fetch: async () => { throw new Error("connection reset: invalid_grant"); } });
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await save(fixture, provider);
 
-    expect(results.map((result) => (result as unknown as { access_token: string }).access_token)).toEqual(["new_access", "new_access", "new_access"]);
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-    expect(fixture.db.lastRefresh?.status).toBe("active");
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toBeDefined();
+      expect(fixture.db.statusOf(provider.id)).toBe("active");
+      await expect(stored(fixture, provider)).resolves.toMatchObject({ status: "active", access_token: "old_access" });
+      expect(fixture.storage.alarmAt).toBeTypeOf("number");
+    });
+
+    it("returns a plain transient failure without provider text and stays retryable", async () => {
+      const marker = "provider-body-marker";
+      const fixture = makeTokenAuthorityFixture({ refreshStatus: 502, refreshBody: { error: "server_error", error_description: marker } });
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await save(fixture, provider);
+
+      const result = structuredClone(await fixture.raw.refreshNow(provider.kind));
+      expect(result).toEqual({ ok: false, error: { source: "provider", status: 502, code: provider.transientCode } });
+      expect(JSON.stringify(result)).not.toContain(marker);
+      expect(result).not.toBeInstanceOf(Error);
+      expect(log.mock.calls.flat().join(" ")).not.toContain(marker);
+      expect(log).toHaveBeenCalledWith(JSON.stringify({
+        event: "credential_refresh_failed",
+        kind: provider.kind,
+        credential_id: provider.id,
+        failure_code: provider.transientCode,
+        permanent: false
+      }));
+      expect(fixture.db.statusOf(provider.id)).toBe("active");
+      expect(fixture.storage.alarmAt).toBeTypeOf("number");
+
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: provider.transientCode });
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("notifies only after reconnect status is stored, without changing the token failure", async () => {
+      const observed: string[] = [];
+      const fixture = makeTokenAuthorityFixture({
+        refreshStatus: 400, refreshBody: { error: "invalid_grant" },
+        notify: async () => { observed.push(fixture.db.statusOf(provider.id) ?? "missing"); }
+      });
+      await save(fixture, provider);
+      await expect(fixture.authority.refreshNow(provider.kind)).rejects.toMatchObject({ code: "reauth_required" });
+      await Promise.all(fixture.notifications);
+      expect(observed).toEqual(["active", "reauth_required"]);
+      expect(fixture.db.statusOf(provider.id)).toBe("reauth_required");
+    });
+
+    it("does not wait for notification delivery before completing a refresh", async () => {
+      let release!: () => void;
+      const delivered = new Promise<void>(done => { release = done; });
+      const fixture = makeTokenAuthorityFixture({ notify: () => delivered });
+      try {
+        await save(fixture, provider);
+        await expect(fixture.authority.refreshNow(provider.kind)).resolves.toEqual({ refresh_available: true });
+        expect(fixture.db.statusOf(provider.id)).toBe("active");
+        expect(fixture.notifications).toHaveLength(2);
+      } finally { release(); await Promise.all(fixture.notifications); }
+    });
+
+    it("revokes the record to a tombstone that keeps no token material", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      await save(fixture, provider, { id_token: "old_id", expires_at: FUTURE });
+      expect(fixture.storage.alarmAt).toBeTypeOf("number");
+
+      await fixture.authority.revoke(provider.kind);
+
+      await expect(stored(fixture, provider)).resolves.toEqual(provider.tombstone);
+      expect(fixture.storage.alarmAt).toBeUndefined();
+      await expect(fixture.authority.fresh(provider.kind)).rejects.toMatchObject({ code: provider.inactiveCode });
+      await expect(fixture.authority.refreshNow(provider.kind)).rejects.toMatchObject({ code: provider.inactiveCode });
+      expect(fixture.fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("does not let an older refresh restore a revoked record or its alarm", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      const gate = holdFetch(fixture);
+      await save(fixture, provider);
+
+      const refresh = fixture.authority.refreshNow(provider.kind);
+      await gate.entered;
+      await fixture.authority.revoke(provider.kind);
+      gate.release();
+
+      await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
+      await expect(stored(fixture, provider)).resolves.toEqual(provider.tombstone);
+      expect(fixture.storage.alarmAt).toBeUndefined();
+      expect(fixture.db.row(provider.id)).toMatchObject({ status: "active", expires_at: EXPIRED });
+    });
+
+    it("does not let an older refresh restore a D1 revocation when cleanup did not run", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      const gate = holdFetch(fixture);
+      await save(fixture, provider);
+
+      const refresh = fixture.authority.refreshNow(provider.kind);
+      await gate.entered;
+      fixture.db.setStatus(provider.id, "revoked");
+      gate.release();
+
+      await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
+      expect(fixture.db.statusOf(provider.id)).toBe("revoked");
+      await expect(stored(fixture, provider)).resolves.toMatchObject({ status: "active", access_token: "old_access" });
+    });
+
+    it("does not let an older refresh overwrite a newer saved record", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      const gate = holdFetch(fixture);
+      await save(fixture, provider);
+      const refresh = fixture.authority.refreshNow(provider.kind);
+      await gate.entered;
+      await save(fixture, provider, { access_token: "saved_access", refresh_token: "saved_refresh", expires_at: FUTURE });
+      gate.release();
+
+      await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
+      await expect(fixture.authority.fresh(provider.kind)).resolves.toMatchObject({ access_token: "saved_access" });
+      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not let an older permanent failure mark a newer record reauth_required", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      const gate = holdFetch(fixture, () => Response.json({ error: "invalid_grant" }, { status: 400 }));
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await save(fixture, provider);
+      const refresh = fixture.authority.refreshNow(provider.kind);
+      await gate.entered;
+      await save(fixture, provider, { access_token: "saved_access", refresh_token: "saved_refresh", expires_at: FUTURE });
+      gate.release();
+
+      await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
+      expect(fixture.db.statusOf(provider.id)).toBe("active");
+      await expect(stored(fixture, provider)).resolves.toMatchObject({ status: "active", access_token: "saved_access" });
+    });
+
+    it("does not join a new record to an older in-flight refresh", async () => {
+      let releaseFirst: (() => void) | undefined;
+      let releaseSecond: (() => void) | undefined;
+      let enteredFirst: (() => void) | undefined;
+      let enteredSecond: (() => void) | undefined;
+      const firstEntered = new Promise<void>((resolve) => { enteredFirst = resolve; });
+      const secondEntered = new Promise<void>((resolve) => { enteredSecond = resolve; });
+      const fixture = makeTokenAuthorityFixture({
+        fetch: async () => {
+          if (!releaseFirst) {
+            enteredFirst?.();
+            await new Promise<void>((resolve) => { releaseFirst = resolve; });
+            return Response.json({ access_token: "stale_access", refresh_token: "stale_refresh", expires_in: 3600 });
+          }
+          enteredSecond?.();
+          await new Promise<void>((resolve) => { releaseSecond = resolve; });
+          return Response.json({ access_token: "fresh_access", refresh_token: "fresh_refresh", expires_in: 3600 });
+        }
+      });
+      await save(fixture, provider);
+      const first = fixture.authority.refreshNow(provider.kind);
+      await firstEntered;
+      await save(fixture, provider, { access_token: "replacement_access", refresh_token: "replacement_refresh" });
+      const second = fixture.authority.fresh(provider.kind);
+      await secondEntered;
+      releaseFirst?.();
+      await expect(first).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
+      releaseSecond?.();
+      await expect(second).resolves.toMatchObject({ access_token: "fresh_access" });
+      await expect(stored(fixture, provider)).resolves.toMatchObject({ access_token: "fresh_access" });
+    });
+
+    it("does not let an older refresh recreate a purged record", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      const gate = holdFetch(fixture);
+      await save(fixture, provider);
+      const refresh = fixture.authority.refreshNow(provider.kind);
+      await gate.entered;
+      await expect(fixture.authority.purge(provider.kind)).resolves.toEqual({ cleared: true });
+      gate.release();
+
+      await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
+      expect(await fixture.storage.get(provider.key)).toBeUndefined();
+      expect(fixture.storage.alarmAt).toBeUndefined();
+      expect(fixture.db.statusOf(provider.id)).toBe("active");
+      await expect(fixture.authority.purge(provider.kind)).resolves.toEqual({ cleared: false });
+    });
   });
 
-  it("force refreshes an unexpired token without returning raw token values", async () => {
-    vi.useFakeTimers();
+  it("keeps ChatGPT row columns a new token does not report, and clears Grok ones a new credential lacks", async () => {
+    const fixture = makeTokenAuthorityFixture();
+    const [codex, grok] = PROVIDERS;
+    await save(fixture, codex!, { email: "admin@example.com", account_id: "acct_1", expires_at: FUTURE });
+    await save(fixture, codex!, { email: undefined, account_id: undefined, expires_at: FUTURE });
+    expect(fixture.db.row(codex!.id)).toMatchObject({ upstream_email: "admin@example.com", upstream_account_id: "acct_1" });
+
+    await save(fixture, grok!, { account_ref: "ref_1", expires_at: FUTURE });
+    expect(fixture.db.row(grok!.id)).toMatchObject({ upstream_account_id: "ref_1" });
+    await save(fixture, grok!, { expires_at: undefined });
+    expect(fixture.db.row(grok!.id)).toMatchObject({ upstream_account_id: null, expires_at: null });
+  });
+
+  it("force refreshes an unexpired ChatGPT token without returning raw token values", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-24T00:00:00.000Z"));
     const fixture = makeTokenAuthorityFixture({
       tokenResponse: {
@@ -93,131 +369,48 @@ describe("TokenAuthority", () => {
         expires_in: 7200
       }
     });
-    await fixture.authority.saveToken({
+    await fixture.authority.save("codex", {
       auth_id: SHARED_CODEX_AUTH_ID,
       access_token: "current_access",
       refresh_token: "current_refresh",
-      expires_at: "2099-06-24T01:00:00.000Z",
+      expires_at: FUTURE,
       status: "active"
     });
 
-    const result = await fixture.authority.refreshNow();
+    const result = await fixture.authority.refreshNow("codex");
 
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      refresh_available: true
-    });
+    expect(result).toEqual({ refresh_available: true });
     expect(JSON.stringify(result)).not.toContain("forced_access");
     expect(JSON.stringify(result)).not.toContain("forced_refresh");
-    expect(fixture.db.lastRefresh).toMatchObject({
-      account_id: "acct_forced",
-      email: "admin@example.com",
+    expect(fixture.db.row(SHARED_CODEX_AUTH_ID)).toMatchObject({
+      upstream_account_id: "acct_forced",
+      upstream_email: "admin@example.com",
       status: "active",
       expires_at: "2026-06-24T02:00:00.000Z",
       last_refresh_at: "2026-06-24T00:00:00.000Z"
     });
   });
 
-  it("rejects force refresh when no refresh token is stored", async () => {
+  it("rejects a ChatGPT force refresh when no refresh token is stored, without marking reconnect", async () => {
     const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.saveToken({
+    await fixture.authority.save("codex", {
       auth_id: SHARED_CODEX_AUTH_ID,
       access_token: "current_access",
-      expires_at: "2099-06-24T01:00:00.000Z",
+      expires_at: FUTURE,
       status: "active"
     });
 
-    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({
-      code: "missing_refresh_token"
-    });
+    await expect(fixture.authority.refreshNow("codex")).rejects.toMatchObject({ code: "missing_refresh_token" });
     expect(fixture.fetchMock).not.toHaveBeenCalled();
+    expect(fixture.db.statusOf(SHARED_CODEX_AUTH_ID)).toBe("active");
   });
 
-  it("uses alarm refresh and reschedules the next alarm", async () => {
-    const fixture = makeTokenAuthorityFixture({
-      tokenResponse: {
-        access_token: "alarm_access",
-        refresh_token: "alarm_refresh",
-        expires_in: 3600
-      }
-    });
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "old_access",
-      refresh_token: "old_refresh",
-      expires_at: "2026-06-24T00:00:30.000Z",
-      status: "active"
-    });
+  it("rejects a successful ChatGPT refresh response without a new access token", async () => {
+    const fixture = makeTokenAuthorityFixture({ tokenResponse: { refresh_token: "new_refresh", expires_in: 3600 } });
+    await fixture.authority.save("codex", expiredCodexToken());
 
-    await fixture.authority.alarm();
-
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-    await expect(fixture.authority.getFreshAccessToken()).resolves.toMatchObject({
-      access_token: "alarm_access"
-    });
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-    expect(fixture.storage.alarmAt).toBeGreaterThan(Date.parse("2026-06-24T00:40:00.000Z"));
-  });
-
-  it("rejects a successful refresh response without a new access token", async () => {
-    const fixture = makeTokenAuthorityFixture({
-      tokenResponse: {
-        refresh_token: "new_refresh",
-        expires_in: 3600
-      }
-    });
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "old_access",
-      refresh_token: "old_refresh",
-      expires_at: "2026-06-24T00:00:30.000Z",
-      status: "active"
-    });
-
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({
-      code: "missing_access_token"
-    });
-  });
-
-  it("fails closed for persisted tokens without a current status", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    for (const status of [undefined, "unknown"]) {
-      await fixture.storage.put("token", await encryptJson("secret", {
-        auth_id: SHARED_CODEX_AUTH_ID,
-        access_token: "stored_access",
-        ...(status === undefined ? {} : { status })
-      }));
-
-      await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({
-        code: "codex_auth_inactive"
-      });
-    }
-  });
-
-  it("marks reauth_required on invalid_grant and blocks later callers", async () => {
-    const fixture = makeTokenAuthorityFixture({
-      refreshStatus: 400,
-      refreshBody: { error: "invalid_grant" }
-    });
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "old_access",
-      refresh_token: "old_refresh",
-      expires_at: "2026-06-24T00:00:30.000Z",
-      status: "active"
-    });
-
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-    expect(fixture.db.status).toBe("reauth_required");
-    expect(fixture.storage.alarmAt).toBeUndefined();
-
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
+    await expect(fixture.authority.fresh("codex")).rejects.toMatchObject({ code: "missing_access_token" });
   });
 
   it.each([
@@ -228,352 +421,32 @@ describe("TokenAuthority", () => {
     [400, { error: { code: "refresh_token_invalidated" } }],
     [400, { error: { code: "invalid_grant" } }],
     [401, { error: "unknown_auth_rejection" }]
-  ])("persists reconnect status for a terminal OAuth response (%s, %j)", async (refreshStatus, refreshBody) => {
+  ])("persists ChatGPT reconnect status for a terminal OAuth response (%s, %j)", async (refreshStatus, refreshBody) => {
     const fixture = makeTokenAuthorityFixture({ refreshStatus, refreshBody });
-    expect((await fixture.raw.saveToken(expiredCodexToken())).ok).toBe(true);
-    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: "reauth_required" });
-    expect(fixture.db.status).toBe("reauth_required");
+    expect((await fixture.raw.save("codex", expiredCodexToken())).ok).toBe(true);
+    await expect(fixture.authority.refreshNow("codex")).rejects.toMatchObject({ code: "reauth_required" });
+    expect(fixture.db.statusOf(SHARED_CODEX_AUTH_ID)).toBe("reauth_required");
     expect(fixture.storage.alarmAt).toBeUndefined();
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({ code: "reauth_required" });
+    await expect(fixture.authority.fresh("codex")).rejects.toMatchObject({ code: "reauth_required" });
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies only after reconnect status is stored, without changing the token failure", async () => {
-    const observed: string[] = [];
-    const fixture = makeTokenAuthorityFixture({
-      refreshStatus: 401, refreshBody: { error: "refresh_token_invalidated" },
-      notify: async () => { observed.push(fixture.db.status ?? "missing"); }
-    });
-    await fixture.authority.saveToken(expiredCodexToken());
-    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: "reauth_required" });
-    await Promise.all(fixture.notifications);
-    expect(observed).toEqual(["active", "reauth_required"]);
-    expect(fixture.db.status).toBe("reauth_required");
-  });
+  it("marks Grok reauth_required on terminal invalid_client", async () => {
+    const fixture = makeTokenAuthorityFixture({ refreshStatus: 400, refreshBody: { error: "invalid_client" } });
+    await fixture.authority.save("grok", grokCredential());
 
-  it("does not wait for notification delivery before completing a credential refresh", async () => {
-    let release!: () => void;
-    const delivered = new Promise<void>(done => { release = done; });
-    const fixture = makeTokenAuthorityFixture({ notify: () => delivered });
-    try {
-      await fixture.authority.saveToken(expiredCodexToken());
-      await expect(fixture.authority.refreshNow()).resolves.toMatchObject({ refresh_available: true });
-      expect(fixture.db.status).toBe("active");
-      expect(fixture.notifications).toHaveLength(2);
-    } finally { release(); await Promise.all(fixture.notifications); }
-  });
-
-  it("marks reauth_required when SubscriptionCredential is expired without refresh", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-24T12:00:00.000Z"));
-    const fixture = makeTokenAuthorityFixture();
-    fixture.db.replaceSubscriptionAccount("sub_expired");
-    await fixture.authority.saveSubscriptionCredential({
-      account_id: "sub_expired",
-      capability_source: "grok",
-      access_token: "stale_sub_access",
-      expires_at: "2026-06-24T00:00:00.000Z",
-      status: "active"
-    });
-
-    // Local fail before any provider refresh fetch.
-    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-    expect(fixture.fetchMock).not.toHaveBeenCalled();
-    // Subsequent callers stay fail-closed.
-    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-  });
-
-  it.each(["active","retiring"])("refreshes a %s Grok connection without changing binding eligibility", async status => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
-    const fixture = makeTokenAuthorityFixture({
-      fetch: async (_input, init) => {
-        expect(new URLSearchParams(String(init?.body)).get("refresh_token")).toBe("old-grok-refresh");
-        return Response.json({
-          access_token: "new-grok-access",
-          refresh_token: "new-grok-refresh",
-          expires_in: 3600
-        });
-      }
-    });
-    await fixture.authority.saveSubscriptionCredential(grokCredential());
-    await fixture.db.binding.prepare("UPDATE credentials SET status=? WHERE id='sub_grok'").bind(status).run();
-
-    const results = await Promise.all([
-      fixture.authority.getFreshSubscriptionCredential(),
-      fixture.authority.getFreshSubscriptionCredential(),
-      fixture.authority.getFreshSubscriptionCredential()
-    ]);
-
-    expect(results.map((result) => (result as unknown as { access_token: string }).access_token)).toEqual([
-      "new-grok-access",
-      "new-grok-access",
-      "new-grok-access"
-    ]);
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-    expect(fixture.db.subscriptionStatus).toBe(status);
-    const encrypted = await fixture.storage.get<TokenCiphertext>("subscription_credential");
-    const stored = await decryptJson<SubscriptionCredential>("secret", encrypted!);
-    expect(stored).toMatchObject({
-      access_token: "new-grok-access",
-      refresh_token: "new-grok-refresh",
-      expires_at: "2026-07-26T01:00:00.000Z",
-      status: "active"
-    });
-    expect(fixture.db.subscriptionAccounts.get("sub_grok")).toMatchObject({
-      status,
-      last_refresh_at: "2026-07-26T00:00:00.000Z"
-    });
-  });
-
-  it.each(["invalid_grant", "invalid_client"])(
-    "marks Grok reauth_required on terminal %s and blocks later callers",
-    async (oauthError) => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
-      const fixture = makeTokenAuthorityFixture({
-        fetch: async () => {
-          return Response.json({ error: oauthError }, { status: 400 });
-        }
-      });
-      await fixture.authority.saveSubscriptionCredential(grokCredential());
-
-      await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-        code: "reauth_required"
-      });
-      expect(fixture.db.subscriptionStatus).toBe("reauth_required");
-      expect(fixture.storage.alarmAt).toBeUndefined();
-
-      await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-        code: "reauth_required"
-      });
-      expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-    }
-  );
-
-  it("leaves Grok active and retryable after a transient refresh failure", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
-    const fixture = makeTokenAuthorityFixture({
-      fetch: async () => {
-        return Response.json({ error: "temporarily_unavailable" }, { status: 503 });
-      }
-    });
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await fixture.authority.saveSubscriptionCredential(grokCredential());
-
-    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-      code: "grok_token_refresh_failed"
-    });
-    expect(fixture.db.subscriptionStatus).toBe("active");
-    expect(fixture.storage.alarmAt).toBeTypeOf("number");
-    expect(log).toHaveBeenCalledWith(JSON.stringify({
-      event: "subscription_refresh_failed",
-      account_id: "sub_grok",
-      failure_code: "grok_token_refresh_failed",
-      permanent: false
-    }));
-
-    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-      code: "grok_token_refresh_failed"
-    });
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("requires one reimport for legacy Grok credentials missing OIDC metadata", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
-    const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.saveSubscriptionCredential({
-      ...grokCredential(),
-      oidc_client_id: undefined
-    });
-
-    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({
-      code: "reauth_required"
-    });
-    expect(fixture.fetchMock).not.toHaveBeenCalled();
-    expect(fixture.db.subscriptionStatus).toBe("reauth_required");
-  });
-
-  it("returns a plain refresh failure without provider response text", async () => {
-    const marker = "provider-body-marker";
-    const fixture = makeTokenAuthorityFixture({
-      refreshStatus: 502,
-      refreshBody: { error: "server_error", error_description: marker }
-    });
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await fixture.raw.saveToken(expiredCodexToken())).ok).toBe(true);
-    const result = structuredClone(await fixture.raw.refreshNow());
-    expect(result).toEqual({
-      ok: false,
-      error: { source: "provider", status: 502, code: "codex_token_refresh_failed" }
-    });
-    expect(JSON.stringify(result)).not.toContain(marker);
-    expect(log.mock.calls.flat().join(" ")).not.toContain(marker);
-    expect(result).not.toBeInstanceOf(Error);
-    expect(fixture.db.status).toBe("active");
-    expect(fixture.storage.alarmAt).toBeTypeOf("number");
-  });
-
-  it("revokes a ChatGPT credential to a tombstone that keeps no token material", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.saveToken({ ...expiredCodexToken(), id_token: "old_id", expires_at: "2099-01-01T00:00:00.000Z" });
-    expect(fixture.storage.alarmAt).toBeTypeOf("number");
-    await fixture.authority.revoke();
-
-    await expect(storedCodex(fixture)).resolves.toEqual({ auth_id: SHARED_CODEX_AUTH_ID, access_token: "", status: "revoked" });
+    await expect(fixture.authority.fresh("grok")).rejects.toMatchObject({ code: "reauth_required" });
+    expect(fixture.db.statusOf("sub_grok")).toBe("reauth_required");
     expect(fixture.storage.alarmAt).toBeUndefined();
-    await expect(fixture.authority.getFreshAccessToken()).rejects.toMatchObject({ code: "codex_auth_inactive" });
-    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: "codex_auth_inactive" });
+  });
+
+  it("requires one reimport for Grok credentials missing OIDC metadata", async () => {
+    const fixture = makeTokenAuthorityFixture();
+    await fixture.authority.save("grok", { ...grokCredential(), oidc_client_id: undefined });
+
+    await expect(fixture.authority.fresh("grok")).rejects.toMatchObject({ code: "reauth_required" });
     expect(fixture.fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("revokes a Grok credential to a tombstone that keeps no token material", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
-    const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.saveSubscriptionCredential(grokCredential());
-    expect(fixture.storage.alarmAt).toBeTypeOf("number");
-    await fixture.authority.revokeSubscription();
-
-    const encrypted = await fixture.storage.get<TokenCiphertext>("subscription_credential");
-    expect(await decryptJson("secret", encrypted!)).toEqual({ account_id: "sub_grok", capability_source: "grok", access_token: "", status: "revoked" });
-    expect(fixture.storage.alarmAt).toBeUndefined();
-    await expect(fixture.authority.getFreshSubscriptionCredential()).rejects.toMatchObject({ code: "subscription_inactive" });
-    expect(fixture.fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("does not let an older refresh restore a revoked credential or its alarm", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    const gate = holdFetch(fixture);
-    await fixture.authority.saveToken(expiredCodexToken());
-
-    const refresh = fixture.authority.refreshNow();
-    await gate.entered;
-    await fixture.authority.revoke();
-    gate.release();
-
-    await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    await expect(storedCodex(fixture)).resolves.toEqual({ auth_id: SHARED_CODEX_AUTH_ID, access_token: "", status: "revoked" });
-    expect(fixture.storage.alarmAt).toBeUndefined();
-    expect(fixture.db.status).toBe("active");
-    expect(fixture.db.lastRefresh?.expires_at).toBe("2026-06-24T00:00:00.000Z");
-  });
-
-  it("does not let an older refresh restore a D1 revocation when cleanup did not run", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    const gate = holdFetch(fixture);
-    await fixture.authority.saveToken(expiredCodexToken());
-
-    const refresh = fixture.authority.refreshNow();
-    await gate.entered;
-    fixture.db.setCodexStatus("revoked");
-    gate.release();
-
-    await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    expect(fixture.db.status).toBe("revoked");
-    await expect(storedCodex(fixture)).resolves.toMatchObject({ status: "active", access_token: "old_access" });
-  });
-
-  it("does not let an older refresh overwrite a newer saved credential", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    const gate = holdFetch(fixture);
-    await fixture.authority.saveToken(expiredCodexToken());
-    const refresh = fixture.authority.refreshNow();
-    await gate.entered;
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "saved_access",
-      refresh_token: "saved_refresh",
-      expires_at: "2099-01-01T00:00:00.000Z",
-      status: "active"
-    });
-    gate.release();
-
-    await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    await expect(fixture.authority.getFreshAccessToken()).resolves.toMatchObject({ access_token: "saved_access" });
-    expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not let an older permanent failure mark a newer credential reauth_required", async () => {
-    const fixture = makeTokenAuthorityFixture();
-    const gate = holdFetch(fixture, () => Response.json({ error: "invalid_grant" }, { status: 400 }));
-    await fixture.authority.saveToken(expiredCodexToken());
-    const refresh = fixture.authority.refreshNow();
-    await gate.entered;
-    await fixture.authority.saveToken({
-      auth_id: SHARED_CODEX_AUTH_ID,
-      access_token: "saved_access",
-      refresh_token: "saved_refresh",
-      expires_at: "2099-01-01T00:00:00.000Z",
-      status: "active"
-    });
-    gate.release();
-
-    await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    expect(fixture.db.status).toBe("active");
-    await expect(storedCodex(fixture)).resolves.toMatchObject({ status: "active", access_token: "saved_access" });
-  });
-
-  it("does not join a new credential to an older in-flight refresh", async () => {
-    let releaseFirst: (() => void) | undefined;
-    let releaseSecond: (() => void) | undefined;
-    let enteredFirst: (() => void) | undefined;
-    let enteredSecond: (() => void) | undefined;
-    const firstEntered = new Promise<void>((resolve) => { enteredFirst = resolve; });
-    const secondEntered = new Promise<void>((resolve) => { enteredSecond = resolve; });
-    const fixture = makeTokenAuthorityFixture({
-      fetch: async () => {
-        if (!releaseFirst) {
-          enteredFirst?.();
-          await new Promise<void>((resolve) => { releaseFirst = resolve; });
-          return Response.json({ access_token: "stale_access", refresh_token: "stale_refresh", expires_in: 3600 });
-        }
-        enteredSecond?.();
-        await new Promise<void>((resolve) => { releaseSecond = resolve; });
-        return Response.json({ access_token: "fresh_access", refresh_token: "fresh_refresh", expires_in: 3600 });
-      }
-    });
-    await fixture.authority.saveToken(expiredCodexToken());
-    const first = fixture.authority.refreshNow();
-    await firstEntered;
-    await fixture.authority.saveToken(expiredCodexToken("replacement_access", "replacement_refresh"));
-    const second = fixture.authority.getFreshAccessToken();
-    await secondEntered;
-    releaseFirst?.();
-    await expect(first).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    releaseSecond?.();
-    await expect(second).resolves.toMatchObject({ access_token: "fresh_access" });
-    await expect(storedCodex(fixture)).resolves.toMatchObject({ access_token: "fresh_access" });
-  });
-
-  it("does not let an older subscription refresh recreate a cleared credential", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-26T00:00:00.000Z"));
-    let release: (() => void) | undefined;
-    let entered: (() => void) | undefined;
-    const enteredPromise = new Promise<void>((resolve) => { entered = resolve; });
-    const fixture = makeTokenAuthorityFixture({
-      fetch: async () => {
-        entered?.();
-        await new Promise<void>((resolve) => { release = resolve; });
-        return Response.json({ access_token: "stale-grok", refresh_token: "stale-refresh", expires_in: 3600 });
-      }
-    });
-    await fixture.authority.saveSubscriptionCredential(grokCredential());
-    const refresh = fixture.authority.refreshSubscriptionNow();
-    await enteredPromise;
-    await fixture.authority.clearSubscriptionStorage();
-    release?.();
-
-    await expect(refresh).rejects.toMatchObject({ code: "credential_lifecycle_changed" });
-    expect(await fixture.storage.get("subscription_credential")).toBeUndefined();
-    expect(fixture.db.subscriptionStatus).toBe("active");
+    expect(fixture.db.statusOf("sub_grok")).toBe("reauth_required");
   });
 });
 
@@ -678,8 +551,8 @@ function holdFetch(
   return { entered, release: () => releaseFetch?.() };
 }
 
-async function storedCodex(fixture: TokenAuthorityFixture): Promise<{ access_token?: string; status?: string }> {
-  const encrypted = await fixture.storage.get<TokenCiphertext>("token");
+async function stored(fixture: TokenAuthorityFixture, provider: Provider): Promise<Record<string, unknown>> {
+  const encrypted = await fixture.storage.get<TokenCiphertext>(provider.key);
   return decryptJson("secret", encrypted!);
 }
 
@@ -765,46 +638,15 @@ class TokenAuthorityDatabase {
     ).run(id, id, "2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
   }
 
-  replaceSubscriptionAccount(id: string): void {
-    this.sqlite.exec("DELETE FROM credentials WHERE capability_source = 'grok'");
-    this.seedSubscriptionAccount(id);
+  statusOf(id: string): string | undefined {
+    return this.row(id)?.status as string | undefined;
   }
 
-  get status(): string | undefined {
-    return this.codexAuth()?.status as string | undefined;
+  setStatus(id: string, status: string): void {
+    this.sqlite.prepare("UPDATE credentials SET status = ? WHERE id = ?").run(status, id);
   }
 
-  setCodexStatus(status: string): void {
-    this.sqlite.prepare("UPDATE credentials SET status = ? WHERE id = ?").run(status, SHARED_CODEX_AUTH_ID);
-  }
-
-  get lastRefresh(): Record<string, unknown> | undefined {
-    const row = this.codexAuth();
-    if (!row) {
-      return undefined;
-    }
-    return {
-      email: row.upstream_email,
-      account_id: row.upstream_account_id,
-      status: row.status,
-      expires_at: row.expires_at,
-      last_refresh_at: row.last_refresh_at,
-      updated_at: row.updated_at,
-      auth_id: row.id
-    };
-  }
-
-  get subscriptionStatus(): string | undefined {
-    return this.subscriptionAccounts.get("sub_grok")?.status as string | undefined;
-  }
-
-  get subscriptionAccounts(): Map<string, Record<string, unknown>> {
-    const rows = this.sqlite.prepare("SELECT * FROM credentials WHERE capability_source = 'grok'").all() as Array<Record<string, unknown>>;
-    return new Map(rows.map((row) => [String(row.id), row]));
-  }
-
-  private codexAuth(): Record<string, unknown> | undefined {
-    return this.sqlite.prepare("SELECT * FROM credentials WHERE id = ?")
-      .get(SHARED_CODEX_AUTH_ID) as Record<string, unknown> | undefined;
+  row(id: string): Record<string, unknown> | undefined {
+    return this.sqlite.prepare("SELECT * FROM credentials WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   }
 }

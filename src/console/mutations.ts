@@ -615,7 +615,7 @@ async function dashboardAfterMutation(
       // Rendering a known refresh failure must not retry the provider operation.
       if (flash.kind === "codex_refresh_error" || flash.kind === "codex_admission") return unavailableCodexAccountSnapshot();
       try {
-        const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).getFreshAccessToken());
+        const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).fresh());
         return await readCodexAccountSnapshot(upstreamFetch, freshToken);
       } catch {
         return unavailableCodexAccountSnapshot();

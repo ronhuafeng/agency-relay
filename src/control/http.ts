@@ -88,7 +88,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       requestId: requestContext.requestId,
       loadCodexAccount: async (authId) => {
         try {
-          const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).getFreshAccessToken());
+          const freshToken = readTokenResult(await tokenAuthority(env, "codex", authId).fresh());
           return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
         } catch {
           return unavailableCodexAccountSnapshot();

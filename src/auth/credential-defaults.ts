@@ -293,11 +293,7 @@ export async function retryCredentialCleanup(
 
 export function defaultCredentialProbe(env: Env): UsabilityProbe {
   return async (_env, kind, accountId) => {
-    if (kind === "codex") {
-      readTokenResult(await tokenAuthority(env, kind, accountId).getFreshAccessToken());
-      return;
-    }
-    readTokenResult(await tokenAuthority(env, kind, accountId).getFreshSubscriptionCredential());
+    readTokenResult(await tokenAuthority(env, kind, accountId).fresh());
   };
 }
 

@@ -1,5 +1,4 @@
-import { CREDENTIAL_CONNECTED_SQL, CODEX_SHARED_SQL } from "../auth/credential-policy";
-import { d1ChangeCount } from "../records";
+import { CODEX_SHARED_SQL } from "../auth/credential-policy";
 import type { CodexAuthRow } from "./types";
 import { generateId, nowIso } from "../crypto";
 
@@ -52,71 +51,4 @@ export async function createCodexAuth(
      VALUES (?, 'chatgpt', ?, ?, ?, ?, ?)`
   ).bind(row.id, row.kind, row.label, row.status, timestamp, timestamp).run();
   return row;
-}
-
-type CodexRefreshProjection = {
-  expires_at?: string | null;
-  account_id?: string | null;
-  email?: string | null;
-  status?: string;
-  last_refresh_at?: string | null;
-};
-
-const CODEX_REFRESH_ASSIGNMENTS = `upstream_email = COALESCE(?, upstream_email),
-         upstream_account_id = COALESCE(?, upstream_account_id),
-         status = CASE WHEN status = 'retiring' THEN status ELSE COALESCE(?, status) END,
-         expires_at = COALESCE(?, expires_at),
-         last_refresh_at = COALESCE(?, last_refresh_at),
-         updated_at = ?`;
-
-function codexRefreshBindings(input: CodexRefreshProjection, now: Date, authId: string): unknown[] {
-  return [
-    input.email ?? null,
-    input.account_id ?? null,
-    input.status ?? null,
-    input.expires_at ?? null,
-    input.last_refresh_at ?? null,
-    nowIso(now),
-    authId
-  ];
-}
-
-export async function updateCodexAuthAfterRefresh(
-  env: Env,
-  authId: string,
-  input: CodexRefreshProjection,
-  now = new Date()
-): Promise<void> {
-  await env.DB.prepare(
-    `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS} WHERE id = ? AND ${CODEX_SHARED_SQL}`
-  ).bind(...codexRefreshBindings(input, now, authId)).run();
-}
-
-export async function readCodexAuthStatus(env: Env, authId: string): Promise<string | null> {
-  const row = await env.DB.prepare(
-    `SELECT status FROM credentials WHERE id = ? AND ${CODEX_SHARED_SQL}`
-  ).bind(authId).first<{ status: string }>();
-  return row?.status ?? null;
-}
-
-/** Refresh projection. An administrative terminal status is authoritative and is not rewritten. */
-export async function projectCodexRefreshIfMutable(
-  env: Env,
-  authId: string,
-  input: CodexRefreshProjection,
-  now = new Date()
-): Promise<boolean> {
-  const result = await env.DB.prepare(
-    `UPDATE credentials SET ${CODEX_REFRESH_ASSIGNMENTS}
-     WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
-  ).bind(...codexRefreshBindings(input, now, authId)).run();
-  return d1ChangeCount(result) > 0;
-}
-
-export async function markCodexAuthReauthRequiredIfMutable(env: Env, authId: string, now = new Date()): Promise<boolean> {
-  const result = await env.DB.prepare(
-    `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
-     WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${CREDENTIAL_CONNECTED_SQL}`
-  ).bind(nowIso(now), authId).run();
-  return d1ChangeCount(result) > 0;
 }

@@ -123,7 +123,7 @@ describe("role-aware console", () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "exhausted-member@example.com");
     fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.saveToken({auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
+    await fixture.tokenAuthority.save("codex", {auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {method: "PUT", body: {credential_account_id: "shared_default"}})).status).toBe(200);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {method: "PUT", body: {monthly_allowance: 1}})).status).toBe(200);
     fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex", {consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
@@ -198,7 +198,7 @@ describe("role-aware console", () => {
     expect(keysHtml).toContain('data-member-key-create="true"');
     expect(keysHtml).not.toContain("credential_account");
     expect(keysHtml).not.toContain("撤销我的全部密钥");
-    await fixture.tokenAuthority.saveToken({
+    await fixture.tokenAuthority.save("codex", {
       auth_id: "shared_default",
       access_token: "shared_access",
       expires_at: "2026-07-01T00:00:00.000Z",
