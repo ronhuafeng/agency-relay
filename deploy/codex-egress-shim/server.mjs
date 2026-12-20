@@ -7,11 +7,37 @@ import egressProtocol from "./egress-protocol.json" with { type: "json" };
 import { attachDownstreamRuntime, attachRequestRuntime } from "./node-transport-adapter.mjs";
 import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 
-// The exact ChatGPT routes the Worker may send, shared with the Worker's plan catalog.
-// `{name}` segments match one segment of that name's grammar. A route with `query` admits exactly those
-// parameters (null: any non-empty value); a route without it passes any query through.
-// Personal backend operations are declared once as "METHOD /path" below /backend-api.
-const CHATGPT_ROUTES = [
+// The Worker names each request's route template, such as `/backend-api/tbo/{dot}`, in the route header.
+// Any method and any `/backend-api/` path that matches its template is forwarded to the fixed ChatGPT
+// origin; the Worker's plan catalog decides which endpoints exist. Template literals are plain path
+// segments and `{name}` segments match one segment of that name's grammar, so a path cannot leave
+// /backend-api or smuggle an encoded separator. Diagnostics carry the template, never the path.
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+const LITERAL_SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9_.~-]{1,200}$/;
+const PLACEHOLDER_SEGMENT = /^\{([a-z_]{1,64})\}$/;
+
+function templatePattern(template) {
+  if (typeof template !== "string" || template.length > 2048 || !template.startsWith("/backend-api/")) return null;
+  const parts = template.slice(1).split("/").map(segment => {
+    const placeholder = PLACEHOLDER_SEGMENT.exec(segment);
+    if (placeholder) return egressProtocol.segmentPatterns[placeholder[1]] ?? egressProtocol.segmentPatterns.default;
+    return LITERAL_SEGMENT.test(segment) ? segment.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&") : null;
+  });
+  return parts.includes(null) ? null : new RegExp("^/" + parts.join("/") + "$");
+}
+
+function templatedRoute(request, url) {
+  const values = request.headersDistinct[egressProtocol.routeTemplateHeader] ?? [];
+  if (values.length !== 1) return null;
+  const pattern = templatePattern(values[0]);
+  return pattern?.test(url.pathname) ? { route: { path: values[0] }, path: url.pathname } : null;
+}
+
+// Transition only: Workers released before the route header send no template. They name only these
+// routes, and Workers released before full ChatGPT paths sent paths relative to /backend-api/codex
+// with the account reads renamed. Remove this table, the personalBackend entries it reads and
+// LEGACY_ACCOUNT_PATHS once no such Worker runs.
+const LEGACY_ROUTES = [
   ...egressProtocol.chatgptRoutes,
   ...Object.values(egressProtocol.personalBackend).map(operation => {
     const [method, path] = operation.split(" ");
@@ -21,8 +47,6 @@ const CHATGPT_ROUTES = [
   ...route,
   pattern: new RegExp("^" + route.path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{([a-z_]+)\}/g, (_, name) => egressProtocol.segmentPatterns[name] ?? egressProtocol.segmentPatterns.default) + "$")
 }));
-// Transition only: Workers released before full ChatGPT paths sent paths relative to
-// /backend-api/codex, with these account reads renamed. Remove once no such Worker runs.
 const LEGACY_ACCOUNT_PATHS = new Map([
   ["/account/usage", "/backend-api/wham/usage"],
   ["/account/profile", "/backend-api/wham/profiles/me"],
@@ -38,19 +62,21 @@ function queryAllowed(query, params) {
   });
 }
 
-function chatgptRoute(method, pathname, params) {
-  return CHATGPT_ROUTES.find(route => route.method === method && route.pattern.test(pathname) && queryAllowed(route.query, params));
+function legacyRoute(method, pathname, params) {
+  return LEGACY_ROUTES.find(route => route.method === method && route.pattern.test(pathname) && queryAllowed(route.query, params));
 }
 
-/** The allowlisted ChatGPT route and path a request names, or null. */
-function admitRoute(method, url) {
+/** The route template and ChatGPT path a request names, or null. */
+function admitRoute(request, url) {
+  if (!METHODS.has(request.method)) return null;
+  if ((request.headersDistinct[egressProtocol.routeTemplateHeader] ?? []).length > 0) return templatedRoute(request, url);
   if (url.pathname.startsWith("/backend-api/")) {
-    const route = chatgptRoute(method, url.pathname, url.searchParams);
+    const route = legacyRoute(request.method, url.pathname, url.searchParams);
     return route ? { route, path: url.pathname } : null;
   }
   const account = LEGACY_ACCOUNT_PATHS.get(url.pathname);
   for (const path of account ? [account] : [`/backend-api${url.pathname}`, `/backend-api/codex${url.pathname}`]) {
-    const route = chatgptRoute(method, path, url.searchParams);
+    const route = legacyRoute(request.method, path, url.searchParams);
     if (route) return { route, path };
   }
   return null;
@@ -71,6 +97,7 @@ const FORBIDDEN_MANIFEST_NAMES = new Set([
   "content-length",
   egressProtocol.manifestHeader,
   egressProtocol.secretHeader,
+  egressProtocol.routeTemplateHeader,
   egressProtocol.transportTrace.header
 ]);
 const RESPONSE_HEADER_DENYLIST = new Set([
@@ -82,6 +109,7 @@ const RESPONSE_HEADER_DENYLIST = new Set([
   "set-cookie",
   egressProtocol.secretHeader,
   egressProtocol.manifestHeader,
+  egressProtocol.routeTemplateHeader,
   egressProtocol.transportTrace.header
 ]);
 const TRANSPORT_TRACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -499,7 +527,7 @@ function createRequestHandler(outcomeSink) {
       response.end(body);
       return;
     }
-    const admitted = admitRoute(request.method, parsed);
+    const admitted = admitRoute(request, parsed);
     if (!admitted) {
       sendEmpty(response, 404);
       return;

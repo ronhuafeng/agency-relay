@@ -25,6 +25,12 @@ interface ForwardOptions {
   /** Null when the bundle is native or the plan selects none. Chosen before credit admission. */
   fallbackIdentityVersion?: string | null;
   waitUntil?: (promise: Promise<void>) => void;
+  /**
+   * The plan's ChatGPT path template, such as `/backend-api/tbo/{dot}`. The egress shim matches the
+   * path against it and logs only the template. Defaults to the path, which suits paths without
+   * identifiers.
+   */
+  routeTemplate?: ChatGptUpstreamPath;
 }
 
 export interface CodexProviderTerminalOutcome {
@@ -74,6 +80,7 @@ const BACKEND_REQUEST_HEADER_DENYLIST = new Set([
   "via",
   egressProtocol.secretHeader,
   egressProtocol.manifestHeader,
+  egressProtocol.routeTemplateHeader,
   egressProtocol.transportTrace.header,
   "x-forwarded-for",
   "x-forwarded-host",
@@ -91,6 +98,7 @@ const BACKEND_RESPONSE_HEADER_DENYLIST = new Set([
   "set-cookie",
   egressProtocol.secretHeader,
   egressProtocol.manifestHeader,
+  egressProtocol.routeTemplateHeader,
   egressProtocol.transportTrace.header
 ]);
 
@@ -138,7 +146,7 @@ export async function forwardModels(
   const egress = resolveCodexEgressTransport(env);
   const target = codexEgressTarget(path, projected.search);
   const observation = createTransportObservation();
-  const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
+  const headers = egressRequestHeaders(projected.headers, env, options.routeTemplate ?? path, observation.transport_trace_id);
   const reportTerminal = createTerminalReporter(observation, options, () => true);
 
   let upstream: Response;
@@ -183,7 +191,8 @@ export async function fetchCodexAccountResource(
   const target = codexEgressTarget(path);
   const headers = egressRequestHeaders(
     backendRequestHeaders(new Headers({ Accept: "application/json" }), freshToken),
-    env
+    env,
+    path
   );
   return rejectCodexRedirect(await egress.fetch(target, {
     method: "GET",
@@ -230,6 +239,7 @@ async function forwardResponseRoute(
       requestContext,
       freshToken,
       path,
+      options.routeTemplate ?? path,
       observedBody,
       observation,
       options.upstreamClientIdentity ?? "none",
@@ -333,6 +343,7 @@ export async function forwardCodexChatGptBackend(
       requestContext,
       freshToken,
       path,
+      options.routeTemplate ?? path,
       body,
       observation,
       options.upstreamClientIdentity ?? "none",
@@ -356,6 +367,7 @@ async function fetchCodex(
   requestContext: RequestContext,
   freshToken: FreshAccessToken,
   path: ChatGptUpstreamPath,
+  routeTemplate: ChatGptUpstreamPath,
   body: ReadableStream<Uint8Array> | null,
   observation: CodexTransportObservation,
   upstreamClientIdentity: UpstreamClientIdentity,
@@ -370,7 +382,7 @@ async function fetchCodex(
   );
   const egress = resolveCodexEgressTransport(env);
   const target = codexEgressTarget(path, projected.search);
-  const headers = egressRequestHeaders(projected.headers, env, observation.transport_trace_id);
+  const headers = egressRequestHeaders(projected.headers, env, routeTemplate, observation.transport_trace_id);
 
   let response: Response;
   try {
@@ -627,6 +639,7 @@ function backendRequestHeaders(incoming: Headers, freshToken: FreshAccessToken):
 function egressRequestHeaders(
   projected: Headers,
   env: Env,
+  routeTemplate: ChatGptUpstreamPath,
   transportTraceId: string = crypto.randomUUID()
 ): Headers {
   if (!env.CODEX_EGRESS_SECRET) {
@@ -636,6 +649,7 @@ function egressRequestHeaders(
   const manifest = [...headers.keys()].map((name) => name.toLowerCase()).sort();
   headers.set(egressProtocol.manifestHeader, JSON.stringify(manifest));
   headers.set(egressProtocol.secretHeader, env.CODEX_EGRESS_SECRET);
+  headers.set(egressProtocol.routeTemplateHeader, routeTemplate);
   headers.set(egressProtocol.transportTrace.header, transportTraceId);
   return headers;
 }

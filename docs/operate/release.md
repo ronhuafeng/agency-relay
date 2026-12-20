@@ -207,9 +207,12 @@ the active release, and `codex-egress-shim.service` runs `current/server.mjs`.
 6. If the change also needs a Worker release, approve it as described above. When the
    Worker→shim wire protocol changes, deploy the shim first and keep it able to accept
    the running Worker's requests until the new Worker is live. The shim currently
-   accepts full `/backend-api/...` ChatGPT paths and, for Workers released before
-   them, the older paths relative to `/backend-api/codex`; remove that legacy mapping
-   in a later shim release once no such Worker can run.
+   accepts any full `/backend-api/...` ChatGPT path that matches the route template the
+   Worker names. For Workers released before that header it still uses its transition
+   route table, and for Workers released before full paths it maps the older paths
+   relative to `/backend-api/codex`. Remove the table and that mapping in a later shim
+   release once no such Worker can run. Adding a ChatGPT endpoint no longer needs a shim
+   release.
 7. To roll back, point `current` at the previous release directory, restart, and
    repeat step 5. Do not roll the shim back past a protocol change while a Worker that
    needs it is live; roll the Worker back first.

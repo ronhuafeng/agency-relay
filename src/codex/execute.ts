@@ -11,7 +11,7 @@ import {
 } from "./adapter";
 import { HttpError } from "../errors";
 import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-plans";
-import { chatgptShimPath, upstreamUrl } from "../plans/plan-paths";
+import { chatgptShimPath, chatgptShimRouteTemplate, upstreamUrl } from "../plans/plan-paths";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
 import type { CodexTransportObservation } from "./types";
@@ -73,6 +73,7 @@ export async function executeCodexPlan(
       env, ctx, now: deps.now, requestContext, auth, plan, signal: request.signal
     });
     return await forwardModels(request, env, codexFreshToken(attempt), chatgptShimPath(plan, new URL(request.url)), {
+      routeTemplate: chatgptShimRouteTemplate(plan),
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,
       onTerminal: (outcome) => completeCodexProviderAttempt(attempt, outcome)
@@ -111,6 +112,7 @@ export async function executeCodexPlan(
   if (plan.upstream.egress === "direct") return forwardCodexDirect(request, target, deps, ctx, attempt, plan, serverToken);
   const token = serverToken ? { access_token: serverToken } : codexFreshToken(attempt);
   const response = await forwardCodexChatGptBackend(request, env, deps, requestContext, token, chatgptShimPath(plan, url), body, {
+    routeTemplate: chatgptShimRouteTemplate(plan),
     upstreamClientIdentity: plan.upstreamClientIdentity,
     fallbackIdentityVersion,
     onTerminal: outcome => settleCodexTerminal(ctx, deps, requestContext, auth, attempt, publicExecutionPlanPath(plan), outcome)
@@ -144,6 +146,7 @@ async function routeResponses(
       });
     };
     return await forwardResponses(request, env, deps, requestContext, codexFreshToken(attempt), chatgptShimPath(plan, new URL(request.url)), body, {
+      routeTemplate: chatgptShimRouteTemplate(plan),
       onTerminal,
       upstreamClientIdentity: plan.upstreamClientIdentity,
       fallbackIdentityVersion,

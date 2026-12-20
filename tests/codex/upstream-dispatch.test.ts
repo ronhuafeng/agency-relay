@@ -201,6 +201,7 @@ async function dispatchFixture() {
       status: response.status,
       target: call ? call.url.split("?")[0] : null,
       upgrade: call?.headers.get("Upgrade") ?? null,
+      route: call?.headers.get("x-codex-egress-route") ?? null,
       plan: audit?.route_profile_id ?? null
     };
   }
@@ -225,3 +226,18 @@ it.each([...CANONICAL, ...ALIASES].map(item => [`${item.method} ${item.path}`, i
     expect(before.upgrade).toBe(item.method === "WS" ? "websocket" : null);
   }
 );
+
+// The shim logs and matches only this template, so it carries placeholders, never the request's identifiers.
+it.each([
+  ["codex.models", "/backend-api/codex/models"],
+  ["codex.files_uploaded", "/backend-api/files/{file_id}/uploaded"],
+  ["codex.dot_react", "/backend-api/messaging/rooms/{room}/messages/{message}/reactions"],
+  ["codex.personal_plugin_shares", "/backend-api/ps/plugins/{remote_plugin_id}/shares"],
+  ["codex.set_voice", "/backend-api/settings/account_user_setting"],
+  ["codex.audio_speech", null],
+  ["codex.responses_websocket", null]
+] as const)("names %s to the egress shim by its route template", async (plan, template) => {
+  const { send } = await dispatchFixture();
+  const result = await send(CANONICAL.find(item => item.plan === plan)!);
+  expect(result).toMatchObject({ plan, route: template });
+});

@@ -68,19 +68,26 @@ it("states evidence for every Codex route", () => {
   expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
 });
 
-it("allowlists in the shared egress protocol exactly the shim plans and account reads", () => {
+it("names in the transition route table only routes the catalog still declares", () => {
+  // Workers released before the route template header need this table; new plans do not extend it.
   const declared = new Set([
     ...plans.filter(candidate => candidate.upstream.egress === "codex_shim").map(candidate => `${candidate.method} ${candidate.upstream.path}`),
     ...CODEX_ACCOUNT_READ_PATHS.map(path => `GET ${path}`)
   ]);
-  // The shim admits chatgptRoutes plus each personal backend operation below /backend-api.
-  const admitted = [
+  const legacy = [
     ...egressProtocol.chatgptRoutes.map(route => `${route.method} ${route.path}`),
     ...Object.values(egressProtocol.personalBackend).map(operation => operation.replace(" ", " /backend-api"))
   ];
-  expect(new Set(admitted).size).toBe(admitted.length);
-  expect([...new Set(admitted)].sort()).toEqual([...declared].sort());
-  for (const route of egressProtocol.chatgptRoutes) expect(route.path.startsWith("/backend-api/"), route.path).toBe(true);
+  expect(legacy.filter(route => !declared.has(route))).toEqual([]);
+});
+
+it("gives every shim plan a route template the egress shim can match", () => {
+  const literal = /^(?!\.{1,2}$)[A-Za-z0-9_.~-]{1,200}$/;
+  for (const candidate of plans.filter(plan => plan.upstream.egress === "codex_shim")) {
+    const segments = candidate.upstream.path.split("/").slice(1);
+    expect(candidate.upstream.path.startsWith("/backend-api/"), candidate.id).toBe(true);
+    expect(segments.filter(segment => !/^\{[a-z_]{1,64}\}$/.test(segment) && !literal.test(segment)), candidate.id).toEqual([]);
+  }
 });
 
 it("shares the path segment grammar with the egress shim", () => {

@@ -59,6 +59,15 @@ export function chatgptShimPath(plan: ExecutionPlan, request: URL): `/backend-ap
   return path as `/backend-api/${string}`;
 }
 
+/** The declared ChatGPT path template the shim matches the path against and logs, e.g. `/backend-api/tbo/{dot}`. */
+export function chatgptShimRouteTemplate(plan: ExecutionPlan): `/backend-api/${string}` {
+  const template = plan.upstream.path;
+  if (plan.upstream.id !== "chatgpt" || plan.upstream.egress !== "codex_shim" || !template.startsWith("/backend-api/")) {
+    throw new Error(`Execution Plan ${plan.id} does not reach ChatGPT through the Codex egress shim`);
+  }
+  return template as `/backend-api/${string}`;
+}
+
 interface AliasRule {
   readonly alias: string;
   readonly canonical: string;

@@ -61,6 +61,7 @@
   },
   "manifestHeader": "x-mini-header-manifest",
   "secretHeader": "x-codex-egress-secret",
+  "routeTemplateHeader": "x-codex-egress-route",
   "chatgptOrigin": "https://chatgpt.com",
   "segmentPatterns": {"default": "[A-Za-z0-9_-]{1,200}", "dot": "[A-Za-z0-9_~-]{1,200}", "message": "[A-Za-z0-9_~-]{1,200}",
     "plugin_id": "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}", "remote_plugin_id": "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}", "skill_id": "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}", "skill_name": "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}", "environment_id": "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}", "client_id": "[A-Za-z0-9_~-][A-Za-z0-9_.~-]{0,199}"},
