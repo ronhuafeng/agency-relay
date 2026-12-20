@@ -379,7 +379,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     setServiceStatus(id: string, status: "active" | "disabled") { db.sqlite.prepare("UPDATE users SET status = ? WHERE id = ? AND account_kind = 'service'").run(status, id); },
     serviceOwner(id: string) { return db.sqlite.prepare("SELECT owner_user_id, revision FROM service_account_owners WHERE service_user_id = ?").get(id); },
     withdrawServiceOwner(id: string) { db.sqlite.prepare("UPDATE service_account_owners SET owner_user_id = NULL, revision = revision + 1 WHERE service_user_id = ?").run(id); },
-    servicePolicy(id: string) { return db.sqlite.prepare("SELECT surface_grant, monthly_allowance FROM user_surface_credit_policies WHERE user_id = ?").all(id); },
+    // The account's finite caps; unlimited and disabled surfaces carry none.
+    servicePolicy(id: string) { return db.sqlite.prepare("SELECT surface_grant, monthly_allowance FROM user_surface_credit_policies WHERE user_id = ? AND mode = 'limited'").all(id); },
     status(id: string) { return db.sqlite.prepare("SELECT status FROM users WHERE id = ?").get(id)?.status; },
     keyMetadata(owner: string = "member") { return db.sqlite.prepare("SELECT id, name, family_id, status, expires_at FROM api_keys WHERE user_id = ? ORDER BY created_at, id").all(owner); },
     keyGrants(id: string): string[] { return JSON.parse(String(db.sqlite.prepare("SELECT scopes FROM api_keys WHERE id = ?").get(id)?.scopes ?? "[]")) as string[]; },
