@@ -52,7 +52,8 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS pending (id TEXT PRIMARY KEY,data TEXT NOT NULL,expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS consents (id TEXT PRIMARY KEY,subject TEXT NOT NULL,client TEXT NOT NULL,
         installation TEXT NOT NULL,resource TEXT NOT NULL,access_revision INTEGER NOT NULL,
-        authority_revision INTEGER NOT NULL,deadline INTEGER NOT NULL,revoked INTEGER NOT NULL,created INTEGER NOT NULL,scope TEXT NOT NULL);
+        authority_revision INTEGER NOT NULL,deadline INTEGER NOT NULL,revoked INTEGER NOT NULL,created INTEGER NOT NULL,scope TEXT NOT NULL,
+        feishu_tools TEXT);
       CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY,consent TEXT NOT NULL,redirect TEXT NOT NULL,
         challenge TEXT NOT NULL,expires INTEGER NOT NULL,used INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS refresh_tokens (hash TEXT PRIMARY KEY,consent TEXT NOT NULL,expires INTEGER NOT NULL,spent INTEGER NOT NULL);
@@ -61,10 +62,15 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS codes_consent ON codes(consent);
       CREATE INDEX IF NOT EXISTS refresh_consent ON refresh_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_consent ON access_tokens(consent);
-      CREATE INDEX IF NOT EXISTS access_expires ON access_tokens(expires);
-      CREATE TABLE IF NOT EXISTS lark_tool_consents (id TEXT PRIMARY KEY, tools TEXT NOT NULL);
-      CREATE TRIGGER IF NOT EXISTS lark_tool_consent_cleanup AFTER DELETE ON consents
-        BEGIN DELETE FROM lark_tool_consents WHERE id=OLD.id; END;`);
+      CREATE INDEX IF NOT EXISTS access_expires ON access_tokens(expires);`);
+    // Objects created before feishu_tools became a consents column keep it in a side table; move it in place.
+    ctx.storage.transactionSync(()=>{
+      const has=(table:string,column="id")=>ctx.storage.sql.exec<{name:string}>(`PRAGMA table_info(${table})`).toArray().some(row=>row.name===column);
+      if(has("consents","feishu_tools"))return;
+      ctx.storage.sql.exec("ALTER TABLE consents ADD COLUMN feishu_tools TEXT");
+      if(has("lark_tool_consents"))ctx.storage.sql.exec(`UPDATE consents SET feishu_tools=(SELECT tools FROM lark_tool_consents WHERE id=consents.id);
+        DROP TRIGGER IF EXISTS lark_tool_consent_cleanup;DROP TABLE lark_tool_consents;`);
+    });
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS relay_leases (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,subject TEXT NOT NULL,
       installation TEXT NOT NULL,consent TEXT NOT NULL,authority_revision INTEGER NOT NULL,
@@ -332,8 +338,8 @@ export class RuntimeOAuth extends DurableObject<Env> {
         const codeHash=await this.hash(code.authorizationCode);
         if(performance.now()>=deadline)throw new Error();
         this.ctx.storage.sql.exec("UPDATE consents SET revoked=1 WHERE subject=? AND installation=? AND client=?",consent.subject,consent.installation,client.id);
-        this.ctx.storage.sql.exec("INSERT INTO consents VALUES (?,?,?,?,?,?,?,?,?,?,?)",consent.id,consent.subject,consent.client,consent.installation,consent.resource,consent.access_revision,consent.authority_revision,consent.deadline,0,consent.created,(code.scope??[]).join(" "));
-        if(consent.feishu_tools!==null)this.ctx.storage.sql.exec("INSERT INTO lark_tool_consents VALUES (?,?)",consent.id,consent.feishu_tools);
+        this.ctx.storage.sql.exec(`INSERT INTO consents(id,subject,client,installation,resource,access_revision,authority_revision,deadline,revoked,created,scope,feishu_tools)
+          VALUES (?,?,?,?,?,?,?,?,0,?,?,?)`,consent.id,consent.subject,consent.client,consent.installation,consent.resource,consent.access_revision,consent.authority_revision,consent.deadline,consent.created,(code.scope??[]).join(" "),consent.feishu_tools);
         this.ctx.storage.sql.exec("UPDATE clients SET expires=max(expires,?) WHERE id=?",consent.deadline,client.id);
         this.ctx.storage.sql.exec("INSERT INTO codes VALUES (?,?,?,?,?,0)",codeHash,consent.id,code.redirectUri,code.codeChallenge!,code.expiresAt.getTime());
         return {...code,client:wire,user};
@@ -368,8 +374,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
 
   private client(id:string):RegisteredClient|null {return this.ctx.storage.sql.exec<RegisteredClient>("SELECT * FROM clients WHERE id=? AND expires>?",id,Date.now()).toArray()[0]??null;}
   private currentConsent(id:string):Consent|null {
-    return this.ctx.storage.sql.exec<Consent>(`SELECT c.*,p.tools AS feishu_tools FROM consents c
-      LEFT JOIN lark_tool_consents p ON p.id=c.id WHERE c.id=? AND c.revoked=0 AND c.deadline>?`,id,Date.now()).toArray()[0]??null;
+    return this.ctx.storage.sql.exec<Consent>("SELECT * FROM consents WHERE id=? AND revoked=0 AND deadline>?",id,Date.now()).toArray()[0]??null;
   }
   private hash(value:string):Promise<string> {return runtimeOAuthMaterialHash(this.env.API_KEY_HASH_PEPPER,value);}
   private attempt(bucket:string,limit:number,window:number):boolean {

@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { decryptJson,encryptJson,hmacSha256Hex } from "../crypto";
 import { isLarkAppCredential,LarkTenantTokenCache,type LarkAppCredential } from "./connectors/lark-doc/credentials";
-import {fingerprint,LarkUserGrants,type LarkUserAuthority,type LarkConnectionResult} from "./connectors/lark-doc/user-grants";
+import {createLarkUserGrantTables,fingerprint,LarkUserGrants,type LarkUserAuthority,type LarkConnectionResult} from "./connectors/lark-doc/user-grants";
 import {larkUserAuthority,readRuntimeAuthority} from "./installations";
 import type {LarkUserAccess} from "./connectors/lark-doc/user-oauth";
 
@@ -20,6 +20,7 @@ export class RuntimeCredentials extends DurableObject<Env> {
         singleton INTEGER PRIMARY KEY CHECK(singleton=1), installation TEXT NOT NULL,
         revision INTEGER NOT NULL, keep_ref TEXT);
         CREATE TABLE IF NOT EXISTS versions (ref TEXT PRIMARY KEY, revision INTEGER NOT NULL UNIQUE, iv TEXT NOT NULL, ciphertext TEXT NOT NULL);`);
+      createLarkUserGrantTables(ctx.storage.sql);
     });
   }
 
@@ -56,11 +57,9 @@ export class RuntimeCredentials extends DurableObject<Env> {
       if(revision<fence.revision) return false;
       if(revision===fence.revision && keep!==fence.keep_ref) throw new Error("Conflicting Runtime cleanup");
       this.ctx.storage.sql.exec("DELETE FROM versions WHERE revision<=? AND (? IS NULL OR ref<>?)",revision,keep,keep);
-      if(this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lark_user_grants'").toArray().length) {
-        // Cleanup also fences callbacks and rotations for credentials that were removed.
-        const version=this.ctx.storage.sql.exec<{revision:number}>("SELECT revision FROM versions WHERE ref=?",keep).toArray()[0];
-        this.personal().clean(revision,version?.revision??null);
-      }
+      // Cleanup also fences callbacks and rotations for credentials that were removed.
+      const version=this.ctx.storage.sql.exec<{revision:number}>("SELECT revision FROM versions WHERE ref=?",keep).toArray()[0];
+      this.personal().clean(revision,version?.revision??null);
       this.ctx.storage.sql.exec("UPDATE fence SET revision=?,keep_ref=? WHERE singleton=1",revision,keep);
       return true;
     });
