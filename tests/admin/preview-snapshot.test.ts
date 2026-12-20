@@ -38,7 +38,7 @@ it("queries only the selected account and required defaults, preserving report c
       source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex:production','2026-10-01',7,9,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?)").run(id, stamp);
-      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,session_id,thread_id,response_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request','excluded-session','excluded-thread','excluded-response',?)").run(`${id}-request`, id, `${id}-key`, stamp);
+      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${id}-request`, id, `${id}-key`, stamp);
     }
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
     for (const query of snapshotQueries(" O'Connor@example.test ")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
@@ -49,13 +49,13 @@ it("queries only the selected account and required defaults, preserving report c
     expect(snapshot.tables.api_keys[0]).not.toHaveProperty("key_hash");
     expect(snapshot.tables.api_keys[0]).not.toHaveProperty("key_prefix");
     expect(snapshot.tables.credentials[0]).not.toHaveProperty("upstream_account_id");
-    for (const name of ["request_id", "session_id", "thread_id", "response_id"]) expect(snapshot.tables.request_audit[0]).not.toHaveProperty(name);
+    expect(snapshot.tables.request_audit[0]).not.toHaveProperty("request_id");
     importSnapshot(local.sqlite, snapshot);
     expect(local.sqlite.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(local.sqlite.prepare("SELECT consumed_credits,admitted_attempts FROM user_surface_credit_usage").get()).toEqual({ consumed_credits: 7, admitted_attempts: 9 });
     expect(local.sqlite.prepare("SELECT requests,token_measurements,cost_measurements FROM usage_daily").get()).toEqual({ requests: 11, token_measurements: 8, cost_measurements: 1 });
     expect(local.sqlite.prepare("SELECT output_measurements,duration_measurements,cost_measurements FROM media_usage_daily").get()).toEqual({ output_measurements: 2, duration_measurements: 0, cost_measurements: 0 });
-    expect(local.sqlite.prepare("SELECT request_id,session_id,thread_id,response_id FROM request_audit").get()).toEqual({ request_id: null, session_id: null, thread_id: null, response_id: null });
+    expect(local.sqlite.prepare("SELECT request_id FROM request_audit").get()).toEqual({ request_id: null });
   } finally { source.close(); local.close(); }
 });
 
@@ -84,7 +84,7 @@ it("imports the entire organization with real roles, service ownership and compl
       source.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex:production','auth',?,?)").run(`${owner}-key`, stamp, stamp);
       source.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,'surface:codex:production','2026-10-01',7,9,?)").run(owner, stamp);
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
-      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,session_id,thread_id,response_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request','excluded-session','excluded-thread','excluded-response',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
+      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
     }
     source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES ('service','2026-10-04','grok.production.videos_generations','video_generation',3,2,2,2,0,0,?)").run(stamp);
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
@@ -93,7 +93,7 @@ it("imports the entire organization with real roles, service ownership and compl
     expect(snapshot.tables.service_account_owners).toEqual([{ service_user_id: "service", owner_user_id: "member", revision: 7, updated_at: stamp }]);
     expect(snapshot.tables.credentials[0]).not.toHaveProperty("provider_account_ref");
     for (const row of snapshot.tables.request_audit) {
-      for (const name of ["request_id", "session_id", "thread_id", "response_id"]) expect(row).not.toHaveProperty(name);
+      expect(row).not.toHaveProperty("request_id");
     }
     importSnapshot(local.sqlite, snapshot);
     expect(local.sqlite.prepare("SELECT id,role,account_kind,login_capable FROM users ORDER BY id").all()).toEqual([

@@ -94,7 +94,6 @@ export interface CapturedProviderUsage {
 }
 
 export interface CapturedResponseUsage {
-  response_id: string | null;
   model: string | null;
   usage: CapturedProviderUsage | null;
 }

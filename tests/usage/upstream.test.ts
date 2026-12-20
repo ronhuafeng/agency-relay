@@ -32,7 +32,7 @@ it("splits a service's daily model by execution identity without changing the or
       plan_id: "codex.responses", usage_observer: "responses",
       credential_id: connection, upstream_status: tokens == null ? 500 : 200,
       terminal_event: tokens == null ? null : "response.completed",
-      usage_capture: {model: "gpt-5.5", response_id: null, usage: tokens == null ? null : {
+      usage_capture: {model: "gpt-5.5", usage: tokens == null ? null : {
         input_tokens: tokens, output_tokens: 0, total_tokens: tokens, cached_input_tokens: 0,
         reasoning_tokens: 0, provider_cost_usd_ticks: null
       }}

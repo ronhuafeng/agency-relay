@@ -404,11 +404,7 @@ describe("Codex forwarding", () => {
     expect(fixture.fetchCalls[0].installationId).toBeNull();
     expect(fixture.fetchCalls[0].windowId).toBeNull();
     expect(fixture.db.audit).toHaveLength(1);
-    expect(fixture.db.audit[0]).toMatchObject({
-      response_model: "N/A",
-      session_id: null,
-      thread_id: null
-    });
+    expect(fixture.db.audit[0]).toMatchObject({ response_model: "N/A" });
   });
 
   it.each([true, false])("streams each Responses request after an overload (declared length: %s)", async (declaredLength) => {
@@ -819,7 +815,6 @@ describe("Codex forwarding", () => {
 
       expect(fixture.db.audit).toHaveLength(3);
       expect(fixture.db.audit[0]).toMatchObject({
-        response_id: "resp_usage",
         input_tokens: 23,
         cached_input_tokens: 3,
         output_tokens: 178,
@@ -827,7 +822,6 @@ describe("Codex forwarding", () => {
         total_tokens: 201
       });
       expect(fixture.db.audit[1]).toMatchObject({
-        response_id: "resp_audit_secret",
         input_tokens: null,
         output_tokens: null,
         total_tokens: null
@@ -1012,7 +1006,6 @@ describe("Codex forwarding", () => {
 
       expect(fixture.db.audit[0]).toMatchObject({
         response_model: "gpt-5.4",
-        response_id: "resp_usage",
         total_tokens: 201
       });
       expect(fixture.db.usageDaily.get(`${user.user.id}:2026-06-24:codex.responses:gpt-5.4`)).toMatchObject({

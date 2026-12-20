@@ -473,13 +473,11 @@ function captureResponseUsage(value: JsonObject): CapturedResponseUsage | null {
     : isRecord(value.usage)
       ? value.usage
       : null;
-  const responseId = stringOrNull(response.id);
   const model = stringOrNull(response.model);
-  if (responseId === null && model === null && usageObject === null) {
+  if (model === null && usageObject === null) {
     return null;
   }
   return {
-    response_id: responseId,
     model,
     usage: usageObject ? normalizeUsage(usageObject) : null
   };
