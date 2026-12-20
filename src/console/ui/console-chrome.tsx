@@ -12,7 +12,7 @@ import { Sidebar, SidebarContent, SidebarHeader, SidebarFooter } from "./compone
 export function AppHead() {
   return <><meta name="theme-color" content={consoleTheme.light.background} media="(prefers-color-scheme: light)" /><meta name="theme-color" content={consoleTheme.dark.background} media="(prefers-color-scheme: dark)" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-title" content="Agency Relay" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><link rel="manifest" href="/admin/app.webmanifest" crossOrigin="use-credentials" /><link rel="icon" href="/admin/app-icon-192.png" type="image/png" /><link rel="apple-touch-icon" href="/admin/app-icon-192.png" /></>;
 }
-export function ConsoleHeader({email}: {readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null}) {
+export function ConsoleHeader({email}: {readonly email?: string}) {
   return email ? <header className="site-header console-status-header"><span className="console-page-status" data-console-status="" role="status" aria-live="polite" hidden/></header> : <header className="site-header"><ConsoleBrand/></header>;
 }
 export function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor"><path d="M4 26 14 6h5L9 26zm10 0 3-6h5l-3.5-7 2.5-5L30 26z"/></svg></span><strong>Agency Relay</strong></a>; }

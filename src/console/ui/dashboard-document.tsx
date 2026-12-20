@@ -1,9 +1,6 @@
-import { ConsoleRuntime } from "./console-runtime";
 import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
 import { dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type AdminDashboardPageModelBase, type AdminDashboardPageModel, type DashboardRange } from "../dashboard-data";
-import { consolePagePaths } from "../generated/console-styles";
-import { consoleStylesheetPath } from "../app";
+import { consoleDocument } from "../console-shell";
 import { HomePage } from "./pages/home";
 import { AccountsPage } from "./pages/accounts";
 import { RequestHistory } from "./pages/request-history";
@@ -17,9 +14,9 @@ import { MutationNotice } from "./mutation-notice";
 import { Button } from "./components/button";
 import { Icon } from "./icon";
 import { inventoryUrl, viewHref } from "./href";
-import { AppHead, ConsoleHeader, ConsoleNavigation } from "./console-chrome";
+import { ConsoleNavigation } from "./console-chrome";
 import { memberHref } from "../member-href";
-import { SidebarGroupLabel, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from "./components/sidebar";
+import { SidebarGroupLabel, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./components/sidebar";
 type DashboardChromeModel = AdminDashboardPageModelBase & { readonly range?: DashboardRange };
 function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
   switch (model.view) {
@@ -50,21 +47,17 @@ function Navigation({model}: {readonly model: DashboardChromeModel}) {
     <SidebarMenu>{DASHBOARD_VIEW_DEFINITIONS.filter((item) => item.group === group).map((item) => <SidebarMenuItem key={item.key}><SidebarMenuButton isActive={item.key === model.view}><a href={viewHref(item.key, model.view === "overview" || model.view === "usage" ? model.range?.key : undefined)} data-dashboard-link="" aria-current={item.key === model.view ? "page" : undefined}><Icon name={item.key} /><span>{item.title}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
 }
-function PageHeader({model}: {readonly model: DashboardChromeModel}) {
-  return <h1 className="workspace-title">{dashboardViewTitle(model.view)}</h1>;
+export function renderDashboardDocument(model: DashboardChromeModel, nonce: string, content: ReactNode, revision?: string): string {
+  const ranged = model.view === "overview" || model.view === "usage";
+  return consoleDocument({
+    layout: "organization", title: model.documentTitle, heading: dashboardViewTitle(model.view), appEnabled: model.appEnabled,
+    styles: ranged ? ["usage"] : model.view === "audit" ? ["requests"] : [],
+    email: model.operatorLabel, nav: <Navigation model={model} />,
+    view: model.view, range: ranged ? model.range?.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,
+    readUrl: revision ? model.canonicalUrl : undefined, dataRevision: revision,
+    main: content, confirm: true, nonce
+  });
 }
-function DashboardDocument({model, nonce, children, revision}: {readonly model: DashboardChromeModel; readonly nonce: string; readonly children: ReactNode; readonly revision?: string}) {
-  return <html lang="zh-CN"><head><meta charSet="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" /><meta name="color-scheme" content="light dark" /><meta name="robots" content="noindex,nofollow" /><title>{model.documentTitle}</title><meta name="description" content="Agency Relay 管理控制台。" />{model.appEnabled ? <AppHead /> : null}<link rel="stylesheet" href={consoleStylesheetPath()} />
-    {(model.view === "overview" || model.view === "usage") && <link rel="stylesheet" href={consolePagePaths.usage} />}
-    {model.view === "audit" && <link rel="stylesheet" href={consolePagePaths.requests} />}
-  </head><body id="top">
-    <a className="skip-link" href="#content">跳到正文</a><ConsoleHeader email={model.operatorLabel} role="admin" actorId={model.operatorId} />
-    <SidebarProvider className="shell" data-dashboard-nav="grouped"><Navigation model={model} /><main id="content" className="console-main" tabIndex={-1} data-dashboard-view={model.view} data-dashboard-range={model.view === "overview" || model.view === "usage" ? model.range?.key : undefined} data-dashboard-url={model.canonicalUrl} data-dashboard-mutation={model.mutationFlash?.kind} data-console-read-url={revision ? model.canonicalUrl : undefined} data-console-revision={revision}><PageHeader model={model} />
-      <div className="dashboard-notice" data-dashboard-notice="" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-message="" /><a hidden>打开页面</a><Button type="button" variant="outline" hidden data-stop-waiting="true">停止等待</Button></div><div data-dashboard-panel="">{children}</div>
-    </main></SidebarProvider><div id="console-dialog-root" /><ConsoleRuntime nonce={nonce} />
-  </body></html>;
-}
-export function renderDashboardDocument(model: DashboardChromeModel, nonce: string, content: ReactNode, revision?: string): string { return '<!doctype html>'+renderToString(<DashboardDocument model={model} nonce={nonce} revision={revision}>{content}</DashboardDocument>); }
 export function ReadUnavailable({url, requestId}: {readonly url: string; readonly requestId: string}) {
   return <section className="unavailable-view" data-dashboard-unavailable="" role="alert"><h2>控制台暂时打不开</h2><p>当前数据读取失败。</p><Button asChild><a href={url} data-dashboard-link="">重试</a></Button><p className="data-note">请求 ID：{requestId}</p></section>;
 }
