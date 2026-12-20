@@ -19,7 +19,6 @@
 .person-detail .access-choice-grid { grid-template-columns:minmax(0,1fr); }
 .request-collection { container:request-list / inline-size; min-width:0; }
 .setup-detail>.section-links { margin:0; }
-.configuration-local-task>[data-slot=card] { margin-top:var(--space-4); }
 .runtime-collection,.runtime-detail { display:grid; gap:var(--space-4); min-width:0; overflow-wrap:anywhere; }
 .runtime-collection,.runtime-detail { container:runtime-member / inline-size; }
 .runtime-member-heading { display:grid; justify-items:start; gap:var(--space-3); }
@@ -89,7 +88,6 @@
   .people-create-form { grid-template-columns:minmax(0,1fr); }
 }
 @container object-task (max-width:760px) {
-  .setup-task-grid { grid-template-columns:minmax(0,1fr); }
   .request-detail-identity { grid-template-columns:minmax(0,1fr); gap:var(--space-2); }
   .request-detail-identity>div { grid-template-columns:88px minmax(0,1fr); }
   .request-outcome { flex-wrap:wrap; }
