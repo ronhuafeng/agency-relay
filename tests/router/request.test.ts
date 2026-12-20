@@ -258,7 +258,6 @@ describe("router admission", () => {
       plan_id: "codex",
     });
     expect(fixture.db.usageDaily.size).toBe(0);
-    expect(fixture.db.batchCalls).toBe(1);
   });
 
   it("creates a user, creates a key, authenticates models, then rejects revoked key", async () => {

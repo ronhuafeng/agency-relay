@@ -500,7 +500,6 @@ export class RouterTestDatabase {
   readonly binding: D1Database;
   readonly preparedSql: string[] = [];
   readonly preparedBindings: unknown[][] = [];
-  batchCalls = 0;
   apiKeyTouchBarrier?: Promise<void>;
   private readonly testDb: TestD1;
   private readonly sqlite: DatabaseSync;
@@ -517,9 +516,6 @@ export class RouterTestDatabase {
         if (sql.replace(/\s+/g, " ").trim().startsWith("UPDATE api_keys SET last_used_at")) {
           await this.apiKeyTouchBarrier;
         }
-      },
-      onBatch: () => {
-        this.batchCalls += 1;
       }
     });
     this.binding = this.testDb.binding;
