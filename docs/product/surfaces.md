@@ -215,8 +215,9 @@ Feishu, upstream capability or transport-capacity evidence.
 The relay implements request-scoped POST to the exact resource. The
 `google.stitch` profile fixes the upstream to `https://stitch.googleapis.com/mcp`.
 The `lark.doc` profile fixes the upstream to `https://mcp.feishu.cn/mcp`.
-The relay injects the admitted credentials and, for Feishu tool requests,
-derives `X-Lark-MCP-Allowed-Tools` from current policy. An incoming path,
+The relay injects the exact admitted credential under a validated
+administrator-configured header. Profile-owned headers come from code: for
+Feishu tool requests it derives `X-Lark-MCP-Allowed-Tools` from current policy. An incoming path,
 query, body, header or client version cannot set the upstream URL, header or
 credential. No query is allowed. A present Origin must equal the resource origin.
 
