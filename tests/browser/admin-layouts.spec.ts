@@ -108,7 +108,8 @@ test('route filtering, exact provider selection and Back retain context', async 
   await expect(page).toHaveURL(/q=shared/);
   await page.goBack();
   await expect(page.getByRole('searchbox', { name:'搜索连接' })).toHaveValue('shared');
-  await expect(page.locator('[data-credential-key="grok:fixture-grok"] a')).toBeFocused();
+  // Back restores the list asynchronously; the row's own link, not its detail links, takes focus.
+  await expect(page.locator('[data-credential-key="grok:fixture-grok"]').getByRole('link', { name: 'Synthetic Grok shared' })).toBeFocused();
 });
 
 test('quota cancellation preserves the draft until native document departure and never writes', async ({ page, worker }) => {
