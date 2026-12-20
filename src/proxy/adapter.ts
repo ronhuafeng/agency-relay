@@ -3,14 +3,16 @@ import { EGRESS_CONTROL_HEADERS } from "../egress/fetch";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import { assertProviderBaseUrl } from "./origin";
 import {
+  classifyResponse,
+  createObservation,
   noteObservationParseFailure,
   noteObservedUsage,
-  observeCodexResponse,
-  ResponseObservationTap
+  observeResponse,
+  ResponseObservationTap,
+  type TransportObservation
 } from "./observation";
 import type { AppDependencies } from "../types";
 import type { CapturedResponseUsage } from "../usage/types";
-import type { CodexTransportObservation } from "../codex/types";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
 import {cancelUnreadBody, clientDrivenStream} from "./byte-stream";
 
@@ -30,7 +32,7 @@ export interface ProxyResponseBodyOutcome {
   kind: "completed" | "cancelled" | "error";
   upstreamStatus: number;
   usage?: CapturedResponseUsage | null;
-  observation?: CodexTransportObservation;
+  observation?: TransportObservation;
 }
 
 export interface ProxyForwardOptions {
@@ -402,13 +404,7 @@ function transparentResponse(
   if (completedSseContentType) {
     headers.set("content-type", "text/event-stream");
   }
-  return new Response(observeResponseBody(
-    upstream,
-    request.signal,
-    options,
-    deps,
-    completedSseContentType ? "http_sse" : null
-  ), {
+  return new Response(observeResponseBody(upstream, request, options, deps), {
     status: upstream.status,
     statusText: upstream.statusText,
     headers
@@ -417,11 +413,11 @@ function transparentResponse(
 
 function observeResponseBody(
   upstream: Response,
-  requestSignal: AbortSignal,
+  request: Request,
   options: ProxyForwardOptions,
-  deps: AppDependencies,
-  transportOverride: CodexTransportObservation["transport"] | null = null
+  deps: AppDependencies
 ): ReadableStream<Uint8Array> | null {
+  const requestSignal = request.signal;
   const body = upstream.body;
   if (!options.onResponseBodyDone && !options.onResponseChunk && !options.observeUsage && !options.beforeResponseClose) {
     return body;
@@ -438,11 +434,17 @@ function observeResponseBody(
     return teeCompletionOnly(body, requestSignal, upstream.status, options);
   }
 
-  const observation = createProviderObservation(upstream, transportOverride);
+  const { detect, ...classified } = classifyResponse(upstream, request.headers.get("accept"));
+  const observation: TransportObservation = {
+    ...createObservation(),
+    ...classified,
+    upstream_status: upstream.status,
+    observation_error_code: null
+  };
   const startedAt = (options.now ?? deps.now)().getTime();
   const observerController = new AbortController();
   const tap = new ResponseObservationTap();
-  const task = observeUsageTap(tap.stream, observation, options, deps, startedAt, observerController.signal);
+  const task = observeUsageTap(tap.stream, observation, detect, options, deps, startedAt, observerController.signal);
   const reader = body.getReader();
   let finalized = false;
   const finish = (kind: ProxyResponseBodyOutcome["kind"]) => {
@@ -496,21 +498,21 @@ function observeResponseBody(
 
 function observeUsageTap(
   stream: ReadableStream<Uint8Array>,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
+  detect: boolean,
   options: ProxyForwardOptions,
   deps: AppDependencies,
   startedAt: number,
   signal: AbortSignal
-): Promise<{ usage: CapturedResponseUsage | null; observation: CodexTransportObservation }> {
+): Promise<{ usage: CapturedResponseUsage | null; observation: TransportObservation }> {
   return (async () => {
     let usage: CapturedResponseUsage | null = null;
     try {
+      usage = await observeResponse(stream, observation, options.now ?? deps.now, startedAt, signal, undefined, detect);
       if (observation.transport !== "http_other") {
-        usage = await observeCodexResponse(stream, observation, options.now ?? deps.now, startedAt, signal);
         noteObservedUsage(observation, usage);
       } else {
         await stream.cancel().catch(() => undefined);
-        observation.observation_status = "skipped";
       }
     } catch (error) {
       noteObservationParseFailure(observation, error);
@@ -550,52 +552,6 @@ function safelyObserveChunk(options: ProxyForwardOptions, chunk: Uint8Array): vo
   } catch {
     console.error(JSON.stringify({ event: "provider_response_chunk_observation_failed" }));
   }
-}
-
-function createProviderObservation(
-  upstream: Response,
-  transportOverride: CodexTransportObservation["transport"] | null = null
-): CodexTransportObservation {
-  const contentType = upstream.headers.get("content-type")?.toLowerCase() ?? "";
-  const encodingHeader = upstream.headers.get("content-encoding");
-  let content_encoding: CodexTransportObservation["content_encoding"] = null;
-  if (encodingHeader) {
-    const parts = encodingHeader.split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
-    if (parts.length > 1) {
-      content_encoding = "multiple";
-    } else if (parts[0] === "gzip" || parts[0] === "deflate" || parts[0] === "br") {
-      content_encoding = parts[0];
-    } else if (parts[0]) {
-      content_encoding = "unsupported";
-    }
-  }
-  let transport: CodexTransportObservation["transport"] = transportOverride ?? "http_other";
-  if (transportOverride === null && contentType.includes("text/event-stream")) {
-    transport = "http_sse";
-  } else if (
-    transportOverride === null
-    && (contentType.includes("application/json") || contentType === "")
-  ) {
-    transport = "http_json";
-  }
-  return {
-    transport_trace_id: crypto.randomUUID(),
-    upstream_headers_ms: null,
-    first_sse_chunk_ms: null,
-    first_sse_event_ms: null,
-    stream_duration_ms: null,
-    stream_bytes: 0,
-    stream_chunks: 0,
-    terminal_event: null,
-    usage_captured: false,
-    client_aborted: false,
-    upstream_status: upstream.status,
-    transport,
-    observation_status: "skipped",
-    observation_error_code: null,
-    observation_stage: "response_body",
-    content_encoding
-  };
 }
 
 function filteredHeaders(incoming: Headers, denylist: ReadonlySet<string>, requestSide: boolean): Headers {

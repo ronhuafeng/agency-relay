@@ -12,7 +12,7 @@ import type { ExecutionPlan } from "../plans/execution-plans";
 import { consumeExecutionPlanCredits } from "./credits";
 import { enforceCodexDailyUsage } from "../codex/daily-usage";
 import type { AuthenticatedUser } from "./types";
-import type { CodexTransportObservation } from "../codex/types";
+import type { TransportObservation } from "../proxy/observation";
 import type { CapturedResponseUsage } from "../usage/types";
 import type { RequestContext } from "../types";
 
@@ -24,7 +24,7 @@ export interface ProviderAttemptOutcome {
   upstreamStatus: number | null;
   errorCode: string | null;
   usage?: CapturedResponseUsage | null;
-  observation?: Pick<CodexTransportObservation,
+  observation?: Pick<TransportObservation,
     "observation_status" | "observation_error_code" | "terminal_event" | "client_aborted">;
 }
 

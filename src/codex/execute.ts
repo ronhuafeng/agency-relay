@@ -9,7 +9,8 @@ import { publicExecutionPlanPath, type ExecutionPlan } from "../plans/execution-
 import { upstreamUrl } from "../plans/plan-paths";
 import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import type { AuthenticatedUser } from "../auth/types";
-import type { CodexTransportObservation, FreshAccessToken } from "./types";
+import type { TransportObservation } from "../proxy/observation";
+import type { FreshAccessToken } from "./types";
 import type { ExecutionDependencies, RequestContext } from "../types";
 import { requireFallbackIdentityVersion } from "../plans/identity-version";
 
@@ -152,7 +153,7 @@ function logOutcome(
   upstreamStatus: number | null,
   route: string,
   errorCode?: string,
-  observation?: CodexTransportObservation,
+  observation?: TransportObservation,
   accountingErrorCode?: "request_accounting_failed"
 ): void {
   const latencyMs = deps.now().getTime() - requestContext.startedAt;

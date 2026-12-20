@@ -2,13 +2,66 @@ import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { bodyFormat, PREFIX_BYTES } from "../codex/response-prefix-diagnostic";
 import { copyBytes } from "./byte-stream";
-import { isRecord, nonNegativeIntegerOrNull } from "../records";
+import { headerMediaType, isRecord, nonNegativeIntegerOrNull } from "../records";
 import { SseDecoder, SseDecoderError, type SseEvent } from "./sse-decoder";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "../usage/types";
-import type { CodexTransportObservation, CodexUpstreamErrorObservation } from "../codex/types";
+
+type ObservationErrorCode =
+  | "client_request_aborted"
+  | "response_observation_parse_failed"
+  | "response_observation_premature_eof"
+  | "response_observation_limit"
+  | "response_observation_decompression_failed"
+  | "response_observation_read_failed"
+  | "response_observation_skipped"
+  | "response_observation_unsupported_encoding"
+  | "request_accounting_failed"
+  | "upstream_transport_failed";
+
+type ObservationStage =
+  | "response_body"
+  | "response_decompression"
+  | "response_parse"
+  | "request_accounting"
+  | "upstream_fetch";
+
+type ObservedContentEncoding =
+  | "br"
+  | "deflate"
+  | "gzip"
+  | "identity"
+  | "multiple"
+  | "unsupported";
+
+export interface UpstreamErrorObservation {
+  code: string | null;
+  type: string | null;
+  retry_after_ms: number | null;
+}
+
+/** What a forwarder observed of one upstream response. It describes the exchange and never changes it. */
+export interface TransportObservation {
+  transport_trace_id: string;
+  upstream_headers_ms: number | null;
+  first_sse_chunk_ms: number | null;
+  first_sse_event_ms: number | null;
+  stream_duration_ms: number | null;
+  stream_bytes: number;
+  stream_chunks: number;
+  terminal_event: "response.completed" | "response.failed" | "response.incomplete" | "error" | null;
+  upstream_error?: UpstreamErrorObservation;
+  requested_model?: string | null;
+  usage_captured: boolean;
+  client_aborted: boolean;
+  upstream_status: number | null;
+  transport: "http_sse" | "http_json" | "http_other";
+  observation_status: "ok" | "skipped" | "error";
+  observation_error_code: ObservationErrorCode | null;
+  observation_stage: ObservationStage;
+  content_encoding: ObservedContentEncoding | null;
+}
 
 type JsonObject = Record<string, unknown>;
-type ObservationErrorCode = Exclude<CodexTransportObservation["observation_error_code"], null>;
 
 const MAX_UNARY_OBSERVATION_BYTES = 16 * 1024 * 1024;
 export const MAX_RESPONSE_OBSERVATION_LAG_BYTES = 1024 * 1024;
@@ -28,20 +81,88 @@ const UPSTREAM_ERROR_TYPES = new Set([
 export class ResponseObservationError extends Error {
   constructor(
     readonly code: ObservationErrorCode,
-    readonly stage: CodexTransportObservation["observation_stage"]
+    readonly stage: TransportObservation["observation_stage"]
   ) {
     super(code ?? "response_observation_failed");
     this.name = "ResponseObservationError";
   }
 }
 
-export function noteObservedUsage(observation: CodexTransportObservation, usage: CapturedResponseUsage | null): void {
+export function createObservation(transportTraceId: string = crypto.randomUUID()): TransportObservation {
+  return {
+    transport_trace_id: transportTraceId,
+    upstream_headers_ms: null,
+    first_sse_chunk_ms: null,
+    first_sse_event_ms: null,
+    stream_duration_ms: null,
+    stream_bytes: 0,
+    stream_chunks: 0,
+    terminal_event: null,
+    usage_captured: false,
+    client_aborted: false,
+    upstream_status: null,
+    transport: "http_other",
+    observation_status: "skipped",
+    observation_error_code: "response_observation_skipped",
+    observation_stage: "response_body",
+    content_encoding: null
+  };
+}
+
+/**
+ * How an upstream response is observed, read from its headers and the caller's Accept.
+ * - An event stream is `text/event-stream`, or a response without a Content-Type whose caller
+ *   asked for exactly that; JSON is `application/json` or a `+json` media type; anything else
+ *   is not observed. A missing or empty Content-Type is never taken for JSON.
+ * - `detect`: a 200 response without a Content-Type that its caller did not declare is
+ *   classified from its first bytes by `observeResponse`.
+ */
+export function classifyResponse(response: Response, accept: string | null): {
+  transport: TransportObservation["transport"];
+  content_encoding: TransportObservation["content_encoding"];
+  detect: boolean;
+} {
+  const contentType = response.headers.get("content-type");
+  const transport = responseTransport(contentType, accept);
+  return {
+    transport,
+    content_encoding: observedContentEncoding(response.headers.get("content-encoding")),
+    detect: transport === "http_other" && response.status === 200 && contentType === null
+  };
+}
+
+function responseTransport(contentType: string | null, accept: string | null): TransportObservation["transport"] {
+  // openai/codex@9e552e9d15ba52bed7077d5357f3e18e330f8f38 sends this exact Accept value for
+  // HTTP Responses streams; live responses may omit Content-Type.
+  if (contentType === null && accept?.trim().toLowerCase() === "text/event-stream") return "http_sse";
+  const mediaType = headerMediaType(contentType).toLowerCase();
+  if (mediaType === "text/event-stream") return "http_sse";
+  if (mediaType === "application/json" || mediaType.endsWith("+json")) return "http_json";
+  return "http_other";
+}
+
+function observedContentEncoding(value: string | null): TransportObservation["content_encoding"] {
+  if (value === null || value.trim() === "") return null;
+  const codings = value.split(",").map((coding) => coding.trim().toLowerCase());
+  if (codings.length !== 1) return "multiple";
+  switch (codings[0]) {
+    case "br":
+    case "deflate":
+    case "gzip":
+    case "identity":
+      return codings[0];
+    default:
+      return "unsupported";
+  }
+}
+
+export function noteObservedUsage(observation: TransportObservation, usage: CapturedResponseUsage | null): void {
   observation.usage_captured = usage?.usage !== null && usage?.usage !== undefined;
   observation.observation_status = "ok";
   observation.observation_error_code = null;
 }
 
-export function noteObservationParseFailure(observation: CodexTransportObservation, error: unknown): void {
+export function noteObservationParseFailure(observation: TransportObservation, error: unknown): void {
   observation.observation_status = "error";
   if (error instanceof ResponseObservationError) {
     observation.observation_error_code = error.code;
@@ -98,20 +219,20 @@ export class ResponseObservationTap {
 }
 
 type RecordTerminal = (
-  terminal: NonNullable<CodexTransportObservation["terminal_event"]>,
+  terminal: NonNullable<TransportObservation["terminal_event"]>,
   event: JsonObject
 ) => void;
 
-export async function observeCodexResponse(
+export async function observeResponse(
   body: ReadableStream<Uint8Array>,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   now: () => Date,
   startedAt: number,
   signal: AbortSignal,
   httpRetryAfter?: string | null,
-  detectMissingType = false
+  detect = false
 ): Promise<CapturedResponseUsage | null> {
-  if (observation.transport === "http_other" && !detectMissingType) {
+  if (observation.transport === "http_other" && !detect) {
     return null;
   }
 
@@ -120,7 +241,7 @@ export async function observeCodexResponse(
   }
 
   let chunks = decodedChunks(body, observation, now, startedAt, signal);
-  if (detectMissingType) {
+  if (detect) {
     const source = chunks;
     try {
       const detected = await detectResponseStream(source, signal);
@@ -206,7 +327,7 @@ function parseObservationRecord(text: string): JsonObject {
 
 async function observeSseResponse(
   chunks: AsyncIterable<Uint8Array>,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   now: () => Date,
   startedAt: number,
   signal: AbortSignal,
@@ -280,7 +401,7 @@ async function observeUnaryResponse(
 
 async function* decodedChunks(
   body: ReadableStream<Uint8Array>,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   now: () => Date,
   startedAt: number,
   signal: AbortSignal
@@ -315,7 +436,7 @@ async function* decodedChunks(
 
 async function* rawChunks(
   body: ReadableStream<Uint8Array>,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   now: () => Date,
   startedAt: number,
   signal: AbortSignal
@@ -352,7 +473,7 @@ async function* rawChunks(
 }
 
 function observeChunk(
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   chunk: Uint8Array,
   now: () => Date,
   startedAt: number
@@ -364,7 +485,7 @@ function observeChunk(
   observation.stream_chunks += 1;
 }
 
-function unaryTerminalEvent(response: JsonObject): CodexTransportObservation["terminal_event"] {
+function unaryTerminalEvent(response: JsonObject): TransportObservation["terminal_event"] {
   const terminal = terminalEventType(response);
   if (terminal !== null) {
     return terminal;
@@ -383,7 +504,7 @@ function unaryTerminalEvent(response: JsonObject): CodexTransportObservation["te
 
 function observeSseEvent(
   event: SseEvent,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   now: () => Date,
   startedAt: number,
   recordTerminal: RecordTerminal
@@ -412,7 +533,7 @@ function observeUpstreamError(
   event: JsonObject,
   observedAt: Date,
   httpRetryAfter?: string | null
-): CodexUpstreamErrorObservation {
+): UpstreamErrorObservation {
   const response = isRecord(event.response) ? event.response : event;
   const nested = isRecord(response.error) ? response.error : isRecord(event.error) ? event.error : null;
   return {
@@ -448,7 +569,7 @@ function retryAfterMs(value: unknown, observedAt: Date): number | null {
     : null;
 }
 
-function namedSseTerminalEvent(event: string | undefined): CodexTransportObservation["terminal_event"] {
+function namedSseTerminalEvent(event: string | undefined): TransportObservation["terminal_event"] {
   return event === "response.completed"
     || event === "response.failed"
     || event === "response.incomplete"
@@ -457,7 +578,7 @@ function namedSseTerminalEvent(event: string | undefined): CodexTransportObserva
     : null;
 }
 
-function terminalEventType(event: JsonObject): CodexTransportObservation["terminal_event"] {
+function terminalEventType(event: JsonObject): TransportObservation["terminal_event"] {
   const type = event.type;
   return type === "response.completed" || type === "response.failed" || type === "response.incomplete" || type === "error"
     ? type

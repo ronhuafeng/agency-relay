@@ -1,22 +1,24 @@
 import { HttpError } from "../errors";
 import { forwardableRequestHeaders, forwardableResponseHeaders } from "../proxy/adapter";
 import { cancelUnreadBody } from "../proxy/byte-stream";
-import { headerMediaType } from "../records";
 import { TRANSPORT_TRACE_HEADER } from "../egress/fetch";
 import { UPSTREAMS } from "../plans/upstreams";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
 import {
+  classifyResponse,
+  createObservation,
   noteObservationParseFailure,
   noteObservedUsage,
-  observeCodexResponse,
-  ResponseObservationTap
+  observeResponse,
+  ResponseObservationTap,
+  type TransportObservation
 } from "../proxy/observation";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import type { ProviderResult } from "../auth/provider-attempt";
 import type { AppDependencies, RequestContext } from "../types";
 import type { CapturedResponseUsage } from "../usage/types";
-import type { CodexTransportObservation, FreshAccessToken } from "./types";
+import type { FreshAccessToken } from "./types";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
 
 interface ForwardOptions {
@@ -34,7 +36,7 @@ export interface CodexProviderTerminalOutcome {
   upstreamStatus: number | null;
   errorCode: string | null;
   usage: CapturedResponseUsage | null;
-  observation: CodexTransportObservation;
+  observation: TransportObservation;
 }
 
 /** ChatGPT account reads. No Execution Plan serves them; they follow the ChatGPT egress policy. */
@@ -44,7 +46,7 @@ export type CodexAccountReadPath =
   | "/backend-api/wham/rate-limit-reset-credits";
 
 function createTerminalReporter(
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   options: ForwardOptions,
   attempted: () => boolean
 ) {
@@ -94,13 +96,13 @@ export async function forwardResponses(
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions = {}
 ): Promise<Response> {
-  const observation = createTransportObservation(requestContext.codexResponsesTraceId);
+  const observation = createObservation(requestContext.codexResponsesTraceId);
   let providerAttempted = false;
   const observedBody = observeRequestedModel(request.headers, body, (model) => {
     observation.requested_model = model;
   });
   const reportTerminal = createTerminalReporter(observation, options, () => providerAttempted);
-  const upstream = await withFailedObservation(
+  const { upstream, detect } = await withFailedObservation(
     () => fetchCodex(
       request,
       deps,
@@ -132,9 +134,7 @@ export async function forwardResponses(
   const responseBody = diagnoseMissingContentType(request, upstream, observation);
   // Only the original header decision may change client-facing headers.
   const wireTransport = observation.transport;
-  const detectMissingType = wireTransport === "http_other" && upstream.status === 200
-    && !upstream.headers.has("content-type");
-  if (wireTransport === "http_other" && !detectMissingType) {
+  if (wireTransport === "http_other" && !detect) {
     reportTerminal(null);
     return transparentUpstream(upstream, responseBody);
   }
@@ -155,7 +155,7 @@ export async function forwardResponses(
     observerController.signal,
     reportTerminal,
     upstream.headers.get("Retry-After"),
-    detectMissingType
+    detect
   );
   return transparentUpstream(upstream, observedClientBody(
     responseBody,
@@ -167,17 +167,17 @@ export async function forwardResponses(
 
 async function finishResponseObservation(
   body: ReadableStream<Uint8Array>,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   deps: AppDependencies,
   requestContext: RequestContext,
   signal: AbortSignal,
   reportTerminal: (usage: CapturedResponseUsage | null, errorCode?: string | null) => void,
   httpRetryAfter: string | null,
-  detectMissingType: boolean
+  detect: boolean
 ): Promise<void> {
   let usageCapture: CapturedResponseUsage | null = null;
   try {
-    usageCapture = await observeCodexResponse(body, observation, deps.now, requestContext.startedAt, signal, httpRetryAfter, detectMissingType);
+    usageCapture = await observeResponse(body, observation, deps.now, requestContext.startedAt, signal, httpRetryAfter, detect);
     if (observation.transport !== "http_other") noteObservedUsage(observation, usageCapture);
   } catch (error) {
     noteObservationParseFailure(observation, error);
@@ -202,11 +202,11 @@ export async function forwardCodexBackend(
   body: ReadableStream<Uint8Array> | null,
   options: ForwardOptions = {}
 ): Promise<Response> {
-  const observation = createTransportObservation();
+  const observation = createObservation();
   let providerAttempted = false;
   const reportTerminal = createTerminalReporter(observation, options, () => providerAttempted);
   try {
-    const upstream = await fetchCodex(
+    const { upstream } = await fetchCodex(
       request,
       deps,
       requestContext,
@@ -235,11 +235,11 @@ async function fetchCodex(
   freshToken: FreshAccessToken,
   target: URL,
   body: ReadableStream<Uint8Array> | null,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   upstreamClientIdentity: UpstreamClientIdentity,
   fallbackIdentityVersion: string | null,
   onUpstreamAttempt?: () => void
-): Promise<Response> {
+): Promise<{ upstream: Response; detect: boolean }> {
   const projected = projectRequiredUpstreamClientIdentity(
     upstreamClientIdentity,
     request,
@@ -262,52 +262,9 @@ async function fetchCodex(
 
   observation.upstream_headers_ms = elapsedMs(deps, requestContext);
   observation.upstream_status = response.status;
-  observation.transport = responseTransport(
-    response.headers.get("content-type"),
-    request.headers.get("accept")
-  );
-  observation.content_encoding = observedContentEncoding(response.headers.get("content-encoding"));
-  return rejectCodexRedirect(response);
-}
-
-function createTransportObservation(transportTraceId: string = crypto.randomUUID()): CodexTransportObservation {
-  return {
-    transport_trace_id: transportTraceId,
-    upstream_headers_ms: null,
-    first_sse_chunk_ms: null,
-    first_sse_event_ms: null,
-    stream_duration_ms: null,
-    stream_bytes: 0,
-    stream_chunks: 0,
-    terminal_event: null,
-    usage_captured: false,
-    client_aborted: false,
-    upstream_status: null,
-    transport: "http_other",
-    observation_status: "skipped",
-    observation_error_code: "response_observation_skipped",
-    observation_stage: "response_body",
-    content_encoding: null
-  };
-}
-
-function responseTransport(
-  contentType: string | null,
-  accept: string | null
-): CodexTransportObservation["transport"] {
-  // openai/codex@9e552e9d15ba52bed7077d5357f3e18e330f8f38 sends this exact
-  // Accept value for HTTP Responses streams; live Backend responses may omit Content-Type.
-  if (contentType === null && accept?.trim().toLowerCase() === "text/event-stream") {
-    return "http_sse";
-  }
-  const mediaType = headerMediaType(contentType).toLowerCase();
-  if (mediaType === "text/event-stream") {
-    return "http_sse";
-  }
-  if (mediaType === "application/json" || mediaType?.endsWith("+json")) {
-    return "http_json";
-  }
-  return "http_other";
+  const { detect, ...classified } = classifyResponse(response, request.headers.get("accept"));
+  Object.assign(observation, classified);
+  return { upstream: await rejectCodexRedirect(response), detect };
 }
 
 function providerResultForStatus(status: number | null): ProviderResult {
@@ -317,30 +274,11 @@ function providerResultForStatus(status: number | null): ProviderResult {
   return status >= 200 && status < 300 ? "accepted" : "rejected";
 }
 
-function observedContentEncoding(value: string | null): CodexTransportObservation["content_encoding"] {
-  if (value === null || value.trim() === "") {
-    return null;
-  }
-  const encodings = value.split(",").map((encoding) => encoding.trim().toLowerCase());
-  if (encodings.length !== 1) {
-    return "multiple";
-  }
-  switch (encodings[0]) {
-    case "br":
-    case "deflate":
-    case "gzip":
-    case "identity":
-      return encodings[0];
-    default:
-      return "unsupported";
-  }
-}
-
 function finishFailedObservation(
   request: Request,
   deps: AppDependencies,
   requestContext: RequestContext,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   error: unknown,
   reportTerminal: (usage: CapturedResponseUsage | null, errorCode?: string | null) => void
 ): void {
@@ -364,7 +302,7 @@ async function withFailedObservation<T>(
   request: Request,
   deps: AppDependencies,
   requestContext: RequestContext,
-  observation: CodexTransportObservation,
+  observation: TransportObservation,
   reportTerminal: (usage: CapturedResponseUsage | null, errorCode?: string | null) => void
 ): Promise<T> {
   try {
@@ -378,7 +316,7 @@ async function withFailedObservation<T>(
 function transparentUpstream(
   upstream: Response,
   body: ReadableStream<Uint8Array> | null = upstream.body,
-  transport: CodexTransportObservation["transport"] | null = null
+  transport: TransportObservation["transport"] | null = null
 ): Response {
   const headers = forwardableResponseHeaders(upstream.headers);
   if (upstream.status === 200 && transport === "http_sse" && !headers.has("content-type")) {
@@ -495,7 +433,7 @@ function withSearch(target: URL, search: string): string {
 }
 
 /** Marks the request with this forwarder's trace; egress keeps it off the upstream wire. */
-function traced(headers: Headers, observation: CodexTransportObservation): Headers {
+function traced(headers: Headers, observation: TransportObservation): Headers {
   headers.set(TRANSPORT_TRACE_HEADER, observation.transport_trace_id);
   return headers;
 }
