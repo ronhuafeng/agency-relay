@@ -26,7 +26,7 @@ import {readRuntimeMember} from "../runtime/member";
 import {readRuntimeMemberInstallations} from "../runtime/installations";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {isRuntimeMemberSection,runtimeMemberHref,type RuntimeMemberSection} from "./runtime-location";
-import {verifyConsoleAccess} from "../auth/authenticate";
+import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./http";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {
   isMemberView,
@@ -53,6 +53,7 @@ export async function memberConsoleResponse(input: {
   requestId: string;
   runtimeRevoked?: boolean;
 }): Promise<Response> {
+  const assertReadAuthority = () => assertConsoleReadAuthority(input.request, input.env, input.principal.id, input.principal.email, input.principal.role, input.principal.sessionEpoch, () => input.now);
   const requested = input.url.searchParams.get("view") ?? "home";
   if (!isMemberView(requested)) {
     return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
@@ -75,7 +76,7 @@ export async function memberConsoleResponse(input: {
       return html(503, input.requestId, createElement(MemberUnavailablePage, {retryUrl: target}), input.principal, view, input.service);
     }
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
-    await assertMemberPageActor(input);
+    await assertReadAuthority();
     if (!report) return html(404, input.requestId, createElement(MemberMissingPage), input.principal, view, input.service);
     const revision = await consoleDataRevision({ target, report, actor: input.principal.id });
     return unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id) ??
@@ -112,7 +113,7 @@ export async function memberConsoleResponse(input: {
     : memberHref(view,undefined,input.service?.id);
   try {
     const {body, data} = await renderView(input, view, trend, runtimeSection ?? "configuration");
-    if(setupKey !== null || view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertMemberPageActor(input);
+    if(setupKey !== null || view==="integrations" || view==="subscriptions" || !input.service && (view==="home" || view==="keys")) await assertReadAuthority();
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
     if (input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
@@ -122,7 +123,7 @@ export async function memberConsoleResponse(input: {
     return html(missing?404:200, input.requestId, createElement("div",null,notice,body), input.principal, view, input.service, trend||view==="integrations" ? readUrl : undefined, {url: readUrl, revision},input.runtimeRevoked?"runtime_revoked":undefined);
   } catch (error) {
     if(view==="integrations") {
-      try {await assertMemberPageActor(input);}
+      try {await assertReadAuthority();}
       catch {
         if(input.runtimeRevoked)return consoleLifecycleOutcome({title:"客户端授权已撤销",href:"/login",returnTarget:readUrl,label:"重新登录",message:"撤销已经完成，但当前登录无法确认。请重新登录后查看当前状态，不要重复提交。"});
         throw consoleAuthorityChanged();
@@ -131,16 +132,6 @@ export async function memberConsoleResponse(input: {
     if (error instanceof HttpError && [400,403,404].includes(error.status)) throw error;
     return html(503, input.requestId, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(MemberUnavailablePage, {retryUrl: consoleReturnTarget(readUrl) ?? "/"})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
   }
-}
-
-function consoleAuthorityChanged(): HttpError {
-  return new HttpError(403,"Console authority changed.","authentication_error","console_identity_changed");
-}
-
-async function assertMemberPageActor(input:{request:Request;env:Env;principal:ConsolePrincipal;now:Date}) {
-  const current=await verifyConsoleAccess(input.request,input.env,input.now);
-  if(!current||current.id!==input.principal.id||current.email!==input.principal.email||current.role!==input.principal.role||current.sessionEpoch!==input.principal.sessionEpoch)
-    throw consoleAuthorityChanged();
 }
 
 export async function memberUsageResponse(input: {

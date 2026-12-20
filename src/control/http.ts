@@ -1,13 +1,12 @@
 import { credentialActor } from "../auth/credential-defaults";
 import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
-import { authorizeConsole, consoleAuthorityChanged, assertConsoleReadAuthority } from "../console/http";
+import { authorizeConsole, assertConsoleReadAuthority } from "../console/http";
 import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams, codexTokenAuthority } from "./input";
 import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../console/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
 import { readServiceOwner } from "../auth/service-delegation";
-import { verifyConsoleAccess } from "../auth/authenticate";
 import { routeConsoleLogin } from "../auth/feishu-login";
 import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
@@ -69,10 +68,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
     if (url.pathname === "/admin/events/credentials") return credentialEventsResponse(request, env);
     const response = await credentialStatusResponse(env, admin.userId, new Date(requestContext.startedAt));
-    const current = await verifyConsoleAccess(request, env, deps.now());
-    if (!current || current.role !== "admin" || current.id !== admin.userId || current.sessionEpoch !== admin.sessionEpoch) {
-      throw consoleAuthorityChanged();
-    }
+    await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now);
     return response;
   }
   const operator = operatorMutationContext(env, deps, admin, requestContext);
