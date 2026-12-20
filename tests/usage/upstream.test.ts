@@ -1,4 +1,5 @@
 import { expect, it, onTestFinished } from "vitest";
+import { seedCredential, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
 import { cleanupRequestAudit, queryMediaUsageSummary, queryUsageSummary } from "../../src/usage/queries";
@@ -11,16 +12,11 @@ const today = { mode: "day", day: "2026-12-10", byUpstream: true, limit: 100 } a
 function database() {
   const { sqlite, binding, close } = createTestD1();
   onTestFinished(close);
-  sqlite.exec(`
-    INSERT INTO users (id, role, status, login_capable, account_kind, display_name, created_at, updated_at)
-      VALUES ('user-a', 'user', 'active', 0, 'service', 'Nightly build', 't', 't');
-    INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source) VALUES
-      ('conn-1', 'shared', 'Work', 'active', 't', 't', 'chatgpt'), ('conn-2', 'shared', 'Work', 'active', 't', 't', 'chatgpt'),
-      ('personal-id', 'personal', 'Private label', 'active', 't', 't', 'chatgpt');
-    INSERT INTO credentials (id, capability_source, label, status, created_at, updated_at)
-      VALUES ('sub-1', 'grok', 'Studio A', 'active', 't', 't'),
-             ('sub-2', 'grok', 'Studio B', 'active', 't', 't');
-  `);
+  seedUser(sqlite, { id: "user-a", account_kind: "service", display_name: "Nightly build", at: "t" });
+  for (const id of ["conn-1", "conn-2"]) seedCredential(sqlite, { id, label: "Work", at: "t" });
+  seedCredential(sqlite, { id: "personal-id", kind: "personal", label: "Private label", at: "t" });
+  seedCredential(sqlite, { id: "sub-1", capability_source: "grok", label: "Studio A", at: "t" });
+  seedCredential(sqlite, { id: "sub-2", capability_source: "grok", label: "Studio B", at: "t" });
   return { sqlite, env: { DB: binding } as Env };
 }
 

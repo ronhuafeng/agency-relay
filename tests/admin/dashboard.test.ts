@@ -3,7 +3,11 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { CodexAccountSnapshot } from "../../src/codex/account";
 import { makeFixture } from "../router/fixture";
+import type { DatabaseSync } from "node:sqlite";
+import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
+
+const SEEDED = "2026-01-01T00:00:00.000Z";
 
 function emptyEnv(): Env {
   return dashboardFixture().env;
@@ -68,68 +72,8 @@ class DashboardTestDatabase {
     readonly preparedSql: string[]
   ) {}
 
-  seedUser(input: {
-    id: string;
-    email?: string;
-    account_kind?: "human";
-    status?: string;
-    created_at?: string;
-  }): void {
-    const createdAt = input.created_at ?? "2026-01-01T00:00:00.000Z";
-    this.testDb.sqlite.prepare(
-      `INSERT OR REPLACE INTO users (id, email, canonical_email, account_kind, login_capable, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(input.id, input.email ?? null, input.account_kind === "human" ? input.email ?? null : null,
-      "human", input.account_kind === "human" ? 1 : 0,
-      input.status ?? "active", createdAt, createdAt);
-  }
-
-  seedCodexAuth(id = "auth_dashboard", status = "active", expiresAt: string | null = null): void {
-    const createdAt = "2026-01-01T00:00:00.000Z";
-    this.testDb.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, kind, label, status, expires_at, created_at, updated_at, capability_source)
-       VALUES (?, 'shared', 'Dashboard ChatGPT', ?, ?, ?, ?, 'chatgpt')`
-    ).run(id, status, expiresAt, createdAt, createdAt);
-  }
-
-  seedGrokAccount(status: string, expiresAt: string | null): void {
-    const createdAt = "2026-01-01T00:00:00.000Z";
-    this.testDb.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, capability_source, label, status, expires_at, created_at, updated_at)
-       VALUES ('home-grok', 'grok', 'Dashboard Grok', ?, ?, ?, ?)`
-    ).run(status, expiresAt, createdAt, createdAt);
-  }
-
-  seedApiKeys(...rows: Array<{
-    id: string;
-    user_id: string;
-    key_prefix: string;
-    status?: string;
-    scopes: readonly string[];
-    expires_at?: string;
-    last_used_at?: string | null;
-    created_at: string;
-  }>): void {
-    const statement = this.testDb.sqlite.prepare(
-      `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
-    );
-    for (const row of rows) {
-      statement.run(
-        row.id,
-        row.user_id,
-        row.key_prefix,
-        `hash_${row.id}`,
-        row.status ?? "active",
-        JSON.stringify(row.scopes),
-        row.expires_at ?? "2099-01-01T00:00:00.000Z",
-        row.last_used_at ?? null,
-        row.created_at
-      );
-    }
+  get sqlite(): DatabaseSync {
+    return this.testDb.sqlite;
   }
 
   seedAudits(...rows: Array<{
@@ -238,10 +182,7 @@ class DashboardTestDatabase {
   }
 
   private ensureUser(id: string, email?: string): void {
-    this.testDb.sqlite.prepare(
-      `INSERT OR IGNORE INTO users (id, email, status, created_at, updated_at, account_kind)
-       VALUES (?, ?, 'active', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'human')`
-    ).run(id, email ?? null);
+    if (this.sqlite.prepare("SELECT 1 FROM users WHERE id = ?").get(id) === undefined) seedUser(this, { id, email, at: SEEDED });
   }
 }
 
@@ -258,9 +199,9 @@ describe("Dashboard", () => {
     "view=access&person=Sam", "view=setup&person=Alex&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
-    db.seedUser({id:"Alex", email:"alex@example.com", account_kind:"human"});
-    db.seedUser({id:"Sam"});
-    db.seedApiKeys({id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex"], created_at:"2026-07-01T00:00:00.000Z"});
+    seedUser(db, { id:"Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedUser(db, { id:"Sam", at: SEEDED });
+    seedKey(db, {id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex"], created_at:"2026-07-01T00:00:00.000Z"});
     const response = await adminDashboardResponse({
       env, url:new URL(`https://admin.example.test/admin?${query}`),
       identity:{kind:"console", email:"op@example.com", subject:"sub"},
@@ -303,8 +244,8 @@ describe("Dashboard", () => {
     ["2026-07-27T12:00:00.000Z", true]
   ])("shows effective key expiry for %s", async (expires_at, expired) => {
     const { env, db } = dashboardFixture();
-    db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
-    db.seedApiKeys({ id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
+    seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
     for (const view of ["access", "setup"]) {
       const response = await adminDashboardResponse({
         env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "access" ? "&person=Alex" : ""}`),
@@ -334,14 +275,14 @@ describe("Dashboard", () => {
 
   it("keeps active grants with a valid key and marks a disabled person's retained grants paused", async () => {
     const { env, db } = dashboardFixture();
-    db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
-    db.seedUser({ id: "Morgan", email:"morgan@example.com",status:"disabled", account_kind: "human" });
-    db.seedApiKeys(...[
+    seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedUser(db, { id: "Morgan", email:"morgan@example.com",status:"disabled", login_capable: true, at: SEEDED });
+    for (const key of [
       { id: "alex-expired", user_id: "Alex", expires_at: "2026-07-01T00:00:00.000Z" },
       { id: "alex-valid", user_id: "Alex" },
       { id: "morgan-valid", user_id: "Morgan" },
       { id: "morgan-revoked", user_id: "Morgan", status: "revoked", scopes: ["surface:grok"] }
-    ].map((key) => ({ key_prefix: key.id, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z", ...key })));
+    ].map((key) => ({ key_prefix: key.id, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z", ...key }))) seedKey(db, key);
     db.seedAudits({ user_id: "Morgan", key_id: "morgan-valid", plan: "codex.responses", status: "ok", upstream: 200, at: "2026-07-28T10:00:00.000Z" });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
@@ -374,12 +315,12 @@ describe("Dashboard", () => {
   it("preserves the exact person in fresh-access links and never defaults a missing person to someone else", async () => {
     const { env, db } = dashboardFixture();
     const person = "张 & Morgan / Ops ".repeat(7).trim();
-    db.seedCodexAuth("fresh-default");
-    await env.DB.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=12 WHERE surface_grant='surface:codex'").run();
-    await env.DB.prepare("INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','fresh-default','t','t')").run();
-    db.seedUser({ id: person });
-    db.seedUser({ id: "Alex", email:"alex@example.com", account_kind: "human" });
-    db.seedApiKeys({ id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
+    seedCredential(db, { id: "fresh-default", label: "Dashboard ChatGPT", at: SEEDED });
+    setAllowance(db, 12, { surface_grant: "surface:codex" });
+    setDefaultCredential(db, "surface:codex", "fresh-default", "t");
+    seedUser(db, { id: person, at: SEEDED });
+    seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedKey(db, { id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
     const render = async (url: string) => (await adminDashboardResponse({
       env, url: new URL(url), identity: { kind: "console", email: "op@example.com", subject: "sub" },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
@@ -400,8 +341,8 @@ describe("Dashboard", () => {
   it("keeps each person's actions and keys inside their selected detail", async () => {
     const { env, db } = dashboardFixture();
     for (const id of ["Alex", "Morgan"]) {
-      db.seedUser({ id, email:`${id.toLowerCase()}@example.com`, account_kind: "human" });
-      db.seedApiKeys({ id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z" });
+      seedUser(db, { id, email:`${id.toLowerCase()}@example.com`, login_capable: true, at: SEEDED });
+      seedKey(db, { id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z" });
     }
     const render = async (query = "") => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=access${query}`),
@@ -544,12 +485,12 @@ describe("Dashboard", () => {
 
   it("verifies each setup key only from its own person, client, and real-task observations", async () => {
     const { env, db } = dashboardFixture();
-    db.seedUser({ id: "Alex" });
-    db.seedApiKeys(...["old-key", "new-key"].map((id) => ({
+    seedUser(db, { id: "Alex", at: SEEDED });
+    for (const id of ["old-key", "new-key"]) seedKey(db, {
       id, user_id: "Alex", key_prefix: id,
       scopes: ["surface:codex", "surface:grok"],
       created_at: "2026-07-28T00:00:00.000Z"
-    })));
+    });
     db.seedAudits(
       { user_id: "Alex", key_id: "old-key", plan: "codex.responses", status: "ok", at: "2026-07-28T10:00:00.000Z", upstream: 200 },
       { user_id: "Alex", plan: "codex.responses", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 },
@@ -659,7 +600,7 @@ describe("Dashboard", () => {
 
   it("keeps Home account recovery distinct from observed request failures", async () => {
     const { env, db } = dashboardFixture();
-    db.seedCodexAuth("disconnected", "revoked");
+    seedCredential(db, { id: "disconnected", label: "Dashboard ChatGPT", status: "revoked", at: SEEDED });
     db.seedAudits(
       { plan: "codex.responses", status: "ok", at: "2026-07-29T09:00:00.000Z", upstream: 200 },
       { plan: "codex.models", status: "error", at: "2026-07-29T11:00:00.000Z", upstream: 500 },
@@ -691,8 +632,8 @@ describe("Dashboard", () => {
     ["reauth_required", null, "需要重新连接", true]
   ] as const)("uses the Accounts recovery state on Home for %s / %s", async (status, expiresAt, label, needsAttention) => {
     const { env, db } = dashboardFixture();
-    db.seedCodexAuth("home-account", status, expiresAt);
-    db.seedGrokAccount(status, expiresAt);
+    seedCredential(db, { id: "home-account", label: "Dashboard ChatGPT", status, expires_at: expiresAt, at: SEEDED });
+    seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", status, expires_at: expiresAt, at: SEEDED });
     const html = await (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
       identity: { kind: "console", email: "op@example.com", subject: "sub" },
@@ -730,8 +671,8 @@ describe("Dashboard", () => {
 
   it("keeps expired account recovery scoped and distinct from connection or client success", async () => {
     const { env, db } = dashboardFixture();
-    db.seedCodexAuth("expired-account", "active", "2026-07-29T09:00:00.000Z");
-    db.seedGrokAccount("active", "2026-07-29T09:00:00.000Z");
+    seedCredential(db, { id: "expired-account", label: "Dashboard ChatGPT", expires_at: "2026-07-29T09:00:00.000Z", at: SEEDED });
+    seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", expires_at: "2026-07-29T09:00:00.000Z", at: SEEDED });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
       identity: { kind: "console", email: "op@example.com", subject: "sub" },
@@ -1021,7 +962,7 @@ describe("Dashboard", () => {
 
   it("explains each access choice in product language before it is granted", async () => {
     const { env, db } = dashboardFixture();
-    db.seedUser({ id: "Alex" });
+    seedUser(db, { id: "Alex", at: SEEDED });
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=access&person=Alex&task=give-access"),
@@ -1059,7 +1000,7 @@ describe("Dashboard", () => {
 
   it("reveals one complete read-only surface comparison without disturbing the access choice", async () => {
     const { env, db } = dashboardFixture();
-    db.seedUser({ id: "Alex" });
+    seedUser(db, { id: "Alex", at: SEEDED });
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=access&person=Alex&task=give-access"),
@@ -1103,8 +1044,8 @@ describe("Dashboard", () => {
 
   it("keeps key management directly reachable and sorted by last used", async () => {
     const { env, db } = dashboardFixture();
-    db.seedUser({ id: "usr_a", email: "a@example.com" });
-    db.seedApiKeys(
+    seedUser(db, { id: "usr_a", email: "a@example.com", at: SEEDED });
+    for (const key of [
       {
         id: "key_old",
         user_id: "usr_a",
@@ -1129,7 +1070,7 @@ describe("Dashboard", () => {
         last_used_at: null,
         created_at: "2026-01-04T00:00:00.000Z"
       }
-    );
+    ]) seedKey(db, key);
 
     const response = await adminDashboardResponse({
       env,
@@ -1391,7 +1332,7 @@ describe("Dashboard", () => {
 
   it("soft-fails account detail on Accounts", async () => {
     const { env, db } = dashboardFixture();
-    db.seedCodexAuth();
+    seedCredential(db, { id: "auth_dashboard", label: "Dashboard ChatGPT", at: SEEDED });
     const load = vi.fn(async () => softFailAccount);
     const response = await adminDashboardResponse({
       env,
