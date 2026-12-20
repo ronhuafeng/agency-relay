@@ -190,7 +190,7 @@ After submission, report the actual stage of the [staged retirement](organizatio
 Administrators can pause one exact ChatGPT account without disconnecting it.
 Show administrative admission independently from credential health, with the
 impacted keys and retained default references before confirmation.
-[Credential operations](../operate/credentials.md#pause-one-shared-chatgpt-account)
+[Credential operations](../operate/credentials.md#pause-one-shared-chatgpt-credential)
 defines what pause blocks, what it preserves, what resume restores and the
 recovery read.
 
@@ -332,7 +332,7 @@ scoped reads and refresh deferral, without a member CredentialEvents subscriptio
 
 The same functionality, permissions and meanings apply across responsive layouts. Reflow, rotation and split-screen preserve exact selection and safe in-progress work. Presentation and accessibility rules are maintained in [Console design](../../design.md).
 
-Core task acceptance is unassisted correct completion plus understanding of the result, not merely screenshots or interaction counts. Test normal, empty, long-content, permission-denied, stale, expired-login, unavailable and uncertain-mutation states. Existing quality targets remain p75 LCP <= 2.5s, INP <= 200ms and CLS <= 0.1, with mobile/desktop and lab/field evidence distinguished. These are acceptance targets, not observed results. The bounded [console performance diagnostic](../develop/gates.md#bounded-console-performance-diagnostics) establishes only identified synthetic mobile/desktop loading and interaction conditions. Field p75 LCP, INP and CLS remain unverified without authorized real-user samples and an observation window. Lab interaction timings and blocking diagnostics cannot substitute for field INP. Keep measured findings with the owning issue/PR, and remeasure only changed journeys; obtaining field evidence is a separate bounded task, not permission to add telemetry.
+Core task acceptance is unassisted correct completion plus understanding of the result, not merely screenshots or interaction counts. Test normal, empty, long-content, permission-denied, stale, expired-login, unavailable and uncertain-mutation states. Existing quality targets remain p75 LCP <= 2.5s, INP <= 200ms and CLS <= 0.1, with mobile/desktop and lab/field evidence distinguished. These are acceptance targets, not observed results. Field p75 LCP, INP and CLS remain unverified without authorized real-user samples and an observation window. Lab interaction timings and blocking diagnostics cannot substitute for field INP. Keep measured findings with the owning issue/PR, and remeasure only changed journeys; obtaining field evidence is a separate bounded task, not permission to add telemetry.
 
 The optional installed app uses the dedicated dashboard host, manifest and icons. Installation adds no authority. The exact manifest, icon and worker paths remain protected by the canonical host and a current active console session for either role; business administration retains its separate role checks. Both signed-in areas declare the credentialed manifest, and its start URL is `/`. Launch opens role-appropriate Home; authorized deep links retain their target. The service worker is network-only for navigation and may show a generic offline retry/Home page. It must not cache sensitive HTML, keys, auth responses or APIs, intercept/queue writes, or force-reload an unfinished task. A manifest alone does not prove physical-device install or OAuth return behavior.
 

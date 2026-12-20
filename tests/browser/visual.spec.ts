@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { release } from 'node:os';
+import { join } from 'node:path';
 import { test, expect, authenticate, openMemberCreate, expectNoPageOverflow } from './fixtures';
 import { ORIGIN } from './worker';
 
@@ -13,6 +14,8 @@ const fonts = [
 // CI opts into its reproducible Linux inputs. Local layout and reachability
 // checks run with the platform's fonts; they do not compare pixel baselines.
 const referenceFonts = process.env.BROWSER_REFERENCE_FONTS === '1';
+// CI uploads exactly this per-engine directory: these display captures and their metadata, nothing else.
+const reviewDirectory = (engine: string) => join('tmp', 'console-review', engine);
 
 for (const scenario of [
   { width: 390, colorScheme: 'dark', identity: 'member', view: 'keys', subject: 'representative' },
@@ -85,11 +88,13 @@ for (const scenario of [
       };
       await assertCaptureState();
       const stem = `safe-${scenario.identity}-${scenario.subject.replaceAll(' ', '-')}-${scenario.width}-${scenario.colorScheme}`;
-      const path = testInfo.outputPath(`${stem}.png`);
+      const directory = reviewDirectory(testInfo.project.name);
+      mkdirSync(directory, { recursive: true });
+      const path = join(directory, `${stem}.png`);
       await page.screenshot({ path, animations: 'disabled' });
       // Capture must not move the task or reveal the unfocused skip link.
       await assertCaptureState();
-      writeFileSync(testInfo.outputPath(`${stem}.json`), JSON.stringify({
+      writeFileSync(join(directory, `${stem}.json`), JSON.stringify({
         schema: 2, checkout_sha: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
         tracked_dirty: execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim().length > 0,
         role: scenario.identity, scenario: scenario.subject, view: scenario.view,
