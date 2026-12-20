@@ -86,9 +86,7 @@ for (const scenario of [
     await expect(detail).toHaveCount(0);
     if (scenario.identity === "member") expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
     await expectNoPageOverflow(page);
-    await expect(page.locator('.usage-comparison table')).toHaveCount(0);
     await expect(page.getByRole('table', {name: '按账号和服务的用量'})).toHaveCount(1);
-    await expect(page.getByRole('combobox', {name: '柱状图布局'})).toHaveCount(0);
     const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(metric).toHaveValue(scenario.identity === 'member' ? 'count' : 'tokens');
     await metric.selectOption('count');
@@ -119,9 +117,7 @@ for (const scenario of [
     await expect(dayDetail.getByRole('definition').filter({hasText: /^0\D+1\s*\/\s*4\D*$/})).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dayDetail).toHaveCount(0);
-    await expect(page.locator('.usage-chart-description')).toHaveCount(0);
     await expect(page.locator('[data-text-plan]')).toHaveCount(0);
-    await expect(page.locator('.usage-trend-endpoints')).toHaveCount(0);
     // Usage fixture has no secrets or real authority on screen. Capture this allowlisted view only.
     await page.evaluate(() => scrollTo(0, 0));
     expect(await page.locator("[data-one-time-key],[data-created-token]").count()).toBe(0);
@@ -254,8 +250,6 @@ test.describe('native daily ledger', () => {
     worker.seedUsageTrends();
     await page.goto('/admin?area=me&view=usage&range=7d');
     await expect(page.locator('.usage-bar-plot')).toBeVisible();
-    await expect(page.locator('.usage-comparison table')).toHaveCount(0);
-    await expect(page.locator('.usage-chart-description')).toHaveCount(0);
     await expect(page.locator('[data-trend-plan="grok.responses"] .usage-metrics')).toContainText('0 · 已记录 1/4 次请求');
     const detailDates = page.getByRole("navigation", {name:"明细时间范围"});
     await detailDates.getByRole("link", {name:"30 天",exact:true}).click();

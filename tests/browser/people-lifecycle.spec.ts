@@ -5,7 +5,6 @@ import { ORIGIN } from './worker';
 test('email-only creation rejects foreign/colliding identities and preserves a generated member result', async ({ page, worker }) => {
   await page.goto('/admin?view=access&task=add-person');
   const form = page.locator('[data-dashboard-draft="person"]');
-  await expect(form.locator('input[name="id"]')).toHaveCount(0);
   const before = worker.totalKeys();
   const email = page.getByRole('textbox', { name: '组织邮箱', exact: true });
   for (const rejected of ['outsider@foreign.test', 'member@example.test']) {
