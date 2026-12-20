@@ -5,7 +5,7 @@ import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { handleRequest } from "../../src/router";
 import { makeFixture, type Fixture } from "../router/fixture";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
-import { seedUser } from "../support/rows";
+import { seedCredential, seedPersonalConnection, seedUser } from "../support/rows";
 
 /*
  * Outbound contract for every Codex Execution Plan and every legacy alias.
@@ -162,12 +162,9 @@ async function personalKey(f: Fixture) {
     }
   });
   seedUser(f.db, { id: owner, email: owner + "@example.com", login_capable: true });
-  await f.env.DB.batch([
-    f.env.DB.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal',?,'active',?,?,'chatgpt')")
-      .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),
-    f.env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,client_id,subject,upstream_account_id,session_epoch,credential_generation,vault_id)
-      VALUES (?,?,?,?,?,0,1,?)`).bind(connection, owner, CODEX_OAUTH.clientId, "subject_" + owner, "account_" + connection, "vault_" + connection)
-  ]);
+  const at = f.deps.now().toISOString();
+  seedCredential(f.db, { id: connection, kind: "personal", label: owner, at });
+  seedPersonalConnection(f.db, { credential_id: connection, owner_user_id: owner, client_id: CODEX_OAUTH.clientId, subject: "subject_" + owner });
   const key = await issueMemberKey(f.env, {
     kind: "access", userId: owner, role: "user", email: owner + "@example.com", subject: null, sessionEpoch: 0, requestId: null
   }, owner, { name: "dispatch key", personal_codex_id: connection, surfaces: ["codex"] }, f.deps.now());

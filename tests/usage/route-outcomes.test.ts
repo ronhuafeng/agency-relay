@@ -1,12 +1,12 @@
 import { expect, it, onTestFinished } from "vitest";
+import { seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { queryRouteRecentOutcomes } from "../../src/usage/queries";
 
 function database() {
   const { sqlite, binding, close } = createTestD1();
   onTestFinished(close);
-  sqlite.exec(`INSERT INTO users (id, role, status, login_capable, account_kind, display_name, created_at, updated_at)
-    VALUES ('user-a', 'user', 'active', 0, 'service', 'Nightly build', 't', 't')`);
+  seedUser(sqlite, { id: "user-a", account_kind: "service", display_name: "Nightly build", at: "t" });
   const insert = sqlite.prepare(`INSERT INTO request_audit (id, user_id, plan_id, response_model, status, created_at)
     VALUES (?, 'user-a', ?, 'm', ?, ?)`);
   const audit = (id: string, plan: string, status: string, at: string) => insert.run(id, plan, status, at);

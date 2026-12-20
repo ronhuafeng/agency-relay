@@ -1,4 +1,4 @@
-import {createMiniflare} from "../support/miniflare";
+import {applyMigrations, createMiniflare} from "../support/miniflare";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
@@ -36,9 +36,12 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
   });
   try {
     const database: D1Database = await runtime.getD1Database("DB");
-    await database.exec("CREATE TABLE users(id TEXT PRIMARY KEY,canonical_email TEXT,role TEXT,status TEXT,account_kind TEXT,login_capable INTEGER,console_session_epoch INTEGER); CREATE TABLE console_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT,created_at TEXT,session_epoch INTEGER); CREATE TABLE credentials(id TEXT PRIMARY KEY,capability_source TEXT,label TEXT,status TEXT,expires_at TEXT,last_refresh_at TEXT,admission_state TEXT NOT NULL DEFAULT 'enabled');");
-    await database.prepare("INSERT INTO users VALUES('admin','admin@example.test','admin','active','human',1,0)").run();
-    await database.prepare("INSERT INTO credentials(id,status,expires_at,capability_source,label) VALUES('synthetic-account','active',NULL,'chatgpt','ChatGPT')").run();
+    await applyMigrations(database);
+    // Miniflare's D1 has no synchronous SQLite handle, so these two rows are written through D1.
+    await database.prepare(`INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at)
+      VALUES ('admin','admin@example.test','admin@example.test','admin','active','human',1,'2026-06-24T00:00:00.000Z','2026-06-24T00:00:00.000Z')`).run();
+    await database.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
+      VALUES ('synthetic-account','chatgpt','ChatGPT','active','2026-06-24T00:00:00.000Z','2026-06-24T00:00:00.000Z')`).run();
     const env = { ...bindings, DB: database } as Env;
     const token = await createConsoleSession(env, { id: "admin", email: "admin@example.test", sessionEpoch: 0 });
     const headers = { Upgrade: "websocket", Origin: "https://console.example.test", Cookie: `__Host-agency-console=${token}` };
