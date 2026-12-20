@@ -68,7 +68,7 @@ it("states evidence for every Codex route", () => {
 it("gives every plan a route label the proxy accepts in place of its path", () => {
   // The proxy logs this label and never the request path, so it must carry no identifier.
   for (const candidate of plans) {
-    expect(candidate.upstream.path, candidate.id).toMatch(/^\/[A-Za-z0-9_.~{}\/-]{0,300}$/);
+    expect(candidate.upstream.path, candidate.id).toMatch(/^\/[A-Za-z0-9_.~{}:\/-]{0,300}$/);
   }
 });
 

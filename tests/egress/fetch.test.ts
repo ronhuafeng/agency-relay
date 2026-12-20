@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   fetchCodexAccountResource,
-  forwardCodexChatGptBackend,
+  forwardCodexBackend,
   forwardModels,
   forwardResponses
 } from "../../src/codex/adapter";
@@ -192,7 +192,7 @@ describe("forwarders beneath the egress policy", () => {
       routed(vpcEnv, directFetch, "/backend-api/codex/responses"), requestContext(), token(),
       chatgpt("/backend-api/codex/responses"), bodyStream()
     );
-    await forwardCodexChatGptBackend(
+    await forwardCodexBackend(
       new Request("https://relay.test/backend-api/files/file_1/uploaded", { method: "POST" }),
       routed(vpcEnv, directFetch, "/backend-api/files/{file_id}/uploaded"), requestContext(), token(),
       chatgpt("/backend-api/files/file_1/uploaded"), bodyStream()

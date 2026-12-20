@@ -2,7 +2,7 @@ import { hmacSha256Hex } from "../crypto";
 import { HttpError, routeNotFound } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
 import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
-import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
+import { forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import type { ExecutionDependencies } from "../types";
 
@@ -98,7 +98,8 @@ export async function bindCreatedMedia(env: Env, auth: AuthenticatedUser, accoun
   return response;
 }
 
-export async function forwardCodexOpaque(
+/** A Codex WebSocket: authenticate the upstream handshake, then relay frames unread. */
+export async function forwardCodexWebSocket(
   request: Request, target: URL, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
   attempt: AdmittedProviderAttempt, plan: ExecutionPlan, serverToken: string | null
 ) {
@@ -111,13 +112,9 @@ export async function forwardCodexOpaque(
       ? [["ChatGPT-Account-Id", attempt.credential.accountId] as const] : []
   };
   try {
-    const upstream = new Request(target, request);
-    const socket = plan.upgrade === "websocket";
-    const result = socket
-      ? await forwardTransparentWebSocket(upstream, deps, credentials)
-      : await forwardTransparentProxy(upstream, deps, credentials, upstream.body);
-    const accepted = socket ? result.status === 101 : result.ok;
-    if (plan.personalOnly && result.status !== 101) result.headers.set("Cache-Control", "no-store");
+    const result = await forwardTransparentWebSocket(new Request(target, request), deps, credentials);
+    const accepted = result.status === 101;
+    if (plan.personalOnly && !accepted) result.headers.set("Cache-Control", "no-store");
     ctx.waitUntil(attempt.complete({
       requestStatus: accepted ? "ok" : "error",
       providerResult: accepted ? "accepted" : "rejected",
