@@ -1,9 +1,8 @@
-import { credentialActor } from "../auth/credential-defaults";
 import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
 import { authorizeConsole, assertConsoleReadAuthority } from "../console/http";
 import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
-import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams, codexTokenAuthority } from "./input";
+import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, publicCodexAuth, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams, codexTokenAuthority } from "./input";
 import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../console/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
 import { readServiceOwner } from "../auth/service-delegation";
@@ -11,10 +10,11 @@ import { routeConsoleLogin } from "../auth/feishu-login";
 import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
+import { operatorActor } from "./mutation-audit";
 import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary } from "../usage/queries";
 import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
@@ -105,11 +105,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
 
   if (url.pathname === "/admin/users" && request.method === "POST") {
     const body = await readJsonObject(request);
-    const user = await createUser(operator, {
-      id: stringField(body, "id"),
-      email: stringField(body, "email") ?? ""
-    });
-    return jsonResponse({ user }, { status: 201 });
+    return jsonResponse({ user: await createOrganizationUser(operator, body.email) }, { status: 201 });
   }
 
   const userIdentityMatch = /^\/admin\/users\/([^/]+)$/.exec(url.pathname);
@@ -198,7 +194,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       if (typeof body.granted !== "boolean" || typeof body.expected_granted !== "boolean" || !Number.isSafeInteger(body.expected_revision) || Number(body.expected_revision) < 0) {
         throw new HttpError(400, "Supply the expected and requested grant states.", "invalid_request_error", "invalid_xai_access");
       }
-      await setXaiAccess(env, credentialActor(operator), {
+      await setXaiAccess(env, operatorActor(operator), {
         user_id: userId, account_id: decodeURIComponent(xaiAccess[2]), granted: body.granted, expected_granted: body.expected_granted, expected_revision: Number(body.expected_revision)
       }, deps.now());
       return new Response(null, {status: 204});

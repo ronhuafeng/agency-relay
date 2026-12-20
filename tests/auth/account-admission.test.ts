@@ -1,3 +1,4 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitCodexAdmission } from "../../src/auth/account-admission";
@@ -6,7 +7,7 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
 import {
   commitCredentialDefault, migrateCredentialBindings, readServiceAvailability,
-  selectIssuanceDefaults, type CredentialActor
+  selectIssuanceDefaults
 } from "../../src/auth/credential-defaults";
 import { resolveCredentialSlot } from "../../src/auth/slots";
 import { TokenAuthority } from "../../src/auth/token-authority";
@@ -24,11 +25,11 @@ const NOW = new Date("2026-10-06T12:00:00.000Z");
 const CODEX = "surface:codex";
 const GROK = "surface:grok";
 const XAI = "surface:xai";
-const ACTOR: CredentialActor = {
+const ACTOR: OperatorActor = {
   kind: "access", userId: "admin", email: "admin@example.test", subject: "synthetic-admin",
   role: "admin", sessionEpoch: 0, requestId: "account-admission"
 };
-const OPERATOR: CredentialActor = { ...ACTOR, kind: "admin_secret", userId: null, email: null, subject: null, role: null };
+const OPERATOR: OperatorActor = { ...ACTOR, kind: "admin_secret", userId: null, email: null, subject: null, role: null };
 
 // Accept a state-only pause of exactly A; reject logout, shared-account fallback,
 // stale-authority writes or a refresh that restores admission. SQL shape and

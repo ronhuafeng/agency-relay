@@ -15,15 +15,14 @@ import {
   revokeKey,
   type IssuedApiKey as PolicyIssuedKey
 } from "../auth/api-keys";
-import { credentialActor, defaultCredentialProbe, disconnectCredential, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
+import { defaultCredentialProbe, disconnectCredential, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
 import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "../auth/authenticate";
 import {
   commitHumanUser,
   commitAdminProtection,
   commitUserEmail,
   commitUserRole,
-  commitUserStatus,
-  type LifecycleActor
+  commitUserStatus
 } from "../auth/principal";
 import {
   codexTokenFromParsedSession,
@@ -44,9 +43,9 @@ import {
   replaceApiKeySurfaceCredential,
   type SurfaceCredentialSelection
 } from "../auth/bindings";
-import { createUser as insertUser, getApiKeyById, getUser } from "../auth/access-store";
+import { getApiKeyById, getUser } from "../auth/access-store";
 import { createCodexAuth as insertCodexAuth, getCodexAuth } from "../codex/credential-store";
-import { insertOperatorMutationAudit, type OperatorMutationAuditInput } from "./mutation-audit";
+import { operatorActor, operatorAuditStatement, type OperatorAuditEntry } from "./mutation-audit";
 import { HttpError, codexAuthNotFound, keyNotActive, keyNotFound, subscriptionNotFound, userNotFound } from "../errors";
 import { parseGrokSessionArtifact } from "../grok/session-import";
 import {
@@ -96,82 +95,24 @@ interface IssuedApiKey {
   revoked_at: string | null;
 }
 
-function actorFields(identity: AdminIdentity): Pick<
-  OperatorMutationAuditInput,
-  "actor_kind" | "actor_email" | "actor_subject" | "actor_user_id" | "actor_role"
-> {
-  if (identity.kind === "console") {
-    return {
-      actor_kind: "access",
-      actor_email: identity.email,
-      actor_subject: identity.subject,
-      actor_user_id: identity.userId ?? null,
-      actor_role: identity.role ?? null
-    };
-  }
-  return {
-    actor_kind: "admin_secret",
-    actor_email: null,
-    actor_subject: null,
-    actor_user_id: null,
-    actor_role: null
-  };
-}
-
-function lifecycleActor(ctx: OperatorMutationContext): LifecycleActor {
-  return {
-    kind: ctx.actor.kind === "console" ? "access" : "admin_secret",
-    email: ctx.actor.email,
-    subject: ctx.actor.subject,
-    userId: ctx.actor.userId ?? null,
-    role: ctx.actor.role === "admin" || ctx.actor.role === "user" ? ctx.actor.role : null,
-    requestId: ctx.requestId,
-    sessionEpoch: ctx.actor.sessionEpoch
-  };
-}
-
-type OperatorAuditInput = Omit<OperatorMutationAuditInput, "actor_kind" | "actor_email" | "actor_subject" | "result" | "request_id">;
-
-async function audit(ctx: OperatorMutationContext, input: OperatorAuditInput, result: "ok" | "error"): Promise<void> {
-  await insertOperatorMutationAudit(ctx.env, {
-    ...actorFields(ctx.actor),
-    ...input,
-    result,
-    request_id: ctx.requestId
-  }, ctx.now);
-}
-
-function auditOk(ctx: OperatorMutationContext, input: OperatorAuditInput): Promise<void> {
-  return audit(ctx, input, "ok");
-}
-
-export async function createUser(
-  ctx: OperatorMutationContext,
-  input: { id?: string; email: string }
-): Promise<UserRow> {
-  const user = await insertUser(ctx.env, input, ctx.now);
-  await auditOk(ctx, {
-    action: "user.create",
-    target_type: "user",
-    target_id: user.id,
-    meta: { email_set: Boolean(user.email), status: user.status }
-  });
-  return user;
+/** An unconditional audit row, written after the operation it records. */
+async function audit(ctx: OperatorMutationContext, entry: OperatorAuditEntry): Promise<void> {
+  await operatorAuditStatement(ctx.env, operatorActor(ctx), entry, nowIso(ctx.now)).run();
 }
 
 export async function createOrganizationUser(ctx: OperatorMutationContext, email: unknown): Promise<UserRow> {
-  return commitHumanUser(ctx.env, lifecycleActor(ctx), email, ctx.now);
+  return commitHumanUser(ctx.env, operatorActor(ctx), email, ctx.now);
 }
 
 export async function assignServiceOwner(ctx: OperatorMutationContext, id: string, input: Parameters<typeof commitServiceOwner>[3]) {
-  return commitServiceOwner(ctx.env, lifecycleActor(ctx), id, input, ctx.now);
+  return commitServiceOwner(ctx.env, operatorActor(ctx), id, input, ctx.now);
 }
 
 export async function createServiceAccount(ctx: OperatorMutationContext, name: unknown): Promise<UserRow> {
-  return commitServiceAccount(ctx.env, lifecycleActor(ctx), name, ctx.now);
+  return commitServiceAccount(ctx.env, operatorActor(ctx), name, ctx.now);
 }
 export async function renameServiceAccount(ctx: OperatorMutationContext, id: string, name: unknown): Promise<UserRow> {
-  return commitServiceName(ctx.env, lifecycleActor(ctx), id, name, ctx.now);
+  return commitServiceName(ctx.env, operatorActor(ctx), id, name, ctx.now);
 }
 
 export async function issueApiKey(
@@ -194,7 +135,7 @@ export async function issueApiKey(
     ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), ctx.now, input.user_id)
     : input.credential_bindings;
   if (input.credential_bindings) assertCompleteCredentialSelections(grants, selections);
-  const issued = await commitIssuedKey(ctx.env, credentialActor(ctx), {
+  const issued = await commitIssuedKey(ctx.env, operatorActor(ctx), {
     user_id: input.user_id,
     name,
     scopes: grants,
@@ -245,7 +186,7 @@ export async function issueReplacementApiKey(
       "incomplete_credential_bindings"
     );
   }
-  const replacement = toIssuedApiKey(await commitReplacement(ctx.env, credentialActor(ctx), existing, expiresAt, ctx.now));
+  const replacement = toIssuedApiKey(await commitReplacement(ctx.env, operatorActor(ctx), existing, expiresAt, ctx.now));
   return {
     replacement,
     previous: {
@@ -273,7 +214,7 @@ export async function setApiKeyCredentialBinding(
   if (!grants.includes(input.surface_grant)) {
     throw new HttpError(400, "API key does not grant this Surface", "invalid_request_error", "surface_not_granted");
   }
-  return replaceApiKeySurfaceCredential(ctx.env, input, lifecycleActor(ctx), ctx.now);
+  return replaceApiKeySurfaceCredential(ctx.env, input, operatorActor(ctx), ctx.now);
 }
 
 function assertCompleteCredentialSelections(
@@ -317,7 +258,7 @@ export async function revokeApiKey(
   if (!existing) {
     throw keyNotFound();
   }
-  return revokeKey(ctx.env, credentialActor(ctx), existing, ctx.now);
+  return revokeKey(ctx.env, operatorActor(ctx), existing, ctx.now);
 }
 
 export async function setUserStatus(
@@ -325,7 +266,7 @@ export async function setUserStatus(
   userId: string,
   status: "active" | "disabled"
 ): Promise<{ id: string; email: string | null; status: string; previous_status: string }> {
-  return commitUserStatus(ctx.env, lifecycleActor(ctx), userId, status, ctx.now);
+  return commitUserStatus(ctx.env, operatorActor(ctx), userId, status, ctx.now);
 }
 
 export async function setUserRole(
@@ -333,7 +274,7 @@ export async function setUserRole(
   userId: string,
   role: "admin" | "user"
 ): Promise<{ id: string; role: "admin" | "user"; previous_role: string }> {
-  return commitUserRole(ctx.env, lifecycleActor(ctx), userId, role, ctx.now);
+  return commitUserRole(ctx.env, operatorActor(ctx), userId, role, ctx.now);
 }
 
 export async function changeUserEmail(
@@ -341,11 +282,11 @@ export async function changeUserEmail(
   userId: string,
   email: string
 ): Promise<{ id: string; email: string; previous_email: string | null }> {
-  return commitUserEmail(ctx.env, lifecycleActor(ctx), userId, email, ctx.now);
+  return commitUserEmail(ctx.env, operatorActor(ctx), userId, email, ctx.now);
 }
 
 export function setAdminProtection(ctx: OperatorMutationContext, userId: string, enabled: boolean) {
-  return commitAdminProtection(ctx.env, lifecycleActor(ctx), userId, enabled, ctx.now);
+  return commitAdminProtection(ctx.env, operatorActor(ctx), userId, enabled, ctx.now);
 }
 
 export async function setSurfaceCreditPolicy(
@@ -361,7 +302,7 @@ export async function setSurfaceCreditPolicy(
   const previous = (await listSurfaceCreditStates(ctx.env, ctx.now, input.user_id))
     .find((state) => state.surface_grant === surfaceGrant);
   const mode = input.mode ?? "limited";
-  return commitPersonalCreditPolicy(ctx.env, lifecycleActor(ctx), {
+  return commitPersonalCreditPolicy(ctx.env, operatorActor(ctx), {
     user_id: input.user_id,
     surface_grant: surfaceGrant,
     mode,
@@ -377,7 +318,7 @@ export async function removeSurfaceCreditPolicy(
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
   const surfaceGrant = surfaceGrantForCreditId(input.surface);
   const previous = await getSurfaceCreditPolicy(ctx.env, input.user_id, surfaceGrant);
-  return clearPersonalCreditPolicy(ctx.env, lifecycleActor(ctx), {
+  return clearPersonalCreditPolicy(ctx.env, operatorActor(ctx), {
     user_id: input.user_id,
     surface_grant: surfaceGrant,
     previous_monthly_allowance: previous?.monthly_allowance ?? null
@@ -392,7 +333,7 @@ export async function setOrganizationCreditDefault(
   const current = (await listOrganizationCreditDefaults(ctx.env))
     .find((row) => row.surface_grant === surfaceGrant);
   if (!current) throw new HttpError(503, "Organization allowance is unavailable.", "server_error", "credit_default_unavailable");
-  return (await commitOrganizationCreditDefaults(ctx.env, lifecycleActor(ctx), [{
+  return (await commitOrganizationCreditDefaults(ctx.env, operatorActor(ctx), [{
     surface_grant: surfaceGrant,
     monthly_allowance: input.monthly_allowance,
     expected_monthly_allowance: current.monthly_allowance
@@ -402,7 +343,7 @@ export async function setOrganizationCreditDefault(
 export async function setOrganizationCreditDefaults(ctx: OperatorMutationContext, input: readonly {
   surface: CreditSurfaceId; monthly_allowance: number; expected_monthly_allowance: number;
 }[]) {
-  return commitOrganizationCreditDefaults(ctx.env, lifecycleActor(ctx), input.map(({surface,...values}) => ({...values,surface_grant:surfaceGrantForCreditId(surface)})), ctx.now);
+  return commitOrganizationCreditDefaults(ctx.env, operatorActor(ctx), input.map(({surface,...values}) => ({...values,surface_grant:surfaceGrantForCreditId(surface)})), ctx.now);
 }
 
 export async function beginCodexCredentialOAuth(
@@ -415,10 +356,10 @@ export async function beginCodexCredentialOAuth(
     credential_account_id: authId,
     redirect_uri: redirectUri
   }, ctx.now);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.codex_oauth_start",
-    target_type: "credential",
-    target_id: authId,
+    targetType: "credential",
+    targetId: authId,
     meta: { session_id: pending.id, redirect_uri: pending.redirect_uri }
   });
   return {
@@ -434,10 +375,10 @@ export async function createCodexCredentialAccount(
   input: { label: string }
 ): Promise<CodexAuthRow> {
   const auth = await insertCodexAuth(ctx.env, input, ctx.now);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.codex_create",
-    target_type: "credential",
-    target_id: auth.id,
+    targetType: "credential",
+    targetId: auth.id,
     meta: { label: auth.label }
   });
   return auth;
@@ -504,10 +445,10 @@ export async function importCodexCredential(
 
   readTokenResult(await codexTokenAuthority(ctx.env, authId).saveToken(token));
   const auth = await requireCodexAuth(ctx, authId);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.codex_import",
-    target_type: "credential",
-    target_id: authId,
+    targetType: "credential",
+    targetId: authId,
     meta: {
       import_source: importSource,
       refresh_available: Boolean(token.refresh_token),
@@ -546,10 +487,10 @@ export async function completeCodexCredentialOAuth(
   const token = await completeCodexOAuth(ctx.env, ctx.deps, input, authId, ctx.now);
   readTokenResult(await codexTokenAuthority(ctx.env, authId).saveToken(token));
   const authRow = await requireCodexAuth(ctx, authId);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.codex_oauth_complete",
-    target_type: "credential",
-    target_id: authId,
+    targetType: "credential",
+    targetId: authId,
     meta: {
       refresh_available: Boolean(token.refresh_token),
       expires_at: authRow.expires_at,
@@ -580,10 +521,10 @@ export async function refreshCodexCredential(
   const previousExpiresAt = before?.expires_at ?? null;
   const refreshed = readTokenResult(await codexTokenAuthority(ctx.env, authId).refreshNow());
   const auth = await getCodexAuth(ctx.env, authId);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.codex_refresh",
-    target_type: "credential",
-    target_id: authId,
+    targetType: "credential",
+    targetId: authId,
     meta: { refresh_available: refreshed.refresh_available }
   });
   return {
@@ -597,7 +538,7 @@ export async function refreshCodexCredential(
 }
 
 export async function setCodexAdmission(ctx: OperatorMutationContext, authId: string, state: CodexAuthRow["admission_state"]): Promise<CodexAuthRow> {
-  return commitCodexAdmission(ctx.env, credentialActor(ctx), authId, state, ctx.now);
+  return commitCodexAdmission(ctx.env, operatorActor(ctx), authId, state, ctx.now);
 }
 
 /** Disconnect one ChatGPT Credential Account. Live bindings block this path. */
@@ -612,7 +553,7 @@ export async function logoutCodexCredential(
   recovery?: "retry_cleanup";
 }> {
   await requireCodexAuth(ctx, authId);
-  const outcome = await disconnectCredential(ctx.env, credentialActor(ctx), {
+  const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
     kind: "codex",
     account_id: authId
   }, () => codexTokenAuthority(ctx.env, authId).revoke(), ctx.now);
@@ -634,10 +575,10 @@ export async function createGrokSubscription(
   }
 ): Promise<SubscriptionAccountRow> {
   const account = await insertSubscriptionAccount(ctx.env, input, ctx.now);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "subscription.grok_create",
-    target_type: "credential",
-    target_id: account.id,
+    targetType: "credential",
+    targetId: account.id,
     meta: {
       capability_source: account.capability_source,
       status: account.status
@@ -730,10 +671,10 @@ export async function beginGrokCredentialOAuth(
     credential_account_id: accountId,
     redirect_uri: redirectUri
   }, ctx.now);
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.grok_oauth_start",
-    target_type: "credential",
-    target_id: accountId,
+    targetType: "credential",
+    targetId: accountId,
     meta: { session_id: pending.id, redirect_uri: pending.redirect_uri, capability_source: account.capability_source }
   });
   return {
@@ -815,10 +756,10 @@ async function storeGrokMaterial(
     status: "active",
     last_refresh_at: ctx.now.toISOString()
   }));
-  await auditOk(ctx, {
+  await audit(ctx, {
     action,
-    target_type: "credential",
-    target_id: accountId,
+    targetType: "credential",
+    targetId: accountId,
     meta: {
       capability_source: capabilitySource,
       refresh_available: Boolean(material.refresh_token),
@@ -839,10 +780,10 @@ export async function refreshGrokCredential(
 }> {
   const account = await requireGrokSubscriptionAccount(ctx, accountId);
   const diagnostics = readTokenResult(await subscriptionTokenAuthority(ctx.env, accountId).refreshSubscriptionNow());
-  await auditOk(ctx, {
+  await audit(ctx, {
     action: "credential.grok_refresh",
-    target_type: "credential",
-    target_id: accountId,
+    targetType: "credential",
+    targetId: accountId,
     meta: { capability_source: account.capability_source }
   });
   const updated = (await getSubscriptionAccount(ctx.env, accountId)) ?? account;
@@ -865,10 +806,10 @@ export async function testGrokCredential(
       last_test_at: ctx.now.toISOString(),
       last_test_status: "credential_usable"
     }, ctx.now);
-    await auditOk(ctx, {
+    await audit(ctx, {
       action: "credential.grok_test",
-      target_type: "credential",
-      target_id: accountId,
+      targetType: "credential",
+      targetId: accountId,
       meta: { capability_source: account.capability_source, outcome: "credential_usable" }
     });
     return {
@@ -885,10 +826,11 @@ export async function testGrokCredential(
     }, ctx.now);
     await audit(ctx, {
       action: "credential.grok_test",
-      target_type: "credential",
-      target_id: accountId,
-      meta: { capability_source: account.capability_source, failure_code: code }
-    }, "error");
+      targetType: "credential",
+      targetId: accountId,
+      meta: { capability_source: account.capability_source, failure_code: code },
+      result: "error"
+    });
     throw error;
   }
 }
@@ -909,10 +851,10 @@ export async function logoutGrokCredential(
   const account = await getSubscriptionAccount(ctx.env, accountId);
   if (!account) {
     const cleared = await subscriptionTokenAuthority(ctx.env, accountId).clearSubscriptionStorage();
-    await auditOk(ctx, {
+    await audit(ctx, {
       action: "credential.grok_storage_purge",
-      target_type: "credential",
-      target_id: accountId,
+      targetType: "credential",
+      targetId: accountId,
       meta: { d1: "absent", storage_cleared: cleared.cleared }
     });
     return {
@@ -922,7 +864,7 @@ export async function logoutGrokCredential(
       storage_cleared: cleared.cleared
     };
   }
-  const outcome = await disconnectCredential(ctx.env, credentialActor(ctx), {
+  const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
     kind: "grok",
     account_id: accountId
   }, () => subscriptionTokenAuthority(ctx.env, accountId).revokeSubscription(), ctx.now);

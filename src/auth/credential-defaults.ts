@@ -1,8 +1,8 @@
 import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
-import { generateId, nowIso } from "../crypto";
+import { nowIso } from "../crypto";
 import { CODEX_SHARED_SQL, GROK_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
+import { operatorAuditStatement, type OperatorActor, type OperatorAuditGate } from "../control/mutation-audit";
 import { readTokenResult } from "./token-result";
 import { HttpError, adminAuthRequired } from "../errors";
 import type { SurfaceCredentialSelection } from "./bindings";
@@ -38,38 +38,6 @@ export function replacementCredentialMetadataSql(kind: CredentialKind, alias: st
   return `${alias}.capability_source = '${kind === "codex" ? "chatgpt" : "grok"}' AND ${alias}.kind = 'shared'
     ${kind === "codex" ? `AND ${alias}.admission_state = 'enabled'` : ""}
     AND ${alias}.status IN (${statuses.map(status => `'${status}'`).join(",")})`;
-}
-
-export interface CredentialActor {
-  sessionEpoch?: number;
-  kind: "access" | "admin_secret";
-  email: string | null;
-  subject: string | null;
-  userId: string | null;
-  role: "admin" | "user" | null;
-  requestId: string | null;
-}
-
-export function credentialActor(input: {
-  actor: {
-    kind: "admin_secret" | "console";
-    email: string | null;
-    subject: string | null;
-    userId?: string | null;
-    role?: "admin" | "user" | null;
-    sessionEpoch?: number;
-  };
-  requestId: string | null;
-}): CredentialActor {
-  return {
-    kind: input.actor.kind === "console" ? "access" : "admin_secret",
-    email: input.actor.email,
-    subject: input.actor.subject,
-    userId: input.actor.userId ?? null,
-    role: input.actor.role === "admin" || input.actor.role === "user" ? input.actor.role : null,
-    requestId: input.requestId,
-    sessionEpoch: input.actor.sessionEpoch
-  };
 }
 
 export type CredentialKind = "codex" | "grok";
@@ -128,7 +96,7 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
 
 export async function commitCredentialDefault(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   input: { surface_grant: OrganizationSurface; credential_account_id: string },
   now = new Date()
 ): Promise<void> {
@@ -209,7 +177,7 @@ export async function previewCredentialRetirement(env: Env, kind: CredentialKind
 
 export async function migrateCredentialBindings(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   input: {
     kind: CredentialKind;
     account_id: string;
@@ -265,13 +233,13 @@ export async function migrateCredentialBindings(
       WHERE credential_id = ? AND ${idColumn} IN (SELECT value FROM json_each(?))
         AND ${first ? "EXISTS (SELECT 1 FROM selection)" : "changes() = 1"}`)
       .bind(...(first ? selectedValues : []), input.replacement_account_id, at, input.account_id, JSON.stringify(ids)));
-    statements.push(auditStatement(env, actor, {action, targetId: input.account_id, meta}, at, true, true));
+    statements.push(auditStatement(env, actor, {action, targetId: input.account_id, meta}, at, {whenChanged: "any", recordChanged: true}));
     return index;
   };
   const bindingsIndex = queueMove("api_key_surface_credentials", "api_key_id", input.key_ids, "credential.migrate_bindings");
   const defaultsIndex = queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
   statements.push(env.DB.prepare(`${statusSql(input.kind, "retiring")} AND changes() = 1`).bind(at, input.account_id));
-  statements.push(auditStatement(env, actor, {action: "credential.retire", targetId: input.account_id, meta}, at, true));
+  statements.push(auditStatement(env, actor, {action: "credential.retire", targetId: input.account_id, meta}, at, {whenChanged: "any"}));
   const results = await env.DB.batch(statements).catch(error => { throw mapXaiBindingError(error); });
   const migratedBindings = bindingsIndex === null ? 0 : d1ChangeCount(results[bindingsIndex]);
   const migratedDefaults = defaultsIndex === null ? 0 : d1ChangeCount(results[defaultsIndex]);
@@ -288,7 +256,7 @@ function disconnectBlocked(): HttpError {
 
 export async function disconnectCredential(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   input: { kind: CredentialKind; account_id: string; force?: boolean },
   cleanup: () => Promise<void>,
   now = new Date()
@@ -331,7 +299,7 @@ export async function disconnectCredential(
 
 export async function retryCredentialCleanup(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   input: { kind: CredentialKind; account_id: string },
   cleanup: () => Promise<void>,
   now = new Date()
@@ -456,65 +424,33 @@ async function liveBindings(env: Env, accountId: string): Promise<RetirementPrev
 
 async function audited(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   input: { statement: (authority: string) => string; bindings: unknown[]; action: string; targetId: string; meta: Record<string, string | number | boolean | null> },
   at: string
 ): Promise<boolean> {
   const results = await env.DB.batch([
     env.DB.prepare(input.statement(serviceAdminAuthoritySql)).bind(...input.bindings, ...serviceAdminAuthorityBindings(env, actor)),
-    auditStatement(env, actor, input, at, true)
+    auditStatement(env, actor, input, at, {whenChanged: "any"})
   ]);
   const committed = d1ChangeCount(results[1]) === 1;
   if (!committed) await assertServiceAdmin(env, actor);
   return committed;
 }
 
-async function insertAudit(
-  env: Env,
-  actor: CredentialActor,
-  input: { action: string; targetId: string; meta: Record<string, string | number | boolean | null>; result?: "ok" | "error" },
-  at: string
-): Promise<void> {
-  await auditStatement(env, actor, input, at, false).run();
-}
-
 function auditStatement(
   env: Env,
-  actor: CredentialActor,
+  actor: OperatorActor,
   input: { action: string; targetId: string; meta: Record<string, string | number | boolean | null>; result?: "ok" | "error" },
   at: string,
-  gated: boolean,
-  recordChanged = false
+  gate?: OperatorAuditGate
 ): D1PreparedStatement {
-  const result = input.result ?? "ok";
-  const metaSql = gated && recordChanged ? "json_set(?, '$.changed', changes())" : "?";
-  const sql = gated
-    ? `INSERT INTO operator_mutation_audit (
-         ${OPERATOR_MUTATION_AUDIT_COLUMNS}
-       )
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, ?, ?, ${metaSql}
-       WHERE changes() > 0`
-    : `INSERT INTO operator_mutation_audit (
-         ${OPERATOR_MUTATION_AUDIT_COLUMNS}
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, ?, ?, ?)`;
-  return env.DB.prepare(sql).bind(
-    generateId("oma"),
-    at,
-    actor.kind,
-    actor.email,
-    actor.subject,
-    actor.userId,
-    actor.role,
-    input.action,
-    input.targetId,
-    result,
-    actor.requestId,
-    JSON.stringify(input.meta)
-  );
+  return operatorAuditStatement(env, actor, {
+    action: input.action, targetType: "credential", targetId: input.targetId, meta: input.meta, result: input.result
+  }, at, gate);
 }
 
 async function recordCredentialCleanup(
-  env: Env, actor: CredentialActor, input: { kind: CredentialKind; account_id: string },
+  env: Env, actor: OperatorActor, input: { kind: CredentialKind; account_id: string },
   cleanup: () => Promise<void>, at: string, action: "credential.cleanup" | "credential.cleanup_retry"
 ) {
   let cleared = true;
@@ -524,7 +460,7 @@ async function recordCredentialCleanup(
     cleared = false;
   }
   const token_cleanup = cleared ? "cleared" as const : "failed" as const;
-  await insertAudit(env, actor, { action, targetId: input.account_id,
-    result: cleared ? "ok" : "error", meta: { kind: input.kind, token_cleanup } }, at);
+  await auditStatement(env, actor, { action, targetId: input.account_id,
+    result: cleared ? "ok" : "error", meta: { kind: input.kind, token_cleanup } }, at).run();
   return { completion: cleared ? "complete" as const : "partial" as const, token_cleanup };
 }

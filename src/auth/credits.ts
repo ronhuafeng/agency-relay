@@ -3,7 +3,7 @@ import { isOrganizationLoginUser, organizationDomain } from "./principal";
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
 import { HttpError, adminRequired, userNotFound } from "../errors";
 import { ISSUABLE_SURFACE_GRANTS, type ExecutionPlan } from "../plans/execution-plans";
 
@@ -50,16 +50,6 @@ export interface SurfaceCreditState {
     charged_admissions: number;
     terminal_confirmed_admissions: number;
   };
-}
-
-export interface CreditAuditActor {
-  kind: "access" | "admin_secret";
-  email: string | null;
-  subject: string | null;
-  userId: string | null;
-  role: "admin" | "user" | null;
-  requestId: string | null;
-  sessionEpoch?: number;
 }
 
 // A person's own policy for a surface replaces the organization default as a whole.
@@ -236,7 +226,7 @@ export async function listOrganizationCreditDefaults(env: Env): Promise<Array<{
 
 export async function commitPersonalCreditPolicy(
   env: Env,
-  actor: CreditAuditActor,
+  actor: OperatorActor,
   input: {
     user_id: string;
     surface_grant: SurfaceGrant;
@@ -286,7 +276,7 @@ export async function commitPersonalCreditPolicy(
 
 export async function clearPersonalCreditPolicy(
   env: Env,
-  actor: CreditAuditActor,
+  actor: OperatorActor,
   input: { user_id: string; surface_grant: SurfaceGrant; previous_monthly_allowance: number | null },
   now = new Date()
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
@@ -319,7 +309,7 @@ export interface OrganizationCreditDefaultChange {
 
 export async function commitOrganizationCreditDefaults(
   env: Env,
-  actor: CreditAuditActor,
+  actor: OperatorActor,
   input: readonly OrganizationCreditDefaultChange[],
   now = new Date()
 ): Promise<Array<{ surface_grant: SurfaceGrant; monthly_allowance: number; shared_provider_authority?: string }>> {
@@ -330,7 +320,7 @@ export async function commitOrganizationCreditDefaults(
   for (const row of input) { assertMonthlyAllowance(row.monthly_allowance); assertMonthlyAllowance(row.expected_monthly_allowance); }
   assertCreditActor(env, actor);
   const at = nowIso(now);
-  const requested = JSON.stringify(input.map(row => ({...row, audit_id:generateId("oma")})));
+  const requested = JSON.stringify(input);
   const results = await env.DB.batch([
     prepareCreditStatement(env, actor, {
       // Materialize the complete pre-update predicate. Re-evaluating it per
@@ -350,16 +340,15 @@ export async function commitOrganizationCreditDefaults(
         WHERE policy.surface_grant IN (SELECT surface_grant FROM requested) AND EXISTS (SELECT 1 FROM eligible)`,
       bindings:[requested,at]
     }),
-    env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-      SELECT json_extract(value, '$.audit_id'), ?2, ?3, ?4, ?5, ?6, ?7,
-      'credit_default.set', 'surface_credit', json_extract(value, '$.surface_grant'), 'ok', ?8,
-      json_object('surface_grant', json_extract(value, '$.surface_grant'),
-        'previous_monthly_allowance', json_extract(value, '$.expected_monthly_allowance'),
-        'monthly_allowance', json_extract(value, '$.monthly_allowance'))
-      FROM json_each(?1) WHERE changes() = json_array_length(?1)`)
-      .bind(requested,at,actor.kind,actor.email,actor.subject,actor.userId,actor.role,actor.requestId)
+    // One audit row per default. The first exists only if every default changed, each later one only if the row before it does.
+    ...input.map((row, index) => operatorAuditStatement(env, actor, {
+      action: "credit_default.set",
+      targetType: "surface_credit",
+      targetId: row.surface_grant,
+      meta: {surface_grant: row.surface_grant, previous_monthly_allowance: row.expected_monthly_allowance, monthly_allowance: row.monthly_allowance}
+    }, at, {whenChanged: index === 0 ? input.length : 1}))
   ]);
-  if (d1ChangeCount(results[0]) !== input.length || d1ChangeCount(results[1]) !== input.length) {
+  if (d1ChangeCount(results[0]) !== input.length || results.slice(1).some(result => d1ChangeCount(result) !== 1)) {
     await assertCurrentCreditAdmin(env, actor);
     throw new HttpError(409, "Organization defaults changed. Read current defaults before saving.", "invalid_request_error", "credit_defaults_changed");
   }
@@ -528,7 +517,7 @@ export function assertMonthlyAllowance(value: number): void {
 
 async function commitCreditMutation(
   env: Env,
-  actor: CreditAuditActor,
+  actor: OperatorActor,
   input: {
     statement: (authority: string) => string;
     bindings: unknown[];
@@ -541,33 +530,19 @@ async function commitCreditMutation(
   assertCreditActor(env, actor);
   const results = await env.DB.batch([
     prepareCreditStatement(env, actor, input),
-    env.DB.prepare(
-      `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'surface_credit', ?, 'ok', ?, ?
-       WHERE changes() = 1`
-    ).bind(
-      generateId("oma"),
-      at,
-      actor.kind,
-      actor.email,
-      actor.subject,
-      actor.userId,
-      actor.role,
-      input.action,
-      input.targetId,
-      actor.requestId,
-      JSON.stringify(input.meta)
-    )
+    operatorAuditStatement(env, actor, {
+      action: input.action, targetType: "surface_credit", targetId: input.targetId, meta: input.meta
+    }, at, { whenChanged: 1 })
   ]);
   const changed = d1ChangeCount(results[results.length - 1]) === 1;
   if (!changed) await assertCurrentCreditAdmin(env, actor);
   if (!changed && input.action === "credit_policy.set") throw new HttpError(409, "The policy change was rejected. Review current authority and try again.", "invalid_request_error", "credit_policy_rejected");
   return changed;
 }
-function assertCreditActor(env: Env, actor: CreditAuditActor): void {
+function assertCreditActor(env: Env, actor: OperatorActor): void {
   if (actor.kind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, {account_kind:"human",login_capable:1,canonical_email:actor.email}))) throw creditAdminRequired();
 }
-function prepareCreditStatement(env: Env, actor: CreditAuditActor, step: {statement:(authority:string)=>string;bindings:unknown[]}): D1PreparedStatement {
+function prepareCreditStatement(env: Env, actor: OperatorActor, step: {statement:(authority:string)=>string;bindings:unknown[]}): D1PreparedStatement {
   const snapshot = `?${step.bindings.length + 1}`;
   const authority = actor.kind === "admin_secret" ? "1 = 1" : `EXISTS (
     SELECT 1 FROM users AS actor WHERE actor.id = json_extract(${snapshot}, '$.id')
@@ -578,7 +553,7 @@ function prepareCreditStatement(env: Env, actor: CreditAuditActor, step: {statem
   )`;
   return env.DB.prepare(step.statement(authority)).bind(...step.bindings, ...(actor.kind === "admin_secret" ? [] : [JSON.stringify({id:actor.userId,email:actor.email,epoch:actor.sessionEpoch ?? 0,domain:organizationDomain(env)})]));
 }
-async function assertCurrentCreditAdmin(env: Env, actor: CreditAuditActor): Promise<void> {
+async function assertCurrentCreditAdmin(env: Env, actor: OperatorActor): Promise<void> {
   if (actor.kind === "admin_secret") return;
   const current = await env.DB.prepare("SELECT account_kind, canonical_email, login_capable, role, status, console_session_epoch FROM users WHERE id = ?").bind(actor.userId).first<{account_kind:string;canonical_email:string;login_capable:number;role:string;status:string;console_session_epoch:number}>();
   if (!current || current.role !== "admin" || current.status !== "active" || !isOrganizationLoginUser(env,current) || current.canonical_email !== actor.email || current.console_session_epoch !== (actor.sessionEpoch ?? 0)) throw creditAdminRequired();

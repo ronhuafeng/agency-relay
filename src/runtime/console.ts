@@ -2,7 +2,8 @@ import type {RuntimeSection} from "../console/runtime-location";
 import {HttpError} from "../errors";
 import {copyBytes} from "../proxy/byte-stream";
 import {headerMediaType} from "../records";
-import {isOrganizationLoginUser,organizationDomain,type LifecycleActor} from "../auth/principal";
+import {isOrganizationLoginUser,organizationDomain} from "../auth/principal";
+import type {OperatorActor} from "../control/mutation-audit";
 import {runtimeInstallations} from "./profiles";
 import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,setRuntimeAccess} from "./installations";
 import {readRuntimeMember,runtimeBrowserSessionHash} from "./member";
@@ -57,7 +58,7 @@ export interface RuntimeAdminModel {
   more:boolean;
   openApiDomains?:Awaited<ReturnType<typeof readLarkOpenApiDomains>>;
 }
-export async function readRuntimeAdmin(env:Env,actor:LifecycleActor,selectedId:string|null,requestedSection:RuntimeSection|null,search:string,page:number,now:Date):Promise<RuntimeAdminModel> {
+export async function readRuntimeAdmin(env:Env,actor:OperatorActor,selectedId:string|null,requestedSection:RuntimeSection|null,search:string,page:number,now:Date):Promise<RuntimeAdminModel> {
   // Each read keeps its own authority checks; declared installations are independent of one another.
   const installations=await Promise.all(runtimeInstallations(env).map(declared=>readRuntimeInstallation(env,actor,declared.id)));
   // An unknown selection is a missing object, not a failed read: the page keeps the
@@ -108,7 +109,7 @@ export function runtimeToolNames(body:Record<string,string>):string[] {
 }
 
 /** HTML is an adapter to the existing lifecycle, not a second mutation service. */
-export async function mutateRuntimeInstallation(env:Env,actor:LifecycleActor,id:string,body:Record<string,string>,now:Date) {
+export async function mutateRuntimeInstallation(env:Env,actor:OperatorActor,id:string,body:Record<string,string>,now:Date) {
   if(body.action==="configure") {fields(body,["action","confirm","path"]);return configureRuntimeInstallation(env,actor,id,now,body.path);}
   const revision=Number(body.expectedRevision);
   if(!/^\d+$/.test(body.expectedRevision??"")||!Number.isSafeInteger(revision))throw invalid();

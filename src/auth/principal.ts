@@ -1,6 +1,6 @@
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
 import type { UserRow } from "./types";
 import { HttpError, adminAuthRequired, adminRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
 
@@ -15,16 +15,6 @@ export interface ConsolePrincipal {
 export interface ConsoleAccessAudit {
   subject: string | null;
   requestId: string | null;
-}
-
-export interface LifecycleActor {
-  kind: "access" | "admin_secret";
-  email: string | null;
-  subject: string | null;
-  userId: string | null;
-  role: "admin" | "user" | null;
-  requestId: string | null;
-  sessionEpoch?: number;
 }
 
 interface StoredUser {
@@ -81,7 +71,7 @@ export async function resolveConsolePrincipal(
 }
 
 /** Human provisioning shares the lifecycle authorization/audit commit boundary. */
-export async function commitHumanUser(env: Env, actor: LifecycleActor, email: unknown, now = new Date()): Promise<UserRow> {
+export async function commitHumanUser(env: Env, actor: OperatorActor, email: unknown, now = new Date()): Promise<UserRow> {
   const canonical = organizationMailbox(env, email);
   const id = generateId("usr");
   const at = nowIso(now);
@@ -147,7 +137,7 @@ const OTHER_ACTIVE_ADMIN_SQL = `EXISTS (
 
 export async function commitAdminProtection(
   env: Env,
-  actor: LifecycleActor,
+  actor: OperatorActor,
   userId: string,
   enabled: boolean,
   now = new Date()
@@ -182,7 +172,7 @@ export async function commitAdminProtection(
 
 export async function commitUserRole(
   env: Env,
-  actor: LifecycleActor,
+  actor: OperatorActor,
   userId: string,
   role: "admin" | "user",
   now = new Date()
@@ -219,7 +209,7 @@ export async function commitUserRole(
 
 export async function commitUserStatus(
   env: Env,
-  actor: LifecycleActor,
+  actor: OperatorActor,
   userId: string,
   status: "active" | "disabled",
   now = new Date()
@@ -255,7 +245,7 @@ export async function commitUserStatus(
 
 export async function commitUserEmail(
   env: Env,
-  actor: LifecycleActor,
+  actor: OperatorActor,
   userId: string,
   email: string,
   now = new Date()
@@ -305,7 +295,7 @@ interface LifecycleStatement {
 
 async function commitLifecycle(
   env: Env,
-  actor: LifecycleActor,
+  actor: OperatorActor,
   statement: LifecycleStatement,
   userId: string,
   at: string
@@ -313,25 +303,9 @@ async function commitLifecycle(
   // changes() belongs to this transaction, so a rejected conditional update cannot insert a success audit.
   const results = await env.DB.batch([
     env.DB.prepare(statement.update).bind(...statement.updateBindings),
-    env.DB.prepare(
-      `INSERT INTO operator_mutation_audit (
-         ${OPERATOR_MUTATION_AUDIT_COLUMNS}
-       )
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ?
-       WHERE changes() = 1`
-    ).bind(
-      generateId("oma"),
-      at,
-      actor.kind,
-      actor.email,
-      actor.subject,
-      actor.userId,
-      actor.role,
-      statement.action,
-      userId,
-      actor.requestId,
-      JSON.stringify(statement.meta)
-    )
+    operatorAuditStatement(env, actor, {
+      action: statement.action, targetType: "user", targetId: userId, meta: statement.meta
+    }, at, { whenChanged: 1 })
   ]);
   return d1ChangeCount(results[1]) === 1;
 }
@@ -352,28 +326,17 @@ async function provisionLoginUser(
        SELECT ?, ?, ?, 'user', 'active', 1, 'human', ?, ?
        WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?)`
     ).bind(id, email, email, at, at, email),
-    env.DB.prepare(
-      `INSERT INTO operator_mutation_audit (
-         ${OPERATOR_MUTATION_AUDIT_COLUMNS}
-       )
-       SELECT ?, ?, 'access', ?, ?, ?, 'user', 'user.jit', 'user', ?, 'ok', ?, ?
-       WHERE changes() = 1`
-    ).bind(
-      generateId("oma"),
-      at,
-      email,
-      audit.subject,
-      id,
-      id,
-      audit.requestId,
-      JSON.stringify({ role: "user", status: "active" })
-    )
+    operatorAuditStatement(env, {
+      kind: "access", email, subject: audit.subject, userId: id, role: "user", requestId: audit.requestId
+    }, {
+      action: "user.jit", targetType: "user", targetId: id, meta: { role: "user", status: "active" }
+    }, at, { whenChanged: 1 })
   ]);
 }
 
 async function rejectLifecycle(
   env: Env,
-  actor: LifecycleActor,
+  actor: OperatorActor,
   userId: string,
   op: LifecycleOp,
   email?: string

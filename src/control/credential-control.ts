@@ -1,6 +1,5 @@
 import {
   commitCredentialDefault,
-  credentialActor,
   defaultCredentialProbe,
   disconnectCredential,
   migrateCredentialBindings,
@@ -12,6 +11,7 @@ import {
   type CredentialKind
 } from "../auth/credential-defaults";
 import { surfaceGrantForCreditId } from "../auth/credits";
+import { operatorActor } from "./mutation-audit";
 import type { OperatorMutationContext } from "./operator-mutations";
 import { readJsonObject, stringArrayField } from "./input";
 import { jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
@@ -30,7 +30,7 @@ export async function credentialControlResponse(
   const setDefault = /^\/admin\/credential-defaults\/(codex|grok|xai)$/.exec(url.pathname);
   if (setDefault && request.method === "PUT") {
     const body = await readJsonObject(request);
-    await commitCredentialDefault(env, credentialActor(operator), {
+    await commitCredentialDefault(env, operatorActor(operator), {
       surface_grant: surfaceGrantForCreditId(setDefault[1]!),
       credential_account_id: requiredTrimmedString(body, "credential_account_id")
     }, operator.now);
@@ -50,7 +50,7 @@ export async function credentialControlResponse(
   if (request.method !== "POST") {
     throw methodNotAllowed();
   }
-  const actor = credentialActor(operator);
+  const actor = operatorActor(operator);
   const cleanup = () => revokeStoredCredential(env, kind, accountId);
   if (action === "migrate") {
     const body = await readJsonObject(request);

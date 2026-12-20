@@ -84,10 +84,10 @@ describe("console browser writes", () => {
         "Content-Type": "application/json",
         Origin: "https://untrusted.example.test"
       },
-      body: JSON.stringify({ id: "Operator", email: "operator@example.test" })
+      body: JSON.stringify({ email: "operator-api@example.com" })
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(operator.status).toBe(201);
-    expect(fixture.db.users.has("Operator")).toBe(true);
+    expect([...fixture.db.users.values()].some(user => user.email === "operator-api@example.com")).toBe(true);
 
     const alternate = await consoleWrite(fixture, "https://other.example.test/admin/ui/users", {
       body: "id=Alternate",

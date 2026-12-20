@@ -1,10 +1,11 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
-import { listSurfaceCreditStates, commitOrganizationCreditDefaults, type CreditAuditActor, type OrganizationCreditDefaultChange } from "../../src/auth/credits";
+import { listSurfaceCreditStates, commitOrganizationCreditDefaults, type OrganizationCreditDefaultChange } from "../../src/auth/credits";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-10-05T00:00:00Z");
-const ACTOR: CreditAuditActor = { kind:"admin_secret",email:null,subject:null,userId:null,role:null,requestId:"quota-save" };
+const ACTOR: OperatorActor = { kind:"admin_secret",email:null,subject:null,userId:null,role:null,requestId:"quota-save" };
 const CHANGES: readonly OrganizationCreditDefaultChange[] = ["codex", "grok", "xai"].map((surface, index) => ({
   surface_grant:`surface:${surface}` as OrganizationCreditDefaultChange["surface_grant"],
   expected_monthly_allowance:0,monthly_allowance:10 + index
@@ -82,7 +83,7 @@ describe("one organization-default commit", () => {
     let revoke = () => {};
     const db = fixture({onBatch:() => revoke()});
     db.sqlite.exec("INSERT INTO users (id, email, canonical_email, role, status, account_kind, login_capable, created_at, updated_at) VALUES ('admin', 'admin@example.test', 'admin@example.test', 'admin', 'active', 'human', 1, 't', 't')");
-    const actor: CreditAuditActor = {...ACTOR,kind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
+    const actor: OperatorActor = {...ACTOR,kind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
     revoke = () => db.sqlite.exec(`UPDATE users SET ${boundary === "role" ? "role = 'user'" : boundary === "status" ? "status = 'disabled'" : "console_session_epoch = 1"} WHERE id = 'admin'`);
     const before = db.defaults();
     await expect(commitOrganizationCreditDefaults(db.env, actor, CHANGES, NOW)).rejects.toMatchObject({status:403,code:"admin_required"});

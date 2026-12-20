@@ -1,11 +1,12 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import { expect, it } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { verifyConsoleAccess } from "../../src/auth/authenticate";
-import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal, type LifecycleActor } from "../../src/auth/principal";
+import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal } from "../../src/auth/principal";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
-const actor: LifecycleActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "session-boundary" };
+const actor: OperatorActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "session-boundary" };
 const request = (token: string) => new Request("https://admin.example.test/me", { headers: { Cookie: `__Host-agency-console=${token}` } });
 
 it("invalidates existing browser sessions on mailbox migration without relinking the user", async () => {
@@ -162,7 +163,7 @@ it("rejects old actor authority after email migration or disable-enable at lifec
     const other = await resolveConsolePrincipal(env, "other@example.com", now);
     const target = await resolveConsolePrincipal(env, "target@example.com", now);
     db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id IN (?, ?)").run(admin.id, other.id);
-    const staleActor: LifecycleActor = { kind: "access", email: admin.email, subject: null, userId: admin.id, role: "admin", sessionEpoch: admin.sessionEpoch, requestId: "stale-actor" };
+    const staleActor: OperatorActor = { kind: "access", email: admin.email, subject: null, userId: admin.id, role: "admin", sessionEpoch: admin.sessionEpoch, requestId: "stale-actor" };
     await commitUserStatus(env, actor, admin.id, "disabled", now);
     await commitUserStatus(env, actor, admin.id, "active", now);
     await expect(commitUserEmail(env, staleActor, target.id, "new@example.com", now)).rejects.toMatchObject({ code: "admin_required" });

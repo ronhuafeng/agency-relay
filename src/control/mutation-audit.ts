@@ -1,56 +1,86 @@
-import { generateId, nowIso } from "../crypto";
+import type { AdminIdentity } from "../auth/authenticate";
+import { generateId } from "../crypto";
 
-export type OperatorMutationActorKind = "access" | "admin_secret";
-
-export interface OperatorMutationAuditInput {
-  actor_kind: OperatorMutationActorKind;
-  actor_email?: string | null;
-  actor_subject?: string | null;
-  actor_user_id?: string | null;
-  actor_role?: "admin" | "user" | null;
-  action: string;
-  target_type: string;
-  target_id: string;
-  result: "ok" | "error";
-  request_id?: string | null;
-  /** Secret-free JSON-serializable metadata (no tokens, no key plaintext, no ADMIN_SECRET). */
-  meta?: Record<string, unknown> | null;
+/** Who performs an operator mutation: the identity its authority guard checks and its audit row records. */
+export interface OperatorActor {
+  kind: "access" | "admin_secret";
+  email: string | null;
+  subject: string | null;
+  userId: string | null;
+  role: "admin" | "user" | null;
+  requestId: string | null;
+  sessionEpoch?: number;
 }
 
-export const OPERATOR_MUTATION_AUDIT_COLUMNS = "id, at, actor_kind, actor_email, actor_subject, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta";
+export function operatorActor(input: { actor: AdminIdentity; requestId: string | null }): OperatorActor {
+  return {
+    kind: input.actor.kind === "console" ? "access" : "admin_secret",
+    email: input.actor.email,
+    subject: input.actor.subject,
+    userId: input.actor.userId ?? null,
+    role: input.actor.role === "admin" || input.actor.role === "user" ? input.actor.role : null,
+    requestId: input.requestId,
+    sessionEpoch: input.actor.sessionEpoch
+  };
+}
 
-export function operatorMutationAuditStatement(
+export interface OperatorAuditEntry {
+  action: string;
+  targetType: string;
+  targetId: string;
+  /** Details of the change. Secret-bearing and non-scalar fields are not stored. */
+  meta?: Record<string, unknown> | null;
+  result?: "ok" | "error";
+}
+
+export interface OperatorAuditGate {
+  /**
+   * The audit row exists only if the statement before it in the same batch changed
+   * this many rows; "any" means at least one. Without it the row is unconditional.
+   */
+  whenChanged?: number | "any";
+  /** Store that statement's row count in the details as `changed`. */
+  recordChanged?: boolean;
+  /** Record the role an access actor holds at commit, not the one its session saw. */
+  currentRole?: boolean;
+}
+
+const COLUMNS = "id, at, actor_kind, actor_email, actor_subject, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta";
+
+/** The only writer of `operator_mutation_audit`. Batch it directly after the change it records. */
+export function operatorAuditStatement(
   env: Env,
-  input: OperatorMutationAuditInput,
-  now = new Date()
+  actor: OperatorActor,
+  entry: OperatorAuditEntry,
+  at: string,
+  gate: OperatorAuditGate = {}
 ): D1PreparedStatement {
-  const at = nowIso(now);
-  const metaJson = input.meta == null ? null : JSON.stringify(sanitizeMutationMeta(input.meta));
-  return env.DB.prepare(
-    `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  const { whenChanged } = gate;
+  if (typeof whenChanged === "number" && (!Number.isSafeInteger(whenChanged) || whenChanged < 1)) {
+    throw new TypeError("An audit gate needs a positive row count");
+  }
+  const role = gate.currentRole && actor.kind === "access" ? "(SELECT role FROM users WHERE id = ?)" : "?";
+  const meta = gate.recordChanged ? "json_set(?, '$.changed', changes())" : "?";
+  const values = `?, ?, ?, ?, ?, ?, ${role}, ?, ?, ?, ?, ?, ${meta}`;
+  const details = entry.meta == null && !gate.recordChanged ? null : JSON.stringify(sanitizeMutationMeta(entry.meta ?? {}));
+  return env.DB.prepare(whenChanged === undefined
+    ? `INSERT INTO operator_mutation_audit (${COLUMNS}) VALUES (${values})`
+    : `INSERT INTO operator_mutation_audit (${COLUMNS}) SELECT ${values} WHERE changes() ${whenChanged === "any" ? "> 0" : `= ${whenChanged}`}`
   ).bind(
     generateId("oma"),
     at,
-    input.actor_kind,
-    input.actor_email ?? null,
-    input.actor_subject ?? null,
-    input.actor_user_id ?? null,
-    input.actor_role ?? null,
-    input.action,
-    input.target_type,
-    input.target_id,
-    input.result,
-    input.request_id ?? null,
-    metaJson
+    actor.kind,
+    actor.email,
+    actor.subject,
+    actor.userId,
+    gate.currentRole && actor.kind === "access" ? actor.userId : actor.role,
+    entry.action,
+    entry.targetType,
+    entry.targetId,
+    entry.result ?? "ok",
+    actor.requestId,
+    details
   );
-}
-
-export async function insertOperatorMutationAudit(
-  env: Env,
-  input: OperatorMutationAuditInput,
-  now = new Date()
-): Promise<void> {
-  await operatorMutationAuditStatement(env, input, now).run();
 }
 
 const MUTATION_META_FORBIDDEN_KEYS = new Set([
@@ -66,11 +96,15 @@ const MUTATION_META_FORBIDDEN_KEYS = new Set([
   "key_hash"
 ]);
 
+/** Names an outcome of clearing stored tokens ("cleared" or "failed"), never a token. */
+const TOKEN_CLEANUP_OUTCOME = "token_cleanup";
+
 function sanitizeMutationMeta(meta: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(meta)) {
     const lower = key.toLowerCase();
-    if (MUTATION_META_FORBIDDEN_KEYS.has(lower) || lower.includes("token") || lower.includes("secret")) {
+    if (MUTATION_META_FORBIDDEN_KEYS.has(lower)
+      || (lower !== TOKEN_CLEANUP_OUTCOME && (lower.includes("token") || lower.includes("secret")))) {
       continue;
     }
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {

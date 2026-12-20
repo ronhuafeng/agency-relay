@@ -1,10 +1,11 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it } from "vitest";
 import { commitServiceAccount, commitServiceName, normalizeServiceName } from "../../src/auth/service-accounts";
-import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal, type LifecycleActor } from "../../src/auth/principal";
+import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, resolveConsolePrincipal } from "../../src/auth/principal";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitIssuedKey } from "../../src/auth/api-keys";
 import { listSurfaceCreditStates, consumeSurfaceCredits } from "../../src/auth/credits";
@@ -14,7 +15,7 @@ import { handleRequest } from "../../src/router";
 import { authenticateEndUser } from "../../src/auth/authenticate";
 
 const now = new Date("2026-08-10T00:00:00.000Z");
-const actor: LifecycleActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "service-test" };
+const actor: OperatorActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "service-test" };
 const environment = (DB: D1Database) => ({ DB, CONSOLE_EMAIL_DOMAIN: "example.com", API_KEY_HASH_PEPPER: "synthetic-pepper" } as Env);
 const grant = "surface:codex";
 
@@ -77,7 +78,7 @@ it("rejects a stale actor atomically with no dependent policies or success audit
     const user = await commitHumanUser(env, actor, "admin@example.com", now);
     await commitUserRole(env, actor, user.id, "admin", now);
     const adminRow = db.sqlite.prepare("SELECT console_session_epoch FROM users WHERE id = ?").get(user.id)!;
-    const stale: LifecycleActor = { kind: "access", userId: user.id, email: user.email, subject: null, role: "admin", sessionEpoch: Number(adminRow.console_session_epoch), requestId: "denied-create" };
+    const stale: OperatorActor = { kind: "access", userId: user.id, email: user.email, subject: null, role: "admin", sessionEpoch: Number(adminRow.console_session_epoch), requestId: "denied-create" };
     db.sqlite.prepare("UPDATE users SET console_session_epoch = console_session_epoch + 1 WHERE id = ?").run(user.id);
     await expect(commitServiceAccount(env, stale, "Never created", now)).rejects.toMatchObject({ code: "admin_required" });
     expect(db.sqlite.prepare("SELECT * FROM users WHERE account_kind = 'service'").all()).toEqual([]);
@@ -145,8 +146,8 @@ describe("service HTTP and existing account resources", () => {
     }
     const accounts = async () => (await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>())!.count;
     const before = await accounts();
-    expect((await handleRequest(new Request("https://admin.example.test/admin/users", { method: "POST", headers: { Cookie: `__Host-agency-console=${cookie}`, Origin: "https://admin.example.test", "Content-Type": "application/json" }, body: JSON.stringify({ id: "console-origin", email: "console-origin@example.com" }) }), fixture.env, fixture.ctx, fixture.deps)).status).toBe(404);
-    const withoutMailbox = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: { id: "no-mailbox" } });
+    expect((await handleRequest(new Request("https://admin.example.test/admin/users", { method: "POST", headers: { Cookie: `__Host-agency-console=${cookie}`, Origin: "https://admin.example.test", "Content-Type": "application/json" }, body: JSON.stringify({ email: "console-origin@example.com" }) }), fixture.env, fixture.ctx, fixture.deps)).status).toBe(404);
+    const withoutMailbox = await admin(fixture, "https://api.trustedtunnel.app/admin/users", { method: "POST", body: {} });
     expect(withoutMailbox.status).toBe(400);
     expect(await withoutMailbox.json()).toMatchObject({ error: { code: "invalid_email" } });
     expect(await accounts()).toBe(before);
@@ -196,7 +197,7 @@ for (const drift of ["demotion", "epoch", "mailbox", "disabled"] as const) it(`c
   try {
     db.sqlite.exec("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('actor','admin@example.com','admin@example.com',1,'human','admin','active','t','t')");
     const service = await commitServiceAccount(env, actor, "Robot", now);
-    const consoleActor: LifecycleActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "denied-policy" };
+    const consoleActor: OperatorActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "denied-policy" };
     const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
     inject = true;
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
@@ -235,7 +236,7 @@ it("does not report a rejected policy as success if the actor regains admin befo
   try {
     db.sqlite.exec("INSERT INTO users (id,email,canonical_email,login_capable,account_kind,role,status,created_at,updated_at) VALUES ('actor','admin@example.com','admin@example.com',1,'human','admin','active','t','t')");
     const service = await commitServiceAccount(env, actor, "Robot", now);
-    const consoleActor: LifecycleActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "restored-admin" };
+    const consoleActor: OperatorActor = { kind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "restored-admin" };
     drift = true;
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
     await expect(commitPersonalCreditPolicy(env, consoleActor, { user_id: service.id, surface_grant: grant, mode: "limited", monthly_allowance: 10, previous_monthly_allowance: null }, now)).rejects.toMatchObject({ code: "credit_policy_rejected" });

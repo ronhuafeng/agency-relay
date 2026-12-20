@@ -2,8 +2,8 @@ import { generateId, nowIso } from "../crypto";
 import { HttpError, adminRequired } from "../errors";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
-import { isOrganizationLoginUser, organizationDomain, type LifecycleActor } from "./principal";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { isOrganizationLoginUser, organizationDomain } from "./principal";
 import type { UserRow } from "./types";
 
 export function normalizeServiceName(value: unknown): string {
@@ -34,23 +34,20 @@ export const serviceAdminAuthoritySql = `(? IS NULL OR EXISTS (
     AND actor.canonical_email = ? AND actor.console_session_epoch = ?
     AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = ?
 ))`;
-export async function assertServiceAdmin(env: Env, actor: LifecycleActor): Promise<void> {
+export async function assertServiceAdmin(env: Env, actor: OperatorActor): Promise<void> {
   const current = await env.DB.prepare(`SELECT 1 AS authorized WHERE ${serviceAdminAuthoritySql}`)
     .bind(...serviceAdminAuthorityBindings(env, actor)).first();
   if (!current) throw adminRequired();
 }
 
-export function serviceAdminAuthorityBindings(env: Env, actor: LifecycleActor): unknown[] {
+export function serviceAdminAuthorityBindings(env: Env, actor: OperatorActor): unknown[] {
   if (actor.kind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, { account_kind: "human", canonical_email: actor.email, login_capable: 1 }))) throw adminRequired();
   return [actor.kind === "admin_secret" ? null : actor.userId, actor.userId, actor.email, actor.sessionEpoch ?? 0, organizationDomain(env) ?? ""];
 }
-function audit(env: Env, actor: LifecycleActor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
-  return env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, 'ok', ?, ? WHERE changes() = ?`)
-    .bind(generateId("oma"), at, actor.kind, actor.email, actor.subject, actor.userId,
-      actor.role, action, id, actor.requestId, JSON.stringify(meta), changes);
+function audit(env: Env, actor: OperatorActor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
+  return operatorAuditStatement(env, actor, { action, targetType: "user", targetId: id, meta }, at, { whenChanged: changes });
 }
-async function rejected(env: Env, actor: LifecycleActor): Promise<never> {
+async function rejected(env: Env, actor: OperatorActor): Promise<never> {
   if (actor.userId) {
     const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(actor.userId)
       .first<UserRow & { console_session_epoch: number }>();
@@ -63,7 +60,7 @@ async function rejected(env: Env, actor: LifecycleActor): Promise<never> {
 }
 
 /** Creation initializes every surface as Disabled. */
-export async function commitServiceAccount(env: Env, actor: LifecycleActor, displayName: unknown, now = new Date()): Promise<UserRow> {
+export async function commitServiceAccount(env: Env, actor: OperatorActor, displayName: unknown, now = new Date()): Promise<UserRow> {
   const name = normalizeServiceName(displayName);
   const id = generateId("usr");
   const at = nowIso(now);
@@ -83,7 +80,7 @@ export async function commitServiceAccount(env: Env, actor: LifecycleActor, disp
     account_kind: "service", display_name: name, created_at: at, updated_at: at };
 }
 
-export async function commitServiceName(env: Env, actor: LifecycleActor, id: string, displayName: unknown, now = new Date()): Promise<UserRow> {
+export async function commitServiceName(env: Env, actor: OperatorActor, id: string, displayName: unknown, now = new Date()): Promise<UserRow> {
   const name = normalizeServiceName(displayName);
   const at = nowIso(now);
   const results = await env.DB.batch([

@@ -1,12 +1,13 @@
+import type { OperatorActor } from "../../src/control/mutation-audit";
 import { expect, it } from "vitest";
 import { createTestD1 } from "../support/sqlite-d1";
 import { configureRuntimeInstallation, readRuntimeInstallation, readRuntimeAuthority, changeRuntimeInstallation, setRuntimeAccess, readRuntimeOperation } from "../../src/runtime/installations";
 import {runtimeInstallations} from "../../src/runtime/profiles";
 import { credentialFixture } from "./credential-fixture";
-import {commitUserStatus,type LifecycleActor} from "../../src/auth/principal";
+import {commitUserStatus} from "../../src/auth/principal";
 
 const now = new Date("2026-10-13T04:00:00Z");
-const operator: LifecycleActor = {kind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"runtime-fixture"};
+const operator: OperatorActor = {kind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"runtime-fixture"};
 const declarations = JSON.stringify([
   {id:"design",profile:"google.stitch",resource:"https://design.example.test/mcp",label:"Design"},
   {id:"other",profile:"google.stitch",resource:"https://other.example.test/mcp",label:"Other"}
@@ -170,7 +171,7 @@ it.each(["role","epoch","mailbox"])("rejects an administrator %s change at commi
     if(!armed)return;armed=false;
     db.sqlite.exec(kind==="role"?"UPDATE users SET role='user' WHERE id='admin'":kind==="epoch"?"UPDATE users SET console_session_epoch=1 WHERE id='admin'":"UPDATE users SET canonical_email='changed@example.test' WHERE id='admin'");
   }});
-  const actor:LifecycleActor={...operator,kind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
+  const actor:OperatorActor={...operator,kind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
   try {
     await configureRuntimeInstallation(env,actor,"design",now);
     armed=true;

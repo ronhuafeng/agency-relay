@@ -13,10 +13,10 @@ import {
   selectIssuanceDefaults,
   type OrganizationSurface
 } from "./credential-defaults";
-import { generateApiKey, generateId, hmacSha256Hex, nowIso } from "../crypto";
+import { generateApiKey, hmacSha256Hex, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getApiKeyById, getUser } from "./access-store";
-import { OPERATOR_MUTATION_AUDIT_COLUMNS, operatorMutationAuditStatement, type OperatorMutationAuditInput } from "../control/mutation-audit";
+import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import { keyLifecycle, type KeyLifecycle } from "./key-state";
 import { HttpError, keyNotActive, keyNotFound, userInactive, userNotFound } from "../errors";
@@ -26,16 +26,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_EXPIRY_DAYS = 90;
 const MAX_EXPIRY_DAYS = 365;
 
-export interface KeyActor {
+export interface KeyActor extends OperatorActor {
   /** Set only by the explicit delegated namespace, never from a request body. */
   delegatedServiceId?: string;
-  sessionEpoch?: number;
-  kind: "access" | "admin_secret";
-  email: string | null;
-  subject: string | null;
-  userId: string | null;
-  role: "admin" | "user" | null;
-  requestId: string | null;
 }
 
 export interface PublicApiKey {
@@ -273,7 +266,7 @@ export async function commitIssuedKey(
       scopes: grants.join(","),
       expires_at: input.expires_at,
       ...(input.meta ?? {})
-    }, now, true)
+    }, now, false)
   }, now);
   return { ...publicApiKey(row, now, "active"), token: plaintext, user_id: row.user_id, scopes: grants };
 }
@@ -357,6 +350,11 @@ async function ownedKey(env: Env, userId: string, keyId: string): Promise<ApiKey
   return key;
 }
 
+/**
+ * A change to an existing key is recorded only if the write before it changed a row, with the
+ * role an access actor holds at commit. Issuance records unconditionally: its binding writes
+ * chain on this row, and a key that was not inserted fails their foreign key and the batch.
+ */
 function auditStatement(
   env: Env,
   actor: KeyActor,
@@ -364,41 +362,8 @@ function auditStatement(
   targetId: string,
   meta: Record<string, string | number | boolean | null>,
   now: Date,
-  countChanges = false
+  gated: boolean
 ): D1PreparedStatement {
-  const input: OperatorMutationAuditInput = {
-    actor_kind: actor.kind,
-    actor_email: actor.email,
-    actor_subject: actor.subject,
-    actor_user_id: actor.userId,
-    actor_role: actor.role,
-    action,
-    target_type: "api_key",
-    target_id: targetId,
-    result: "ok",
-    request_id: actor.requestId,
-    meta
-  };
-  if (!countChanges) return operatorMutationAuditStatement(env, input, now);
-  const at = nowIso(now);
-  return env.DB.prepare(
-    `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'access' THEN (SELECT role FROM users WHERE id = ?) ELSE ? END, ?, 'api_key', ?, 'ok', ?, json_set(?, '$.changed', changes())
-    WHERE changes() > 0`
-  ).bind(
-    generateId("oma"),
-    at,
-    actor.kind,
-    actor.email,
-    actor.subject,
-    actor.userId,
-    actor.kind,
-    actor.userId,
-    actor.role,
-    action,
-    targetId,
-    actor.requestId,
-    JSON.stringify(meta)
-  );
+  return operatorAuditStatement(env, actor, { action, targetType: "api_key", targetId, meta }, nowIso(now),
+    gated ? { whenChanged: "any", recordChanged: true, currentRole: true } : undefined);
 }
-
