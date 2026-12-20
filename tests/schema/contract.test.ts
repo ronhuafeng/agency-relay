@@ -48,13 +48,16 @@ const VIDEO_JOB_COLUMNS = [
 ] as const;
 
 const METERED_USAGE_DAILY_COLUMNS = [
-  "user_id",
   "day",
+  "user_id",
   "plan_id",
   "response_model",
+  "upstream_id",
   "requests",
   "ok_requests",
   "error_requests",
+  "terminal_measurements",
+  "confirmed_completions",
   "input_tokens",
   "cached_input_tokens",
   "output_tokens",
@@ -63,19 +66,17 @@ const METERED_USAGE_DAILY_COLUMNS = [
   "token_measurements",
   "provider_cost_usd_ticks",
   "cost_measurements",
-  "first_seen_at",
-  "last_seen_at",
   "api_equivalent_usd_ticks",
   "api_equivalent_measurements",
-  "terminal_measurements",
-  "confirmed_completions"
+  "last_seen_at"
 ] as const;
 
 const METERED_MEDIA_USAGE_DAILY_COLUMNS = [
-  "user_id",
   "day",
+  "user_id",
   "plan_id",
   "capability",
+  "upstream_id",
   "started_jobs",
   "completed_jobs",
   "failed_jobs",
@@ -84,10 +85,9 @@ const METERED_MEDIA_USAGE_DAILY_COLUMNS = [
   "video_seconds",
   "output_measurements",
   "duration_measurements",
-  "first_seen_at",
-  "last_seen_at",
   "provider_cost_usd_ticks",
-  "cost_measurements"
+  "cost_measurements",
+  "last_seen_at"
 ] as const;
 
 const XAI_FILE_OWNER_COLUMNS = [

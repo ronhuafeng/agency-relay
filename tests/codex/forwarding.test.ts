@@ -808,7 +808,6 @@ describe("Codex forwarding", () => {
         output_tokens: 178,
         reasoning_tokens: 163,
         total_tokens: 201,
-        first_seen_at: "2026-06-24T00:00:00.000Z",
         last_seen_at: "2026-06-24T00:00:00.000Z"
       });
       expect(fixture.db.usageDaily.get(`${user.user.id}:2026-06-24:codex.responses_compact:gpt-5.4`)).toBeUndefined();

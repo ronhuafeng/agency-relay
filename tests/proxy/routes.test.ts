@@ -245,7 +245,7 @@ describe("Grok Execution Plans", () => {
     }
   );
 
-  it("forwards one Responses request, writes Grok audit, and upserts usage_daily", async () => {
+  it("forwards one Responses request, writes Grok audit, and records usage", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     onTestFinished(() => logSpy.mockRestore());
     const requestBody = "{\"model\":\"grok-4.3\",\"input\":\"fixture\"}";
@@ -622,7 +622,7 @@ describe("Grok Execution Plans", () => {
     const held=new Promise<void>(resolve=>{release=resolve;});
     const bytes=new TextEncoder().encode(JSON.stringify({data:[{file_output:{file_id:"file_synthetic-image-accounting-barrier"}}],usage:{cost_in_usd_ticks:1}}));
     const fixture=await makeFixture(async()=>new Response(bytes,{headers:{"Content-Type":"application/json"}}),["surface:grok:production"],{
-      beforeRun:async(sql)=>{if(/INSERT INTO (?:observed_media_starts|media_usage_daily)\b/i.test(sql)){entered();await held;}}
+      beforeRun:async(sql)=>{if(/INSERT INTO media_usage_daily\b/i.test(sql)){entered();await held;}}
     });
     const response=await profileRequest(fixture,"grok.trustedtunnel.app","/v1/images/generations","POST",{Authorization:`Bearer ${RELAY_KEY}`,"Content-Type":"application/json"},"{}");
     const reading=response.arrayBuffer();

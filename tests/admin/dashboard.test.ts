@@ -170,8 +170,8 @@ class DashboardTestDatabase {
          (user_id, day, plan_id, response_model, requests, ok_requests,
           error_requests, input_tokens, cached_input_tokens, output_tokens,
           reasoning_tokens, total_tokens, token_measurements,
-          provider_cost_usd_ticks, cost_measurements, first_seen_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          provider_cost_usd_ticks, cost_measurements, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const row of rows) {
       this.ensureUser(row.user_id, row.email);
@@ -183,7 +183,6 @@ class DashboardTestDatabase {
           row.plan_id,
           row.response_model,
           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-          `${firstDay}T00:00:00.000Z`,
           `${firstDay}T00:00:00.000Z`
         );
       }
@@ -214,9 +213,9 @@ class DashboardTestDatabase {
       `INSERT INTO media_usage_daily
          (user_id, day, plan_id, capability, started_jobs,
           completed_jobs, failed_jobs, expired_jobs, outputs, video_seconds,
-          output_measurements, duration_measurements, first_seen_at, last_seen_at,
+          output_measurements, duration_measurements, last_seen_at,
           provider_cost_usd_ticks, cost_measurements)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const row of rows) {
       this.ensureUser(row.user_id, row.email);
@@ -233,7 +232,6 @@ class DashboardTestDatabase {
         row.video_seconds,
         row.output_measurements,
         row.duration_measurements,
-        `${row.day}T00:00:00.000Z`,
         row.last_seen_at,
         row.provider_cost_usd_ticks,
         row.cost_measurements
