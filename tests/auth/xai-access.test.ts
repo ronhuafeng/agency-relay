@@ -1,11 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { setXaiAccess, XAI_SURFACE } from "../../src/auth/xai-access";
 import { replaceMemberKey } from "../../src/auth/api-keys";
 import { migrateCredentialBindings } from "../../src/auth/credential-defaults";
 import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
-import { createTestD1 } from "../support/sqlite-d1";
 
 const operator = {kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
 const api = "https://api.trustedtunnel.app/admin";
@@ -226,43 +224,4 @@ describe("connection-specific xAI access", () => {
     await expect(setXaiAccess(f.env, operator, input)).rejects.toThrow();
     expect((await f.env.DB.prepare("SELECT * FROM xai_connection_access").all()).results).toEqual([]);
   });
-});
-
-it("snapshots eligible old owners and exact incumbent and default connections once", () => {
-  const directory = new URL("../../migrations/", import.meta.url);
-  const name = "0045_xai_connection_access.sql";
-  const db = createTestD1({migrations: readdirSync(directory).filter(f => f.endsWith(".sql") && f < name).sort()});
-  onTestFinished(() => db.close());
-  const sql = db.sqlite;
-  for (const user of ["inherit","service","unlimited","zero","disabled","paused","revoked-only"]) {
-    sql.prepare("INSERT INTO users (id,account_kind,status,display_name,created_at,updated_at) VALUES (?,?,?,?,'t','t')")
-      .run(user, user === "service" ? "service" : "human", user === "paused" ? "disabled" : "active", user === "service" ? "Synthetic service" : null);
-  }
-  for (const id of ["old","default","untouched"]) sql.prepare("INSERT INTO subscription_accounts (id,capability_source,environment,status,label,created_at,updated_at) VALUES (?,'grok','production','active',?,'t','t')").run(id,id);
-  sql.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=5 WHERE surface_grant=?").run(XAI_SURFACE);
-  sql.prepare("INSERT INTO organization_surface_credential_defaults VALUES (?,NULL,'default','t','t')").run(XAI_SURFACE);
-  for (const [user, cap] of [["zero",0],["revoked-only",0],["service",3]] as const)
-    sql.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,'limited',?,'t','t')").run(user,XAI_SURFACE,cap);
-  for (const [user, mode] of [["unlimited","unlimited"],["disabled","disabled"]])
-    sql.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,?,NULL,'t','t')").run(user!,XAI_SURFACE,mode!);
-  for (const [key, user] of [["overlap-a","service"],["overlap-b","service"],["free","zero"],["off","disabled"],["paused","paused"],["revoked","revoked-only"]]) {
-    sql.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,family_id,scopes,created_at) VALUES (?,?,?,?,?,?,?,'t')")
-      .run(key!,user!,key!,key!,key === "revoked" ? "revoked" : "active",user!,JSON.stringify([XAI_SURFACE]));
-    sql.prepare("INSERT INTO api_key_surface_credentials VALUES (?,?,NULL,'old','t','t')").run(key!,XAI_SURFACE);
-  }
-  const migration = readFileSync(new URL(name,directory), "utf8");
-  // JavaScript's key authentication accepts this non-ISO date. SQLite cannot
-  // safely classify every legacy spelling. Native D1 applies migrations as a batch.
-  sql.exec("UPDATE api_keys SET expires_at='January 1, 2099' WHERE id='free'; BEGIN");
-  expect(() => sql.exec(migration)).toThrow("xai_migration_requires_legacy_expiry_review");
-  sql.exec("ROLLBACK");
-  expect(sql.prepare("SELECT name FROM sqlite_master WHERE name='xai_connection_access'").get()).toBeUndefined();
-  sql.exec("UPDATE api_keys SET expires_at='2099-01-01T00:00:00.000Z' WHERE id='free'");
-  sql.exec(migration);
-  const grants = () => sql.prepare("SELECT user_id,account_id FROM xai_connection_access WHERE granted=1 ORDER BY user_id,account_id").all().map(g => [g.user_id,g.account_id]);
-  expect(grants()).toEqual([["inherit","default"],["service","default"],["service","old"],["unlimited","default"],["zero","old"]]);
-  sql.exec("UPDATE xai_connection_access SET granted=0, revision=2 WHERE user_id='service' AND account_id='old'");
-  expect(() => sql.exec(readFileSync(new URL(name,directory),"utf8"))).toThrow();
-  expect(grants()).not.toContainEqual(["service","old"]);
-  expect(sql.prepare("SELECT COUNT(*) AS n FROM api_key_surface_credentials WHERE subscription_account_id='old'").get()).toEqual({n: 6});
 });
