@@ -1,6 +1,6 @@
 # Product surfaces and authority
 
-This page owns host, grant, provider and resource-authority boundaries. The execution plans in `src/plans/execution-plans.ts` are the only route catalog; Worker host routing remains in `wrangler.jsonc`. [Organization access](organization-access.md) defines the accepted control-plane target. The provider route catalog is not expanded by that design.
+This page owns host, grant, provider and resource-authority boundaries. The execution plans in `src/plans/execution-plans.ts` are the only route catalog; Worker host routing remains in `wrangler.jsonc`. [Organization access](organization-access.md) owns the control plane; it adds no provider route.
 
 ## Human console and operator API
 
@@ -229,7 +229,7 @@ When those scopes are absent, a dual-identity tool can use TAT. A binding with
 only a manual TAT can use application tools. A disconnected or expired UAT
 does not establish missing scopes. Each call uses one identity with no retry
 under a different identity. Discovery can merge one bounded JSON tool list per
-identity. Earlier Feishu consent without an explicit tool list is invalid.
+identity. Feishu consent without an explicit tool list is invalid.
 
 Feishu OpenAPI definitions are published from the pinned `AllToolsZh` catalog.
 Relay serves their schemas under the same MCP URL and calls fixed Feishu OpenAPI
@@ -314,4 +314,4 @@ The grant authority is one Durable Object transaction, as stated in [Security](.
 
 ## Non-product ingress and health
 
-Antigravity, Claude and Gemini are not added by this design. `GET /healthz` on Worker/egress proves process liveness only, not organization admission, credential readiness, catalogs or a completed task.
+Antigravity, Claude and Gemini are not supported. `GET /healthz` on Worker/egress proves process liveness only, not organization admission, credential readiness, catalogs or a completed task.

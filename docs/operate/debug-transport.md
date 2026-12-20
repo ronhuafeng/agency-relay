@@ -1,6 +1,6 @@
 # Transport and admission diagnosis
 
-Use read-only, secret-safe evidence to locate the failed boundary. A denied user, exhausted allowance or missing sticky binding is not a provider transport outage. The target organization policy is in [organization-access.md](../product/organization-access.md); actual deployed behavior must be identified before debugging it.
+Use read-only, secret-safe evidence to locate the failed boundary. A denied user, exhausted allowance or missing sticky binding is not a provider transport outage. The organization policy is in [organization-access.md](../product/organization-access.md); identify the deployed version before debugging it.
 
 ## Establish the last proven gate
 

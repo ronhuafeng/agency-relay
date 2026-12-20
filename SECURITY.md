@@ -12,15 +12,15 @@ Identity, roles, ownership, JIT, and offboarding follow [organization-access.md]
 
 ## Runtime grant authority
 
-Runtime routes require explicit deployment declarations; empty declarations stay
-closed. The synthetic integration uses the pinned
-`@node-oauth/oauth2-server@5.3.0` token engine, Workers compatibility date
-`2026-06-24`, `nodejs_compat`, and one SQLite-backed Durable Object transaction.
+Runtime stays closed unless the deployment sets `RUNTIME_MCP_ORIGIN`; without it
+neither an installation nor its OAuth endpoints are published. The token engine
+is `@node-oauth/oauth2-server` at the exact version pinned in `package.json`,
+running under `nodejs_compat` on the compatibility date in `wrangler.jsonc`, with
+one SQLite-backed Durable Object transaction.
 The unmodified library owns token request validation, PKCE verification and token
 generation; Agency Relay's model owns resource binding, grant generation and
-atomic storage. The real client proof uses an installed Codex CLI, including a
-protected tool-catalogue read and denial after revocation. It does not use a model
-or Stitch credential.
+atomic storage. [Verification gates](docs/develop/gates.md#evidence-interpretation)
+owns what the client test proves.
 
 Authorization-code consumption, refresh rotation and grant revocation share that
 transaction. Expected protocol rejection commits consumption or replay revocation;
@@ -34,26 +34,21 @@ the client must obtain fresh consent. A wrong PKCE verifier consumes the code,
 matching the pinned library's policy. Refresh preserves the account, exact
 resource and granted scope, and cannot add scope.
 
-KV read-modify-write is not the authority. The inspected
-`@cloudflare/workers-oauth-provider@1.2.3` uses `env.OAUTH_KV` and does not supply
-this transaction seam. No KV emulation or OAuth library fork is introduced.
-The production OAuth owner is `src/runtime/oauth.ts`, with HTTP roles in
-`src/runtime/authorization.ts`. Synthetic identity and MCP tasks establish the
-controlled contract, not deployed Feishu or Stitch capability. Empty Runtime
-declarations publish neither an installation nor its OAuth endpoints.
+KV read-modify-write is not the authority, and no KV emulation or OAuth library
+fork is used. The OAuth owner is `src/runtime/oauth.ts`, with HTTP roles in
+`src/runtime/authorization.ts`.
 
 Revocation advances the grant generation. The next use of an old bearer or refresh is denied. A response already returned stays returned. A later allow does not revive the old bearer. Rebinding to a different account advances the generation and the account together. Rebinding to the current account is rejected. Refresh of the same account issues new refresh and access material and leaves the account in place. A previously issued access token remains usable only until expiry, grant replay invalidation or a generation change.
 
 ### Runtime admission and lifecycle
 
-V1 selects one dedicated SQLite-backed OAuth Durable Object for the organization,
+One dedicated SQLite-backed OAuth Durable Object serves the organization,
 separate from Provider TokenAuthority. It owns registered clients, pending
 transactions, Client Consent, authorization codes, token families and replay
 tombstones. The pinned library supplies protocol validation and credential
 generation through its model interface; application consent, exact resources and
-current entitlement remain Agency Relay policy. Production authorization-code
-issuance uses the library's authorize/model seam. The earlier synthetic consent
-handler is not an alternate production authorization server.
+current entitlement remain Agency Relay policy. Authorization-code issuance uses
+the library's authorize/model seam; there is no second authorization server.
 
 One short `blockConcurrencyWhile` gate serializes grant reads/mutations while a
 current D1 primary read is in flight. This is necessary because awaiting external
@@ -77,8 +72,8 @@ changed revisions. Short-lived consent captures authority when created and
 revalidates the same revisions on Allow and token exchange, not a later authority
 substituted after login.
 
-The production target uses ten-minute access tokens, two-minute authorization
-codes, and a thirty-day absolute token-family lifetime. Refresh never extends
+Access tokens last ten minutes, authorization codes two minutes, and a token
+family thirty days in absolute terms. Refresh never extends
 that family deadline. Pending login/consent transactions expire after ten
 minutes. Keep consumed-code and spent-refresh tombstones until the family ends;
 individual credential expiry is not a safe deletion boundary while descendants
@@ -91,7 +86,7 @@ cleanup is not the expiry mechanism.
 
 An unused registration expires after twenty-four hours. A registration with live
 consent is retained through its last token-family deadline. Expired IDs are never
-reissued, and a new registration needs fresh consent. The selected V1 caps are
+reissued, and a new registration needs fresh consent. The caps are
 100 registrations organization-wide and five live client consents per
 member/installation. At capacity, reject new work; do not evict active grants.
 Registration attempts use a durable organization limit of 100 per UTC hour;
@@ -104,7 +99,7 @@ to 300 per organization and 30 per client per UTC minute, with at most 300 pendi
 transactions. Protocol bodies are limited to 8 KiB and a five-second read budget.
 
 No CIMD, JWKS fetch, third-party registration metadata fetch, automatic consent,
-or persistent MCP session is selected for V1. Discovery advertises only the
+or persistent MCP session is supported. Discovery advertises only the
 authorization-code response, authorization-code and refresh-token grants, PKCE
 `S256`, and public-client authentication `none`. Registration accepts one
 redirect URI and allocates an independent public client ID; it does not update
@@ -225,4 +220,4 @@ The only intentional provider-secret response exception is the explicitly delega
 
 ## Release safety
 
-Before admitting the organization through Feishu, prove ordinary users cannot reach any admin surface. Rollback must not restore login-equals-admin or missing-policy-Unlimited. Code rollback does not roll back D1, secrets, revoked keys or TokenAuthority. Follow [the release runbook](docs/operate/release.md).
+Before a release admits members through Feishu, prove ordinary users cannot reach any admin surface. [Rollback](docs/operate/release.md#rollback) owns what a rollback must never restore and what a code rollback leaves unchanged.

@@ -8,7 +8,7 @@ For every admitted request matching one exact Execution Plan, Agency Relay deliv
 
 > Agency Relay owns authority. Clients and providers own their semantics. The Execution Plan owns Agency Relay compatibility behavior.
 
-The [organization access contract](organization-access.md) owns identity and control-plane policy. Current source and bounded runtime evidence establish implementation and deployment; this document is not a release record.
+The [organization access contract](organization-access.md) owns identity and control-plane policy.
 
 ## Two authority paths
 
@@ -38,7 +38,7 @@ Agency Relay API key
 
 The diagram names required gates, not a mandate to reorder unrelated transport internals. All required authorization and admission must complete before provider dispatch. Browser login, API-key possession, application role, quota, and upstream readiness remain distinct facts.
 
-A Runtime MCP client is a separate admission path. It presents a resource-bound OAuth bearer decided by one Agency Relay grant authority. Provider Execution Plans remain the client data plane above. The target resource and grant rules live in [surfaces](surfaces.md).
+A Runtime MCP client is a separate admission path. It presents a resource-bound OAuth bearer decided by one Agency Relay grant authority. Provider Execution Plans remain the client data plane above. The resource and grant rules live in [surfaces](surfaces.md).
 
 ## Organization boundary
 
