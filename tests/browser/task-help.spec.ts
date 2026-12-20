@@ -1,4 +1,4 @@
-import { test, expect, authenticate, openKeyEditor } from './fixtures';
+import { test, expect, authenticate, openKeyEditor, expectNoPageOverflow } from './fixtures';
 import { buildClientSetupFiles, CLIENT_SETUP_TOKEN_PLACEHOLDER, PRODUCT_ACCESS } from '../../src/console/client-setup';
 
 test('configuration path copy remains usable when the Clipboard API is unavailable', async ({page}) => {
@@ -33,7 +33,7 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
       expect(await template.getAttribute('aria-label')).toBeNull();
       await template.focus();await expect(template).toBeFocused();
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     const recovery = configuration;
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');

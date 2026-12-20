@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { openNativeConfirmation, test, expect } from "./fixtures";
+import { openNativeConfirmation, test, expect, expectNoPageOverflow } from "./fixtures";
 
 async function submit(page: Page, form: Locator, button: Locator, script: boolean, label: string) {
   if (!script) {await openNativeConfirmation(form); await form.locator('[data-confirmation-fallback] input').check();}
@@ -143,6 +143,6 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await expect(page.locator('[data-action="credential-cleanup"]')).toHaveCount(0);
     expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/subscriptions/task-old/logout')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
   });
 });

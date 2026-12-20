@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { dashboardAppResponse } from '../../src/console/app';
-import { test, expect, authenticate, expectAccountRole } from './fixtures';
+import { test, expect, authenticate, expectAccountRole, expectNoPageOverflow, LAYOUT_WIDTHS, layoutColorScheme, REVIEW_WIDTHS } from './fixtures';
 import { ORIGIN } from './worker';
 
 for (const identity of ['member', 'admin'] as const) {
@@ -16,9 +16,9 @@ for (const identity of ['member', 'admin'] as const) {
       await expect(accountTrigger).toBeFocused();
       const evidence: unknown[] = [];
       // Long but synthetic identity tests layout only, never changes server authority.
-      for (const width of [320, 390, 768, 999, 1000, 1024, 1440, 1920, 2560]) {
+      for (const width of LAYOUT_WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
-        await page.emulateMedia({ colorScheme: width < 1000 ? "dark" : "light" });
+        await page.emulateMedia({ colorScheme: layoutColorScheme(width) });
         const toggle = page.getByRole('checkbox', { name: '显示导航' });
         if (width < 1000 && identity === 'admin') {
           await expect(page.locator(".nav-toggle-label")).toBeVisible();
@@ -46,9 +46,9 @@ for (const identity of ['member', 'admin'] as const) {
           return { width: box.width, height: box.height };
         }));
         expect(links.every(box => box.width >= 44 && box.height >= 44)).toBe(true);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        evidence.push({ identity, cssViewport: width, zoom: 1, colorScheme: width < 1000 ? "dark" : "light", links });
-        if (width === 390 || width === 1440) {
+        await expectNoPageOverflow(page);
+        evidence.push({ identity, cssViewport: width, zoom: 1, colorScheme: layoutColorScheme(width), links });
+        if ((REVIEW_WIDTHS as readonly number[]).includes(width)) {
           if (width < 1000 && identity === 'admin') { await toggle.focus(); await page.keyboard.press('Space'); }
           await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
           await page.evaluate(() => document.fonts.ready);
@@ -186,7 +186,7 @@ test.describe('native member navigation without JavaScript', () => {
     await expect(page.getByRole('heading', { name: '我的额度' })).toBeVisible();
     // CSS text magnification; not physical-device or browser-chrome zoom evidence.
     await page.evaluate(() => { document.documentElement.style.fontSize = '28px'; document.querySelectorAll<HTMLElement>('.nav-rail a,.nav-toggle-label,.identity').forEach(element => { element.style.fontSize = '28px'; }); });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     await page.getByRole('link', { name: '使用分析' }).click();
     await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
   });

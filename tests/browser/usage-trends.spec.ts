@@ -1,4 +1,4 @@
-import { test, expect, expectAccountRole, reopenRestoredConsolePage } from "./fixtures";
+import { test, expect, expectAccountRole, reopenRestoredConsolePage, expectNoPageOverflow } from "./fixtures";
 
 test.describe("Personal usage at phone width", () => {
   test.use({identity: "member", viewport: {width: 390, height: 820}, colorScheme: "light"});
@@ -85,7 +85,7 @@ for (const scenario of [
     await page.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);
     if (scenario.identity === "member") expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     await expect(page.locator('.usage-comparison table')).toHaveCount(0);
     await expect(page.getByRole('table', {name: '按账号和服务的用量'})).toHaveCount(1);
     await expect(page.getByRole('combobox', {name: '柱状图布局'})).toHaveCount(0);
@@ -235,7 +235,7 @@ test.describe('personal native empty and unavailable usage', () => {
     await page.getByRole('button', {name: '搜索', exact: true}).click();
     const exportHref = await page.getByRole('link', {name: '导出数据', exact: true}).getAttribute('href');
     expect(new URL(exportHref!, page.url()).searchParams.get('q')).toBe(query);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     await page.getByRole('link', {name: '清除', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('');
     expect(new URL(page.url()).searchParams.get('area')).toBe('me');
@@ -262,7 +262,7 @@ test.describe('native daily ledger', () => {
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
     await expect(detailDates).toBeInViewport();
     await expect(page.getByRole("navigation",{name:"UTC 时间范围"})).not.toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
   });
 });

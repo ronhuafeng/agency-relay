@@ -77,6 +77,101 @@ export async function openKeyEditor(page: Page, task: 'rename' | 'replace'): Pro
 }
 export { expect };
 
+/** Each side of every layout breakpoint, from the narrowest phone to a wide desktop. */
+export const LAYOUT_WIDTHS = [320, 390, 768, 999, 1000, 1024, 1199, 1200, 1440, 1920, 2560] as const;
+/** The phone and desktop widths that also keep review evidence and run whole journeys. */
+export const REVIEW_WIDTHS = [390, 1440] as const;
+/** The sweeps alternate themes so both are measured across the breakpoints. */
+export const layoutColorScheme = (width: number) => width < 1000 ? 'dark' as const : 'light' as const;
+/** Console pages the layout checks measure, by the identity that opens them. */
+export const LAYOUT_ROUTES = {
+  admin: {
+    surfaces: '/admin?view=surfaces',
+    credentials: '/admin?view=credentials',
+    'credential-detail': '/admin?view=credentials&account=grok%3Afixture-grok',
+    quotas: '/admin?view=quotas',
+    'control-audit': '/admin?view=control-audit',
+    setup: '/admin?view=setup',
+    'setup-key': '/admin?view=setup&person=member&key=member-key',
+    people: '/admin?view=access&person=member',
+    activity: '/admin?view=audit',
+    usage: '/admin?view=usage'
+  },
+  member: {
+    home: '/admin?area=me&view=home',
+    keys: '/admin?area=me&view=keys',
+    'key-detail': '/admin?area=me&view=keys&key=member-key',
+    quota: '/admin?area=me&view=quota',
+    usage: '/admin?area=me&view=usage',
+    setup: '/admin?area=me&view=setup',
+    'setup-key': '/admin?area=me&view=setup&key=member-key'
+  }
+} as const;
+
+// Controls a user operates. Compact checkbox and radio indicators are measured
+// through their visible labels. Inline prose links are not targets, and no element
+// or role separates the action-styled links below from them.
+const LAYOUT_TARGETS = [
+  'button:not(:disabled):not([role="checkbox"]):not([role="radio"])',
+  'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(:disabled)',
+  'select:not(:disabled)', 'summary', '[data-slot="button"]',
+  '.action-link', '.account-link', '.linked-key-link', '.person-link', '.key-link',
+  '.section-links a', '.ranges a', '.identity a', '.nav-rail a', '.console-simple .keys a',
+  '.nav-toggle-label', '.radix-check label', 'label.radix-check', '.access-choice > label', 'label.confirmation-fallback'
+].join(',');
+// Usage search, legend and export controls sit in text-sized rows; they keep the 24px minimum.
+const TEXT_SIZED_TARGETS = '.usage-search,.usage-legend-item,.usage-export';
+
+export interface LayoutTarget { name: string; tag: string; editable: boolean; font: number; zone: 'dialog' | 'navigation' | 'header' | 'content'; x: number; y: number; width: number; height: number }
+export interface LayoutReport { viewport: { width: number; height: number }; documentWidth: number; targets: LayoutTarget[] }
+
+/** The console layout rule: no page-level horizontal overflow, every rendered target at
+ * least 44×44 CSS pixels and every target inside the viewport or its own horizontal
+ * scroll region. Soft assertions keep measuring the remaining pages; the report is
+ * returned so a spec can attach it or check what only it owns. */
+export async function expectLayout(page: Page, scope: Locator = page.locator('main'), label = ''): Promise<LayoutReport> {
+  await page.evaluate(() => document.fonts.ready);
+  const measured = await scope.evaluate((root, selectors) => {
+    const scrolledAway = (element: Element) => {
+      for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const overflow = getComputedStyle(node).overflowX;
+        if ((overflow === 'auto' || overflow === 'scroll') && node.scrollWidth > node.clientWidth + 1) return true;
+      }
+      return false;
+    };
+    const targets = [...root.querySelectorAll(selectors.targets)].filter(element => {
+      const box = element.getBoundingClientRect();
+      // Closed native details can retain bounds for unrendered descendants.
+      return element.checkVisibility() && getComputedStyle(element).visibility !== 'hidden' && box.width > 0 && box.height > 0;
+    }).map(element => {
+      const box = element.getBoundingClientRect();
+      const accessibleName = element.getAttribute('aria-label') ?? (element instanceof HTMLInputElement || element instanceof HTMLSelectElement
+        ? Array.from(element.labels ?? []).map(item => item.textContent?.trim()).join(' ') : element.textContent?.trim()) ?? '';
+      return {
+        name: accessibleName.replace(/\s+/g, ' ').slice(0, 120), tag: element.tagName.toLowerCase(),
+        editable: element.matches('input,select,textarea'), font: Number.parseFloat(getComputedStyle(element).fontSize),
+        zone: element.closest('[role="alertdialog"]') ? 'dialog' as const
+          : element.closest('[role="navigation"][aria-label="控制台页面"],[role="navigation"][aria-label="成员页面"]') ? 'navigation' as const
+          : element.closest('body > header') ? 'header' as const : 'content' as const,
+        x: box.x, y: box.y, width: box.width, height: box.height,
+        minimum: element.closest(selectors.textSized) ? 24 : 44,
+        outside: (box.left < -1 || box.right > innerWidth + 1) && !scrolledAway(element)
+      };
+    });
+    return { viewport: { width: innerWidth, height: innerHeight }, documentWidth: document.documentElement.scrollWidth, targets };
+  }, { targets: LAYOUT_TARGETS, textSized: TEXT_SIZED_TARGETS });
+  const prefix = label ? `${label}: ` : '';
+  expect.soft(measured.documentWidth, `${prefix}page overflow`).toBeLessThanOrEqual(measured.viewport.width + 1);
+  expect.soft(measured.targets.filter(target => target.width < target.minimum || target.height < target.minimum).map(target => target.name), `${prefix}44px targets`).toEqual([]);
+  expect.soft(measured.targets.filter(target => target.outside).map(target => target.name), `${prefix}targets within the viewport`).toEqual([]);
+  return { ...measured, targets: measured.targets.map(({ minimum: _minimum, outside: _outside, ...target }) => target) };
+}
+
+/** The page never scrolls sideways; wide content scrolls inside its own region. */
+export async function expectNoPageOverflow(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'page overflow').toBe(true);
+}
+
 export async function openNativeConfirmation(form: Locator): Promise<void> {
   await expect(form.locator('[data-confirmation-fallback]').getByRole('checkbox')).toBeVisible();
 }

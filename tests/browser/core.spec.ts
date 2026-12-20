@@ -1,5 +1,5 @@
 import { consoleClientPath } from "../../src/console/app";
-import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, reopenRestoredConsolePage, acceptUnknownOutcomeRead } from "./fixtures";
+import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, reopenRestoredConsolePage, acceptUnknownOutcomeRead, expectNoPageOverflow, REVIEW_WIDTHS } from "./fixtures";
 import { ATTACKER_ORIGIN, ORIGIN } from "./worker";
 import { request as apiRequest, type Page } from "@playwright/test";
 
@@ -108,7 +108,7 @@ test('cookie-free API transport failures cannot carry browser-session authority 
   } finally { await probe.dispose(); }
 });
 
-for (const width of [390, 1440]) {
+for (const width of REVIEW_WIDTHS) {
   test.describe(`navigation at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
     test('filtered list, detail, Back and confirmation cancellation preserve context', async ({ page, worker }) => {
@@ -140,7 +140,7 @@ for (const width of [390, 1440]) {
       await expect(search).toHaveValue('person-');
       await expect(source).toBeFocused();
       expect(Math.abs(await page.evaluate(() => scrollY) - before)).toBeLessThan(40);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await expectNoPageOverflow(page);
     });
   });
 }

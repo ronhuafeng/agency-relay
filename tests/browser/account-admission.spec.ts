@@ -1,5 +1,5 @@
 import type { Locator, Page, WebSocketRoute } from "@playwright/test";
-import { test, expect, openNativeConfirmation } from "./fixtures";
+import { test, expect, openNativeConfirmation, expectNoPageOverflow } from "./fixtures";
 
 const target = "/admin?view=credentials&account=codex%3Afixture-codex&range=30d&q=Synthetic";
 const admission = (page: Page) => page.locator('[data-account-detail="codex:fixture-codex"] [data-account-admission]');
@@ -63,7 +63,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     expect(admissionPosts(worker.requests).map(request=>request.path)).toEqual(["/admin/ui/codex-auths/fixture-codex/pause","/admin/ui/codex-auths/fixture-codex/resume"]);
     await page.locator('[data-mutation-flash="codex_admission"]').getByRole("link", {name:"查看当前连接",exact:true}).click();
     expect(new URL(page.url()).searchParams.get("account")).toBe("codex:fixture-codex");
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
   });
 
   test("checks the shared connection plan against remaining allowance", async ({page, worker}) => {
@@ -137,7 +137,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     await section.getByRole("button", { name: "移除 2026-06-24 的上限" }).click();
     await expect(state).toHaveAttribute("data-daily-usage-state", "enabled");
     await expect(state).toContainText("18%");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
 
     worker.stubCodexAllowance(71, "2026-06-26T00:00:00Z");
     await page.goto(target + "#daily-usage");

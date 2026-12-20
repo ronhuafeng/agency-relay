@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, expectNoPageOverflow } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 
 test('the public login uses desktop width and stacks the sign-in action before the diagram on a phone', async ({page, context}) => {
@@ -27,7 +27,7 @@ test('the public login uses desktop width and stacks the sign-in action before t
   const [mobileAction, mobilePicture, firstFeature] = await Promise.all([login.boundingBox(), diagram.boundingBox(), feature.boundingBox()]);
   expect(mobileAction!.y + mobileAction!.height).toBeLessThanOrEqual(mobilePicture!.y);
   expect(mobilePicture!.y + mobilePicture!.height).toBeLessThanOrEqual(firstFeature!.y);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await expectNoPageOverflow(page);
 });
 
 async function tabTo(page:Page, target:Locator, key = 'Tab') {

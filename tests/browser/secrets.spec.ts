@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { test, expect } from './fixtures';
+import { test, expect, expectNoPageOverflow } from './fixtures';
 import { ORIGIN, type Identity } from './worker';
 
 // Deliberately invalid, display-only material. These tests never issue a key.
@@ -219,7 +219,7 @@ for (const identity of ['member', 'admin'] as const) {
         await select.tap(); expect(await selectionIsComplete(page)).toBe(true);
         expect(Math.abs(await page.evaluate(() => scrollY) - scroll)).toBeLessThanOrEqual(1);
         expect(await result.getByRole('button').evaluateAll(nodes => nodes.every(node => { const box = node.getBoundingClientRect(); return box.width >= 44 && box.height >= 44; }))).toBe(true);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await expectNoPageOverflow(page);
         // The only plaintext in these screenshots is explicitly invalid and no
         // key-issuing request has occurred. Never copy this into valid-key tests.
         expect(worker.requests.filter(request => request.method !== 'GET')).toHaveLength(0);

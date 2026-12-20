@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, expectNoPageOverflow } from "./fixtures";
 
 for (const script of [true, false]) test.describe(`table keyboard access, script ${script}`, () => {
   test.use({script, viewport: {width: 768, height: 900}});
@@ -21,13 +21,13 @@ for (const script of [true, false]) test.describe(`table keyboard access, script
     await page.keyboard.press("ArrowRight", {delay: 80});
     if(view==="audit") expect(await region.evaluate(element=>element.scrollLeft)).toBe(0);
     else await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expectNoPageOverflow(page);
     if (view === "audit") {
       const request = region.getByRole('link', {name: /^查看请求/}).first();
       await request.focus(); await page.keyboard.press('Enter');
       await expect(page.getByRole('article')).toBeVisible();
       await expect(region).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await expectNoPageOverflow(page);
     }
   });
 });

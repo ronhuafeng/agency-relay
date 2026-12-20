@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, REVIEW_WIDTHS } from "./fixtures";
 
 test("one search finds accounts, connections and request records without selecting an inventory", async ({page})=>{
   await page.goto("/admin?view=quotas");
@@ -18,7 +18,7 @@ test("one search finds accounts, connections and request records without selecti
   expect(new URL(page.url()).searchParams.get("person")).toBe("member");
 });
 
-for (const width of [390, 1440]) test(`ordinary navigation loads a fresh server document at ${width}px`, async ({ page, worker }) => {
+for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh server document at ${width}px`, async ({ page, worker }) => {
   await page.setViewportSize({ width, height: 954 });
   await page.goto("/admin?view=access");
   await expect(page.locator("#people-create-root [data-slot=collapsible-trigger]")).toHaveCount(2);
