@@ -76,7 +76,7 @@ test("Home keeps connection status and recovery actions consistent as an account
   worker.setBoundCredentialStatus("active"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(account.locator("[data-credential-status]")).toHaveText("已连接");
   await expect(attention).toBeHidden();
-  await expect(page.locator(".home-resource-summary a[href*='view=credentials']")).toBeFocused();
+  await expect(page.locator("[data-home-summary] a[href*='view=credentials']")).toBeFocused();
   await expect(page.locator('[data-panel="attention"]')).toBeHidden();
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
@@ -124,7 +124,7 @@ for (const authority of ["expired", "demoted", "different actor"] as const) test
   expect(response.status()).toBe(authority === "different actor" ? 200 : 403);
   if (authority !== "different actor") expect((await response.json()).error.code).toBe(authority === "expired" ? "admin_auth_required" : "admin_required");
   await expect(page.locator("[data-console-recovery]")).toHaveAttribute("data-recovery-state", authority === "expired" ? "login" : "authority");
-  expect(await page.locator(".shell,.identity,input,[data-credential-key]").count()).toBe(0);
+  expect(await page.locator("[data-slot=sidebar-wrapper],[data-console-email],input,[data-credential-key]").count()).toBe(0);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
 });
 
@@ -137,7 +137,7 @@ for (const session of ["active", "expired", "unavailable"] as const) test(`webso
   const identity = worker.hold({method: "GET", path: "/me"});
   try {
     channel!.close({code: 4403});
-    await expect.poll(() => page.locator(".shell,.identity,input,[data-credential-key]").count()).toBe(0);
+    await expect.poll(() => page.locator("[data-slot=sidebar-wrapper],[data-console-email],input,[data-credential-key]").count()).toBe(0);
     await expect.poll(() => worker.requests.some(r => r.path === "/me")).toBe(true);
     await expect(page.getByRole("status")).toHaveText("正在确认当前账号和权限…");
   } finally { identity.release(session === "unavailable" ? 503 : undefined); }

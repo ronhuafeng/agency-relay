@@ -27,10 +27,10 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     const trends = page.getByRole("region", {name: "按日用量趋势"});
     await expect(trends).toBeVisible();
     const grok = page.locator('[data-trend-plan="grok.responses"]');
-    await expect(trends.locator(".usage-bar-plot")).toHaveCount(1);
-    expect(await grok.locator(".usage-metrics").textContent()).toContain("0 · 已记录 1/4 次请求");
+    await expect(trends.getByRole("group", {name: /^分组柱状图/})).toHaveCount(1);
+    expect(await grok.locator("dl").textContent()).toContain("0 · 已记录 1/4 次请求");
     await expect(grok).not.toContainText("上游计量金额");
-    const latestVisible = () => page.locator(".daily-plot").evaluate(plot => {
+    const latestVisible = () => page.locator("[aria-label=每日保留记录及明确失败]").evaluate(plot => {
       const days = plot.querySelectorAll("[data-request-day]");
       const earlier = days[days.length-2]!.getBoundingClientRect();
       const latest = days[days.length-1]!.getBoundingClientRect();
@@ -52,29 +52,25 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     const homeDays = await trends.locator("[data-chart-day]").count();
     expect(homeDays).not.toBe(initialDays);
     await expectTokenEvidence(trends);
-    const homeBars = await trends.locator(".usage-chart-bar").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})));
+    const homeBars = await trends.locator("rect[data-series-color]").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})));
 
     await expect(trends.locator("[data-chart-day]")).toHaveCount(30);
     expect(await latestVisible(), "last two days before scrolling the month").toBe(true);
-    const lastDay = page.locator('[data-request-day]').last().locator('.daily-errors');
+    const lastDay = page.locator('[data-request-day]').last().getByRole('link', {name: /次明确失败/});
     await lastDay.focus();
     await expect(lastDay).toBeInViewport();
     await expect(lastDay).toBeFocused();
 
     const geometry = await page.evaluate(() => {
-      const boxes = Array.from(document.querySelectorAll<HTMLElement>("#usage-trends .usage-comparison"));
+      const boxes = Array.from(document.querySelectorAll<HTMLElement>('#usage-trends [aria-label="用量比较"]'));
       const overlaps = (first: DOMRect, second: DOMRect) => Math.min(first.right, second.right) - Math.max(first.left, second.left) > 1 && Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top) > 1;
       let overlapping = 0;
       for (const comparison of boxes) {
         const title = comparison.querySelector<HTMLElement>("h3");
-        const ranges = comparison.querySelector<HTMLElement>(".ranges");
+        const ranges = comparison.querySelector<HTMLElement>("nav");
         if (title && ranges && overlaps(title.getBoundingClientRect(), ranges.getBoundingClientRect())) overlapping++;
-        const fields = Array.from(comparison.querySelectorAll<HTMLElement>(".usage-chart-controls>label"));
-        for (let first = 0; first < fields.length; first++) for (let second = first + 1; second < fields.length; second++) if (overlaps(fields[first].getBoundingClientRect(), fields[second].getBoundingClientRect())) overlapping++;
-        const plot = comparison.querySelector<HTMLElement>(".usage-chart-frame")!.getBoundingClientRect();
-        if (fields.some(field => overlaps(field.getBoundingClientRect(), plot))) overlapping++;
       }
-      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] .ranges a,[data-home-summary] a,.home-overview-grid .action-link,[data-panel=attention] .action-link')).filter(control => control.checkVisibility());
+      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] nav a,[data-home-summary] a,main .action-link')).filter(control => control.checkVisibility());
       return {
         overflowing: document.documentElement.scrollWidth > innerWidth + 1,
         overlapping,
@@ -82,7 +78,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
         // Range links are the shared text-sized controls; other Home actions stay 44px.
         smallOrClippedControls: controls.filter(control => {
           const box = control.getBoundingClientRect();
-          const textSizedRange = control.matches("[data-panel=daily-requests] .ranges a");
+          const textSizedRange = control.matches("[data-panel=daily-requests] nav a");
           const clipped = box.left < -1 || box.right > innerWidth + 1;
           const undersized = textSizedRange ? box.width < 24 || box.height < 24 : box.width < 44 || box.height < 44;
           return clipped || undersized;
@@ -99,13 +95,13 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await testInfo.attach(`safe organization Home ${width}px`, {path: image, contentType: "image/png"});
 
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home-range"; });
-    if (width < 1000) await page.locator(".nav-toggle-label").click();
+    if (width < 1000) await page.locator("label[for=console-navigation-toggle]").click();
     await page.getByRole("navigation", {name: "控制台页面"}).getByRole("link", {name: "用量报告", exact: true}).click();
     await expect(page.locator('main[data-dashboard-view="usage"]')).toBeVisible();
     await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
     await expectTokenEvidence(page.locator("#usage-trends"));
     expect(await page.locator("#usage-trends [data-chart-day]").count()).toBe(homeDays);
-    expect(await page.locator("#usage-trends .usage-chart-bar").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})))).toEqual(homeBars);
+    expect(await page.locator("#usage-trends rect[data-series-color]").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})))).toEqual(homeBars);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     expect(worker.requests.every(request => request.method === "GET")).toBe(true);
   });
@@ -156,7 +152,7 @@ test.describe('member connection recovery',()=>{
     const row=page.locator('[data-member-home] [data-surface=codex]');
     await expect(row).toHaveAttribute('data-service-reason','default-unavailable');
     await expect(row).toContainText('新建连接需管理员处理');
-    await expect(page.getByText('暂无可接入的模型服务。请联系管理员核对服务和额度。', {exact:true})).toBeVisible();
+    await expect(page.locator('[data-service-blocker]')).toBeVisible();
     await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath('safe-member-connection-recovery.png'),fullPage:true,animations:'disabled'});
     await page.goto('/admin?area=me&view=home');

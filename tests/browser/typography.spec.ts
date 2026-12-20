@@ -57,6 +57,6 @@ test.describe("shared title typography", () => {
     await page.goto("/admin?view=access&person=member&task=give-access");
     await expectTypography(page.getByRole("heading", {name:"创建密钥",exact:true}), "page-title");
     await page.goto("/admin?view=surfaces");
-    await expectTypography(page.locator(".panel-head h2").first(), "section-title");
+    await expectTypography(page.locator("main h2").first(), "section-title");
   });
 });

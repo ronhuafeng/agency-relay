@@ -13,19 +13,19 @@ async function ready(page: import('@playwright/test').Page) {
 test('an in-flight exact-person task read cannot escape the pending document privacy mask',async({page,worker})=>{
   await page.goto('/admin?view=access'); await ready(page);
   const navigation=worker.hold({method:'GET',path:'/admin',view:'access'});
-  await page.locator('[data-user-id=other] .person-link').click(); await navigation.entered;
+  await page.locator('[data-user-id=other]').getByRole('link', {name:'other@example.test', exact:true}).click(); await navigation.entered;
   const authority=worker.hold({method:'GET',path:'/me'}); await foreground(page); await authority.entered;
   navigation.release();
   await expect.poll(()=>page.locator('[data-person-detail="other"]').count()).toBe(1);
   expect(await page.evaluate(async()=>{
     await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
     return document.documentElement.hasAttribute('data-console-authority-pending') && document.body.inert
-      && document.querySelector('.shell')!.getClientRects().length===0;
+      && document.querySelector('[data-slot=sidebar-wrapper]')!.getClientRects().length===0;
   })).toBe(true);
   await expect(page.locator('[data-console-authority-status]')).toBeVisible();
   authority.release(403);
   await expect(page.locator('[data-console-recovery]')).toBeVisible();
-  expect(await page.locator('.shell,.identity,[data-ui-props]').count()).toBe(0);
+  expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props]').count()).toBe(0);
   expect(worker.requests.filter(request=>request.method==='POST').length).toBe(0);
 });
 
@@ -37,11 +37,11 @@ test('a confirmed admin write stays masked while identity is pending and is neve
   expect(worker.status('other')).toBe('disabled');
   const authority=worker.hold({method:'GET',path:'/me'}); await foreground(page); await authority.entered;
   write.release(); await expect.poll(()=>page.locator('[data-dashboard-mutation="user_status"]').count()).toBe(1);
-  expect(await page.evaluate(()=>document.documentElement.hasAttribute('data-console-authority-pending') && document.querySelector('.shell')!.getClientRects().length===0)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.hasAttribute('data-console-authority-pending') && document.querySelector('[data-slot=sidebar-wrapper]')!.getClientRects().length===0)).toBe(true);
   authority.release(403); await expect(page.locator('[data-console-recovery]')).toBeVisible();
   await expect(page.locator('[data-console-recovery] [data-console-outcome]')).toHaveAttribute('data-console-outcome','confirmed');
   await expect(page.locator('[data-console-recovery]')).toContainText('刚才的操作已完成');
-  expect(await page.locator('.shell,.identity,[data-ui-props]').count()).toBe(0);
+  expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props]').count()).toBe(0);
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/admin/ui/users/other/status').length).toBe(1);
   expect(worker.status('other')).toBe('disabled');
 });
@@ -55,7 +55,7 @@ test.describe('stable member actor',()=>{
     await worker.moveMemberMailbox(); await authenticate(context,worker,'member');
     expect(worker.person('member@example.test')?.id==='member').toBe(false);
     await foreground(page); await expect(page.locator('[data-console-recovery]')).toBeVisible();
-    expect(await page.locator('.shell,.identity,[data-key-id],[data-ui-props]').count()).toBe(0);
+    expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-key-id],[data-ui-props]').count()).toBe(0);
     expect(worker.requests.filter(request=>request.method==='POST').length).toBe(0);
   });
   test('a one-time member result cannot become visible through a pending foreground mask',async({page,worker})=>{
@@ -72,7 +72,7 @@ test.describe('stable member actor',()=>{
     expect(await page.evaluate(()=>document.documentElement.hasAttribute('data-console-authority-pending') && document.querySelector('[data-one-time-key]')!.getClientRects().length===0)).toBe(true);
     authority.release(403); await expect(page.locator('[data-console-recovery]')).toBeVisible();
     await expect(page.locator('[data-console-recovery] [data-console-outcome]')).toHaveAttribute('data-console-outcome','confirmed');
-    expect(await page.locator('[data-one-time-key],[data-created-token],.identity,[data-ui-props]').count()).toBe(0);
+    expect(await page.locator('[data-one-time-key],[data-created-token],[data-console-email],[data-ui-props]').count()).toBe(0);
     expect(worker.requests.filter(request=>request.method==='POST'&&request.path==='/me/ui/keys').length).toBe(1);
     expect(worker.countKeys()).toBe(2);
   });
@@ -89,12 +89,12 @@ test('a confirmed foreground return keeps the reader at the same scroll position
   const authority=worker.hold({method:'GET',path:'/me'});
   try {
     await foreground(page); await authority.entered;
-    await expect(page.locator('.shell')).toBeHidden();
+    await expect(page.locator('[data-slot=sidebar-wrapper]')).toBeHidden();
     // A rendered frame commits the collapsed layout, as a real stay in another tab does.
     await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     expect(await page.evaluate(()=>scrollY)).toBe(0);
   } finally { authority.release(); }
-  await expect(page.locator('.shell')).toBeVisible();
+  await expect(page.locator('[data-slot=sidebar-wrapper]')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(before);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });

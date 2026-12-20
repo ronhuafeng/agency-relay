@@ -289,7 +289,7 @@ test("retirement ends setup and preserves the member's own consent and transport
   await expect(page.getByRole("button",{name:"启用服务",exact:true})).toBeVisible();
   await authenticate(context,worker,"member");
   await page.goto(target);
-  await expect(page.getByText("服务恢复可用后，再在终端授权。")).toBeVisible();
+  await expect(page.locator('[data-login-ready="false"]')).toBeVisible();
   await authenticate(context,worker,"admin");
   await page.goto("/admin?view=runtime&installation=google-stitch");
   await confirm(page,page.locator("form").filter({has:page.getByRole("button",{name:"永久退役服务"})}),"永久退役服务");
@@ -374,7 +374,7 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     expect(worker.requests.filter(r=>r.method==="POST"&&r.path.startsWith("/me/ui/runtime-clients/")).length).toBe(1);
     await authenticate(context,worker,"other");
     await page.goto("/admin?area=me&view=integrations");
-    await expect(page.getByText("目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。",{exact:true})).toBeVisible();
+    await expect(page.locator('[data-empty="runtime-tools"]')).toBeVisible();
     const foreign=await page.goto("/admin?area=me&view=integrations&installation=google-stitch");expect(foreign?.status()).toBe(404);
     await expect(page.getByRole("heading",{name:"没有这个工具服务",exact:true})).toBeVisible();
     await expectNoPageOverflow(page);
@@ -582,9 +582,9 @@ test.describe("Member tool list geometry", () => {
     await expect(design).toContainText("接入工具");
     await expect(actions.last().locator("strong")).toHaveText("飞书文档");
     // The names differ in script and length. Give both rows the same state and action so only the names differ.
-    const state=await design.locator(".tool-state").textContent();
-    await actions.last().locator(".tool-state").evaluate((line,text) => {line.textContent=text},state);
-    await actions.last().locator(".runtime-service-action").evaluate(action => {action.firstChild!.textContent="接入工具"});
+    const state=await design.locator("strong + span").textContent();
+    await actions.last().locator("strong + span").evaluate((line,text) => {line.textContent=text},state);
+    await actions.last().locator(":scope > span:last-child").evaluate(action => {action.firstChild!.textContent="接入工具"});
     await page.evaluate(() => document.fonts.ready);
     for (const width of [320,390,454,455,456,525,624,633,708,793,1280]) {
       await page.setViewportSize({width, height:900});

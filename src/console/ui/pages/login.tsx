@@ -47,7 +47,7 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
           <p className="login-lead">选择组织已开通的服务，配置客户端或连接团队工具。</p>
           <form method="post" action={action} className="login-action">
             <Button type="submit" size="lg">使用飞书继续<Icon name="arrow" /></Button>
-            <p className="login-handoff">请使用所在组织的飞书账号。</p>
+            <p className="login-handoff" data-login-handoff="">请使用所在组织的飞书账号。</p>
           </form>
         </div>
         <ServiceMap />

@@ -158,7 +158,7 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
             </a>
           </li>;
         })}
-      </ul> : <p className="empty">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
+      </ul> : <p className="empty" data-empty="runtime-tools">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
     </section>
     {model.consents.length-other.length>1 && <section className="client-directory-links" aria-label="按客户端查看授权">
       <h2>客户端授权</h2>
@@ -238,7 +238,7 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
           <RuntimeSnippet label="复制配置" text={`[mcp_servers.${installation.id}]\nurl = ${JSON.stringify(installation.resource)}\n`} />
         </li>
         <li><strong>在终端授权</strong>
-          <p>{ready ? "在终端运行命令，并在授权页核对客户端、服务和权限。" : "服务恢复可用后，再在终端授权。"}</p>
+          <p data-login-ready={ready ? "true" : "false"}>{ready ? "在终端运行命令，并在授权页核对客户端、服务和权限。" : "服务恢复可用后，再在终端授权。"}</p>
           <RuntimeSnippet label="复制命令" text={`codex mcp login ${installation.id}`} />
         </li>
       </ol>

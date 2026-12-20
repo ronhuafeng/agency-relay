@@ -88,7 +88,7 @@ export function MemberHomePage({model,tools,personalAvailable=false}: {
     </header>
     {toolsFirst ? directory : <MemberStart model={model} hasTools={!!tools?.some(tool=>tool.state==="enabled")}/>}
     {scope.service ? <p className="note">负责人交接后，原有服务密钥仍按各自状态认证。 <a href={memberHref("keys")}>核对并轮换服务密钥</a></p> : null}
-    {blocked && <p className="service-unavailable note">暂无可接入的模型服务。请联系管理员核对服务和额度。</p>}
+    {blocked && <p className="service-unavailable note" data-service-blocker="">暂无可接入的模型服务。请联系管理员核对服务和额度。</p>}
     <section className="member-workbench" data-member-home="true" aria-label="服务与用量">
       {services.map(({fact,keys,latest,observed,unknownTasks,ready,canStart,lane,personalStart},index)=>{
         const Mark = fact.id === "codex" ? Terminal : fact.id === "grok" ? Orbit : Braces;

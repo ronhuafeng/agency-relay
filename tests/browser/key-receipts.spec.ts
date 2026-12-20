@@ -21,7 +21,7 @@ for (const script of [true, false]) test.describe(`member receipt lookup with sc
     const field = page.getByRole("textbox",{name:"Codex 客户端请求编号"});
     await expect(field).toBeHidden();
     await expect(page.locator('[data-empty="receipts"]')).toBeVisible();
-    await page.getByText("按 Codex 客户端请求编号查找",{exact:true}).click();
+    await page.locator('details').filter({has: field}).locator('summary').click();
     await expect(field).toBeVisible();
     await field.fill("09c7a4f1-8c18-4c24-8a00-000000000184");
     await page.getByRole("button",{name:"查找请求"}).click();
@@ -54,7 +54,7 @@ test("copies the public record number from a member receipt into the administrat
   await authenticate(context, worker, "member");
   await page.goto("/admin?area=me&view=keys&key=member-key&receipts=recent");
   const number = page.getByRole("textbox", {name: "Relay 记录编号", exact: true});
-  const attempt = page.locator('.receipt-table tr[data-terminal-confirmed=true]').filter({has:number});
+  const attempt = page.getByRole('table', {name:'计次请求明细', exact:true}).locator('tr[data-terminal-confirmed=true]').filter({has:number});
   await expect(attempt.locator('[data-slot=badge]')).toHaveAttribute('data-tone','bad');
   await expect(attempt.locator('[data-slot=badge]')).toContainText('503');
   const layout = await page.evaluate(() => {

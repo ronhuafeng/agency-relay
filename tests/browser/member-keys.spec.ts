@@ -191,7 +191,7 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
   expect(await page.locator(`[data-key-detail="${replacement.id}"] [data-key-task]`).textContent()).toContain('未记录成功请求');
   await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link',{name:/配置客户端：/}).click();
-  await expect(page.locator('.member-setup-config')).toBeVisible();
+  await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('key')).toBe(replacement.id);
   await expect(page.locator('[data-setup-key]')).toHaveCount(0);
   expect(worker.countKeys()).toBe(2);
@@ -256,7 +256,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   await expect(page.locator('[data-key-id="member-key"]')).toBeVisible();
   await page.goBack();
   await page.waitForURL(setupUrl,{waitUntil:'load'});
-  await expect(page.locator('.member-setup-config')).toBeVisible();
+  await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
   await expect(page.locator('[data-setup-key]')).toHaveCount(0);
   expect(await page.locator('[name="existing_key"]').inputValue()==='').toBe(true);
   expect(await page.evaluate(held=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes(held))),heldValue)).toBe(true);
@@ -294,7 +294,7 @@ test('enhanced expired-session rejection clears private member context and offer
   await expect(page.locator('[data-console-terminal-result]')).toBeVisible();
   await expect(page.getByRole('link',{name:'重新登录',exact:true})).toBeVisible();
   await expect(page.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:'/admin?area=me&view=keys&key=member-key'})}`);
-  await expect(page.locator('[data-key-id],.identity,[data-member-nav]')).toHaveCount(0);
+  await expect(page.locator('[data-key-id],[data-console-email],[data-member-nav]')).toHaveCount(0);
   expect(await page.locator('main').textContent()).not.toContain('操作结果尚未确认');
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.name).toBe('member workstation');
 });
@@ -326,7 +326,7 @@ test('a stale replacement refuses newly unusable bindings while rename and revok
 test('key identity, status and dates stay intact across the navigation and inventory transitions',async({page,worker})=>{
   worker.seedCredentialTasks();
   await page.goto('/admin?area=me&view=keys');
-  const rows=page.locator('.member-keys-table tr[data-key-id]');
+  const rows=page.getByRole('table',{name:'密钥',exact:true}).locator('tr[data-key-id]');
   expect(await rows.count()).toBeGreaterThan(1);
   // Use constant-width synthetic labels so the test does not depend on random fixtures.
   await rows.evaluateAll(items=>items.forEach((row,i)=>{
@@ -340,7 +340,7 @@ test('key identity, status and dates stay intact across the navigation and inven
   for(const width of [320,390,751,752,753,999,1000,1016,1024,1440]){
     await page.setViewportSize({width,height:820});
     const issues=await rows.evaluateAll(items=>items.flatMap(row=>{
-      const fields=row.querySelectorAll('code,[data-key-state],.key-scope,td:nth-child(4),td:nth-child(5)');
+      const fields=row.querySelectorAll('code,[data-key-state],td:nth-child(2)>span,td:nth-child(4),td:nth-child(5)');
       const broken=[...fields].filter(field=>{
         const range=document.createRange();
         range.selectNodeContents(field);

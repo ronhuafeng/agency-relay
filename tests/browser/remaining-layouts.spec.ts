@@ -50,13 +50,13 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
   test('exact people/key return, member pages, unknown states and login remain reachable',async({page,context,worker},info)=>{
     worker.seedRemainingLayouts();worker.seedUsageTrends();
     await page.goto('/admin?view=access&q=long.person');
-    await page.locator('[data-user-id="layout-long"] .person-link').click();
+    await page.locator('[data-user-id="layout-long"]').getByRole('link',{name:'long.person.for.console.layout.and.precise.return@example.test',exact:true}).click();
     await expect(page.locator('[data-person-detail="layout-long"]')).toBeVisible();
     await inspect(page,info,'long-person','admin');
     await page.getByRole('link',{name:'收起账号详情',exact:true}).click();await expect(page.getByRole('searchbox',{name:'搜索邮箱、名称或 ID'})).toHaveValue('long.person');
     await page.goto('/admin?view=access&person=member&q=member');
     await page.getByRole('navigation',{name:'账号内容'}).getByRole('link',{name:'密钥',exact:true}).click();
-    expect(await page.locator('.person-key-inventory').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
+    expect(await page.locator('section#keys').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
       const rect=link.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1&&rect.width>=44&&rect.height>=44;
     }))).toBe(true);
     await page.getByRole('link',{name:'管理密钥 display_member'}).click();
@@ -109,13 +109,13 @@ test.describe('200 percent CSS magnification',()=>{
       await inspect(page,info,`zoom-${scene}`,'admin',2);
     }
     const comparison=page.getByRole('group',{name:'分组柱状图 · 已记录令牌',exact:true});await expect(comparison).toBeVisible();
-    const bar=comparison.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] .usage-unknown-mark');await bar.focus();await expect(bar).toBeFocused();
+    const bar=comparison.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] rect');await bar.focus();await expect(bar).toBeFocused();
     await screenshot(page,info,'usage-css-zoom-200');
     await page.keyboard.press('Escape');
     await authenticate(context,worker,'member');
     for(const view of ['keys','setup','setup-key','key-detail'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);
-      const workspace=page.locator(view.startsWith('setup')?'.member-setup-config':'.member-key-workspace');
+      const workspace=page.locator(view.startsWith('setup')?'section[aria-label=本机配置]':'[data-selected-key]');
       expect(await workspace.evaluate(element=>element.getBoundingClientRect().right<=innerWidth)).toBe(true);
       await page.evaluate(()=>{document.documentElement.style.zoom='2';});
       if(view.startsWith('setup')) {
@@ -146,7 +146,7 @@ test.describe('selected key safe identity',()=>{
         const selectedRow=page.locator(`[data-key-id="${id}"]`);
         await expect(selectedRow).toHaveAttribute('data-state','selected');
         await expect(selectedRow.locator('code')).toHaveText(prefix);
-        await expect(selectedRow.locator('.key-manage-link')).toHaveAttribute('href',`${base}keys&key=${id}`);
+        await expect(selectedRow.locator('a[data-member-key-toggle][aria-current=true]')).toHaveAttribute('href',`${base}keys&key=${id}`);
         if(owner===service) await expect(page.getByRole('complementary',{name:'当前服务账号'})).toContainText('Nightly build');
       }
       await inspect(page,info,owner==='member'?'keys-overlap-personal':'keys-overlap-service',owner==='member'?'member':'assigned-service-member');
@@ -170,7 +170,7 @@ for(const [width,zoom] of [[320,1],[390,1],[1200,1],[1440,1],[1440,2]] as const)
     await expect(selected.getByRole('heading',{name,exact:true})).toBeVisible();
     await expect(page.locator('[data-key-id="member-setup-new"]')).toHaveAttribute('data-state','selected');
     await expect(page.locator('[data-key-id="member-setup-new"] code')).toHaveText('display_member_new');
-    expect(await page.locator('.member-keys-table tr[data-key-id]').evaluateAll(rows=>rows.every(row=>{
+    expect(await page.getByRole('table',{name:'密钥',exact:true}).locator('tr[data-key-id]').evaluateAll(rows=>rows.every(row=>{
       const column=row.querySelector('td:first-child')!.getBoundingClientRect();
       const range=document.createRange();range.selectNodeContents(row.querySelector('td:first-child strong')!);
       return [...range.getClientRects()].every(rect=>rect.left>=column.left-1&&rect.right<=column.right+1);
@@ -197,15 +197,15 @@ for(const script of [true,false])for(const {width,zoom} of [{width:320,zoom:1},{
   test('shows every service cap, use, remainder, admission and edit control without clipping or per-character wrapping',async({page})=>{
     await page.goto('/admin?view=access&person=member');
     if(zoom!==1)await page.evaluate(value=>{document.documentElement.style.zoom=String(value);},zoom);
-    const result=await page.locator('.person-detail').evaluate(pane=>{
-      const box=pane.getBoundingClientRect();const table=pane.querySelector('.person-credit-table')!;
-      const region=table.closest('.table-scroll,[data-slot=table-container]') as HTMLElement|null;
+    const result=await page.locator('[data-person-detail]').evaluate(pane=>{
+      const box=pane.getBoundingClientRect();const table=pane.querySelector('table[aria-label=各服务的额度和请求准入]')!;
+      const region=table.closest('[data-slot=table-container]') as HTMLElement|null;
       const rows=[...table.querySelectorAll('tr[data-credit-surface]')].map(row=>{
         const inside=(element:Element|null)=>{if(!element)return false;const r=element.getBoundingClientRect();return r.width>0&&r.left>=box.left-1&&r.right<=box.right+1;};
         const name=row.querySelector('td:first-child>strong')!;
         return {surface:row.getAttribute('data-credit-surface'),cells:['td:nth-child(3)','td:nth-child(4)','td:nth-child(5)'].every(selector=>inside(row.querySelector(selector))),
-          admission:inside(row.querySelector('[role=switch]')),edit:inside(row.querySelector('.credit-policy-disclosure summary')),
-          overlap:(()=>{const a=row.querySelector('td:nth-child(2)')!.getBoundingClientRect(),b=row.querySelector('.credit-policy-controls')!.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;})(),
+          admission:inside(row.querySelector('[role=switch]')),edit:inside(row.querySelector('details>summary')),
+          overlap:(()=>{const a=row.querySelector('td:nth-child(2)')!.getBoundingClientRect(),b=row.querySelector('td:last-child>div')!.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;})(),
           nameLines:new Set([...name.getClientRects()].map(rect=>Math.round(rect.top))).size};
       });
       const style=getComputedStyle(pane);

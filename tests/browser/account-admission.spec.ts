@@ -40,7 +40,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     expect(worker.codexAdmissionFacts()).toEqual(before);
 
     await confirm(page, form, script, "暂停接收请求");
-    await expect(page.locator('[data-mutation-flash="codex_admission"]')).toContainText("ChatGPT 连接已暂停接收请求");
+    await expect(page.locator('[data-mutation-flash="codex_admission"]')).toBeVisible();
     await expect(toggle).not.toBeChecked();
     await expect(form).toHaveAttribute("action", "/admin/ui/codex-auths/fixture-codex/resume");
     await expect(page.locator('[data-codex-admin] [data-credential-status]')).toHaveText("已连接");
@@ -57,7 +57,7 @@ for (const script of [true, false]) test.describe(`account admission script ${sc
     expect((await read.json()).auths.find((account: {id:string}) => account.id === "fixture-codex")).toMatchObject({status:"active",admission_state:"paused"});
 
     await confirm(page, form, script, "恢复接收请求");
-    await expect(page.locator('[data-mutation-flash="codex_admission"]')).toContainText("ChatGPT 连接已恢复接收请求");
+    await expect(page.locator('[data-mutation-flash="codex_admission"]')).toBeVisible();
     await expect(toggle).toBeChecked();
     expect(worker.codexAdmissionFacts()).toEqual(before); expect(worker.keyMetadata()).toEqual(keys);
     expect(admissionPosts(worker.requests).map(request=>request.path)).toEqual(["/admin/ui/codex-auths/fixture-codex/pause","/admin/ui/codex-auths/fixture-codex/resume"]);

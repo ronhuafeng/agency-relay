@@ -156,7 +156,7 @@ for(const script of [true,false]) test.describe(`pending OAuth task with script=
     // Pending sessions are usable authority. Only scalar assertions; no DOM captures.
     expect(await page.locator('#accounts-list input[name="q"]').evaluate(input=>input.matches(':disabled'))).toBe(true);
     expect(await page.locator('#accounts-list a').count()).toBe(0);
-    expect(await page.locator('.account-defaults button[type="submit"]:enabled').count()).toBe(0);
+    expect(await page.locator('#issuance-defaults button[type="submit"]:enabled').count()).toBe(0);
     expect(await page.locator('[data-authorizing] input[name="callback_url"]').evaluate(input=>input.matches(':disabled'))).toBe(false);
     expect(await page.locator('[data-action="oauth-codex-complete"]').getAttribute('method')).toBe('post');
     await page.getByRole('link',{name:'放弃授权并收起连接详情',exact:true}).click();

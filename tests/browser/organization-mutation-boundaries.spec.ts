@@ -50,7 +50,7 @@ for (const change of ["demotion", "expiry"] as const) test(`a rejected quota sav
   const recovery = page.locator("[data-console-recovery]");
   await expect(recovery).toHaveAttribute("data-recovery-state", change === "expiry" ? "login" : "authority");
   await expect(recovery.locator("[data-console-outcome]")).toHaveAttribute("data-console-outcome", "rejected");
-  expect(await page.locator(".shell,.identity,[data-ui-props]").count()).toBe(0);
+  expect(await page.locator("[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props]").count()).toBe(0);
   expect(["codex", "grok", "xai"].map(surface => worker.quotaDefault(surface))).toEqual(defaults);
   expect(worker.requests.filter(request => request.method === "POST" && request.path === "/admin/ui/credit-defaults")).toHaveLength(1);
 });

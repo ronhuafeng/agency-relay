@@ -20,9 +20,9 @@ async function geometry(page: Page, scripted = true) {
       return { x: rect.x, y: rect.y + scrollY, width: rect.width, height: rect.height };
     };
     return { scrollY, scrollPaddingTop: getComputedStyle(document.documentElement).scrollPaddingTop, viewport: innerWidth, documentWidth: document.documentElement.scrollWidth,
-      admin: Boolean(document.querySelector('nav[aria-label=控制台页面], [role=navigation][aria-label=控制台页面]')), main: box('main#content'), rail: box('.nav-rail'),
-      routes: [...document.querySelectorAll('.route-catalog [role=tabpanel]')].map(panel => ({state: panel.getAttribute('data-state'), visible: panel.checkVisibility(), targeted: Boolean(panel.querySelector(':target'))})),
-      task: box('[data-person-detail], [data-task-help=configuration], .request-filters, .surface-host'),
+      admin: Boolean(document.querySelector('nav[aria-label=控制台页面], [role=navigation][aria-label=控制台页面]')), main: box('main#content'), rail: box('[data-slot=sidebar]'),
+      routes: [...document.querySelectorAll('[data-view-role=routes] [role=tabpanel]')].map(panel => ({state: panel.getAttribute('data-state'), visible: panel.checkVisibility(), targeted: Boolean(panel.querySelector(':target'))})),
+      task: box('[data-person-detail], [data-task-help=configuration], form[aria-label=筛选请求记录], [data-route-upstream]'),
       // Native disclosure bodies must begin collapsed, without requiring script.
       exposedClosedBodies: [...document.querySelectorAll('details:not([open]) > :not(summary)')]
         .filter(element => element.checkVisibility()).length };

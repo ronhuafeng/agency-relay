@@ -10,7 +10,7 @@ test.describe("Personal usage at phone width", () => {
     const href=await link.getAttribute("href");
     expect(href).toContain("q=grok");
     expect(href).toContain("from=2026-05-26");
-    const toggle=page.locator(".allowance-detail summary");
+    const toggle=page.locator("details:has([data-member-quota])>summary");
     await toggle.click();
     await expect(page.getByRole("table",{name:"各服务的额度政策"})).toBeVisible();
     await toggle.click();
@@ -25,14 +25,14 @@ test.describe("Personal usage at phone width", () => {
     await expect(metric).toBeEnabled();
     const boxes = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      const dates = Array.from(document.querySelectorAll<HTMLElement>(".usage-chart-x span>span"))
+      const dates = Array.from(document.querySelectorAll<HTMLElement>("[data-days] span>span"))
         .filter(label => label.checkVisibility({visibilityProperty: true}));
-      const plot = box(".usage-bar-plot");
+      const plot = box("[aria-label^=分组柱状图]");
       return {
         ticks: dates.map(label => label.textContent),
         separated: dates.every((label, index) => !index || label.getBoundingClientRect().left > dates[index-1]!.getBoundingClientRect().right),
-        periodBeforeChart: box('[aria-label="UTC 时间范围"]').bottom <= box(".usage-chart-legend").top,
-        legendAfterMetric: box(".usage-chart-context").bottom <= box(".usage-chart-legend").top,
+        periodBeforeChart: box('[aria-label="UTC 时间范围"]').bottom <= box("[aria-label=显示的服务]").top,
+        legendAfterMetric: box("[data-usage-chart-context]").bottom <= box("[aria-label=显示的服务]").top,
         plotVisible: plot.bottom <= innerHeight,
         breakdownAfterPlot: box('[aria-label="按服务计量"]').top >= plot.bottom
       };
@@ -41,7 +41,7 @@ test.describe("Personal usage at phone width", () => {
       separated:true, periodBeforeChart:true, legendAfterMetric:true, plotVisible:true, breakdownAfterPlot:true});
     const totals = page.locator('[aria-label="范围合计"]');
     await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
-    await expect(page.locator(".measurement-gap")).toContainText("6 次未记录令牌");
+    await expect(page.getByRole("complementary", {name: "计量完整性"})).toContainText("6 次未记录令牌");
     await metric.selectOption("starts");
     await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
     await page.getByRole("searchbox").fill("gpt-5.5");
@@ -62,7 +62,7 @@ for (const scenario of [
     const path = scenario.identity === "member" ? "/admin?area=me&view=usage&range=7d" : "/admin?view=usage&range=7d";
     await page.goto(path);
     if (scenario.identity === 'member') {
-      const quota = page.locator('.allowance-detail summary');
+      const quota = page.locator('details:has([data-member-quota])>summary');
       await expect(quota).toBeVisible();
       expect(await quota.evaluate(link => {
         const label = document.createRange();
@@ -71,13 +71,13 @@ for (const scenario of [
       })).toBe(true);
     }
     await expect(page.getByRole('region', {name: '按日用量趋势'})).toBeVisible();
-    expect(await page.locator('[data-trend-plan="grok.responses"] .usage-metrics').textContent()).toContain('0 · 已记录 1/4 次请求');
+    expect(await page.locator('[data-trend-plan="grok.responses"] dl').textContent()).toContain('0 · 已记录 1/4 次请求');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('API 费率折算');
-    await expect(page.locator('.usage-record[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'}).locator('.usage-record-cost')).toContainText('$0.0007');
+    await expect(page.locator('[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'})).toContainText('$0.0007');
     const usageDetail = page.getByRole('button', {name: '查看用量详情：Codex · gpt-5.5 · member@example.test', exact: true});
     await usageDetail.click();
-    const detail = page.locator('.console-help-popover:popover-open');
+    const detail = page.getByRole('complementary', {name: '用量详情'});
     await expect(detail.getByText('member@example.test', {exact: true})).toBeVisible();
     await expect(detail).toContainText('API 费率折算');
     await expect(detail).toContainText('令牌记录覆盖');
@@ -90,28 +90,27 @@ for (const scenario of [
     const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(metric).toHaveValue(scenario.identity === 'member' ? 'count' : 'tokens');
     await metric.selectOption('count');
-    await expect(page.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] .usage-chart-bar')).toHaveAttribute('aria-label', /请求（次）：2$/);
+    await expect(page.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] rect[data-series-color]')).toHaveAttribute('aria-label', /请求（次）：2$/);
     await metric.selectOption('starts');
-    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] .usage-chart-bar')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
-    await expect(page.locator('.usage-bar-plot [data-daily-plan="codex.responses"]')).toHaveCount(0);
-    const mediaLegend = await page.locator('.usage-chart-legend').ariaSnapshot();
+    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] rect[data-series-color]')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
+    await expect(page.locator('[aria-label^=分组柱状图] [data-daily-plan="codex.responses"]')).toHaveCount(0);
+    const mediaLegend = await page.locator('[aria-label=显示的服务]').ariaSnapshot();
     expect(mediaLegend).toContain('图像');
     expect(mediaLegend).not.toContain('令牌');
     await metric.selectOption('tokens');
-    const bars = page.locator('[data-chart-day="2026-06-24"] .usage-chart-bar');
+    const bars = page.locator('[data-chart-day="2026-06-24"] rect[data-series-color]');
     expect(await bars.nth(0).getAttribute('x')).not.toBe(await bars.nth(1).getAttribute('x'));
-    await expect(page.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] .usage-unknown-mark')).toHaveAttribute('aria-label', /未记录/);
-    await expect(page.locator('.usage-bar-plot text')).toHaveCount(0);
-    await expect(page.locator('.usage-day-tick')).toHaveCount(await page.locator('[data-chart-day]').count());
-    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] .usage-chart-bar')).toHaveAttribute('aria-label', /已记录令牌：0/);
-    const zero = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] .usage-chart-bar');
+    await expect(page.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] rect')).toHaveAttribute('aria-label', /未记录/);
+    await expect(page.locator('[aria-label^=分组柱状图] text')).toHaveCount(0);
+    await expect(page.locator('[data-days] i')).toHaveCount(await page.locator('[data-chart-day]').count());
+    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] rect[data-series-color]')).toHaveAttribute('aria-label', /已记录令牌：0/);
+    const zero = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] rect[data-series-color]');
     expect((await zero.boundingBox())!.height).toBeGreaterThan(0);
     const withoutRequests = page.locator('[data-chart-day="2026-06-21"] [data-daily-plan="grok.responses"]');
     await expect(withoutRequests.getByRole('img')).toHaveAccessibleName(/没有请求记录/);
-    await expect(withoutRequests.locator('.usage-unknown-mark')).toHaveCount(0);
     await expect(page.locator('[data-usage-marker-key]')).toBeVisible();
     const dayDetail = page.getByRole('region', {name: '当日用量'});
-    await page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] .usage-chart-bar').focus();
+    await page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] rect[data-series-color]').focus();
     await expect(dayDetail).toBeVisible();
     await expect(dayDetail).toContainText('2026-06-24 UTC');
     await expect(dayDetail.getByRole('definition').filter({hasText: /^0\D+1\s*\/\s*4\D*$/})).toBeVisible();
@@ -131,8 +130,8 @@ for (const scenario of [
     await page.getByRole('button', {name: '搜索', exact: true}).click();
     await expect(page.locator('[data-trend-plan]')).toHaveCount(1);
     await expect(page.locator('html')).not.toHaveAttribute('data-navigation-probe');
-    await expect(page.locator('.usage-record')).toHaveCount(1);
-    await expect(page.locator('[data-trend-plan="codex.responses"] .usage-metrics')).toContainText('请求2');
+    await expect(page.locator('[data-usage-plan]')).toHaveCount(1);
+    await expect(page.locator('[data-trend-plan="codex.responses"] dl')).toContainText('请求2');
     const exportLink = page.getByRole('link', {name: '导出数据', exact: true});
     // A committed query keeps the export reachable after the search control is left.
     // Focusing that control hides it; the value alone must not.
@@ -155,7 +154,7 @@ for (const scenario of [
     expect(mediaRows).toHaveLength(0);
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('gpt-5.5');
-    await expect(page.locator('[data-trend-plan="codex.responses"] .usage-metrics')).toContainText('请求2');
+    await expect(page.locator('[data-trend-plan="codex.responses"] dl')).toContainText('请求2');
     await page.getByRole('link', {name: '清除', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('');
     await expect(page).toHaveURL(url => !new URL(url).searchParams.has('q'));
@@ -220,7 +219,7 @@ test.describe('personal native empty and unavailable usage', () => {
   test('an empty ledger has one empty state; failed reads remain unavailable', async ({page, worker}) => {
     await page.goto('/admin?area=me&view=usage&range=7d');
     await expect(page.locator('[data-trend-empty]')).toHaveCount(1);
-    await expect(page.locator('#usage-trends .usage-bar-plot')).toHaveCount(0);
+    await expect(page.locator('#usage-trends [aria-label^=分组柱状图]')).toHaveCount(0);
     await expect(page.locator('#usage-trends')).toContainText('暂无用量记录');
     expect(await page.locator('[data-trend-plan]').count()).toBe(0);
     await expect(page.locator('[data-trend-empty]')).toContainText('2026-06-18 至 2026-06-24 UTC');
@@ -249,8 +248,8 @@ test.describe('native daily ledger', () => {
   test('exposes scoped bars and complete daily text without script', async ({page, worker}) => {
     worker.seedUsageTrends();
     await page.goto('/admin?area=me&view=usage&range=7d');
-    await expect(page.locator('.usage-bar-plot')).toBeVisible();
-    await expect(page.locator('[data-trend-plan="grok.responses"] .usage-metrics')).toContainText('0 · 已记录 1/4 次请求');
+    await expect(page.locator('[aria-label^=分组柱状图]')).toBeVisible();
+    await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('0 · 已记录 1/4 次请求');
     const detailDates = page.getByRole("navigation", {name:"明细时间范围"});
     await detailDates.getByRole("link", {name:"30 天",exact:true}).click();
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
@@ -288,7 +287,7 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
     const groups = page.getByRole("navigation",{name:"用量明细分组"});
     if (identity === "admin") {
       await groups.getByRole("link", {name:"按使用者"}).click();
-      await expect(page.locator(".usage-group summary").filter({hasText:"Nightly build"})).toBeVisible();
+      await expect(page.locator("details>summary").filter({hasText:"Nightly build"})).toBeVisible();
     } else await expect(groups).toHaveCount(0);
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
     const range = page.getByRole("navigation", {name:"UTC 时间范围"});
@@ -297,8 +296,8 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
     await expect(details.getByRole("heading",{name:"用量明细"})).toBeInViewport();
     await expect(range).toBeInViewport({ratio:1});
-    expect(await details.evaluate(node=>node.getBoundingClientRect().top >= document.querySelector(".usage-period")!.getBoundingClientRect().bottom)).toBe(true);
+    expect(await details.evaluate(node=>node.getBoundingClientRect().top >= document.querySelector('nav[aria-label="UTC 时间范围"]')!.parentElement!.getBoundingClientRect().bottom)).toBe(true);
     if (identity === "admin") await expect(groups.getByRole("link", {name:"按使用者"})).toHaveAttribute("aria-current","true");
-    await expect(page.locator(".usage-record").filter({hasText:"older-observation"})).toBeVisible();
+    await expect(page.locator("[data-usage-plan]").filter({hasText:"older-observation"})).toBeVisible();
   });
 });

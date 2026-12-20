@@ -128,7 +128,7 @@ test('a known withdrawn service owner rejection removes the old service scope wi
   worker.withdrawServiceOwner(service);
   await form.getByRole('button',{name:'创建密钥',exact:true}).click();
   await expect(page.locator('[data-console-recovery]')).toBeVisible();
-  expect(await page.locator('.shell,.identity,[data-service-id],[data-key-id],[data-ui-props]').count()).toBe(0);
+  expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-service-id],[data-key-id],[data-ui-props]').count()).toBe(0);
   await expect(page.locator('[data-console-recovery]')).toContainText('刚才的操作未执行');
   expect(worker.countKeys(service)).toBe(0);
   expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(1);

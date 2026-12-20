@@ -51,7 +51,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
     if (restored) {
       expect(originalDocument).toBe(true);
       expect(targetReads).toBe(0);
-      expect(await page.evaluate(() => !document.querySelector('[data-person-detail],[data-created-token],[data-one-time-key],.identity,.nav-rail,[data-ui-props]'))).toBe(true);
+      expect(await page.evaluate(() => !document.querySelector('[data-person-detail],[data-created-token],[data-one-time-key],[data-console-email],[data-slot=sidebar],[data-ui-props]'))).toBe(true);
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
       const reopen = page.getByRole('link', {name: '查看当前页面', exact: true});
       await expect(reopen).toHaveAttribute('href', target);
@@ -78,7 +78,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
       expect(targetStatus).toBe(302);
       await expect.poll(() => page.evaluate(() => location.pathname === '/login')).toBe(true);
       expect(await page.evaluate(target => new URL(location.href).searchParams.get('return') === target, target)).toBe(true);
-      expect(await page.locator('.identity,[data-member-nav],[data-ui-props]').count()).toBe(0);
+      expect(await page.locator('[data-console-email],[data-member-nav],[data-ui-props]').count()).toBe(0);
     }
     expect(worker.requests.filter(request => request.method === 'POST').length).toBe(0);
     // Safe proof identity survives CI's list reporter without a raw report upload.

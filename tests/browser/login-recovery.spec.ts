@@ -10,7 +10,7 @@ test('the public login uses desktop width and stacks the sign-in action before t
   const diagram = page.getByRole('img', {name:/Codex CLI/});
   const feature = page.getByRole('heading', {name:'开始使用', exact:true});
   await expect(login).toBeInViewport();
-  await expect(page.getByText('请使用所在组织的飞书账号。')).toBeInViewport();
+  await expect(page.locator('[data-login-handoff]')).toBeInViewport();
   await expect(diagram).toBeVisible();
   const [action, picture] = await Promise.all([login.boundingBox(), diagram.boundingBox()]);
   expect(action!.x + action!.width).toBeLessThanOrEqual(picture!.x);
@@ -102,7 +102,7 @@ for (const identity of ['member', 'admin'] as const) {
       await page.goto(target);
       await expect.poll(() => page.evaluate(() => location.pathname === '/login')).toBe(true);
       await page.getByRole('button', {name: '使用飞书继续'}).click({noWaitAfter: true});
-      const selected = identity === 'member' ? '.member-setup-config' : '[data-person-detail]';
+      const selected = identity === 'member' ? 'section[aria-label=本机配置]' : '[data-person-detail]';
       await expect(page.locator(selected)).toBeVisible();
       if(identity==='member') await expect(page.locator('[data-setup-key],[data-key-detail]')).toHaveCount(0);
       expect(await page.evaluate(expected => {
@@ -131,7 +131,7 @@ test.describe('personal and delegated usage login return', () => {
     if (service) await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',service);
     else await expect(page.locator('[data-service-id]')).toHaveCount(0);
     await page.getByRole('button', {name:'账号菜单',exact:true}).click();
-    await expect(page.locator('.account-menu-identity strong')).toHaveText('member@example.test');
+    await expect(page.getByRole('menu').getByText('member@example.test', {exact:true})).toBeVisible();
     await page.keyboard.press('Escape');
     expect(worker.requests.filter(request => request.path === '/login' && request.method === 'POST').length).toBe(1);
   });
@@ -156,7 +156,7 @@ for (const identity of ['admin', 'member'] as const) test.describe(`${identity} 
     const recovery=page.locator('[data-console-recovery]');
     await expect(recovery).toBeVisible();
     await expect(recovery.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
-    expect(await page.locator('.shell,.identity,[data-ui-props]').count()).toBe(0);
+    expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props]').count()).toBe(0);
     await recovery.getByRole('link',{name:'重新登录',exact:true}).click();
     await page.getByRole('button',{name:'使用飞书继续'}).click({noWaitAfter:true});
     await expect(page).toHaveURL(new URL(target,page.url()).href);
