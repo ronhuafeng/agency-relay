@@ -99,15 +99,7 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async revoke(): Promise<void> {
     const token = await this.loadToken().catch(() => undefined);
-    const ciphertext = token
-      ? await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...token, status: "revoked" })
-      : undefined;
-    await this.ctx.storage.transaction(async (txn) => {
-      if (ciphertext) await txn.put(TOKEN_STORAGE_KEY, ciphertext);
-      await bumpLifecycleGeneration(txn);
-    });
-    await this.ctx.storage.deleteAlarm();
-    this.notifyChange();
+    await this.replaceWithTombstone(TOKEN_STORAGE_KEY, token && codexTombstone(token));
   }
 
   /** Phase 1: import/save Relay-owned Subscription Account credential (encrypted). */
@@ -148,19 +140,22 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async revokeSubscription(): Promise<void> {
     const credential = await this.loadSubscriptionCredential().catch(() => undefined);
-    if (credential) {
-      try {
-        await updateSubscriptionAccountMetadata(
-          this.env,
-          credential.account_id,
-          { status: "revoked" },
-          this.deps.now()
-        );
-      } catch {
-        // D1 row may already be purged; still clear DO storage below.
-      }
-    }
-    await this.clearSubscriptionStorage();
+    await this.replaceWithTombstone(SUBSCRIPTION_STORAGE_KEY, credential && subscriptionTombstone(credential));
+  }
+
+  /**
+   * Keeps no token material: a readable record becomes a tombstone that still answers
+   * "not active", and a record that cannot be read is deleted.
+   */
+  private async replaceWithTombstone(key: string, tombstone: unknown): Promise<void> {
+    const ciphertext = tombstone === undefined ? undefined : await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, tombstone);
+    await this.ctx.storage.transaction(async (txn) => {
+      if (ciphertext) await txn.put(key, ciphertext);
+      else await txn.delete(key);
+      await bumpLifecycleGeneration(txn);
+    });
+    await this.ctx.storage.deleteAlarm();
+    this.notifyChange();
   }
 
   /** Delete subscription credential ciphertext + alarm (idempotent; no D1 required). */
@@ -433,11 +428,11 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   private async revokeCodexIfCurrent(generation: number, token: CodexToken): Promise<void> {
-    await this.revokeIfCurrent(TOKEN_STORAGE_KEY, generation, { ...token, status: "revoked" });
+    await this.revokeIfCurrent(TOKEN_STORAGE_KEY, generation, codexTombstone(token));
   }
 
   private async revokeSubscriptionIfCurrent(generation: number, credential: SubscriptionCredential): Promise<void> {
-    await this.revokeIfCurrent(SUBSCRIPTION_STORAGE_KEY, generation, { ...credential, status: "revoked" });
+    await this.revokeIfCurrent(SUBSCRIPTION_STORAGE_KEY, generation, subscriptionTombstone(credential));
   }
 
   private async revokeIfCurrent(key: string, generation: number, value: unknown): Promise<void> {
@@ -577,6 +572,20 @@ export class TokenAuthority extends DurableObject<Env> {
 
 async function bumpLifecycleGeneration(txn: { get<T>(key: string): Promise<T | undefined>; put(key: string, value: number): Promise<void> }): Promise<void> {
   await txn.put(LIFECYCLE_GENERATION_KEY, generationValue(await txn.get<number>(LIFECYCLE_GENERATION_KEY)) + 1);
+}
+
+/** A revoked record keeps its identity and status and no token material. */
+function codexTombstone(token: CodexToken): CodexToken {
+  return { auth_id: token.auth_id, access_token: "", status: "revoked" };
+}
+
+function subscriptionTombstone(credential: SubscriptionCredential): SubscriptionCredential {
+  return {
+    account_id: credential.account_id,
+    capability_source: credential.capability_source,
+    access_token: "",
+    status: "revoked"
+  };
 }
 
 function codexReauthRequired(): HttpError {
