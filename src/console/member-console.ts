@@ -300,7 +300,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     view==="home" ? "home" : "keys";
   const nav = createElement(SidebarMenu, null, ...destinations.map(item =>
     createElement(SidebarMenuItem, {key:item},
-      createElement(SidebarMenuButton, {asChild:true,isActive:item===section},
+      createElement(SidebarMenuButton, {isActive:item===section},
         createElement("a", {href:memberHref(item, undefined, service?.id), "aria-current":item===view ? "page" : item===section ? "location" : undefined},
           createElement(Icon, {name:item==="keys"?"access":memberIcon(item)}),
           createElement("span", null, {home:service?"服务概况":"首页",keys:service?"服务设置":"设置",usage:"使用分析"}[item])
