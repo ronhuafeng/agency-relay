@@ -1,4 +1,4 @@
-import { isSuccess, type NpeResponseObserver } from "./provider-transport";
+import { isSuccess, type ResponseObserver } from "./provider-transport";
 import { XAI_FILE_ID, bindFileId } from "./file-ownership";
 import { recordImageMediaUsage } from "./media-store";
 import { type ExecutionPlan } from "../plans/execution-plans";
@@ -14,7 +14,7 @@ export function createImagePlanObserver(
   plan: ExecutionPlan,
   now: () => Date,
   credentialId: string
-): NpeResponseObserver {
+): ResponseObserver {
   const metadata = createImageMetadataStreamObserver();
   let observation: ImageMetadataObservation | undefined;
   let bindingFailed = false;

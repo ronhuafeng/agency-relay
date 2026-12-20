@@ -12,7 +12,8 @@ const MAX_LOGGED_PATH_BYTES = 256;
 export async function planPolicyRejection(
   request: Request,
   auth: AuthenticatedUser,
-  profile: { id: string },
+  /** The matched plan, or null when the method and path match none on this host. */
+  planId: string | null,
   reason: RoutePolicyReason,
   status: 400 | 404 | 405,
   allow?: string
@@ -23,7 +24,7 @@ export async function planPolicyRejection(
   const event: Record<string, unknown> = {
     event: "route_policy_rejection",
     route_policy_trace_id: traceId,
-    plan_id: profile.id,
+    plan_id: planId,
     reason,
     method: request.method,
     pathname_sha256: await sha256Hex(pathnameBytes),

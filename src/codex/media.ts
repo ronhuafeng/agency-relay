@@ -2,11 +2,10 @@ import { hmacSha256Hex } from "../crypto";
 import { HttpError, routeNotFound } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
 import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
-import { forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
+import { attemptedFailure, forwardTransparentWebSocket, type ProxyUpstreamCredentials } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import { planPathValue } from "../plans/plan-paths";
-import type { AppDependencies } from "../types";
-import type { FreshAccessToken } from "../auth/token-records";
+import type { AppDependencies, RequestContext } from "../types";
 
 type Resource = { kind: "file" | "call"; id: string };
 const validId = /^[a-zA-Z0-9_-]{1,200}$/;
@@ -98,34 +97,29 @@ export async function bindCreatedMedia(
   return response;
 }
 
-/** A Codex WebSocket: authenticate the upstream handshake, then relay frames unread. */
+/** A Codex WebSocket: authenticate the upstream handshake, then relay frames unread. It settles at the handshake. */
 export async function forwardCodexWebSocket(
-  request: Request, target: URL, deps: AppDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
-  attempt: AdmittedProviderAttempt, plan: ExecutionPlan, token: FreshAccessToken
+  request: Request, target: URL, deps: AppDependencies, requestContext: RequestContext,
+  attempt: AdmittedProviderAttempt, plan: ExecutionPlan, credentials: ProxyUpstreamCredentials
 ) {
-  const credentials = {
-    accessToken: token.access_token,
-    upstreamClientIdentity: "none" as const,
-    fallbackIdentityVersion: null,
-    extraHeaders: token.upstream_account_id ? [["ChatGPT-Account-Id", token.upstream_account_id] as const] : []
-  };
   try {
-    const result = await forwardTransparentWebSocket(request, deps, target, credentials);
-    const accepted = result.status === 101;
-    if (plan.personalOnly && !accepted) result.headers.set("Cache-Control", "no-store");
-    ctx.waitUntil(attempt.complete({
-      requestStatus: accepted ? "ok" : "error",
-      providerResult: accepted ? "accepted" : "rejected",
-      upstreamStatus: result.status,
-      errorCode: accepted ? null : "upstream_rejected"
-    }));
+    const result = await forwardTransparentWebSocket(request, deps, target, credentials, {
+      context: requestContext,
+      onResponseHeaders: (status, observation) => {
+        const accepted = status === 101;
+        void attempt.complete({
+          requestStatus: accepted ? "ok" : "error",
+          upstreamStatus: status,
+          errorCode: accepted ? null : "upstream_rejected",
+          observation
+        });
+      }
+    });
+    if (plan.personalOnly && result.status !== 101) result.headers.set("Cache-Control", "no-store");
     return result;
   } catch (error) {
-    ctx.waitUntil(attempt.complete({
-      requestStatus: "error", providerResult: "transport_error",
-      upstreamStatus: error instanceof ProxyUpstreamError ? error.upstreamStatus : null,
-      errorCode: error instanceof HttpError ? error.code ?? null : "upstream_transport_error"
-    }));
+    const failure = attemptedFailure(error);
+    if (failure) void attempt.complete(failure);
     throw error;
   }
 }

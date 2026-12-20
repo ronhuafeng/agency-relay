@@ -1,6 +1,7 @@
 import { HttpError } from "../errors";
-import { EGRESS_CONTROL_HEADERS } from "../egress/fetch";
+import { EGRESS_CONTROL_HEADERS, TRANSPORT_TRACE_HEADER } from "../egress/fetch";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
+import type { ProviderAttemptOutcome } from "../auth/provider-attempt";
 import {
   classifyResponse,
   createObservation,
@@ -10,10 +11,18 @@ import {
   ResponseObservationTap,
   type TransportObservation
 } from "./observation";
-import type { AppDependencies } from "../types";
+import type { AppDependencies, RequestContext } from "../types";
 import type { CapturedResponseUsage } from "../usage/types";
 import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
-import {cancelUnreadBody, clientDrivenStream} from "./byte-stream";
+import { cancelUnreadBody, clientDrivenStream, type ByteStreamEnd } from "./byte-stream";
+
+/**
+ * The one forwarder of every provider operation: Codex, Grok and xAI, HTTP and WebSocket.
+ * It replaces the caller's credential, sends the request once without following redirects, and
+ * returns the provider's status, headers and bytes. Observation never changes the client transport.
+ * Executors choose options from the Execution Plan and map the forwarder's facts onto their
+ * Provider Attempt.
+ */
 
 /** Relay-owned provider credentials for a transparent forward. */
 export interface ProxyUpstreamCredentials {
@@ -26,22 +35,41 @@ export interface ProxyUpstreamCredentials {
   extraHeaders?: ReadonlyArray<readonly [string, string]>;
 }
 
+/** How a forwarded response body ended, with what its observation saw. */
 export interface ProxyResponseBodyOutcome {
-  kind: "completed" | "cancelled" | "error";
+  kind: ByteStreamEnd;
   upstreamStatus: number;
-  usage?: CapturedResponseUsage | null;
-  observation?: TransportObservation;
+  usage: CapturedResponseUsage | null;
+  observation: TransportObservation;
 }
 
 export interface ProxyForwardOptions {
+  /**
+   * The request this forward serves. Its start is the zero of every observation timing, its trace
+   * names the transport, and the forwarder records on it that the upstream fetch started.
+   */
+  context?: RequestContext;
+  /** Called once the upstream response headers or WebSocket handshake are accepted. */
+  onResponseHeaders?: (upstreamStatus: number, observation: TransportObservation) => void;
   /** Mandatory plan-owned safety effect, never optional accounting. Rejection
    * errors downstream closure; onResponseBodyDone still describes upstream EOF. */
-  beforeResponseClose?: (outcome: ProxyResponseBodyOutcome) => Promise<void>;
+  beforeResponseClose?: (outcome: Pick<ProxyResponseBodyOutcome, "kind" | "upstreamStatus">) => Promise<void>;
   onResponseBodyDone?: (outcome: ProxyResponseBodyOutcome) => void | Promise<void>;
   /** Synchronous metadata observation on the client stream; must not retain chunks. */
   onResponseChunk?: (chunk: Uint8Array) => void;
-  /** When true, non-interfering response observation runs. */
+  /** When true, non-interfering Responses usage observation runs. */
   observeUsage?: boolean;
+  /** A wire diagnostic over the client body, given the classified observation. Must not change bytes. */
+  responseDiagnostic?: (
+    request: Request,
+    upstream: Response,
+    observation: TransportObservation
+  ) => ReadableStream<Uint8Array> | null;
+  /**
+   * `manual` returns the upstream bytes to the client marked as already encoded (Codex HTTP);
+   * otherwise the Workers runtime encodes the body for the forwarded Content-Encoding.
+   */
+  encodeBody?: "manual";
   waitUntil?: (promise: Promise<void>) => void;
 }
 
@@ -55,21 +83,39 @@ export interface ProxyWebSocketForwardOptions extends ProxyForwardOptions {
   runtime?: ProxyWebSocketRuntime;
 }
 
+/**
+ * A forward that failed. `attempted`: the upstream fetch started, so the Provider Attempt has a
+ * terminal outcome; `observation` describes the failed exchange.
+ */
 export class ProxyUpstreamError extends HttpError {
   readonly upstreamStatus: number | null;
   readonly attempted: boolean;
+  readonly observation?: TransportObservation;
 
   constructor(
     status: number,
     message: string,
     code: string,
     upstreamStatus: number | null = null,
-    attempted = true
+    attempted = true,
+    options: { type?: string; observation?: TransportObservation } = {}
   ) {
-    super(status, message, "api_error", code);
+    super(status, message, options.type ?? "api_error", code);
     this.upstreamStatus = upstreamStatus;
     this.attempted = attempted;
+    this.observation = options.observation;
   }
+}
+
+/** The terminal outcome of a forward that failed after its upstream fetch started; null when none started. */
+export function attemptedFailure(error: unknown): ProviderAttemptOutcome | null {
+  if (!(error instanceof ProxyUpstreamError) || !error.attempted) return null;
+  return {
+    requestStatus: "error",
+    upstreamStatus: error.upstreamStatus,
+    errorCode: error.code ?? null,
+    ...(error.observation ? { observation: error.observation } : {})
+  };
 }
 
 const HOP_BY_HOP_HEADERS = new Set([
@@ -187,8 +233,9 @@ const WEBSOCKET_RESPONSE_HEADER_DENYLIST = new Set([
   "sec-websocket-protocol"
 ]);
 
+
 /**
- * Opaque single-pass forward to the plan's upstream URL (Grok and xAI).
+ * Opaque single-pass HTTP forward to the plan's upstream URL.
  */
 export async function forwardTransparentProxy(
   request: Request,
@@ -200,17 +247,26 @@ export async function forwardTransparentProxy(
 ): Promise<Response> {
   requireCredential(credentials);
   const projected = requestProjection(request, credentials, REQUEST_HEADER_DENYLIST);
-  const upstream = await fetchManualProvider(request, deps, withSearch(target, projected.search), projected.headers, body);
-  await rejectProviderRedirect(upstream);
+  const exchange = startExchange(request, deps, options.context);
+  const upstream = await dispatch(exchange, withSearch(target, projected.search), projected.headers, body);
+  reportHeaders(options, exchange);
 
-  if(!upstream.body&&options.beforeResponseClose){
-    try{await options.beforeResponseClose({kind:"completed",upstreamStatus:upstream.status});}
-    catch(error){scheduleCompletion(options,{kind:"completed",upstreamStatus:upstream.status});throw error;}
+  if (!upstream.body && options.beforeResponseClose) {
+    try {
+      await options.beforeResponseClose({ kind: "completed", upstreamStatus: upstream.status });
+    } catch (error) {
+      scheduleCompletion(options, { kind: "completed", upstreamStatus: upstream.status, usage: null, observation: exchange.finish(false) });
+      throw error;
+    }
   }
 
-  return transparentResponse(upstream, request, options, deps);
+  return transparentResponse(upstream, exchange, options);
 }
 
+/**
+ * A manual-redirect fetch of one upstream URL. A fetch that fails is classified once: a
+ * misconfigured egress keeps its own error, a cancelled client is not an upstream failure.
+ */
 export async function fetchManualProvider(
   request: Request,
   deps: AppDependencies,
@@ -227,31 +283,120 @@ export async function fetchManualProvider(
       signal: request.signal
     });
   } catch (error) {
-    // A misconfigured egress is this deployment's fault, not an upstream fetch failure.
-    if (error instanceof HttpError) throw error;
-    throw classifyUpstreamFetchError(request);
+    throw upstreamFetchError(request, error, headers.get(TRANSPORT_TRACE_HEADER));
   }
 }
 
-async function rejectProviderRedirect(upstream: Response): Promise<void> {
-  if (upstream.status < 300 || upstream.status >= 400) return;
+/** Every forwarder's redirect rule: never follow, never expose the Location, release the body. */
+export async function rejectProviderRedirect(upstream: Response, observation?: TransportObservation): Promise<Response> {
+  if (upstream.status < 300 || upstream.status >= 400) return upstream;
   await cancelUnreadBody(upstream);
   throw new ProxyUpstreamError(
     502,
     "Provider redirect was rejected",
     "upstream_redirect_rejected",
-    upstream.status
+    upstream.status,
+    true,
+    { observation }
   );
+}
+
+/** One upstream exchange: the request it serves, its observation and the clock both use. */
+interface Exchange {
+  readonly request: Request;
+  readonly deps: AppDependencies;
+  readonly context?: RequestContext;
+  readonly observation: TransportObservation;
+  readonly startedAt: number;
+  elapsed(): number;
+  /** The observation's final copy; `aborted` says whether the client stream was cancelled. */
+  finish(aborted: boolean): TransportObservation;
+}
+
+function startExchange(request: Request, deps: AppDependencies, context?: RequestContext): Exchange {
+  const observation = createObservation(context?.traceId);
+  const startedAt = context?.startedAt ?? deps.now().getTime();
+  const elapsed = () => Math.max(0, deps.now().getTime() - startedAt);
+  return {
+    request,
+    deps,
+    context,
+    observation,
+    startedAt,
+    elapsed,
+    finish(aborted) {
+      observation.client_aborted = aborted;
+      observation.stream_duration_ms = elapsed();
+      return { ...observation };
+    }
+  };
+}
+
+/**
+ * Send the request once, marked with the exchange trace (egress keeps it off the upstream wire),
+ * and accept only a non-redirect response. Every failure after the fetch starts is attempted.
+ */
+async function dispatch(
+  exchange: Exchange,
+  upstreamUrl: string,
+  headers: Headers,
+  body?: BodyInit | null
+): Promise<Response> {
+  const { request, observation, context } = exchange;
+  headers.set(TRANSPORT_TRACE_HEADER, observation.transport_trace_id);
+  if (context) {
+    context.dispatched = true;
+    if (context.traceId) {
+      console.log(JSON.stringify({
+        event: "plan_upstream_dispatch",
+        transport_trace_id: observation.transport_trace_id,
+        plan_id: context.planId ?? null,
+        ingress_at_ms: context.startedAt
+      }));
+    }
+  }
+  let upstream: Response;
+  try {
+    upstream = await fetchManualProvider(request, exchange.deps, upstreamUrl, headers, body);
+  } catch (error) {
+    observation.observation_status = "error";
+    observation.observation_error_code = request.signal.aborted ? "client_request_aborted" : "upstream_transport_failed";
+    observation.observation_stage = "upstream_fetch";
+    throw withObservation(error, exchange.finish(request.signal.aborted));
+  }
+  observation.upstream_headers_ms = exchange.elapsed();
+  observation.upstream_status = upstream.status;
+  if (upstream.status < 300 || upstream.status >= 400) return upstream;
+  observation.observation_status = "skipped";
+  observation.observation_error_code = "response_observation_skipped";
+  observation.observation_stage = "upstream_fetch";
+  return rejectProviderRedirect(upstream, exchange.finish(request.signal.aborted));
+}
+
+function withObservation(error: unknown, observation: TransportObservation): unknown {
+  return error instanceof ProxyUpstreamError
+    ? new ProxyUpstreamError(error.status, error.message, error.code ?? "provider_upstream_transport_error",
+      error.upstreamStatus, error.attempted, { type: error.type, observation })
+    : error;
+}
+
+function reportHeaders(options: ProxyForwardOptions, exchange: Exchange): void {
+  try {
+    options.onResponseHeaders?.(exchange.observation.upstream_status ?? 0, { ...exchange.observation });
+  } catch {
+    // Provider Attempt persistence must never change client transport.
+    console.error(JSON.stringify({ event: "provider_response_headers_callback_failed" }));
+  }
+}
+
+function invalidWebSocketHandshake(status: number): ProxyUpstreamError {
+  return new ProxyUpstreamError(502, "Provider returned an invalid WebSocket handshake", "provider_websocket_handshake_invalid", status);
 }
 
 /**
  * Opaque WebSocket proxy: authenticate the upstream handshake with the
  * Relay-owned bearer, then relay frames without inspecting their contents.
  */
-function invalidWebSocketHandshake(status: number): ProxyUpstreamError {
-  return new ProxyUpstreamError(502, "Provider returned an invalid WebSocket handshake", "provider_websocket_handshake_invalid", status);
-}
-
 export async function forwardTransparentWebSocket(
   request: Request,
   deps: AppDependencies,
@@ -262,12 +407,13 @@ export async function forwardTransparentWebSocket(
   requireCredential(credentials);
   const projected = requestProjection(request, credentials, WEBSOCKET_REQUEST_HEADER_DENYLIST);
   projected.headers.set("Upgrade", "websocket");
-  const upstream = await fetchManualProvider(request, deps, withSearch(target, projected.search), projected.headers);
-  await rejectProviderRedirect(upstream);
+  const exchange = startExchange(request, deps, options.context);
+  const upstream = await dispatch(exchange, withSearch(target, projected.search), projected.headers);
 
   if (!upstream.webSocket) {
     if (upstream.status === 101) throw invalidWebSocketHandshake(upstream.status);
-    return transparentResponse(upstream, request, options, deps);
+    reportHeaders(options, exchange);
+    return transparentResponse(upstream, exchange, options);
   }
   if (upstream.status !== 101) {
     upstream.webSocket.close(1011, "Invalid upstream handshake");
@@ -279,9 +425,12 @@ export async function forwardTransparentWebSocket(
   const client = pair[0];
   const server = pair[1];
   connectWebSockets(server, upstream.webSocket, request.signal);
-  scheduleCompletion(options,{
+  reportHeaders(options, exchange);
+  scheduleCompletion(options, {
     kind: "completed",
-    upstreamStatus: upstream.status
+    upstreamStatus: upstream.status,
+    usage: null,
+    observation: exchange.finish(false)
   });
   return runtime.createResponse(
     client,
@@ -315,12 +464,35 @@ function requestProjection(
   return { headers, search: projected.search };
 }
 
-function classifyUpstreamFetchError(request: Request): ProxyUpstreamError {
+function upstreamFetchError(request: Request, error: unknown, traceId: string | null): ProxyUpstreamError {
+  // A misconfigured egress is this deployment's fault, not an upstream transport failure.
+  if (error instanceof HttpError) {
+    return new ProxyUpstreamError(error.status, error.message, error.code ?? "server_error", null, true, { type: error.type });
+  }
   if (request.signal.aborted) {
     return new ProxyUpstreamError(499, "Client aborted request", "client_request_aborted");
   }
-  console.error(JSON.stringify({ event: "provider_upstream_transport_error", stage: "upstream_fetch" }));
+  console.error(JSON.stringify({
+    event: "provider_upstream_transport_error",
+    stage: "upstream_fetch",
+    transport_trace_id: traceId,
+    vpc_error: vpcFailureCode(error)
+  }));
   return new ProxyUpstreamError(502, "Provider upstream request failed", "provider_upstream_transport_error");
+}
+
+// Workers VPC can identify a transport failure with a finite service error code.
+function vpcFailureCode(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  for (const candidate of [error, error.cause]) {
+    if (!(candidate instanceof Error)) continue;
+    if (typeof candidate.message !== "string") continue;
+    const prefix = candidate.name === "ProxyError" ? "ProxyError: " : "";
+    const message = prefix + candidate.message.slice(0, 80);
+    const code = /^ProxyError: (connection_refused|destination_unavailable|dns_error|connection_read_timeout)(?=\s|$)/.exec(message)?.[1];
+    if (code) return code;
+  }
+  return null;
 }
 
 function workersWebSocketRuntime(): ProxyWebSocketRuntime {
@@ -404,75 +576,83 @@ function closeCode(code: number): number {
 
 function transparentResponse(
   upstream: Response,
-  request: Request,
-  options: ProxyForwardOptions,
-  deps: AppDependencies
+  exchange: Exchange,
+  options: ProxyForwardOptions
 ): Response {
-  const classified = options.observeUsage ? classifyResponse(upstream, request.headers.get("accept")) : null;
-  return new Response(observeResponseBody(upstream, request.signal, options, deps, classified), {
+  const { request, observation } = exchange;
+  let detect = false;
+  if (options.observeUsage) {
+    const classified = classifyResponse(upstream, request.headers.get("accept"));
+    detect = classified.detect;
+    observation.transport = classified.transport;
+    observation.content_encoding = classified.content_encoding;
+  }
+  const body = options.responseDiagnostic
+    ? options.responseDiagnostic(request, upstream, { ...observation })
+    : upstream.body;
+  return new Response(observeResponseBody(body, upstream, exchange, options, detect), {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: observedResponseHeaders(upstream, classified?.transport ?? null)
+    headers: observedResponseHeaders(upstream, options.observeUsage ? observation.transport : null),
+    ...(options.encodeBody ? { encodeBody: options.encodeBody } : {})
   });
 }
 
+/**
+ * The client body: the upstream bytes, pulled only by the client. Observers read a bounded copy;
+ * the body outcome is reported once when the client stream ends, fails or is cancelled.
+ */
 function observeResponseBody(
+  body: ReadableStream<Uint8Array> | null,
   upstream: Response,
-  requestSignal: AbortSignal,
+  exchange: Exchange,
   options: ProxyForwardOptions,
-  deps: AppDependencies,
-  classified: ReturnType<typeof classifyResponse> | null
+  detect: boolean
 ): ReadableStream<Uint8Array> | null {
-  const body = upstream.body;
+  const { observation } = exchange;
   if (!options.onResponseBodyDone && !options.onResponseChunk && !options.observeUsage && !options.beforeResponseClose) {
     return body;
   }
   if (!body) {
-    scheduleCompletion(options,{
+    if (options.observeUsage) {
+      observation.observation_status = "error";
+      observation.observation_error_code = "response_observation_premature_eof";
+    }
+    scheduleCompletion(options, {
       kind: "completed",
-      upstreamStatus: upstream.status
+      upstreamStatus: upstream.status,
+      usage: null,
+      observation: exchange.finish(false)
     });
     return null;
   }
 
-  if (!classified) {
-    return teeCompletionOnly(body, requestSignal, upstream.status, options);
+  if (!options.observeUsage || (observation.transport === "http_other" && !detect)) {
+    return teeCompletionOnly(body, exchange, upstream.status, options);
   }
 
-  const { detect, ...observed } = classified;
-  const observation: TransportObservation = {
-    ...createObservation(),
-    ...observed,
-    upstream_status: upstream.status,
-    observation_error_code: null
-  };
-  const startedAt = deps.now().getTime();
+  const requestSignal = exchange.request.signal;
   const observerController = new AbortController();
   const tap = new ResponseObservationTap();
-  const task = observeUsageTap(tap.stream, observation, detect, deps, startedAt, observerController.signal);
+  const task = observeUsageTap(tap.stream, exchange, detect, observerController.signal, upstream.headers.get("Retry-After"));
   const reader = body.getReader();
   let finalized = false;
-  const finish = (kind: ProxyResponseBodyOutcome["kind"]) => {
+  const finish = (kind: ByteStreamEnd, error?: unknown) => {
     if (finalized) return;
     finalized = true;
     if (kind === "completed") tap.end();
+    else if (kind === "error") tap.fail(error);
     else {
       observerController.abort();
       tap.stop();
     }
-    const completion = task
-      .catch(() => ({ usage: null as CapturedResponseUsage | null, observation: { ...observation } }))
-      .then((result) => options.onResponseBodyDone?.({
-        kind,
-        upstreamStatus: upstream.status,
-        usage: result.usage,
-        observation: result.observation
-      }));
-    try {
-      options.waitUntil?.(Promise.resolve(completion).then(() => undefined));
-    } catch {
-      // Accounting registration must not change client transport.
-    }
+    const completion = task.then((usage) => options.onResponseBodyDone?.({
+      kind,
+      upstreamStatus: upstream.status,
+      usage,
+      observation: exchange.finish(observerController.signal.aborted)
+    }));
+    registerCompletion(options, completion);
   };
 
   return new ReadableStream<Uint8Array>({
@@ -480,8 +660,13 @@ function observeResponseBody(
       try {
         const next = await reader.read();
         if (next.done) {
-          try{await options.beforeResponseClose?.({kind:"completed",upstreamStatus:upstream.status});}
-          catch(error){finish("completed");controller.error(error);return;}
+          try {
+            await options.beforeResponseClose?.({ kind: "completed", upstreamStatus: upstream.status });
+          } catch (error) {
+            finish("completed");
+            controller.error(error);
+            return;
+          }
           finish("completed");
           controller.close();
           return;
@@ -490,7 +675,7 @@ function observeResponseBody(
         safelyObserveChunk(options, next.value);
         controller.enqueue(next.value);
       } catch (error) {
-        finish(requestSignal.aborted ? "cancelled" : "error");
+        finish(requestSignal.aborted ? "cancelled" : "error", error);
         controller.error(error);
       }
     },
@@ -501,53 +686,67 @@ function observeResponseBody(
   }, { highWaterMark: 0 });
 }
 
-function observeUsageTap(
+/** Responses usage from the bounded observer copy. Never fails; a failure is recorded on the observation. */
+async function observeUsageTap(
   stream: ReadableStream<Uint8Array>,
-  observation: TransportObservation,
+  exchange: Exchange,
   detect: boolean,
-  deps: AppDependencies,
-  startedAt: number,
-  signal: AbortSignal
-): Promise<{ usage: CapturedResponseUsage | null; observation: TransportObservation }> {
-  return (async () => {
-    let usage: CapturedResponseUsage | null = null;
-    try {
-      usage = await observeResponse(stream, observation, deps.now, startedAt, signal, undefined, detect);
-      if (observation.transport !== "http_other") {
-        noteObservedUsage(observation, usage);
-      } else {
-        await stream.cancel().catch(() => undefined);
-      }
-    } catch (error) {
-      noteObservationParseFailure(observation, error);
-      await stream.cancel().catch(() => undefined);
-    }
-    return { usage, observation: { ...observation } };
-  })();
+  signal: AbortSignal,
+  retryAfter: string | null
+): Promise<CapturedResponseUsage | null> {
+  const { observation, deps, startedAt } = exchange;
+  let usage: CapturedResponseUsage | null = null;
+  try {
+    usage = await observeResponse(stream, observation, deps.now, startedAt, signal, retryAfter, detect);
+    if (observation.transport !== "http_other") noteObservedUsage(observation, usage);
+  } catch (error) {
+    noteObservationParseFailure(observation, error);
+  } finally {
+    await stream.cancel().catch(() => undefined);
+  }
+  return usage;
 }
 
 function teeCompletionOnly(
   body: ReadableStream<Uint8Array>,
-  requestSignal: AbortSignal,
+  exchange: Exchange,
   upstreamStatus: number,
   options: ProxyForwardOptions
 ): ReadableStream<Uint8Array> {
-  let closeRejected=false;
-  return clientDrivenStream(body,requestSignal,{
-    onChunk:(chunk)=>safelyObserveChunk(options,chunk),
-    beforeClose:options.beforeResponseClose?async()=>{
-      try{await options.beforeResponseClose?.({kind:"completed",upstreamStatus});}
-      catch(error){closeRejected=true;throw error;}
-    }:undefined,
-    onEnd:(kind)=>scheduleCompletion(options,{kind:closeRejected?"completed":kind,upstreamStatus})
+  let closeRejected = false;
+  return clientDrivenStream(body, exchange.request.signal, {
+    onChunk: (chunk) => safelyObserveChunk(options, chunk),
+    beforeClose: options.beforeResponseClose ? async () => {
+      try {
+        await options.beforeResponseClose?.({ kind: "completed", upstreamStatus });
+      } catch (error) {
+        closeRejected = true;
+        throw error;
+      }
+    } : undefined,
+    onEnd: (kind) => scheduleCompletion(options, {
+      kind: closeRejected ? "completed" : kind,
+      upstreamStatus,
+      usage: null,
+      observation: exchange.finish(kind === "cancelled")
+    })
   });
 }
 
-function scheduleCompletion(options:ProxyForwardOptions,outcome:ProxyResponseBodyOutcome):void {
-  if(!options.onResponseBodyDone)return;
-  const completion=Promise.resolve().then(()=>options.onResponseBodyDone?.(outcome))
-    .then(()=>undefined).catch(()=>{console.error(JSON.stringify({event:"provider_response_completion_failed"}));});
-  try{options.waitUntil?.(completion);}catch{/* Accounting cannot change transport. */}
+function scheduleCompletion(options: ProxyForwardOptions, outcome: ProxyResponseBodyOutcome): void {
+  registerCompletion(options, Promise.resolve().then(() => options.onResponseBodyDone?.(outcome)));
+}
+
+/** Accounting may fail or be rejected; neither can change client transport. */
+function registerCompletion(options: ProxyForwardOptions, completion: Promise<unknown>): void {
+  const settled = completion.then(() => undefined).catch(() => {
+    console.error(JSON.stringify({ event: "provider_response_completion_failed" }));
+  });
+  try {
+    options.waitUntil?.(settled);
+  } catch {
+    // Accounting registration must not change client transport.
+  }
 }
 
 function safelyObserveChunk(options: ProxyForwardOptions, chunk: Uint8Array): void {
@@ -557,6 +756,7 @@ function safelyObserveChunk(options: ProxyForwardOptions, chunk: Uint8Array): vo
     console.error(JSON.stringify({ event: "provider_response_chunk_observation_failed" }));
   }
 }
+
 
 function filteredHeaders(incoming: Headers, denylist: ReadonlySet<string>, requestSide: boolean): Headers {
   const headers = new Headers();

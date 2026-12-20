@@ -1,12 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  fetchCodexAccountResource,
-  forwardCodexBackend,
-  forwardResponses
-} from "../../src/codex/adapter";
+import { fetchCodexAccountResource } from "../../src/codex/account";
+import { codexCredentials } from "../../src/codex/execute";
 import { egressFetch, egressProxyReadiness } from "../../src/egress/fetch";
 import { forwardTransparentProxy } from "../../src/proxy/adapter";
-import type { AppDependencies, RequestContext } from "../../src/types";
+import type { AppDependencies } from "../../src/types";
 import type { FreshAccessToken } from "../../src/auth/token-records";
 
 // Independent oracle: the reserved host the VPC binding is addressed with and the proxy's
@@ -56,8 +53,14 @@ function token(): FreshAccessToken {
   return { access_token: "codex_access", upstream_account_id: "acct_1" };
 }
 
-function requestContext(): RequestContext {
-  return { requestId: "req_transport", startedAt: Date.now() };
+/** The one forwarder every Codex HTTP plan takes, with the connection's credential. */
+function forwardCodex(
+  request: Request,
+  deps: AppDependencies,
+  target: URL,
+  body: ReadableStream<Uint8Array> | null = null
+): Promise<Response> {
+  return forwardTransparentProxy(request, deps, target, codexCredentials(token(), "none", null), body);
 }
 
 function bodyStream(): ReadableStream<Uint8Array> {
@@ -177,20 +180,20 @@ describe("forwarders beneath the egress policy", () => {
     const vpcEnv = env({ EGRESS_PROXY: binding });
     const chatgpt = (path: string) => new URL(path, CHATGPT);
 
-    await forwardCodexBackend(
+    await forwardCodex(
       new Request("https://relay.test/v1/models?client_version=0.99.0&x=a%2Fb"),
-      routed(vpcEnv, directFetch), requestContext(), token(),
-      chatgpt("/backend-api/codex/models?client_version=0.99.0&x=a%2Fb"), null
+      routed(vpcEnv, directFetch),
+      chatgpt("/backend-api/codex/models?client_version=0.99.0&x=a%2Fb")
     );
     await fetchCodexAccountResource(egressFetch(vpcEnv, directFetch), token(), "/backend-api/wham/usage");
-    await forwardResponses(
+    await forwardCodex(
       new Request("https://relay.test/v1/responses", { method: "POST" }),
-      routed(vpcEnv, directFetch), requestContext(), token(),
+      routed(vpcEnv, directFetch),
       chatgpt("/backend-api/codex/responses"), bodyStream()
     );
-    await forwardCodexBackend(
+    await forwardCodex(
       new Request("https://relay.test/backend-api/files/file_1/uploaded", { method: "POST" }),
-      routed(vpcEnv, directFetch), requestContext(), token(),
+      routed(vpcEnv, directFetch),
       chatgpt("/backend-api/files/file_1/uploaded"), bodyStream()
     );
 
@@ -244,11 +247,11 @@ describe("forwarders beneath the egress policy", () => {
       })
     };
     try {
-      await expect(forwardResponses(
+      await expect(forwardCodex(
         new Request("https://relay.test/v1/responses", { method: "POST" }),
         routed(env({ EGRESS_PROXY: binding }), vi.fn()),
-        requestContext(), token(), new URL("/backend-api/codex/responses", CHATGPT), bodyStream()
-      )).rejects.toMatchObject({ status: 502, code: "codex_upstream_transport_error" });
+        new URL("/backend-api/codex/responses", CHATGPT), bodyStream()
+      )).rejects.toMatchObject({ status: 502, code: "provider_upstream_transport_error" });
     } finally {
       spy.mockRestore();
     }
@@ -259,10 +262,10 @@ describe("forwarders beneath the egress policy", () => {
   });
 
   it("reports a missing egress binding as this deployment's error, not an upstream failure", async () => {
-    await expect(forwardResponses(
+    await expect(forwardCodex(
       new Request("https://relay.test/v1/responses", { method: "POST" }),
       routed(env({ EGRESS_PROXY: undefined }), vi.fn()),
-      requestContext(), token(), new URL("/backend-api/codex/responses", CHATGPT), bodyStream()
+      new URL("/backend-api/codex/responses", CHATGPT), bodyStream()
     )).rejects.toMatchObject({ status: 500, code: "missing_egress_proxy_binding" });
   });
 });

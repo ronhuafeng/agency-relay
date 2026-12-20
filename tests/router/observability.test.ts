@@ -26,9 +26,10 @@ describe("router transport observability", () => {
     const { fixture, apiKey, userId, keyId } = await codexFixture(async (_input, init) => {
       const forwardedHeaders = new Headers(init?.headers);
       forwardedTraceId = forwardedHeaders.get("x-egress-trace-id");
-      expect(recordedEvents(logSpy!.mock.calls, "codex_responses_upstream_dispatch")).toEqual([{
-        event: "codex_responses_upstream_dispatch",
+      expect(recordedEvents(logSpy!.mock.calls, "plan_upstream_dispatch")).toEqual([{
+        event: "plan_upstream_dispatch",
         transport_trace_id: forwardedTraceId,
+        plan_id: "codex.responses",
         ingress_at_ms: arrival
       }]);
       expect(forwardedHeaders.get("x-egress-manifest")).not.toContain("x-egress-trace-id");
@@ -98,21 +99,23 @@ describe("router transport observability", () => {
       expect([...fixture.db.usageDaily.values()]).toEqual([
         expect.objectContaining({ user_id: userId, response_model: "gpt-5.4", requests: 1, total_tokens: 5 })
       ]);
-      expect(recordedEvents(logSpy.mock.calls, "codex_responses_ingress")).toEqual([{
-        event: "codex_responses_ingress",
+      expect(recordedEvents(logSpy.mock.calls, "plan_ingress")).toEqual([{
+        event: "plan_ingress",
         transport_trace_id: forwardedTraceId,
+        plan_id: "codex.responses",
         ingress_at_ms: arrival
       }]);
-      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
+      const outcome = onlyAttemptOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
-        event: "worker_request_outcome",
+        event: "provider_attempt_outcome",
         schema_version: 2,
         ingress_at_ms: arrival,
         request_id: "caller-controlled-request-id",
         user_id: userId,
         key_id: keyId,
-        route: "/backend-api/codex/responses",
+        plan_id: "codex.responses",
         credential_id: "shared_default",
+        accounting_committed: true,
         upstream_status: 200,
         terminal_event: "response.completed",
         upstream_error: null,
@@ -127,13 +130,15 @@ describe("router transport observability", () => {
       expect(forwardedTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(forwardedTraceId).not.toBe(prohibitedValues[6]);
       expect(outcome.transport_trace_id).toBe(forwardedTraceId);
+      // The metadata-only schema: identifiers, outcome, timing and observation, never content.
       expect(Object.keys(outcome).sort()).toEqual([
-        "event", "schema_version", "transport_trace_id", "request_id", "route", "user_id", "key_id",
-        "credential_id", "status", "upstream_status", "error_code", "session_id", "thread_id", "latency_ms",
-        "usage_captured", "upstream_headers_ms", "first_sse_chunk_ms", "first_sse_event_ms",
-        "stream_duration_ms", "stream_bytes", "stream_chunks", "terminal_event", "client_aborted", "transport",
-        "observation_status", "observation_error_code", "observation_stage", "content_encoding",
-        "ingress_at_ms", "upstream_error"
+        "event", "schema_version", "transport_trace_id", "request_id", "plan_id", "user_id", "key_id",
+        "credential_id", "egress", "status", "upstream_status", "error_code", "accounting_committed",
+        "session_id", "thread_id", "ingress_at_ms", "latency_ms", "auth_ms", "credential_slot_ms",
+        "credit_admission_ms", "request_to_admission_ms", "usage_captured", "upstream_headers_ms",
+        "first_sse_chunk_ms", "first_sse_event_ms", "stream_duration_ms", "stream_bytes", "stream_chunks",
+        "terminal_event", "client_aborted", "transport", "observation_status", "observation_error_code",
+        "observation_stage", "content_encoding", "upstream_error", "requested_model"
       ].sort());
       const rendered = JSON.stringify(outcome);
       expect(rendered).not.toContain(prompt);
@@ -168,7 +173,7 @@ describe("router transport observability", () => {
 
       expect(response.status).toBe(503);
       expect(fixture.db.audit).toEqual([expect.objectContaining({ status: "error", upstream_status: 503 })]);
-      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
+      const outcome = onlyAttemptOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
         status: "error",
         upstream_status: 503,
@@ -254,7 +259,7 @@ describe("router transport observability", () => {
       await expect(response.text()).resolves.toBe(body);
       await fixture.ctx.flush();
 
-      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
+      const outcome = onlyAttemptOutcome(logSpy.mock.calls);
       const rendered = JSON.stringify(outcome);
       expect(outcome).toMatchObject({
         terminal_event: terminal,
@@ -291,11 +296,10 @@ describe("router transport observability", () => {
       expect(fixture.db.audit).toHaveLength(0);
       expect(fixture.db.usageDaily.size).toBe(0);
       expect(errorSpy).toHaveBeenCalledTimes(1);
-      const outcome = onlyWorkerOutcome(logSpy.mock.calls);
+      const outcome = onlyAttemptOutcome(logSpy.mock.calls);
       expect(outcome).toMatchObject({
-        observation_status: "error",
-        observation_error_code: "request_accounting_failed",
-        observation_stage: "request_accounting",
+        accounting_committed: false,
+        observation_status: "ok",
         usage_captured: true,
         terminal_event: "response.completed"
       });
@@ -352,23 +356,28 @@ describe("router transport observability", () => {
       expect(unrelated.status).toBe(405);
       expect((await send("/v1/responses/compact")).status).toBe(404);
 
-      const ingress = recordedEvents(logSpy.mock.calls, "codex_responses_ingress");
-      const dispatch = recordedEvents(logSpy.mock.calls, "codex_responses_upstream_dispatch");
-      const localRejections = recordedEvents(logSpy.mock.calls, "codex_responses_local_rejection");
-      const terminal = recordedEvents(logSpy.mock.calls, "worker_request_outcome");
+      // Every plan has its own cohort; this one is the Responses plan's.
+      const responses = (event: string) => recordedEvents(logSpy.mock.calls, event)
+        .filter((row) => row.plan_id === "codex.responses");
+      const ingress = responses("plan_ingress");
+      const dispatch = responses("plan_upstream_dispatch");
+      const localRejections = responses("plan_local_rejection");
+      const terminal = responses("provider_attempt_outcome");
       expect(ingress).toHaveLength(4);
       const arrivals = ingress.map((row) => row.transport_trace_id);
       expect(new Set(arrivals).size).toBe(4);
       expect(dispatch.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
       expect(tracesAtEgress).toEqual([arrivals[0], arrivals[2]]);
       expect(localRejections).toEqual([{
-        event: "codex_responses_local_rejection",
+        event: "plan_local_rejection",
         transport_trace_id: arrivals[1],
+        plan_id: "codex.responses",
         ingress_at_ms: ingress[1]!.ingress_at_ms,
         http_status: 401
       }, {
-        event: "codex_responses_local_rejection",
+        event: "plan_local_rejection",
         transport_trace_id: arrivals[3],
+        plan_id: "codex.responses",
         ingress_at_ms: ingress[3]!.ingress_at_ms,
         http_status: 400
       }]);
@@ -380,6 +389,26 @@ describe("router transport observability", () => {
     } finally {
       logSpy.mockRestore();
       errorSpy.mockRestore();
+    }
+  });
+
+  it("names no plan for a request that matches none on its host", async () => {
+    const upstream = vi.fn<typeof fetch>();
+    const { fixture, apiKey } = await codexFixture(upstream);
+    const logSpy = spyOnLog();
+    try {
+      const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/synthetic-unplanned", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}` }
+      }), fixture.env, fixture.ctx, fixture.deps);
+
+      expect(response.status).toBe(404);
+      expect(recordedEvents(logSpy.mock.calls, "route_policy_rejection"))
+        .toEqual([expect.objectContaining({ plan_id: null })]);
+      expect(recordedEvents(logSpy.mock.calls, "plan_ingress")).toEqual([]);
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
     }
   });
 
@@ -436,8 +465,8 @@ function recordedEvents(calls: readonly unknown[][], event: string): Record<stri
     .filter((row) => row.event === event);
 }
 
-function onlyWorkerOutcome(calls: readonly unknown[][]): Record<string, unknown> {
-  const rows = recordedEvents(calls, "worker_request_outcome");
+function onlyAttemptOutcome(calls: readonly unknown[][]): Record<string, unknown> {
+  const rows = recordedEvents(calls, "provider_attempt_outcome");
   expect(rows).toHaveLength(1);
   return rows[0]!;
 }

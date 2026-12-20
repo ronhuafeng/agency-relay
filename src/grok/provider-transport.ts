@@ -2,16 +2,18 @@ import { asRecord } from "../records";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
-import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
-import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderAttemptOutcome, type ProviderResult } from "../auth/provider-attempt";
+import { attemptedFailure, forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
+import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
 
 export const MAX_PROVIDER_CONTROL_RESPONSE_BYTES = 64 * 1024;
 
+/** A bounded owner-bound control exchange: forward once, then read the whole response before replay. */
 export async function forwardProviderControl(
   request: Request,
   deps: AppDependencies,
+  requestContext: RequestContext,
   target: URL,
   credentials: ProxyUpstreamCredentials,
   attempt: AdmittedProviderAttempt,
@@ -19,7 +21,7 @@ export async function forwardProviderControl(
 ): Promise<{ upstream: Response; bytes: Uint8Array }> {
   let upstream: Response;
   try {
-    upstream = await forwardTransparentProxy(request, deps, target, credentials, body);
+    upstream = await forwardTransparentProxy(request, deps, target, credentials, body, { context: requestContext });
   } catch (error) {
     failAttemptedProxy(attempt, error);
     throw error;
@@ -32,7 +34,6 @@ export async function forwardProviderControl(
   } catch (error) {
     attempt.complete({
       requestStatus: "error",
-      providerResult: "transport_error",
       upstreamStatus: upstream.status,
       errorCode: error instanceof ProxyUpstreamError
         ? error.code ?? null
@@ -108,7 +109,6 @@ export function replayProviderControlResponse(upstream: Response, bytes: Uint8Ar
 export function rejectAcceptedControl(attempt: AdmittedProviderAttempt, upstream: Response, code: string, message: string): never {
   attempt.complete({
     requestStatus: "error",
-    providerResult: "accepted",
     upstreamStatus: upstream.status,
     errorCode: code
   });
@@ -118,7 +118,6 @@ export function rejectAcceptedControl(attempt: AdmittedProviderAttempt, upstream
 export function acceptControlResponse(attempt: AdmittedProviderAttempt, upstream: Response, bytes: Uint8Array): Response {
   attempt.complete({
     requestStatus: "ok",
-    providerResult: "accepted",
     upstreamStatus: upstream.status,
     errorCode: null
   });
@@ -128,7 +127,6 @@ export function acceptControlResponse(attempt: AdmittedProviderAttempt, upstream
 export function rejectedControlResponse(
   attempt: { complete(outcome: {
     requestStatus: "error";
-    providerResult: "rejected";
     upstreamStatus: number;
     errorCode: null;
   }): void },
@@ -138,7 +136,6 @@ export function rejectedControlResponse(
   if (isSuccess(upstream.status)) return null;
   attempt.complete({
     requestStatus: "error",
-    providerResult: "rejected",
     upstreamStatus: upstream.status,
     errorCode: null
   });
@@ -146,14 +143,8 @@ export function rejectedControlResponse(
 }
 
 export function failAttemptedProxy(attempt: AdmittedProviderAttempt, error: unknown): void {
-  if (error instanceof ProxyUpstreamError && error.attempted) {
-    attempt.complete({
-      requestStatus: "error",
-      providerResult: providerResultForProxyError(error),
-      upstreamStatus: error.upstreamStatus,
-      errorCode: error.code ?? null
-    });
-  }
+  const failure = attemptedFailure(error);
+  if (failure) void attempt.complete(failure);
 }
 
 export function isSuccess(status: number): boolean {
@@ -177,13 +168,18 @@ export function unixSecondsToIso(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export interface NpeResponseObserver {
+/** A plan-owned observer of a transparent response body: media metering and output ownership. */
+export interface ResponseObserver {
   onChunk(chunk: Uint8Array): void;
-  beforeClose?(outcome: ProxyResponseBodyOutcome): Promise<void>;
+  beforeClose?(outcome: Pick<ProxyResponseBodyOutcome, "kind" | "upstreamStatus">): Promise<void>;
   onDone(outcome: ProxyResponseBodyOutcome): Promise<void>;
 }
 
-export async function forwardNpeWithAudit(
+/**
+ * A transparent Grok or xAI plan, HTTP or WebSocket. The plan declares when its attempt settles:
+ * at response headers with an opaque body, or when the body ends after its observers.
+ */
+export async function forwardTransparentPlan(
   request: Request,
   ctx: Pick<ExecutionContext, "waitUntil">,
   deps: AppDependencies,
@@ -193,137 +189,69 @@ export async function forwardNpeWithAudit(
   credentials: ProxyUpstreamCredentials,
   body: BodyInit | null | undefined,
   attempt: AdmittedProviderAttempt,
-  responseObserver?: NpeResponseObserver
+  responseObserver?: ResponseObserver
 ): Promise<Response> {
-  const observeResponseUsage = plan.usageObserver === "responses";
   const socket = plan.upgrade === "websocket";
-  const upstreamStartedAt = deps.now().getTime();
-  let upstreamHeadersAt: number | null = null;
-  let timingLogged = false;
-  const logTiming = (
-    upstreamStatus: number | null,
-    outcome: ProxyResponseBodyOutcome["kind"] | "headers" | "transport_error",
-    observation?: ProxyResponseBodyOutcome["observation"]
-  ) => {
-    if (timingLogged) {
-      return;
+  const accepted = (status: number) => socket ? status === 101 : isSuccess(status);
+  let closeRejected = false;
+  const options: ProxyForwardOptions = plan.terminalAt === "headers" ? {
+    context: requestContext,
+    onResponseHeaders: (status, observation) => {
+      void attempt.complete({
+        requestStatus: accepted(status) ? "ok" : "error",
+        upstreamStatus: status,
+        errorCode: null,
+        observation
+      });
     }
-    timingLogged = true;
-    const requestToHeadersMs = upstreamHeadersAt === null
-      ? null
-      : Math.max(0, upstreamHeadersAt - requestContext.startedAt);
-    const firstEventAfterHeadersMs = observation?.first_sse_event_ms ?? null;
-    console.log(JSON.stringify({
-      event: "provider_attempt_timing",
-      request_id: requestContext.requestId,
-      plan_id: plan.id,
-      outcome,
-      upstream_status: upstreamStatus,
-      auth_ms: attempt.timing.auth_ms,
-      credential_slot_ms: attempt.timing.credential_slot_ms,
-      credit_admission_ms: attempt.timing.credit_admission_ms,
-      request_to_admission_ms: attempt.timing.request_to_admission_ms,
-      provider_headers_ms: upstreamHeadersAt === null
-        ? null
-        : Math.max(0, upstreamHeadersAt - upstreamStartedAt),
-      request_to_upstream_headers_ms: requestToHeadersMs,
-      upstream_headers_to_first_sse_event_ms: firstEventAfterHeadersMs,
-      request_to_first_sse_event_ms: requestToHeadersMs === null || firstEventAfterHeadersMs === null
-        ? null
-        : requestToHeadersMs + firstEventAfterHeadersMs,
-      stream_duration_ms: observation?.stream_duration_ms ?? null,
-      stream_bytes: observation?.stream_bytes ?? null,
-      stream_chunks: observation?.stream_chunks ?? null
-    }));
-  };
-  const scheduleAccountingOutcome = (outcome: ProviderAttemptOutcome) => {
-    attempt.complete(outcome);
-  };
-  try {
-    let closeRejected = false;
-    const auditOnHeaders = plan.terminalAt === "headers";
-    const forwardOptions: ProxyForwardOptions = auditOnHeaders ? {} : {
-      observeUsage: observeResponseUsage,
-      onResponseChunk: responseObserver?.onChunk,
-      waitUntil: (p) => ctx.waitUntil(p),
-      beforeResponseClose: responseObserver?.beforeClose ? async (outcome) => {
-        try {
-          await responseObserver.beforeClose?.(outcome);
-        } catch (error) {
-          closeRejected = true;
-          throw error;
-        }
-      } : undefined,
-      onResponseBodyDone: async (outcome) => {
-        logTiming(outcome.upstreamStatus, outcome.kind, outcome.observation);
-        try {
-          await responseObserver?.onDone(outcome);
-        } catch (error) {
-          scheduleAccountingOutcome({
-            requestStatus: "error",
-            providerResult: providerResultForBodyOutcome(outcome),
-            upstreamStatus: outcome.upstreamStatus,
-            errorCode: "xai_file_binding_failed",
-            usage: outcome.usage,
-            observation: outcome.observation
-          });
-          throw error;
-        }
-        const cancelled = outcome.kind === "cancelled";
-        const readFailed = outcome.kind === "error";
-        const accepted = socket
-          ? outcome.upstreamStatus === 101
-          : isSuccess(outcome.upstreamStatus);
-        const status: "ok" | "error" = closeRejected || cancelled || readFailed || !accepted
-          ? "error"
-          : "ok";
-        const errorCode = closeRejected ? "xai_file_binding_failed" : cancelled
-          ? "client_request_aborted"
-          : readFailed
-            ? "provider_response_read_failed"
-            : null;
-        scheduleAccountingOutcome({
-          requestStatus: status,
-          providerResult: providerResultForBodyOutcome(outcome),
+  } : {
+    context: requestContext,
+    observeUsage: plan.usageObserver === "responses",
+    onResponseChunk: responseObserver?.onChunk,
+    waitUntil: (p) => ctx.waitUntil(p),
+    beforeResponseClose: responseObserver?.beforeClose ? async (outcome) => {
+      try {
+        await responseObserver.beforeClose?.(outcome);
+      } catch (error) {
+        closeRejected = true;
+        throw error;
+      }
+    } : undefined,
+    onResponseBodyDone: async (outcome) => {
+      try {
+        await responseObserver?.onDone(outcome);
+      } catch (error) {
+        void attempt.complete({
+          requestStatus: "error",
           upstreamStatus: outcome.upstreamStatus,
-          errorCode,
+          errorCode: "xai_file_binding_failed",
           usage: outcome.usage,
           observation: outcome.observation
         });
+        throw error;
       }
-    };
-    const response = socket
-      ? await forwardTransparentWebSocket(request, deps, target, credentials, forwardOptions)
-      : await forwardTransparentProxy(request, deps, target, credentials, body, forwardOptions);
-    upstreamHeadersAt = deps.now().getTime();
-    if (auditOnHeaders) {
-      const accepted = socket
-        ? response.status === 101
-        : isSuccess(response.status);
-      scheduleAccountingOutcome({
-        requestStatus: accepted ? "ok" : "error",
-        providerResult: accepted ? "accepted" : "rejected",
-        upstreamStatus: response.status,
-        errorCode: null
+      const cancelled = outcome.kind === "cancelled";
+      const readFailed = outcome.kind === "error";
+      const failed = closeRejected || cancelled || readFailed || !accepted(outcome.upstreamStatus);
+      void attempt.complete({
+        requestStatus: failed ? "error" : "ok",
+        upstreamStatus: outcome.upstreamStatus,
+        errorCode: closeRejected ? "xai_file_binding_failed" : cancelled
+          ? "client_request_aborted"
+          : readFailed
+            ? "provider_response_read_failed"
+            : null,
+        usage: outcome.usage,
+        observation: outcome.observation
       });
-      logTiming(response.status, "headers");
-    } else if (!response.body) {
-      logTiming(response.status, "headers");
     }
-    return response;
+  };
+  try {
+    return socket
+      ? await forwardTransparentWebSocket(request, deps, target, credentials, options)
+      : await forwardTransparentProxy(request, deps, target, credentials, body, options);
   } catch (error) {
-    logTiming(
-      error instanceof ProxyUpstreamError ? error.upstreamStatus : null,
-      "transport_error"
-    );
-    if (error instanceof ProxyUpstreamError && error.attempted) {
-      scheduleAccountingOutcome({
-        requestStatus: "error",
-        providerResult: providerResultForProxyError(error),
-        upstreamStatus: error.upstreamStatus,
-        errorCode: error.code ?? null
-      });
-    }
+    failAttemptedProxy(attempt, error);
     throw error;
   }
 }
@@ -345,11 +273,11 @@ export async function beginGrokProviderAttempt(
   return {
     attempt,
     target: upstreamUrl(plan, new URL(request.url)),
-    credentials: npeTransparentCredentials(plan, attempt.credential.accessToken, fallbackIdentityVersion)
+    credentials: grokCredentials(plan, attempt.credential.accessToken, fallbackIdentityVersion)
   };
 }
 
-function npeTransparentCredentials(
+function grokCredentials(
   plan: ExecutionPlan,
   accessToken: string,
   fallbackIdentityVersion: string | null
@@ -374,19 +302,4 @@ function npeTransparentCredentials(
     credentials.extraHeaders = [["Accept-Encoding", "identity"]];
   }
   return credentials;
-}
-
-export function providerResultForBodyOutcome(outcome: ProxyResponseBodyOutcome): ProviderResult {
-  if (outcome.kind !== "completed") {
-    return "transport_error";
-  }
-  return isSuccess(outcome.upstreamStatus) ? "accepted" : "rejected";
-}
-
-function providerResultForProxyError(error: ProxyUpstreamError): ProviderResult {
-  return error.upstreamStatus !== null
-    && error.upstreamStatus >= 300
-    && error.upstreamStatus < 400
-    ? "rejected"
-    : "transport_error";
 }

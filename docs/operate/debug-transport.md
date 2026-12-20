@@ -65,13 +65,13 @@ of the client request ID. The event contains the error category and stage.
 
 ## Codex 502 and transport
 
-Check the Worker `codex_upstream_transport_error` event, its fetch stage and transport trace ID. Check whether an upstream status was received. Confirm whether the connection's TokenAuthority `fresh` read succeeded before classifying credential versus transport failure.
+Check the Worker `provider_upstream_transport_error` event, its fetch stage and transport trace ID. Every Codex, Grok and xAI forwarder emits it for a fetch that failed after dispatch. Check whether an upstream status was received. Confirm whether the connection's TokenAuthority `fresh` read succeeded before classifying credential versus transport failure.
 
-Proxied egress uses only the `EGRESS_PROXY` VPC binding. A recognized `vpc_error` code in the transport event (for example `connection_refused`, `destination_unavailable`, `dns_error`, `connection_read_timeout`) locates the failure between the Worker and the egress proxy, and the VPC Service Metrics show connection errors. Check proxy/cloudflared service health and `egress_request_accepted` in the relevant window. A proxy 403 `invalid_egress_origin` means the request did not name one plain https origin, which a released Worker never sends. Proxy events name the upstream origin, never the request path. Correlate Worker `worker_request_outcome` with egress outcome using the transport trace ID when available.
+Proxied egress uses only the `EGRESS_PROXY` VPC binding. A recognized `vpc_error` code in the transport event (for example `connection_refused`, `destination_unavailable`, `dns_error`, `connection_read_timeout`) locates the failure between the Worker and the egress proxy, and the VPC Service Metrics show connection errors. Check proxy/cloudflared service health and `egress_request_accepted` in the relevant window. A proxy 403 `invalid_egress_origin` means the request did not name one plain https origin, which a released Worker never sends. Proxy events name the upstream origin, never the request path. Correlate the Worker `provider_attempt_outcome` with the egress outcome using the transport trace ID.
 
 Do not blame the ChatGPT account when the egress never accepted the request. Health proves reachability, not a completed model task. Current egress infrastructure and rollback are owned by [release.md](release.md).
 
-For a Codex SSE `error` or `response.failed`, read `worker_request_outcome.upstream_error` alongside `upstream_status` and `terminal_event`. The same fields are available for observed JSON errors. The record includes recognized provider codes and types and the normalized delay from structured `Retry-After` advice when present. Unknown strings are reported as `other`. The error message, response body, and raw headers are excluded. Relay observation failures have their own `observation_error_code` field.
+For a Responses SSE `error` or `response.failed`, read `provider_attempt_outcome.upstream_error` alongside `upstream_status` and `terminal_event`. The same fields are available for observed JSON errors. The record includes recognized provider codes and types and the normalized delay from structured `Retry-After` advice when present. Unknown strings are reported as `other`. The error message, response body, and raw headers are excluded. Relay observation failures have their own `observation_error_code` field.
 
 For a Codex Responses HTTP 200 without a Content-Type, correlate
 `codex_responses_missing_content_type` by `transport_trace_id`. The Worker records
@@ -89,28 +89,39 @@ exact SSE Accept match, the observer recognizes SSE or JSON independently
 on its bounded decoded copy. Read the resulting transport, terminal event and
 usage capture separately. An unknown prefix remains skipped.
 
-The Codex Responses Worker outcome also has `requested_model`. The Worker inspects up to the first 256 KiB of the identity-encoded JSON upload while forwarding the original bytes. It records only a top-level model string that matches public OpenAI model identifiers. The field is absent when the name is unavailable or ambiguous. Treat it as the requested model for that attempt; the request audit's response model comes from the provider response.
+A Codex Responses outcome also carries `requested_model`. The Worker inspects up to the first 256 KiB of the identity-encoded JSON upload while forwarding the original bytes. It records only a top-level model string that matches public OpenAI model identifiers. The field is null when the name is unavailable or ambiguous, and for every other plan. Treat it as the requested model for that attempt; the request audit's response model comes from the provider response.
 
-### Codex Responses ingress counts and completion rate
+## Transport trace correlation
 
-Use Workers Logs for an ingress cohort on the Codex API host. The canonical
-`POST /backend-api/codex/responses` and its `POST /v1/responses` alias share one
-counter. The Worker records `codex_responses_ingress` before key authentication
-and admission, so local denials including credit and authentication
-denials enter the denominator. Requests blocked or disconnected before reaching
-this Worker are outside this measurement.
+Every request that matches an Execution Plan receives a Worker-generated `transport_trace_id` at ingress, never the client-supplied request ID. Its events share that trace and `plan_id`:
 
-Filter logs by the same half-open `ingress_at_ms` range `[start, end)` for all
-four events. Set the log query end late enough to include terminal observations
-for that cohort. Count unique `transport_trace_id` values. Match dispatches,
-local rejections and outcomes to the ingress traces before counting them.
-
-| Measure | Worker event and filter |
+| Event | Meaning |
 | --- | --- |
-| Responses ingress requests | `codex_responses_ingress` |
-| Requests dispatched from the Worker | `codex_responses_upstream_dispatch` |
-| Local rejections | `codex_responses_local_rejection` for an HTTP error generated before egress dispatch. Group by `http_status` for a breakdown. |
-| Confirmed completions | `worker_request_outcome` with `terminal_event = response.completed`, a 2xx `upstream_status` and `client_aborted = false` |
+| `plan_ingress` | The request matched the plan, before key authentication and admission. |
+| `plan_upstream_dispatch` | The forwarder started the upstream fetch, including fetches that later fail. |
+| `plan_local_rejection` | An HTTP error the Worker generated before dispatch. Group by `http_status`. |
+| `provider_attempt_outcome` | The one terminal record of an admitted Provider Attempt. |
+
+A request whose method and path match no plan on its host is rejected with `route_policy_rejection` and a null `plan_id`; it has no ingress trace.
+
+`provider_attempt_outcome` has one metadata-only schema for every provider and transport. It carries the request, plan, user, key, credential and egress identifiers; `status`, `upstream_status`, `error_code` and whether request accounting committed (`accounting_committed`); `ingress_at_ms` and `latency_ms`; the admission timings `auth_ms`, `credential_slot_ms`, `credit_admission_ms` and `request_to_admission_ms`; and the transport observation: `upstream_headers_ms`, first SSE chunk and event, stream duration, bytes and chunks, terminal event, client abort, transport, usage capture, observation status, code and stage, content encoding, `upstream_error` and `requested_model`. Every duration counts from the Worker receiving the request. Null measurement means unobserved, not zero latency. A plan that settles at response headers reports the observation at that moment; its body is not observed.
+
+### Ingress counts and completion rate
+
+Use Workers Logs for an ingress cohort of one plan. The Codex Responses
+canonical `POST /backend-api/codex/responses` and its `POST /v1/responses`
+alias are one plan, `codex.responses`. Ingress is recorded before key
+authentication and admission, so local denials including credit and
+authentication denials enter the denominator. Requests blocked or disconnected
+before reaching this Worker are outside this measurement.
+
+Filter logs by `plan_id` and the same half-open `ingress_at_ms` range
+`[start, end)` for all four events. Set the log query end late enough to include
+terminal observations for that cohort. Count unique `transport_trace_id` values.
+Match dispatches, local rejections and outcomes to the ingress traces before
+counting them. Confirmed Responses completions are `provider_attempt_outcome`
+rows with `terminal_event = response.completed`, a 2xx `upstream_status` and
+`client_aborted = false`.
 
 Overall confirmed completion rate is confirmed completions divided by ingress
 requests. Display it as unavailable for an empty cohort. Unfinished and
@@ -123,8 +134,6 @@ invocation, including retries with the same client-supplied request ID.
 ## Grok and xAI
 
 Grok Models/Responses use the official CLI gateway; direct-task and explicit xAI plans use their exact declared origins. `provider_upstream_transport_error` indicates a fetch failure. An account in `reauth_required` may fail before any fetch, so correlate the selected stored credential rather than only the latest default.
-
-Existing `provider_attempt_timing` exposes metadata-only `auth_ms`, `credential_slot_ms`, `credit_admission_ms`, `request_to_admission_ms`, `provider_headers_ms` and `request_to_upstream_headers_ms`. A fully drained SSE Responses request can also report first-event timing, stream duration, byte count and chunk count. Null measurement means unobserved, not zero latency.
 
 Credit-denied requests must not appear as successful provider attempts. Provider metering observer failure must not be recast as a failed client response. xAI shared-team authority and opaque WebSockets limit what Agency Relay can prove about provider resources or ongoing sessions; do not infer owner isolation from a personal console page.
 

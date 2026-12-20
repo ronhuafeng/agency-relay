@@ -1,4 +1,4 @@
-import { MAX_PROVIDER_CONTROL_RESPONSE_BYTES, forwardProviderControl, replayProviderControlResponse, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, parseJsonObject, unixSecondsToIso, type NpeResponseObserver, beginGrokProviderAttempt } from "./provider-transport";
+import { MAX_PROVIDER_CONTROL_RESPONSE_BYTES, forwardProviderControl, replayProviderControlResponse, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, parseJsonObject, unixSecondsToIso, type ResponseObserver, beginGrokProviderAttempt } from "./provider-transport";
 import { XAI_FILE_ID, bindFileId } from "./file-ownership";
 import { hmacSha256Hex } from "../crypto";
 import { asRecord, nonNegativeIntegerOrNull } from "../records";
@@ -27,7 +27,7 @@ export async function executeVideoStartPlan(
     request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const { upstream, bytes } = await forwardProviderControl(
-    request, deps, target, credentials, attempt, request.body
+    request, deps, requestContext, target, credentials, attempt, request.body
   );
 
   const rejected = rejectedControlResponse(attempt, upstream, bytes);
@@ -42,7 +42,6 @@ export async function executeVideoStartPlan(
   if (!plan.mediaCapability) {
     attempt.complete({
       requestStatus: "error",
-      providerResult: "accepted",
       upstreamStatus: upstream.status,
       errorCode: "video_capability_missing"
     });
@@ -65,7 +64,6 @@ export async function executeVideoStartPlan(
   } catch {
     attempt.complete({
       requestStatus: "error",
-      providerResult: "accepted",
       upstreamStatus: upstream.status,
       errorCode: "video_job_binding_failed"
     });
@@ -102,7 +100,7 @@ export async function executeVideoPollPlan(
     request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
   const { upstream, bytes } = await forwardProviderControl(
-    request, deps, target, credentials, attempt
+    request, deps, requestContext, target, credentials, attempt
   );
 
   const rejected = rejectedControlResponse(attempt, upstream, bytes);
@@ -149,7 +147,6 @@ export async function executeVideoPollPlan(
   if (fileBindingFailed) {
     attempt.complete({
       requestStatus: "error",
-      providerResult: "accepted",
       upstreamStatus: upstream.status,
       errorCode: "xai_file_binding_failed"
     });
@@ -162,7 +159,6 @@ export async function executeVideoPollPlan(
   }
   attempt.complete({
     requestStatus: "ok",
-    providerResult: "accepted",
     upstreamStatus: upstream.status,
     errorCode: null
   });
@@ -237,7 +233,7 @@ export function createTransparentVideoPlanObserver(
   request: Request,
   now: () => Date,
   credentialId: string
-): NpeResponseObserver {
+): ResponseObserver {
   const metadata = createBoundedJsonMetadataObserver();
   return {
     onChunk(chunk) {
