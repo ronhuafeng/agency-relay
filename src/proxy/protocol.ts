@@ -1,5 +1,4 @@
 import { bytesToHex } from "../crypto";
-import { errorResponse } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
 
 export type RoutePolicyReason =
@@ -9,14 +8,6 @@ export type RoutePolicyReason =
 
 const SAFE_PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$/;
 const MAX_LOGGED_PATH_BYTES = 256;
-
-/**
- * Single Relay-owned error exit for plan failures.
- * Client envelope stays OpenAI-compatible.
- */
-export function renderPlanError(error: unknown, requestId: string): Response {
-  return errorResponse(error, requestId);
-}
 
 export async function planPolicyRejection(
   request: Request,

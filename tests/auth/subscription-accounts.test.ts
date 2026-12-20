@@ -7,7 +7,7 @@ import {
 } from "../../src/auth/subscription-accounts";
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
-import type { ExecutionDependencies } from "../../src/types";
+import type { AppDependencies } from "../../src/types";
 import { seedIdentityVersions } from "../support/identity-version";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
 
@@ -381,7 +381,7 @@ function makeSubscriptionFixture(options: { fetch?: typeof fetch } = {}) {
     } as unknown as Env["TOKEN_AUTHORITY"]
   } as Env;
 
-  const deps: ExecutionDependencies = {
+  const deps: AppDependencies = {
     fetch: options.fetch ?? (async () => new Response("{}", { status: 200 })),
     now: () => new Date("2026-07-24T00:00:00.000Z")
   };

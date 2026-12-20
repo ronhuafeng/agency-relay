@@ -5,13 +5,13 @@ import { copyBytes } from "../proxy/byte-stream";
 import { forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
 import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderAttemptOutcome, type ProviderResult } from "../auth/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
-import { type ExecutionDependencies, type RequestContext } from "../types";
+import { type AppDependencies, type RequestContext } from "../types";
 
 export const MAX_PROVIDER_CONTROL_RESPONSE_BYTES = 64 * 1024;
 
 export async function forwardProviderControl(
   request: Request,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   target: URL,
   credentials: ProxyUpstreamCredentials,
   attempt: AdmittedProviderAttempt,
@@ -186,7 +186,7 @@ export interface NpeResponseObserver {
 export async function forwardNpeWithAudit(
   request: Request,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   plan: ExecutionPlan,
   target: URL,
@@ -245,7 +245,6 @@ export async function forwardNpeWithAudit(
     const forwardOptions: ProxyForwardOptions = auditOnHeaders ? {} : {
       observeUsage: observeResponseUsage,
       onResponseChunk: responseObserver?.onChunk,
-      now: deps.now,
       waitUntil: (p) => ctx.waitUntil(p),
       beforeResponseClose: responseObserver?.beforeClose ? async (outcome) => {
         try {
@@ -334,7 +333,7 @@ export async function beginGrokProviderAttempt(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan,

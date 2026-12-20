@@ -4,7 +4,7 @@ import type { AuthenticatedUser } from "../auth/types";
 import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
 import { forwardTransparentWebSocket, ProxyUpstreamError } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
-import type { ExecutionDependencies } from "../types";
+import type { AppDependencies } from "../types";
 import type { FreshAccessToken } from "./types";
 
 type Resource = { kind: "file" | "call"; id: string };
@@ -99,7 +99,7 @@ export async function bindCreatedMedia(
 
 /** A Codex WebSocket: authenticate the upstream handshake, then relay frames unread. */
 export async function forwardCodexWebSocket(
-  request: Request, target: URL, deps: ExecutionDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
+  request: Request, target: URL, deps: AppDependencies, ctx: Pick<ExecutionContext, "waitUntil">,
   attempt: AdmittedProviderAttempt, plan: ExecutionPlan, token: FreshAccessToken
 ) {
   const credentials = {

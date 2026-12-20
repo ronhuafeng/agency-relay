@@ -8,7 +8,7 @@ import { XAI_OBJECT_ID, type ExecutionPlan } from "../plans/execution-plans";
 import { copyBytes } from "../proxy/byte-stream";
 import { ProxyUpstreamError } from "../proxy/adapter";
 import { type AuthenticatedUser } from "../auth/types";
-import { type ExecutionDependencies, type RequestContext } from "../types";
+import { type AppDependencies, type RequestContext } from "../types";
 
 const VIDEO_REQUEST_ID = new RegExp(`^${XAI_OBJECT_ID}$`);
 
@@ -16,7 +16,7 @@ export async function executeVideoStartPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan,
@@ -83,7 +83,7 @@ export async function executeVideoPollPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan,

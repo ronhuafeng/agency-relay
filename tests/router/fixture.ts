@@ -5,7 +5,7 @@ import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
 import type { CodexAuthRefreshResult, CodexToken, FreshAccessToken } from "../../src/codex/types";
-import type { ExecutionDependencies } from "../../src/types";
+import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, MediaUsageSummaryTotals, UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
 import { createTestD1, type TestD1 } from "../support/sqlite-d1";
@@ -28,7 +28,7 @@ export interface Fixture {
     windowId: string | null;
   }>;
   ctx: FakeExecutionContext;
-  deps: ExecutionDependencies;
+  deps: AppDependencies;
 }
 
 export interface FixtureOptions {
@@ -78,7 +78,7 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
   const accountResponses = codexAccountResponses();
   const fetchCalls: Fixture["fetchCalls"] = [];
   const env = fixtureEnv(db, tokenAuthority, options.env);
-  const deps: ExecutionDependencies = {
+  const deps: AppDependencies = {
     fetch: async (input, init) => {
       const url = String(input);
       const headers = new Headers(init?.headers);

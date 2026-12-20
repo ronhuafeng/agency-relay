@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../../src/errors";
-import type { ExecutionDependencies } from "../../src/types";
+import type { AppDependencies } from "../../src/types";
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 
 const mocks = vi.hoisted(() => ({
@@ -521,7 +521,7 @@ function environment(fetchImpl: typeof fetch, prohibitedValues: string[] = []): 
   } as unknown as Env & { _fetch: typeof fetch };
 }
 
-function dependencies(env: Env): ExecutionDependencies {
+function dependencies(env: Env): AppDependencies {
   return {
     fetch: (env as Env & { _fetch: typeof fetch })._fetch,
     now: () => new Date("2026-07-12T00:00:00.000Z")

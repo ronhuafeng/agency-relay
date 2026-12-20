@@ -11,7 +11,7 @@ import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/prov
 import type { AuthenticatedUser } from "../auth/types";
 import type { TransportObservation } from "../proxy/observation";
 import type { FreshAccessToken } from "./types";
-import type { ExecutionDependencies, RequestContext } from "../types";
+import type { AppDependencies, RequestContext } from "../types";
 import { requireFallbackIdentityVersion } from "../plans/identity-version";
 
 const CODEX_SESSION_ID_HEADER = "session-id";
@@ -46,7 +46,7 @@ export async function executeCodexPlan(
   request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   plan: ExecutionPlan
@@ -112,7 +112,7 @@ export async function executeCodexPlan(
 
 function settleCodexTerminal(
   ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   attempt: AdmittedProviderAttempt,
@@ -145,7 +145,7 @@ function settleCodexTerminal(
 }
 
 function logOutcome(
-  deps: ExecutionDependencies,
+  deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
   canonicalCodexAuthId: string | null,

@@ -99,12 +99,9 @@ function nativeCodexIdentity(
   return { originator, userAgent };
 }
 
-/**
- * Models catalog identity applies to the canonical plan path and to its alias,
- * which a caller can reach before the alias is rewritten.
- */
+/** The models catalog at its plan path; an alias is rewritten onto it before any identity is projected. */
 function isCodexModelsCatalog(pathname: string): boolean {
-  return pathname === "/backend-api/codex/models" || pathname === "/v1/models";
+  return pathname === "/backend-api/codex/models";
 }
 
 function nativeGrokIdentity(
