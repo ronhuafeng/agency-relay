@@ -4,7 +4,6 @@ export const larkDocProfile = {
   revision: 1,
   upstream: "https://mcp.feishu.cn/mcp",
   credentialHeader: "X-Lark-MCP-TAT",
-  transport: "request-scoped",
 } as const;
 
 export const LARK_UAT_HEADER = "X-Lark-MCP-UAT";

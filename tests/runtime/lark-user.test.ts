@@ -334,10 +334,10 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(save.status).toBe(200);
     const html=await save.text();
     expect(html.includes("查看和添加评论")&&html.includes("docs:document.comment:create")).toBe(true);
-    const oldForm=await stale.decide("allow",ISSUER,undefined,"legacy-tool-policy-tag");
-    expect(oldForm.status).toBe(200);
+    const oldForm=await stale.decide("allow",ISSUER,reviewed,{feishu_tools:"legacy-tool-policy-tag"});
+    expect(oldForm.status).toBe(400);
     expect(oldForm.headers.has("Location")).toBe(false);
-    expect(await oldForm.text()).toContain('name="feishu_service"');
+    expect(await oldForm.json()).toEqual({error:"invalid_request"});
     expect(await status(await stale.decide("allow",ISSUER,reviewed))).toBe(303);
     // Keep the original access token and its original stored tool snapshot.
     expect(await names(await rpc(personal,"tools/list"))).toEqual(["search-doc","add-comments"]);
