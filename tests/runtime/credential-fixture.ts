@@ -1,7 +1,6 @@
-import { createRequire } from "node:module";
+import {createMiniflare} from "../support/miniflare";
 import { build } from "esbuild";
 
-const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.resolve("wrangler/package.json"))("miniflare");
 
 /** Test-only transport to the unchanged production RPC owner in workerd. */
 export async function credentialFixture(persist?: string) {
@@ -19,12 +18,12 @@ export async function credentialFixture(persist?: string) {
       }};` },
     bundle:true,write:false,format:"esm",platform:"node",external:["cloudflare:workers"],logLevel:"silent"
   });
-  const runtime = new Miniflare(convertV4MiniflareOptions({
+  const runtime = createMiniflare({
     modules:true,script:compiled.outputFiles[0]!.text,compatibilityDate:"2026-06-24",
     bindings:{TOKEN_ENCRYPTION_KEY_V1:"synthetic-runtime-encryption-key"},
     durableObjects:{RUNTIME_CREDENTIALS:{className:"RuntimeCredentials",useSQLite:true}},
     ...(persist ? {resourcePersistencePath:persist} : {})
-  }));
+  });
   const call = async (id:string,method:string,args:unknown[]) => {
     const response = await runtime.dispatchFetch("https://fixture.test/rpc",{method:"POST",body:JSON.stringify({id,method,args})});
     if (!response.ok) throw new Error("Runtime credential RPC rejected");
