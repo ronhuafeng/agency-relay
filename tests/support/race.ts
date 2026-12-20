@@ -33,7 +33,11 @@ export function startRaceWorker<T>(
   data: Record<string, unknown>,
   barrier: { holdAt?: string } = {}
 ): RaceWorker<T> {
-  const started = bundled(module).then((entry) => new Worker(entry, { workerData: { ...data, holdAt: barrier.holdAt } }));
+  let running: Worker | undefined;
+  const started = bundled(module).then((entry) => {
+    running = new Worker(entry, { workerData: { ...data, holdAt: barrier.holdAt } });
+    return running;
+  });
   const ended = started.then((worker) => new Promise<never>((_resolve, reject) => {
     worker.once("error", reject);
     worker.once("exit", (code) => reject(new Error(`Race worker exited ${code} before reporting`)));
@@ -57,7 +61,12 @@ export function startRaceWorker<T>(
     held,
     contending,
     result,
-    release: () => { void started.then((worker) => worker.postMessage("release")); },
+    // Post at once: the caller's next SQL call blocks this thread inside SQLite's busy wait, so a
+    // release deferred to a promise callback would reach the holder only after that wait gave up.
+    release: () => {
+      if (running) running.postMessage("release");
+      else void started.then((worker) => worker.postMessage("release"));
+    },
     stop: async () => { await (await started).terminate(); }
   };
 }
