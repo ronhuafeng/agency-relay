@@ -10,11 +10,11 @@ import {
   retryCredentialCleanup
 } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
-import { surfaceGrantForCreditId } from "../auth/credits";
-import { operatorActor } from "./mutation-audit";
+import { CREDIT_SURFACE_PATTERN, surfaceGrantForCreditId } from "../auth/credits";
+
 import type { OperatorMutationContext } from "./operator-mutations";
 import { readJsonObject, stringArrayField } from "./input";
-import { revokeStoredTokens } from "../auth/token-authority-stub";
+import { tokenAuthority } from "../auth/token-authority-stub";
 import { credentialNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
 
 export async function credentialControlResponse(
@@ -25,13 +25,13 @@ export async function credentialControlResponse(
 ): Promise<Response | null> {
   if (url.pathname === "/admin/credential-defaults" && request.method === "GET") {
     return jsonResponse({
-      defaults: await readAdminCredentialDefaults(env, defaultCredentialProbe(env), operator.now)
+      defaults: await readAdminCredentialDefaults(env, defaultCredentialProbe(env))
     }, { headers: { "Cache-Control": "no-store" } });
   }
-  const setDefault = /^\/admin\/credential-defaults\/(codex|grok|xai)$/.exec(url.pathname);
+  const setDefault = new RegExp(`^/admin/credential-defaults/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
   if (setDefault && request.method === "PUT") {
     const body = await readJsonObject(request);
-    await commitCredentialDefault(env, operatorActor(operator), {
+    await commitCredentialDefault(env, operator.actor, {
       surface_grant: surfaceGrantForCreditId(setDefault[1]!),
       credential_id: requiredTrimmedString(body, "credential_id")
     }, operator.now);
@@ -52,8 +52,8 @@ export async function credentialControlResponse(
   if (request.method !== "POST") {
     throw methodNotAllowed();
   }
-  const actor = operatorActor(operator);
-  const cleanup = () => revokeStoredTokens(env, source, credentialId);
+  const actor = operator.actor;
+  const cleanup = () => tokenAuthority(env, source, credentialId).revoke();
   if (action === "migrate") {
     const body = await readJsonObject(request);
     return jsonResponse(await migrateCredentialBindings(env, actor, {
@@ -70,8 +70,8 @@ export async function credentialControlResponse(
   return jsonResponse(await retryCredentialCleanup(env, actor, { capability_source: source, credential_id: credentialId }, cleanup, operator.now));
 }
 
-export async function serviceAvailabilityResponse(env: Env, now: Date): Promise<Response> {
+export async function serviceAvailabilityResponse(env: Env): Promise<Response> {
   return jsonResponse({
-    services: await readServiceAvailability(env, defaultCredentialProbe(env), now)
+    services: await readServiceAvailability(env, defaultCredentialProbe(env))
   }, { headers: { "Cache-Control": "no-store" } });
 }

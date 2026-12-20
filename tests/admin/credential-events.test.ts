@@ -44,7 +44,7 @@ function fixture() {
   const ctx = { storage, getWebSockets: () => sockets.filter(socket => socket.closes.length === 0).map(socket => socket.webSocket) };
   const events = new CredentialEvents(ctx as unknown as DurableObjectState, env);
   const subscribe = async (id: string, role: "admin" | "user" = "admin", actorId = id) => {
-    seedUser(db, { id, email: `${id}@example.test`, role, login_capable: true, at: now.toISOString() });
+    seedUser(db, { id, email: `${id}@example.test`, role, at: now.toISOString() });
     const token = await createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now);
     const sessionHash = await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token);
     const socket = new Socket({ sessionHash, actorId });
@@ -77,7 +77,7 @@ describe("credential invalidation handler SQL authority", () => {
     const current = await f.subscribe("current-admin");
     if (transition === "demoted") f.db.sqlite.prepare("UPDATE users SET role='user' WHERE id='former-admin'").run();
     if (transition === "expired") f.db.sqlite.prepare("UPDATE console_sessions SET expires_at=? WHERE user_id='former-admin'").run(now.toISOString());
-    if (transition === "mailbox-migrated") f.db.sqlite.prepare("UPDATE users SET email='renamed@example.test',canonical_email='renamed@example.test',console_session_epoch=console_session_epoch+1 WHERE id='former-admin'").run();
+    if (transition === "mailbox-migrated") f.db.sqlite.prepare("UPDATE users SET email='renamed@example.test',console_session_epoch=console_session_epoch+1 WHERE id='former-admin'").run();
     if (transition === "disabled") f.db.sqlite.prepare("UPDATE users SET status='disabled',console_session_epoch=console_session_epoch+1 WHERE id='former-admin'").run();
     if (transition === "session-deleted") f.db.sqlite.prepare("DELETE FROM console_sessions WHERE user_id='former-admin'").run();
     await f.events.publish();

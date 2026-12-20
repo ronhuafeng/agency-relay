@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import { expect, it } from "vitest";
 import { createTestD1 } from "../support/sqlite-d1";
 import { configureRuntimeInstallation, readRuntimeInstallation, readRuntimeAuthority, changeRuntimeInstallation, setRuntimeAccess, readRuntimeOperation } from "../../src/runtime/installations";
@@ -7,15 +7,15 @@ import { credentialFixture } from "./credential-fixture";
 import {commitUserStatus} from "../../src/auth/principal";
 
 const now = new Date("2026-10-13T04:00:00Z");
-const operator: OperatorActor = {actorKind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"runtime-fixture"};
+const operator: Actor = {actorKind:"admin_secret",userId:null,email:null,role:null,requestId:"runtime-fixture"};
 const origin = "https://mcp.example.test";
 
 function setup(options:Parameters<typeof createTestD1>[0]={}) {
   const db = createTestD1(options);
   const env = {DB:db.binding,CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:origin} as Env;
   for (const id of ["member","other","admin"]) db.sqlite.prepare(`INSERT INTO users
-    (id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at)
-    VALUES (?,?,?,'human',?,'active',1,?,?)`).run(id,`${id}@example.test`,`${id}@example.test`,id==="admin"?"admin":"user",now.toISOString(),now.toISOString());
+    (id,email,account_kind,role,status,created_at,updated_at)
+    VALUES (?,?,'human',?,'active',?,?)`).run(id,`${id}@example.test`,id==="admin"?"admin":"user",now.toISOString(),now.toISOString());
   return {db,env};
 }
 
@@ -103,17 +103,17 @@ it("does not let storage expand deployment topology or reuse a retired resource"
 });
 
 it("rejects ineligible member grants and a changed mailbox at commit",async()=>{
-  let move=false;const {db,env}=setup({onBatch:()=>{if(move){move=false;db.sqlite.exec("UPDATE users SET canonical_email='different@example.test' WHERE id='member'");}}});
+  let move=false;const {db,env}=setup({onBatch:()=>{if(move){move=false;db.sqlite.exec("UPDATE users SET email='different@example.test' WHERE id='member'");}}});
   try {
     await configureRuntimeInstallation(env,operator,"google-stitch",now);
-    db.sqlite.exec("INSERT INTO users(id,email,role,status,login_capable,account_kind,display_name,created_at,updated_at) VALUES('service',NULL,'user','active',0,'service','Service','2026-10-13','2026-10-13')");
+    db.sqlite.exec("INSERT INTO users(id,email,role,status,account_kind,display_name,created_at,updated_at) VALUES('service',NULL,'user','active','service','Service','2026-10-13','2026-10-13')");
     await expect(setRuntimeAccess(env,operator,"google-stitch","service",{state:"granted",expectedRevision:0,expiresAt:null},now)).rejects.toMatchObject({code:"runtime_changed"});
-    for(const fields of ["canonical_email='@example.test'","canonical_email='member@outside.test'","status='disabled'"]) {
-      db.sqlite.exec("UPDATE users SET account_kind='human',canonical_email='member@example.test',login_capable=1,status='active' WHERE id='member'");
+    for(const fields of ["email='member@outside.test'","status='disabled'"]) {
+      db.sqlite.exec("UPDATE users SET email='member@example.test',status='active' WHERE id='member'");
       db.sqlite.exec(`UPDATE users SET ${fields} WHERE id='member'`);
       await expect(setRuntimeAccess(env,operator,"google-stitch","member",{state:"granted",expectedRevision:0,expiresAt:null},now)).rejects.toMatchObject({code:"runtime_changed"});
     }
-    db.sqlite.exec("UPDATE users SET status='active',canonical_email='member@example.test' WHERE id='member'");
+    db.sqlite.exec("UPDATE users SET status='active',email='member@example.test' WHERE id='member'");
     move=true;
     await expect(setRuntimeAccess(env,operator,"google-stitch","member",{state:"granted",expectedRevision:0,expiresAt:null},now)).rejects.toMatchObject({code:"runtime_changed"});
   } finally {db.close();}
@@ -177,9 +177,9 @@ it.each(["role","epoch","mailbox"])("rejects an administrator %s change at commi
   let armed=false;
   const {db,env}=setup({onBatch:()=>{
     if(!armed)return;armed=false;
-    db.sqlite.exec(kind==="role"?"UPDATE users SET role='user' WHERE id='admin'":kind==="epoch"?"UPDATE users SET console_session_epoch=1 WHERE id='admin'":"UPDATE users SET canonical_email='changed@example.test' WHERE id='admin'");
+    db.sqlite.exec(kind==="role"?"UPDATE users SET role='user' WHERE id='admin'":kind==="epoch"?"UPDATE users SET console_session_epoch=1 WHERE id='admin'":"UPDATE users SET email='changed@example.test' WHERE id='admin'");
   }});
-  const actor:OperatorActor={...operator,actorKind:"access",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
+  const actor:Actor={...operator,actorKind: "console",userId:"admin",email:"admin@example.test",role:"admin",sessionEpoch:0};
   try {
     await configureRuntimeInstallation(env,actor,"google-stitch",now);
     armed=true;

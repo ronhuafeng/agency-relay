@@ -31,7 +31,7 @@ The default is a per-member allowance, not one pooled organization budget. Chang
 
 Explicit Unlimited enables the surface with no Agency Relay credit ceiling. A positive finite allowance enables it until the recorded cap is reached. A finite zero cap still admits a zero-charge operation and rejects a positive charge. Disabled, and a missing final policy, reject every charge including zero. Positive allowance with consumed credit at the cap means exhausted, not disabled.
 
-Read models expose mode, effective allowance, source (`personal`/`organization`/`unconfigured`), consumed credits, remaining credits, period start and reset time for all three surfaces. Unlimited and Disabled have a null allowance; an unconfigured final policy is Disabled. Finite remaining credit is `max(0, allowance - consumed)`. Missing database reads are errors/unavailable, not successful zero balances.
+Read models expose mode, effective allowance, source (`personal`/`organization`), consumed credits, remaining credits, period start and reset time for every surface. The organization default exists for every surface, so a final policy always resolves; a missing default is a read failure and fails admission closed. Unlimited and Disabled have a null allowance. Finite remaining credit is `max(0, allowance - consumed)`. Missing database reads are errors/unavailable, not successful zero balances.
 
 Policy updates change the current monthly cap and subsequent admission; they do not grant an additional amount or rewrite historical consumption. Example: consumed 70, old cap 100, new cap 80 -> remaining 10. Lowering the cap to 50 leaves consumed 70 and remaining zero. Restoring inheritance does not erase those 70 credits.
 
@@ -66,33 +66,34 @@ conditional increment creates no fact; a fact-write failure rolls back the
 increment. Zero-charge operations still check entitlement but do not create a
 charged-admission fact.
 
-The first fact-backed debit freezes the period's previous consumption as its
-Opening Credit Balance. New periods start at zero. A period without fact-backed
-admissions retains its existing consumption as an uncaptured historical balance.
-No request identity, terminal result or provider measurement is fabricated for
-that balance. A writer that changes a captured counter without a fact creates
-an explicit reconciliation difference; the reader does not absorb it into the
-opening balance.
-
-For the same user, surface and UTC month:
+Every period starts at zero, and every positive debit in it has its admission
+fact. For the same user, surface and UTC month:
 
 ```text
-consumed credits = opening credits + recorded admission credits
+consumed credits = recorded admission credits
 recorded admission credits = terminal-confirmed credits + terminal-unconfirmed credits
 ```
 
-The first equality is a checked invariant, not a derived definition of the
-opening balance after capture. Terminal-unconfirmed means no retained terminal
+The first equality is a checked invariant: a writer that changes the counter
+without a fact breaks it, and the reader reports both totals rather than
+absorbing the difference. Terminal-unconfirmed means no retained terminal
 confirmation; do not label it running, failed, refundable or unattempted without
 separate evidence. The terminal confirmation commits with the matching audit
-and Responses aggregate, never with another Credit debit. It survives normal
-request-audit retention. Provider usage remains a separate measurement.
+and Responses aggregate, never with another Credit debit. Provider usage remains
+a separate measurement.
 
-Existing credit reads expose source-qualified reconciliation totals, the opening
-balance capture flag and a signed balance difference. Database read failure
-remains unavailable, not a balanced zero. Historical consumption is visible but
-does not acquire request-level coverage. A debit without a receipt, such as one made by a rolled-back Worker serving
-recovery traffic, does not satisfy the reconciliation contract.
+Existing credit reads expose source-qualified reconciliation totals. Database
+read failure remains unavailable, not a balanced zero. A debit without a
+receipt, such as one made by a rolled-back Worker serving recovery traffic, does
+not satisfy the reconciliation contract.
+
+Admission facts are kept while a reader needs them: the current credit period,
+the [request-audit retention](usage.md#retention-and-safe-operations) window for
+a retained request's detail, and the seven-day key lookup. The scheduled cleanup
+deletes older facts, oldest first in bounded batches, so a large backlog drains
+over several daily runs; their lookup entries go with them. Counters of past
+periods are deleted by the same cleanup. A terminal confirmation therefore
+lasts as long as its admission fact, not beyond it.
 
 `charged_admissions` counts receipt records; `recorded_admission_credits` sums
 their frozen charges. `admitted_attempts` is the existing monthly counter and
@@ -129,10 +130,8 @@ to correlate each charged admission with a tested invocation. Counts alone
 cannot distinguish unrelated traffic.
 
 Require real text and successful terminal completion for positive tasks, a real
-provider rejection for the negative model case, preserved opening balances,
-exact per-surface admission and terminal deltas, and zero balance differences.
-The first receipted charge freezes the opening balance, so its capture flag may
-change from false to true; a captured opening must not change afterwards. Poll
+provider rejection for the negative model case, exact per-surface admission and
+terminal deltas, and consumed credits equal to recorded admission credits. Poll
 only readback for bounded asynchronous persistence; never repeat a paid
 operation to obtain a pass. Concurrent unrelated use of the dedicated identity,
 or a UTC month rollover during the proof, makes the result inconclusive, not

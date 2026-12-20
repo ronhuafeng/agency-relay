@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import { expect, it } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { verifyConsoleAccess } from "../../src/auth/authenticate";
@@ -7,7 +7,7 @@ import { seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
-const actor: OperatorActor = { actorKind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "session-boundary" };
+const actor: Actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "session-boundary" };
 const request = (token: string) => new Request("https://admin.example.test/me", { headers: { Cookie: `__Host-agency-console=${token}` } });
 
 it("invalidates existing browser sessions on mailbox migration without relinking the user", async () => {
@@ -102,7 +102,7 @@ for (const transition of ["email", "disable"] as const) {
       const change = transition === "email" ? commitUserEmail(env, actor, principal.id, "after@example.com", now) : commitUserStatus(env, actor, principal.id, "disabled", now);
       await expect(change).rejects.toThrow("synthetic audit abort");
       expect(await verifyConsoleAccess(request(token), env, now)).toEqual(principal);
-      expect(db.sqlite.prepare("SELECT canonical_email, status, console_session_epoch FROM users WHERE id = ?").get(principal.id)).toEqual({ canonical_email: "before@example.com", status: "active", console_session_epoch: 0 });
+      expect(db.sqlite.prepare("SELECT email, status, console_session_epoch FROM users WHERE id = ?").get(principal.id)).toEqual({ email: "before@example.com", status: "active", console_session_epoch: 0 });
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action IN ('user.email', 'user.disable')").get()).toEqual({ count: 0 });
     } finally { db.close(); }
   });
@@ -142,14 +142,14 @@ it("rejects a concurrent stale rename without recording a false previous email",
 });
 
 for (const action of ["role", "status"] as const) {
-  it(`does not count an off-domain or non-login admin for last-admin ${action}`, async () => {
+  it(`does not count an off-domain or disabled admin for last-admin ${action}`, async () => {
     const db = createTestD1();
     const env = { DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-session-pepper", CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
     try {
       const admin = await resolveConsolePrincipal(env, "admin@example.com", now);
       db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(admin.id);
-      seedUser(db, { id: "outside", email: "outside@other.test", role: "admin", login_capable: true, at: "t" });
-      seedUser(db, { id: "dormant", email: "dormant@example.com", canonical_email: "dormant@example.com", role: "admin", at: "t" });
+      seedUser(db, { id: "outside", email: "outside@other.test", role: "admin", at: "t" });
+      seedUser(db, { id: "disabled", email: "disabled@example.com", role: "admin", status: "disabled", at: "t" });
       const change = action === "role" ? commitUserRole(env, actor, admin.id, "user", now) : commitUserStatus(env, actor, admin.id, "disabled", now);
       await expect(change).rejects.toMatchObject({ code: "last_active_admin" });
       expect(db.sqlite.prepare("SELECT role,status,console_session_epoch FROM users WHERE id = ?").get(admin.id)).toEqual({ role: "admin", status: "active", console_session_epoch: 0 });
@@ -165,7 +165,7 @@ it("rejects old actor authority after email migration or disable-enable at lifec
     const other = await resolveConsolePrincipal(env, "other@example.com", now);
     const target = await resolveConsolePrincipal(env, "target@example.com", now);
     db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id IN (?, ?)").run(admin.id, other.id);
-    const staleActor: OperatorActor = { actorKind: "access", email: admin.email, subject: null, userId: admin.id, role: "admin", sessionEpoch: admin.sessionEpoch, requestId: "stale-actor" };
+    const staleActor: Actor = { actorKind: "console", email: admin.email, userId: admin.id, role: "admin", sessionEpoch: admin.sessionEpoch, requestId: "stale-actor" };
     await commitUserStatus(env, actor, admin.id, "disabled", now);
     await commitUserStatus(env, actor, admin.id, "active", now);
     await expect(commitUserEmail(env, staleActor, target.id, "new@example.com", now)).rejects.toMatchObject({ code: "admin_required" });
@@ -188,32 +188,24 @@ it("domain or collision rejection preserves the old session and produces no succ
   } finally { db.close(); }
 });
 
-it("rejects a mailbox that another account without login already holds, even for the same target", async () => {
-  const db = createTestD1();
-  const env = { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
-  try {
-    seedUser(db, { id: "dormant-a", email: "same@example.com", canonical_email: "same@example.com", at: "t" });
-    seedUser(db, { id: "dormant-b", email: "SAME@example.com", canonical_email: "same@example.com", at: "t" });
-    await expect(commitUserEmail(env, actor, "dormant-a", "same@example.com", now)).rejects.toMatchObject({ code: "email_conflict" });
-    expect(db.sqlite.prepare("SELECT id,login_capable,console_session_epoch FROM users ORDER BY id").all()).toEqual([
-      { id: "dormant-a", login_capable: 0, console_session_epoch: 0 }, { id: "dormant-b", login_capable: 0, console_session_epoch: 0 }
-    ]);
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
-  } finally { db.close(); }
-});
-
-it.each(["bad\u0001@example.com", "bad\u00a0@example.com", "Äda@example.com"])("does not count a malformed or noncanonical mailbox as administrator authority: %j", async badEmail => {
+// A malformed or noncanonical mailbox never confers administrator authority: either the
+// users table refuses to store it, or a stored one is not counted as an administrator.
+it.each(["bad\u0001@example.com", "bad\u00a0@example.com", "Bad@example.com"])("does not count a malformed or noncanonical mailbox as administrator authority: %j", async badEmail => {
   const db = createTestD1();
   const env = { DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-session-pepper", CONSOLE_EMAIL_DOMAIN: "example.com" } as Env;
   try {
-    seedUser(db, { id: "invalid", email: badEmail, canonical_email: badEmail, login_capable: true, at: "t" });
-    seedUser(db, { id: "real", email: "real@example.com", login_capable: true, at: "t" });
-    db.sqlite.exec("UPDATE users SET role = 'admin'");
+    seedUser(db, { id: "real", email: "real@example.com", role: "admin", at: "t" });
+    let stored = true;
+    try {
+      seedUser(db, { id: "invalid", email: badEmail, role: "admin", at: "t" });
+    } catch (error) {
+      expect(String(error)).toContain("CHECK constraint failed");
+      stored = false;
+    }
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE id = 'invalid'").get()).toEqual({ count: stored ? 1 : 0 });
     await expect(commitUserRole(env, actor, "real", "user", now)).rejects.toMatchObject({ code: "last_active_admin" });
     await expect(commitUserStatus(env, actor, "real", "disabled", now)).rejects.toMatchObject({ code: "last_active_admin" });
     expect(db.sqlite.prepare("SELECT status, role, console_session_epoch FROM users WHERE id = 'real'").get()).toEqual({ status: "active", role: "admin", console_session_epoch: 0 });
-    const { isOrganizationLoginUser } = await import("../../src/auth/principal");
-    expect(isOrganizationLoginUser(env, { canonical_email: badEmail, login_capable: 1 })).toBe(false);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });

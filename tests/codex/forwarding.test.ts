@@ -751,8 +751,13 @@ describe("Codex forwarding", () => {
         { terminal_event: "completed", response_model: "gpt-5.4", total_tokens: 17 },
         { terminal_event: "incomplete", response_model: "gpt-5.4", total_tokens: 0 },
         { terminal_event: "completed", response_model: "gpt-5.4", total_tokens: null },
-        { terminal_event: null, response_model: "N/A", observation_error_code: "response_observation_premature_eof" },
-        { terminal_event: null, response_model: "N/A", observation_error_code: "response_observation_skipped" }
+        { terminal_event: null, response_model: "N/A" },
+        { terminal_event: null, response_model: "N/A" }
+      ]);
+      // The observation failure is reported by the request's outcome event, not stored in the audit row.
+      expect(outcomes.slice(3)).toMatchObject([
+        { observation_error_code: "response_observation_premature_eof" },
+        { observation_error_code: "response_observation_skipped" }
       ]);
       const query = {mode: "day" as const, day: "2026-06-24", user_id: user.id, limit: 1};
       const counts = {requests: 5, ok_requests: 5, error_requests: 0, terminal_measurements: 3,

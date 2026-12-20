@@ -64,7 +64,7 @@ Visible Usage pages read their current scoped Agency Relay ledgers in the backgr
 
 Credit reconciliation uses committed admission facts, not reconstructed charges
 from terminal audit counts or today's plan prices. [Credit operations](credits.md#fact-backed-reconciliation)
-owns that invariant and its opening-balance coverage. A terminal confirmation can
+owns that invariant and how long admission facts are kept. A terminal confirmation can
 exist without provider usage; a missing confirmation does not establish zero
 Credit consumption. Responses totals count committed terminal outcomes, including
 errors, only on observed Responses plans. They do not count every admitted route.
@@ -139,7 +139,7 @@ Observation follows the client-driven transparent stream. It does not retain pro
 
 The member's **My subscriptions** detail groups retained Codex Responses attempts by the physical personal connection and key used at execution time, not the key's current binding. It reads `request_audit`, not a second ledger. For every subtotal it shows how many requests supplied a provider token total; zero is valid, missing is unknown. This is **Relay-observed** traffic only, not a lifetime total, ChatGPT account balance, external usage or a forecast of remaining plan allowance. An unreported reset/allowance stays unavailable. Duplicate terminal events for one physical attempt do not add another measurement. A new HTTP attempt is a new request, not an idempotent replay merely because a client reused an ID. Existing authorized organization reporting is separate from who may spend against a personal plan.
 
-`request_audit` is bounded request metadata; durable reporting uses daily ledgers. `video_jobs` and Files HMAC state enforce their specific lifecycle/ownership contract, not billing. Do not reuse request-retention cleanup to erase canonical member or audit history without a separately owned retention policy.
+`request_audit` is bounded request metadata; durable reporting uses daily ledgers. The same scheduled cleanup deletes [credit admission facts](credits.md#fact-backed-reconciliation) no reader still needs. `video_jobs` and Files HMAC state enforce their specific lifecycle/ownership contract, not billing. Do not reuse request-retention cleanup to erase canonical member or audit history without a separately owned retention policy.
 
 Schema/debug work may use read-only D1 queries. Routine humans use scoped console reporting. Required data-read failures render unavailable, not normal zero usage. Store only sanitized request IDs, counts, coverage, timestamps and verdicts in release evidence.
 

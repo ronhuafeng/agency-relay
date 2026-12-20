@@ -1,19 +1,26 @@
 import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
-import { isOrganizationLoginUser, organizationDomain } from "./principal";
-import { generateId, nowIso } from "../crypto";
+import { nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
-import { HttpError, adminRequired, userNotFound } from "../errors";
-import { ISSUABLE_SURFACE_GRANTS, type ExecutionPlan } from "../plans/execution-plans";
+import { operatorAuditStatement } from "./audit";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
+import { HttpError, userNotFound } from "../errors";
+import { ISSUABLE_SURFACE_GRANTS, PROVIDER_RELAY_PROFILES, type ExecutionPlan } from "../plans/execution-plans";
 
 import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 
-export const CREDIT_SURFACE_IDS = ["codex", "grok", "xai"] as const;
-export type CreditSurfaceId = typeof CREDIT_SURFACE_IDS[number];
+export type CreditSurfaceId = keyof typeof PROVIDER_RELAY_PROFILES;
+/** Every issuable surface, in the order of the provider relay profiles. */
+export const CREDIT_SURFACE_IDS = Object.keys(PROVIDER_RELAY_PROFILES) as CreditSurfaceId[];
 export type SurfaceGrant = ExecutionPlan["surfaceGrant"];
-export type CreditSource = "personal" | "organization" | "unconfigured";
+/** Regular-expression alternation of the surface ids, for route grammars. */
+export const CREDIT_SURFACE_PATTERN = CREDIT_SURFACE_IDS.join("|");
+export function isCreditSurfaceId(value: string): value is CreditSurfaceId {
+  return Object.hasOwn(PROVIDER_RELAY_PROFILES, value);
+}
+export const CREDIT_SURFACE_GRANTS: SurfaceGrant[] = CREDIT_SURFACE_IDS.map(id => PROVIDER_RELAY_PROFILES[id].surfaceGrant);
+export type CreditSource = "personal" | "organization";
 export type CreditMode = "unlimited" | "limited" | "disabled";
 
 export const XAI_SHARED_PROVIDER_AUTHORITY =
@@ -41,52 +48,43 @@ export interface SurfaceCreditState {
   admitted_attempts: number;
   last_seen_at: string | null;
   remaining_credits: number | null;
+  /** The period's admission records. Their credits sum to `consumed_credits`. */
   reconciliation: {
-    opening_credits: number;
-    opening_balance_captured: boolean;
     recorded_admission_credits: number;
     terminal_confirmed_credits: number;
     terminal_unconfirmed_credits: number;
-    balance_difference: number;
     charged_admissions: number;
     terminal_confirmed_admissions: number;
   };
 }
 
-// A person's own policy for a surface replaces the organization default as a whole.
-const personalPolicy = (column: "mode" | "monthly_allowance") => `(
-  SELECT ${column} FROM user_surface_credit_policies
-  WHERE user_id = ?1 AND surface_grant = ?2
-)`;
-const ORGANIZATION_ALLOWANCE = `(
-  SELECT monthly_allowance FROM organization_surface_credit_defaults
-  WHERE surface_grant = ?2
-)`;
-const RESOLVED_MODE = `COALESCE(
-  ${personalPolicy("mode")},
-  CASE WHEN ${ORGANIZATION_ALLOWANCE} IS NOT NULL THEN 'limited' ELSE 'disabled' END
-)`;
-/** The cap of a limited mode. NULL when the resolved mode is unlimited or disabled. */
-const RESOLVED_ALLOWANCE = `CASE
-  WHEN ${personalPolicy("mode")} IS NOT NULL THEN ${personalPolicy("monthly_allowance")}
-  ELSE ${ORGANIZATION_ALLOWANCE}
-END`;
+/**
+ * The policy in force for a person on a surface: their own policy replaces the organization
+ * default as a whole. The organization default is a limited allowance and exists for every
+ * surface. `user` and `surface` are SQL expressions; `user` appears once.
+ */
+function resolvedPolicySql(user: string, surface: string): string {
+  return `(SELECT mode, monthly_allowance, source FROM (
+    SELECT mode, monthly_allowance, 'personal' AS source, 0 AS rank FROM user_surface_credit_policies
+    WHERE user_id = ${user} AND surface_grant = ${surface}
+    UNION ALL
+    SELECT 'limited', monthly_allowance, 'organization', 1 FROM organization_surface_credit_defaults
+    WHERE surface_grant = ${surface}
+  ) ORDER BY rank LIMIT 1)`;
+}
+/** Resolved mode and cap for user ?1 on surface ?2. The cap is set only for a limited mode. */
+const RESOLVED_MODE = `(SELECT mode FROM ${resolvedPolicySql("?1", "?2")})`;
+const RESOLVED_ALLOWANCE = `(SELECT monthly_allowance FROM ${resolvedPolicySql("?1", "?2")})`;
 
-/** Positive issuance is allowed for explicit Unlimited or a positive finite cap. */
+/** Positive issuance is allowed for explicit Unlimited or a positive finite cap. Binds the user once. */
 export function sqlSurfaceEntitled(surfaceExpression: string): string {
-  return `(COALESCE(
-    (SELECT CASE mode WHEN 'unlimited' THEN 1 WHEN 'disabled' THEN 0 ELSE monthly_allowance > 0 END
-       FROM user_surface_credit_policies
-      WHERE user_id = ? AND surface_grant = ${surfaceExpression}),
-    (SELECT monthly_allowance > 0 FROM organization_surface_credit_defaults
-      WHERE surface_grant = ${surfaceExpression}),
-    0
-  ) = 1)`;
+  return `(COALESCE((SELECT mode = 'unlimited' OR (mode = 'limited' AND monthly_allowance > 0)
+    FROM ${resolvedPolicySql("?", surfaceExpression)}), 0) = 1)`;
 }
 
 export function surfaceGrantForCreditId(surfaceId: string): `surface:${CreditSurfaceId}` {
-  if (!CREDIT_SURFACE_IDS.includes(surfaceId as CreditSurfaceId)) {
-    throw new HttpError(400, "Surface must be codex, grok, or xai", "invalid_request_error", "invalid_surface");
+  if (!isCreditSurfaceId(surfaceId)) {
+    throw new HttpError(400, `Surface must be ${CREDIT_SURFACE_IDS.join(", ")}`, "invalid_request_error", "invalid_surface");
   }
   const grant = `surface:${surfaceId}` as `surface:${CreditSurfaceId}`;
   if (!ISSUABLE_SURFACE_GRANTS.has(grant)) {
@@ -116,73 +114,52 @@ export async function listSurfaceCreditStates(
   const periodStart = monthlyPeriodStart(now);
   const resetAt = monthlyResetAt(now);
   const result = await env.DB.prepare(
-    `WITH surfaces(surface_grant) AS (
-       VALUES ('surface:codex'), ('surface:grok'), ('surface:xai')
-     ), admissions AS (
+    `WITH admissions AS (
        SELECT surface_grant, SUM(credit_charge) AS credits,
          SUM(CASE WHEN terminal_confirmed = 1 THEN credit_charge ELSE 0 END) AS confirmed_credits,
          COUNT(*) AS attempts, SUM(terminal_confirmed) AS confirmed_attempts
-       FROM credit_admissions WHERE user_id = ? AND period_start = ?
+       FROM credit_admissions WHERE user_id = ?1 AND period_start = ?2
        GROUP BY surface_grant
+     ), resolved AS (
+       SELECT surfaces.value AS surface_grant, surfaces.key AS position,
+         (SELECT mode FROM ${resolvedPolicySql("?1", "surfaces.value")}) AS mode,
+         (SELECT monthly_allowance FROM ${resolvedPolicySql("?1", "surfaces.value")}) AS monthly_allowance,
+         (SELECT source FROM ${resolvedPolicySql("?1", "surfaces.value")}) AS source
+       FROM json_each(?3) AS surfaces
      )
      SELECT
-       surfaces.surface_grant AS surface_grant,
-       COALESCE(personal.mode,
-         CASE WHEN organization.surface_grant IS NOT NULL THEN 'limited' ELSE 'disabled' END) AS mode,
-       CASE
-         WHEN personal.user_id IS NOT NULL THEN personal.monthly_allowance
-         ELSE organization.monthly_allowance
-       END AS monthly_allowance,
-       CASE
-         WHEN personal.user_id IS NOT NULL THEN 'personal'
-         WHEN organization.surface_grant IS NOT NULL THEN 'organization'
-         ELSE 'unconfigured'
-       END AS source,
+       resolved.surface_grant, resolved.mode, resolved.monthly_allowance, resolved.source,
        COALESCE(usage.consumed_credits, 0) AS consumed_credits,
        COALESCE(usage.admitted_attempts, 0) AS admitted_attempts,
        usage.last_seen_at AS last_seen_at,
-       COALESCE(usage.opening_credits, usage.consumed_credits, 0) AS opening_credits,
-       usage.opening_credits IS NOT NULL AS opening_balance_captured,
        COALESCE(admissions.credits, 0) AS recorded_admission_credits,
        COALESCE(admissions.confirmed_credits, 0) AS terminal_confirmed_credits,
        COALESCE(admissions.attempts, 0) AS charged_admissions,
        COALESCE(admissions.confirmed_attempts, 0) AS terminal_confirmed_admissions
-     FROM surfaces
-     LEFT JOIN user_surface_credit_policies AS personal
-       ON personal.user_id = ? AND personal.surface_grant = surfaces.surface_grant
-     LEFT JOIN organization_surface_credit_defaults AS organization
-       ON organization.surface_grant = surfaces.surface_grant
+     FROM resolved
      LEFT JOIN user_surface_credit_usage AS usage
-       ON usage.user_id = ?
-      AND usage.surface_grant = surfaces.surface_grant
-      AND usage.period_start = ?
-     LEFT JOIN admissions ON admissions.surface_grant = surfaces.surface_grant
-     ORDER BY surfaces.surface_grant`
-  ).bind(userId, periodStart, userId, userId, periodStart).all<{
+       ON usage.user_id = ?1 AND usage.surface_grant = resolved.surface_grant AND usage.period_start = ?2
+     LEFT JOIN admissions ON admissions.surface_grant = resolved.surface_grant
+     ORDER BY resolved.position`
+  ).bind(userId, periodStart, JSON.stringify(CREDIT_SURFACE_GRANTS)).all<{
     surface_grant: SurfaceGrant;
-    mode: CreditMode;
+    mode: CreditMode | null;
     monthly_allowance: number | null;
-    source: CreditSource;
+    source: CreditSource | null;
     consumed_credits: number;
     admitted_attempts: number;
     last_seen_at: string | null;
-    opening_credits: number;
-    opening_balance_captured: number;
     recorded_admission_credits: number;
     terminal_confirmed_credits: number;
     charged_admissions: number;
     terminal_confirmed_admissions: number;
   }>();
   return (result.results ?? []).map((row) => {
+    if (row.mode === null || row.source === null) throw creditReadUnavailable();
     const consumed = finiteAllowance(row.consumed_credits);
     const allowance = row.monthly_allowance === null ? null : finiteAllowance(row.monthly_allowance);
-    const opening = finiteAllowance(row.opening_credits);
     const recorded = finiteAllowance(row.recorded_admission_credits);
     const confirmed = finiteAllowance(row.terminal_confirmed_credits);
-    const difference = consumed - opening - recorded;
-    if (!Number.isSafeInteger(difference)) {
-      throw new HttpError(503, "Credit reconciliation is unavailable.", "server_error", "credit_read_unavailable");
-    }
     return {
       user_id: userId,
       surface_grant: row.surface_grant,
@@ -196,12 +173,9 @@ export async function listSurfaceCreditStates(
       last_seen_at: row.last_seen_at,
       remaining_credits: row.mode === "limited" && allowance !== null ? Math.max(0, allowance - consumed) : null,
       reconciliation: {
-        opening_credits: opening,
-        opening_balance_captured: row.opening_balance_captured === 1,
         recorded_admission_credits: recorded,
         terminal_confirmed_credits: confirmed,
         terminal_unconfirmed_credits: finiteAllowance(recorded - confirmed),
-        balance_difference: difference,
         charged_admissions: finiteAllowance(row.charged_admissions),
         terminal_confirmed_admissions: finiteAllowance(row.terminal_confirmed_admissions)
       }
@@ -227,7 +201,7 @@ export async function listOrganizationCreditDefaults(env: Env): Promise<Array<{
 
 export async function commitPersonalCreditPolicy(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   input: {
     user_id: string;
     surface_grant: SurfaceGrant;
@@ -277,7 +251,7 @@ export async function commitPersonalCreditPolicy(
 
 export async function clearPersonalCreditPolicy(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   input: { user_id: string; surface_grant: SurfaceGrant; previous_monthly_allowance: number | null },
   now = new Date()
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
@@ -310,7 +284,7 @@ export interface OrganizationCreditDefaultChange {
 
 export async function commitOrganizationCreditDefaults(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   input: readonly OrganizationCreditDefaultChange[],
   now = new Date()
 ): Promise<Array<{ surface_grant: SurfaceGrant; monthly_allowance: number; shared_provider_authority?: string }>> {
@@ -319,7 +293,6 @@ export async function commitOrganizationCreditDefaults(
     throw new HttpError(400, "Provide distinct supported organization defaults.", "invalid_request_error", "invalid_credit_defaults");
   }
   for (const row of input) { assertMonthlyAllowance(row.monthly_allowance); assertMonthlyAllowance(row.expected_monthly_allowance); }
-  assertCreditActor(env, actor);
   const at = nowIso(now);
   const requested = JSON.stringify(input);
   const results = await env.DB.batch([
@@ -350,7 +323,7 @@ export async function commitOrganizationCreditDefaults(
     }, at, {whenChanged: index === 0 ? input.length : 1}))
   ]);
   if (d1ChangeCount(results[0]) !== input.length || results.slice(1).some(result => d1ChangeCount(result) !== 1)) {
-    await assertCurrentCreditAdmin(env, actor);
+    await assertCurrentAdmin(env, actor);
     throw new HttpError(409, "Organization defaults changed. Read current defaults before saving.", "invalid_request_error", "credit_defaults_changed");
   }
   return input.map(({surface_grant,monthly_allowance}) => withXaiAuthority({surface_grant,monthly_allowance}));
@@ -377,6 +350,11 @@ export async function assertIssuanceEntitlement(
   }
 }
 
+/**
+ * Admits one attempt's Credit Charge, bound to the API key and credential captured at
+ * admission. For Codex and xAI the same statement rechecks that binding (and the xAI grant),
+ * so a concurrent rebind can never spend against another credential.
+ */
 export async function consumeSurfaceCredits(
   env: Env,
   input: {
@@ -384,10 +362,10 @@ export async function consumeSurfaceCredits(
     surface_grant: SurfaceGrant;
     plan_id: string;
     credit_charge: number;
-    attempt_id?: string;
+    attempt_id: string;
+    key_id: string;
+    credential_id: string;
     lookup_hash?: string | null;
-    key_id?: string;
-    credential_id?: string;
     personal_credential_generation?: number;
   },
   now = new Date()
@@ -395,13 +373,11 @@ export async function consumeSurfaceCredits(
   if (!Number.isSafeInteger(input.credit_charge) || input.credit_charge < 0) {
     throw new Error(`Invalid Credit Charge for ${input.plan_id}`);
   }
-  // Recheck both the grant and the captured key binding at the admission
-  // snapshot. A concurrent rebind must never spend against the former team.
   const xai = input.surface_grant === XAI_SURFACE;
   const codex = input.surface_grant === "surface:codex";
   const generation = input.personal_credential_generation ?? null;
   const client = generation === null ? null : CODEX_OAUTH.clientId;
-  const bound = [input.key_id ?? null, input.credential_id ?? null, ...(codex ? [generation, client] : [])];
+  const bound = [input.key_id, input.credential_id, ...(codex ? [generation, client] : [])];
   const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
@@ -417,11 +393,8 @@ export async function consumeSurfaceCredits(
       AND ((${generation} IS NULL AND a.kind = 'shared')
         OR ${personalCodexUsableSql("a.id", "k.user_id", client, generation)})
   )`;
-  // Only the execution-plan path has a captured binding and can dispatch.
-  // Keep account-only non-dispatch Credit operations (e.g. service accounting)
-  // compatible. Supplying any Codex binding identity opts into a full check.
   // A shared pause still applies at slot selection, not retroactively.
-  const protectedSurface = xai || (codex && (input.key_id != null || input.credential_id != null || generation !== null));
+  const protectedSurface = xai || codex;
   const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant,
     protectedSurface ? {
       sql: accessSql("?3", "?4", "?5", "?6"), bindings: bound,
@@ -434,30 +407,28 @@ export async function consumeSurfaceCredits(
   }
   const periodStart = monthlyPeriodStart(now);
   const timestamp = nowIso(now);
-  const attemptId = input.attempt_id ?? generateId("audit");
   const lookup = input.lookup_hash ? [env.DB.prepare(
     `INSERT INTO credit_admission_lookups (attempt_id, lookup_hash, admitted_at)
      SELECT ?, ?, ? WHERE changes() = 1`
-  ).bind(attemptId, input.lookup_hash, timestamp)] : [];
+  ).bind(input.attempt_id, input.lookup_hash, timestamp)] : [];
   const [admission, receipt] = await env.DB.batch([env.DB.prepare(
     `INSERT INTO user_surface_credit_usage
-       (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at, opening_credits)
-     SELECT ?1, ?2, ?3, ?4, 1, ?5, 0
+       (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at)
+     SELECT ?1, ?2, ?3, ?4, 1, ?5
      WHERE ${protectedSurface ? accessSql("?6", "?7", "?8", "?9") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
         OR (
           ${RESOLVED_MODE} = 'limited'
-          AND ?4 <= (${RESOLVED_ALLOWANCE}) - COALESCE((
+          AND ?4 <= ${RESOLVED_ALLOWANCE} - COALESCE((
             SELECT consumed_credits FROM user_surface_credit_usage
             WHERE user_id = ?1 AND surface_grant = ?2 AND period_start = ?3
           ), 0)
         ))
      ON CONFLICT(user_id, surface_grant, period_start) DO UPDATE SET
-       opening_credits = COALESCE(user_surface_credit_usage.opening_credits, user_surface_credit_usage.consumed_credits),
        consumed_credits = user_surface_credit_usage.consumed_credits + excluded.consumed_credits,
        admitted_attempts = user_surface_credit_usage.admitted_attempts + 1,
        last_seen_at = excluded.last_seen_at
      WHERE ${RESOLVED_MODE} = 'unlimited'
-        OR user_surface_credit_usage.consumed_credits + excluded.consumed_credits <= (${RESOLVED_ALLOWANCE})`
+        OR user_surface_credit_usage.consumed_credits + excluded.consumed_credits <= ${RESOLVED_ALLOWANCE}`
   ).bind(
     input.user_id,
     input.surface_grant,
@@ -469,7 +440,7 @@ export async function consumeSurfaceCredits(
     `INSERT INTO credit_admissions
        (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
-  ).bind(attemptId, input.user_id, input.key_id ?? null,
+  ).bind(input.attempt_id, input.user_id, input.key_id,
     input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp), ...lookup]);
   if (d1ChangeCount(admission) === 1 && d1ChangeCount(receipt) === 1) return;
   const resolved = await readState();
@@ -477,24 +448,30 @@ export async function consumeSurfaceCredits(
   throw surfaceExhausted(input, now);
 }
 
-export async function consumeExecutionPlanCredits(
-  env: Env,
-  userId: string,
-  plan: ExecutionPlan,
-  now: Date,
-  identity: { attemptId: string; keyId: string; credentialId: string; lookupHash?: string | null; personalCredentialGeneration?: number }
-): Promise<void> {
-  await consumeSurfaceCredits(env, {
-    user_id: userId,
-    surface_grant: plan.surfaceGrant,
-    plan_id: plan.id,
-    credit_charge: plan.creditCharge,
-    attempt_id: identity.attemptId,
-    key_id: identity.keyId,
-    lookup_hash: identity.lookupHash,
-    personal_credential_generation: identity.personalCredentialGeneration,
-    credential_id: identity.credentialId
-  }, now);
+/** Rows deleted by one bounded statement, and statements per cleanup run. */
+const PRUNE_BATCH = 10_000;
+const PRUNE_STATEMENTS = 30;
+
+/**
+ * Deletes admission records older than `cutoff`, the earliest instant any reader still needs,
+ * and usage counters of past periods. Admissions are deleted oldest first in bounded
+ * statements (rowid follows insertion), so one run never holds a long write; a backlog
+ * drains over several runs. Lookups cascade.
+ */
+export async function pruneCreditHistory(env: Env, cutoff: string, now: Date): Promise<{ admissions: number; usage: number }> {
+  if (cutoff > `${monthlyPeriodStart(now)}T00:00:00.000Z`) throw new Error("Credit history cutoff is inside the current period");
+  let admissions = 0;
+  for (let statement = 0; statement < PRUNE_STATEMENTS; statement += 1) {
+    const deleted = d1ChangeCount(await env.DB.prepare(
+      `DELETE FROM credit_admissions WHERE rowid IN (
+         SELECT rowid FROM credit_admissions WHERE admitted_at < ? ORDER BY rowid LIMIT ?)`
+    ).bind(cutoff, PRUNE_BATCH).run());
+    admissions += deleted;
+    if (deleted < PRUNE_BATCH) break;
+  }
+  const usage = d1ChangeCount(await env.DB.prepare("DELETE FROM user_surface_credit_usage WHERE period_start < ?")
+    .bind(monthlyPeriodStart(now)).run());
+  return { admissions, usage };
 }
 
 export function monthlyPeriodStart(now: Date): string {
@@ -518,7 +495,7 @@ export function assertMonthlyAllowance(value: number): void {
 
 async function commitCreditMutation(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   input: {
     statement: (authority: string) => string;
     bindings: unknown[];
@@ -528,7 +505,6 @@ async function commitCreditMutation(
   },
   at: string
 ): Promise<boolean> {
-  assertCreditActor(env, actor);
   const results = await env.DB.batch([
     prepareCreditStatement(env, actor, input),
     operatorAuditStatement(env, actor, {
@@ -536,31 +512,14 @@ async function commitCreditMutation(
     }, at, { whenChanged: 1 })
   ]);
   const changed = d1ChangeCount(results[results.length - 1]) === 1;
-  if (!changed) await assertCurrentCreditAdmin(env, actor);
+  if (!changed) await assertCurrentAdmin(env, actor);
   if (!changed && input.action === "credit_policy.set") throw new HttpError(409, "The policy change was rejected. Review current authority and try again.", "invalid_request_error", "credit_policy_rejected");
   return changed;
 }
-function assertCreditActor(env: Env, actor: OperatorActor): void {
-  if (actor.actorKind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, {account_kind:"human",login_capable:1,canonical_email:actor.email}))) throw creditAdminRequired();
-}
-function prepareCreditStatement(env: Env, actor: OperatorActor, step: {statement:(authority:string)=>string;bindings:unknown[]}): D1PreparedStatement {
-  const snapshot = `?${step.bindings.length + 1}`;
-  const authority = actor.actorKind === "admin_secret" ? "1 = 1" : `EXISTS (
-    SELECT 1 FROM users AS actor WHERE actor.id = json_extract(${snapshot}, '$.id')
-      AND actor.account_kind = 'human' AND actor.role = 'admin' AND actor.status = 'active'
-      AND actor.login_capable = 1 AND actor.canonical_email = json_extract(${snapshot}, '$.email')
-      AND actor.console_session_epoch = json_extract(${snapshot}, '$.epoch')
-      AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = json_extract(${snapshot}, '$.domain')
-  )`;
-  return env.DB.prepare(step.statement(authority)).bind(...step.bindings, ...(actor.actorKind === "admin_secret" ? [] : [JSON.stringify({id:actor.userId,email:actor.email,epoch:actor.sessionEpoch ?? 0,domain:organizationDomain(env)})]));
-}
-async function assertCurrentCreditAdmin(env: Env, actor: OperatorActor): Promise<void> {
-  if (actor.actorKind === "admin_secret") return;
-  const current = await env.DB.prepare("SELECT account_kind, canonical_email, login_capable, role, status, console_session_epoch FROM users WHERE id = ?").bind(actor.userId).first<{account_kind:string;canonical_email:string;login_capable:number;role:string;status:string;console_session_epoch:number}>();
-  if (!current || current.role !== "admin" || current.status !== "active" || !isOrganizationLoginUser(env,current) || current.canonical_email !== actor.email || current.console_session_epoch !== (actor.sessionEpoch ?? 0)) throw creditAdminRequired();
-}
-function creditAdminRequired(): HttpError {
-  return adminRequired();
+/** The statement's authority fragment follows its own parameters. */
+function prepareCreditStatement(env: Env, actor: Actor, step: {statement:(authority:string)=>string;bindings:unknown[]}): D1PreparedStatement {
+  return env.DB.prepare(step.statement(currentAdminSql(step.bindings.length + 1)))
+    .bind(...step.bindings, ...currentAdminBindings(env, actor));
 }
 
 export function creditStateEntitlesIssuance(state: SurfaceCreditState): boolean {

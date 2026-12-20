@@ -1,11 +1,12 @@
 import { sharedCredentialSql } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "./audit";
+import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, credentialNotFound } from "../errors";
-import { notifyCredentialChange } from "../control/credential-notifications";
+import { notifyCredentialChange } from "./credential-notifications";
 import { CREDENTIAL_COLUMNS, type CredentialRow } from "./credentials";
-import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
 /** Set administrative admission only. Provider writes own credential health.
  * The mutation, success audit and authoritative readback share one D1 batch.
@@ -13,16 +14,16 @@ import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthorit
  */
 export async function commitCredentialAdmission(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   credentialId: string,
   admissionState: CredentialRow["admission_state"],
   now = new Date()
 ): Promise<CredentialRow> {
-  const authority = serviceAdminAuthorityBindings(env, actor);
+  const authority = currentAdminBindings(env, actor);
   const at = nowIso(now);
   const results = await env.DB.batch([
     env.DB.prepare(`UPDATE credentials SET admission_state = ?
-      WHERE id = ? AND ${sharedCredentialSql("chatgpt")} AND ${serviceAdminAuthoritySql}`)
+      WHERE id = ? AND ${sharedCredentialSql("chatgpt")} AND ${currentAdminSql()}`)
       .bind(admissionState, credentialId, ...authority),
     operatorAuditStatement(env, actor, {
       action: admissionState === "paused" ? "credential.chatgpt_pause" : "credential.chatgpt_resume",
@@ -31,11 +32,11 @@ export async function commitCredentialAdmission(
       meta: { admission_state: admissionState }
     }, at, { whenChanged: 1 }),
     env.DB.prepare(`SELECT ${CREDENTIAL_COLUMNS} FROM credentials
-      WHERE id = ? AND ${sharedCredentialSql("chatgpt")} AND ${serviceAdminAuthoritySql}`)
+      WHERE id = ? AND ${sharedCredentialSql("chatgpt")} AND ${currentAdminSql()}`)
       .bind(credentialId, ...authority)
   ]);
   if (d1ChangeCount(results[0]) !== 1 || d1ChangeCount(results[1]) !== 1) {
-    await assertServiceAdmin(env, actor);
+    await assertCurrentAdmin(env, actor);
     throw credentialNotFound();
   }
   const credential = results[2]?.results?.[0] as CredentialRow | undefined;

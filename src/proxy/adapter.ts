@@ -1,7 +1,7 @@
 import { HttpError } from "../errors";
 import { EGRESS_CONTROL_HEADERS, TRANSPORT_TRACE_HEADER } from "../egress/fetch";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
-import type { ProviderAttemptOutcome } from "../auth/provider-attempt";
+import type { ProviderAttemptOutcome } from "./provider-attempt";
 import {
   classifyResponse,
   createObservation,

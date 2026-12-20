@@ -73,12 +73,12 @@ async function personalKey(f: Fixture) {
       return { ok: true, value: { access_token: "fixture_token", upstream_account_id: "account_fixture" } };
     }
   });
-  seedUser(f.db, { id: owner, email: owner + "@example.com", login_capable: true });
+  seedUser(f.db, { id: owner, email: owner + "@example.com" });
   const at = f.deps.now().toISOString();
   seedCredential(f.db, { id: connection, kind: "personal", label: owner, at });
   seedPersonalConnection(f.db, { credential_id: connection, owner_user_id: owner, client_id: CODEX_OAUTH.clientId, subject: "subject_" + owner });
   const key = await issueMemberKey(f.env, {
-    actorKind: "access", userId: owner, role: "user", email: owner + "@example.com", subject: null, sessionEpoch: 0, requestId: null
+    actorKind: "console", userId: owner, role: "user", email: owner + "@example.com", sessionEpoch: 0, requestId: null
   }, owner, { name: "dispatch key", personal_codex_id: connection, surfaces: ["codex"] }, f.deps.now());
   return key.token;
 }

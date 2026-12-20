@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { commitIssuedKey } from "../../src/auth/api-keys";
@@ -19,15 +19,14 @@ import { createConsoleSession } from "../../src/auth/console-session";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 const AT = NOW.toISOString();
-const ACTOR: OperatorActor = {
+const ACTOR: Actor = {
   actorKind: "admin_secret",
   email: null,
-  subject: null,
   userId: null,
   role: null,
   requestId: "req_defaults"
 };
-const ACCESS_ACTOR: OperatorActor = { ...ACTOR, actorKind: "access", role: "admin", userId: "admin_user", email: "admin@example.com" };
+const ACCESS_ACTOR: Actor = { ...ACTOR, actorKind: "console", role: "admin", userId: "admin_user", email: "admin@example.com" };
 
 describe("credential defaults and retirement", () => {
   it("previews each connection's own defaults and never addresses one as the other provider", async () => {
@@ -66,7 +65,7 @@ describe("credential defaults and retirement", () => {
       sql.prepare(`UPDATE credentials SET status=? WHERE id='old'`).run(status);
     } });
     sql = sqlite;
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     if (source === "chatgpt") seedCredential(sqlite, { id: "old", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     else seedCredential(sqlite, { id: "old", capability_source: "grok", at: AT });
     let cleared = false;
@@ -85,7 +84,7 @@ describe("credential defaults and retirement", () => {
       if (demoted) sql.exec("UPDATE users SET role='user' WHERE id='admin_user'");
     } });
     sql = sqlite;
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "old", status: "revoked", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     let cleared = false;
     const outcome = disconnectCredential(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "old" }, async () => { cleared = true; }, NOW);
@@ -98,7 +97,7 @@ describe("credential defaults and retirement", () => {
 
   it("rolls back metadata and does not clear tokens when the disconnect success audit fails", async () => {
     const { env, sqlite } = fixture();
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "old", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     sqlite.exec(`CREATE TRIGGER fail_disconnect_audit BEFORE INSERT ON operator_mutation_audit
       WHEN NEW.action='credential.disconnect' BEGIN SELECT RAISE(ABORT,'synthetic disconnect audit failure'); END;`);
@@ -114,7 +113,7 @@ describe("credential defaults and retirement", () => {
     ["codex", false], ["codex", true], ["grok", false], ["grok", true], ["xai", false], ["xai", true]
   ] as const)("requires explicit disconnect before cleanup of a retiring %s credential (bound=%s)", async (surface, bound) => {
     const { env, sqlite } = fixture();
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     const source = surface === "codex" ? "chatgpt" : "grok";
     if (source === "chatgpt") seedCredential(sqlite, { id: "old", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     else seedCredential(sqlite, { id: "old", capability_source: "grok", at: AT });
@@ -132,7 +131,7 @@ describe("credential defaults and retirement", () => {
 
   it.each(["codex", "grok", "xai"] as const)("recovers failed cleanup of a revoked %s credential without changing its status or bindings", async surface => {
     const { env, sqlite } = fixture();
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     const source = surface === "codex" ? "chatgpt" : "grok";
     if (source === "chatgpt") seedCredential(sqlite, { id: "old", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     else seedCredential(sqlite, { id: "old", capability_source: "grok", at: AT });
@@ -158,10 +157,10 @@ describe("credential defaults and retirement", () => {
     ["demotion", "UPDATE users SET role = 'user' WHERE id = 'admin_user'"],
     ["disable", "UPDATE users SET status = 'disabled' WHERE id = 'admin_user'"],
     ["session invalidation", "UPDATE users SET console_session_epoch = 1 WHERE id = 'admin_user'"],
-    ["mailbox change", "UPDATE users SET canonical_email = 'changed@example.com', email = 'changed@example.com' WHERE id = 'admin_user'"]
+    ["mailbox change", "UPDATE users SET email = 'changed@example.com' WHERE id = 'admin_user'"]
   ])("rejects an in-flight default change after administrator %s", async (_name, change) => {
     const { env, sqlite } = fixture();
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "codex_a", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     const token = await createConsoleSession(env, { id: "admin_user", email: "admin@example.com", sessionEpoch: 0 }, NOW);
     const request = new Request("https://admin.example.test/admin/ui/credential-defaults/codex", {
@@ -193,7 +192,7 @@ describe("credential defaults and retirement", () => {
     let sql!: DatabaseSync;
     const { env, sqlite } = fixture({ onBatch: () => sql.exec(change) });
     sql = sqlite;
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "codex_old", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     seedCredential(sqlite, { id: "codex_new", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     seedKey(sqlite, { id: "key_old", user_id: "user_a", key_prefix: "key_old", key_hash: "hash_old", family_id: "family:key_old", at: AT, bindings: { "surface:codex": "codex_old" } });
@@ -211,7 +210,7 @@ describe("credential defaults and retirement", () => {
     let sql!: DatabaseSync;
     const { env, sqlite } = fixture({ onBatch: () => sql.exec("UPDATE users SET status = 'disabled' WHERE id = 'admin_user'") });
     sql = sqlite;
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "codex_a", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     let cleared = false;
     await expect(disconnectCredential(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "codex_a" }, async () => { cleared = true; }, NOW)).rejects.toMatchObject({ status: 403 });
@@ -222,7 +221,7 @@ describe("credential defaults and retirement", () => {
 
   it("rejects cleanup retry with an invalidated administrator session before external cleanup", async () => {
     const { env, sqlite } = fixture();
-    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", login_capable: true, at: AT });
+    seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "codex_a", status: "revoked", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
     sqlite.exec("UPDATE users SET console_session_epoch = 1 WHERE id = 'admin_user'");
     let cleared = false;
@@ -249,7 +248,7 @@ describe("credential defaults and retirement", () => {
       .toEqual({ credential_id: "codex_a" });
     expect(sqlite.prepare("SELECT key_hash, scopes, user_id FROM api_keys WHERE id = 'key_old'").get())
       .toEqual({ key_hash: "hash_old", scopes: '["surface:codex"]', user_id: "user_a" });
-    const selected = await selectIssuanceDefaults(env, ["surface:codex", "surface:xai"], async () => undefined, NOW);
+    const selected = await selectIssuanceDefaults(env, ["surface:codex", "surface:xai"], async () => undefined);
     expect(selected).toEqual([
       { surface_grant: "surface:codex", credential_id: "codex_b" },
       { surface_grant: "surface:xai", credential_id: "grok_a" }
@@ -263,11 +262,11 @@ describe("credential defaults and retirement", () => {
     expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual(auditsBeforeRejectedDefault);
     await expect(selectIssuanceDefaults(env, ["surface:grok"], async () => {
       throw new Error("secret-account-grok_a");
-    }, NOW)).rejects.toMatchObject({
+    })).rejects.toMatchObject({
       code: "credential_default_unavailable",
       message: expect.not.stringContaining("grok_a")
     });
-    const member = await readServiceAvailability(env, async () => undefined, NOW);
+    const member = await readServiceAvailability(env, async () => undefined);
     expect(member.map((service) => service.surface)).toEqual(["codex", "grok", "xai"]);
     expect(JSON.stringify(member)).not.toContain("codex_b");
     expect(JSON.stringify(member)).not.toContain("grok_a");
@@ -288,7 +287,7 @@ describe("credential defaults and retirement", () => {
     expect(preview.provider_resources_not_migrated).toContain("does not move");
     expect(JSON.stringify(preview)).not.toContain("hash_keep");
 
-    await expect(disconnectCredential(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old" }, async () => undefined, NOW))
+    await expect(disconnectCredential(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old" }, async () => undefined))
       .rejects.toMatchObject({ code: "credential_disconnect_blocked" });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "active" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit WHERE action = 'credential.disconnect' AND result = 'ok'").get())
@@ -320,7 +319,7 @@ describe("credential defaults and retirement", () => {
       copy_bindings_from_api_key_id: "key_keep"
     }, NOW)).rejects.toMatchObject({ code: "replacement_bindings_unavailable" });
 
-    await expect(disconnectCredential(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "codex_old", force: true }, async () => undefined, NOW))
+    await expect(disconnectCredential(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "codex_old", force: true }, async () => undefined))
       .rejects.toMatchObject({ status: 403 });
     const partial = await disconnectCredential(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old", force: true }, async () => {
       throw new Error("cleanup failed");
@@ -328,7 +327,7 @@ describe("credential defaults and retirement", () => {
     expect(partial).toMatchObject({ completion: "partial", d1_status: "revoked", token_cleanup: "failed", recovery: "retry_cleanup" });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
     const auditsBeforeRetry = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get() as { count: number };
-    const retried = await retryCredentialCleanup(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old" }, async () => undefined, NOW);
+    const retried = await retryCredentialCleanup(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old" }, async () => undefined);
     expect(retried).toMatchObject({ completion: "complete", d1_status: "revoked", token_cleanup: "cleared" });
     const auditsAfterRetry = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get();
     expect(auditsAfterRetry).toEqual({ count: auditsBeforeRetry.count + 1 });
@@ -442,7 +441,7 @@ describe("credential default routes", () => {
 function fixture(options: Parameters<typeof createTestD1>[0] = {}): { env: Env; sqlite: DatabaseSync } {
   const testDb = createTestD1(options);
   onTestFinished(() => testDb.close());
-  seedUser(testDb, { id: "user_a", email: "a@example.com", login_capable: true, at: AT });
+  seedUser(testDb, { id: "user_a", email: "a@example.com", at: AT });
   setAllowance(testDb, 10);
   return { sqlite: testDb.sqlite, env: { DB: testDb.binding, CONSOLE_EMAIL_DOMAIN: "example.com", ADMIN_DASHBOARD_HOST: "admin.example.test", API_KEY_HASH_PEPPER: "synthetic-test-pepper" } as Env };
 }

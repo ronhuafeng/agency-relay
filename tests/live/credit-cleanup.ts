@@ -56,7 +56,7 @@ export async function withCreditCleanup(
     if (result.status !== 200 || !isRecord(result.json) || !Array.isArray(result.json.states)) throw new Error();
     for (const surface of ["codex", "grok"]) {
       const state = result.json.states.find((row) => isRecord(row) && row.surface_grant === `surface:${surface}`);
-      if (!isRecord(state) || (state.source !== "organization" && state.source !== "unconfigured")) throw new Error();
+      if (!isRecord(state) || state.source !== "organization") throw new Error();
     }
   });
   if (failures.length > 0) {

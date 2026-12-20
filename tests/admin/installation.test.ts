@@ -25,7 +25,7 @@ describe("shared authenticated console installation", () => {
 
   it.each(["user", "admin"] as const)("serves only exact shared resources to an active %s", async role => {
     const f = makeFixture();
-    seedUser(f.db, { id: "viewer", email: "viewer@example.com", role, login_capable: true });
+    seedUser(f.db, { id: "viewer", email: "viewer@example.com", role });
     const token = await consoleCookie(f, "viewer@example.com");
     const call = (path: string, cookie = true, origin = ORIGIN) => handleRequest(new Request(`${origin}${path}`, { headers: cookie ? { Cookie: `__Host-agency-console=${token}` } : {} }), f.env, f.ctx, f.deps);
     for (const path of DASHBOARD_APP_PATHS) {
@@ -73,8 +73,8 @@ describe("shared authenticated console installation", () => {
 
   it("keeps an administrator's personal HTML separate and current-role home authoritative", async () => {
     const f = makeFixture();
-    seedUser(f.db, { id: "viewer", email: "viewer@example.com", role: "admin", login_capable: true });
-    seedUser(f.db, { id: "other", email: "other-private@example.com", role: "user", login_capable: true });
+    seedUser(f.db, { id: "viewer", email: "viewer@example.com", role: "admin" });
+    seedUser(f.db, { id: "other", email: "other-private@example.com", role: "user" });
     const token = await consoleCookie(f, "viewer@example.com");
     const call = (path: string) => handleRequest(new Request(`${ORIGIN}${path}`, { headers: { Cookie: `__Host-agency-console=${token}` } }), f.env, f.ctx, f.deps);
     const own = await call(memberHref("keys"));

@@ -10,7 +10,7 @@ async function consoleWrite(
   const headers = new Headers();
   if (input.token !== null) {
     const existing = await fixture.env.DB.prepare(
-      "SELECT id FROM users WHERE canonical_email = 'operator@example.com' AND login_capable = 1"
+      "SELECT id FROM users WHERE email = 'operator@example.com' AND account_kind = 'human'"
     ).first();
     if (existing) headers.set("Cookie", `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}`);
   }

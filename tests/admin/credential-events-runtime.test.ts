@@ -38,8 +38,8 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     const database: D1Database = await runtime.getD1Database("DB");
     await applyMigrations(database);
     // Miniflare's D1 has no synchronous SQLite handle, so these two rows are written through D1.
-    await database.prepare(`INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,created_at,updated_at)
-      VALUES ('admin','admin@example.test','admin@example.test','admin','active','human',1,'2026-06-24T00:00:00.000Z','2026-06-24T00:00:00.000Z')`).run();
+    await database.prepare(`INSERT INTO users (id,email,role,status,account_kind,created_at,updated_at)
+      VALUES ('admin','admin@example.test','admin','active','human','2026-06-24T00:00:00.000Z','2026-06-24T00:00:00.000Z')`).run();
     await database.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
       VALUES ('synthetic-account','chatgpt','ChatGPT','active','2026-06-24T00:00:00.000Z','2026-06-24T00:00:00.000Z')`).run();
     const env = { ...bindings, DB: database } as Env;

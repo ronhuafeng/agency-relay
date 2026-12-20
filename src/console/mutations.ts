@@ -6,32 +6,34 @@ import {readRuntimeInstallation} from "../runtime/installations";
 import {runtimeAdminHref} from "./runtime-location";
 import { setXaiAccess } from "../auth/xai-access";
 import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, capabilitySourceField } from "../control/input";
-import { revokeStoredTokens, tokenAuthority } from "../auth/token-authority-stub";
+import { tokenAuthority } from "../auth/token-authority-stub";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
 import {runtimeInstallations} from "../runtime/profiles";
 import { isDashboardPageToken } from "./dashboard-page";
-import { type AdminIdentity } from "../auth/authenticate";
 import { readTokenResult } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
-import { userRole, userStatus } from "../auth/principal";
+import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, userRole, userStatus } from "../auth/principal";
+import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
+import { commitServiceOwner } from "../auth/service-delegation";
+import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
-import { operatorActor } from "../control/mutation-audit";
+
 import { adminDashboardResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import { beginCredentialOAuth, completeCredentialOAuth, createCredential, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, issueApiKey, issueReplacementApiKey, refreshCredential, setCredentialAdmission, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setUserStatus, setUserRole, setOrganizationCreditDefaults, changeUserEmail } from "../control/operator-mutations";
+import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
-import { assertServiceAdmin } from "../auth/service-accounts";
+import { assertCurrentAdmin, type Actor } from "../auth/actor";
 import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
 import { getUser, getApiKeyById } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
-import { CREDIT_SURFACE_IDS, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
+import { CREDIT_SURFACE_IDS, CREDIT_SURFACE_PATTERN, isCreditSurfaceId, commitOrganizationCreditDefaults, surfaceGrantForCreditId, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 
 export async function routeDashboardUiMutation(
   request: Request,
@@ -39,7 +41,7 @@ export async function routeDashboardUiMutation(
   url: URL,
   deps: AppDependencies,
   requestContext: RequestContext,
-  admin: AdminIdentity
+  admin: Actor
 ): Promise<Response> {
   if (request.method !== "POST") {
     throw methodNotAllowed();
@@ -49,7 +51,7 @@ export async function routeDashboardUiMutation(
     throw adminAuthRequired();
   }
 
-  const operator = operatorMutationContext(env, deps, admin, requestContext);
+  const operator = operatorMutationContext(env, deps, admin);
   const runtime=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
   if(runtime) {
     if(url.search)throw invalidRuntimeOperation();
@@ -73,7 +75,7 @@ export async function routeDashboardUiMutation(
         delete body.review;
         const selected=runtimeToolNames(body);
         const domains=await readLarkOpenApiDomains();
-        const installation=await readRuntimeInstallation(env,operatorActor(operator),runtime[1]!);
+        const installation=await readRuntimeInstallation(env,admin,runtime[1]!);
         if(installation.profile!=="lark.doc"||installation.phase!=="ready"||!installation.feishu_tools
           ||installation.state==="unconfigured"||installation.state==="retired"||String(installation.revision)!==body.expectedRevision) {
           throw new HttpError(409,"Read current tool settings.","invalid_request_error","runtime_changed");
@@ -82,12 +84,12 @@ export async function routeDashboardUiMutation(
         const main=createElement(RuntimeToolsReview,{installation,domains,selected,operationId:crypto.randomUUID()});
         return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",nonce,main}),200,nonce);
       }
-      await mutateRuntimeInstallation(env,operatorActor(operator),runtime[1]!,body,operator.now);
+      await mutateRuntimeInstallation(env,admin,runtime[1]!,body,operator.now);
       flash={kind:"runtime_changed",return_url,message:"工具服务已更新。"};
     } catch(error) {
       if(body.action==="tools"&&error instanceof HttpError&&error.code==="runtime_changed") {
         // A browser can repeat a POST after losing the socket before the response headers.
-        const current=await readRuntimeInstallation(env,operatorActor(operator),runtime[1]!).catch(()=>null);
+        const current=await readRuntimeInstallation(env,admin,runtime[1]!).catch(()=>null);
         if(!current||current.operation_id===body.operationId) {
           return consoleUnknownOutcome(return_url,"这次工具变更结果尚未确认。请读取当前配置，核对开放的工具。","查看当前配置");
         }
@@ -106,7 +108,7 @@ export async function routeDashboardUiMutation(
   }
   const body = await readFormObject(request);
 
-  const credentialDefault = /^\/admin\/ui\/credential-defaults\/(codex|grok|xai)$/.exec(url.pathname);
+  const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
   if (credentialDefault || retirementTask) {
     const credentialId = retirementTask ? decodeURIComponent(retirementTask[1]!) : undefined;
@@ -114,7 +116,7 @@ export async function routeDashboardUiMutation(
     if (source === null) throw credentialNotFound();
     const surface = credentialDefault?.[1];
     const grant = surface ? `surface:${surface}` as OrganizationSurface : undefined;
-    const credentialActorValue = operatorActor(operator);
+    const credentialActorValue = admin;
     try {
       requireConfirmation(body, "Credential change");
       let flash: DashboardMutationFlash;
@@ -124,13 +126,13 @@ export async function routeDashboardUiMutation(
         flash = {kind:"credential_default",surface_grant:grant,credential_id:id};
       } else if (retirementTask![2] === "migrate") {
         const defaults = (stringArrayField(body,"default_surfaces") ?? []).map(value => {
-          if (!["codex","grok","xai"].includes(value)) throw new HttpError(400,"Invalid surface","invalid_request_error","invalid_surface");
+          if (!isCreditSurfaceId(value)) throw new HttpError(400,"Invalid surface","invalid_request_error","invalid_surface");
           return `surface:${value}` as OrganizationSurface;
         });
         const migration = await migrateCredentialBindings(env, credentialActorValue, {capability_source:source!,credential_id:credentialId!,replacement_credential_id:requiredTrimmedString(body,"replacement_credential_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
         flash = {kind:"credential_migrated",capability_source:source!,credential_id:credentialId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
       } else {
-        const completion = await retryCredentialCleanup(env,credentialActorValue,{capability_source:source!,credential_id:credentialId!},() => revokeStoredTokens(env,source!,credentialId!),operator.now);
+        const completion = await retryCredentialCleanup(env,credentialActorValue,{capability_source:source!,credential_id:credentialId!},() => tokenAuthority(env,source!,credentialId!).revoke(),operator.now);
         flash = {kind:"credential_cleanup",capability_source:source!,credential_id:credentialId!,token_cleanup:completion.token_cleanup};
       }
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,200,undefined,...mutationReturn(body));
@@ -148,7 +150,7 @@ export async function routeDashboardUiMutation(
   if (url.pathname === "/admin/ui/users") {
     const email = nullableStringField(body, "email") ?? "";
     try {
-      const user = await createOrganizationUser(operator, email);
+      const user = await commitHumanUser(env, admin, email, operator.now);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "user_created", user_id: user.id, email: user.email });
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
@@ -166,7 +168,7 @@ export async function routeDashboardUiMutation(
     const id = decodeURIComponent(ownerMatch[1]!);
     try {
       requireConfirmation(body,"Change service owner; credentials unchanged");
-      await assignServiceOwner(operator,id,ownerInput(body));
+      await commitServiceOwner(env,admin,id,ownerInput(body),operator.now);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"service_owner_changed",user_id:id},200,stringField(body,"person_return"));
     } catch (error) {
       assertHtmlMutationError(error, [400, 403, 409]);
@@ -180,7 +182,7 @@ export async function routeDashboardUiMutation(
     // Normalize only when committing so a rejected draft stays editable as typed.
     const displayName = typeof body.display_name === "string" ? body.display_name : "";
     try {
-      const user = id ? await renameServiceAccount(operator, id, displayName) : await createServiceAccount(operator, displayName);
+      const user = id ? await commitServiceName(env, admin, id, displayName, operator.now) : await commitServiceAccount(env, admin, displayName, operator.now);
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200, stringField(body, "person_return"));
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, href: "/login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
@@ -237,7 +239,7 @@ export async function routeDashboardUiMutation(
     }, 200, stringField(body, "key_return"));
   }
 
-  const bindingMatch = /^\/admin\/ui\/keys\/([^/]+)\/credential-bindings\/(codex|grok|xai)$/.exec(url.pathname);
+  const bindingMatch = new RegExp(`^/admin/ui/keys/([^/]+)/credential-bindings/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
   if (bindingMatch) {
     const keyId = decodeURIComponent(bindingMatch[1]);
     const surface = bindingMatch[2];
@@ -275,14 +277,14 @@ export async function routeDashboardUiMutation(
     try {
       if (action === "role") {
         const role = userRole(requiredTrimmedString(body, "role"));
-        await setUserRole(operator, userId, role);
+        await commitUserRole(env, admin, userId, role, operator.now);
         flash = { kind: "user_role", user_id: userId, role };
       } else if (action === "email") {
-        const changed = await changeUserEmail(operator, userId, requiredTrimmedString(body, "email"));
+        const changed = await commitUserEmail(env, admin, userId, requiredTrimmedString(body, "email"), operator.now);
         flash = { kind: "user_email", user_id: userId, email: changed.email, previous_email: changed.previous_email };
       } else {
         const status = userStatus(requiredTrimmedString(body, "status"));
-        const changed = await setUserStatus(operator, userId, status);
+        const changed = await commitUserStatus(env, admin, userId, status, operator.now);
         flash = { kind: "user_status", user_id: userId, email: changed.email, status };
       }
     } catch (error) {
@@ -307,10 +309,10 @@ export async function routeDashboardUiMutation(
   if (url.pathname === "/admin/ui/credit-defaults") {
     requireConfirmation(body, "Default change");
     try {
-      const defaults = await setOrganizationCreditDefaults(operator, CREDIT_SURFACE_IDS.map(surface => ({
-        surface, monthly_allowance:requiredNonNegativeIntegerField(body,surface),
+      const defaults = await commitOrganizationCreditDefaults(env, admin, CREDIT_SURFACE_IDS.map(surface => ({
+        surface_grant: surfaceGrantForCreditId(surface), monthly_allowance:requiredNonNegativeIntegerField(body,surface),
         expected_monthly_allowance:requiredNonNegativeIntegerField(body,`expected_${surface}`)
-      })));
+      })), operator.now);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default",defaults});
     } catch (error) {
       assertHtmlMutationError(error, [400, 409]);
@@ -329,7 +331,7 @@ export async function routeDashboardUiMutation(
     const granted = action === "grant";
     const expectedRevision = requiredNonNegativeIntegerField(body, "expected_revision");
     try {
-      await setXaiAccess(env, operatorActor(operator), {user_id: userId, credential_id: credentialId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
+      await setXaiAccess(env, admin, {user_id: userId, credential_id: credentialId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
     } catch (error) {
       if (error instanceof HttpError && error.code === "xai_access_changed") {
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status, stringField(body, "person_return"));
@@ -340,7 +342,7 @@ export async function routeDashboardUiMutation(
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, credential_id:credentialId, granted}, 200, stringField(body, "person_return"));
   }
 
-  const userCreditMatch = /^\/admin\/ui\/users\/([^/]+)\/credits\/(codex|grok|xai)$/.exec(url.pathname);
+  const userCreditMatch = new RegExp(`^/admin/ui/users/([^/]+)/credits/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
   if (userCreditMatch) {
     const userId = decodeURIComponent(userCreditMatch[1]);
     const surface = userCreditMatch[2] as CreditSurfaceId;
@@ -387,12 +389,12 @@ export async function routeDashboardUiMutation(
 
   if (action === "daily-usage") {
     const returnFields = mutationReturn(body);
-    const actor = operatorActor(operator);
+    const actor = admin;
     try {
       await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, body, deps.now, request.signal);
     } catch (error) {
       if (error instanceof HttpError && ([400, 409].includes(error.status) || error.code === "daily_usage_allowance_unavailable")) {
-        await assertServiceAdmin(env, actor);
+        await assertCurrentAdmin(env, actor);
         const message = error instanceof DailyUsagePlanExceedsAllowance
           ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
           : consoleError(error.code).message;
@@ -403,7 +405,7 @@ export async function routeDashboardUiMutation(
       if (error instanceof HttpError && error.status < 500) throw error;
       return consoleUnknownOutcome(`${credentialHref("chatgpt", credentialId)}#daily-usage`, "每日用量设置尚未确认。请打开连接查看当前设置。");
     }
-    await assertServiceAdmin(env, actor);
+    await assertCurrentAdmin(env, actor);
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "credential_daily_usage", capability_source: "chatgpt", credential_id: credentialId
     }, 200, undefined, ...returnFields);
@@ -412,7 +414,7 @@ export async function routeDashboardUiMutation(
   if (action === "pause" || action === "resume") {
     const state = action === "pause" ? "paused" : "enabled";
     requireConfirmation(body, state === "paused" ? "Pause" : "Resume");
-    const credential = await setCredentialAdmission(operator, credentialId, state);
+    const credential = await commitCredentialAdmission(env, admin, credentialId, state, operator.now);
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "credential_admission", capability_source: "chatgpt", credential_id: credential.id, admission_state: credential.admission_state
     }, 200, undefined, ...mutationReturn(body));
@@ -464,7 +466,7 @@ export async function routeDashboardUiMutation(
 
   requireConfirmation(body, "Logout");
   let result: Awaited<ReturnType<typeof disconnectCredential>>;
-  try { result = await disconnectCredential(env,operatorActor(operator),{capability_source:source,credential_id:credentialId},() => revokeStoredTokens(env,source,credentialId),operator.now); }
+  try { result = await disconnectCredential(env,admin,{capability_source:source,credential_id:credentialId},() => tokenAuthority(env,source,credentialId).revoke(),operator.now); }
   catch(error) {
     if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(credentialHref(source, credentialId));
     throw error;
@@ -483,7 +485,7 @@ async function dashboardAfterMutation(
   env: Env,
   upstreamFetch: typeof fetch,
   url: URL,
-  admin: AdminIdentity,
+  admin: Actor,
   requestContext: RequestContext,
   flash: DashboardMutationFlash,
   status = 200,
@@ -589,7 +591,7 @@ export function formProductScopes(body: JsonObject): string[] {
 
 function formCredentialBindings(body: JsonObject, scopes: readonly string[]): SurfaceCredentialSelection[] {
   return scopes.map((scope) => {
-    const surface = /^surface:(codex|grok|xai)$/.exec(scope)?.[1];
+    const surface = new RegExp(`^surface:(${CREDIT_SURFACE_PATTERN})$`).exec(scope)?.[1];
     if (!surface) {
       throw new HttpError(400, "Unknown Surface Grant", "invalid_request_error", "invalid_surface_grant");
     }

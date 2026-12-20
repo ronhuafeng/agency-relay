@@ -4,18 +4,22 @@ import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
-import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../console/usage-query";
+import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
-import { readServiceOwner } from "../auth/service-delegation";
-import { routeConsoleLogin } from "../auth/feishu-login";
+import { commitServiceOwner, readServiceOwner } from "../auth/service-delegation";
+import { commitHumanUser } from "../auth/principal";
+import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
+import { commitCredentialAdmission } from "../auth/credential-admission";
+import { disconnectCredential } from "../auth/credential-defaults";
+import { routeConsoleLogin } from "../console/login";
 import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
-import { operatorActor } from "./mutation-audit";
+
 import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
-import { beginCredentialOAuth, completeCredentialOAuth, createCredential, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCredential, issueApiKey, disconnectSharedCredential, refreshCredential, setCredentialAdmission, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
+import { beginCredentialOAuth, completeCredentialOAuth, createCredential, importCredential, issueApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
 import { listCredentials, publicCredential, requireCredential, sharedCredentialSource } from "../auth/credentials";
@@ -25,7 +29,7 @@ import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, method
 import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
 import { type AppDependencies, type RequestContext } from "../types";
-import { listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
+import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -71,7 +75,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now);
     return response;
   }
-  const operator = operatorMutationContext(env, deps, admin, requestContext);
+  const operator = operatorMutationContext(env, deps, admin);
   const runtimeResponse = await runtimeControlResponse(request, env, url, operator);
   if (runtimeResponse) return runtimeResponse;
   const credentialResponse = await credentialControlResponse(request, env, url, operator);
@@ -105,19 +109,19 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
 
   if (url.pathname === "/admin/users" && request.method === "POST") {
     const body = await readJsonObject(request);
-    return jsonResponse({ user: await createOrganizationUser(operator, body.email) }, { status: 201 });
+    return jsonResponse({ user: await commitHumanUser(env, admin, body.email, operator.now) }, { status: 201 });
   }
 
   const userIdentityMatch = /^\/admin\/users\/([^/]+)$/.exec(url.pathname);
   if (userIdentityMatch && request.method === "GET") {
     const user = await getUser(env, decodeURIComponent(userIdentityMatch[1]!));
     if (!user) throw userNotFound();
-    return jsonResponse({ user: { ...publicService(user), email: user.email, canonical_email: user.canonical_email } }, { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse({ user: { ...publicService(user), email: user.email } }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (url.pathname === "/admin/services" && request.method === "POST") {
     const body = await readJsonObject(request);
-    return jsonResponse({ user: await createServiceAccount(operator, body.display_name) }, { status: 201 });
+    return jsonResponse({ user: await commitServiceAccount(env, admin, body.display_name, operator.now) }, { status: 201 });
   }
   const ownerMatch = /^\/admin\/services\/([^/]+)\/owner$/.exec(url.pathname);
   if (ownerMatch) {
@@ -129,7 +133,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
     if (request.method === "POST") {
       const body = await readJsonObject(request); requireConfirmation(body,"Change service owner; credentials unchanged");
-      return jsonResponse({owner:await assignServiceOwner(operator,id,ownerInput(body)),credentials_unchanged:true});
+      return jsonResponse({owner:await commitServiceOwner(env,admin,id,ownerInput(body),operator.now),credentials_unchanged:true});
     }
   }
   const serviceMatch = /^\/admin\/services\/([^/]+)(\/name)?$/.exec(url.pathname);
@@ -142,7 +146,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
     if (request.method === "POST" && serviceMatch[2]) {
       const body = await readJsonObject(request);
-      return jsonResponse({ user: publicService(await renameServiceAccount(operator, id, body.display_name)) });
+      return jsonResponse({ user: publicService(await commitServiceName(env, admin, id, body.display_name, operator.now)) });
     }
   }
 
@@ -194,7 +198,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       if (typeof body.granted !== "boolean" || typeof body.expected_granted !== "boolean" || !Number.isSafeInteger(body.expected_revision) || Number(body.expected_revision) < 0) {
         throw new HttpError(400, "Supply the expected and requested grant states.", "invalid_request_error", "invalid_xai_access");
       }
-      await setXaiAccess(env, operatorActor(operator), {
+      await setXaiAccess(env, admin, {
         user_id: userId, credential_id: decodeURIComponent(xaiAccess[2]), granted: body.granted, expected_granted: body.expected_granted, expected_revision: Number(body.expected_revision)
       }, deps.now());
       return new Response(null, {status: 204});
@@ -202,7 +206,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     throw methodNotAllowed();
   }
 
-  const userCreditsMatch = /^\/admin\/users\/([^/]+)\/credits(?:\/(codex|grok|xai))?$/.exec(url.pathname);
+  const userCreditsMatch = new RegExp(`^/admin/users/([^/]+)/credits(?:/(${CREDIT_SURFACE_PATTERN}))?$`).exec(url.pathname);
   if (userCreditsMatch) {
     const userId = decodeURIComponent(userCreditsMatch[1]);
     const surface = userCreditsMatch[2] as CreditSurfaceId | undefined;
@@ -230,7 +234,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     throw methodNotAllowed();
   }
 
-  const creditDefaultMatch = /^\/admin\/credit-defaults(?:\/(codex|grok|xai))?$/.exec(url.pathname);
+  const creditDefaultMatch = new RegExp(`^/admin/credit-defaults(?:/(${CREDIT_SURFACE_PATTERN}))?$`).exec(url.pathname);
   if (creditDefaultMatch && !creditDefaultMatch[1] && request.method === "GET") {
     return jsonResponse({
       kind: "organization_credit_defaults",
@@ -264,8 +268,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const credentialId = decodeURIComponent(credentialMatch[1]!);
     const action = credentialMatch[2];
     const source = await sharedCredentialSource(env, credentialId);
-    // Pause and resume exist for ChatGPT credentials only.
-    if (!source || (source !== "chatgpt" && (action === "pause" || action === "resume"))) throw credentialNotFound();
+    if (!source) throw credentialNotFound();
     if (!action && request.method === "GET") {
       return jsonResponse(
         { credential: publicCredential(await requireCredential(env, source, credentialId)) },
@@ -273,12 +276,20 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       );
     }
     if (!action && request.method === "DELETE") {
-      return jsonResponse(await disconnectSharedCredential(operator, source, credentialId));
+      const outcome = await disconnectCredential(env, admin, { capability_source: source, credential_id: credentialId },
+        () => tokenAuthority(env, source, credentialId).revoke(), operator.now);
+      return jsonResponse({
+        credential_id: credentialId,
+        revoked: true,
+        completion: outcome.completion,
+        token_cleanup: outcome.token_cleanup,
+        ...(outcome.recovery ? { recovery: outcome.recovery } : {})
+      });
     }
     if ((action === "pause" || action === "resume") && request.method === "POST") {
       const body = await readJsonObject(request);
       requireConfirmation(body, action === "pause" ? "Pause" : "Resume");
-      const credential = await setCredentialAdmission(operator, credentialId, action === "pause" ? "paused" : "enabled");
+      const credential = await commitCredentialAdmission(env, admin, credentialId, action === "pause" ? "paused" : "enabled", operator.now);
       return jsonResponse({ credential: publicCredential(credential) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (action === "refresh" && request.method === "POST") {
@@ -321,7 +332,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     throw methodNotAllowed();
   }
 
-  const keyBindingsMatch = /^\/admin\/keys\/([^/]+)\/credential-bindings(?:\/(codex|grok|xai))?$/.exec(url.pathname);
+  const keyBindingsMatch = new RegExp(`^/admin/keys/([^/]+)/credential-bindings(?:/(${CREDIT_SURFACE_PATTERN}))?$`).exec(url.pathname);
   if (keyBindingsMatch) {
     const keyId = decodeURIComponent(keyBindingsMatch[1]);
     const surfaceId = keyBindingsMatch[2];

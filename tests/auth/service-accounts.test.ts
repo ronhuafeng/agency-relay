@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,12 +11,12 @@ import { listSurfaceCreditStates, consumeSurfaceCredits } from "../../src/auth/c
 import { startRaceWorker } from "../support/race";
 import { seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
-import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
+import { admin, consoleCookie, createKey, createUser, makeFixture, SHARED_CREDENTIAL_ID } from "../router/fixture";
 import { handleRequest } from "../../src/router";
 import { authenticateEndUser } from "../../src/auth/authenticate";
 
 const now = new Date("2026-08-10T00:00:00.000Z");
-const actor: OperatorActor = { actorKind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "service-test" };
+const actor: Actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "service-test" };
 const environment = (DB: D1Database) => ({ DB, CONSOLE_EMAIL_DOMAIN: "example.com", API_KEY_HASH_PEPPER: "synthetic-pepper" } as Env);
 const grant = "surface:codex";
 
@@ -32,10 +32,10 @@ it("creates explicit Disabled rather than finite zero despite positive defaults 
     const service = await commitServiceAccount(env, actor, "Daily job", now);
     const second = await commitServiceAccount(env, actor, "Weekly job", now);
     expect(second.id).not.toBe(service.id);
-    expect(service).toMatchObject({ account_kind: "service", login_capable: 0, role: "user", email: null });
+    expect(service).toMatchObject({ account_kind: "service", role: "user", email: null });
     expect((await listSurfaceCreditStates(env, now, service.id)).map(row => [row.mode, row.monthly_allowance, row.source])).toEqual(Array(3).fill(["disabled", null, "personal"]));
     expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies WHERE mode <> 'disabled'").all()).toEqual([]);
-    await expect(consumeSurfaceCredits(env, { user_id: service.id, surface_grant: grant, credit_charge: 0, plan_id: "test" }, now)).rejects.toMatchObject({ code: "surface_disabled" });
+    await expect(consumeSurfaceCredits(env, { user_id: service.id, surface_grant: grant, credit_charge: 0, plan_id: "test", attempt_id: "attempt-disabled", key_id: "key-absent", credential_id: "credential-absent" }, now)).rejects.toMatchObject({ code: "surface_disabled" });
     await expect(commitIssuedKey(env, actor, { user_id: service.id, name: "Blocked", scopes: [grant], expires_at: "2026-12-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT action, target_id FROM operator_mutation_audit ORDER BY target_id").all()).toHaveLength(2);
   } finally { db.close(); }
@@ -79,7 +79,7 @@ it("rejects a stale actor atomically with no dependent policies or success audit
     const user = await commitHumanUser(env, actor, "admin@example.com", now);
     await commitUserRole(env, actor, user.id, "admin", now);
     const adminRow = db.sqlite.prepare("SELECT console_session_epoch FROM users WHERE id = ?").get(user.id)!;
-    const stale: OperatorActor = { actorKind: "access", userId: user.id, email: user.email, subject: null, role: "admin", sessionEpoch: Number(adminRow.console_session_epoch), requestId: "denied-create" };
+    const stale: Actor = { actorKind: "console", userId: user.id, email: user.email, role: "admin", sessionEpoch: Number(adminRow.console_session_epoch), requestId: "denied-create" };
     db.sqlite.prepare("UPDATE users SET console_session_epoch = console_session_epoch + 1 WHERE id = ?").run(user.id);
     await expect(commitServiceAccount(env, stale, "Never created", now)).rejects.toMatchObject({ code: "admin_required" });
     expect(db.sqlite.prepare("SELECT * FROM users WHERE account_kind = 'service'").all()).toEqual([]);
@@ -100,7 +100,7 @@ it("rejects human conversion, service login/promotion/email/session attempts and
     await expect(commitUserEmail(env, actor, service.id, "robot@example.com", now)).rejects.toMatchObject({ code: "human_identity_required" });
     await expect(createConsoleSession(env, { id: service.id, email: "robot@example.com", sessionEpoch: 0 }, now)).rejects.toMatchObject({ code: "console_identity_changed" });
     expect(() => db.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(service.id)).toThrow("invalid_service_identity");
-    expect(() => db.sqlite.prepare("UPDATE users SET email = 'robot@example.com', canonical_email = 'robot@example.com', login_capable = 1 WHERE id = ?").run(service.id)).toThrow("invalid_service_identity");
+    expect(() => db.sqlite.prepare("UPDATE users SET email = 'robot@example.com' WHERE id = ?").run(service.id)).toThrow("invalid_service_identity");
     await expect(commitUserStatus(env, actor, human.id, "disabled", now)).rejects.toMatchObject({ code: "last_active_admin" });
     await expect(commitUserRole(env, actor, human.id, "user", now)).rejects.toMatchObject({ code: "last_active_admin" });
     // A similarly named verified mailbox is a new human, never the service ID.
@@ -170,7 +170,7 @@ describe("service HTTP and existing account resources", () => {
     const request = (token: string) => new Request("https://api.trustedtunnel.app/v1/models", { headers: { Authorization: `Bearer ${token}` } });
     const authenticate = (token: string) => authenticateEndUser(request(token), fixture.env, fixture.ctx, { requiredSurfaceGrant: grant }, fixture.deps.now());
     expect((await authenticate(first.api_key)).user.id).toBe(service.id);
-    await consumeSurfaceCredits(fixture.env, { user_id: service.id, surface_grant: grant, credit_charge: 3, plan_id: "test" }, fixture.deps.now());
+    await consumeSurfaceCredits(fixture.env, { user_id: service.id, surface_grant: grant, credit_charge: 3, plan_id: "test", attempt_id: "attempt-service", key_id: first.key.id, credential_id: SHARED_CREDENTIAL_ID }, fixture.deps.now());
     expect((await listSurfaceCreditStates(fixture.env, fixture.deps.now(), service.id))[0]?.consumed_credits).toBe(3);
     expect((await listSurfaceCreditStates(fixture.env, fixture.deps.now(), person.user.id))[0]?.consumed_credits).toBe(0);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/keys/${first.key.id}`, { method: "DELETE" })).status).toBe(200);
@@ -191,14 +191,14 @@ for (const drift of ["demotion", "epoch", "mailbox", "disabled"] as const) it(`c
   const db = createTestD1({ onBatch: () => {
     if (!inject) return;
     inject = false;
-    const sql = drift === "demotion" ? "role = 'user'" : drift === "epoch" ? "console_session_epoch = console_session_epoch + 1" : drift === "mailbox" ? "email = 'changed@example.com', canonical_email = 'changed@example.com'" : "status = 'disabled'";
+    const sql = drift === "demotion" ? "role = 'user'" : drift === "epoch" ? "console_session_epoch = console_session_epoch + 1" : drift === "mailbox" ? "email = 'changed@example.com'" : "status = 'disabled'";
     db.sqlite.exec(`UPDATE users SET ${sql} WHERE id = 'actor'`);
   } });
   const env = environment(db.binding);
   try {
-    seedUser(db, { id: "actor", email: "admin@example.com", role: "admin", login_capable: true, at: "t" });
+    seedUser(db, { id: "actor", email: "admin@example.com", role: "admin", at: "t" });
     const service = await commitServiceAccount(env, actor, "Robot", now);
-    const consoleActor: OperatorActor = { actorKind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "denied-policy" };
+    const consoleActor: Actor = { actorKind: "console", userId: "actor", email: "admin@example.com", role: "admin", sessionEpoch: 0, requestId: "denied-policy" };
     const before = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
     inject = true;
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
@@ -227,17 +227,18 @@ it("does not report a rejected policy as success if the actor regains admin befo
     if (!drift) return;
     drift = false; restore = true;
     db.sqlite.exec("UPDATE users SET role = 'user' WHERE id = 'actor'");
-  }, onPrepare: sql => {
-    if (restore && sql.startsWith("SELECT account_kind, canonical_email")) {
+  }, onPrepare: () => {
+    // The first statement after the rejected commit is its diagnostic authority read.
+    if (restore) {
       restore = false;
       db.sqlite.exec("UPDATE users SET role = 'admin' WHERE id = 'actor'");
     }
   } });
   const env = environment(db.binding);
   try {
-    seedUser(db, { id: "actor", email: "admin@example.com", role: "admin", login_capable: true, at: "t" });
+    seedUser(db, { id: "actor", email: "admin@example.com", role: "admin", at: "t" });
     const service = await commitServiceAccount(env, actor, "Robot", now);
-    const consoleActor: OperatorActor = { actorKind: "access", userId: "actor", email: "admin@example.com", subject: null, role: "admin", sessionEpoch: 0, requestId: "restored-admin" };
+    const consoleActor: Actor = { actorKind: "console", userId: "actor", email: "admin@example.com", role: "admin", sessionEpoch: 0, requestId: "restored-admin" };
     drift = true;
     const { commitPersonalCreditPolicy } = await import("../../src/auth/credits");
     await expect(commitPersonalCreditPolicy(env, consoleActor, { user_id: service.id, surface_grant: grant, mode: "limited", monthly_allowance: 10, previous_monthly_allowance: null }, now)).rejects.toMatchObject({ code: "credit_policy_rejected" });

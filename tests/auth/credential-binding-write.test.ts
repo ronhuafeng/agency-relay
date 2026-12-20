@@ -17,8 +17,8 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   } });
   onTestFinished(() => db.close());
   const at = NOW.toISOString();
-  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at });
-  seedUser(db, { id: "owner", email: "owner@example.test", login_capable: true, at });
+  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", at });
+  seedUser(db, { id: "owner", email: "owner@example.test", at });
   seedCredential(db, { id: "codex-current", label: "Current Codex", at });
   for (const id of ["grok-current", "grok-new"]) seedCredential(db, { id, capability_source: "grok", at });
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-current','t'), ('owner','grok-new','t')");
@@ -26,10 +26,9 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
     bindings: Object.fromEntries(GRANTS.map(surface => [surface, surface === GRANTS[0] ? "codex-current" : "grok-current"])) });
   const ctx: OperatorMutationContext = {
     env: { DB: db.binding, CONSOLE_EMAIL_DOMAIN: "example.test" } as Env,
-    actor: { actorKind: "console", userId: "admin", email: "admin@example.test", subject: "synthetic-admin", role: "admin", sessionEpoch: 0 },
+    actor: { actorKind: "console", userId: "admin", email: "admin@example.test", role: "admin", sessionEpoch: 0, requestId: "binding-write" },
     deps: { fetch: async () => { throw new Error("Binding writes must not call a provider"); }, now: () => NOW },
-    now: NOW,
-    requestId: "binding-write"
+    now: NOW
   };
   const bindings = () => db.sqlite.prepare(`SELECT surface_grant,credential_id,created_at,updated_at
     FROM api_key_surface_credentials WHERE api_key_id='key-bound' ORDER BY surface_grant`).all();
@@ -58,8 +57,8 @@ describe("credential binding SQL commit", () => {
   it.each([
     ["demotion", "role='user'"], ["disabled", "status='disabled'"],
     ["epoch", "console_session_epoch=console_session_epoch+1"],
-    ["mailbox", "email='changed@example.test',canonical_email='changed@example.test'"],
-    ["login disabled", "login_capable=0"]
+    ["mailbox", "email='changed@example.test'"],
+    ["mailbox outside the organization domain", "email='admin@other.test'"]
   ])("rejects current admin %s at commit without changing the binding or reporting success", async (_label, drift) => {
     const f = fixture(sqlite => sqlite.exec(`UPDATE users SET ${drift} WHERE id='admin'`));
     const before = f.bindings();
@@ -69,7 +68,7 @@ describe("credential binding SQL commit", () => {
   });
 
   it.each([
-    ["key revoked", "UPDATE api_keys SET status='revoked' WHERE id='key-bound'"],
+    ["key revoked", "UPDATE api_keys SET revoked_at='2026-10-05T00:00:00.000Z' WHERE id='key-bound'"],
     ["surface removed", `UPDATE api_keys SET scopes='["${GRANTS[0]}","${GRANTS[1]}"]' WHERE id='key-bound'`],
     ["account retirement", "UPDATE credentials SET status='retiring' WHERE id='grok-new'"]
   ])("rejects %s between the initial read and SQL commit", async (_label, drift) => {
@@ -92,7 +91,7 @@ describe("credential binding SQL commit", () => {
 
   it("preserves explicit operator management of a paused owner's raw active key", async () => {
     const f = fixture();
-    f.ctx.actor = { actorKind: "admin_secret", email: null, subject: null };
+    f.ctx.actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "binding-write" };
     f.db.sqlite.exec("UPDATE users SET status='disabled' WHERE id='owner'");
     f.db.sqlite.exec("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-bound'");
     await expect(setApiKeyCredentialBinding(f.ctx, change)).resolves.toMatchObject({ credential_id: "grok-new" });

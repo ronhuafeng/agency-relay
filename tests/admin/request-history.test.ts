@@ -13,7 +13,7 @@ function setup() {
   const db = createTestD1({ onPrepare: sql => reads.push(sql) });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
-  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at });
+  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
   seedKey(db, { id: "historical-key", user_id: "other", key_prefix: "display_only", key_hash: "must-not-render-key-hash", name: "Renamed workstation", scopes: [], at });
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = { id, request_id: "request-duplicate", plan_id: "codex.responses", user_id: "other", key_id: "historical-key", credential_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
@@ -108,12 +108,14 @@ describe("retained request SQL projection", () => {
     expect(f.reads.filter(sql => sql.includes("FROM request_audit a")).every(sql => !/SELECT \*|credential_defaults|credit_|credentials/.test(sql))).toBe(true);
   });
 
-  it("keeps same-label people distinct and rejects unrelated filters without guessing old authority", async () => {
+  it("finds one person by mailbox or by ID and rejects unrelated filters without guessing old authority", async () => {
     const f = setup();
-    f.db.sqlite.exec("UPDATE users SET email = 'same@example.com' WHERE id IN ('member', 'other')");
+    // A mailbox belongs to one person, so filtering by it never merges two people's rows.
+    f.db.sqlite.exec("UPDATE users SET email = 'same@example.com' WHERE id = 'member'");
     f.seed("audit-member", { user_id: "member", status: "old-verdict", key_id: null, created_at: "2026-06-23T12:00:00.000Z" });
     f.seed("audit-other", { upstream_status: 101, key_id: "missing-key" });
-    expect((await readRequestHistory(f.env, f.url("&audit_user=same@example.com"))).rows.map(row => row.id)).toEqual(["audit-other", "audit-member"]);
+    expect((await readRequestHistory(f.env, f.url("&audit_user=same@example.com"))).rows.map(row => row.id)).toEqual(["audit-member"]);
+    expect((await readRequestHistory(f.env, f.url("&audit_user=other"))).rows.map(row => row.id)).toEqual(["audit-other"]);
     expect((await readRequestHistory(f.env, f.url("&audit_user=member"))).rows.map(row => row.id)).toEqual(["audit-member"]);
     expect((await readRequestHistory(f.env, f.url("&audit_result=unknown"))).rows[0]?.status).toBe("unknown");
     expect((await readRequestHistory(f.env, f.url("&audit_from=2026-06-24&audit_result=unknown"))).rows).toEqual([]);

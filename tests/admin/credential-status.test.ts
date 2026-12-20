@@ -30,7 +30,7 @@ async function fixture() {
     TOKEN_AUTHORITY: authority
   } as unknown as Env;
   for (const [id, role] of [["status-admin", "admin"], ["status-member", "user"]] as const) {
-    seedUser(db, { id, email: `${id}@example.test`, role, login_capable: true, at: now.toISOString() });
+    seedUser(db, { id, email: `${id}@example.test`, role, at: now.toISOString() });
   }
   const cookie = async (id: string) => createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now);
   const admin = await cookie("status-admin");
@@ -194,7 +194,7 @@ describe("administrator credential status metadata", () => {
   function invalidate(f: Awaited<ReturnType<typeof fixture>>, transition: typeof transitions[number]) {
     if (transition === "expired") f.db.sqlite.prepare("UPDATE console_sessions SET expires_at=? WHERE user_id='status-admin'").run(now.toISOString());
     if (transition === "demoted") f.db.sqlite.prepare("UPDATE users SET role='user' WHERE id='status-admin'").run();
-    if (transition === "mailbox-migrated") f.db.sqlite.prepare("UPDATE users SET email='renamed@example.test', canonical_email='renamed@example.test', console_session_epoch=console_session_epoch+1 WHERE id='status-admin'").run();
+    if (transition === "mailbox-migrated") f.db.sqlite.prepare("UPDATE users SET email='renamed@example.test', console_session_epoch=console_session_epoch+1 WHERE id='status-admin'").run();
     if (transition === "disabled") f.db.sqlite.prepare("UPDATE users SET status='disabled', console_session_epoch=console_session_epoch+1 WHERE id='status-admin'").run();
   }
 

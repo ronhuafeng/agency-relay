@@ -11,7 +11,7 @@ async function open(fixture: ReturnType<typeof makeFixture>, query: string, at =
   const response = await adminDashboardResponse({
     env: fixture.env,
     url: new URL(`https://admin.example.test/admin?${query}`),
-    identity: {actorKind: "console", email: "op@example.com", subject: "operator"},
+    identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
     now: at,
     requestId: "home-usage",
     loadCodexAccount: async () => { throw new Error("Home does not request provider observations"); }
@@ -102,7 +102,7 @@ describe("organization Home usage projection", () => {
 
   it("keeps known inventory visible and marks usage unknown when its ledger read fails", async () => {
     const fixture = makeFixture({usageSchema: "missing"});
-    seedUser(fixture.db, {id: "known-member", email: "known@example.com", role: "user", login_capable: true});
+    seedUser(fixture.db, {id: "known-member", email: "known@example.com", role: "user"});
     fixture.db.seedAudits({id: "observed-failure", user_id: "known-member", plan_id: "codex.responses", status: "error", created_at: now.toISOString()});
     const {response, document} = await open(fixture, "view=overview&range=30d");
     expect(response.status).toBe(200);

@@ -201,12 +201,12 @@ describe("Dashboard", () => {
     "view=people&person=Sam", "view=setup&person=Alex&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
-    seedUser(db, { id:"Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedUser(db, { id:"Alex", email:"alex@example.com", at: SEEDED });
     seedUser(db, { id:"Sam", at: SEEDED });
     seedKey(db, {id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex"], created_at:"2026-07-01T00:00:00.000Z"});
     const response = await adminDashboardResponse({
       env, url:new URL(`https://admin.example.test/admin?${query}`),
-      identity:{actorKind:"console", email:"op@example.com", subject:"sub"},
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now:new Date("2026-07-28T12:00:00.000Z"), requestId:"draft-history-policy",
       loadCodexAccount:async () => softFailAccount
     });
@@ -224,7 +224,7 @@ describe("Dashboard", () => {
     const { env } = dashboardFixture();
     const render = async (kind: "credential_binding" | "credential_refreshed") => (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=people"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "binding-outcome",
       mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", surface_grant: `surface:${surface}` } : { kind, capability_source: "grok", credential_id: "grok-one" },
       loadCodexAccount: async () => softFailAccount
@@ -245,12 +245,12 @@ describe("Dashboard", () => {
     ["2026-07-27T12:00:00.000Z", true]
   ])("shows effective key expiry for %s", async (expires_at, expired) => {
     const { env, db } = dashboardFixture();
-    seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
     seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
     for (const view of ["people", "setup"]) {
       const response = await adminDashboardResponse({
         env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "people" ? "&person=Alex" : ""}`),
-        identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+        identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
         now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-expiry",
         loadCodexAccount: async () => softFailAccount
       });
@@ -276,18 +276,18 @@ describe("Dashboard", () => {
 
   it("keeps active grants with a valid key and marks a disabled person's retained grants paused", async () => {
     const { env, db } = dashboardFixture();
-    seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
-    seedUser(db, { id: "Morgan", email:"morgan@example.com",status:"disabled", login_capable: true, at: SEEDED });
+    seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
+    seedUser(db, { id: "Morgan", email:"morgan@example.com",status:"disabled", at: SEEDED });
     for (const key of [
       { id: "alex-expired", user_id: "Alex", expires_at: "2026-07-01T00:00:00.000Z" },
       { id: "alex-valid", user_id: "Alex" },
       { id: "morgan-valid", user_id: "Morgan" },
-      { id: "morgan-revoked", user_id: "Morgan", status: "revoked", scopes: ["surface:grok"] }
+      { id: "morgan-revoked", user_id: "Morgan", status: "revoked" as const, scopes: ["surface:grok"] }
     ].map((key) => ({ key_prefix: key.id, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z", ...key }))) seedKey(db, key);
     db.seedAudits({ user_id: "Morgan", key_id: "morgan-valid", plan: "codex.responses", status: "ok", upstream: 200, at: "2026-07-28T10:00:00.000Z" });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-paused",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -320,10 +320,10 @@ describe("Dashboard", () => {
     setAllowance(db, 12, { surface_grant: "surface:codex" });
     setDefaultCredential(db, "surface:codex", "fresh-default", "t");
     seedUser(db, { id: person, at: SEEDED });
-    seedUser(db, { id: "Alex", email:"alex@example.com", login_capable: true, at: SEEDED });
+    seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
     seedKey(db, { id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
     const render = async (url: string) => (await adminDashboardResponse({
-      env, url: new URL(url), identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      env, url: new URL(url), identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -342,12 +342,12 @@ describe("Dashboard", () => {
   it("keeps each person's actions and keys inside their selected detail", async () => {
     const { env, db } = dashboardFixture();
     for (const id of ["Alex", "Morgan"]) {
-      seedUser(db, { id, email:`${id.toLowerCase()}@example.com`, login_capable: true, at: SEEDED });
+      seedUser(db, { id, email:`${id.toLowerCase()}@example.com`, at: SEEDED });
       seedKey(db, { id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z" });
     }
     const render = async (query = "") => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=people${query}`),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "person-selection",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -390,7 +390,7 @@ describe("Dashboard", () => {
   it.each(["view=people&task=unknown", "view=overview&task=add-person", "view=people&task=add-person&task=add-person", "view=people&task=give-access", "view=people&task=give-access&person=", "view=setup&task=give-access&person=Alex"])("rejects an invalid task query %s", async (query) => {
     const response = await adminDashboardResponse({
       env: emptyEnv(), url: new URL(`https://admin.example.test/admin?${query}`),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "invalid-task", loadCodexAccount: async () => softFailAccount
     });
     expect(response.status).toBe(400);
@@ -417,7 +417,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
       url: new URL(`https://admin.example.test/admin?view=${view}`),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-failed",
       loadCodexAccount: async () => softFailAccount
     });
@@ -442,7 +442,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: db.binding}}).env,
       url: new URL("https://admin.example.test/admin?view=people"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-09-12T09:00:00Z"), requestId: "input-read-failure",
       loadCodexAccount: async () => softFailAccount,
       mutationFlash: { kind: "user_create_error", email: "", message: "请填写有效的组织邮箱。" }
@@ -464,7 +464,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
       url: new URL("https://admin.example.test/admin?view=setup"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-after-create",
       loadCodexAccount: async () => softFailAccount,
       mutationFlash: { kind: "key_created", token: "cfwd_test_only", key_id: "key-test", key_prefix: "cfwd_test", user_id: "Alex", scopes: ["surface:codex"] }
@@ -500,7 +500,7 @@ describe("Dashboard", () => {
     );
     const render = async (key: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=setup&person=Alex&key=${key}`),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "req_setup_key",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -528,7 +528,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=overview&range=7d"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_pulse",
       loadCodexAccount: async () => softFailAccount
@@ -574,7 +574,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-29T12:00:00.000Z"),
       requestId: "req_latest_real_task",
       loadCodexAccount: async () => softFailAccount
@@ -589,7 +589,7 @@ describe("Dashboard", () => {
     expect(failureUrl.searchParams.get('audit_result')).toBe('error');
     expect(failureUrl.searchParams.get('audit_from')).toBe('2026-07-23');
     expect(failureUrl.searchParams.get('audit_to')).toBe('2026-07-29');
-    const history = await adminDashboardResponse({env,url:failureUrl,identity:{actorKind:"console",email:"op@example.com",subject:"sub"},
+    const history = await adminDashboardResponse({env,url:failureUrl,identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now:new Date("2026-07-29T12:00:00.000Z"),requestId:"bounded-history",loadCodexAccount:async()=>softFailAccount});
     const doc = new JSDOM(await history.text()).window.document;
     expect([...doc.querySelectorAll('[data-request-record]')].map(row => row.getAttribute('data-request-record'))).toEqual(['audit_8','audit_6','audit_5']);
@@ -605,7 +605,7 @@ describe("Dashboard", () => {
     );
     const render = async () => (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_home_probes",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -633,7 +633,7 @@ describe("Dashboard", () => {
     seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", status, expires_at: expiresAt, at: SEEDED });
     const html = await (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_home_account",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -653,7 +653,7 @@ describe("Dashboard", () => {
     const { env } = dashboardFixture();
     const html = await (await adminDashboardResponse({
       env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_first_account",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -670,7 +670,7 @@ describe("Dashboard", () => {
     seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", expires_at: "2026-07-29T09:00:00.000Z", at: SEEDED });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_expired_accounts",
       loadCodexAccount: async () => softFailAccount
     })).text();
@@ -804,7 +804,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=usage&range=7d"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_usage",
       loadCodexAccount: async () => softFailAccount
@@ -856,7 +856,7 @@ describe("Dashboard", () => {
       const response = await adminDashboardResponse({
         env,
         url: new URL(`https://admin.example.test/admin?view=${view}`),
-        identity: { actorKind: "admin_secret", email: "op@example.com", subject: null },
+        identity: { actorKind: "admin_secret", email: "op@example.com", userId: null, role: "admin", requestId: null },
         now: new Date("2026-07-28T12:00:00.000Z"),
         requestId: `req_v3_${view}`,
         loadCodexAccount: async () => softFailAccount
@@ -876,7 +876,7 @@ describe("Dashboard", () => {
   it("keeps each exact route, recent-result meaning and native diagnostic details accessible", async () => {
     const response = await adminDashboardResponse({
       env: emptyEnv(), url: new URL("https://admin.example.test/admin?view=routes"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-08-02T12:00:00.000Z"), requestId: "req_route_catalog",
       loadCodexAccount: async () => softFailAccount
     });
@@ -954,7 +954,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=give-access"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-08-02T00:00:00.000Z"),
       requestId: "req_access_capabilities",
       loadCodexAccount: async () => softFailAccount
@@ -992,7 +992,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=give-access"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-08-02T00:00:00.000Z"),
       requestId: "req_surface_capability_view",
       loadCodexAccount: async () => softFailAccount
@@ -1061,7 +1061,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=people&person=usr_a"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_keys_table",
       loadCodexAccount: async () => softFailAccount
@@ -1094,7 +1094,7 @@ describe("Dashboard", () => {
     const setupResponse = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=setup"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_setup_filter",
       loadCodexAccount: async () => softFailAccount
@@ -1123,7 +1123,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=requests"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_traffic_no_log",
       loadCodexAccount: async () => softFailAccount
@@ -1145,7 +1145,7 @@ describe("Dashboard", () => {
     const bad = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=health"),
-      identity: { actorKind: "admin_secret", email: "op@example.com", subject: null },
+      identity: { actorKind: "admin_secret", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_health",
       loadCodexAccount: async () => softFailAccount
@@ -1155,7 +1155,7 @@ describe("Dashboard", () => {
     const overview = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=overview&range=7d"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_shell_a",
       loadCodexAccount: async () => softFailAccount
@@ -1163,7 +1163,7 @@ describe("Dashboard", () => {
     const usage = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=usage&range=7d"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_shell_b",
       loadCodexAccount: async () => softFailAccount
@@ -1220,7 +1220,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=usage&range=7d&model=gpt-5.1-codex"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_model_filter",
       loadCodexAccount: async () => softFailAccount
@@ -1286,7 +1286,7 @@ describe("Dashboard", () => {
       const response = await adminDashboardResponse({
         env,
         url: new URL(`https://admin.example.test/admin?view=${view}&range=30d`),
-        identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+        identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
         now: new Date("2026-07-28T12:00:00.000Z"),
         requestId: `req_all_${view}`,
         loadCodexAccount: async () => softFailAccount
@@ -1305,7 +1305,7 @@ describe("Dashboard", () => {
     const response = await adminDashboardResponse({
       env,
       url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Aauth_dashboard"),
-      identity: { actorKind: "console", email: "op@example.com", subject: "sub" },
+      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_soft",
       loadCodexAccount: load

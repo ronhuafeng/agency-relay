@@ -183,8 +183,8 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
       await db.batch(unstable_splitSqlQuery(sql).map(statement=>db.prepare(statement)));
     }
     if(!restored)for(const id of ["member","other","admin"])await db.prepare(`INSERT INTO users
-      (id,email,canonical_email,account_kind,role,status,login_capable,created_at,updated_at)
-      VALUES(?,?,?,'human',?,'active',1,?,?)`).bind(id,`${id}@example.test`,`${id}@example.test`,id==="admin"?"admin":"user",new Date().toISOString(),new Date().toISOString()).run();
+      (id,email,account_kind,role,status,created_at,updated_at)
+      VALUES(?,?,'human',?,'active',?,?)`).bind(id,`${id}@example.test`,id==="admin"?"admin":"user",new Date().toISOString(),new Date().toISOString()).run();
     const env={...bindings,DB:db} as Env;
     const cookies=new Map<string,string>();
     for(const id of ["member","other","admin"]) cookies.set(id,`__Host-agency-console=${await createConsoleSession(env,{id,email:`${id}@example.test`,sessionEpoch:0})}`);

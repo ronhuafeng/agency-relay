@@ -1,28 +1,5 @@
-import type { AdminIdentity } from "../auth/authenticate";
+import type { Actor } from "./actor";
 import { generateId } from "../crypto";
-
-/** Who performs an operator mutation: the identity its authority guard checks and its audit row records. */
-export interface OperatorActor {
-  actorKind: "access" | "admin_secret";
-  email: string | null;
-  subject: string | null;
-  userId: string | null;
-  role: "admin" | "user" | null;
-  requestId: string | null;
-  sessionEpoch?: number;
-}
-
-export function operatorActor(input: { actor: AdminIdentity; requestId: string | null }): OperatorActor {
-  return {
-    actorKind: input.actor.actorKind === "console" ? "access" : "admin_secret",
-    email: input.actor.email,
-    subject: input.actor.subject,
-    userId: input.actor.userId ?? null,
-    role: input.actor.role === "admin" || input.actor.role === "user" ? input.actor.role : null,
-    requestId: input.requestId,
-    sessionEpoch: input.actor.sessionEpoch
-  };
-}
 
 export interface OperatorAuditEntry {
   action: string;
@@ -41,16 +18,16 @@ export interface OperatorAuditGate {
   whenChanged?: number | "any";
   /** Store that statement's row count in the details as `changed`. */
   recordChanged?: boolean;
-  /** Record the role an access actor holds at commit, not the one its session saw. */
+  /** Record the role a console actor holds at commit, not the one its session saw. */
   currentRole?: boolean;
 }
 
-const COLUMNS = "id, at, actor_kind, actor_email, actor_subject, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta";
+const COLUMNS = "id, at, actor_kind, actor_email, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta";
 
 /** The only writer of `operator_mutation_audit`. Batch it directly after the change it records. */
 export function operatorAuditStatement(
   env: Env,
-  actor: OperatorActor,
+  actor: Actor,
   entry: OperatorAuditEntry,
   at: string,
   gate: OperatorAuditGate = {}
@@ -59,9 +36,9 @@ export function operatorAuditStatement(
   if (typeof whenChanged === "number" && (!Number.isSafeInteger(whenChanged) || whenChanged < 1)) {
     throw new TypeError("An audit gate needs a positive row count");
   }
-  const role = gate.currentRole && actor.actorKind === "access" ? "(SELECT role FROM users WHERE id = ?)" : "?";
+  const role = gate.currentRole && actor.actorKind === "console" ? "(SELECT role FROM users WHERE id = ?)" : "?";
   const meta = gate.recordChanged ? "json_set(?, '$.changed', changes())" : "?";
-  const values = `?, ?, ?, ?, ?, ?, ${role}, ?, ?, ?, ?, ?, ${meta}`;
+  const values = `?, ?, ?, ?, ?, ${role}, ?, ?, ?, ?, ?, ${meta}`;
   const details = entry.meta == null && !gate.recordChanged ? null : JSON.stringify(sanitizeMutationMeta(entry.meta ?? {}));
   return env.DB.prepare(whenChanged === undefined
     ? `INSERT INTO operator_mutation_audit (${COLUMNS}) VALUES (${values})`
@@ -71,9 +48,8 @@ export function operatorAuditStatement(
     at,
     actor.actorKind,
     actor.email,
-    actor.subject,
     actor.userId,
-    gate.currentRole && actor.actorKind === "access" ? actor.userId : actor.role,
+    gate.currentRole && actor.actorKind === "console" ? actor.userId : actor.role,
     entry.action,
     entry.targetType,
     entry.targetId,

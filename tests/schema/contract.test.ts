@@ -32,6 +32,42 @@ describe("current D1 schema", () => {
     );
   });
 
+  it("stores one canonical mailbox for a person and none for a service", () => {
+    const { sqlite: db, close } = createTestD1();
+    onTestFinished(close);
+    const insert = db.prepare(`INSERT INTO users (id, email, status, account_kind, display_name, created_at, updated_at)
+      VALUES (?1, ?2, 'active', ?3, CASE WHEN ?3 = 'service' THEN 'Service ' || ?1 END, 't', 't')`);
+    insert.run("person", "person@example.com", "human");
+    insert.run("service", null, "service");
+    for (const [id, email, kind] of [
+      ["no-mailbox", null, "human"],
+      ["upper", "Person2@example.com", "human"], ["padded", " p3@example.com", "human"],
+      ["no-at", "p4.example.com", "human"], ["two-at", "p5@x@example.com", "human"],
+      ["space", "p 6@example.com", "human"], ["nbsp", "p7\u00a0@example.com", "human"]
+    ] as const) {
+      expect(() => insert.run(id, email, kind), id).toThrow(/CHECK constraint failed/);
+    }
+    // The service identity trigger runs before the CHECK; either refuses a service mailbox.
+    expect(() => insert.run("service-mailbox", "robot@example.com", "service"))
+      .toThrow(/CHECK constraint failed|invalid_service_identity/);
+    expect(() => insert.run("duplicate", "person@example.com", "human")).toThrow(/UNIQUE constraint failed: users.email/);
+    expect(() => db.prepare("UPDATE users SET status = 'paused' WHERE id = 'person'").run()).toThrow(/CHECK constraint failed/);
+  });
+
+  it("derives a key's status from its revocation time", () => {
+    const { sqlite: db, close } = createTestD1();
+    onTestFinished(close);
+    db.exec(`INSERT INTO users (id, email, status, account_kind, created_at, updated_at)
+      VALUES ('usr', 'user@example.com', 'active', 'human', 't', 't');
+      INSERT INTO api_keys (id, user_id, key_prefix, key_hash, scopes, expires_at, created_at)
+      VALUES ('key', 'usr', 'prefix', 'hash', '["surface:grok"]', '2027-01-01T00:00:00.000Z', 't');`);
+    const status = () => db.prepare("SELECT status FROM api_keys WHERE id = 'key'").get();
+    expect(status()).toEqual({ status: "active" });
+    db.prepare("UPDATE api_keys SET revoked_at = 'r' WHERE id = 'key'").run();
+    expect(status()).toEqual({ status: "revoked" });
+    expect(() => db.prepare("UPDATE api_keys SET status = 'active' WHERE id = 'key'").run()).toThrow();
+  });
+
   it("accounts video start and terminal usage exactly once through schema triggers", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);

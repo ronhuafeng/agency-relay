@@ -1,11 +1,10 @@
-import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from "../console/return-target";
+import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { createElement } from "react";
-import { LoginEntry, LoginRecovery, LogoutEntry } from "../console/ui/pages/login";
-import { assertConsoleBrowserWrite } from "../console/browser-write";
-import { consoleDocument } from "../console/console-shell";
+import { LoginEntry, LoginRecovery, LogoutEntry } from "./ui/pages/login";
+import { assertConsoleBrowserWrite } from "./browser-write";
+import { consoleDocument } from "./console-shell";
 import { base64UrlEncode, nowIso } from "../crypto";
 import { HttpError, invalidConsoleReturn } from "../errors";
-import { asRecord as record } from "../records";
 import type { AppDependencies, RequestContext } from "../types";
 import {
   clearConsoleSessionCookie,
@@ -15,13 +14,11 @@ import {
   httpOnlyLaxCookie,
   deleteConsoleSession,
   readConsoleSessionPrincipal
-} from "./console-session";
-import { canonicalMailbox, organizationDomain, resolveConsolePrincipal } from "./principal";
+} from "../auth/console-session";
+import { resolveConsolePrincipal } from "../auth/principal";
+import { exchangeFeishuCode, feishuAuthorizeUrl, feishuConfig, feishuIdentityComplete, organizationMailbox, readFeishuProfile } from "../auth/feishu-identity";
 
-const AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";
-const TOKEN_URL = "https://accounts.feishu.cn/oauth/v3/token";
-const USER_INFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info";
-const SCOPE = "contact:user.email:readonly contact:user.employee:readonly";
+/** Console sign-in routes and pages. The Feishu exchange itself is in auth/feishu-identity. */
 const STATE_SECONDS = 10 * 60;
 
 const LOGIN_ERRORS: Record<string, string> = {
@@ -95,13 +92,7 @@ async function startLogin(request: Request, env: Env, url: URL, now: Date): Prom
     console.error(JSON.stringify({ event: "feishu_login_failed", stage: "start" }));
     return loginError(env, "unavailable", target);
   }
-  const authorize = new URL(AUTHORIZE_URL);
-  authorize.searchParams.set("client_id", config.appId);
-  authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("redirect_uri", redirectUri(env));
-  authorize.searchParams.set("state", state);
-  authorize.searchParams.set("scope", SCOPE);
-  return redirect(authorize.toString(), [loginStateCookie(state)]);
+  return redirect(feishuAuthorizeUrl(config, redirectUri(env), state), [loginStateCookie(state)]);
 }
 
 async function finishLogin(
@@ -126,19 +117,16 @@ async function finishLogin(
     if (!config) return loginError(env, "unavailable", target, true);
     if (!code) return loginError(env, url.searchParams.get("error") === "access_denied" ? "cancelled" : "restart", target, true);
     stage = "token";
-    const accessToken = await exchangeCode(deps, config, code, redirectUri(env));
+    const accessToken = await exchangeFeishuCode(deps, config, code, redirectUri(env));
     stage = "profile";
-    const profile = await readProfile(deps, accessToken);
+    const profile = await readFeishuProfile(deps, accessToken);
     const email = organizationMailbox(profile, config.domain);
-    if (!nonEmpty(profile.tenant) || (!canonicalMailbox(profile.enterprise) && !canonicalMailbox(profile.email))) {
+    if (!feishuIdentityComplete(profile)) {
       return loginError(env, "identity_incomplete", target, true);
     }
     if (!email) return loginError(env, "denied", target, true);
     stage = "session";
-    const principal = await resolveConsolePrincipal(env, email, now, {
-      subject: null,
-      requestId: requestContext.requestId
-    });
+    const principal = await resolveConsolePrincipal(env, email, now, requestContext.requestId);
     const token = await createConsoleSession(env, principal, now);
     return redirect(`https://${env.ADMIN_DASHBOARD_HOST}${target}`, [
       consoleSessionCookie(token),
@@ -182,74 +170,6 @@ async function consumeLoginState(env: Env, state: string, now: Date): Promise<st
     `DELETE FROM console_login_states WHERE state = ? AND expires_at > ? RETURNING return_path`
   ).bind(state, nowIso(now)).first<{ return_path: string }>();
   return row ? consoleReturnTarget(row.return_path) : null;
-}
-
-async function exchangeCode(
-  deps: AppDependencies,
-  config: FeishuConfig,
-  code: string,
-  redirect: string
-): Promise<string> {
-  const response = await deps.fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      grant_type: "authorization_code",
-      client_id: config.appId,
-      client_secret: config.secret,
-      code,
-      redirect_uri: redirect
-    })
-  });
-  const body = await readJson(response);
-  const token = accessToken(body);
-  if (!response.ok || !token) throw new Error("Feishu token exchange failed");
-  return token;
-}
-
-async function readProfile(deps: AppDependencies, accessTokenValue: string): Promise<FeishuProfile> {
-  const response = await deps.fetch(USER_INFO_URL, {
-    headers: { Authorization: `Bearer ${accessTokenValue}`, Accept: "application/json" }
-  });
-  const body = await readJson(response);
-  const data = record(body) && record(record(body)?.data) ? record(record(body)?.data) : record(body);
-  if (!response.ok || !data || (typeof record(body)?.code === "number" && record(body)?.code !== 0)) {
-    throw new Error("Feishu profile read failed");
-  }
-  return {
-    email: data.email,
-    enterprise: data.enterprise_email,
-    tenant: data.tenant_key
-  };
-}
-
-function organizationMailbox(profile: FeishuProfile, domain: string): string | null {
-  return acceptedMailbox(profile.enterprise, domain) ?? acceptedMailbox(profile.email, domain);
-}
-
-function acceptedMailbox(value: unknown, domain: string): string | null {
-  const email = canonicalMailbox(value);
-  if (!email) return null;
-  return email.slice(email.lastIndexOf("@") + 1) === domain ? email : null;
-}
-
-function accessToken(body: unknown): string | null {
-  const root = record(body);
-  if (!root || typeof root.error === "string") return null;
-  if (typeof root.code === "number" && root.code !== 0) return null;
-  if (typeof root.access_token === "string" && root.access_token) return root.access_token;
-  const data = record(root.data);
-  return typeof data?.access_token === "string" && data.access_token ? data.access_token : null;
-}
-
-function feishuConfig(env: Env): FeishuConfig | null {
-  const appId = env.FEISHU_APP_ID?.trim();
-  const secret = env.FEISHU_APP_SECRET?.trim();
-  const domain = organizationDomain(env);
-  if (!appId || !secret || !domain) {
-    return null;
-  }
-  return { appId, secret, domain };
 }
 
 function redirectUri(env: Env): string {
@@ -296,28 +216,4 @@ function redirect(location: string, cookies: readonly string[] = []): Response {
 
 function randomToken(): string {
   return base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-function nonEmpty(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-interface FeishuConfig {
-  appId: string;
-  secret: string;
-  domain: string;
-}
-
-interface FeishuProfile {
-  email: unknown;
-  enterprise: unknown;
-  tenant: unknown;
 }

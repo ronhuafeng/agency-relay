@@ -27,7 +27,7 @@ it.each(["missing", "unavailable"].flatMap(condition => ["none", "expired", "rev
   try {
     seed(db);
     if(history === "none") db.sqlite.exec("DELETE FROM api_keys WHERE user_id='owner'");
-    else if(history === "revoked") db.sqlite.exec("UPDATE api_keys SET status='revoked' WHERE user_id='owner'");
+    else if(history === "revoked") db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-10-01T00:00:00.000Z' WHERE user_id='owner'");
     else db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE user_id='owner'");
     if(condition === "missing") db.sqlite.exec("DELETE FROM organization_surface_credential_defaults WHERE surface_grant='surface:codex'");
     else db.sqlite.exec("UPDATE credentials SET status='reauth_required' WHERE id='new'");
@@ -63,16 +63,20 @@ it("projects expired raw-active keys and deduplicates account metadata across re
   }finally{db.close();}
 });
 
-it.each(["unconfigured","disabled","zero","exhausted","unlimited"])("keeps %s policy distinct from issuance and current-key facts",async mode=>{
+// A missing organization default is not a policy: the credit read fails closed,
+// so entitlement is unknown while current-key facts stay known.
+it.each(["missing-default","disabled","zero","exhausted","unlimited"])("keeps %s policy distinct from issuance and current-key facts",async mode=>{
   const db=createTestD1();try{seed(db);
-    if(mode==="unconfigured")db.sqlite.exec("DELETE FROM organization_surface_credit_defaults WHERE surface_grant='surface:codex'");
+    if(mode==="missing-default")db.sqlite.exec("DELETE FROM organization_surface_credit_defaults WHERE surface_grant='surface:codex'");
     if(mode==="disabled"||mode==="unlimited")setAllowance(db,mode,{user_id:"owner",surface_grant:"surface:codex",at:"t"});
     if(mode==="zero")setAllowance(db,0,{surface_grant:"surface:codex"});
     if(mode==="exhausted")seedCreditUsage(db,{user_id:"owner",surface_grant:"surface:codex",period_start:"2026-10-01",consumed_credits:100,admitted_attempts:1,last_seen_at:"t"});
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);const fact=model.surfaces[0]!;
-    expect(fact.entitlement).toBe(mode==="unlimited"||mode==="exhausted"?"eligible":mode);
+    expect(fact.entitlement).toBe(mode==="unlimited"||mode==="exhausted"?"eligible":mode==="missing-default"?"unknown":mode);
     expect(fact.existing).toMatchObject({known:true,value:{live:1}});
-    expect(model.keys.known&&model.keys.value[0]?.replacement.allowed).toBe(mode==="unlimited"||mode==="exhausted");
+    // Without a readable policy, whether a replacement may be issued is unknown, not refused.
+    expect(model.keys.known&&model.keys.value[0]?.replacement).toMatchObject(mode==="missing-default"
+      ?{allowed:null,reason:"unknown"}:{allowed:mode==="unlimited"||mode==="exhausted"});
     if(mode==="exhausted")expect(fact.reason).toBe("exhausted");
   }finally{db.close();}
 });
@@ -88,7 +92,7 @@ it("distinguishes an expired key blocked by other live families from overlapping
     const full = await read();
     expect(full.surfaces.find(fact => fact.id === "codex")?.reason).toBe("capacity");
     expect(target(full)).toMatchObject({replacement:{allowed:false,reason:"capacity"},family:{liveSecrets:0}});
-    db.sqlite.exec("UPDATE api_keys SET status='revoked' WHERE id='group-0'");
+    db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-10-01T00:00:00.000Z' WHERE id='group-0'");
     const room = await read();
     expect(room.surfaces.find(fact => fact.id === "codex")?.reason).toBe("expired");
     expect(target(room)).toMatchObject({replacement:{allowed:true}});

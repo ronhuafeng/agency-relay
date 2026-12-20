@@ -47,7 +47,7 @@ interface LinkedKey {
   readonly user_id: string;
   readonly user_email: string | null;
   readonly key_prefix: string;
-  readonly status: string;
+  readonly status: "active" | "revoked";
   readonly scopes: string;
   readonly expires_at: string;
   readonly user_status: string | null;

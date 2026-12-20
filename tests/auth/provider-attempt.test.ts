@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
-import { admitProviderAttempt } from "../../src/auth/provider-attempt";
+import { admitProviderAttempt } from "../../src/proxy/provider-attempt";
 import { consumeSurfaceCredits, listSurfaceCreditStates } from "../../src/auth/credits";
 import { seedCredential, seedCreditUsage, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -22,7 +22,7 @@ describe("Provider Attempt gate", () => {
     expect(sqlite.prepare("SELECT day, requests FROM usage_daily").get()).toEqual({ day: "2026-07-31", requests: 1 });
   });
 
-  it("rolls back the debit and opening capture if its admission fact cannot commit", async () => {
+  it("rolls back the debit if its admission fact cannot commit", async () => {
     const { env, sqlite } = fixture();
     seedCreditUsage(sqlite, { user_id: "user_provider_attempt", surface_grant: "surface:grok", period_start: "2026-08-01",
       consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-08-01" });
@@ -31,8 +31,8 @@ describe("Provider Attempt gate", () => {
       BEGIN SELECT RAISE(ABORT, 'synthetic_fact_failure'); END;
     `);
     await expect(admit(env)).rejects.toThrow("synthetic_fact_failure");
-    expect(sqlite.prepare("SELECT consumed_credits, opening_credits FROM user_surface_credit_usage").get())
-      .toEqual({ consumed_credits: 1, opening_credits: null });
+    expect(sqlite.prepare("SELECT consumed_credits, admitted_attempts FROM user_surface_credit_usage").get())
+      .toEqual({ consumed_credits: 1, admitted_attempts: 1 });
     expect(sqlite.prepare("SELECT count(*) AS count FROM credit_admissions").get()).toEqual({ count: 0 });
   });
 
@@ -46,7 +46,7 @@ describe("Provider Attempt gate", () => {
     expect(await attempt.complete(OK)).toMatchObject({ accountingCommitted: false });
     expect(sqlite.prepare("SELECT count(*) AS count FROM request_audit").get()).toEqual({ count: 0 });
     expect((await listSurfaceCreditStates(env, COMPLETED_AT, "user_provider_attempt"))[1]?.reconciliation)
-      .toMatchObject({ recorded_admission_credits: 1, terminal_confirmed_credits: 0, terminal_unconfirmed_credits: 1, balance_difference: 0 });
+      .toMatchObject({ recorded_admission_credits: 1, terminal_confirmed_credits: 0, terminal_unconfirmed_credits: 1 });
     expect(errorSpy).toHaveBeenCalledWith('{"event":"request_accounting_failed","plan_id":"grok.responses"}');
   });
 
@@ -83,7 +83,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture();
     const input = { user_id: "user_provider_attempt", key_id: "key_provider_attempt",
       surface_grant: "surface:grok" as const, plan_id: "grok.responses",
-      credit_charge: 1, attempt_id: "same_attempt" };
+      credit_charge: 1, attempt_id: "same_attempt", credential_id: "grok_connection" };
     await consumeSurfaceCredits(env, input, STARTED_AT);
     await expect(consumeSurfaceCredits(env, input, STARTED_AT)).rejects.toThrow();
     expect(sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").get()).toEqual({ consumed_credits: 1 });
@@ -149,12 +149,9 @@ describe("Provider Attempt gate", () => {
     const readCredit = async () => (await listSurfaceCreditStates(env, COMPLETED_AT, "user_provider_attempt"))
       .find(({ surface_grant }) => surface_grant === plan!.surfaceGrant)!.reconciliation;
     expect(await readCredit()).toEqual({
-      opening_credits: 0,
-      opening_balance_captured: true,
       recorded_admission_credits: 1,
       terminal_confirmed_credits: 0,
       terminal_unconfirmed_credits: 1,
-      balance_difference: 0,
       charged_admissions: 1,
       terminal_confirmed_admissions: 0
     });
@@ -184,8 +181,7 @@ describe("Provider Attempt gate", () => {
     expect(await readCredit()).toMatchObject({
       terminal_confirmed_credits: 1,
       terminal_unconfirmed_credits: 0,
-      terminal_confirmed_admissions: 1,
-      balance_difference: 0
+      terminal_confirmed_admissions: 1
     });
     expect(sqlite.prepare(`
       SELECT count(*) AS count FROM credit_admissions AS admission

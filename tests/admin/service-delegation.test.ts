@@ -12,7 +12,7 @@ import { seedCredential, seedKey, setAllowance, setDefaultCredential } from "../
 import { createTestD1 } from "../support/sqlite-d1";
 
 const origin="https://admin.example.test";
-const operator={actorKind:"admin_secret" as const,userId:null,email:null,role:null,subject:null,requestId:"setup"};
+const operator={actorKind:"admin_secret" as const,userId:null,email:null,role:null,requestId:"setup"};
 async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const db=createTestD1(options);const f=makeFixture({env:{DB:db.binding}});const now=f.deps.now();
   const owner=await resolveConsolePrincipal(f.env,"owner@example.com",now);

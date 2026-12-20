@@ -3,15 +3,15 @@ import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "./audit";
 import { generateId, nowIso } from "../crypto";
-import { HttpError, adminRequired, userInactive } from "../errors";
+import { HttpError, userInactive } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyIsLive } from "./key-state";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
-import type { KeyActor } from "./api-keys";
 import type { ApiKeyRow } from "./types";
-import { serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
+import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 
 export interface ApiKeySurfaceCredentialRow {
   api_key_id: string;
@@ -35,7 +35,7 @@ export async function insertBoundApiKey(
   input: {
     user_id: string;
     key_id?: string;
-    actor: KeyActor;
+    actor: Actor;
     key_prefix: string;
     key_hash: string;
     scopes: string[];
@@ -90,12 +90,12 @@ export async function insertBoundApiKey(
   const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?", "?")
     : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${sharedCredentialSql("chatgpt")})` : "1";
   const copyGuard = copySource ? copiedBindingsUsableSql() : "1";
-  const authority = keyActorAuthority(input.actor, row.user_id);
+  const authority = keyActorAuthority(env, input.actor, row.user_id);
   const insert = env.DB.prepare(
       `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, name, family_id, expires_at,
+         (id, user_id, key_prefix, key_hash, scopes, name, family_id, expires_at,
           last_used_at, created_at, revoked_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL
        WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')
          AND ${authority.sql}
          AND (? IS NULL OR EXISTS (
@@ -141,7 +141,7 @@ export async function insertBoundApiKey(
            WHERE NOT ${sqlSurfaceEntitled("surface.value")}
          )`
     ).bind(
-      row.id, row.user_id, row.key_prefix, row.key_hash, row.status, row.scopes, row.name ?? null,
+      row.id, row.user_id, row.key_prefix, row.key_hash, row.scopes, row.name ?? null,
       row.family_id, row.expires_at, row.created_at,
       row.user_id,
       ...authority.values,
@@ -194,6 +194,10 @@ export async function insertBoundApiKey(
   return row;
 }
 
+/** The surfaces a Grok credential serves, as an SQL list. */
+const GROK_SERVED_SURFACES_SQL = Object.values(PROVIDER_RELAY_PROFILES)
+  .filter(profile => profile.credentialSlot === "grok").map(profile => `'${profile.surfaceGrant}'`).join(",");
+
 /** Every requested surface must have its current, compatible usable sticky binding. */
 function copiedBindingsUsableSql(): string {
   return `NOT EXISTS (
@@ -205,7 +209,7 @@ function copiedBindingsUsableSql(): string {
           SELECT 1 FROM credentials AS credential WHERE credential.id = binding.credential_id
             AND ${usableCredentialSql("chatgpt", "credential")}
         )) OR (required_surface.value = 'surface:codex' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
-        OR (required_surface.value IN ('surface:grok','surface:xai') AND EXISTS (
+        OR (required_surface.value IN (${GROK_SERVED_SURFACES_SQL}) AND EXISTS (
           SELECT 1 FROM credentials AS credential WHERE credential.id = binding.credential_id
             AND ${usableCredentialSql("grok", "credential")}
         )))
@@ -215,12 +219,12 @@ function copiedBindingsUsableSql(): string {
 
 // The ordinary key-authority guard separately verifies the exact actor's email,
 // session epoch and current active status at the same committing boundary.
-function interactiveOwner(actor: KeyActor, ownerId: string): string | null {
-  return actor.actorKind === "access" && actor.userId === ownerId && actor.delegatedServiceId === undefined
+function interactiveOwner(actor: Actor, ownerId: string): string | null {
+  return actor.actorKind === "console" && actor.userId === ownerId && actor.delegatedServiceId === undefined
     && Number.isSafeInteger(actor.sessionEpoch) ? ownerId : null;
 }
 
-export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[], actor: KeyActor, ownerId: string): Promise<void> {
+export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[], actor: Actor, ownerId: string): Promise<void> {
   const result = await env.DB.prepare(`SELECT ${copiedBindingsUsableSql()} AS allowed`)
     .bind(JSON.stringify(scopes), sourceId, interactiveOwner(actor, ownerId), CODEX_OAUTH.clientId).first<{allowed: number}>();
   if (result?.allowed !== 1) {
@@ -236,7 +240,7 @@ async function liveKeySnapshot(env: Env, userId: string, now: Date): Promise<Arr
   return (rows.results ?? []).map(row => ({...row, live: keyIsLive({status: "active", expires_at: row.expires_at}, now.getTime())}));
 }
 
-async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: KeyActor, sourceId?: string, personal?: string): Promise<Error> {
+async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sourceId?: string, personal?: string): Promise<Error> {
   if (personal !== undefined) {
     const grant = await env.DB.prepare(`SELECT ${personalCodexUsableSql("?", "?", "?")} AS allowed`)
       .bind(personal, interactiveOwner(actor, row.user_id), CODEX_OAUTH.clientId).first<{allowed: number}>();
@@ -312,13 +316,13 @@ export async function replaceApiKeySurfaceCredential(
     surface_grant: SurfaceCredentialSelection["surface_grant"];
     credential_id: string;
   },
-  actor: OperatorActor,
+  actor: Actor,
   now = new Date()
 ): Promise<ApiKeySurfaceCredentialRow> {
   await assertCredentialCompatible(env, input.surface_grant, input.credential_id);
   const timestamp = nowIso(now);
   const credential = `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${selectableCredentialSql(surfaceSource(input.surface_grant))})`;
-  const authority = serviceAdminAuthorityBindings(env, actor);
+  const authority = currentAdminBindings(env, actor);
   const results = await env.DB.batch([env.DB.prepare(
     `INSERT INTO api_key_surface_credentials
        (api_key_id, surface_grant, credential_id, created_at, updated_at)
@@ -331,7 +335,7 @@ export async function replaceApiKeySurfaceCredential(
          )
          AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(k.scopes) THEN k.scopes ELSE '[]' END)
            WHERE value = ?)
-     ) AND ${credential} AND ${serviceAdminAuthoritySql}
+     ) AND ${credential} AND ${currentAdminSql()}
      ON CONFLICT(api_key_id, surface_grant) DO UPDATE SET
        credential_id = excluded.credential_id,
        updated_at = excluded.updated_at`
@@ -353,9 +357,7 @@ export async function replaceApiKeySurfaceCredential(
     meta: {api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_id: input.credential_id}
   }, timestamp, {whenChanged: 1})]).catch(error => { throw mapXaiBindingError(error); });
   if (d1ChangeCount(results[0]) !== 1) {
-    const current = await env.DB.prepare(`SELECT ${serviceAdminAuthoritySql} AS allowed`)
-      .bind(...authority).first<{allowed: number}>();
-    if (current?.allowed !== 1) throw adminRequired();
+    await assertCurrentAdmin(env, actor);
     throw new HttpError(409, "The key or credential changed. Read its current state before changing a binding.", "invalid_request_error", "credential_binding_changed");
   }
   const row = await getApiKeySurfaceCredential(env, input.api_key_id, input.surface_grant);

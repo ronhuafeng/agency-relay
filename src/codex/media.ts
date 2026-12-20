@@ -1,7 +1,7 @@
 import { hmacSha256Hex } from "../crypto";
 import { HttpError, routeNotFound } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
-import type { AdmittedProviderAttempt } from "../auth/provider-attempt";
+import type { AdmittedProviderAttempt } from "../proxy/provider-attempt";
 import { attemptedFailure, forwardTransparentWebSocket, type ProxyUpstreamCredentials } from "../proxy/adapter";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import { planPathValue } from "../plans/plan-paths";

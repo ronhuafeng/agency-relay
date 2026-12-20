@@ -7,7 +7,7 @@ import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
 import { HttpError } from "../errors";
 import { type ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
-import { admitProviderAttempt, type ProviderAttemptOutcome } from "../auth/provider-attempt";
+import { admitProviderAttempt, type ProviderAttemptOutcome } from "../proxy/provider-attempt";
 import { attemptedFailure, forwardTransparentProxy, type ProxyForwardOptions, type ProxyUpstreamCredentials } from "../proxy/adapter";
 import type { TransportObservation } from "../proxy/observation";
 import type { AuthenticatedUser } from "../auth/types";

@@ -1,15 +1,12 @@
-import { d1ChangeCount } from "../records";
 import type { UserRow, ApiKeyRow } from "./types";
-import { canonicalMailbox } from "./principal";
-import { generateId, nowIso } from "../crypto";
-import { HttpError, emailConflict } from "../errors";
+import { nowIso } from "../crypto";
 
 interface EndUserAuthRow {
   api_key_id: string;
   api_key_user_id: string;
   key_prefix: string;
   key_hash: string;
-  api_key_status: string;
+  api_key_status: "active" | "revoked";
   scopes: string;
   expires_at: string;
   last_used_at: string | null;
@@ -25,34 +22,6 @@ interface EndUserAuthRow {
 export interface EndUserAuthCandidate {
   apiKey: ApiKeyRow;
   user: UserRow | null;
-}
-
-/** A person is created by mailbox. A service account is created by name in service-accounts. */
-export async function createUser(env: Env, input: { id?: string; email: string; status?: string }, now = new Date()): Promise<UserRow> {
-  const canonical = canonicalMailbox(input.email);
-  if (canonical == null) {
-    throw new HttpError(400, "Enter a valid email address.", "invalid_request_error", "invalid_email");
-  }
-  const row: UserRow = {
-    id: input.id ?? generateId("usr"),
-    email: canonical,
-    canonical_email: canonical,
-    role: "user",
-    status: input.status ?? "active",
-    login_capable: 1,
-    account_kind: "human",
-    created_at: nowIso(now),
-    updated_at: nowIso(now)
-  };
-  const result = await env.DB.prepare(
-    `INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, created_at, updated_at)
-     SELECT ?, ?, ?, 'user', ?, 1, 'human', ?, ?
-     WHERE NOT EXISTS (SELECT 1 FROM users WHERE canonical_email = ?)`
-  ).bind(row.id, canonical, canonical, row.status, row.created_at, row.updated_at, canonical).run();
-  if (d1ChangeCount(result) !== 1) {
-    throw emailConflict();
-  }
-  return row;
 }
 
 export async function getUser(env: Env, userId: string): Promise<UserRow | null> {

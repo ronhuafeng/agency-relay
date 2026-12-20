@@ -59,7 +59,7 @@ describe("Feishu console login", () => {
     const replay = await callback(fixture, nextState);
     expect(replay.headers.get("Location")).toBe(`${HOST}/login?error=expired`);
 
-    seedUser(fixture.db, { id: "disabled_member", email: "disabled@example.com", status: "disabled", login_capable: true });
+    seedUser(fixture.db, { id: "disabled_member", email: "disabled@example.com", status: "disabled" });
     const disabledStart = await handleRequest(new Request(`${HOST}/login`, {
       method: "POST",
       headers: { Origin: HOST }
@@ -198,7 +198,7 @@ it("keeps cancellation distinct from an incomplete Feishu identity", async () =>
 
 it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-use state and rechecks current role", async role => {
   const f = makeFixture();
-  seedUser(f.db, {id: "viewer", email: "viewer@example.com", role, login_capable: true});
+  seedUser(f.db, {id: "viewer", email: "viewer@example.com", role});
   const token = await consoleCookie(f, "viewer@example.com");
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
   const target = role === "admin" ? "/admin?view=people&person=viewer&range=30d&q=viewer%40example.com#credits" : "/admin?area=me&view=setup&key=missing-key#content";
@@ -261,9 +261,9 @@ it.each(['1d','7d','30d'])('returns a personal usage range exactly after login: 
 
 it('binds delegated HTML to one-use state and authorizes the current human separately from the service owner', async () => {
   const f = makeFixture(); const now = f.deps.now();
-  seedUser(f.db, {id:'viewer',email:'viewer@example.com', login_capable: true});
-  seedUser(f.db, {id:'other-owner',email:'other@example.com', login_capable: true});
-  const operator = {actorKind:'admin_secret' as const,userId:null,email:null,role:null,subject:null,requestId:'fixture-service'};
+  seedUser(f.db, {id:'viewer',email:'viewer@example.com'});
+  seedUser(f.db, {id:'other-owner',email:'other@example.com'});
+  const operator = {actorKind:'admin_secret' as const,userId:null,email:null,role:null,requestId:'fixture-service'};
   const service = await commitServiceAccount(f.env,operator,'Build service',now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:'viewer',expected_revision:0},now);
   const target = `/me/service-accounts/${service.id}?view=usage&range=30d#content`;

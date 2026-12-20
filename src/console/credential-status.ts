@@ -1,7 +1,7 @@
 import { HttpError, jsonResponse } from "../errors";
 import { consoleCookieToken } from "../auth/console-session";
 import { bytesToHex, hmacSha256Hex } from "../crypto";
-import { credentialEvents } from "../control/credential-notifications";
+import { credentialEvents } from "../auth/credential-notifications";
 import type { CredentialStatus } from "../auth/credential-policy";
 import { operatorHintForState, projectStoredState, humanStatusLabel, statusToneForState } from "./auth-management";
 

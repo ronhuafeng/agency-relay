@@ -1,9 +1,10 @@
 import { generateId } from "../crypto";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "../auth/audit";
+import type { Actor } from "../auth/actor";
 import { HttpError } from "../errors";
 import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
-import { serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "../auth/service-accounts";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "../auth/actor";
 import { isRuntimePath, requireRuntimeInstallation, resourceMatches, runtimeInstallations, RUNTIME_PROFILES, type RuntimeInstallationDeclaration } from "./profiles";
 import {isLarkAppCredential} from "./connectors/lark-doc/credentials";
 import {isLarkToolSelection,larkToolSelection} from "./connectors/lark-doc/profile";
@@ -29,13 +30,7 @@ function changed(): HttpError {
   return new HttpError(409,"Runtime state changed. Read its current state before retrying.","invalid_request_error","runtime_changed");
 }
 
-async function assertAdmin(env:Env,actor:OperatorActor):Promise<void> {
-  if (!await env.DB.prepare(`SELECT 1 WHERE ${serviceAdminAuthoritySql}`).bind(...serviceAdminAuthorityBindings(env,actor)).first()) {
-    throw new HttpError(403,"Admin authentication required.","authentication_error","admin_required");
-  }
-}
-
-function audit(env:Env,actor:OperatorActor,id:string,action:string,at:string,meta:Record<string,unknown>):D1PreparedStatement {
+function audit(env:Env,actor:Actor,id:string,action:string,at:string,meta:Record<string,unknown>):D1PreparedStatement {
   return operatorAuditStatement(env,actor,{action,targetType:"runtime_installation",targetId:id,meta},at,{whenChanged:1});
 }
 
@@ -46,10 +41,10 @@ async function rowFor(env:Env,id:string):Promise<InstallationRow|null> {
   return row;
 }
 
-export async function readRuntimeInstallation(env:Env,actor:OperatorActor,id:string) {
-  await assertAdmin(env,actor);
+export async function readRuntimeInstallation(env:Env,actor:Actor,id:string) {
+  await assertCurrentAdmin(env,actor);
   const declared=requireRuntimeInstallation(env,id); const row=await rowFor(env,id);
-  await assertAdmin(env,actor);
+  await assertCurrentAdmin(env,actor);
   return {id,resource:row?.resource??declared.resource,profile:declared.profile,label:row?.label??declared.label,
     credential_header:row?.credential_header??RUNTIME_PROFILES[declared.profile].credentialHeader,
     ...(declared.profile==="lark.doc"?{feishu_tools:larkToolSelection(row?.feishu_tools??null)}:{}),
@@ -82,16 +77,16 @@ export function validRuntimeCredentialHeader(name:unknown):name is string {
   return !/^(?:x-forwarded(?:-|$)|x-real-ip$|x-original-|x-rewrite-|x-http-method(?:-|$)|x-host$|x-lark-mcp-allowed-tools$)/i.test(name);
 }
 
-async function update(env:Env,actor:OperatorActor,id:string,revision:number,set:string,values:unknown[],condition:string,action:string,operationId:string,at:string,conditionValues:unknown[]=[]) {
+async function update(env:Env,actor:Actor,id:string,revision:number,set:string,values:unknown[],condition:string,action:string,operationId:string,at:string,conditionValues:unknown[]=[]) {
   const results=await env.DB.batch([
-    env.DB.prepare(`UPDATE runtime_installations SET ${set},updated_at=? WHERE id=? AND revision=? AND (${condition}) AND ${serviceAdminAuthoritySql}`)
-      .bind(...values,at,id,revision,...conditionValues,...serviceAdminAuthorityBindings(env,actor)),
+    env.DB.prepare(`UPDATE runtime_installations SET ${set},updated_at=? WHERE id=? AND revision=? AND (${condition}) AND ${currentAdminSql()}`)
+      .bind(...values,at,id,revision,...conditionValues,...currentAdminBindings(env,actor)),
     audit(env,actor,id,action,at,{operation_id:operationId,expected_revision:revision})
   ]);
   if(d1ChangeCount(results[1])!==1) throw changed();
 }
 
-async function finishCleanup(env:Env,actor:OperatorActor,row:InstallationRow,at:string) {
+async function finishCleanup(env:Env,actor:Actor,row:InstallationRow,at:string) {
   try {
     await env.RUNTIME_CREDENTIALS.getByName(row.id).clean(row.id,row.revision,row.credential_ref);
   } catch {
@@ -103,9 +98,9 @@ async function finishCleanup(env:Env,actor:OperatorActor,row:InstallationRow,at:
 
 /** Owns the cross-store sequence. Callers never commit a secret binding or retry
  * an unknown write themselves. A pending phase denies admission. */
-export async function changeRuntimeInstallation(env:Env,actor:OperatorActor,id:string,input:InstallationChange,now=new Date()) {
+export async function changeRuntimeInstallation(env:Env,actor:Actor,id:string,input:InstallationChange,now=new Date()) {
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||typeof input.operationId!=="string"||!/^[A-Za-z0-9_-]{1,96}$/.test(input.operationId)) throw invalidRuntimeOperation();
-  await assertAdmin(env,actor);
+  await assertCurrentAdmin(env,actor);
   const row=await rowFor(env,id); const at=now.toISOString();
   if(!row||row.revision!==input.expectedRevision) throw changed();
   if(input.action==="recover") {
@@ -174,59 +169,59 @@ export async function changeRuntimeInstallation(env:Env,actor:OperatorActor,id:s
   return readRuntimeInstallation(env,actor,id);
 }
 
-export async function setRuntimeAccess(env:Env,actor:OperatorActor,id:string,subject:string,input:{state:"granted"|"revoked";expectedRevision:number;expiresAt:string|null},now=new Date()) {
+export async function setRuntimeAccess(env:Env,actor:Actor,id:string,subject:string,input:{state:"granted"|"revoked";expectedRevision:number;expiresAt:string|null},now=new Date()) {
   const declared=requireRuntimeInstallation(env,id); const at=now.toISOString();
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||!["granted","revoked"].includes(input.state)
     ||(input.expiresAt!==null&&(!Number.isFinite(Date.parse(input.expiresAt))||new Date(input.expiresAt).toISOString()!==input.expiresAt||input.expiresAt<=at))) throw invalidRuntimeOperation();
-  await assertAdmin(env,actor);
+  await assertCurrentAdmin(env,actor);
   const resource=`${new URL(declared.resource).origin}/*`;
-  const target=await env.DB.prepare("SELECT canonical_email,account_kind,login_capable,status FROM users WHERE id=?").bind(subject)
-    .first<{canonical_email:string|null;account_kind:string;login_capable:number;status:string}>();
+  const target=await env.DB.prepare("SELECT email,account_kind,status FROM users WHERE id=?").bind(subject)
+    .first<{email:string|null;account_kind:string;status:string}>();
   if(!target||(input.state==="granted"&&(!isOrganizationLoginUser(env,target)||target.status!=="active")))throw changed();
   const results=await env.DB.batch([
     env.DB.prepare(`INSERT INTO runtime_installation_access(installation_id,user_id,revision,state,expires_at,updated_at)
       SELECT ?,?,1,?,?,? WHERE EXISTS(SELECT 1 FROM runtime_installations WHERE id=? AND resource GLOB ?
         AND profile=? AND profile_revision=? AND state<>'retired')
-        AND EXISTS(SELECT 1 FROM users WHERE id=? AND (?='revoked' OR (account_kind='human' AND status='active' AND login_capable=1 AND canonical_email=? AND substr(canonical_email,instr(canonical_email,'@')+1)=?)))
+        AND EXISTS(SELECT 1 FROM users WHERE id=? AND (?='revoked' OR (account_kind='human' AND status='active' AND email=? AND substr(email,instr(email,'@')+1)=?)))
         AND COALESCE((SELECT revision FROM runtime_installation_access WHERE installation_id=? AND user_id=?),0)=?
-        AND ${serviceAdminAuthoritySql}
+        AND ${currentAdminSql()}
       ON CONFLICT(installation_id,user_id) DO UPDATE SET revision=runtime_installation_access.revision+1,state=excluded.state,expires_at=excluded.expires_at,updated_at=excluded.updated_at`)
       .bind(id,subject,input.state,input.expiresAt,at,id,resource,declared.profile,RUNTIME_PROFILES[declared.profile].revision,
-        subject,input.state,target.canonical_email,organizationDomain(env)??"",id,subject,input.expectedRevision,...serviceAdminAuthorityBindings(env,actor)),
+        subject,input.state,target.email,organizationDomain(env)??"",id,subject,input.expectedRevision,...currentAdminBindings(env,actor)),
     audit(env,actor,id,"runtime.access."+input.state,at,{user_id:subject,revision:input.expectedRevision+1})
   ]);
   if(d1ChangeCount(results[1])!==1) throw changed();
   return readRuntimeAccess(env,actor,id,subject);
 }
 
-export async function readRuntimeAccess(env:Env,actor:OperatorActor,id:string,subject:string) {
+export async function readRuntimeAccess(env:Env,actor:Actor,id:string,subject:string) {
   requireRuntimeInstallation(env,id);
-  await assertAdmin(env,actor);
+  await assertCurrentAdmin(env,actor);
   const row=await env.DB.prepare("SELECT user_id,revision,state,expires_at FROM runtime_installation_access WHERE installation_id=? AND user_id=?").bind(id,subject).first<{user_id:string;revision:number;state:string;expires_at:string|null}>();
-  await assertAdmin(env,actor);
+  await assertCurrentAdmin(env,actor);
   return row??{user_id:subject,revision:0,state:"absent",expires_at:null};
 }
 
 /** Metadata-only stages reconcile an unknown result even after a later operation.
  * The operator must read the current installation before starting another write. */
-export async function readRuntimeOperation(env:Env,actor:OperatorActor,id:string,operationId:string) {
-  requireRuntimeInstallation(env,id);await assertAdmin(env,actor);
+export async function readRuntimeOperation(env:Env,actor:Actor,id:string,operationId:string) {
+  requireRuntimeInstallation(env,id);await assertCurrentAdmin(env,actor);
   const rows=await env.DB.prepare(`SELECT action,at FROM operator_mutation_audit
     WHERE target_type='runtime_installation' AND target_id=? AND json_extract(meta,'$.operation_id')=? ORDER BY rowid LIMIT 8`)
     .bind(id,operationId).all<{action:string;at:string}>();
-  await assertAdmin(env,actor);return rows.results;
+  await assertCurrentAdmin(env,actor);return rows.results;
 }
 
-export async function configureRuntimeInstallation(env:Env,actor:OperatorActor,id:string,now=new Date(),path?:string) {
+export async function configureRuntimeInstallation(env:Env,actor:Actor,id:string,now=new Date(),path?:string) {
   const declared=requireRuntimeInstallation(env,id); const at=now.toISOString();
-  await assertAdmin(env,actor);
+  await assertCurrentAdmin(env,actor);
   const resource=configuredResource(declared,path);
   const results=await env.DB.batch([
     env.DB.prepare(`INSERT INTO runtime_installations
       (id,resource,profile,profile_revision,label,state,revision,authority_revision,created_at,updated_at)
       SELECT ?,?,?,?,?,'disabled',1,1,?,? WHERE NOT EXISTS (SELECT 1 FROM runtime_installations WHERE id = ?)
         AND NOT EXISTS (SELECT 1 FROM runtime_resource_reservations WHERE resource=?)
-        AND ${serviceAdminAuthoritySql}`).bind(id,resource,declared.profile,RUNTIME_PROFILES[declared.profile].revision,declared.label,at,at,id,resource,...serviceAdminAuthorityBindings(env,actor)),
+        AND ${currentAdminSql()}`).bind(id,resource,declared.profile,RUNTIME_PROFILES[declared.profile].revision,declared.label,at,at,id,resource,...currentAdminBindings(env,actor)),
     audit(env,actor,id,"runtime.configure",at,{profile:declared.profile})
   ]);
   if(d1ChangeCount(results[1])!==1) {
@@ -242,22 +237,22 @@ export async function readRuntimeAuthority(env:Env,subject:string,id:string,now=
   const declared=requireRuntimeInstallation(env,id);
   const row=await env.DB.prepare(`SELECT i.id AS installation_id,i.resource,i.authority_revision,
       i.credential_ref,i.credential_revision,i.credential_header,i.profile,i.profile_revision,a.revision AS access_revision,u.id AS subject
-      ,u.canonical_email,u.login_capable,u.account_kind,u.console_session_epoch AS subject_epoch,i.feishu_tools
+      ,u.email,u.account_kind,u.console_session_epoch AS subject_epoch,i.feishu_tools
     FROM runtime_installations i JOIN runtime_installation_access a ON a.installation_id=i.id
       JOIN users u ON u.id=a.user_id
     WHERE i.id=? AND i.profile=? AND i.profile_revision=?
       AND i.state='enabled' AND i.phase='ready' AND i.credential_ref IS NOT NULL
       AND a.state='granted' AND (a.expires_at IS NULL OR a.expires_at>?)
-      AND u.id=? AND u.account_kind='human' AND u.status='active' AND u.login_capable=1
-      AND substr(u.canonical_email,instr(u.canonical_email,'@')+1)=?
-      ${browser?`AND u.canonical_email=? AND u.console_session_epoch=? AND EXISTS
+      AND u.id=? AND u.account_kind='human' AND u.status='active'
+      AND substr(u.email,instr(u.email,'@')+1)=?
+      ${browser?`AND u.email=? AND u.console_session_epoch=? AND EXISTS
         (SELECT 1 FROM console_sessions s WHERE s.user_id=u.id AND s.token_hash=?
           AND s.session_epoch=u.console_session_epoch AND s.expires_at>?)`:""}`)
     .bind(id,declared.profile,RUNTIME_PROFILES[declared.profile].revision,now.toISOString(),subject,organizationDomain(env)??"",
       ...(browser?[browser.email,browser.epoch,browser.hash,now.toISOString()]:[]))
-    .first<{installation_id:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;canonical_email:string;login_capable:number;account_kind:string;feishu_tools:string|null}>();
+    .first<{installation_id:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;email:string;account_kind:string;feishu_tools:string|null}>();
   if(!row||!resourceMatches(declared,row.resource)||!isOrganizationLoginUser(env,row))return null;
-  const {canonical_email:_email,login_capable:_login,account_kind:_kind,feishu_tools,...authority}=row;
+  const {email:_email,account_kind:_kind,feishu_tools,...authority}=row;
   return {...authority,...(row.profile==="lark.doc"?{feishu_tools:larkToolSelection(feishu_tools)}:{})};
 }
 
@@ -298,8 +293,8 @@ export async function readRuntimeMemberInstallations(env:Env,subject:string,now=
     FROM runtime_installations i JOIN runtime_installation_access a ON a.installation_id=i.id
       JOIN users u ON u.id=a.user_id
     WHERE i.id IN (${declared.map(()=>"?").join(",")}) AND u.id=?
-      AND u.account_kind='human' AND u.status='active' AND u.login_capable=1
-      AND u.role IN ('admin','user') AND substr(u.canonical_email,instr(u.canonical_email,'@')+1)=?
+      AND u.account_kind='human' AND u.status='active'
+      AND u.role IN ('admin','user') AND substr(u.email,instr(u.email,'@')+1)=?
       AND a.state='granted' AND (a.expires_at IS NULL OR a.expires_at>?) ORDER BY i.id LIMIT 17`)
     .bind(...declared.map(row=>row.id),subject,organizationDomain(env)??"",now.toISOString())
     .all<Omit<RuntimeMemberInstallation,"credential_ready">&{profile:string;profile_revision:number;credential_ready:number}>();

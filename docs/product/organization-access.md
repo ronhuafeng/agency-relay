@@ -20,7 +20,7 @@ Exchange the Feishu authorization code on the server, then read the mailbox from
 
 Normalize the trusted email with `trim().toLowerCase()`. This is the organization's application identity policy, not a universal claim about every email system. Do not strip plus tags, remove dots, merge aliases, infer a person from a name, or use `sub` to match an account. Email-domain matching must respect domain boundaries; a similar suffix is not an authorized domain.
 
-Each active, email-login-capable user has a unique canonical email. Keep a stable internal `user.id` for keys, credit policies, reporting, and audit. `sub` is not a required user column, not an authorization input, and not a relinking key. A changed `sub` with the same verified email does not create a new Agency Relay user.
+Every person has exactly one canonical email, unique across accounts; the database stores only the canonical form and rejects a person without one or a service with one. Keep a stable internal `user.id` for keys, credit policies, reporting, and audit. `sub` is not a required user column, not an authorization input, and not a relinking key. A changed `sub` with the same verified email does not create a new Agency Relay user.
 
 ### JIT behavior
 
@@ -35,7 +35,7 @@ Concurrent first logins must resolve to one account. Use a database uniqueness c
 
 ### Email changes and reuse
 
-A different verified email is a different login identity by default. An admin may explicitly change an account's email to preserve its internal ID, role, keys, allowances, usage, and history. The operation must validate the canonical target, reject another account's existing target email, recheck actor authority, and audit the old/new identity metadata. The target must belong to the configured organization domain. Never silently overwrite or merge an already-created target account. Administrative human creation also requires that domain and generates the internal ID on the server; protected operator creation of historical/non-login records remains a separate interface.
+A different verified email is a different login identity by default. An admin may explicitly change an account's email to preserve its internal ID, role, keys, allowances, usage, and history. The operation must validate the canonical target, reject another account's existing target email, recheck actor authority, and audit the old/new identity metadata. The target must belong to the configured organization domain. Never silently overwrite or merge an already-created target account. Administrative human creation also requires that domain and generates the internal ID on the server.
 
 Email migration is a reauthentication boundary. The mailbox update, console-session epoch change, and success audit commit together. Previously issued browser sessions and in-flight login snapshots from an older epoch cannot authenticate the renamed account. Session creation validates the captured mailbox and epoch at its INSERT; verification joins the session with the current user in one snapshot. Disable also advances that epoch, and re-enable never restores an older browser session. Role changes are read from the current user, not frozen into a session.
 
@@ -45,16 +45,15 @@ After a change, a request carrying the old email must not resolve the renamed ac
 
 Email reuse is an explicit trust assumption: a verified email alone cannot distinguish successive people assigned that address. Offboard the previous holder in Agency Relay before the address is reassigned; do not auto-enable a disabled row for its new holder. Reuse, restoration, or ownership transfer requires an administrator's review. This design intentionally does not solve reuse by introducing `sub` identity.
 
-### Unresolved identity
+### Identity outside the organization domain
 
-An account with missing, invalid or ambiguous mailbox identity cannot sign in. An administrator must review the exact account before linking an organization mailbox. Preserve internal IDs, foreign keys, usage and secrets. Do not fabricate mailboxes, auto-merge people, or grant admin because an email appeared in an operator log. Active console users must satisfy the canonical identity contract.
+A person whose stored mailbox is outside `CONSOLE_EMAIL_DOMAIN` cannot sign in or act as an administrator. An administrator must review the exact account before changing its mailbox. Preserve internal IDs, foreign keys, usage and secrets. Do not fabricate mailboxes, auto-merge people, or grant admin because an email appeared in an operator log.
 
 ### Service accounts
 
 `users.id` is the ownership and metering identity for humans and services.
 `account_kind` is `human` or `service`, stored explicitly by every writer and
-fixed for the life of the account: the database rejects a change of kind, and a
-missing email never makes an account a service. `POST /admin/users` creates a
+fixed for the life of the account: the database rejects a change of kind. `POST /admin/users` creates a
 human from an email in an organization domain, with a server-generated ID, and is
 protected operator-only; the outer host/route
 allowlist returns 404 for it on the browser host, where admins use explicit human
@@ -66,7 +65,7 @@ submitted case but ignore ASCII case and outer whitespace when comparing names. 
 Conflicts return HTTP 409 (`service_name_conflict`) without changing identity,
 policies or success audit. Renaming frees the old name. Names confer no login
 authority. Management and metering continue to use the stable account ID.
-Services have no email/canonical mailbox, `login_capable = 0` and ordinary `user`
+Services have no email and the ordinary `user`
 role. They cannot acquire Feishu/JIT/session access, human lifecycle privileges,
 or administrator authority, and never count toward last-human-admin protection.
 `/me` continues to represent the signed-in human personally.

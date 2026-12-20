@@ -6,7 +6,7 @@ import { handleRequest } from "../../src/router";
 import { seedCredential, setDefaultCredential } from "../support/rows";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 
-const operator = {actorKind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
+const operator = {actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "xai-grant-test"} as const;
 const api = "https://api.trustedtunnel.app/admin";
 const source = "sub_grok_test";
 
@@ -219,7 +219,7 @@ describe("connection-specific xAI access", () => {
   it("checks current administrator authority and rolls back the grant if its audit cannot be saved", async () => {
     const f = await setup();
     const input = {user_id: f.owner, credential_id: source, granted: true, expected_granted: false, expected_revision: 0};
-    const member = {actorKind: "access", email: "other@example.com", subject: null, userId: f.other, role: "admin", requestId: "member"} as const;
+    const member = {actorKind: "console", email: "other@example.com", userId: f.other, role: "admin", requestId: "member"} as const;
     await expect(setXaiAccess(f.env, member, input)).rejects.toMatchObject({status: 403});
     await f.env.DB.prepare("CREATE TRIGGER fail_grant_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action='xai_access.grant' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END").run();
     await expect(setXaiAccess(f.env, operator, input)).rejects.toThrow();

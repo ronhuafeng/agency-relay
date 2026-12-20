@@ -1,4 +1,4 @@
-import type { OperatorActor } from "../../src/control/mutation-audit";
+import type { Actor } from "../../src/auth/actor";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitCredentialAdmission } from "../../src/auth/credential-admission";
@@ -27,11 +27,11 @@ const NOW = new Date("2026-10-06T12:00:00.000Z");
 const CODEX = "surface:codex";
 const GROK = "surface:grok";
 const XAI = "surface:xai";
-const ACTOR: OperatorActor = {
-  actorKind: "access", userId: "admin", email: "admin@example.test", subject: "synthetic-admin",
+const ACTOR: Actor = {
+  actorKind: "console", userId: "admin", email: "admin@example.test",
   role: "admin", sessionEpoch: 0, requestId: "credential-admission"
 };
-const OPERATOR: OperatorActor = { ...ACTOR, actorKind: "admin_secret", userId: null, email: null, subject: null, role: null };
+const OPERATOR: Actor = { ...ACTOR, actorKind: "admin_secret", userId: null, email: null, role: null };
 
 // Accept a state-only pause of exactly A; reject logout, shared-credential fallback,
 // stale-authority writes or a refresh that restores admission. SQL shape and
@@ -191,7 +191,7 @@ describe("ChatGPT credential admission", () => {
     await migrateCredentialBindings(f.env, OPERATOR, {capability_source:"chatgpt",credential_id:"account_a",replacement_credential_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
     readTokenResult(await old.refreshNow("chatgpt"));
     expect(await getCredential(f.env, "chatgpt", 'account_a')).toMatchObject({status:'retiring'});
-    await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{},NOW)).rejects.toMatchObject({code:'credential_default_unavailable'});
+    await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{})).rejects.toMatchObject({code:'credential_default_unavailable'});
     const waits: Promise<unknown>[] = [];
     const upstream = vi.fn(async () => Response.json({data:[]}));
     f.env.EGRESS_PROXY = {fetch:upstream} as unknown as Fetcher;
@@ -321,11 +321,11 @@ describe("ChatGPT credential admission", () => {
     await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
     const before = preserved(f.db.sqlite);
     const probed: string[] = [];
-    const probe = async (_env: Env, source: CapabilitySource, id: string) => { probed.push(`${source}:${id}`); };
-    expect(await readServiceAvailability(f.env, probe, NOW)).toEqual([
+    const probe = async (source: CapabilitySource, id: string) => { probed.push(`${source}:${id}`); };
+    expect(await readServiceAvailability(f.env, probe)).toEqual([
       { surface: "codex", available: false }, { surface: "grok", available: true }, { surface: "xai", available: true }
     ]);
-    await expect(selectIssuanceDefaults(f.env, [CODEX], probe, NOW)).rejects.toMatchObject({ code: "credential_default_unavailable" });
+    await expect(selectIssuanceDefaults(f.env, [CODEX], probe)).rejects.toMatchObject({ code: "credential_default_unavailable" });
     expect([...new Set(probed)]).toEqual(["grok:grok_a"]);
     await expect(replaceMemberKey(f.env, OPERATOR, "owner", "key_a", null, NOW))
       .rejects.toMatchObject({ code: "replacement_bindings_unavailable" });
@@ -598,8 +598,8 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const db = createTestD1(options);
   onTestFinished(() => db.close());
   seedIdentityVersions(db.sqlite);
-  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", login_capable: true, at: "t" });
-  seedUser(db, { id: "owner", email: "owner@example.test", login_capable: true, at: "t" });
+  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin", at: "t" });
+  seedUser(db, { id: "owner", email: "owner@example.test", at: "t" });
   setAllowance(db, 100);
   seedCredential(db, { id: "account_a", label: "ChatGPT A", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });
   seedCredential(db, { id: "account_b", label: "ChatGPT B", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });

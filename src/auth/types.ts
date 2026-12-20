@@ -5,10 +5,8 @@ export interface UserRow {
   email: string | null;
   status: string;
   role?: "admin" | "user";
-  canonical_email?: string | null;
   account_kind?: AccountKind;
   display_name?: string | null;
-  login_capable?: 0 | 1;
   created_at: string;
   updated_at: string;
 }
@@ -18,7 +16,8 @@ export interface ApiKeyRow {
   user_id: string;
   key_prefix: string;
   key_hash: string;
-  status: string;
+  /** Derived from `revoked_at`. */
+  status: "active" | "revoked";
   scopes: string;
   name?: string | null;
   family_id?: string;

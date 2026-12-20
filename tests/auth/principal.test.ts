@@ -25,7 +25,6 @@ async function consoleCall(
   input: {
     method?: string;
     email?: string | null;
-    subject?: string;
     session?: "none" | "invalid" | "expired";
     origin?: string | null;
     emailHeader?: string;
@@ -42,7 +41,6 @@ async function consoleCall(
   } else if (input.session !== "none" && input.email) {
     try {
       headers.set("Cookie", `__Host-agency-console=${await consoleCookie(fixture, input.email, {
-        subject: input.subject,
         expired: input.session === "expired"
       })}`);
     } catch (error) {
@@ -85,7 +83,7 @@ it("rejects untrusted console identity before creating an account", async () => 
   });
   expect(ignoredHeader.status).toBe(200);
   await expect(ignoredHeader.json()).resolves.toMatchObject({ user: { email: "real@example.com", role: "user" } });
-  expect([...fixture.db.users.values()].map((user) => user.canonical_email)).toEqual(["real@example.com"]);
+  expect([...fixture.db.users.values()].map((user) => user.email)).toEqual(["real@example.com"]);
   const alternate = await consoleCall(fixture, "https://other.example.test/me", { email: "other-host@example.com" });
   expect(alternate.status).toBe(404);
   expect(fixture.db.users.has("other-host@example.com")).toBe(false);
@@ -94,8 +92,7 @@ it("rejects untrusted console identity before creating an account", async () => 
 it("creates one ordinary user for a canonical email and never revives a disabled account", async () => {
   const fixture = makeFixture();
   const first = await consoleCall(fixture, `${DASHBOARD}/me`, {
-    email: "  Alice+Work@Example.com ",
-    subject: "subject-a"
+    email: "  Alice+Work@Example.com "
   });
   expect(first.status).toBe(200);
   const firstBody = await first.json() as { user: { id: string; email: string; role: string; status: string } };
@@ -108,11 +105,10 @@ it("creates one ordinary user for a canonical email and never revives a disabled
   expect(Object.keys(firstBody.user).sort()).toEqual(["email", "id", "role", "status"]);
   expect(fixture.db.apiKeys.size).toBe(0);
   const repeat = await consoleCall(fixture, `${DASHBOARD}/me?user_id=someone-else`, {
-    email: "alice+work@example.com",
-    subject: "subject-b"
+    email: "alice+work@example.com"
   });
   await expect(repeat.json()).resolves.toMatchObject({ user: { id: firstBody.user.id, role: "user" } });
-  const plain = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "alice@example.com", subject: "subject-a" });
+  const plain = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "alice@example.com" });
   const plainBody = await plain.json() as { user: { id: string } };
   expect(plainBody.user.id).not.toBe(firstBody.user.id);
   const memberHome = await consoleCall(fixture, `${DASHBOARD}/admin`, { email: "alice+work@example.com" });
@@ -130,38 +126,21 @@ it("creates one ordinary user for a canonical email and never revives a disabled
   expect(fixture.db.users.get(firstBody.user.id)).toMatchObject({ role: "user" });
 
   seedUser(fixture.db, {
-    id: "legacy_case",
-    email: "Ada@Example.com",
-    canonical_email: "ada@example.com"
-  });
-  seedUser(fixture.db, {
-    id: "legacy_space",
-    email: " ada@example.com ",
-    canonical_email: "ada@example.com"
-  });
-  const ambiguous = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "ada@example.com" });
-  expect(ambiguous.status).toBe(403);
-  await expect(ambiguous.json()).resolves.toMatchObject({ error: { code: "ambiguous_identity" } });
-  expect(fixture.db.users.get("legacy_case")?.login_capable).toBe(0);
-  expect([...fixture.db.users.values()].filter((user) => user.canonical_email === "ada@example.com" && user.login_capable === 1)).toHaveLength(0);
-
-  seedUser(fixture.db, {
     id: "disabled_member",
     email: "disabled@example.com",
-    status: "disabled",
-    login_capable: true
+    status: "disabled"
   });
-  const disabled = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "disabled@example.com", subject: "new-subject" });
+  const disabled = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "disabled@example.com" });
   expect(disabled.status).toBe(403);
   await expect(disabled.json()).resolves.toMatchObject({ error: { code: "user_inactive" } });
   expect(fixture.db.users.get("disabled_member")).toMatchObject({ status: "disabled", role: "user" });
-  expect([...fixture.db.users.values()].filter((user) => user.canonical_email === "disabled@example.com")).toHaveLength(1);
+  expect([...fixture.db.users.values()].filter((user) => user.email === "disabled@example.com")).toHaveLength(1);
 });
 
 it("keeps an administrator's /me personal and keeps admin APIs away from a member", async () => {
   const fixture = makeFixture();
-  seedUser(fixture.db, { id: "member_admin", email: "admin@example.com", role: "admin", login_capable: true });
-  seedUser(fixture.db, { id: "member_user", email: "member@example.com", role: "user", login_capable: true });
+  seedUser(fixture.db, { id: "member_admin", email: "admin@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "member_user", email: "member@example.com", role: "user" });
   const me = await consoleCall(fixture, `${DASHBOARD}/me?user_id=member_user`, { email: "admin@example.com" });
   expect(me.headers.get("Cache-Control")).toBe("no-store");
   await expect(me.json()).resolves.toEqual({
@@ -220,9 +199,9 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
 
 it("lets only the protected operator change protection and blocks other administrator changes", async () => {
   const fixture = makeFixture();
-  seedUser(fixture.db, { id: "owner", email: "owner@example.com", role: "admin", login_capable: true });
-  seedUser(fixture.db, { id: "peer", email: "peer@example.com", role: "admin", login_capable: true });
-  seedUser(fixture.db, { id: "ordinary", email: "ordinary@example.com", role: "user", login_capable: true });
+  seedUser(fixture.db, { id: "owner", email: "owner@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "peer", email: "peer@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "ordinary", email: "ordinary@example.com", role: "user" });
   const path = "/admin/users/owner/admin-protection";
   const api = "https://api.trustedtunnel.app";
   const write = (enabled: boolean, id = "owner") => admin(fixture, `${api}/admin/users/${id}/admin-protection`, {
@@ -250,7 +229,7 @@ it("lets only the protected operator change protection and blocks other administ
     expect(await result.text()).toContain('data-error-code="protected_administrator"');
   }
   expect(fixture.db.users.get("owner")).toMatchObject({
-    role: "admin", status: "active", canonical_email: "owner@example.com", console_session_epoch: 0
+    role: "admin", status: "active", email: "owner@example.com", console_session_epoch: 0
   });
   const actions = () => fixture.db.operatorMutationAudit
     .filter(row => row.target_id === "owner" && row.result === "ok").map(row => row.action);
@@ -267,8 +246,8 @@ it("lets only the protected operator change protection and blocks other administ
 
 it("preserves the last administrator, email history, and revoked keys", async () => {
   const fixture = makeFixture();
-  seedUser(fixture.db, { id: "life_admin", email: "life-admin@example.com", role: "admin", login_capable: true });
-  seedUser(fixture.db, { id: "life_other", email: "life-other@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "life_admin", email: "life-admin@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "life_other", email: "life-other@example.com", role: "admin" });
   const self = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/life_admin/role`, {
     method: "POST",
     email: "life-admin@example.com",
@@ -306,7 +285,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
   expect(promoted.status).toBe(200);
   const demoted = fixture.db.operatorMutationAudit.find((row) => row.action === "user.demote" && row.target_id === "life_admin");
   expect(demoted).toMatchObject({
-    actor_kind: "access",
+    actor_kind: "console",
     actor_user_id: "life_admin",
     actor_role: "admin",
     actor_email: "life-admin@example.com",
@@ -339,7 +318,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
     body: { email: "renamed@example.com" }
   });
   expect(collision.status).toBe(409);
-  expect(fixture.db.users.get("life_other")?.canonical_email).toBe("life-other@example.com");
+  expect(fixture.db.users.get("life_other")?.email).toBe("life-other@example.com");
   expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "user.email" && row.target_id === "life_other" && row.result === "ok")).toHaveLength(0);
   const oldLogin = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "rename-owner@example.com" });
   const oldBody = await oldLogin.json() as { user: { id: string; role: string } };
@@ -384,8 +363,8 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
   try {
     const roleFile = join(root, "role.sqlite");
     const roleDb = createTestD1({ file: roleFile });
-    seedUser(roleDb, { id: "admin_a", email: "a@example.com", role: "admin", login_capable: true, at: "t" });
-    seedUser(roleDb, { id: "admin_b", email: "b@example.com", role: "admin", login_capable: true, at: "t" });
+    seedUser(roleDb, { id: "admin_a", email: "a@example.com", role: "admin", at: "t" });
+    seedUser(roleDb, { id: "admin_b", email: "b@example.com", role: "admin", at: "t" });
     roleDb.close();
     const worker = new URL("./principal-race-worker.ts", import.meta.url);
     const roleResults = await race(
@@ -403,16 +382,16 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
     const jitDb = createTestD1({ file: jitFile });
     jitDb.close();
     const jitResults = await race(
-      startRaceWorker<RaceResult>(worker, { file: jitFile, mode: "jit", email: "  First@Example.com ", subject: "sub-holder" }, { holdAt: "INSERT INTO users" }),
-      () => startRaceWorker<RaceResult>(worker, { file: jitFile, mode: "jit", email: "first@example.com", subject: "sub-contender" })
+      startRaceWorker<RaceResult>(worker, { file: jitFile, mode: "jit", email: "  First@Example.com " }, { holdAt: "INSERT INTO users" }),
+      () => startRaceWorker<RaceResult>(worker, { file: jitFile, mode: "jit", email: "first@example.com" })
     );
     expect(jitResults.every((result) => result.ok)).toBe(true);
     expect(new Set(jitResults.map((result) => result.id)).size).toBe(1);
     const jitRead = createTestD1({ file: jitFile, migrations: "none" });
     const users = jitRead.sqlite.prepare(
-      "SELECT id, role, status, login_capable FROM users WHERE canonical_email = 'first@example.com'"
-    ).all() as Array<{ id: string; role: string; status: string; login_capable: number }>;
-    expect(users).toEqual([{ id: jitResults[0]?.id, role: "user", status: "active", login_capable: 1 }]);
+      "SELECT id, role, status, account_kind FROM users WHERE email = 'first@example.com'"
+    ).all() as Array<{ id: string; role: string; status: string; account_kind: string }>;
+    expect(users).toEqual([{ id: jitResults[0]?.id, role: "user", status: "active", account_kind: "human" }]);
     const audits = jitRead.sqlite.prepare("SELECT action FROM operator_mutation_audit").all();
     expect(audits).toEqual([{ action: "user.jit" }]);
     jitRead.close();

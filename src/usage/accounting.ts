@@ -18,7 +18,6 @@ interface RequestAuditSubject {
   error_code?: string | null;
   latency_ms?: number | null;
   terminal_event?: TransportObservation["terminal_event"];
-  observation_error_code?: TransportObservation["observation_error_code"];
 }
 
 function prepareAuditInsert(
@@ -29,7 +28,7 @@ function prepareAuditInsert(
     response_model?: string | null;
     status: string;
     usage?: CapturedProviderUsage | null;
-    apiValue?: { ticks: number; version: string } | null;
+    apiEquivalentUsdTicks?: number | null;
   },
   now: Date
 ): D1PreparedStatement {
@@ -38,9 +37,8 @@ function prepareAuditInsert(
      (id, request_id, plan_id, user_id, key_id, credential_id, response_model, status, upstream_status, error_code, latency_ms,
       input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens,
       provider_cost_usd_ticks, created_at,
-      cache_write_input_tokens, api_equivalent_usd_ticks, api_price_version,
-      terminal_event, observation_error_code, usage_observer,egress,is_probe)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      api_equivalent_usd_ticks, terminal_event, usage_observer, egress, is_probe)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.id,
     input.request_id ?? null,
@@ -60,11 +58,8 @@ function prepareAuditInsert(
     input.usage?.total_tokens ?? null,
     input.usage?.provider_cost_usd_ticks ?? null,
     nowIso(now),
-    input.usage?.cache_write_input_tokens ?? null,
-    input.apiValue?.ticks ?? null,
-    input.apiValue?.version ?? null,
+    input.apiEquivalentUsdTicks ?? null,
     input.terminal_event?.replace(/^response\./, "") ?? null,
-    input.observation_error_code ?? null,
     input.usage_observer,input.egress??null,Number(!!input.probe)
   );
 }
@@ -86,7 +81,7 @@ export async function commitProviderAttemptAccounting(
   }
 
   const usage = input.usage_capture?.usage;
-  const apiValue = input.usage_observer === "responses"
+  const apiEquivalentUsdTicks = input.usage_observer === "responses"
     && executionPlanPresentation(input.plan_id).costBasis === "openai_standard"
     ? apiEquivalentValue(input.usage_capture) : null;
   await prepareAuditInsert(env, {
@@ -103,9 +98,8 @@ export async function commitProviderAttemptAccounting(
     error_code: input.error_code,
     latency_ms: input.latency_ms,
     terminal_event: input.terminal_event,
-    observation_error_code: input.observation_error_code,
     usage,
-    apiValue
+    apiEquivalentUsdTicks
   }, now).run();
 }
 

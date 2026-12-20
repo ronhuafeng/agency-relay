@@ -1,10 +1,10 @@
-import { parseUsageQuery, parseUsageSearch, parseUsageTrendRange, type UsageTrendRange } from "./usage-query";
+import { parseUsageQuery, parseUsageSearch, parseUsageTrendRange, type UsageTrendRange } from "../usage/usage-query";
 import { ReadError } from "./ui/read-error";
 import { createElement, type ReactNode } from "react";
 import { consoleDocument } from "./console-shell";
 import { ConsoleNavigation } from "./ui/console-chrome";
 import { type PublicApiKey } from "../auth/api-keys";
-import { listSurfaceCreditStates } from "../auth/credits";
+import { isCreditSurfaceId, listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
 import { readPersonalSubscriptions } from "../codex/personal-subscriptions";
 import { CODEX_OAUTH } from "../auth/oauth";
@@ -225,7 +225,7 @@ async function renderView(input: {
   }
   const client = input.url.searchParams.get("client") ?? undefined;
   if ((view === "setup" || view === "keys") && client !== undefined &&
-      (input.url.searchParams.getAll("client").length !== 1 || !["codex","grok","xai"].includes(client)
+      (input.url.searchParams.getAll("client").length !== 1 || !isCreditSurfaceId(client)
       || view === "keys" && ["key","receipts","before"].some(field=>input.url.searchParams.has(field)))) {
     throw new HttpError(400,"Unknown client.");
   }

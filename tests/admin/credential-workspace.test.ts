@@ -12,7 +12,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const NOW = new Date("2026-06-24T12:00:00.000Z");
 const ORIGIN = "https://admin.example.test";
-const actor = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "synthetic-issuance"};
+const actor = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "synthetic-issuance"};
 
 async function fixture() {
   let failedCleanup = false;
@@ -28,7 +28,7 @@ async function fixture() {
       revoke: async () => { cleanup.push(id); if (failedCleanup) throw new Error("Synthetic cleanup unavailable"); }
     })
   } as unknown as Env["TOKEN_AUTHORITY"]}});
-  for (const id of ["admin", "member"]) seedUser(db, {id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at: NOW.toISOString()});
+  for (const id of ["admin", "member"]) seedUser(db, {id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at: NOW.toISOString()});
   setAllowance(db, 100);
   for (const id of ["old", "new"]) seedCredential(db, {id, capability_source: "grok", label: `Synthetic ${id}`, at: NOW.toISOString()});
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");

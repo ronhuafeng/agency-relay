@@ -1,30 +1,21 @@
-import { commitCredentialAdmission } from "../auth/credential-admission";
-import { commitServiceOwner } from "../auth/service-delegation";
 /**
- * Canonical operator mutations for ADMIN_SECRET CLI and Access Dashboard.
- * HTTP authentication, confirmation, parsing, and response projection stay in route-admin.ts.
+ * Operator mutations that compose several auth-layer steps for the admin API and the console.
+ * A single-step change calls its auth-layer `commit*` function directly with `ctx.actor`.
+ * HTTP authentication, confirmation, parsing and response projection stay with the routes.
  */
+import type { Actor } from "../auth/actor";
 import { keyLifecycle } from "../auth/key-state";
-import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
-import type { AdminIdentity } from "../auth/authenticate";
 import {
   commitIssuedKey,
   commitReplacement,
   normalizeKeyName,
   resolveKeyExpiry,
   revokeKey,
-  type IssuedApiKey as PolicyIssuedKey
+  type IssuedApiKey
 } from "../auth/api-keys";
-import { defaultCredentialProbe, disconnectCredential, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
-import { revokeStoredTokens, tokenAuthority } from "../auth/token-authority-stub";
+import { defaultCredentialProbe, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
+import { tokenAuthority } from "../auth/token-authority-stub";
 import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "../auth/authenticate";
-import {
-  commitHumanUser,
-  commitAdminProtection,
-  commitUserEmail,
-  commitUserRole,
-  commitUserStatus
-} from "../auth/principal";
 import {
   codexTokenFromParsedSession,
   parseCodexSessionArtifact
@@ -42,12 +33,11 @@ import {
 import { getApiKeyById, getUser } from "../auth/access-store";
 import { createCredential as insertCredential, getCredential, requireCredential, type CredentialRow } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
-import { operatorActor, operatorAuditStatement, type OperatorAuditEntry } from "./mutation-audit";
+import { operatorAuditStatement, type OperatorAuditEntry } from "../auth/audit";
 import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
 import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";
 import type { AppDependencies } from "../types";
 import type { ChatGptTokenRecord, GrokTokenMaterial } from "../auth/token-records";
-import type { UserRow } from "../auth/types";
 import {
   assertIssuanceEntitlement,
   clearPersonalCreditPolicy,
@@ -64,44 +54,15 @@ import {
 export interface OperatorMutationContext {
   env: Env;
   deps: AppDependencies;
-  actor: AdminIdentity;
-  requestId: string;
+  actor: Actor;
   now: Date;
 }
 
 const DEFAULT_IMPORTED_TOKEN_TTL_MS = 60 * 60 * 1000;
 
-interface IssuedApiKey {
-  id: string;
-  key_prefix: string;
-  token: string;
-  user_id: string;
-  status: string;
-  scopes: string[];
-  expires_at: string | null;
-  last_used_at: string | null;
-  created_at: string;
-  revoked_at: string | null;
-}
-
 /** An unconditional audit row, written after the operation it records. */
 async function audit(ctx: OperatorMutationContext, entry: OperatorAuditEntry): Promise<void> {
-  await operatorAuditStatement(ctx.env, operatorActor(ctx), entry, nowIso(ctx.now)).run();
-}
-
-export async function createOrganizationUser(ctx: OperatorMutationContext, email: unknown): Promise<UserRow> {
-  return commitHumanUser(ctx.env, operatorActor(ctx), email, ctx.now);
-}
-
-export async function assignServiceOwner(ctx: OperatorMutationContext, id: string, input: Parameters<typeof commitServiceOwner>[3]) {
-  return commitServiceOwner(ctx.env, operatorActor(ctx), id, input, ctx.now);
-}
-
-export async function createServiceAccount(ctx: OperatorMutationContext, name: unknown): Promise<UserRow> {
-  return commitServiceAccount(ctx.env, operatorActor(ctx), name, ctx.now);
-}
-export async function renameServiceAccount(ctx: OperatorMutationContext, id: string, name: unknown): Promise<UserRow> {
-  return commitServiceName(ctx.env, operatorActor(ctx), id, name, ctx.now);
+  await operatorAuditStatement(ctx.env, ctx.actor, entry, nowIso(ctx.now)).run();
 }
 
 export async function issueApiKey(
@@ -121,10 +82,10 @@ export async function issueApiKey(
   if (!user) throw userNotFound();
   await assertIssuanceEntitlement(ctx.env, input.user_id, grants, ctx.now);
   const selections = input.credential_bindings === undefined
-    ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), ctx.now, input.user_id)
+    ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), input.user_id)
     : input.credential_bindings;
   if (input.credential_bindings) assertCompleteCredentialSelections(grants, selections);
-  const issued = await commitIssuedKey(ctx.env, operatorActor(ctx), {
+  return commitIssuedKey(ctx.env, ctx.actor, {
     user_id: input.user_id,
     name,
     scopes: grants,
@@ -132,7 +93,6 @@ export async function issueApiKey(
     selections,
     action: "key.create"
   }, ctx.now);
-  return toIssuedApiKey(issued);
 }
 
 /**
@@ -175,7 +135,7 @@ export async function issueReplacementApiKey(
       "incomplete_credential_bindings"
     );
   }
-  const replacement = toIssuedApiKey(await commitReplacement(ctx.env, operatorActor(ctx), existing, expiresAt, ctx.now));
+  const replacement = await commitReplacement(ctx.env, ctx.actor, existing, expiresAt, ctx.now);
   return {
     replacement,
     previous: {
@@ -203,7 +163,7 @@ export async function setApiKeyCredentialBinding(
   if (!grants.includes(input.surface_grant)) {
     throw new HttpError(400, "API key does not grant this Surface", "invalid_request_error", "surface_not_granted");
   }
-  return replaceApiKeySurfaceCredential(ctx.env, input, operatorActor(ctx), ctx.now);
+  return replaceApiKeySurfaceCredential(ctx.env, input, ctx.actor, ctx.now);
 }
 
 function assertCompleteCredentialSelections(
@@ -224,21 +184,6 @@ function assertCompleteCredentialSelections(
   }
 }
 
-function toIssuedApiKey(issued: PolicyIssuedKey): IssuedApiKey {
-  return {
-    id: issued.id,
-    key_prefix: issued.key_prefix,
-    token: issued.token,
-    user_id: issued.user_id,
-    status: issued.status,
-    scopes: issued.scopes,
-    expires_at: issued.expires_at,
-    last_used_at: issued.last_used_at,
-    created_at: issued.created_at,
-    revoked_at: issued.revoked_at
-  };
-}
-
 export async function revokeApiKey(
   ctx: OperatorMutationContext,
   keyId: string
@@ -247,35 +192,7 @@ export async function revokeApiKey(
   if (!existing) {
     throw keyNotFound();
   }
-  return revokeKey(ctx.env, operatorActor(ctx), existing, ctx.now);
-}
-
-export async function setUserStatus(
-  ctx: OperatorMutationContext,
-  userId: string,
-  status: "active" | "disabled"
-): Promise<{ id: string; email: string | null; status: string; previous_status: string }> {
-  return commitUserStatus(ctx.env, operatorActor(ctx), userId, status, ctx.now);
-}
-
-export async function setUserRole(
-  ctx: OperatorMutationContext,
-  userId: string,
-  role: "admin" | "user"
-): Promise<{ id: string; role: "admin" | "user"; previous_role: string }> {
-  return commitUserRole(ctx.env, operatorActor(ctx), userId, role, ctx.now);
-}
-
-export async function changeUserEmail(
-  ctx: OperatorMutationContext,
-  userId: string,
-  email: string
-): Promise<{ id: string; email: string; previous_email: string | null }> {
-  return commitUserEmail(ctx.env, operatorActor(ctx), userId, email, ctx.now);
-}
-
-export function setAdminProtection(ctx: OperatorMutationContext, userId: string, enabled: boolean) {
-  return commitAdminProtection(ctx.env, operatorActor(ctx), userId, enabled, ctx.now);
+  return revokeKey(ctx.env, ctx.actor, existing, ctx.now);
 }
 
 export async function setSurfaceCreditPolicy(
@@ -291,7 +208,7 @@ export async function setSurfaceCreditPolicy(
   const previous = (await listSurfaceCreditStates(ctx.env, ctx.now, input.user_id))
     .find((state) => state.surface_grant === surfaceGrant);
   const mode = input.mode ?? "limited";
-  return commitPersonalCreditPolicy(ctx.env, operatorActor(ctx), {
+  return commitPersonalCreditPolicy(ctx.env, ctx.actor, {
     user_id: input.user_id,
     surface_grant: surfaceGrant,
     mode,
@@ -307,7 +224,7 @@ export async function removeSurfaceCreditPolicy(
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
   const surfaceGrant = surfaceGrantForCreditId(input.surface);
   const previous = await getSurfaceCreditPolicy(ctx.env, input.user_id, surfaceGrant);
-  return clearPersonalCreditPolicy(ctx.env, operatorActor(ctx), {
+  return clearPersonalCreditPolicy(ctx.env, ctx.actor, {
     user_id: input.user_id,
     surface_grant: surfaceGrant,
     previous_monthly_allowance: previous?.monthly_allowance ?? null
@@ -322,17 +239,11 @@ export async function setOrganizationCreditDefault(
   const current = (await listOrganizationCreditDefaults(ctx.env))
     .find((row) => row.surface_grant === surfaceGrant);
   if (!current) throw new HttpError(503, "Organization allowance is unavailable.", "server_error", "credit_default_unavailable");
-  return (await commitOrganizationCreditDefaults(ctx.env, operatorActor(ctx), [{
+  return (await commitOrganizationCreditDefaults(ctx.env, ctx.actor, [{
     surface_grant: surfaceGrant,
     monthly_allowance: input.monthly_allowance,
     expected_monthly_allowance: current.monthly_allowance
   }], ctx.now))[0];
-}
-
-export async function setOrganizationCreditDefaults(ctx: OperatorMutationContext, input: readonly {
-  surface: CreditSurfaceId; monthly_allowance: number; expected_monthly_allowance: number;
-}[]) {
-  return commitOrganizationCreditDefaults(ctx.env, operatorActor(ctx), input.map(({surface,...values}) => ({...values,surface_grant:surfaceGrantForCreditId(surface)})), ctx.now);
 }
 
 export async function createCredential(
@@ -605,35 +516,6 @@ export async function refreshCredential(
       previous_expires_at: before.expires_at,
       expires_at_changed: before.expires_at !== credential.expires_at
     }
-  };
-}
-
-export async function setCredentialAdmission(ctx: OperatorMutationContext, credentialId: string, state: CredentialRow["admission_state"]): Promise<CredentialRow> {
-  return commitCredentialAdmission(ctx.env, operatorActor(ctx), credentialId, state, ctx.now);
-}
-
-/** Disconnect one shared credential. Live bindings block this path. */
-export async function disconnectSharedCredential(
-  ctx: OperatorMutationContext,
-  source: CapabilitySource,
-  credentialId: string
-): Promise<{
-  credential_id: string;
-  revoked: true;
-  completion: "complete" | "partial";
-  token_cleanup: "cleared" | "failed";
-  recovery?: "retry_cleanup";
-}> {
-  const outcome = await disconnectCredential(ctx.env, operatorActor(ctx), {
-    capability_source: source,
-    credential_id: credentialId
-  }, () => revokeStoredTokens(ctx.env, source, credentialId), ctx.now);
-  return {
-    credential_id: credentialId,
-    revoked: true,
-    completion: outcome.completion,
-    token_cleanup: outcome.token_cleanup,
-    ...(outcome.recovery ? { recovery: outcome.recovery } : {})
   };
 }
 

@@ -1,17 +1,17 @@
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
-import { listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
+import { CREDIT_SURFACE_IDS, listSurfaceCreditStates, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 import type { OrganizationSurface } from "../auth/credential-defaults";
 import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
 import { CODEX_OAUTH } from "../auth/oauth";
-import { assertSlotCredentialMetadata, type SlotCredentialMetadata } from "../auth/slots";
+import { assertSlotCredentialMetadata } from "../auth/slots";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
 
 export type ReadFact<T> = { known: true; value: T } | { known: false };
-export type MemberSurface = "codex" | "grok" | "xai";
-export type Entitlement = "eligible" | "zero" | "disabled" | "unconfigured" | "unknown";
+export type MemberSurface = CreditSurfaceId;
+export type Entitlement = "eligible" | "zero" | "disabled" | "unknown";
 export type DefaultCondition = "not-granted" | "configured" | "missing" | "unavailable" | "unknown";
 export interface MemberSurfaceFact {
   id: MemberSurface;
@@ -19,7 +19,7 @@ export interface MemberSurfaceFact {
   entitlement: Entitlement;
   default: DefaultCondition;
   existing: ReadFact<{ total: number; live: number; metadataReady: number; metadataUnknown: number }>;
-  reason: "access-denied" | "unknown" | "unconfigured" | "disabled" | "zero" | "exhausted" | "capacity" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unavailable" | "binding-unknown" | "metadata-ready";
+  reason: "access-denied" | "unknown" | "disabled" | "zero" | "exhausted" | "capacity" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unavailable" | "binding-unknown" | "metadata-ready";
 }
 export interface MemberKeyFact {
   key: PublicApiKey;
@@ -38,8 +38,8 @@ export interface MemberAccessModel {
 }
 interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
 interface DefaultRow { surface_grant: string; credential_id: string }
-interface CredentialMetadata extends SlotCredentialMetadata { kind?: string }
-const surfaces: MemberSurface[] = ["codex", "grok", "xai"];
+interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused" }
+const surfaces: MemberSurface[] = CREDIT_SURFACE_IDS;
 const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surface}`;
 const surfaceOf = (scope: string): MemberSurface | null => surfaces.find(surface => scope === grant(surface)) ?? null;
 const unknown = { known: false } as const;
@@ -48,7 +48,6 @@ async function read<T>(operation: () => Promise<T>): Promise<ReadFact<T>> {
 }
 function entitlement(state: SurfaceCreditState | undefined): Entitlement {
   if (!state) return "unknown";
-  if (state.source === "unconfigured") return "unconfigured";
   if (state.mode === "disabled") return "disabled";
   return state.mode === "unlimited" || (state.monthly_allowance ?? 0) > 0 ? "eligible" : "zero";
 }
@@ -162,7 +161,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const missingKeyReason = atFamilyLimit ? "capacity" : relevant.length ? "expired" : "no-key";
     const allAccessDenied = active.length > 0 && active.every(item => item.bindings.some(binding => binding.surface === fact.id && binding.state === "not-granted"));
     fact.reason = (allAccessDenied || (inventory.known && !active.length && fact.default === "not-granted")) ? "access-denied"
-      : fact.entitlement === "unknown" ? "unknown" : fact.entitlement === "unconfigured" ? "unconfigured" : fact.entitlement === "disabled" ? "disabled" : fact.entitlement === "zero" ? "zero"
+      : fact.entitlement === "unknown" ? "unknown" : fact.entitlement === "disabled" ? "disabled" : fact.entitlement === "zero" ? "zero"
       : fact.quota.known && fact.quota.value.mode === "limited" && (fact.quota.value.remaining_credits ?? 0) <= 0 ? "exhausted"
       : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : unobserved ? "binding-unknown" : "binding-unavailable";
   }

@@ -85,7 +85,7 @@ export async function createCredential(
   await env.DB.prepare(
     `INSERT INTO credentials (id, capability_source, kind, label, status, created_at, updated_at)
      VALUES (?, ?, 'shared', ?, 'pending_credential', ?, ?)`
-  ).bind(id, source, input.label.trim() || (source === "chatgpt" ? "ChatGPT" : "Grok"), ts, ts).run();
+  ).bind(id, source, input.label.trim(), ts, ts).run();
   const row = await getCredential(env, source, id);
   if (!row) throw new HttpError(500, "Failed to create the credential", "server_error", "credential_create_failed");
   return row;

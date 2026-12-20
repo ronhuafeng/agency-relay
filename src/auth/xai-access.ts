@@ -1,9 +1,10 @@
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
+import { operatorAuditStatement } from "./audit";
+import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, userNotFound } from "../errors";
 import { d1ChangeCount } from "../records";
 import { usableCredentialSql } from "./credential-policy";
-import { assertServiceAdmin, serviceAdminAuthorityBindings, serviceAdminAuthoritySql } from "./service-accounts";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
 export const XAI_SURFACE = "surface:xai";
 export function xaiAccessDenied(): HttpError {
@@ -27,13 +28,13 @@ export async function listXaiAccess(env: Env, userId: string): Promise<Array<{cr
   return result.results.map(row => ({...row, granted: row.granted === 1}));
 }
 
-export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
+export async function setXaiAccess(env: Env, actor: Actor, input: {
   user_id: string; credential_id: string; granted: boolean; expected_granted: boolean; expected_revision: number;
 }, now = new Date()): Promise<void> {
   const conflict = () => new HttpError(409, "The grant or connection changed. Read current access before saving.", "invalid_request_error", "xai_access_changed");
   if (input.granted === input.expected_granted || !Number.isSafeInteger(input.expected_revision) || input.expected_revision < 0) throw conflict();
   const at = nowIso(now);
-  const authority = serviceAdminAuthorityBindings(env, actor);
+  const authority = currentAdminBindings(env, actor);
   // Keep revoked rows. A stale grant from before grant -> revoke must not
   // become valid again when the visible state returns to "not granted".
   const change = env.DB.prepare(`INSERT INTO xai_connection_access (user_id, credential_id, updated_at, granted, revision)
@@ -42,7 +43,7 @@ export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
       AND COALESCE((SELECT granted FROM xai_connection_access WHERE user_id=?1 AND credential_id=?2), 0) = ?6
       AND (?4 = 0 OR (EXISTS (SELECT 1 FROM users WHERE id = ?1 AND status = 'active')
         AND EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND ${usableCredentialSql("grok")})))
-      AND ${serviceAdminAuthoritySql}
+      AND ${currentAdminSql()}
     ON CONFLICT(user_id, credential_id) DO UPDATE SET
       updated_at = excluded.updated_at, granted = excluded.granted, revision = excluded.revision`)
     .bind(input.user_id, input.credential_id, at, Number(input.granted), input.expected_revision, Number(input.expected_granted), ...authority);
@@ -53,7 +54,7 @@ export async function setXaiAccess(env: Env, actor: OperatorActor, input: {
     meta: {credential_id: input.credential_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}
   }, at, {whenChanged: 1})]);
   if (d1ChangeCount(result[1]) !== 1) {
-    await assertServiceAdmin(env, actor);
+    await assertCurrentAdmin(env, actor);
     throw conflict();
   }
 }

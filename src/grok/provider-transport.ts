@@ -3,7 +3,7 @@ import type { ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
 import { attemptedFailure, forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
-import { admitProviderAttempt, type AdmittedProviderAttempt } from "../auth/provider-attempt";
+import { admitProviderAttempt, type AdmittedProviderAttempt } from "../proxy/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
 

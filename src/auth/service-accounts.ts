@@ -1,9 +1,10 @@
 import { generateId, nowIso } from "../crypto";
-import { HttpError, adminRequired } from "../errors";
+import { HttpError } from "../errors";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { operatorAuditStatement, type OperatorActor } from "../control/mutation-audit";
-import { isOrganizationLoginUser, organizationDomain } from "./principal";
+import { operatorAuditStatement } from "./audit";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
+import { CREDIT_SURFACE_GRANTS } from "./credits";
 import type { UserRow } from "./types";
 
 export function normalizeServiceName(value: unknown): string {
@@ -26,66 +27,40 @@ function handleServiceNameError(error: unknown): never {
   throw error;
 }
 
-// Same committing human authority as member lifecycle. Operator bearer identity is
-// represented by the absence of a user ID; no owner/creator delegation is implied.
-export const serviceAdminAuthoritySql = `(? IS NULL OR EXISTS (
-  SELECT 1 FROM users AS actor WHERE actor.id = ? AND actor.account_kind = 'human'
-    AND actor.role = 'admin' AND actor.status = 'active' AND actor.login_capable = 1
-    AND actor.canonical_email = ? AND actor.console_session_epoch = ?
-    AND substr(actor.canonical_email, instr(actor.canonical_email, '@') + 1) = ?
-))`;
-export async function assertServiceAdmin(env: Env, actor: OperatorActor): Promise<void> {
-  const current = await env.DB.prepare(`SELECT 1 AS authorized WHERE ${serviceAdminAuthoritySql}`)
-    .bind(...serviceAdminAuthorityBindings(env, actor)).first();
-  if (!current) throw adminRequired();
-}
-
-export function serviceAdminAuthorityBindings(env: Env, actor: OperatorActor): unknown[] {
-  if (actor.actorKind !== "admin_secret" && (!actor.userId || !isOrganizationLoginUser(env, { account_kind: "human", canonical_email: actor.email, login_capable: 1 }))) throw adminRequired();
-  return [actor.actorKind === "admin_secret" ? null : actor.userId, actor.userId, actor.email, actor.sessionEpoch ?? 0, organizationDomain(env) ?? ""];
-}
-function audit(env: Env, actor: OperatorActor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
+function audit(env: Env, actor: Actor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
   return operatorAuditStatement(env, actor, { action, targetType: "user", targetId: id, meta }, at, { whenChanged: changes });
 }
-async function rejected(env: Env, actor: OperatorActor): Promise<never> {
-  if (actor.userId) {
-    const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(actor.userId)
-      .first<UserRow & { console_session_epoch: number }>();
-    if (!user || user.role !== "admin" || user.status !== "active" || !isOrganizationLoginUser(env, user)
-      || user.canonical_email !== actor.email || user.console_session_epoch !== (actor.sessionEpoch ?? 0)) {
-      throw adminRequired();
-    }
-  }
+async function rejected(env: Env, actor: Actor): Promise<never> {
+  await assertCurrentAdmin(env, actor);
   throw new HttpError(409, "The account changed. Review its current identity before trying again.", "invalid_request_error", "service_identity_changed");
 }
 
 /** Creation initializes every surface as Disabled. */
-export async function commitServiceAccount(env: Env, actor: OperatorActor, displayName: unknown, now = new Date()): Promise<UserRow> {
+export async function commitServiceAccount(env: Env, actor: Actor, displayName: unknown, now = new Date()): Promise<UserRow> {
   const name = normalizeServiceName(displayName);
   const id = generateId("usr");
   const at = nowIso(now);
   const results = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO users (id, email, canonical_email, role, status, login_capable, account_kind, display_name, created_at, updated_at)
-      SELECT ?, NULL, NULL, 'user', 'active', 0, 'service', ?, ?, ? WHERE ${serviceAdminAuthoritySql}`)
-      .bind(id, name, at, at, ...serviceAdminAuthorityBindings(env, actor)),
-    // All three rows are one statement. If identity insertion was rejected, no
+    env.DB.prepare(`INSERT INTO users (id, email, role, status, account_kind, display_name, created_at, updated_at)
+      SELECT ?, NULL, 'user', 'active', 'service', ?, ?, ? WHERE ${currentAdminSql()}`)
+      .bind(id, name, at, at, ...currentAdminBindings(env, actor)),
+    // One policy row per surface, in one statement. If identity insertion was rejected, no
     // policy or success audit can commit. An exception rolls back the whole batch.
     env.DB.prepare(`INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, created_at, updated_at)
       SELECT ?, value, 'disabled', ?, ? FROM json_each(?) WHERE changes() = 1`)
-      .bind(id, at, at, JSON.stringify(["surface:codex", "surface:grok", "surface:xai"])),
-    audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, 3)
+      .bind(id, at, at, JSON.stringify(CREDIT_SURFACE_GRANTS)),
+    audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, CREDIT_SURFACE_GRANTS.length)
   ]).catch(handleServiceNameError);
   if (d1ChangeCount(results[2]) !== 1) return rejected(env, actor);
-  return { id, email: null, canonical_email: null, role: "user", status: "active", login_capable: 0,
-    account_kind: "service", display_name: name, created_at: at, updated_at: at };
+  return { id, email: null, role: "user", status: "active", account_kind: "service", display_name: name, created_at: at, updated_at: at };
 }
 
-export async function commitServiceName(env: Env, actor: OperatorActor, id: string, displayName: unknown, now = new Date()): Promise<UserRow> {
+export async function commitServiceName(env: Env, actor: Actor, id: string, displayName: unknown, now = new Date()): Promise<UserRow> {
   const name = normalizeServiceName(displayName);
   const at = nowIso(now);
   const results = await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET display_name = ?, updated_at = ? WHERE id = ? AND account_kind = 'service' AND ${serviceAdminAuthoritySql}`)
-      .bind(name, at, id, ...serviceAdminAuthorityBindings(env, actor)),
+    env.DB.prepare(`UPDATE users SET display_name = ?, updated_at = ? WHERE id = ? AND account_kind = 'service' AND ${currentAdminSql()}`)
+      .bind(name, at, id, ...currentAdminBindings(env, actor)),
     audit(env, actor, id, "service.rename", { display_name: name }, at, 1)
   ]).catch(handleServiceNameError);
   if (d1ChangeCount(results[1]) !== 1) return rejected(env, actor);

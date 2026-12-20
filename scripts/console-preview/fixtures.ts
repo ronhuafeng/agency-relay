@@ -69,7 +69,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       env.CONSOLE_EMAIL_DOMAIN = snapshot.domain;
       const cookies = new Map<string, string>();
       for (const role of ["admin", "member"]) {
-        const row = db.sqlite.prepare("SELECT id, canonical_email AS email, console_session_epoch AS sessionEpoch FROM users WHERE role=? AND status='active' AND login_capable=1 AND account_kind='human' ORDER BY CASE WHEN canonical_email=? THEN 0 ELSE 1 END, id LIMIT 1").get(role === "admin" ? "admin" : "user", preferredEmail?.trim().toLowerCase() ?? null) as {id: string; email: string; sessionEpoch: number} | undefined;
+        const row = db.sqlite.prepare("SELECT id, email, console_session_epoch AS sessionEpoch FROM users WHERE role=? AND status='active' AND account_kind='human' ORDER BY CASE WHEN email=? THEN 0 ELSE 1 END, id LIMIT 1").get(role === "admin" ? "admin" : "user", preferredEmail?.trim().toLowerCase() ?? null) as {id: string; email: string; sessionEpoch: number} | undefined;
         if (row) cookies.set(role, `${CONSOLE_COOKIE}=${await createConsoleSession(env, row, now)}`);
       }
       return { env, cookies, close: () => db.close() };
@@ -86,19 +86,19 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       }
     } as unknown as Fetcher;
   }
-  const insert = db.sqlite.prepare(`INSERT INTO users (id,email,canonical_email,role,status,account_kind,login_capable,display_name,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  const insert = db.sqlite.prepare(`INSERT INTO users (id,email,role,status,account_kind,display_name,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)`);
   for (const role of ["admin", "member"] as const) {
-    insert.run(role, `${role}@example.test`, `${role}@example.test`, role === "admin" ? "admin" : "user", "active", "human", 1, null, stamp, stamp);
+    insert.run(role, `${role}@example.test`, role === "admin" ? "admin" : "user", "active", "human", null, stamp, stamp);
   }
   if (scenario !== "empty") {
     const people = scenario === "long" ? 48 : 8;
     for (let index = 0; index < people; index++) {
       const id = `person-${String(index + 1).padStart(2, "0")}`;
       const email = scenario === "long" && index === 0 ? "long.department.and.project.name@example.test" : `${["lin", "chen", "wang", "zhou"][index % 4]}.${index + 1}@example.test`;
-      insert.run(id, email, email, "user", index === 3 ? "disabled" : "active", "human", 1, null, stamp, stamp);
+      insert.run(id, email, "user", index === 3 ? "disabled" : "active", "human", null, stamp, stamp);
     }
     for (const [id, name, status] of [["service-build", "每日构建", "active"], ["service-report", "用量周报", "disabled"]]) {
-      insert.run(id, null, null, "user", status, "service", 0, name, stamp, stamp);
+      insert.run(id, null, "user", status, "service", name, stamp, stamp);
     }
     db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('preview-codex','chatgpt','团队 Codex','active',?,?)`).run(stamp, stamp);
     db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
@@ -108,7 +108,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','preview-codex',?,?)`).run(stamp, stamp);
     db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex'");
     for (const id of ["member", "person-01", "person-02", "service-build"]) {
-      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','active','["surface:codex"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
+      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','["surface:codex"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
       db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
     }
     if (scenario === "long") {

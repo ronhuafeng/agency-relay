@@ -18,14 +18,14 @@ function fixture() {
   seedUser(db, {id: 'person', email: 'current@example.test', role: 'user', at});
   seedCredential(db, {id: 'shared-id', label: 'ChatGPT same label', at});
   seedCredential(db, {id: 'grok-id', capability_source: 'grok', label: 'Grok same label', at});
-  const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'access','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
+  const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'console','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
   return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result); }, env: { DB: db.binding } as Env };
 }
 
 describe('bounded human control audit', () => {
   it('names committed service lifecycle and owner changes while retaining the exact target', async () => {
     const f = fixture();
-    const actor = {actorKind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'safe-service-audit'};
+    const actor = {actorKind: 'admin_secret' as const, userId: null, email: null, role: null, requestId: 'safe-service-audit'};
     const now = new Date('2026-06-24T12:01:00.000Z');
     const service = await commitServiceAccount(f.env, actor, 'Nightly service', now);
     await commitServiceName(f.env, actor, service.id, 'Renamed service', now);
@@ -69,7 +69,7 @@ describe('bounded human control audit', () => {
   });
   it('distinguishes same-name xAI connections and preserves immutable grant decisions after a rename', async () => {
     const f = fixture();
-    const actor = {actorKind: 'admin_secret' as const, userId: null, email: null, role: null, subject: null, requestId: 'test'};
+    const actor = {actorKind: 'admin_secret' as const, userId: null, email: null, role: null, requestId: 'test'};
     const at = new Date('2026-06-25T12:00:00.000Z');
     for (const id of ['conn-A','conn-B']) {
       seedCredential(f.db, {id, capability_source: 'grok', label: '同名连接', at: at.toISOString()});
