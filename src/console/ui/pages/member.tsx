@@ -46,8 +46,7 @@ function CreditUsage({state,service,showUsedFraction=true}: {state:SurfaceCredit
     ? Math.min(100,Math.max(0,state.consumed_credits / state.monthly_allowance * 100)) : null;
   return <div className="member-credit-usage"><span className="member-credit-value"><span className="sr-only">已用 / 上限：</span>{formatNumber(state.consumed_credits)} / {cap}</span>{progress !== null ? <Progress value={progress} aria-label={`${service} 本月已用额度占比`}/> : null}</div>;
 }
-export function MemberHomePage({model,tools,personalAvailable=false}: {
-  personalAvailable?:boolean;
+export function MemberHomePage({model,tools}: {
   model: MemberAccessModel;
   tools: readonly Pick<RuntimeMemberInstallation,"id"|"label"|"state">[] | null;
 }) {
@@ -55,9 +54,8 @@ export function MemberHomePage({model,tools,personalAvailable=false}: {
   const needsAdministrator = model.surfaces.some(fact => ["zero","disabled","default-unavailable"].includes(fact.reason) ||
     fact.reason === "access-denied" && !(fact.default === "configured" && fact.entitlement === "eligible" && model.canCreate));
   const active = model.keys.known ? model.keys.value.filter(item=>item.key.lifecycle.state==="active") : [];
-  const canUsePersonal = personalAvailable && model.liveFamilies!==null && model.liveFamilies<5 && !scope.service &&
-    model.surfaces.some(fact=>fact.id==="codex" && fact.entitlement==="eligible");
-  const first = model.keys.known && !active.length && (model.canCreate || canUsePersonal) && scope.service?.status!=="disabled";
+  const canUsePersonal = model.personalCodex && model.capacity === "available";
+  const first = model.keys.known && !active.length && model.canCreate && scope.service?.status!=="disabled";
   const recentFrom = Date.parse(model.asOf) - 7*86400000;
   const bindingLabel = {paused:"连接已暂停",unavailable:"连接不可用","not-granted":"未授权","personal-reauth":"需重新授权",missing:"未绑定",unknown:"状态未知",ready:"已绑定"};
   const services = model.surfaces.map(fact=>{
@@ -262,11 +260,11 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
 }
 export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCodex = [], client, connection}: {connection?:string|null;client?:string;model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string;personalCodex?: readonly {id:string;label:string}[]}) {
   const scope = useMemberScope(); const memberHref = scope.href;
-  const eligiblePersonal = model.surfaces.some(fact => fact.id === "codex" && fact.entitlement === "eligible") && personalCodex.length > 0;
+  const eligiblePersonal = model.personalCodex && personalCodex.length > 0;
   const sharedCodex = model.surfaces.some(fact => fact.id === "codex" && fact.default === "configured");
   const staleConnection = !!connection && (!eligiblePersonal || !personalCodex.some(item=>item.id===connection));
   const automatic = client==="codex" && !sharedCodex && personalCodex.length===1 ? personalCodex[0]!.id : "";
-  const canCreate = !staleConnection && (model.canCreate || eligiblePersonal && model.liveFamilies !== null && model.liveFamilies < 5) && scope.service?.status !== "disabled";
+  const canCreate = !staleConnection && model.canCreate && scope.service?.status !== "disabled";
   const codexConnection: SelectControl | undefined = eligiblePersonal && !staleConnection ? {
     id: "member-key-codex-connection", name: "personal_codex_id", label: "Codex 使用的连接", value: connection || automatic, required: !sharedCodex,
     options: [
@@ -274,14 +272,12 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
       ...personalCodex.map(({id, label}) => ({value: id, label, disabled: false}))
     ]
   } : undefined;
-  const surfaces:CheckControl[] = model.surfaces.map(fact=>{
-    const disabled = fact.entitlement!=="eligible" || (fact.default!=="configured" && !(fact.id === "codex" && eligiblePersonal));
-    return {name:"surfaces",value:fact.id,label:label(fact.id),disabled,checked:canCreate && !disabled && client===fact.id};
-  });
+  const surfaces:CheckControl[] = model.surfaces.map(fact=>
+    ({name:"surfaces",value:fact.id,label:label(fact.id),disabled:!fact.selectable,checked:canCreate && fact.selectable && client===fact.id}));
   const requested = surfaces.find(option=>option.value===client);
   const choice = !requested || requested.checked ? "" : `目前不能为 ${requested.label} 创建密钥。`;
-  const capacity = model.liveFamilies === null ? "密钥数量暂时无法读取。" : model.liveFamilies >= 5 ? consoleErrorMessage("key_family_cap") : "";
-  const conditions = model.surfaces.filter(fact => fact.entitlement !== "eligible" || fact.default !== "configured" && !(fact.id === "codex" && eligiblePersonal)).map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
+  const capacity = model.capacity === "unknown" ? "密钥数量暂时无法读取。" : model.capacity === "key_family_cap" ? consoleErrorMessage("key_family_cap") : "";
+  const conditions = model.surfaces.filter(fact => !fact.selectable).map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
   const createRow = <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row data-first-key={model.keys.known && model.keys.value.length===0 && canCreate && !selectedId ? "true" : undefined}><TableCell colSpan={6}><MemberKeyFormIsland model={{action:`${scope.prefix}/ui/keys`,returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[choice,scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>;
   return <><div className="member-key-workspace" data-selected-key={String(Boolean(selectedId))}>
     <section className="member-key-inventory" id="member-key-inventory" tabIndex={-1} aria-label="密钥列表" data-member-key-collection={memberHref("keys")}>

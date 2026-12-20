@@ -59,7 +59,7 @@ it("projects expired raw-active keys and deduplicates account metadata across re
   try{seed(db);db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
     seedKey(db,{id:"replacement",user_id:"owner",key_prefix:"display-new",key_hash:"hash-new",scopes:["surface:codex"],family_id:"family:key",expires_at:"2026-12-01T00:00:00.000Z",at:"u"});
     db.sqlite.exec("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('replacement','surface:codex','old','t','t')");
-    const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(reads.sort()).toEqual(["new","old"]);expect(model.liveFamilies).toBe(1);expect(model.keys.known&&model.keys.value[0]).toMatchObject({key:{status:"active",lifecycle:{state:"expired"}},family:{liveSecrets:1},replacement:{allowed:true}});expect(model.surfaces[0]?.existing).toMatchObject({value:{total:2,live:1,metadataReady:1}});
+    const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(reads.sort()).toEqual(["new","old"]);expect(model.capacity).toBe("available");expect(model.keys.known&&model.keys.value[0]).toMatchObject({key:{status:"active",lifecycle:{state:"expired"}},family:{liveSecrets:1},replacement:{allowed:true}});expect(model.surfaces[0]?.existing).toMatchObject({value:{total:2,live:1,metadataReady:1}});
   }finally{db.close();}
 });
 
@@ -90,10 +90,12 @@ it("distinguishes an expired key blocked by other live families from overlapping
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const target = (model: Awaited<ReturnType<typeof read>>) => model.keys.known && model.keys.value.find(item => item.key.id === "key");
     const full = await read();
+    expect(full).toMatchObject({capacity:"key_family_cap",canCreate:false});
     expect(full.surfaces.find(fact => fact.id === "codex")?.reason).toBe("capacity");
     expect(target(full)).toMatchObject({replacement:{allowed:false,reason:"capacity"},family:{liveSecrets:0}});
     db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-10-01T00:00:00.000Z' WHERE id='group-0'");
     const room = await read();
+    expect(room).toMatchObject({capacity:"available",canCreate:true});
     expect(room.surfaces.find(fact => fact.id === "codex")?.reason).toBe("expired");
     expect(target(room)).toMatchObject({replacement:{allowed:true}});
     for (const id of ["sibling-one", "sibling-two"]) {

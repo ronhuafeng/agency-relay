@@ -1,6 +1,7 @@
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
+import { keyCapacityBlocker } from "../auth/bindings";
 import { CREDIT_SURFACE_IDS, listSurfaceCreditStates, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 import { listCredentialDefaults, type OrganizationSurface } from "../auth/credential-defaults";
 import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
@@ -18,6 +19,8 @@ export interface MemberSurfaceFact {
   quota: ReadFact<SurfaceCreditState>;
   entitlement: Entitlement;
   default: DefaultCondition;
+  /** A new key may include this service: it is entitled and has a usable connection. */
+  selectable: boolean;
   existing: ReadFact<{ total: number; live: number; metadataReady: number; metadataUnknown: number }>;
   reason: "access-denied" | "unknown" | "disabled" | "zero" | "exhausted" | "capacity" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unavailable" | "binding-unknown" | "metadata-ready";
 }
@@ -32,7 +35,11 @@ export interface MemberKeyFact {
 export interface MemberAccessModel {
   keys: ReadFact<MemberKeyFact[]>;
   surfaces: MemberSurfaceFact[];
-  liveFamilies: number | null;
+  /** Whether the owner's key capacity admits a new key family. */
+  capacity: "available" | "key_family_cap" | "unknown";
+  /** An eligible personal Codex connection can serve a new Codex key. */
+  personalCodex: boolean;
+  /** Capacity admits a new key and at least one service is selectable. */
   canCreate: boolean;
   asOf: string;
 }
@@ -51,17 +58,20 @@ function entitlement(state: SurfaceCreditState | undefined): Entitlement {
   return state.mode === "unlimited" || (state.monthly_allowance ?? 0) > 0 ? "eligible" : "zero";
 }
 
-/** No provider requests or token refreshes. Each independent read owns its failure. */
-export async function readMemberAccess(env: Env, userId: string, now: Date): Promise<MemberAccessModel> {
+/** No provider requests or token refreshes. Each independent read owns its failure.
+ * `personalCodex` reports whether the owner holds a usable personal Codex connection;
+ * the caller reads it with the page facts that list those connections. */
+export async function readMemberAccess(env: Env, userId: string, now: Date, personalCodex: boolean | Promise<boolean> = false): Promise<MemberAccessModel> {
   // The task-evidence read is scoped to this account's own keys, so it starts with the
   // inventory instead of waiting for it; it is used only when that inventory has keys.
-  const [inventory, verification, quotas, defaults, bindings] = await Promise.all([
+  const [inventory, verification, quotas, defaults, bindings, personal] = await Promise.all([
     read(() => listMemberKeys(env, userId, now)),
     read(() => queryClientVerification(env, undefined, userId)),
     read(() => listSurfaceCreditStates(env, now, userId)),
     read(() => listCredentialDefaults(env)),
     read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
-      FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id WHERE k.user_id = ?`).bind(userId).all<BindingRow>()).results)
+      FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id WHERE k.user_id = ?`).bind(userId).all<BindingRow>()).results),
+    Promise.resolve(personalCodex).catch(() => false)
   ]);
   // Cache credential metadata by credential across old bindings and defaults.
   // A failed ChatGPT read cannot erase a known Grok key or its revoke/rename controls.
@@ -105,13 +115,14 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
       condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown"
         : credentialUsableAs(surfaceSource(grant(id)), metadata.value) ? "configured" : "unavailable";
     }
-    return { id, quota: state ? { known: true, value: state } : unknown, entitlement: entitlement(state), default: condition,
+    const rights = entitlement(state);
+    return { id, quota: state ? { known: true, value: state } : unknown, entitlement: rights, default: condition,
+      selectable: rights === "eligible" && (condition === "configured" || id === "codex" && personal),
       existing: unknown, reason: "unknown" };
   }));
   const keys = inventory.known ? inventory.value : [];
-  const live = keys.filter(key => keyIsLive(key, now.getTime()));
-  const liveFamilies = inventory.known ? new Set(live.map(key => key.family_id).filter(Boolean)).size : null;
-  const atFamilyLimit = liveFamilies !== null && liveFamilies >= 5;
+  const liveFamilies = keys.filter(key => keyIsLive(key, now.getTime())).map(key => key.family_id).filter((id): id is string => id !== null);
+  const capacity = !inventory.known ? "unknown" : keyCapacityBlocker(liveFamilies, null) ? "key_family_cap" : "available";
   const observations = inventory.known && keys.length ? verification : { known: true, value: [] } as const;
   const projected: MemberKeyFact[] = await Promise.all(keys.map(async key => {
     const keySurfaces = key.scopes.map(surfaceOf);
@@ -143,8 +154,10 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     else if (conditions.some(condition => condition.selectable === null) || key.family_id === null) reason = "unknown";
     else if (conditions.some(condition => condition.state === "not-granted")) reason = "permission";
     else if (conditions.some(condition => !condition.selectable)) reason = "binding";
-    else if (liveSecrets >= 2) reason = "family";
-    else if (!liveSecrets && atFamilyLimit) reason = "capacity";
+    else {
+      const blocker = keyCapacityBlocker(liveFamilies, key.family_id);
+      reason = blocker === "key_family_overlap" ? "family" : blocker === "key_family_cap" ? "capacity" : null;
+    }
     const preflight = conditions.map(({surface, replaceable, xaiAllowed}) => ({surface, replaceable, xaiAllowed,
       entitlement: serviceFacts.find(fact => fact.id === surface)?.entitlement ?? "unknown" as const}));
     return { key, preflight, bindings: conditions.map(({ surface, state }) => ({ surface, state })), replacement: { allowed: reason === "unknown" ? null : reason === null, reason },
@@ -157,15 +170,16 @@ export async function readMemberAccess(env: Env, userId: string, now: Date): Pro
     const ready = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "ready").length;
     const unobserved = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "unknown").length;
     fact.existing = inventory.known ? { known: true, value: { total: relevant.length, live: active.length, metadataReady: ready, metadataUnknown: unobserved } } : unknown;
-    const missingKeyReason = atFamilyLimit ? "capacity" : relevant.length ? "expired" : "no-key";
+    const missingKeyReason = capacity === "key_family_cap" ? "capacity" : relevant.length ? "expired" : "no-key";
     const allAccessDenied = active.length > 0 && active.every(item => item.bindings.some(binding => binding.surface === fact.id && binding.state === "not-granted"));
     fact.reason = (allAccessDenied || (inventory.known && !active.length && fact.default === "not-granted")) ? "access-denied"
       : fact.entitlement === "unknown" ? "unknown" : fact.entitlement === "disabled" ? "disabled" : fact.entitlement === "zero" ? "zero"
       : fact.quota.known && fact.quota.value.mode === "limited" && (fact.quota.value.remaining_credits ?? 0) <= 0 ? "exhausted"
       : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : unobserved ? "binding-unknown" : "binding-unavailable";
   }
-  return { keys: inventory.known ? { known: true, value: projected } : unknown, surfaces: serviceFacts, liveFamilies,
-    canCreate: liveFamilies !== null && !atFamilyLimit && serviceFacts.some(fact => fact.entitlement === "eligible" && fact.default === "configured"), asOf: now.toISOString() };
+  return { keys: inventory.known ? { known: true, value: projected } : unknown, surfaces: serviceFacts, capacity,
+    personalCodex: personal && serviceFacts.some(fact => fact.id === "codex" && fact.entitlement === "eligible"),
+    canCreate: capacity === "available" && serviceFacts.some(fact => fact.selectable), asOf: now.toISOString() };
 }
 
 export function verificationSurface(planId: string): MemberSurface | null {
