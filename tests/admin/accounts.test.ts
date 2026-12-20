@@ -168,7 +168,7 @@ describe("account linked access", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(html).toContain('data-mutation-flash="grok_refreshed"');
-    expect(html).toContain("控制台暂时打不开");
+    expect(html).toContain("data-dashboard-unavailable");
     expect(html).not.toContain("0 个关联密钥");
     expect(html).not.toContain('data-empty="none"');
     expect(f.load).not.toHaveBeenCalled();
@@ -349,7 +349,7 @@ describe("exact account tasks", () => {
     onTestFinished(() => spy.mockRestore());
     const { response, html } = await f.render("&account=codex%3Acollision");
     expect(response.status).toBe(503);
-    expect(html).toContain("控制台暂时打不开");
+    expect(html).toContain("data-dashboard-unavailable");
     expect(html).not.toContain('method="post"');
   });
 

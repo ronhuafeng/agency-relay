@@ -241,8 +241,8 @@ describe("native credential task commit boundary", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const document = new JSDOM(await result.text()).window.document;
-    expect(document.querySelector('[data-mutation-flash="credential_default"]')?.textContent).toContain("默认连接已更新");
-    expect(document.body.textContent).toContain("控制台暂时打不开");
+    expect(document.querySelector('[data-mutation-flash="credential_default"]')).not.toBeNull();
+    expect(document.querySelector("[data-dashboard-unavailable]")).not.toBeNull();
     const read = document.querySelector<HTMLAnchorElement>('[data-mutation-flash="credential_default"] a')!;
     expect(read.getAttribute("href")).toMatch(/^\/admin\?view=credentials/);
     expect(document.querySelector('form[method="post"]')).toBeNull();

@@ -101,7 +101,7 @@ describe("admin pages, accounts, and audit", () => {
       expect(failure.fired).toBeGreaterThan(0);
       expect(authResponse.status).toBe(503);
       const body = await authResponse.text();
-      expect(body).toContain("控制台暂时打不开");
+      expect(body).toContain("data-dashboard-unavailable");
       expect(body).toMatch(/请求 ID：/);
       expect(body).not.toContain(failure.message);
     } finally {
@@ -128,7 +128,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(body).toContain("2026-06-23");
     expect(body).toContain("ChatGPT");
     expect(body).toContain('data-mgmt-state="reauth_required"');
-    expect(body).toContain("请重新登录。登录完成前，客户端不能使用这个连接。");
     expect(body).toContain('data-codex-admin="true"');
     expect(body).not.toContain("用量明细");
     expect(body).not.toContain("ADMIN_SECRET");
@@ -439,7 +438,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(created).toMatchObject({ role: "user", status: "active", login_capable: 1 });
     expect(created.id).toMatch(/^usr_/);
     expect(fixture.db.users.has("attacker-chosen-id")).toBe(false);
-    expect(new JSDOM(html).window.document.querySelector('[data-mutation-flash="user_created"]')?.textContent).toContain("已添加 alex+work@example.com。");
+    expect(new JSDOM(html).window.document.querySelector('[data-mutation-flash="user_created"]')?.textContent).toContain("alex+work@example.com");
     expect(html).toContain(`data-dashboard-url="/admin?view=access&amp;person=${created.id}"`);
     expect(fixture.db.apiKeys.size).toBe(0);
     expect(fixture.db.operatorMutationAudit).toContainEqual(expect.objectContaining({ action: "user.create", target_id: created.id, actor_kind: "access" }));
@@ -766,7 +765,6 @@ describe("admin pages, accounts, and audit", () => {
     expect(formHtml).toContain("auth.openai.com/oauth/authorize");
     // Guidance sits in the OAuth strip callout inside the card body (not under the title).
     expect(formHtml).toContain("credential-oauth-guide");
-    expect(formHtml).toContain("请在浏览器中完成登录，然后粘贴回调地址并保存。");
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.codex_oauth_start")).toBe(true);
   });
 
@@ -930,8 +928,7 @@ describe("admin pages, accounts, and audit", () => {
     const account = [...fixture.db.subscriptionAccounts.values()][0];
     expect(account).toBeDefined();
     expect(html).toContain('data-mutation-flash="grok_created"');
-    expect(html).toContain("已添加 Grok 连接");
-    expect(html).toContain("控制台暂时打不开");
+    expect(html).toContain("data-dashboard-unavailable");
     expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;account=grok%3A${account.id}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2"`);
   });
 

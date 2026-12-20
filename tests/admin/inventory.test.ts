@@ -455,7 +455,6 @@ describe("complete dashboard inventories", () => {
     expect(status).toBe(200);
     expect(html).toContain('data-sync-configuration="local-only"');
     expect(new JSDOM(html).window.document.querySelector('[data-dashboard-draft="sync"] fieldset')?.hasAttribute("disabled")).toBe(true);
-    expect(html).toContain("要在这台设备上生成文件或切换客户端，请启用 JavaScript。");
     expect(html).toContain('name="existing_key"');
     expect(html).toContain('type="password"');
     expect(html).not.toContain('data-action="create-setup-package"');

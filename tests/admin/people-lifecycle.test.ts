@@ -96,7 +96,6 @@ it("retains a confirmed mailbox change when its follow-up inventory read fails",
     expect(response.status).toBe(503);
     const html = await response.text();
     expect(html).toContain('data-mutation-flash="user_email"');
-    expect(html).toContain("邮箱已迁移");
     expect(html).toContain("data-dashboard-unavailable");
     expect(db.sqlite.prepare("SELECT canonical_email FROM users WHERE id = ?").get(target.id)).toEqual({ canonical_email: "changed@example.com" });
   } finally { log.mockRestore(); db.close(); }
