@@ -33,7 +33,7 @@ function ObjectFinder() {
 /** Native checkbox disclosure works before JavaScript, with one set of links.
  * The panel is in document flow, so neither keyboard nor enlarged text is trapped. */
 export function ConsoleNavigation({member = false, current, children, email, role, actorId, switches = []}: {readonly member?: boolean; readonly current: string; readonly children: ReactNode; readonly email?: string; readonly role?: "admin" | "user"; readonly actorId?: string | null; readonly switches?: readonly AccountMenuSwitch[]}) {
-  return <Sidebar collapsible="none" className="nav-rail" role="navigation" aria-label={member ? "成员页面" : "控制台页面"} data-member-nav={member ? "true" : undefined} data-dashboard-nav={member ? undefined : "grouped"} >
+  return <Sidebar className="nav-rail" role="navigation" aria-label={member ? "成员页面" : "控制台页面"} data-member-nav={member ? "true" : undefined} data-dashboard-nav={member ? undefined : "grouped"} >
     <SidebarHeader className="console-nav-brand"><ConsoleBrand/></SidebarHeader>
     {!member && <ObjectFinder/>}
     <input className="nav-toggle" type="checkbox" id="console-navigation-toggle" aria-label="显示导航" aria-controls="console-navigation-items" aria-describedby="console-current-page" />
