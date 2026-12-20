@@ -23,35 +23,33 @@ and enabled in project configuration. The CLI installer can enable a plugin
 in user configuration; check that setting after each install or refresh.
 
 The [Plugin updates workflow](../../.github/workflows/plugin-updates.yml) checks
-every declared Git plugin daily at 09:17 Asia/Shanghai and can be run manually.
-GitHub may delay scheduled runs. It resolves each tracking branch once, updates
-the `sha` selectors, runs `codex plugin marketplace upgrade`, and verifies each
-plugin with the native installer. For this local marketplace, `marketplace
-upgrade` alone does not advance plugin selectors; the revision updater owns that
-Git change. Unsupported source kinds or failed resolution/installation stop the
-run before publication.
+every declared Git plugin daily at 09:17 Asia/Shanghai and can be run manually
+on `main`. GitHub may delay scheduled runs. It resolves each tracking branch
+once, updates the `sha` selectors, runs `codex plugin marketplace upgrade`, and
+verifies each plugin with the native installer. For this local marketplace,
+`marketplace upgrade` alone does not advance plugin selectors; the revision
+updater owns that Git change. Unsupported source kinds or failed
+resolution/installation stop the run before publication.
 
-Only changed selectors produce a `chore(plugins): update upstream plugin
-revisions` commit directly on `main`. No upstream code or runner cache is
-committed. The workflow uses the repository's `GITHUB_TOKEN`; its push does not
-start another push workflow. Plugin validation runs before publication, not the
-full product CI. A concurrent `main` change rejects the push rather than forcing
-or retrying it.
+Changed selectors arrive as a draft pull request titled `chore(plugins): update
+upstream plugin revisions`, opened by the workflow from the
+`automation/plugin-revisions` branch. Nothing is committed to `main` directly.
+While such a pull request is open, later runs leave it in place and open no
+second one. A pull request that touches the marketplace, the workflow or the
+updater scripts runs the same plugin verification. Review the selectors and
+merge the pull request like any other change. No upstream code or runner cache
+is committed.
 
-Following `main` is not live host synchronization. Pull the project, refresh the
+Merging is not live host synchronization. Pull the project, refresh the
 installed plugins, verify the loaded content, and start a new session. A new
 host needs its own installation and authentication. Hosts that have not refreshed
 can still have an older installed revision.
 
-Stitch uses the existing project MCP connection. Set `STITCH_API_KEY` in the
-environment of the Codex process before starting a session. The shared config
-maps it to `X-Goog-Api-Key` with native `env_http_headers`; it contains no key
-value. A host that does not supply the variable has no Stitch API-key
-authentication from this configuration.
-
-The Cloudflare plugin bundles its upstream MCP connection; account access needs
-separate host-local authentication. Keep credentials outside committed plugin
-configuration.
+Stitch uses the project MCP connection declared in `.codex/config.toml`. That
+file holds the connection URL and plugin enablement and contains no credential
+value. The Cloudflare plugin bundles its upstream MCP connection; account access
+needs separate host-local authentication. Keep credentials outside committed
+plugin configuration.
 
 ## Vendored skills
 
