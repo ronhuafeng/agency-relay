@@ -16,6 +16,7 @@ import {
   type Fixture
 } from "../router/fixture";
 import { seedCreditUsage } from "../support/rows";
+import type { ReadFailure } from "../support/sqlite-d1";
 
 describe("admin pages, accounts, and audit", () => {
   it.each(["https://admin.example.test", "https://api.trustedtunnel.app"])("returns the usage query guide on %s without touching usage_daily", async (origin) => {
@@ -152,16 +153,18 @@ describe("admin pages, accounts, and audit", () => {
   it("returns HTML 503 when selected dashboard reads fail", async () => {
     const logSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      // Credentials loads all ChatGPT accounts; an auth read failure must surface 503 HTML.
-      const authFail = makeFixture({ dashboardReadFailure: "auth" });
+      // Credentials loads all accounts; a failed credentials read must surface 503 HTML.
+      const authFail = makeFixture();
+      const failure = authFail.db.failReads("credentials");
       const authResponse = await admin(authFail, "https://admin.example.test/admin?view=credentials", {
         method: "GET"
       });
+      expect(failure.fired).toBeGreaterThan(0);
       expect(authResponse.status).toBe(503);
       const body = await authResponse.text();
       expect(body).toContain("控制台暂时打不开");
       expect(body).toMatch(/请求 ID：/);
-      expect(body).not.toContain("auth dashboard read failed");
+      expect(body).not.toContain(failure.message);
     } finally {
       logSpy.mockRestore();
     }
@@ -990,12 +993,19 @@ describe("admin pages, accounts, and audit", () => {
   });
 
   it("keeps a completed account creation visible when subsequent account-list reads fail", async () => {
-    const fixture = makeFixture({ dashboardReadFailure: "auth" });
+    // The creation's own audit write is its last step; every credentials read after it fails.
+    let failure: ReadFailure | undefined;
+    const fixture = makeFixture({
+      beforeRun: sql => {
+        if (sql.startsWith("INSERT INTO operator_mutation_audit")) failure ??= fixture.db.failReads("credentials");
+      }
+    });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/subscriptions", new URLSearchParams({
       label: "Created before read failure", capability_source: "grok", return_range: "30d", return_q: "Other & 中文", return_page: "2"
     }));
+    expect(failure?.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const html = await result.text();
     const account = [...fixture.db.subscriptionAccounts.values()][0];

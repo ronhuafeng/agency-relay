@@ -113,6 +113,6 @@ it("does not reject capacity after unrelated name and last-use changes",async()=
   let touch=false;const db=createTestD1({onBind:sql=>{if(touch&&sql.startsWith("INSERT INTO api_keys")){touch=false;db.sqlite.exec("UPDATE api_keys SET name='Changed name',last_used_at='changed' WHERE id='source'");}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);touch=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
-    expect(outcome).toBe("issued");expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
+    expect(touch).toBe(false);expect(outcome).toBe("issued");expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
   }finally{db.close();}
 });

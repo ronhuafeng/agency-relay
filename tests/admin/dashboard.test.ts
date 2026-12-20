@@ -412,10 +412,9 @@ describe("Dashboard", () => {
   ])("shows unavailable %s data when %s cannot be read", async (view, table) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
-    const testDb = createTestD1({ onPrepare: (sql) => {
-      if (sql.includes(table)) throw new Error("private read failure details");
-    } });
+    const testDb = createTestD1();
     onTestFinished(() => testDb.close());
+    const failure = testDb.failReads(table);
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
       url: new URL(`https://admin.example.test/admin?view=${view}`),
@@ -423,6 +422,7 @@ describe("Dashboard", () => {
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-failed",
       loadCodexAccount: async () => softFailAccount
     });
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     const html = await response.text();
     expect(html).toContain("data-dashboard-unavailable");
@@ -433,15 +433,16 @@ describe("Dashboard", () => {
     expect(html).not.toContain("data-empty=");
     expect(html).not.toContain("还没有可用的访问。");
     expect(html).not.toContain('class="view-observed"');
-    expect(html).not.toContain("private read failure details");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("private read failure details");
+    expect(html).not.toContain(failure.message);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(failure.message);
   });
 
   it("retains an input error when the following dashboard read is unavailable", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
-    const db = createTestD1({ onPrepare: () => { throw new Error("Synthetic read failure"); } });
+    const db = createTestD1();
     onTestFinished(() => db.close());
+    const failure = db.failReads("users");
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: db.binding}}).env,
       url: new URL("https://admin.example.test/admin?view=access"),
@@ -451,6 +452,7 @@ describe("Dashboard", () => {
       mutationFlash: { kind: "user_create_error", email: "", message: "请填写有效的组织邮箱。" }
     });
     const html = await response.text();
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(html).toContain('data-dashboard-mutation="user_create_error"');
     expect(new JSDOM(html).window.document.querySelector("[data-mutation-input-error]")?.textContent).toBe("请填写有效的组织邮箱。");
@@ -460,8 +462,9 @@ describe("Dashboard", () => {
   it("keeps a completed setup package available when the following read fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
-    const testDb = createTestD1({ onPrepare: () => { throw new Error("read unavailable"); } });
+    const testDb = createTestD1();
     onTestFinished(() => testDb.close());
+    const failure = testDb.failReads("api_keys");
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
       url: new URL("https://admin.example.test/admin?view=setup"),
@@ -470,6 +473,7 @@ describe("Dashboard", () => {
       loadCodexAccount: async () => softFailAccount,
       mutationFlash: { kind: "key_created", token: "cfwd_test_only", key_id: "key-test", key_prefix: "cfwd_test", user_id: "Alex", scopes: ["surface:codex"] }
     });
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const html = await response.text();
