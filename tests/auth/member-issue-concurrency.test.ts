@@ -22,7 +22,7 @@ it.each([
     if(operation==="replace")seedKey(db,{id:"source",user_id:"member",key_prefix:"display",key_hash:"invalid-hash",family_id:"family:source",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"account"}});
     if(operation==="create"&&!replay)for(let index=0;index<4;index++)seedKey(db,{id:`existing-${index}`,user_id:"member",key_prefix:`display-${index}`,key_hash:"invalid-hash",family_id:`family:existing-${index}`,at:"t"});
     const token=await createConsoleSession({DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-race-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env,{id:"member",email:"member@example.com",sessionEpoch:0},now);
-    const values={file,token,path:operation==="create"?"/me/ui/keys":"/me/ui/keys/source/replace",body:{submission_id:`submit_${crypto.randomUUID()}`,name:"Work",surfaces:"codex"}};
+    const values={file,token,path:operation==="create"?"/me/keys":"/me/keys/source/replace",body:{submission_id:`submit_${crypto.randomUUID()}`,name:"Work",surfaces:"codex"}};
     const outcomes=await race(
       startRaceWorker<IssueResult>(worker,values,{holdAt:"INSERT INTO api_keys"}),
       ()=>startRaceWorker<IssueResult>(worker,{...values,body:replay?values.body:{...values.body,submission_id:`submit_${crypto.randomUUID()}`}})

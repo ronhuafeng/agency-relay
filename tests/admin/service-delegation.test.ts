@@ -59,7 +59,7 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
       expect(text.includes("Nightly automation")).toBe(true);
       for(const privateValue of ["Personal-only name","Unrelated project",f.other.email,"private-upstream-id","Private upstream label","key_hash",serviceKey.api_key])expect(text.includes(privateValue)).toBe(false);
       if(view==="keys"){
-        expect(doc.querySelector('form[data-member-key-create]')?.getAttribute('action')).toBe(f.prefix+"/ui/keys");
+        expect(doc.querySelector('form[data-member-key-create]')?.getAttribute('action')).toBe(f.prefix+"/keys");
         expect(doc.querySelector('form[data-member-key-create] input[name=key_return]')?.getAttribute('value')).toBe(f.prefix+"?view=keys");
         expect(doc.querySelector('form[action$="/revoke"]')?.getAttribute('data-confirmation')).toContain(f.service.id);
       }
@@ -112,25 +112,25 @@ it("non-enumerates missing, foreign and human targets and never lets owners muta
     }
     for(const field of ["credential_bindings","credential_id","user_id","service_id","owner_user_id"]){expect((await f.call(f.prefix+"/keys",{method:"POST",body:{name:"Bad",surfaces:["codex"],[field]:f.other.id}})).status).toBe(400);}
     const personal=await f.call("/me/keys",{method:"POST",body:{name:"Personal",surfaces:["codex"]}});const own=await personal.json() as {key:{id:string}};
-    expect((await f.call(f.prefix+`/keys/${own.key.id}`,{method:"DELETE"})).status).toBe(404);
-    const key=await f.create();expect((await f.call(`/me/keys/${key.key.id}`,{method:"DELETE"})).status).toBe(404);
+    expect((await f.call(f.prefix+`/keys/${own.key.id}/revoke`,{method:"POST"})).status).toBe(404);
+    const key=await f.create();expect((await f.call(`/me/keys/${key.key.id}/revoke`,{method:"POST"})).status).toBe(404);
   }finally{f.db.close();}
 });
 
 it("native issue, rename, replacement and deduplicated results retain the service target without exposing the secret twice",async()=>{
   const f=await fixture();try{
     const body={name:"Native build",surfaces:"codex",submission_id:`submit_${crypto.randomUUID()}`};
-    const first=await f.call(f.prefix+"/ui/keys",{method:"POST",body,html:true});expect(first.status).toBe(200);const doc=new JSDOM(await first.text()).window.document;
+    const first=await f.call(f.prefix+"/keys",{method:"POST",body,html:true});expect(first.status).toBe(200);const doc=new JSDOM(await first.text()).window.document;
     expect(doc.querySelector('[data-one-time-key] h1')?.textContent).toContain("Nightly automation");
     const key=f.db.sqlite.prepare("SELECT id FROM api_keys WHERE user_id=?").get(f.service.id) as {id:string};
     expect(doc.querySelector('[data-one-time-key]')?.getAttribute('data-member-return')).toBe(f.prefix+`?view=keys&key=${key.id}`);
-    const replay=await f.call(f.prefix+"/ui/keys",{method:"POST",body,html:true});expect(replay.status).toBe(200);const text=await replay.text();expect(text.includes("data-one-time-key")).toBe(false);expect(text.includes("之前已经完成")).toBe(true);expect(new JSDOM(text).window.document.querySelector("h1")?.textContent).toBe("Nightly automation · 操作已完成");
-    const collision=await f.call("/me/ui/keys",{method:"POST",body,html:true});expect(collision.status).toBe(409);
-    const rename=await f.call(f.prefix+`/ui/keys/${key.id}/rename`,{method:"POST",body:{name:"Renamed build"},html:true});expect(rename.status).toBe(200);expect((await rename.text()).includes("Renamed build")).toBe(true);
-    const replace=await f.call(f.prefix+`/ui/keys/${key.id}/replace`,{method:"POST",body:{submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(replace.status).toBe(200);expect((await replace.text()).includes("仍可认证")).toBe(true);
+    const replay=await f.call(f.prefix+"/keys",{method:"POST",body,html:true});expect(replay.status).toBe(200);const text=await replay.text();expect(text.includes("data-one-time-key")).toBe(false);expect(text.includes("之前已经完成")).toBe(true);expect(new JSDOM(text).window.document.querySelector("h1")?.textContent).toBe("Nightly automation · 操作已完成");
+    const collision=await f.call("/me/keys",{method:"POST",body,html:true});expect(collision.status).toBe(409);
+    const rename=await f.call(f.prefix+`/keys/${key.id}/rename`,{method:"POST",body:{name:"Renamed build"},html:true});expect(rename.status).toBe(200);expect((await rename.text()).includes("Renamed build")).toBe(true);
+    const replace=await f.call(f.prefix+`/keys/${key.id}/replace`,{method:"POST",body:{submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(replace.status).toBe(200);expect((await replace.text()).includes("仍可认证")).toBe(true);
     expect(f.db.sqlite.prepare("SELECT COUNT(DISTINCT family_id) AS families,COUNT(*) AS keys FROM api_keys WHERE user_id=?").get(f.service.id)).toEqual({families:1,keys:2});
     await commitServiceOwner(f.f.env,operator,f.service.id,{owner_user_id:f.other.id,expected_revision:1},f.now);
-    expect((await f.call(f.prefix+"/ui/keys",{method:"POST",body,html:true})).status).toBe(404);
+    expect((await f.call(f.prefix+"/keys",{method:"POST",body,html:true})).status).toBe(404);
     expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
   }finally{f.db.close();}
 });
@@ -138,13 +138,13 @@ it("native issue, rename, replacement and deduplicated results retain the servic
 it("requires exact browser origin and allows disabled-service inspection and deliberate revocation",async()=>{
   const f=await fixture();try{
     const key=await f.create();
-    for(const origin of [null,"https://foreign.test"])expect((await f.call(f.prefix+`/ui/keys/${key.key.id}/revoke`,{method:"POST",origin,body:{},html:true})).status).toBe(403);
+    for(const origin of [null,"https://foreign.test"])expect((await f.call(f.prefix+`/keys/${key.key.id}/revoke`,{method:"POST",origin,body:{},html:true})).status).toBe(403);
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(f.service.id);
     const page=await f.call(f.prefix+`?view=keys&key=${key.key.id}`,{html:true});expect(page.status).toBe(200);const doc=new JSDOM(await page.text()).window.document;
     expect(doc.querySelector('form[data-member-key-create] button')?.hasAttribute('disabled')).toBe(true);
     expect(doc.querySelector('form[action$="/replace"]')).toBeNull();expect(doc.querySelector('form[action$="/revoke"]')).not.toBeNull();
-    const rejected=await f.call(f.prefix+"/ui/keys",{method:"POST",body:{name:"No",surfaces:"codex",submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(rejected.status).toBe(403);const text=await rejected.text();expect(text.includes("不能创建或更换")).toBe(true);expect(rejected.headers.get("set-cookie")).toBeNull();
-    const revoke=await f.call(f.prefix+"/ui/keys/revoke-all",{method:"POST",body:{},html:true});expect(revoke.status).toBe(200);expect((await revoke.text()).includes("已撤销 1 个密钥")).toBe(true);
+    const rejected=await f.call(f.prefix+"/keys",{method:"POST",body:{name:"No",surfaces:"codex",submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(rejected.status).toBe(403);const text=await rejected.text();expect(text.includes("不能创建或更换")).toBe(true);expect(rejected.headers.get("set-cookie")).toBeNull();
+    const revoke=await f.call(f.prefix+"/keys/revoke-all",{method:"POST",body:{},html:true});expect(revoke.status).toBe(200);expect((await revoke.text()).includes("已撤销 1 个密钥")).toBe(true);
     f.db.sqlite.prepare("UPDATE users SET status='active' WHERE id=?").run(f.service.id);
     expect(f.db.sqlite.prepare("SELECT status FROM api_keys WHERE id=?").get(key.key.id)).toEqual({status:"revoked"});
   }finally{f.db.close();}
@@ -266,7 +266,7 @@ it("human disable preserves the exact service and copied bearer until a separate
     expect(disabled.status).toBe(200);expect(rows()===before).toBe(true);
     expect((await authenticate()).user.id===f.service.id).toBe(true);
     expect((await f.call(f.prefix+'/keys')).status).toBe(403);
-    expect((await f.call(f.prefix+`/keys/${key.key.id}`,{person:f.admin.id,method:'DELETE'})).status).toBe(200);
+    expect((await f.call(f.prefix+`/keys/${key.key.id}/revoke`,{person:f.admin.id,method:'POST'})).status).toBe(200);
     await expect(authenticate()).rejects.toMatchObject({code:'invalid_api_key'});
   }finally{f.db.close();}
 });

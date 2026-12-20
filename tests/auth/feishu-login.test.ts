@@ -225,7 +225,7 @@ it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-u
   expect(html.includes('data-member-nav')).toBe(true);
 });
 
-it.each(['https://untrusted.invalid/', '//untrusted.invalid/', '/\\untrusted.invalid/', '/login/callback?code=secret', '/me/ui/keys', '/admin?view=unknown', '/admin?view=keys&token=cfwd_secret', '/admin?area=me&view=setup&key=cfwd_secret', '/admin?view=people&person=a&person=b', '/admin?view=people#token=secret', '/admin?view=people#cfwd_secret'])('rejects an unsafe return target before state creation: %s', async target => {
+it.each(['https://untrusted.invalid/', '//untrusted.invalid/', '/\\untrusted.invalid/', '/login/callback?code=secret', '/me/keys', '/admin?view=unknown', '/admin?view=keys&token=cfwd_secret', '/admin?area=me&view=setup&key=cfwd_secret', '/admin?view=people&person=a&person=b', '/admin?view=people#token=secret', '/admin?view=people#cfwd_secret'])('rejects an unsafe return target before state creation: %s', async target => {
   const f = makeFixture();
   for (const method of ['GET', 'POST']) {
     const response = await handleRequest(new Request(`${HOST}/login?${new URLSearchParams({return: target})}`, {method, headers: {Origin: HOST}}), f.env, f.ctx, f.deps);

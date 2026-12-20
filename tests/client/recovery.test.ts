@@ -3,7 +3,8 @@ import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {createTaskController} from '../../src/console/client/navigation';
 import {createDrafts} from '../../src/console/client/drafts';
 import {initializeMutations} from '../../src/console/client/mutations';
-import {initializeMemberMutations} from '../../src/console/client/member-mutations';
+import {organizationWrites} from '../../src/console/client/organization-writes';
+import {memberWrites} from '../../src/console/client/member-writes';
 import {browserLayout,dashboardHtml,submit} from '../support/browser-dom';
 import {initializeRecovery} from '../../src/console/client/recovery';
 let stop = () => {};
@@ -185,7 +186,7 @@ it.each(['navigation','mutation'] as const)('keeps the document privacy boundary
   let finishPage!:(response:Response)=>void; let finishMe!:(response:Response)=>void;
   const pageResult=new Promise<Response>(resolve=>{finishPage=resolve;}); const meResult=new Promise<Response>(resolve=>{finishMe=resolve;});
   vi.stubGlobal('fetch',vi.fn((url:string)=>url==='/me'?meResult:pageResult));
-  const navigation=createTaskController(()=>{},createDrafts()); const mutations=initializeMutations(navigation);
+  const navigation=createTaskController(()=>{},createDrafts()); const mutations=initializeMutations(organizationWrites(navigation));
   const dispose=()=>{mutations();navigation.dispose();}; const recovery=initializeRecovery(dispose); stop=()=>{recovery();dispose();};
   if(operation==='navigation') document.querySelector<HTMLAnchorElement>('[data-task-link]')!.click(); else submit(document.querySelector('form')!);
   document.dispatchEvent(new Event('visibilitychange'));
@@ -215,10 +216,10 @@ it('discards old drafts before accepting HTML projected for a different actor', 
 });
 
 it.each([['member','confirmed'],['admin','confirmed'],['member','unknown']] as const)('keeps a %s %s write outcome distinct while discarding another actor response', async (area,outcome) => {
-  const form='<form method="post" action="'+(area==='member'?'/me/ui/keys':'/admin/ui/keys')+'"><input name="name" value="private draft"><button type="submit">Create</button></form>';
+  const form='<form method="post" action="'+(area==='member'?'/me/keys':'/admin/ui/keys')+'"><input name="name" value="private draft"><button type="submit">Create</button></form>';
   document.body.innerHTML=new DOMParser().parseFromString(dashboardHtml('people',form),'text/html').body.innerHTML;
   document.body.className=area==='member'?'console-simple':''; browserLayout();
-  const navigation=createTaskController(()=>{},createDrafts()); const mutations=area==='member'?initializeMemberMutations():initializeMutations(navigation);
+  const navigation=createTaskController(()=>{},createDrafts()); const mutations=initializeMutations(area==='member'?memberWrites():organizationWrites(navigation));
   const dispose=()=>{mutations();navigation.dispose();}; const recovery=initializeRecovery(dispose); stop=()=>{recovery();dispose();};
   const incoming=dashboardHtml('people',outcome==='confirmed'?'<section data-one-time-key>INVALID-DISPLAY-ONLY</section>':'<p>Unrelated response</p>').replace('data-console-actor-id="actor-A"','data-console-actor-id="actor-B"')
     .replace('<body>','<body class="console-simple">').replace('data-dashboard-view="people"','data-dashboard-view="people" data-dashboard-mutation="key_created"');
@@ -245,7 +246,7 @@ it.each([
   expect(document.activeElement?.tagName).toBe('H1');
 });
 
-it.each(['https://foreign.invalid/admin?area=me&view=keys', '/me/ui/keys', '/me/service-accounts/foreign?view=keys'])('does not use an unsafe or foreign-scope recovery read %s', readTarget => {
+it.each(['https://foreign.invalid/admin?area=me&view=keys', '/me/keys', '/me/service-accounts/foreign?view=keys'])('does not use an unsafe or foreign-scope recovery read %s', readTarget => {
   history.replaceState(null, '', '/admin?area=me&view=keys&key=first');
   document.querySelector<HTMLElement>('main')!.dataset.consoleReadUrl = readTarget;
   stop = initializeRecovery(vi.fn());
@@ -254,8 +255,8 @@ it.each(['https://foreign.invalid/admin?area=me&view=keys', '/me/ui/keys', '/me/
 });
 
 it.each([
-  ['/me/ui/keys','/admin?area=me&view=keys&key=created','member'],
-  ['/me/service-accounts/svc_one/ui/keys/old/replace','/me/service-accounts/svc_one?view=keys&key=created','member'],
+  ['/me/keys','/admin?area=me&view=keys&key=created','member'],
+  ['/me/service-accounts/svc_one/keys/old/replace','/me/service-accounts/svc_one?view=keys&key=created','member'],
   ['/admin/ui/users/other/status','/admin?view=people&person=other','admin']
 ])('recovers a native POST result through its scoped GET projection at %s', (posted,target,area) => {
   history.replaceState(null,'',posted);
@@ -269,9 +270,9 @@ it.each([
 });
 
 it.each([
-  ['/me/ui/keys','/admin?view=credentials'],
+  ['/me/keys','/admin?view=credentials'],
   ['/admin/ui/users/other/status','/admin?area=me&view=keys&key=created'],
-  ['/me/service-accounts/svc_one/ui/keys','/me/service-accounts/foreign?view=keys&key=created']
+  ['/me/service-accounts/svc_one/keys','/me/service-accounts/foreign?view=keys&key=created']
 ])('does not use a native result GET outside its current scope (%s)', (posted,target) => {
   history.replaceState(null,'',posted);
   document.querySelector<HTMLElement>('main')!.dataset.consoleReadUrl=target;

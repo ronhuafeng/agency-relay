@@ -158,7 +158,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         // It receives no console cookie; only the actual target receives its host-only cookie.
         outgoing.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
           "Content-Security-Policy": `default-src 'none'; form-action ${ORIGIN}; base-uri 'none'` });
-        outgoing.end(`<form method="post" action="${ORIGIN}/me/ui/keys/member-key/revoke"><button type="submit">Attempt foreign-origin revoke</button></form>`);
+        outgoing.end(`<form method="post" action="${ORIGIN}/me/keys/member-key/revoke"><button type="submit">Attempt foreign-origin revoke</button></form>`);
         return;
       }
       if (incoming.headers.host !== new URL(ORIGIN).host) { outgoing.writeHead(421).end(); return; }

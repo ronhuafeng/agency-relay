@@ -71,14 +71,14 @@ test.describe('member local selection recovery',()=>{
     await form.getByRole('textbox',{name:'名称',exact:true}).fill('Native recovery task');
     await form.getByRole('checkbox',{name:'Codex',exact:true}).check();
     const loaded=page.waitForEvent('load');
-    const posted=page.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname==='/me/ui/keys');
+    const posted=page.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname==='/me/keys');
     // The public native form API bypasses enhancement for this fallback check.
     await form.evaluate(node=>(node as HTMLFormElement).submit()); await loaded;
     expect((await posted).status()).toBe(200); expect(worker.countKeys()).toBe(2);
     await expect.poll(()=>page.evaluate(()=>document.querySelector('[data-one-time-key] [data-created-token]')?.parentElement?.querySelectorAll('button').length??0)).toBe(2);
     const target=await page.evaluate(()=>document.querySelector<HTMLElement>('[data-one-time-key]')?.dataset.memberReturn??null);
     expect(target?.startsWith('/admin?area=me&view=keys&key=')).toBe(true);
-    expect(new URL(page.url()).pathname).toBe('/me/ui/keys');
+    expect(new URL(page.url()).pathname).toBe('/me/keys');
     await page.evaluate(target=>{
       sessionStorage.removeItem('native-recovery-departure');
       addEventListener('pagehide',()=>{
@@ -97,7 +97,7 @@ test.describe('member local selection recovery',()=>{
       return value?JSON.parse(value):null;
     });
     expect(departure).toEqual({exactTarget:true,confirmed:true,privateCleared:true});
-    expect(worker.requests.filter(request=>request.method==='POST').map(request=>request.path)).toEqual(['/me/ui/keys']);
+    expect(worker.requests.filter(request=>request.method==='POST').map(request=>request.path)).toEqual(['/me/keys']);
     expect(worker.countKeys()).toBe(2);
   });
   for(const delegated of [false,true]) test(`session expiry uses the current local key selection (delegated=${delegated})`,async({page,worker})=>{

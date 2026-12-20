@@ -96,7 +96,7 @@ test('an unknown write result locks other mounted key forms until an authorized 
   await openKeyEditor(page, 'rename');
   const key = page.locator('[data-key-detail="member-key"]');
   await key.getByRole('textbox', {name: '密钥名称', exact: true}).fill('Unconfirmed rename');
-  const write = worker.hold({method: 'POST', path: '/me/ui/keys/member-key/rename'});
+  const write = worker.hold({method: 'POST', path: '/me/keys/member-key/rename'});
   await key.getByRole('button', {name: '保存名称', exact: true}).click();
   await write.entered;
   write.release(503);

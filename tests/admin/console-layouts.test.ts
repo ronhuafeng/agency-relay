@@ -163,7 +163,7 @@ describe('task-oriented console layouts',()=>{
     const visible=selected.querySelector('[data-member-key-row]:not([hidden])')!;
     expect(visible.getAttribute('data-member-key-row')).toBe('second');
     expect(visible.previousElementSibling?.getAttribute('data-key-id')).toBe('second');
-    expect(visible.querySelector('[data-key-detail] form')?.getAttribute('action')).toBe('/me/ui/keys/second/rename');
+    expect(visible.querySelector('[data-key-detail] form')?.getAttribute('action')).toBe('/me/keys/second/rename');
     expect(visible.querySelector('[data-member-key-close]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
     expect(selected.querySelectorAll('[data-member-key-row]')).toHaveLength(2);
     for(const row of selected.querySelectorAll('[data-member-key-row]')) {
@@ -245,7 +245,7 @@ describe('task-oriented console layouts',()=>{
       const related=selected.querySelector('section[aria-label="同一密钥的其他版本"] a');
       expect(related?.textContent).toBe(`display_${other}`);
       expect(related?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${other}`);
-      expect(selected.querySelector('form[action$="/revoke"]')?.getAttribute('action')).toBe(`/me/ui/keys/${id}/revoke`);
+      expect(selected.querySelector('form[action$="/revoke"]')?.getAttribute('action')).toBe(`/me/keys/${id}/revoke`);
       expect(row.querySelector('.key-manage-link')?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${id}`);
       expect(doc.body.textContent).not.toContain('invalid-display-only-hash');
     }

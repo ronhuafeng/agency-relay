@@ -32,7 +32,7 @@ describe("member personal subscriptions", () => {
 
   it("submits the personal connection choice from the native form", () => {
     const model: MemberKeyFormModel = {
-      action: "/me/ui/keys", canCreate: true, lead: null, surfaces: [],
+      action: "/me/keys", canCreate: true, lead: null, surfaces: [],
       expiry: {id:"expiry", name:"expires_at", label:"到期", value:"", required:false, options: []},
       codexConnection: {id:"connection", name:"personal_codex_id", label:"Codex 使用的连接", value:"", required:false,
         options:[{value:"",label:"组织默认",disabled:false},{value:"mine",label:"我的连接",disabled:false}]}

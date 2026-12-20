@@ -10,7 +10,8 @@ import { initializeBackgroundRefresh } from "./background-refresh";
 import { initializeCredentialStatus } from "./credential-status";
 import { initializeCredentialWorkspace } from "./credential-workspace";
 import { initializeMutations } from "./mutations";
-import { initializeMemberMutations } from "./member-mutations";
+import { organizationWrites } from "./organization-writes";
+import { memberWrites } from "./member-writes";
 import { initializeMemberKeyRows, disposeMemberKeyRows } from "./member-key-rows";
 import { initializeVisibleRowFilters } from "./filters";
 import { initializeSetup } from "./setup";
@@ -281,10 +282,10 @@ if (mount) {
   };
   if (document.querySelector('.shell[data-dashboard-nav]')) {
     const tasks = createTaskController(initialize, createDrafts());
-    const stopMutations = initializeMutations(tasks);
+    const stopMutations = initializeMutations(organizationWrites(tasks));
     acceptBackground = tasks.acceptBackground;
     stop = () => { stopMutations(); tasks.dispose(); };
-  } else if (document.querySelector("[data-member-nav]")) stop = initializeMemberMutations();
+  } else if (document.querySelector("[data-member-nav]")) stop = initializeMutations(memberWrites());
   const stopBackground = initializeBackgroundRefresh(doc => acceptBackground(doc));
   const stopCredentials = initializeCredentialStatus();
   initializeRecovery(() => { stopCredentials(); stopBackground(); stop(); disposeMemberKeyRows(); clearSecrets(); unmount(); });

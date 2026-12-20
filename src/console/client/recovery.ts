@@ -1,3 +1,4 @@
+import { memberKeyCommand } from '../member-routes';
 import { consoleActorId, consoleDenialReason, type ConsoleDenial, type ConsoleOutcome } from './authority';
 import { consoleLoginHref, consoleReturnTarget, CONSOLE_RETURN_SECTIONS } from '../return-target';
 import { createElement } from 'react';
@@ -31,12 +32,12 @@ function recoveryTarget(failedRead?: string): string {
     try {
       const target = new URL(read, current);
       const servicePath = /^\/me\/service-accounts\/[^/]+/.exec(current.pathname)?.[0];
-      const personal = !servicePath && (current.searchParams.get('area') === 'me' || current.pathname.startsWith('/me/ui/keys') || Boolean(document.querySelector('[data-member-nav]')));
+      const memberResult = memberKeyCommand(current.pathname, 'POST') !== null;
+      const personal = !servicePath && (current.searchParams.get('area') === 'me' || memberResult || Boolean(document.querySelector('[data-member-nav]')));
       const consolePath = (path: string): boolean => ['/', '/admin', '/admin/'].includes(path);
       const sameScope = servicePath ? target.pathname === servicePath : personal ? consolePath(target.pathname) && target.searchParams.get('area') === 'me' : consolePath(target.pathname) && !target.searchParams.has('area');
       const samePath = target.pathname === current.pathname || consolePath(current.pathname) && consolePath(target.pathname);
-      const nativeResult = servicePath ? current.pathname.startsWith(`${servicePath}/ui/keys`)
-        : personal ? current.pathname.startsWith('/me/ui/keys') : current.pathname.startsWith('/admin/ui/');
+      const nativeResult = servicePath || personal ? memberResult : current.pathname.startsWith('/admin/ui/');
       // Local selection and native POST results can project a canonical GET.
       // Both must keep this document's personal, service or organization scope.
       if (target.origin === current.origin && sameScope && (samePath || nativeResult)) {

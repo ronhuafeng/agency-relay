@@ -1,6 +1,7 @@
 import type { AdmissionReceipt, readKeyReceipts } from "../../../usage/admission-receipts";
 import { productLabel } from "../../client-setup";
 import { memberHref, memberReceiptsHref } from "../../member-href";
+import { memberKeyAction } from "../../member-routes";
 import { useMemberScope } from "../../member-scope";
 import { isSafePublicId } from "../../public-id";
 import { Badge } from "../components/badge";
@@ -27,7 +28,7 @@ export function KeyReceiptsPage({ report, keyId, match }: {
   const serviceId = scope.service?.id;
   const unconfirmed = report.rows.filter(row=>!row.terminal_confirmed).length;
   const recent = memberReceiptsHref(keyId, serviceId);
-  const filter = <form method="post" action={`${scope.prefix}/keys/${encodeURIComponent(keyId)}/receipts`} autoComplete="off" className="receipt-search">
+  const filter = <form method="post" action={memberKeyAction("receipts",scope.prefix,keyId)} autoComplete="off" className="receipt-search">
       <Label htmlFor="receipt-id">Codex 客户端请求编号</Label>
       <Input id="receipt-id" name="client_request_id" required minLength={36} maxLength={36} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" placeholder="UUID" />
       <Button type="submit" variant="outline">查找请求</Button>

@@ -158,7 +158,7 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
       return next;
     });
   },[]);
-  return <form className="board-form member-create-editor" method="post" action={model.action ?? "/me/ui/keys"} data-member-key-create="true">
+  return <form className="board-form member-create-editor" method="post" action={model.action} data-member-key-create="true">
       <h2>创建密钥</h2>
       <input type="hidden" name="key_return" value={model.returnHref ?? "/admin?area=me&view=keys"}/>
       <input type="hidden" name="submission_id" value={model.submissionId ?? ""}/>

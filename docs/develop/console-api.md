@@ -57,12 +57,12 @@ This map starts at the browser. It covers calls made by the website, including n
 
 ## Commands, login and handoffs
 
-In the following tables braces denote variable segments or a choice of suffix. Each command is a separate POST unless marked otherwise. [Member forms](../../src/console/client/member-mutations.ts) and [organization forms](../../src/console/client/mutations.ts) enhance the native actions. Confirm consequential effects against the same object. After an uncertain result, re-read before another attempt. Never replay a pending POST after login.
+In the following tables braces denote variable segments or a choice of suffix. Each command is a separate POST unless marked otherwise. [One write controller](../../src/console/client/mutations.ts) enhances the native actions with a [member](../../src/console/client/member-writes.ts) or [organization](../../src/console/client/organization-writes.ts) result reader. Confirm consequential effects against the same object. After an uncertain result, re-read before another attempt. Never replay a pending POST after login.
 
 | Address | Behavior |
 | --- | --- |
 | GET and POST `/login`, GET `/login/callback`, GET and POST `/logout` | [Feishu sign-in](../../src/console/login.ts), return to a permitted read, exit browser session. |
-| `P/ui/keys`, `P/ui/keys/revoke-all`, `P/ui/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. |
+| `P/keys`, `P/keys/revoke-all`, `P/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. A console form receives a document; any other caller receives JSON. The [member key route table](../../src/console/member-routes.ts) owns these addresses. |
 | `P/keys/{key}/receipts` | Lookup by request identifier. This POST is a lookup. |
 | `/me/credentials/{connect,complete,cancel}`, `/me/credentials/{credential}/{reconnect,disconnect}` | Personal credential handoff and affected-key review. |
 | GET `/runtime/authorize`, GET and POST `/runtime/consent/{decision}` | [Client consent](../../src/runtime/authorization.ts) initiated externally. Review and allow or deny the exact client and service. |
@@ -91,6 +91,5 @@ The [request classifier](../../src/console/request.ts) also accepts the followin
 | --- | --- |
 | `GET /me/service-accounts`, `GET /me/credentials`, `GET /me/service-availability`, `GET /runtime/integrations` | Direct read models. The workspace obtains its summaries on the server. |
 | `GET P/credits`, `GET P/keys` | Explicit reads for the owner. The service scope is checked again after reads. |
-| `POST P/keys`, `POST P/keys/{key}/replace`, `POST P/keys/revoke-all`, `PATCH P/keys/{key}`, `DELETE P/keys/{key}` | Programmatic key management. Browser forms use the scoped UI routes above. |
 
 Service execution, MCP registration/token exchange and operator-only APIs are separate consumers. A route existing in [the router](../../src/router.ts) does not establish a website call. Copying, selecting a client, opening an editor, computing a file or expanding local details does not submit a command. The site cannot observe installation of a downloaded file.

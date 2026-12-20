@@ -130,7 +130,7 @@ describe("role-aware console", () => {
     expect(home.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("exhausted");
     const keys = new JSDOM(await (await open("/admin?area=me&view=keys")).text()).window.document;
     expect(keys.querySelector('input[name="surfaces"][value="codex"]')?.hasAttribute("disabled")).toBe(false);
-    const created = await handleRequest(new Request("https://admin.example.test/me/ui/keys", {
+    const created = await handleRequest(new Request("https://admin.example.test/me/keys", {
       method: "POST",
       headers: {Cookie: `__Host-agency-console=${cookie}`, Origin: "https://admin.example.test", "Content-Type": "application/x-www-form-urlencoded"},
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
@@ -207,7 +207,7 @@ describe("role-aware console", () => {
       method: "PUT",
       body: { credential_id: "shared_default" }
     })).status).toBe(200);
-    const created = await handleRequest(new Request("https://admin.example.test/me/ui/keys", {
+    const created = await handleRequest(new Request("https://admin.example.test/me/keys", {
       method: "POST",
       headers: {
         Cookie: `__Host-agency-console=${await consoleCookie(fixture, "member@example.com")}`,
