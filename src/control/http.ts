@@ -14,7 +14,7 @@ import { operatorActor } from "./mutation-audit";
 import { adminDashboardResponse, consoleReadFailure, dashboardReadView } from "../console/dashboard";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
-import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault, testGrokCredential } from "./operator-mutations";
+import { beginCodexCredentialOAuth, beginGrokCredentialOAuth, completeCodexCredentialOAuth, completeGrokCredentialOAuth, createCodexCredentialAccount, createGrokSubscription, createOrganizationUser, createServiceAccount, assignServiceOwner, renameServiceAccount, importCodexCredential, importGrokCredential, issueApiKey, logoutCodexCredential, logoutGrokCredential, refreshCodexCredential, setCodexAdmission, refreshGrokCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary } from "../usage/queries";
 import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
@@ -403,13 +403,12 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   if (url.pathname === "/admin/subscriptions" && request.method === "POST") {
     const body = await readJsonObject(request);
     const account = await createGrokSubscription(operator, {
-      label: requiredTrimmedString(body, "label"),
-      provider_account_ref: nullableStringField(body, "provider_account_ref") ?? null
+      label: requiredTrimmedString(body, "label")
     });
     return jsonResponse({ account: publicSubscriptionAccount(account) }, { status: 201 });
   }
 
-  const subscriptionMatch = /^\/admin\/subscriptions\/([^/]+)(?:\/(import|refresh|test|oauth\/start|oauth\/complete))?$/.exec(url.pathname);
+  const subscriptionMatch = /^\/admin\/subscriptions\/([^/]+)(?:\/(import|refresh|oauth\/start|oauth\/complete))?$/.exec(url.pathname);
   if (subscriptionMatch) {
     const accountId = decodeURIComponent(subscriptionMatch[1]);
     const action = subscriptionMatch[2];
@@ -475,10 +474,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       });
     }
 
-    if (action === "test" && request.method === "POST") {
-      const result = await testGrokCredential(operator, accountId);
-      return jsonResponse({ ...result, account: publicSubscriptionAccount(result.account) });
-    }
   }
 
   throw adminRouteNotFound();

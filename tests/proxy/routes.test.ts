@@ -613,7 +613,6 @@ describe("Grok Execution Plans", () => {
       provider_cost_usd_ticks: 200000000,
       cost_measurements: 1
     });
-    expect(fixture.db.subscriptionLastSuccessAt).toBe("2026-07-23T00:00:00.000Z");
   });
 
   it("commits image ownership before closure but does not hold delivery behind media accounting",async()=>{
@@ -1007,7 +1006,6 @@ describe("Grok Execution Plans", () => {
       upstream_status: 200,
       error_code: "xai_file_binding_failed"
     });
-    expect(fixture.db.subscriptionLastSuccessAt).toBe("2026-07-23T00:00:00.000Z");
   });
 
   it("rejects an unowned video poll before resolving credentials or fetching upstream", async () => {
@@ -2052,13 +2050,6 @@ class PlanDatabase {
 
   get mediaCostMeasurements(): number {
     return this.mediaTotal("cost_measurements");
-  }
-
-  get subscriptionLastSuccessAt(): string | null {
-    const row = this.sqlite.prepare(
-      "SELECT last_success_at FROM credentials WHERE id = 'sub_grok_prod'"
-    ).get() as { last_success_at: string | null } | undefined;
-    return row?.last_success_at ?? null;
   }
 
   async bindFileOwner(fileId: string, userId: string, source: string): Promise<void> {

@@ -9,7 +9,6 @@ import { generateId } from "../crypto";
 import { resolveCredentialSlot } from "./slots";
 import { commitProviderAttemptAccounting } from "../usage/accounting";
 import type { ExecutionPlan } from "../plans/execution-plans";
-import { stampSubscriptionProviderAttempt } from "./subscription-accounts";
 import { consumeExecutionPlanCredits } from "./credits";
 import { enforceCodexDailyUsage } from "../codex/daily-usage";
 import type { AuthenticatedUser } from "./types";
@@ -31,7 +30,6 @@ export interface ProviderAttemptOutcome {
 
 export interface ProviderAttemptCommitResult {
   accountingCommitted: boolean;
-  subscriptionStamped: boolean | null;
 }
 
 export interface AdmittedProviderAttempt {
@@ -204,25 +202,5 @@ async function commitTerminalOutcome(
     }));
   }
 
-  const accountId = input.physicalAccountId;
-  if (!accountId || input.plan.credentialSlot === "chatgpt") {
-    return { accountingCommitted, subscriptionStamped: null };
-  }
-
-  let subscriptionStamped = true;
-  try {
-    await stampSubscriptionProviderAttempt(
-      input.env,
-      accountId,
-      outcome.providerResult === "accepted" ? "success" : "failure",
-      completedAt
-    );
-  } catch {
-    subscriptionStamped = false;
-    console.error(JSON.stringify({
-      event: "subscription_attempt_metadata_failed",
-      plan_id: input.plan.id
-    }));
-  }
-  return { accountingCommitted, subscriptionStamped };
+  return { accountingCommitted };
 }
