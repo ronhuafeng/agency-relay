@@ -21,7 +21,8 @@ for (const script of [true, false]) test.describe(`member receipt lookup with sc
     const field = page.getByRole("textbox",{name:"Codex 客户端请求编号"});
     await expect(field).toBeHidden();
     await expect(page.locator('[data-empty="receipts"]')).toBeVisible();
-    await page.locator('details').filter({has: field}).locator('summary').click();
+    // A role locator cannot see the field inside a closed disclosure; its form name can.
+    await page.locator('details:has(input[name=client_request_id]) > summary').click();
     await expect(field).toBeVisible();
     await field.fill("09c7a4f1-8c18-4c24-8a00-000000000184");
     await page.getByRole("button",{name:"查找请求"}).click();
