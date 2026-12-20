@@ -210,7 +210,7 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("LEFT JOIN user_surface_credit_modes AS explicit")) throw new Error("synthetic quota failure");
+      if (sql.includes("LEFT JOIN user_surface_credit_policies AS personal")) throw new Error("synthetic quota failure");
       return prepare(sql);
     });
     const result = await f.render("view=access&person=person-000&task=give-access");
@@ -240,7 +240,7 @@ describe("complete dashboard inventories", () => {
     f.key("build-key", "build-service", "grok");
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("FROM service_account_owners") || sql.includes("LEFT JOIN user_surface_credit_modes AS explicit")) throw new Error("synthetic person-only read failure");
+      if (sql.includes("FROM service_account_owners") || sql.includes("LEFT JOIN user_surface_credit_policies AS personal")) throw new Error("synthetic person-only read failure");
       return prepare(sql);
     });
     const result = await f.render("view=access&kind=service&person=build-service&key=build-key");

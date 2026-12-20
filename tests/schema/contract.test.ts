@@ -144,11 +144,7 @@ describe("current D1 schema", () => {
       .toEqual([{ name: "file_id_hash" }]);
     expect(db.prepare("SELECT name FROM pragma_table_info('user_surface_credit_policies')").all()
       .map((row) => (row as { name: string }).name)).toEqual([
-      "user_id", "surface_grant", "monthly_allowance", "created_at", "updated_at"
-    ]);
-    expect(db.prepare("SELECT name FROM pragma_table_info('user_surface_credit_modes')").all()
-      .map((row) => (row as { name: string }).name)).toEqual([
-      "user_id", "surface_grant", "mode", "created_at", "updated_at"
+      "user_id", "surface_grant", "mode", "monthly_allowance", "created_at", "updated_at"
     ]);
     expect(db.prepare("SELECT name FROM pragma_table_info('user_surface_credit_usage')").all()
       .map((row) => (row as { name: string }).name)).toEqual([

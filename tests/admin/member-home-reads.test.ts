@@ -23,8 +23,8 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   insertKey.run("home-key", owner.user.id, "display-home", "invalid-home-hash", "Personal desk", "family:home", at);
   insertKey.run("foreign-key", foreign.user.id, "display-foreign", "invalid-foreign-hash", "Foreign-only key", "family:foreign", at);
   db.sqlite.prepare(`INSERT INTO user_surface_credit_policies
-    (user_id,surface_grant,monthly_allowance,created_at,updated_at)
-    VALUES (?,'surface:codex:production',40,?,?)`).run(owner.user.id, at, at);
+    (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
+    VALUES (?,'surface:codex:production','limited',40,?,?)`).run(owner.user.id, at, at);
   db.sqlite.prepare(`INSERT INTO user_surface_credit_usage
     (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
     VALUES (?,'surface:codex:production','2026-06-01',9,1,?)`).run(owner.user.id, at);

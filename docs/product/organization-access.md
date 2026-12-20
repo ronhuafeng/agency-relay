@@ -70,7 +70,7 @@ role. They cannot acquire Feishu/JIT/session access, human lifecycle privileges,
 or administrator authority, and never count toward last-human-admin protection.
 `/me` continues to represent the signed-in human personally.
 
-New service creation commits identity, three explicit **Disabled** credit mode
+New service creation commits identity, three explicit **Disabled** credit policy
 rows and canonical success audit together. No observer can see a fresh service
 inheriting a positive default between those writes. Disabled is not finite zero.
 Subsequent administrators may use the existing credit operations to grant finite

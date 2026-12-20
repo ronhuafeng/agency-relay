@@ -12,8 +12,7 @@ export const snapshotColumns: Record<string, string[]> = {
   xai_connection_access: "user_id,account_id,updated_at,granted,revision".split(","),
   organization_surface_credential_defaults: "surface_grant,codex_auth_id,subscription_account_id,created_at,updated_at".split(","),
   organization_surface_credit_defaults: "surface_grant,monthly_allowance,created_at,updated_at".split(","),
-  user_surface_credit_policies: "user_id,surface_grant,monthly_allowance,created_at,updated_at".split(","),
-  user_surface_credit_modes: "user_id,surface_grant,mode,created_at,updated_at".split(","),
+  user_surface_credit_policies: "user_id,surface_grant,mode,monthly_allowance,created_at,updated_at".split(","),
   service_account_owners: "service_user_id,owner_user_id,revision,updated_at".split(",")
 };
 // Reports contain counters and display evidence, never traffic or session IDs.
@@ -57,7 +56,6 @@ export function snapshotQueries(email?: string, requestLimit?: number): Snapshot
     organization_surface_credential_defaults: "1",
     organization_surface_credit_defaults: "1",
     user_surface_credit_policies: `user_id IN (${users})`,
-    user_surface_credit_modes: `user_id IN (${users})`,
     service_account_owners: "0"
   };
   return Object.entries({ ...snapshotColumns, ...reportSnapshotColumns }).map(([table, columns]) => query(table, columns, filters[table] ?? `user_id IN (${users})`));

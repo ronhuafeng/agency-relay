@@ -242,9 +242,9 @@ it("snapshots eligible old owners and exact incumbent and default connections on
   sql.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance=5 WHERE surface_grant=?").run(XAI_SURFACE);
   sql.prepare("INSERT INTO organization_surface_credential_defaults VALUES (?,NULL,'default','t','t')").run(XAI_SURFACE);
   for (const [user, cap] of [["zero",0],["revoked-only",0],["service",3]] as const)
-    sql.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,?,'t','t')").run(user,XAI_SURFACE,cap);
+    sql.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,'limited',?,'t','t')").run(user,XAI_SURFACE,cap);
   for (const [user, mode] of [["unlimited","unlimited"],["disabled","disabled"]])
-    sql.prepare("INSERT INTO user_surface_credit_modes VALUES (?,?,?,'t','t')").run(user!,XAI_SURFACE,mode!);
+    sql.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,?,NULL,'t','t')").run(user!,XAI_SURFACE,mode!);
   for (const [key, user] of [["overlap-a","service"],["overlap-b","service"],["free","zero"],["off","disabled"],["paused","paused"],["revoked","revoked-only"]]) {
     sql.prepare("INSERT INTO api_keys (id,user_id,key_prefix,key_hash,status,family_id,scopes,created_at) VALUES (?,?,?,?,?,?,?,'t')")
       .run(key!,user!,key!,key!,key === "revoked" ? "revoked" : "active",user!,JSON.stringify([XAI_SURFACE]));

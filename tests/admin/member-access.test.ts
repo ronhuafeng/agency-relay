@@ -63,7 +63,7 @@ it("projects expired raw-active keys and deduplicates account metadata across re
 it.each(["unconfigured","disabled","zero","exhausted","unlimited"])("keeps %s policy distinct from issuance and current-key facts",async mode=>{
   const db=createTestD1();try{seed(db);
     if(mode==="unconfigured")db.sqlite.exec("DELETE FROM organization_surface_credit_defaults WHERE surface_grant='surface:codex:production'");
-    if(mode==="disabled"||mode==="unlimited")db.sqlite.prepare("INSERT INTO user_surface_credit_modes (user_id,surface_grant,mode,created_at,updated_at) VALUES ('owner','surface:codex:production',?,'t','t')").run(mode);
+    if(mode==="disabled"||mode==="unlimited")db.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,created_at,updated_at) VALUES ('owner','surface:codex:production',?,'t','t')").run(mode);
     if(mode==="zero")db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=0 WHERE surface_grant='surface:codex:production'");
     if(mode==="exhausted")db.sqlite.exec("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES ('owner','surface:codex:production','2026-10-01',100,1,'t')");
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);const fact=model.surfaces[0]!;

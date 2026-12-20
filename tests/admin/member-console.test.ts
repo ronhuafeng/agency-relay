@@ -15,7 +15,6 @@ describe("role-aware console", () => {
       DROP TABLE organization_surface_credential_defaults;
       DROP TABLE api_keys;
       DROP TABLE user_surface_credit_usage;
-      DROP TABLE user_surface_credit_modes;
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE codex_auths;

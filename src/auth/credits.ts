@@ -14,7 +14,6 @@ export type CreditSurfaceId = typeof CREDIT_SURFACE_IDS[number];
 export type SurfaceGrant = ExecutionPlan["surfaceGrant"];
 export type CreditSource = "personal" | "organization" | "unconfigured";
 export type CreditMode = "unlimited" | "limited" | "disabled";
-export type ExplicitCreditMode = "unlimited" | "disabled";
 
 export const XAI_SHARED_PROVIDER_AUTHORITY =
   "Access to the shared provider team requires a separate grant on the selected xAI connection. A quota does not isolate team resources.";
@@ -22,7 +21,9 @@ export const XAI_SHARED_PROVIDER_AUTHORITY =
 export interface SurfaceCreditPolicyRow {
   user_id: string;
   surface_grant: SurfaceGrant;
-  monthly_allowance: number;
+  mode: CreditMode;
+  /** Set exactly when the mode is limited. */
+  monthly_allowance: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -61,43 +62,35 @@ export interface CreditAuditActor {
   sessionEpoch?: number;
 }
 
-const FINITE_ALLOWANCE = `COALESCE(
-  (SELECT monthly_allowance FROM user_surface_credit_policies
-    WHERE user_id = ?1 AND surface_grant = ?2),
-  (SELECT monthly_allowance FROM organization_surface_credit_defaults
-    WHERE surface_grant = ?2)
-)`;
-
-const UNLIMITED_MODE = `EXISTS (
-  SELECT 1 FROM user_surface_credit_modes
-  WHERE user_id = ?1 AND surface_grant = ?2 AND mode = 'unlimited'
-)`;
-
-const PERSONAL_MODE = `EXISTS (
-  SELECT 1 FROM user_surface_credit_modes
+// A person's own policy for a surface replaces the organization default as a whole.
+const personalPolicy = (column: "mode" | "monthly_allowance") => `(
+  SELECT ${column} FROM user_surface_credit_policies
   WHERE user_id = ?1 AND surface_grant = ?2
 )`;
+const ORGANIZATION_ALLOWANCE = `(
+  SELECT monthly_allowance FROM organization_surface_credit_defaults
+  WHERE surface_grant = ?2
+)`;
+const RESOLVED_MODE = `COALESCE(
+  ${personalPolicy("mode")},
+  CASE WHEN ${ORGANIZATION_ALLOWANCE} IS NOT NULL THEN 'limited' ELSE 'disabled' END
+)`;
+/** The cap of a limited mode. NULL when the resolved mode is unlimited or disabled. */
+const RESOLVED_ALLOWANCE = `CASE
+  WHEN ${personalPolicy("mode")} IS NOT NULL THEN ${personalPolicy("monthly_allowance")}
+  ELSE ${ORGANIZATION_ALLOWANCE}
+END`;
 
 /** Positive issuance is allowed for explicit Unlimited or a positive finite cap. */
 export function sqlSurfaceEntitled(surfaceExpression: string): string {
-  return `(
-    EXISTS (
-      SELECT 1 FROM user_surface_credit_modes
-      WHERE user_id = ? AND surface_grant = ${surfaceExpression} AND mode = 'unlimited'
-    )
-    OR (
-      NOT EXISTS (
-        SELECT 1 FROM user_surface_credit_modes
-        WHERE user_id = ? AND surface_grant = ${surfaceExpression} AND mode = 'disabled'
-      )
-      AND COALESCE(
-        (SELECT monthly_allowance FROM user_surface_credit_policies
-          WHERE user_id = ? AND surface_grant = ${surfaceExpression}),
-        (SELECT monthly_allowance FROM organization_surface_credit_defaults
-          WHERE surface_grant = ${surfaceExpression})
-      ) > 0
-    )
-  )`;
+  return `(COALESCE(
+    (SELECT CASE mode WHEN 'unlimited' THEN 1 WHEN 'disabled' THEN 0 ELSE monthly_allowance > 0 END
+       FROM user_surface_credit_policies
+      WHERE user_id = ? AND surface_grant = ${surfaceExpression}),
+    (SELECT monthly_allowance > 0 FROM organization_surface_credit_defaults
+      WHERE surface_grant = ${surfaceExpression}),
+    0
+  ) = 1)`;
 }
 
 export function surfaceGrantForCreditId(surfaceId: string): `surface:${CreditSurfaceId}:production` {
@@ -117,7 +110,7 @@ export async function getSurfaceCreditPolicy(
   surfaceGrant: SurfaceGrant
 ): Promise<SurfaceCreditPolicyRow | null> {
   return env.DB.prepare(
-    `SELECT user_id, surface_grant, monthly_allowance, created_at, updated_at
+    `SELECT user_id, surface_grant, mode, monthly_allowance, created_at, updated_at
      FROM user_surface_credit_policies
      WHERE user_id = ? AND surface_grant = ?
      LIMIT 1`
@@ -143,18 +136,14 @@ export async function listSurfaceCreditStates(
      )
      SELECT
        surfaces.surface_grant AS surface_grant,
+       COALESCE(personal.mode,
+         CASE WHEN organization.surface_grant IS NOT NULL THEN 'limited' ELSE 'disabled' END) AS mode,
        CASE
-         WHEN explicit.mode = 'unlimited' THEN 'unlimited'
-         WHEN explicit.mode = 'disabled' THEN 'disabled'
-         WHEN personal.user_id IS NOT NULL OR organization.surface_grant IS NOT NULL THEN 'limited'
-         ELSE 'disabled'
-       END AS mode,
-       CASE
-         WHEN explicit.user_id IS NOT NULL THEN NULL
-         ELSE COALESCE(personal.monthly_allowance, organization.monthly_allowance)
+         WHEN personal.user_id IS NOT NULL THEN personal.monthly_allowance
+         ELSE organization.monthly_allowance
        END AS monthly_allowance,
        CASE
-         WHEN explicit.user_id IS NOT NULL OR personal.user_id IS NOT NULL THEN 'personal'
+         WHEN personal.user_id IS NOT NULL THEN 'personal'
          WHEN organization.surface_grant IS NOT NULL THEN 'organization'
          ELSE 'unconfigured'
        END AS source,
@@ -168,8 +157,6 @@ export async function listSurfaceCreditStates(
        COALESCE(admissions.attempts, 0) AS charged_admissions,
        COALESCE(admissions.confirmed_attempts, 0) AS terminal_confirmed_admissions
      FROM surfaces
-     LEFT JOIN user_surface_credit_modes AS explicit
-       ON explicit.user_id = ? AND explicit.surface_grant = surfaces.surface_grant
      LEFT JOIN user_surface_credit_policies AS personal
        ON personal.user_id = ? AND personal.surface_grant = surfaces.surface_grant
      LEFT JOIN organization_surface_credit_defaults AS organization
@@ -180,7 +167,7 @@ export async function listSurfaceCreditStates(
       AND usage.period_start = ?
      LEFT JOIN admissions ON admissions.surface_grant = surfaces.surface_grant
      ORDER BY surfaces.surface_grant`
-  ).bind(userId, periodStart, userId, userId, userId, periodStart).all<{
+  ).bind(userId, periodStart, userId, userId, periodStart).all<{
     surface_grant: SurfaceGrant;
     mode: CreditMode;
     monthly_allowance: number | null;
@@ -281,41 +268,19 @@ export async function commitPersonalCreditPolicy(
     previous_monthly_allowance: input.previous_monthly_allowance,
     monthly_allowance: input.monthly_allowance
   };
-  if (mode === "limited") {
-    await commitCreditMutation(env, actor, {
-      prelude: [{
-        statement: (authority) => `DELETE FROM user_surface_credit_modes WHERE user_id = ? AND surface_grant = ? AND ${authority}`,
-        bindings: [input.user_id, input.surface_grant]
-      }],
-      statement: (authority) => `INSERT INTO user_surface_credit_policies
-           (user_id, surface_grant, monthly_allowance, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ? WHERE ${authority}
-         ON CONFLICT(user_id, surface_grant) DO UPDATE SET
-           monthly_allowance = excluded.monthly_allowance,
-           updated_at = excluded.updated_at`,
-      bindings: [input.user_id, input.surface_grant, input.monthly_allowance, at, at],
-      action: "credit_policy.set",
-      targetId: `${input.user_id}:${input.surface_grant}`,
-      meta
-    }, at);
-  } else {
-    await commitCreditMutation(env, actor, {
-      prelude: [{
-        statement: (authority) => `DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ? AND ${authority}`,
-        bindings: [input.user_id, input.surface_grant]
-      }],
-      statement: (authority) => `INSERT INTO user_surface_credit_modes
-           (user_id, surface_grant, mode, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ? WHERE ${authority}
-         ON CONFLICT(user_id, surface_grant) DO UPDATE SET
-           mode = excluded.mode,
-           updated_at = excluded.updated_at`,
-      bindings: [input.user_id, input.surface_grant, mode, at, at],
-      action: "credit_policy.set",
-      targetId: `${input.user_id}:${input.surface_grant}`,
-      meta
-    }, at);
-  }
+  await commitCreditMutation(env, actor, {
+    statement: (authority) => `INSERT INTO user_surface_credit_policies
+         (user_id, surface_grant, mode, monthly_allowance, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ? WHERE ${authority}
+       ON CONFLICT(user_id, surface_grant) DO UPDATE SET
+         mode = excluded.mode,
+         monthly_allowance = excluded.monthly_allowance,
+         updated_at = excluded.updated_at`,
+    bindings: [input.user_id, input.surface_grant, mode, input.monthly_allowance, at, at],
+    action: "credit_policy.set",
+    targetId: `${input.user_id}:${input.surface_grant}`,
+    meta
+  }, at);
   return requireState(await listSurfaceCreditStates(env, now, input.user_id), input.surface_grant);
 }
 
@@ -329,20 +294,17 @@ export async function clearPersonalCreditPolicy(
     throw userNotFound();
   }
   const at = nowIso(now);
-  let deleted = false;
-  for (const table of ["user_surface_credit_modes", "user_surface_credit_policies"] as const) {
-    deleted = await commitCreditMutation(env, actor, {
-      statement: (authority) => `DELETE FROM ${table} WHERE user_id = ? AND surface_grant = ? AND ${authority}`,
-      bindings: [input.user_id, input.surface_grant],
-      action: "credit_policy.delete",
-      targetId: `${input.user_id}:${input.surface_grant}`,
-      meta: {
-        user_id: input.user_id,
-        surface_grant: input.surface_grant,
-        previous_monthly_allowance: input.previous_monthly_allowance
-      }
-    }, at) || deleted;
-  }
+  const deleted = await commitCreditMutation(env, actor, {
+    statement: (authority) => `DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ? AND ${authority}`,
+    bindings: [input.user_id, input.surface_grant],
+    action: "credit_policy.delete",
+    targetId: `${input.user_id}:${input.surface_grant}`,
+    meta: {
+      user_id: input.user_id,
+      surface_grant: input.surface_grant,
+      previous_monthly_allowance: input.previous_monthly_allowance
+    }
+  }, at);
   return {
     deleted,
     state: requireState(await listSurfaceCreditStates(env, now, input.user_id), input.surface_grant)
@@ -491,11 +453,10 @@ export async function consumeSurfaceCredits(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at, opening_credits)
      SELECT ?1, ?2, ?3, ?4, 1, ?5, 0
-     WHERE ${protectedSurface ? accessSql("?6", "?7", "?8", "?9") + " AND " : ""}(${UNLIMITED_MODE}
+     WHERE ${protectedSurface ? accessSql("?6", "?7", "?8", "?9") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
         OR (
-          NOT ${PERSONAL_MODE}
-          AND (${FINITE_ALLOWANCE}) IS NOT NULL
-          AND ?4 <= (${FINITE_ALLOWANCE}) - COALESCE((
+          ${RESOLVED_MODE} = 'limited'
+          AND ?4 <= (${RESOLVED_ALLOWANCE}) - COALESCE((
             SELECT consumed_credits FROM user_surface_credit_usage
             WHERE user_id = ?1 AND surface_grant = ?2 AND period_start = ?3
           ), 0)
@@ -505,8 +466,8 @@ export async function consumeSurfaceCredits(
        consumed_credits = user_surface_credit_usage.consumed_credits + excluded.consumed_credits,
        admitted_attempts = user_surface_credit_usage.admitted_attempts + 1,
        last_seen_at = excluded.last_seen_at
-     WHERE ${UNLIMITED_MODE}
-        OR user_surface_credit_usage.consumed_credits + excluded.consumed_credits <= (${FINITE_ALLOWANCE})`
+     WHERE ${RESOLVED_MODE} = 'unlimited'
+        OR user_surface_credit_usage.consumed_credits + excluded.consumed_credits <= (${RESOLVED_ALLOWANCE})`
   ).bind(
     input.user_id,
     input.surface_grant,
@@ -571,7 +532,6 @@ async function commitCreditMutation(
   input: {
     statement: (authority: string) => string;
     bindings: unknown[];
-    prelude?: Array<{ statement: (authority: string) => string; bindings: unknown[] }>;
     action: string;
     targetId: string;
     meta: Record<string, string | number | null>;
@@ -579,10 +539,8 @@ async function commitCreditMutation(
   at: string
 ): Promise<boolean> {
   assertCreditActor(env, actor);
-  const prepare = (step: { statement: (authority: string) => string; bindings: unknown[] }) => prepareCreditStatement(env, actor, step);
   const results = await env.DB.batch([
-    ...(input.prelude ?? []).map(prepare),
-    prepare(input),
+    prepareCreditStatement(env, actor, input),
     env.DB.prepare(
       `INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'surface_credit', ?, 'ok', ?, ?, ?
@@ -641,20 +599,7 @@ async function readResolvedCredit(
   access?: {sql: string; bindings: Array<string | number | null>; denied: () => HttpError}
 ): Promise<{ mode: CreditMode; monthly_allowance: number | null }> {
   const row = await env.DB.prepare(
-    `SELECT
-       CASE
-         WHEN ${UNLIMITED_MODE} THEN 'unlimited'
-         WHEN EXISTS (
-           SELECT 1 FROM user_surface_credit_modes
-           WHERE user_id = ?1 AND surface_grant = ?2 AND mode = 'disabled'
-         ) THEN 'disabled'
-         WHEN ${FINITE_ALLOWANCE} IS NOT NULL THEN 'limited'
-         ELSE 'disabled'
-       END AS mode,
-       CASE
-         WHEN ${PERSONAL_MODE} THEN NULL
-         ELSE (${FINITE_ALLOWANCE})
-       END AS monthly_allowance, ${access?.sql ?? "1"} AS granted`
+    `SELECT ${RESOLVED_MODE} AS mode, ${RESOLVED_ALLOWANCE} AS monthly_allowance, ${access?.sql ?? "1"} AS granted`
   ).bind(userId, surfaceGrant, ...(access?.bindings ?? [])).first<{ mode: CreditMode; monthly_allowance: number | null; granted: number }>();
   if (row && row.mode !== "disabled" && access && !row.granted) throw access.denied();
   if (!row || (row.mode !== "unlimited" && row.mode !== "limited" && row.mode !== "disabled")) {

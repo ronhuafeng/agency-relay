@@ -165,7 +165,7 @@ export async function insertBoundApiKey(
       ...(personal !== undefined ? [personal, personalOwner, client] : sharedCodex !== undefined ? [sharedCodex] : []),
       ...(copySource ? [row.scopes, copySource, personalOwner, client] : []),
       JSON.stringify(snapshot), row.user_id, row.user_id, row.family_id, row.family_id,
-      row.scopes, row.user_id, row.user_id, row.user_id
+      row.scopes, row.user_id
     );
   const statements: D1PreparedStatement[] = [insert, input.audit(row.id)];
 

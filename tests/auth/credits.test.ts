@@ -196,13 +196,12 @@ describe("inherited surface allowances", () => {
     }
   }, 20_000);
 
-  it("keeps an explicit unlimited policy out of the finite table and above an organization zero", async () => {
+  it("keeps an explicit unlimited policy without a cap and above an organization zero", async () => {
     const { env, sqlite } = fixture();
     await assign(env, { mode: "unlimited", monthly_allowance: null });
     expect(sqlite.prepare(
-      "SELECT monthly_allowance FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?"
-    ).get("sop-plus", GRANT)).toBeUndefined();
-    expect(sqlite.prepare("SELECT mode FROM user_surface_credit_modes WHERE user_id = ?").get("sop-plus")).toEqual({ mode: "unlimited" });
+      "SELECT mode, monthly_allowance FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?"
+    ).get("sop-plus", GRANT)).toEqual({ mode: "unlimited", monthly_allowance: null });
     const state = (await listSurfaceCreditStates(env, NOW, "sop-plus")).find((row) => row.surface_grant === GRANT);
     expect(state).toMatchObject({ mode: "unlimited", monthly_allowance: null, remaining_credits: null, source: "personal" });
     await consume(env, NOW);
@@ -220,9 +219,10 @@ describe("inherited surface allowances", () => {
     await expect(consumeSurfaceCredits(env, {
       user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.production.responses", credit_charge: 0
     }, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM user_surface_credit_policies WHERE user_id = 'sop-plus'").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT mode, monthly_allowance FROM user_surface_credit_policies WHERE user_id = 'sop-plus'").all())
+      .toEqual([{ mode: "disabled", monthly_allowance: null }]);
     sqlite.prepare("DELETE FROM organization_surface_credit_defaults").run();
-    sqlite.prepare("DELETE FROM user_surface_credit_modes").run();
+    sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE mode <> 'limited'").run();
     await expect(consumeSurfaceCredits(env, {
       user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.production.responses", credit_charge: 0
     }, NOW)).rejects.toMatchObject({ status: 403, code: "surface_disabled" });

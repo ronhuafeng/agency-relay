@@ -73,7 +73,7 @@ export async function commitServiceAccount(env: Env, actor: LifecycleActor, disp
       .bind(id, name, at, at, ...serviceAdminAuthorityBindings(env, actor)),
     // All three rows are one statement. If identity insertion was rejected, no
     // policy or success audit can commit. An exception rolls back the whole batch.
-    env.DB.prepare(`INSERT INTO user_surface_credit_modes (user_id, surface_grant, mode, created_at, updated_at)
+    env.DB.prepare(`INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, created_at, updated_at)
       SELECT ?, value, 'disabled', ?, ? FROM json_each(?) WHERE changes() = 1`)
       .bind(id, at, at, JSON.stringify(["surface:codex:production", "surface:grok:production", "surface:xai:production"])),
     audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, 3)
