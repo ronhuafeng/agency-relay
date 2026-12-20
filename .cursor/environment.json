@@ -2,7 +2,8 @@
   "name": "agency-relay",
   "user": "ubuntu",
   "build": {
-    "dockerfile": "Dockerfile"
+    "dockerfile": "Dockerfile",
+    "context": ".."
   },
   "install": "pnpm install --frozen-lockfile"
 }

@@ -16,7 +16,7 @@ body:
     attributes:
       label: Owned Boundary and Current Contract
       description: >-
-        Which exact Agency Relay or Local Adapter boundary owns this behavior, and what
+        Which exact Agency Relay boundary owns this behavior, and what
         current contract requires Agency Relay to change rather than leaving the behavior
         to the client or Provider?
     validations:
