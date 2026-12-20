@@ -73,7 +73,7 @@ test('desktop route inspection follows the selected path and filter using local 
   await remote.getByRole('button', {name:/^查看 .+ 的详情$/}).click();
   await expect(inspector).toBeInViewport();
   await expect(inspector).toContainText('WebSocket /backend-api/wham/remote/control/server');
-  await expect(inspector).toContainText('仅限个人连接');
+  await expect(inspector.locator('[data-route-personal-only]')).toBeVisible();
   await host.getByRole('searchbox').fill('/models');
   await expect(inspector).toHaveAttribute('data-inspected-route','codex.models');
   await host.getByRole('searchbox').fill('zero_matching_path');
@@ -223,7 +223,7 @@ test('one quota save commits all three confirmed values in the enhanced workspac
     await expect(review.getByRole('listitem').filter({hasText:name})).toContainText('→ '+value+' credits / 月');
   }
   await review.getByRole('button',{name:'保存额度',exact:true}).click();
-  await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('组织额度已更新');
+  await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('123 credits');
   await expect(quota.getByRole('spinbutton')).toHaveValue('123');
   await expect(page).toHaveURL(/\/admin\?view=credit-policy/);
   expect(['codex','grok','xai'].map(surface => worker.quotaDefault(surface))).toEqual([123,456,0]);
@@ -238,7 +238,7 @@ test('stale organization quota form rejects every change and offers a fresh read
   worker.setQuotaDefault('grok',333);
   await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'保存额度',exact:true}).click();
-  await expect(page.locator('[data-dashboard-notice]')).toContainText('组织额度已变化');
+  await expect(page.locator('[data-dashboard-notice]')).toHaveAttribute('data-error-code', 'credit_defaults_changed');
   expect(['codex','grok','xai'].map(surface=>worker.quotaDefault(surface))).toEqual([initial[0],333,initial[2]]);
   await page.getByRole('link',{name:'查看当前组织额度',exact:true}).click();
   await expect(page.locator('[data-quota-default="grok"]').getByRole('spinbutton')).toHaveValue('333');
@@ -254,7 +254,7 @@ test('quota confirmed write survives a failed page read and recovers without rep
   await quota.getByRole('spinbutton').fill('126');
   await page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button',{name:'保存额度',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'保存额度',exact:true}).click();
-  await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('组织额度已更新');
+  await expect(page.locator('[data-mutation-flash="credit_default"]')).toContainText('126 credits');
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
   expect(worker.quotaDefault('codex')).toBe(126);
   await expect(page.locator('[data-dashboard-notice]')).not.toContainText('尚未确认');

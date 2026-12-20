@@ -16,6 +16,10 @@ import { useEnhanced } from "./use-enhanced";
 interface SetupVerification {
   readonly client: string;
   readonly result: "works" | "failed" | "not-verified";
+  /** Instant of the recorded outcome, exposed as `data-recorded-at`; null when nothing is recorded or readable. */
+  readonly at: string | null;
+  /** "unavailable" when the task records could not be read, exposed as `data-read-state`. */
+  readonly readState: "unavailable" | null;
   readonly text: string;
 }
 export interface SetupWorkbenchKey {
@@ -34,7 +38,8 @@ export interface SetupWorkbenchKey {
   readonly newKeyHref?: string;
   readonly hideTemplates?: boolean;
   readonly replacementBlocker?: {reason: string; message: string; action: string; href: string};
-  readonly preflight?: readonly {label: string; value: string}[];
+  /** `fact` and `state` are the stable `data-preflight` / `data-preflight-state` hooks; label and value are copy. */
+  readonly preflight?: readonly {fact: string; state: string; label: string; value: string}[];
   readonly replacement?: { readonly action: string; readonly returnHref: string; readonly confirmation: string; readonly confirmationDetails: string };
 }
 export interface SetupWorkbenchControl {
@@ -114,7 +119,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
       {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}
       {key.preflight && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
-        <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
+        <div key={row.label} data-preflight={row.fact} data-preflight-state={row.state}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
       {key.replacement ? <><p className="caption">更换会创建新密钥，不会自动撤销原密钥。配置包只包含此密钥获准使用的客户端。</p><form className="board-form" method="post" action={key.replacement.action} data-action="create-setup-package" autoComplete="off" data-dashboard-draft="replacement" data-draft-scope="setup" data-confirmation={key.replacement.confirmation} data-confirmation-details={key.replacement.confirmationDetails}>
         <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="key_return" value={key.replacement.returnHref}/><KeyExpiryField/>
         <div className="form-footer"><Button type="submit">更换密钥并下载配置包</Button><TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink></div>
@@ -152,7 +157,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     </Tabs>
     <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。其他客户端的安装位置和模板：</p>{files.filter(file=>file.client!==activeFile?.client).map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false} showTemplate={!key?.hideTemplates}/>)}</noscript>
     {key && mode === "selected" ? <footer className="setup-workbench-footer">
-      <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>所选密钥的任务记录</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
+      <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>所选密钥的任务记录</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
       <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/>
     </footer> : null}
   </Card>;

@@ -46,7 +46,7 @@ it("applies changed data only while idle and preserves an edited form otherwise"
   const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(page("changed-model"), {headers: {"Content-Type": "text/html"}})));
   const apply = start(fetch); const field = element("input", HTMLInputElement); field.value = "Unfinished";
   field.dispatchEvent(new Event("input", {bubbles: true})); await read();
-  expect(field.value).toBe("Unfinished"); expect(apply).not.toHaveBeenCalled(); expect(element("[data-console-status]", HTMLElement).textContent).toBe("有新数据");
+  expect(field.value).toBe("Unfinished"); expect(apply).not.toHaveBeenCalled(); expect(element("[data-console-status]", HTMLElement).dataset.state).toBe("stale");
   element("form", HTMLFormElement).reset(); await read();
   expect(element("main", HTMLElement).dataset.consoleRevision).toBe("changed-model"); expect(apply).toHaveBeenCalledOnce();
 });
@@ -82,7 +82,7 @@ it("retains last verified content and reports a timed-out read without replaying
   const fetch = vi.fn((_url: string, options: RequestInit) => new Promise<Response>((_resolve, reject) => options.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {once: true})));
   const root = element("main", HTMLElement); const apply = start(fetch); await read(); await vi.advanceTimersByTimeAsync(20000);
   expect(element("main", HTMLElement)).toBe(root); expect(apply).not.toHaveBeenCalled();
-  expect(element("[data-console-status]", HTMLElement).textContent).toBe("更新暂不可用"); expect(fetch).toHaveBeenCalledOnce();
+  const status = element("[data-console-status]", HTMLElement); expect(status.dataset.state).toBe("error"); expect(status.hidden).toBe(false); expect(fetch).toHaveBeenCalledOnce();
 });
 
 

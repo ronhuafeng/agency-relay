@@ -8,7 +8,7 @@ export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,sc
     <h1>允许这个客户端使用服务？</h1>
     <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
     <p>注册名称由客户端提供，不代表 Agency Relay 已验证其身份。</p>
-    <dl className="runtime-authorization-facts"><dt>组织账号</dt><dd>{email}</dd><dt>回调来源</dt><dd><code>{callbackOrigin}</code></dd><dt>服务地址</dt><dd><code>{resource}</code></dd><dt>权限</dt><dd><code>{scope}</code>{feishu_installation?" · 使用此飞书文档服务":" · 使用此服务的全部工具"}</dd></dl>
+    <dl className="runtime-authorization-facts"><dt>组织账号</dt><dd>{email}</dd><dt>回调来源</dt><dd><code>{callbackOrigin}</code></dd><dt>服务地址</dt><dd><code>{resource}</code></dd><dt>权限</dt><dd data-consent-scope={feishu_installation ? "feishu-documents" : "all-tools"}><code>{scope}</code>{feishu_installation?" · 使用此飞书文档服务":" · 使用此服务的全部工具"}</dd></dl>
     <h2>允许后的权限</h2>
     {feishu_installation?<><p>允许后，此客户端可使用这项服务当前和以后开放的飞书工具，可能读取或写入。管理员调整工具后，客户端刷新即可看到变更。</p><p>Relay 优先使用你的飞书账号。标有「应用身份备用」的工具也可在成员令牌缺少权限时使用应用身份，访问应用获准的数据。</p>
       <p><a href={runtimeMemberHref(feishu_installation)} target="_blank" rel="noreferrer">连接或更新飞书账号授权</a>。</p>

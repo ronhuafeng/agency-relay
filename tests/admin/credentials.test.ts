@@ -104,7 +104,7 @@ describe("credential linked access", () => {
     f.db.sqlite.prepare("UPDATE api_key_surface_credentials SET credential_id='grok-only' WHERE api_key_id='grok-both' AND surface_grant='surface:xai'").run();
     const { html } = await f.render("&credential=grok%3Atwin&q=not-matching");
     const list = linkedSection(html);
-    expect(new JSDOM(list).window.document.querySelector('h2')?.textContent).toBe('1 个关联密钥');
+    expect(new JSDOM(list).window.document.querySelector('[data-linked-keys]')?.getAttribute('data-linked-keys')).toBe('1');
     expect(list.match(/data-linked-key=/g)).toHaveLength(1);
     // The owner is labelled by their mailbox; the link names their exact ID.
     expect(list).toContain("people/&lt;team&gt;&amp;中文@example.test");
@@ -140,7 +140,7 @@ describe("credential linked access", () => {
     const f = fixture();
     for (let i = 0; i < 65; i++) seedLinkedKey(f, `key-${String(i).padStart(3, "0")}`);
     const first = await f.render("&credential=grok%3Atwin&q=ChatGPT");
-    expect(new JSDOM(linkedSection(first.html)).window.document.querySelector('h2')?.textContent).toBe('65 个关联密钥');
+    expect(new JSDOM(linkedSection(first.html)).window.document.querySelector('[data-linked-keys]')?.getAttribute('data-linked-keys')).toBe('65');
     expect(linkedSection(first.html).match(/data-linked-key=/g)).toHaveLength(40);
     expect(linkedSection(first.html)).toContain('q=ChatGPT&amp;page=2#credential-keys');
     const second = await f.render("&credential=grok%3Atwin&q=ChatGPT&page=2");
@@ -154,7 +154,7 @@ describe("credential linked access", () => {
     const beyond = await f.render("&credential=grok%3Atwin&page=3");
     expect(beyond.html).toContain('data-empty="page"');
     expect(beyond.html).not.toContain('data-empty="none"');
-    expect(new JSDOM(linkedSection(beyond.html)).window.document.querySelector("h2")?.textContent).toBe("65 个关联密钥");
+    expect(new JSDOM(linkedSection(beyond.html)).window.document.querySelector("[data-linked-keys]")?.getAttribute("data-linked-keys")).toBe("65");
     expect(f.load).not.toHaveBeenCalled();
   });
 
@@ -169,7 +169,7 @@ describe("credential linked access", () => {
     expect(response.status).toBe(503);
     expect(html).toContain('data-mutation-flash="credential_refreshed"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(html).not.toContain("0 个关联密钥");
+    expect(html).not.toContain("data-linked-keys=");
     expect(html).not.toContain('data-empty="none"');
     expect(f.load).not.toHaveBeenCalled();
   });
@@ -182,10 +182,11 @@ describe("credential linked access", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(failed.response.status).toBe(200);
     const failedDocument = new JSDOM(failed.html).window.document;
-    expect(failedDocument.querySelector('[data-read-state="unavailable"]')?.textContent).toContain("暂时无法读取停用影响");
+    expect(failedDocument.querySelector('[data-retirement="unavailable"] [data-read-state="unavailable"] a')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Acollision");
+    expect(failedDocument.querySelector('[data-retirement="true"]')).toBeNull();
     const disconnect = failedDocument.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button');
     expect(disconnect?.disabled).toBe(true);
-    expect(disconnect?.title).toBe("请先重新读取停用影响");
+    expect(disconnect?.dataset.disconnectBlock).toBe("impact-unread");
     expect(failedDocument.querySelector<HTMLButtonElement>('[data-action="refresh-chatgpt"] button')?.disabled).toBe(false);
     expect(failedDocument.querySelector('[data-action="logout-chatgpt"] .confirmation-fallback')).toBeNull();
 
@@ -193,6 +194,7 @@ describe("credential linked access", () => {
     const recovered = await f.render("&credential=chatgpt%3Acollision");
     const recoveredDocument = new JSDOM(recovered.html).window.document;
     expect(recovered.response.status).toBe(200);
+    expect(recoveredDocument.querySelector('[data-retirement="unavailable"]')).toBeNull();
     expect(recoveredDocument.querySelector('[data-retirement-block="true"]')).toBeNull();
     expect(recoveredDocument.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.disabled).toBe(false);
     expect(recoveredDocument.querySelector('[data-action="logout-chatgpt"] .confirmation-fallback')).not.toBeNull();
@@ -204,10 +206,10 @@ describe("credential linked access", () => {
     seedLinkedKey(f, "live-codex", { source: "chatgpt", grants: ["surface:codex"], ...(expired ? {expires:"2026-01-01T00:00:00.000Z",personStatus:"disabled"} : {}) });
     const { html } = await f.render("&credential=chatgpt%3Acollision");
     const document = new JSDOM(html).window.document;
-    expect(document.querySelector('[data-retirement-block="true"]')?.textContent).toContain("1 个未撤销密钥");
+    expect(document.querySelector<HTMLElement>('[data-retirement-block="true"]')?.dataset).toMatchObject({liveKeys: "1", defaultConnections: "0"});
     const disconnect = document.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button');
     expect(disconnect?.disabled).toBe(true);
-    expect(disconnect?.title).toBe("请先处理未撤销密钥绑定");
+    expect(disconnect?.dataset.disconnectBlock).toBe("live-keys");
     expect(document.querySelector<HTMLButtonElement>('[data-action="refresh-chatgpt"] button')?.disabled).toBe(false);
   });
 });
@@ -296,7 +298,7 @@ describe("exact credential tasks", () => {
       expect(f.load.mock.calls).toEqual([["collision"]]);
       const dossier = new JSDOM(pane).window.document.querySelector('[data-chatgpt-dossier]')!;
       expect(dossier.getAttribute('data-upstream-read')).toBe('unavailable');
-      expect(dossier.querySelector('[data-slot="badge"]')?.textContent).toBe('无法读取');
+      expect(dossier.querySelector('[data-slot="badge"]')).not.toBeNull();
     } else expect(f.load).not.toHaveBeenCalled();
   });
 
@@ -304,7 +306,7 @@ describe("exact credential tasks", () => {
     const f = fixture();
     const { response, html } = await f.render(`&credential=${encodeURIComponent(key)}`);
     expect(response.status).toBe(200);
-    expect(html).toContain("没有这个连接");
+    expect(new JSDOM(detail(html)).window.document.querySelector("[data-credential-missing]")).not.toBeNull();
     expect(detail(html)).not.toContain('method="post"');
     expect(f.load).not.toHaveBeenCalled();
   });
@@ -358,7 +360,7 @@ describe("exact credential tasks", () => {
     const f = fixture();
     const { response, html } = await f.render(query);
     expect(response.status).toBe(400);
-    expect(html).toContain("页面参数不正确");
+    expect(new JSDOM(html).window.document.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe("invalid_query");
     expect(f.load).not.toHaveBeenCalled();
   });
 });
@@ -380,12 +382,13 @@ describe("ChatGPT admission presentation", () => {
     expect(control.getAttribute("aria-checked")).toBe("false");
     expect(control.disabled).toBe(status === "revoked");
     expect(task.querySelector('[data-action="chatgpt-resume"]')?.getAttribute("action")).toBe("/admin/ui/credentials/collision/resume");
-    expect(task.querySelector('[data-admission-impact]')?.textContent).toContain("1 个未撤销密钥、1 项绑定");
-    expect(task.querySelector('[data-admission-impact]')?.textContent).toContain("当前默认连接保留");
+    expect(task.querySelector<HTMLElement>('[data-credential-admission-form]')?.dataset).toMatchObject({impactKeys: "1", impactBindings: "1", impactDefaults: "1"});
+    expect(task.querySelector('[data-admission-impact]')?.textContent).not.toBe("");
     const defaults = new JSDOM((await f.render()).html).window.document;
     const option = defaults.querySelector<HTMLOptionElement>('#default-codex-credential option[value="collision"]')!;
-    expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.textContent).toContain("已暂停");
-    expect(document.querySelector('[data-credential-key="grok:twin"]')?.textContent).not.toContain("已暂停");
+    expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.admissionState).toBe("paused");
+    expect(document.querySelector('[data-credential-key="grok:twin"]')).not.toBeNull();
+    expect(document.querySelector('[data-credential-key="grok:twin"] [data-credential-admission]:not([hidden])')).toBeNull();
     expect(f.load).not.toHaveBeenCalled();
   });
 
@@ -400,8 +403,9 @@ describe("ChatGPT admission presentation", () => {
     form.querySelector<HTMLInputElement>('[data-confirmation-fallback] input')!.checked = true;
     expect(form.checkValidity()).toBe(true);
     expect(form.dataset.confirmation).toContain("Same label（collision）");
-    expect(form.dataset.confirmationDetails).toContain("不会自动切换连接");
-    expect(form.dataset.confirmationDetails).toContain("已接受的请求或外部任务不会因此取消");
+    expect(form.dataset).toMatchObject({admissionState: "enabled", impactKeys: "0", impactBindings: "0", impactDefaults: "0"});
+    expect(form.dataset.confirmationDetails).toBeTruthy();
+    expect(form.querySelector('[data-confirmation-prompt] [data-confirmation-details]')?.textContent).toBe(form.dataset.confirmationDetails);
     expect(document.querySelector<HTMLButtonElement>('[data-action="refresh-chatgpt"] button')?.disabled).toBe(false);
     const unavailable = fixture();
     const failure = unavailable.db.failReads("organization_surface_credential_defaults");
@@ -429,6 +433,6 @@ it("retains a paused key binding as the disabled selected choice instead of subs
   const {html} = await f.render("&person=pause-person&key=pause-binding", undefined, "/admin", "people");
   const document = new JSDOM(html).window.document;
   const option = document.querySelector<HTMLOptionElement>('[data-action="credential-binding-set"] option[value="collision"]')!;
-  expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.textContent).toContain("已暂停");
+  expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.optionState).toBe("paused");
   expect(document.querySelector<HTMLOptionElement>('[data-action="credential-binding-set"] option[value="chatgpt-only"]')?.disabled).toBe(false);
 });

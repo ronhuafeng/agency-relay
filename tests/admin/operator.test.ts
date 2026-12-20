@@ -85,7 +85,7 @@ describe("admin pages, credentials, and audit", () => {
     const fixture = makeFixture();
     const response = await admin(fixture, "https://admin.example.test/admin?view=not-a-view", { method: "GET" });
     expect(response.status).toBe(400);
-    await expect(response.text()).resolves.toContain("页面参数不正确");
+    await expect(response.text()).resolves.toContain('data-error-code="invalid_query"');
   });
 
   it("returns HTML 503 when selected dashboard reads fail", async () => {
@@ -123,19 +123,23 @@ describe("admin pages, credentials, and audit", () => {
     });
     const configured = await admin(configuredFixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default", { method: "GET" });
     const body = await configured.text();
-    expect(body).toContain("需要重新连接");
+    const status = new JSDOM(body).window.document.querySelector<HTMLElement>('[data-credential-detail="chatgpt:shared_default"] [data-credential-status]');
+    expect(status?.closest<HTMLElement>("[data-mgmt-state]")?.dataset.mgmtState).toBe("reauth_required");
+    expect(status?.textContent?.trim()).not.toBe("");
     expect(body).toContain("2026-06-23");
     expect(body).toContain("ChatGPT");
     expect(body).toContain('data-mgmt-state="reauth_required"');
     expect(body).toContain('data-capability-source="chatgpt"');
-    expect(body).not.toContain("用量明细");
+    expect(body).not.toContain('id="usage-details"');
     expect(body).not.toContain("ADMIN_SECRET");
 
     const person = await createUser(configuredFixture, "account-choice@example.com");
     const access = await admin(configuredFixture, `https://admin.example.test/admin?view=people&person=${person.user.id}&task=give-access`, { method: "GET" });
     const accessBody = await access.text();
     expect(accessBody).toContain('data-view-role="people"');
-    expect(accessBody).toContain("需要重新连接");
+    const choice = new JSDOM(accessBody).window.document.querySelector<HTMLOptionElement>(`select[name="codex_credential_id"] option[value="${SHARED_CREDENTIAL_ID}"]`);
+    expect(choice?.dataset.optionState).toBe("reauth_required");
+    expect(choice?.disabled).toBe(false);
   });
 
   it("rejects ADMIN_SECRET on the dashboard hostname", async () => {
@@ -283,8 +287,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(keysHtml).toContain('data-person-access-summary');
     expect(keysHtml).toContain('data-credit-allowances="true"');
     const keysDoc = new JSDOM(keysHtml).window.document;
-    expect(keysDoc.querySelector('[data-credit-user][data-credit-surface="codex"] td:first-child')?.textContent).toContain("组织默认");
-    expect(keysHtml).toContain("组织默认");
+    expect(keysDoc.querySelector('[data-credit-user][data-credit-surface="codex"] td:first-child [data-credit-source]')?.getAttribute("data-credit-source")).toBe("organization");
     expect(keysHtml).toContain('task=give-access');
     expect(keysHtml).not.toContain('action="/admin/ui/keys"');
     expect(keysHtml).toMatch(/revoked|Revoke/i);
@@ -403,8 +406,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(nextHtml).toContain("更换密钥并下载配置包");
     expect(new JSDOM(nextHtml).window.document.querySelector('[data-local-config-sync] fieldset')?.hasAttribute('disabled')).toBe(true);
     expect(nextHtml).toContain('data-client-verification="grok"');
-    expect(nextHtml).toContain('data-result="works"');
-    expect(nextHtml).toContain("请求记录成功");
+    expect(nextHtml).toContain('data-client-verification="grok" data-result="works"');
     const modelOnly = await admin(fixture, `https://admin.example.test/admin?view=setup&person=${modelOnlyUser.user.id}&key=${modelOnlyKey.key.id}`, { method: "GET" });
     expect(await modelOnly.text()).toContain('data-client-verification="grok" data-result="not-verified"');
   });
@@ -481,9 +483,9 @@ describe("admin pages, credentials, and audit", () => {
     expect(boundHtml).toContain(`data-key-detail="${key.key.id}"`);
     expect(boundHtml).toContain('data-dashboard-mutation="credential_binding"');
     const bindingNotice = new JSDOM(boundHtml).window.document.querySelector('[data-mutation-flash="credential_binding"]');
-    expect(bindingNotice?.querySelector("h2")?.textContent).toBe("Codex 上游绑定已更新");
+    expect(bindingNotice?.getAttribute("data-surface-grant")).toBe("surface:codex");
     expect(bindingNotice?.querySelector("code")?.textContent).toBe(key.key.id);
-    expect(boundHtml).not.toContain("Grok 已刷新");
+    expect(boundHtml).not.toContain('data-mutation-flash="credential_refreshed"');
     expect(boundHtml).not.toContain('range=30d');
     expect(boundHtml).toContain('key_page=2');
     expect(new JSDOM(boundHtml).window.document.querySelector('select[name="credential_id"] option[selected]')?.getAttribute("value")).toBe(SHARED_CREDENTIAL_ID);
@@ -491,7 +493,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(revoked.status).toBe(200);
     const revokedHtml = await revoked.text();
     expect(revokedHtml).toContain(`data-key-detail="${key.key.id}"`);
-    expect(new JSDOM(revokedHtml).window.document.querySelector('.key-detail-head .key-state')?.textContent).toBe('已撤销');
+    expect(new JSDOM(revokedHtml).window.document.querySelector<HTMLElement>('.key-detail-head .key-state')?.dataset.keyState).toBe('revoked');
     expect(revokedHtml).not.toContain('data-action="replace-key"');
     expect(revokedHtml).not.toContain('data-action="revoke-key"');
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("revoked");
@@ -725,7 +727,7 @@ describe("admin pages, credentials, and audit", () => {
     // Limits belong to the exact selected ChatGPT credential.
     expect(html).toContain('data-capability-source="chatgpt"');
     expect(html).toContain('data-chatgpt-upstream="true"');
-    expect(html).toContain("上游用量与限制");
+    expect(html).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
     expect(html).toMatch(/data-credential-detail="chatgpt:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
     expect(html).not.toMatch(/sk-[a-zA-Z0-9]{10,}/);
     expect(html).not.toMatch(/eyJ[a-zA-Z0-9_-]{20,}\./);
@@ -810,7 +812,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain("tone-ok");
     // Limits follow the selected credential controls as a peer section.
     expect(html).toContain('data-chatgpt-upstream="true"');
-    expect(html).toContain("上游用量与限制");
+    expect(html).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
     expect(html).not.toMatch(/data-capability-source="chatgpt"[^>]*[\s\S]{0,200}data-credential-details="true"/);
 
     const logout = await adminForm(
@@ -926,7 +928,7 @@ describe("admin pages, credentials, and audit", () => {
     const html = await result.text();
     expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain('data-dashboard-url="/admin?view=credentials&amp;credential=chatgpt%3A');
-    expect(html).not.toContain("页面参数不正确");
+    expect(html).not.toContain("data-error-code=");
     expect(html).toContain('name="return_q" value=""');
   });
 

@@ -55,6 +55,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
     if (error instanceof DashboardInputError || error instanceof RequestHistoryDateRangeError) {
       return renderErrorResponse({
         status: 400,
+        errorCode: "invalid_query",
         title: "页面参数不正确",
         message: ["overview", "usage"].includes(input.url.searchParams.get("view") ?? "overview") ? "概览和用量页面请选择最近 1 天、7 天或 30 天，并检查筛选参数。其他日期可通过用量 API 查询。" : "请使用有效的页面。",
         requestId: input.requestId,
@@ -157,7 +158,7 @@ export function consoleLifecycleOutcome(input: { message: string; next: "login" 
   const title = input.rejected ? "操作未执行" : input.title??"账号已更新";
   const href = input.next === "member-keys" ? memberHref("keys") : input.returnTarget ? consoleLoginHref(input.returnTarget) : "/login";
   const response = htmlResponse(consoleDocument({ title: `${title} · Agency Relay`, nonce,
-    main: createElement("section", { "data-console-terminal-result": "", "data-console-next": href, role: "status" },
+    main: createElement("section", { "data-console-terminal-result": input.rejected ? "rejected" : "confirmed", "data-console-next": href, role: "status" },
       createElement("h1", { tabIndex: -1 }, title),
       createElement("p", null, input.message),
       createElement("a", { href, className: "action-link" }, input.label))
@@ -178,7 +179,7 @@ export function consoleUnknownOutcome(href: string,description="当前访问条�
 }
 
 export function consoleReadFailure(url:URL,requestId:string):Response {
-  const response=renderErrorResponse({status:503, title:"页面暂时打不开",message:"本次读取没有完成。请重试，或向管理员提供请求编号。",
+  const response=renderErrorResponse({status:503, errorCode:"read_unavailable", title:"页面暂时打不开",message:"本次读取没有完成。请重试，或向管理员提供请求编号。",
     requestId, retryUrl:consoleReturnTarget(url.pathname+url.search) ?? "/admin",retryLabel:"重新读取",nonce:randomNonce()});
   response.headers.set("x-request-id",requestId);
   response.headers.set("X-Console-Authority", "unverified");
@@ -187,6 +188,7 @@ export function consoleReadFailure(url:URL,requestId:string):Response {
 
 function renderErrorResponse(input: {
   status: 400 | 503;
+  errorCode: string;
   title: string;
   message: string;
   requestId: string;

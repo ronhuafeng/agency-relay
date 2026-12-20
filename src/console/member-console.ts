@@ -60,7 +60,7 @@ export async function memberConsoleResponse(input: {
   const shownView = isMemberView(requestedView) ? requestedView : null;
   if (location === "invalid") return html(400, input.requestId, createElement(MemberMissingPage), input.principal, shownView, input.service);
   if (location === "range") {
-    return html(400, input.requestId, createElement(ReadError, {title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, "usage", input.service);
+    return html(400, input.requestId, createElement(ReadError, {errorCode: "invalid_range", title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, "usage", input.service);
   }
   const view = location.view;
   if (location.receipts !== null) {
@@ -146,6 +146,7 @@ export function personalSubscriptionAuthorizationPage(
     return html(200, requestId, createElement(PersonalSubscriptionAuthorization, { pending: flow.pending }), principal, "credentials");
   }
   const body = createElement(ReadError, {
+    errorCode: flow.error.code ?? flow.error.type,
     title: "请检查 ChatGPT 授权",
     message: flow.error.code === "personal_change_unconfirmed"
       ? "这次授权结果尚未确认。请返回我的订阅检查连接状态，再决定是否重新授权。"
@@ -308,7 +309,7 @@ function tabLabel(view: MemberView): string {
 export function memberReceiptQueryError(principal: ConsolePrincipal, keyId: string, requestId: string, service?: ServiceContext): Response {
   const target = memberReceiptsHref(keyId, service?.id);
   return html(400, requestId, createElement(ReadError, {
-    title: "请求编号格式不正确", message: "请输入完整的 Codex 客户端 UUID。", retryUrl: target, retryLabel: "返回计次请求", requestId
+    errorCode: "invalid_request_id", title: "请求编号格式不正确", message: "请输入完整的 Codex 客户端 UUID。", retryUrl: target, retryLabel: "返回计次请求", requestId
   }), principal, "keys", service);
 }
 

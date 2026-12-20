@@ -71,18 +71,19 @@ describe("retained request SQL projection", () => {
     const facts = async(id: string) => {
       const response = await f.open('/admin?view=requests&record=' + id);
       expect(response.status).toBe(200);
-      return new JSDOM(await response.text()).window.document.querySelector('[aria-label="本次请求的证据"]')!;
+      const evidence = new JSDOM(await response.text()).window.document.querySelector('[aria-label="本次请求的证据"]')!;
+      return Object.fromEntries([...evidence.querySelectorAll<HTMLElement>('[data-fact]')].map(node => [node.dataset.fact, node.dataset.factState]));
     };
     f.seed('match'); receipt.run('match','other','historical-key','codex.responses',at);
-    expect((await facts('match')).textContent).toContain('准入计次3 credits上游 HTTP 状态200Relay 终态记录成功客户端结果需在客户端核对');
+    expect(await facts('match')).toEqual({admission: 'charged:3', 'upstream-status': '200', 'relay-result': 'ok', 'client-result': 'client-check'});
     for(const [id,user,key,plan] of [['owner','member','historical-key','codex.responses'],['key','other','other-key','codex.responses'],['plan','other','historical-key','codex.models']]){
       f.seed(id!);receipt.run(id,user,key,plan,at);
-      expect((await facts(id!)).textContent).toContain('未读到计次回执');
+      expect((await facts(id!)).admission).toBe('none');
     }
     f.seed('no-receipt',{status:'error',upstream_status:null});
-    expect((await facts('no-receipt')).textContent).toContain('未读到计次回执上游 HTTP 状态未记录Relay 终态记录失败');
+    expect(await facts('no-receipt')).toMatchObject({admission: 'none', 'upstream-status': 'unrecorded', 'relay-result': 'error'});
     f.db.sqlite.exec('ALTER TABLE credit_admissions RENAME TO unavailable_admissions');
-    expect((await facts('match')).textContent).toContain('暂时无法读取回执上游 HTTP 状态200');
+    expect(await facts('match')).toMatchObject({admission: 'unavailable', 'upstream-status': '200'});
   });
 
   it("keeps a copied Relay record number distinct from the same client-supplied correlation", async () => {
@@ -122,7 +123,7 @@ describe("retained request SQL projection", () => {
     expect((await readRequestHistory(f.env, f.url("&audit_from=2026-06-24&audit_result=unknown"))).rows).toEqual([]);
     expect((await readRequestHistory(f.env, f.url("&audit_to=2026-06-22"))).rows).toEqual([]);
     const result = await f.open("/admin?view=requests&record=audit-other");
-    expect(await result.text()).toContain("WebSocket 会话完成");
+    expect(new JSDOM(await result.text()).window.document.querySelector('[data-request-detail="audit-other"]')).not.toBeNull();
   });
 
   it("omits forbidden fields and unsafe historical values without inventing missing measurements", async () => {
@@ -222,24 +223,31 @@ describe("request history protected router and HTML", () => {
     expect(doc.querySelector('form[data-dashboard-search] input[name="audit_request"]')?.getAttribute("value")).toBe("request-duplicate");
     expect(doc.querySelector('select[name="audit_result"]')?.getAttribute("name")).toBe("audit_result");
     expect(doc.querySelector('a[aria-label="收起请求详情"]')?.getAttribute("href")).toContain("audit_result=error");
-    expect(html).toContain("不单独证明 SSE 终止成功");
-    expect(html).toContain("不单独证明客户任务失败");
-    expect(html).toContain("请求方法（记录）</dt><dd>未记录");
-    expect(html).toContain("记录耗时</dt><dd>未记录");
+    expect(doc.querySelector('[data-request-detail="audit-safe"] [popover][id="request-detail-fields"]')).not.toBeNull();
+    expect(doc.querySelector('[data-request-detail="audit-safe"] [aria-label="处理结果"]')?.getAttribute("data-error-code")).toBe("response_observation_parse_failed");
+    const recorded = (fact: string) => doc.querySelector<HTMLElement>(`[data-request-detail="audit-safe"] [data-fact="${fact}"]`)?.dataset.factState;
+    expect(recorded("method")).toBe("unrecorded");
+    expect(recorded("latency")).toBe("unrecorded");
     expect(html).not.toContain("must-not-render-key-hash");
     expect(f.fetchCalls).toHaveLength(0);
   });
 
   it("distinguishes missing records, empty results, invalid input and failed reads", async () => {
     const f = setup();
-    expect(await (await f.open("/admin?view=requests&record=absent")).text()).toContain("未找到保留记录");
-    expect(await (await f.open("/admin?view=requests&audit_request=absent")).text()).toContain("没有符合筛选的保留记录");
+    const missing = new JSDOM(await (await f.open("/admin?view=requests&record=absent")).text()).window.document;
+    expect(missing.querySelector("[data-request-missing]")).not.toBeNull();
+    expect(missing.querySelector("[data-request-detail]")).toBeNull();
+    const empty = new JSDOM(await (await f.open("/admin?view=requests&audit_request=absent")).text()).window.document;
+    expect(empty.querySelector("[data-request-empty]")?.getAttribute("data-request-empty")).toBe("filter");
+    expect(empty.querySelector("[data-request-record]")).toBeNull();
     expect((await f.open("/admin?view=requests&audit_from=bad")).status).toBe(400);
     f.db.sqlite.exec("DROP TABLE request_audit");
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
     const failed = await f.open("/admin?view=requests&record=absent");
     expect(failed.status).toBe(503);
-    expect(new JSDOM(await failed.text()).window.document.querySelector("[data-dashboard-unavailable]")?.textContent).toContain("当前数据读取失败");
+    const unavailable = new JSDOM(await failed.text()).window.document.querySelector("[data-dashboard-unavailable]");
+    expect(unavailable?.getAttribute("role")).toBe("alert");
+    expect(unavailable?.querySelector("a[data-dashboard-link]")).not.toBeNull();
   });
 
   it.each(["2026-02-30T12:00:00.000Z", "2026-06-24T24:00:00.000Z"])("rejects a normalized cursor instant as invalid input: %s", async timestamp => {
@@ -252,7 +260,7 @@ describe("request history protected router and HTML", () => {
     const document = new JSDOM(await response.text()).window.document;
     expect(document.querySelector("[data-dashboard-unavailable]")).toBeNull();
     expect(document.querySelector("[data-request-record]")).toBeNull();
-    expect(document.querySelector("h1")?.textContent).toBe("页面参数不正确");
+    expect(document.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe("invalid_query");
     const recovery = [...document.querySelectorAll("a")].find(link => link.textContent === "打开默认页面");
     expect(recovery?.getAttribute("href")).toBe("/admin");
     expect((await f.open(recovery!.getAttribute("href")!)).status).toBe(200);

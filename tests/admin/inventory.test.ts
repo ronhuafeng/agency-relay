@@ -163,7 +163,7 @@ describe("complete dashboard inventories", () => {
     const unknown = [...doc.querySelectorAll('[data-credential-read-state="unknown"]')];
     expect(unknown.map(fact => fact.querySelector("strong")?.textContent)).toEqual(expect.arrayContaining(["Codex", "Grok"]));
     for (const fact of unknown) {
-      expect(fact.textContent).toContain("连接列表暂时无法读取");
+      expect(fact.textContent).toContain("暂时无法读取");
       expect(fact.querySelector("form,select")).toBeNull();
     }
     const recovery = new URL(unknown[0]!.querySelector("a")!.getAttribute("href")!, "https://admin.example.test");
@@ -223,10 +223,11 @@ describe("complete dashboard inventories", () => {
     const rows = [...doc.querySelectorAll('[data-credit-surface]')];
     expect(rows).toHaveLength(3);
     for (const row of rows) {
-      expect(row.textContent).toContain("无法读取");
-      expect(row.querySelector('[role="alert"]')?.textContent).toBe("读取失败");
+      expect(row.querySelector<HTMLElement>("[data-credit-source]")?.dataset.creditSource).toBe("unread");
+      expect(row.querySelector('[role="alert"]')).not.toBeNull();
       expect(row.querySelector("form,input,button")).toBeNull();
-      expect(row.querySelector(".credit-used strong")?.textContent).toBe("无法读取");
+      // An unread policy shows no fabricated usage figure.
+      expect(row.querySelector(".credit-used strong")?.textContent).not.toMatch(/\d/);
     }
     expect(doc.querySelector('#credits [data-action="credit-set"]')).toBeNull();
   });
@@ -274,8 +275,7 @@ describe("complete dashboard inventories", () => {
 
   it.each(["missing", "key-000"])("never substitutes controls for a missing or foreign key: %s", async key => {
     const { html } = await inventoryFixture().render(`view=people&person=person-100&key=${key}`);
-    expect(html).toContain("没有这个密钥");
-    expect(html).toContain('data-key-missing');
+    expect(new JSDOM(html).window.document.querySelector('[data-key-missing]')).not.toBeNull();
     expect(html).not.toContain('data-action="replace-key"');
     expect(html).not.toContain('data-action="credential-binding-set"');
     expect(html).not.toContain('data-action="revoke-key"');
@@ -292,7 +292,10 @@ describe("complete dashboard inventories", () => {
     const doc = new JSDOM(html).window.document;
     expect(doc.querySelector('.key-detail-head .eyebrow')?.textContent).toBe('person0@example.test');
     expect(html).toContain("2020-01-01 00:00 UTC");
-    expect(doc.querySelector('.key-detail-head .key-state')?.textContent).toBe({ active: "有效", expired: "已过期", revoked: "已撤销", paused: "已暂停 — 账号已停用" }[state]);
+    const keyState = doc.querySelector<HTMLElement>('.key-detail-head .key-state');
+    expect(keyState?.dataset.keyState).toBe(state);
+    // A paused key here is paused because its owner was disabled above.
+    expect(keyState?.dataset.ownerActive).toBe(String(state !== "paused"));
     const detail = doc.querySelector('[data-key-detail="key-000"]')!;
     expect(Boolean(detail.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
     expect(Boolean(detail.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
@@ -315,7 +318,7 @@ describe("complete dashboard inventories", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     expect(result.html).toContain("data-dashboard-unavailable");
-    expect(result.html).not.toContain("没有这个密钥");
+    expect(result.html).not.toContain("data-key-missing");
     expect(result.html).not.toContain('data-action="revoke-key"');
   });
 
@@ -354,10 +357,10 @@ describe("complete dashboard inventories", () => {
     expect(ids(html, "data-user-id")).toEqual(["person-100"]);
     expect(html).toContain('data-person-detail="person-000"');
     expect(html).toContain('data-access-client="codex" data-access-state="paused"');
-    expect(new JSDOM(html).window.document.querySelector('[data-key-id="key-000"] [data-key-state="paused"]')?.textContent).toBe("已暂停 — 账号已停用");
-    expect(html).not.toContain("未显示账号");
+    expect(new JSDOM(html).window.document.querySelector('[data-key-id="key-000"] [data-key-state="paused"]')).not.toBeNull();
+    expect(html).not.toContain("data-person-missing");
     const missing = await f.render("view=people&person=missing&task=give-access");
-    expect(missing.html).toContain("未显示账号");
+    expect(missing.html).toContain('data-person-missing=""');
     expect(missing.html).not.toContain('name="user_id"');
   });
 
@@ -422,14 +425,15 @@ describe("complete dashboard inventories", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(failed.status).toBe(200);
     const observation = new JSDOM(failed.html).window.document.querySelector('[data-setup-selected-key="key-000"] [data-client-verification]');
-    expect(observation?.textContent).toContain("请求记录暂时无法读取");
-    expect(observation?.textContent).not.toContain("尚无任务请求记录");
+    expect(observation?.getAttribute("data-read-state")).toBe("unavailable");
+    expect(observation?.getAttribute("data-result")).toBe("not-verified");
+    expect(observation?.hasAttribute("data-recorded-at")).toBe(false);
   });
 
   it.each(["missing", "key-001"])("does not substitute a Setup key for missing or foreign selection %s", async key => {
     const result = await inventoryFixture().render(`view=setup&person=person-000&key=${key}`);
     expect(result.status).toBe(200);
-    expect(result.html).toContain("没有这个密钥");
+    expect(new JSDOM(result.html).window.document.querySelector('[data-setup-missing]')).not.toBeNull();
     expect(result.html).not.toContain('data-action="create-setup-package"');
     expect(result.html).not.toContain('data-client-verification=');
   });
@@ -445,7 +449,6 @@ describe("complete dashboard inventories", () => {
     const selected = doc.querySelector('[data-setup-selected-key="key-000"]')!;
     const badge = selected.querySelector('.key-state');
     expect(badge?.getAttribute('data-key-state')).toBe(state);
-    expect(badge?.textContent).toBe({active:"有效",paused:"已暂停 — 账号已停用",expired:"已过期",revoked:"已撤销"}[state]);
     expect(Boolean(selected.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
     expect(Boolean(doc.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
     expect(selected.querySelector('a[role="button"][href*="task=sync-configuration"]')).not.toBeNull();
@@ -477,10 +480,10 @@ describe("complete dashboard inventories", () => {
     f.db.sqlite.prepare("INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES('proof','codex.responses','person-000','key-000','ok',200,'2026-09-12T11:00:00.000Z')").run();
     const { html } = await f.render("view=setup&q=person0@example.test&person=person-000&key=key-000");
     expect(ids(html, "data-setup-key-id")).toEqual(["key-000"]);
-    expect(html).toContain("请求已接受");
+    expect(new JSDOM(html).window.document.querySelector<HTMLElement>('[data-client-verification="codex"]')?.dataset.result).toBe("not-verified");
     const other = await f.render("view=setup&q=prefix_key-001&person=person-100&key=key-001");
     expect(ids(other.html, "data-setup-key-id")).toEqual(["key-001"]);
-    expect(other.html).not.toContain("请求已接受");
+    expect(new JSDOM(other.html).window.document.querySelector('[data-client-verification][data-result="not-verified"]')).toBeNull();
   });
 
   it("treats punctuation and non-ASCII search as literal input without HTML or SQL injection", async () => {

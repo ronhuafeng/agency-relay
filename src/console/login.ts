@@ -65,7 +65,7 @@ async function loginPage(request: Request, env: Env, now: Date): Promise<Respons
     title: message ? `${heading} · Agency Relay` : "登录 · Agency Relay",
     layout: message ? undefined : "standalone",
     main: message
-      ? createElement(LoginRecovery, { heading, message, action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
+      ? createElement(LoginRecovery, { heading, message, errorCode: code ?? "unknown", action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
       : createElement(LoginEntry, { action }),
     // A fragment inherited through the initial HTTP redirect never reaches the
     // server. Carry only a bounded section ID into the checked return target.

@@ -23,19 +23,20 @@ function view(installations:RuntimeMemberModel["installations"], consents:Runtim
 
 // A recorded grant by itself cannot make a disconnected or paused tool usable.
 it.each([
-  [{personal_feishu:"required"}, "尚未连接飞书账号", "连接飞书", config],
-  [{personal_feishu:"app_required"}, "等待管理员配置飞书应用", "查看原因", config],
-  [{personal_feishu:"connected"}, "飞书账号已连接", "管理授权", config+"&section=clients"],
-  [{phase:"cleaning",personal_feishu:"required"}, "暂不可用", "查看原因", config],
-  [{credential_ready:false}, "暂不可用", "查看原因", config],
-  [{state:"disabled",personal_feishu:"connected"}, "服务已停用", "查看原因", config],
-  [{state:"retired"}, "已退役", "查看详情", config]
+  [{personal_feishu:"required"}, "feishu-required", "连接飞书", config],
+  [{personal_feishu:"app_required"}, "feishu-app-required", "查看原因", config],
+  [{personal_feishu:"connected"}, "feishu-connected", "管理授权", config+"&section=clients"],
+  [{phase:"cleaning",personal_feishu:"required"}, "unavailable", "查看原因", config],
+  [{credential_ready:false}, "unavailable", "查看原因", config],
+  [{state:"disabled",personal_feishu:"connected"}, "disabled", "查看原因", config],
+  [{state:"retired"}, "retired", "查看详情", config]
 ] as const)("chooses the next task for %j even with a grant", (state,status,action,target)=>{
   const doc=view([{...tool,...state}],[client]);
   const links=doc.querySelectorAll("a");
   expect(links).toHaveLength(1);
   expect(links[0]?.getAttribute("href")).toBe(target);
-  expect(links[0]?.textContent).toContain(status);
+  expect(links[0]?.querySelector("[data-tool-state]")?.getAttribute("data-tool-state")).toBe(status);
+  // The action word completes the link's accessible name.
   expect(links[0]?.textContent).toContain(action);
   expect(doc.querySelectorAll("form")).toHaveLength(0);
 });
@@ -46,15 +47,15 @@ it("flags a stale grant, disambiguates name and prefix collisions and keeps reco
   const list=view(tools,[client,second]);
   const rows=list.querySelectorAll("a");
   expect(rows[0]?.textContent).toContain("Docs（docs）");
-  expect(rows[0]?.textContent).toContain("1 项授权需更新");
+  expect(rows[0]?.querySelector<HTMLElement>("[data-tool-state]")?.dataset).toMatchObject({toolState: "stale-grants", staleGrants: "1"});
   expect(rows[1]?.textContent).toContain("Docs（archive）");
-  expect(rows[1]?.textContent).toContain("尚无客户端授权");
+  expect(rows[1]?.querySelector("[data-tool-state]")?.getAttribute("data-tool-state")).toBe("no-clients");
   const detail=view(tools,[client,second],"docs");
   const labels=detail.querySelectorAll("summary");
   expect(labels[0]?.textContent).toContain("aaaaaaaa-one");
-  expect(labels[0]?.textContent).not.toContain("重新授权");
+  expect(labels[0]?.querySelector("[data-consent-warning]")).toBeNull();
   expect(labels[1]?.textContent).toContain("aaaaaaaa-two");
-  expect(labels[1]?.textContent).toContain("重新授权");
+  expect(labels[1]?.querySelector("[data-consent-warning]")?.getAttribute("data-consent-warning")).toBe("reauthorize");
   expect([...detail.querySelectorAll("a")].find(link=>link.textContent.includes("重新授权"))?.getAttribute("href")).toBe(config);
 });
 
@@ -75,5 +76,5 @@ it("carries the exact consent across the client directory and never opens a subs
     expect(doc.querySelector("details[open] form")?.getAttribute("action")).toContain(row.id);
   }
   expect(select("gone").querySelector("details[open]")).toBeNull();
-  expect(select("gone").querySelector("[role=alert]")?.textContent).toContain("未找到");
+  expect(select("gone").querySelector("[role=alert]")?.getAttribute("data-consent-missing")).toBe("gone");
 });

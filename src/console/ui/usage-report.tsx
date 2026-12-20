@@ -52,7 +52,7 @@ export function UsageReport({control, exportScope, groups}: {
         {exportScope && <span className="sr-only">{exportScope}。</span>}{control.limitNote}
       </p>}
       {control.records.length > 0 ? <>
-        {control.truncated ? <p className="usage-report-tools">当前列表未显示全部记录。</p> : null}
+        {control.truncated ? <p className="usage-report-tools" data-usage-truncated="">当前列表未显示全部记录。</p> : null}
         {groups ? groups.map(group => (
           <details key={group.key} open className="usage-group">
             <summary>

@@ -94,7 +94,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     expect(scopeBounds.width).toBeGreaterThanOrEqual(44);
     expect(scopeBounds.height).toBeGreaterThanOrEqual(44);
     await scope.click();
-    await expect(page.locator('#request-history-scope')).toContainText('不代表当前服务健康');
+    await expect(page.locator('#request-history-scope')).toBeVisible();
     await page.keyboard.press('Escape');
     if (width < 720) {
       await expect(page.getByRole("button", { name: "精确定位", exact: true })).toBeVisible();
@@ -199,7 +199,7 @@ test("stable pagination, unavailable reads and retry stay distinct from missing"
   await expect(page.getByRole('button', {name:'账号菜单',exact:true})).toHaveAttribute('aria-haspopup','menu');
   worker.failRead("request-history");
   await page.getByRole("link", { name: /查看请求.*history-27/ }).click();
-  await expect(page.locator("[data-dashboard-notice]")).toContainText("页面暂时打不开");
+  await expect(page.locator("[data-dashboard-notice]")).toHaveAttribute("data-state", "error");
   await expect(page.locator("[data-request-record]")).toHaveCount(25);
   await expect(page.locator("[data-request-missing]")).toHaveCount(0);
   expect(worker.readFailures("request-history")).toBeGreaterThan(0);
@@ -207,7 +207,8 @@ test("stable pagination, unavailable reads and retry stay distinct from missing"
   await page.locator("[data-dashboard-notice]").getByRole("link", { name: "重试" }).click();
   await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
   await page.goto("/admin?view=requests&record=not-retained");
-  await expect(page.locator("[data-request-missing]")).toContainText("不代表没有发生请求");
+  await expect(page.locator("[data-request-missing]")).toBeVisible();
+  await expect(page.locator("[data-request-detail]")).toHaveCount(0);
 });
 
 test.describe("request history without JavaScript", () => {

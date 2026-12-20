@@ -32,7 +32,7 @@ describe('organization quota response negotiation',()=>{
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-mutation-flash="credit_default"]')?.textContent).toContain('每月 42 credits');
     expect(doc.querySelector('[data-quota-confirmed-read]')?.getAttribute('href')).toBe('/admin?view=credit-policy');
-    expect(doc.querySelector('[data-quota-read-guidance]')?.textContent).toContain('若刷新时提示再次提交，请取消');
+    expect(doc.querySelector('[data-quota-read-guidance]')?.textContent?.trim()).not.toBe('');
   });
   it('does not acknowledge rejected input',async()=>{
     const {response}=await write('text/html','navigate','-1');

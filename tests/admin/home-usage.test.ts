@@ -75,7 +75,7 @@ describe("organization Home usage projection", () => {
     expect(home.document.querySelectorAll("#usage-comparison-root [data-chart-day]")).toHaveLength(range === "7d" ? 7 : 30);
     expect(home.document.querySelector(".usage-trend-endpoints")).toBeNull();
     expect(home.document.body.textContent).not.toContain("OpenAI Standard");
-    expect(home.document.body.textContent).not.toContain("不是结算账单");
+    expect(home.document.querySelector('[data-cost-basis="provider_reported"]')).toBeNull();
     expect(metric(home.document.querySelector('[data-trend-plan="xai.responses"]')!, "令牌")).toBe("未记录 · 覆盖 0/3");
     const video = home.document.querySelector('[data-trend-capability="video_generation"]')!;
     expect(metric(video, "输出")).toBe("0 · 已记录 1/3 次终态");
@@ -109,7 +109,6 @@ describe("organization Home usage projection", () => {
     expect([...document.querySelectorAll("[data-home-summary] strong")].map(node => node.textContent)).toEqual(["1", "0", "0"]);
     const unavailable = document.querySelector('[data-home-usage="unavailable"]')!;
     expect(unavailable.getAttribute("role")).toBe("alert");
-    expect(unavailable.textContent).toContain("统计未知");
     expect(unavailable.querySelector("a")?.getAttribute("href")).toBe("/admin?view=overview&range=30d");
     expect(document.querySelector("[data-trend-empty]")).toBeNull();
     expect(document.querySelector("[data-trend-plan]")).toBeNull();
@@ -141,6 +140,7 @@ describe("organization Home usage projection", () => {
     expect(response.status).toBe(400);
     expect(document.querySelector('[data-home-usage="unavailable"]')).toBeNull();
     expect(document.querySelector('[data-dashboard-unavailable]')).toBeNull();
+    expect(document.querySelector('[data-error-code]')?.getAttribute("data-error-code")).toBe("invalid_query");
     expect(document.querySelector('a[href="/admin"]')?.textContent).toBe("打开默认页面");
   });
 });

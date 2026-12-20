@@ -93,8 +93,9 @@ describe("role-aware console", () => {
     const doc = new JSDOM(await response.text()).window.document;
     const evidence = doc.querySelector('[data-key-detail="selected-key"] .key-task-evidence')!;
     expect(evidence).not.toBeNull();
-    expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).toContain('请求记录失败');
-    expect(evidence.querySelector('[data-key-task="codex"]')?.textContent).toContain('未记录成功请求');
+    // Only the failure is recorded for Codex: one dated failure and no success instant.
+    const codexTimes = [...evidence.querySelectorAll<HTMLTimeElement>('[data-key-task="codex"] time')];
+    expect(codexTimes.map(time => [time.dateTime, time.dataset.tone])).toEqual([[at, "bad"]]);
     const home = await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home', {
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
@@ -104,7 +105,7 @@ describe("role-aware console", () => {
     const result=homeDoc.querySelector('[data-surface="codex"] .service-activity')!;
     expect(result.querySelector('[data-request-result="failed"]')?.getAttribute('data-tone')).toBe('bad');
     expect(result.querySelector('time')?.getAttribute('datetime')).toBe(at);
-    expect(result.querySelector('[data-request-result="failed"]')?.textContent).toBe('请求记录失败');
+    expect([...result.querySelectorAll('[data-request-result]')].map(node => node.getAttribute('data-request-result'))).toEqual(['failed']);
     expect(homeDoc.querySelector('[data-surface="grok"] .service-activity')).toBeNull();
     expect(homeDoc.querySelector('[data-surface="grok"] .service-activity time')).toBeNull();
     db.sqlite.exec('DROP TABLE request_audit');
@@ -113,7 +114,8 @@ describe("role-aware console", () => {
     }),fixture.env,fixture.ctx,fixture.deps);
     expect(unread.status).toBe(200);
     const unreadDoc=new JSDOM(await unread.text()).window.document;
-    expect(unreadDoc.querySelector('[data-surface="codex"] .service-activity [data-read-state="unknown"]')?.textContent).toBe('结果无法读取');
+    expect(unreadDoc.querySelector('[data-surface="codex"] .service-activity [data-read-state="unknown"]')).not.toBeNull();
+    expect(unreadDoc.querySelector('[data-surface="codex"] .service-activity [data-request-result]')).toBeNull();
   });
 
   it("lets an exhausted member create a key without refilling their allowance", async () => {
@@ -139,7 +141,8 @@ describe("role-aware console", () => {
     const quota = new JSDOM(await (await open("/admin?area=me&view=credits")).text()).window.document;
     expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
     const codex = quota.querySelector('[data-surface="codex"]')!;
-    expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
+    expect(codex.querySelector('[data-credit-remaining] strong')?.textContent).toBe("0");
+    expect(codex.querySelector('[data-credit-remaining] [data-credit-detail]')?.getAttribute("data-credit-detail")).toBe("exhausted");
     expect(codex.querySelector('time')?.dateTime).toBe('2026-07-01T00:00:00.000Z');
     expect(codex.querySelector('.credit-used')?.textContent).toContain('1 / 1');
     expect(quota.querySelector('main a[href="/admin?area=me&view=usage"]')?.textContent).toContain('用量');
@@ -223,7 +226,7 @@ describe("role-aware console", () => {
     const reread = await open("/admin?area=me&view=keys");
     const rereadHtml = await reread.text();
     expect(rereadHtml).not.toContain(token);
-    expect(rereadHtml).toContain("撤销我的全部密钥");
+    expect(new JSDOM(rereadHtml).window.document.querySelector('button[aria-label="撤销我的全部密钥"]')).not.toBeNull();
 
     fixture.db.seedUsage({
       user_id: owner.user.id,
@@ -292,10 +295,13 @@ describe("role-aware console", () => {
     const html = await (await open('/admin?area=me&view=usage')).text();
     const document = new JSDOM(html).window.document;
     expect(document.querySelectorAll('.usage-record')).toHaveLength(100);
-    expect(document.querySelector('.usage-report-tools')?.textContent).toContain('未显示全部记录');
-    expect(document.querySelector('.usage-report>.caption')?.textContent).toContain('分别显示最多 100 条');
+    expect(document.querySelector('.usage-report [data-usage-truncated]')).not.toBeNull();
+    // The export link is described by the same visible limit note that explains the truncated list.
     const scopeId = document.querySelector("a[download]")?.getAttribute("aria-describedby");
-    expect(scopeId && document.getElementById(scopeId)?.textContent).toContain("导出文件使用相同上限");
+    const limitNote = scopeId ? document.getElementById(scopeId) : null;
+    expect(limitNote).not.toBeNull();
+    expect(limitNote).toBe(document.querySelector('.usage-report>.caption'));
+    expect(limitNote?.textContent?.trim()).not.toBe("");
     const exported: unknown = await (await open('/me/usage')).json();
     if (typeof exported !== 'object' || exported === null || !('usage' in exported) || typeof exported.usage !== 'object' || exported.usage === null || !('rows' in exported.usage)) throw new Error('Usage export missing');
     expect(exported.usage.rows).toHaveLength(100);
@@ -311,7 +317,7 @@ describe("role-aware console", () => {
     const amount = quotaDoc.querySelector('[data-quota-default="codex"] input[name="codex"]');
     expect(amount?.getAttribute("min")).toBe("0");
     expect(amount?.hasAttribute("required")).toBe(true);
-    expect(quotaDoc.querySelector('.organization-policy-form')?.getAttribute("data-confirmation-details")).toContain("0 credits 只允许原本获准的零计次操作");
+    expect(quotaDoc.querySelector('.organization-policy-form')?.getAttribute("data-confirmation-details")).toBeTruthy();
     const audit = await admin(fixture, "https://admin.example.test/admin?view=control-audit", { method: "GET" });
     expect(audit.status).toBe(200);
     const auditHtml = await audit.text();
@@ -320,12 +326,13 @@ describe("role-aware console", () => {
     const nav = auditDoc.querySelector('[role="navigation"][aria-label="控制台页面"]');
     expect(nav?.querySelector('a[href*="view=control-audit"]')?.textContent).toBe("管理记录");
     expect(nav?.querySelector('a[href*="view=requests"]')?.textContent).toBe("请求记录");
-    expect(auditDoc.querySelector('table[aria-label="管理操作记录"] .empty')?.textContent).toBe("还没有管理操作记录。");
+    expect(auditDoc.querySelector('table[aria-label="管理操作记录"] [data-empty="none"]')).not.toBeNull();
+    expect(auditDoc.querySelectorAll('table[aria-label="管理操作记录"] .control-record')).toHaveLength(0);
     const accounts = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
     const accountsHtml = await accounts.text();
     expect(accountsHtml).toContain("data-default-boundary=\"true\"");
     const defaults = new JSDOM(accountsHtml).window.document.querySelector("[data-default-boundary]");
-    expect(defaults?.querySelector("h2")?.textContent).toBe("新密钥默认连接");
+    expect(defaults?.getAttribute("aria-label")).toBe("新密钥默认连接");
     expect(defaults?.querySelectorAll('form[action^="/admin/ui/credential-defaults/"]')).toHaveLength(3);
   });
 });

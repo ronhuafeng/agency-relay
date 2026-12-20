@@ -63,7 +63,7 @@ test("discarding an organization draft allows the next changed quiet read", asyn
   await page.locator("main#content").focus();
   worker.setQuotaDefault("grok", 90); worker.advanceClock(120000);
   await page.clock.fastForward(120000);
-  await expect(page.locator("[data-console-status]")).toHaveText("有新数据");
+  await expect(page.locator("[data-console-status]")).toHaveAttribute("data-state", "stale");
   await page.getByRole("button", { name: "放弃修改", exact: true }).click();
   await expect(page.locator('[data-quota-default="codex"]').getByRole("spinbutton")).toHaveValue(initial);
   await expect(page.locator("[data-draft-state]")).toBeHidden();

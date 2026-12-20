@@ -47,7 +47,7 @@ test('a stopped management wait remains unknown when the next foreground read re
   const recovery=page.locator('[data-console-recovery]');
   await expect(recovery).toHaveAttribute('data-recovery-state','login');
   await expect(recovery.locator('[data-console-outcome]')).toHaveAttribute('data-console-outcome','unknown');
-  await expect(recovery).toContainText('可能已经执行');
+  await expect(recovery).toContainText('结果尚未确认');
   await expect(recovery.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
   await expect(recovery.getByRole('heading',{level:1})).toBeFocused();
   expect(await page.locator('[data-slot=sidebar-wrapper],[data-console-email],[data-ui-props],form,[data-one-time-key],[data-created-token]').count()).toBe(0);

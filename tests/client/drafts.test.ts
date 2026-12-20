@@ -12,7 +12,7 @@ describe("non-secret in-document drafts", () => {
   it("restores only allowlisted controls to the same action", () => {
     const original = form(); drafts = createDrafts(); drafts.restore(document);
     element('[name="email"]', HTMLInputElement).value = "alex@example.test"; element('[name="callback_url"]', HTMLInputElement).value = "synthetic-private"; drafts.capture(document);
-    form(); expect(drafts.restore(document)).toBe(false); expect(element('[name="email"]', HTMLInputElement).value).toBe("alex@example.test"); expect(element('[name="callback_url"]', HTMLInputElement).value).toBe(""); expect(document.body.textContent).toContain("有未保存的修改");
+    form(); expect(drafts.restore(document)).toBe(false); expect(element('[name="email"]', HTMLInputElement).value).toBe("alex@example.test"); expect(element('[name="callback_url"]', HTMLInputElement).value).toBe(""); expect(document.querySelector<HTMLElement>("[data-draft-state]")?.hidden).toBe(false);
     expect(original.isConnected).toBe(false);
   });
   it("drops a draft if the server baseline changed", () => {

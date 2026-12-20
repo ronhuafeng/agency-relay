@@ -41,7 +41,7 @@ test.describe("Personal usage at phone width", () => {
       separated:true, periodBeforeChart:true, legendAfterMetric:true, plotVisible:true, breakdownAfterPlot:true});
     const totals = page.locator('[aria-label="范围合计"]');
     await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
-    await expect(page.getByRole("complementary", {name: "计量完整性"})).toContainText("6 次未记录令牌");
+    await expect(page.getByRole("complementary", {name: "计量完整性"})).toHaveAttribute("data-unrecorded-tokens", "6");
     await metric.selectOption("starts");
     await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
     await page.getByRole("searchbox").fill("gpt-5.5");
@@ -220,7 +220,7 @@ test.describe('personal native empty and unavailable usage', () => {
     await page.goto('/admin?area=me&view=usage&range=7d');
     await expect(page.locator('[data-trend-empty]')).toHaveCount(1);
     await expect(page.locator('#usage-trends [aria-label^=分组柱状图]')).toHaveCount(0);
-    await expect(page.locator('#usage-trends')).toContainText('暂无用量记录');
+    await expect(page.locator('#usage-trends [data-trend-empty]')).toHaveAttribute('data-trend-empty', 'none');
     expect(await page.locator('[data-trend-plan]').count()).toBe(0);
     await expect(page.locator('[data-trend-empty]')).toContainText('2026-06-18 至 2026-06-24 UTC');
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();

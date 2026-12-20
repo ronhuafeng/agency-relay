@@ -63,14 +63,14 @@ function RouteFacts({route}: {route: RouteRow}) {
   return <>
     <p><code className="route-path" data-route-path="">{methodLabel(route)} {route.path}</code><span className="record-subline">{route.hostname}</span></p>
     <dl className="admin-facts">
-      <div><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{formatOperatorInstantOrDash(route.last_failure_at)}</time></dd></div>
-      <div><dt>{route.protocol === "openai/codex" ? "最近 HTTP 接受" : "最近记录成功"}</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
-      <div><dt>需要的授权</dt><dd>{route.grantLabel}{route.personalOnly && <span className="record-subline" data-route-personal-only="">仅限个人连接</span>}<code className="record-subline">{route.grant}</code></dd></div>
-      <div><dt>上游连接类型</dt><dd>{route.slotLabel}</dd></div>
-      <div><dt>上游路径</dt><dd><code className="route-path" data-route-upstream-path="">{route.upstreamPath}</code><span className="record-subline">{UPSTREAMS[route.upstream].origin}</span></dd></div>
-      <div><dt>出口</dt><dd data-route-egress={route.egress}>{EGRESS_LABEL[route.egress]}</dd></div>
-      {route.evidence && <div><dt>验证状态</dt><dd data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</dd></div>}
-      {route.aliases.length > 0 && <div><dt>也接受</dt><dd>{route.aliases.map(alias => <code key={alias} className="route-path" data-route-alias="">{alias}</code>)}</dd></div>}
+      <div data-route-fact="last-failure"><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{formatOperatorInstantOrDash(route.last_failure_at)}</time></dd></div>
+      <div data-route-fact="last-success"><dt>{route.protocol === "openai/codex" ? "最近 HTTP 接受" : "最近记录成功"}</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
+      <div data-route-fact="grant"><dt>需要的授权</dt><dd>{route.grantLabel}{route.personalOnly && <span className="record-subline" data-route-personal-only="">仅限个人连接</span>}<code className="record-subline">{route.grant}</code></dd></div>
+      <div data-route-fact="slot"><dt>上游连接类型</dt><dd>{route.slotLabel}</dd></div>
+      <div data-route-fact="upstream-path"><dt>上游路径</dt><dd><code className="route-path" data-route-upstream-path="">{route.upstreamPath}</code><span className="record-subline">{UPSTREAMS[route.upstream].origin}</span></dd></div>
+      <div data-route-fact="egress"><dt>出口</dt><dd data-route-egress={route.egress}>{EGRESS_LABEL[route.egress]}</dd></div>
+      {route.evidence && <div data-route-fact="evidence"><dt>验证状态</dt><dd data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</dd></div>}
+      {route.aliases.length > 0 && <div data-route-fact="aliases"><dt>也接受</dt><dd>{route.aliases.map(alias => <code key={alias} className="route-path" data-route-alias="">{alias}</code>)}</dd></div>}
     </dl>
     <a className="action-link" data-dashboard-link="" href={adminHref("requests", {audit_plan: route.id}, "request-history")}>查看此路由的请求</a>
     {route.last_failure_at && <a className="action-link" data-dashboard-link="" href={adminHref("requests", {audit_plan: route.id, audit_result: "error"}, "request-history")}>只看失败请求</a>}
@@ -93,6 +93,13 @@ function egressSummary(routes: readonly RouteRow[]): string {
   const egresses = [...new Set(routes.map(route => route.egress))];
   return egresses.map(egress => `${transportsLabel(routes.filter(route => route.egress === egress))} ${EGRESS_LABEL[egress]}`).join("；") + "。";
 }
+
+/** The authority each scope note states, exposed as `data-route-authority`. */
+const PROTOCOL_AUTHORITY: Record<IngressProtocol, string> = {
+  "openai/codex": "acceptance-only",
+  "xai/api": "team-shared",
+  "xai/grok": "owner-checked"
+};
 
 const PROTOCOL_SCOPE: Record<IngressProtocol, string> = {
   "openai/codex": "HTTP 已接受表示上游已接收请求。任务是否完成，请在客户端核对终态。",
@@ -121,7 +128,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
       <p className="field-help" data-route-egress-summary="">{egressSummary(routes)}</p>
       <Verification upstream={upstream}/>
       {services.map(([protocol, service]) =>
-        <p key={protocol} className="field-help" data-route-scope={protocol}>{services.length > 1 ? `${service}：` : ""}{PROTOCOL_SCOPE[protocol]}</p>)}
+        <p key={protocol} className="field-help" data-route-scope={protocol} data-route-authority={PROTOCOL_AUTHORITY[protocol]}>{services.length > 1 ? `${service}：` : ""}{PROTOCOL_SCOPE[protocol]}</p>)}
       <div className="route-inspection-grid" onInput={event => {
         if (event.target instanceof HTMLInputElement && event.target.matches("[data-visible-row-filter-input]")) {
           setQuery(event.target.value.trim().normalize("NFKC").toLocaleLowerCase());
@@ -144,7 +151,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
                   </span>}
                 </TableCell>
                 <TableCell role="cell">{route.grantLabel}</TableCell>
-                <TableCell role="cell"><Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`}>{healthLabel(health, route.protocol)}</Badge></TableCell>
+                <TableCell role="cell"><Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`} data-route-health={health}>{healthLabel(health, route.protocol)}</Badge></TableCell>
                 <TableCell role="cell"><InfoPopover id={`route-info-${upstream}-${encodeURIComponent(route.id)}`} label="请求与授权详情" iconOnly>
                   <RouteFacts route={route}/>
                 </InfoPopover></TableCell>

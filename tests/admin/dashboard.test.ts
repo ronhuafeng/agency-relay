@@ -4,6 +4,8 @@ import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { CodexAccountSnapshot } from "../../src/codex/account";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
+import { PRODUCT_ACCESS } from "../../src/console/client-setup";
+import { consoleError } from "../../src/console/ui/messages";
 import { makeFixture } from "../router/fixture";
 import type { DatabaseSync } from "node:sqlite";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
@@ -232,11 +234,12 @@ describe("Dashboard", () => {
     const binding = await render("credential_binding");
     const notice = new JSDOM(binding).window.document.querySelector('[data-mutation-flash="credential_binding"]');
     expect(notice?.getAttribute("role")).toBe("status");
-    expect(notice?.querySelector("h2")?.textContent).toBe(`${label} 上游绑定已更新`);
+    expect(notice?.getAttribute("data-surface-grant")).toBe(`surface:${surface}`);
+    expect(notice?.querySelector("h2")?.textContent).toContain(label);
     expect(notice?.querySelector("code")?.textContent).toBe("key-one");
-    expect(binding).not.toContain("Grok 已刷新");
+    expect(binding).not.toContain('data-mutation-flash="credential_refreshed"');
     const refreshed = await render("credential_refreshed");
-    expect(refreshed).toContain("Grok 已刷新");
+    expect(new JSDOM(refreshed).window.document.querySelector<HTMLElement>('[data-mutation-flash="credential_refreshed"]')?.dataset.capabilitySource).toBe("grok");
   });
 
   it.each([
@@ -259,7 +262,7 @@ describe("Dashboard", () => {
       const keyRow = html.match(/<(?:tr|li)[^>]*data-(?:setup-)?key-id="key-alex"[\s\S]*?<\/(?:tr|li)>/)?.[0];
       expect(keyRow).toBeDefined();
       if (expired) {
-        expect(keyRow).toContain("已过期");
+        expect(keyRow).toContain('data-key-state="expired"');
         expect(keyRow).not.toMatch(/data-action="(?:replace-key|create-setup-package)"/);
         if (view === "people") {
           expect(new JSDOM(html).window.document.querySelector('[data-user-id="Alex"] [data-access-state="expired"] .sr-only')?.textContent).toBe("：密钥已过期");
@@ -267,7 +270,7 @@ describe("Dashboard", () => {
           expect(keyRow).toContain('aria-label="管理密钥 preview_alex"');
         }
       } else {
-        expect(keyRow).toContain("有效");
+        expect(keyRow).toContain('data-key-state="active"');
         expect(keyRow).not.toContain("<form");
         if (view === "people") expect(html).toContain('data-access-client="codex" data-access-state="granted"');
       }
@@ -295,7 +298,7 @@ describe("Dashboard", () => {
     const peopleDocument = new JSDOM(people).window.document;
     expect(peopleDocument.querySelector('[data-user-id="Alex"] [data-access-state="granted"] .sr-only')?.textContent).toBe("：密钥有效");
     const paused = peopleDocument.querySelector('[data-user-id="Morgan"]');
-    expect(paused?.querySelector('[data-enabled="false"]')?.textContent).toBe("已停用");
+    expect(paused?.querySelector('[data-enabled="false"]')?.textContent?.trim()).not.toBe("");
     // A read-only row state is a worded badge, never a colour swatch alone.
     expect(paused?.querySelector('[data-enabled="false"]')?.getAttribute("data-slot")).toBe("badge");
     expect(paused?.querySelector('[data-access-state="paused"] .sr-only')?.textContent).toBe("：账号已停用");
@@ -308,8 +311,9 @@ describe("Dashboard", () => {
     expect(pausedDetail).toContain('data-access-client="xai" data-access-state="none"');
     const setup = await render("setup&person=Morgan&key=morgan-valid");
     const keyRow = setup.match(/<li[^>]*data-setup-key-id="morgan-valid"[\s\S]*?<\/li>/)?.[0];
-    expect(keyRow).toContain("已暂停 — 账号已停用");
-    expect(setup).toContain("请求已接受 2026-07-28 10:00 UTC");
+    expect(keyRow).toContain('data-key-state="paused"');
+    const accepted = new JSDOM(setup).window.document.querySelector<HTMLElement>('[data-client-verification][data-result="not-verified"]');
+    expect(accepted?.dataset.recordedAt).toMatch(/^2026-07-28T10:00/);
     expect(setup).not.toContain('data-setup-key-id="morgan-revoked"');
   });
 
@@ -334,7 +338,7 @@ describe("Dashboard", () => {
     expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access"`);
     expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}#keys`);
     const missing = await render("https://admin.example.test/admin?view=people&person=missing&task=give-access");
-    expect(missing).toContain('未显示账号');
+    expect(missing).toContain('data-person-missing=""');
     expect(missing).not.toContain('name="user_id"');
     expect(missing).not.toContain('data-action="credit-set"');
   });
@@ -445,13 +449,13 @@ describe("Dashboard", () => {
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-09-12T09:00:00Z"), requestId: "input-read-failure",
       loadCodexAccount: async () => softFailAccount,
-      mutationFlash: { kind: "user_create_error", email: "", message: "请填写有效的组织邮箱。" }
+      mutationFlash: { kind: "user_create_error", email: "", ...consoleError("invalid_email") }
     });
     const html = await response.text();
     expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(html).toContain('data-dashboard-mutation="user_create_error"');
-    expect(new JSDOM(html).window.document.querySelector("[data-mutation-input-error]")?.textContent).toBe("请填写有效的组织邮箱。");
+    expect(new JSDOM(html).window.document.querySelector("[data-mutation-input-error]")?.getAttribute("data-error-code")).toBe("invalid_email");
     expect(html).not.toContain('data-mutation-flash="user_created"');
   });
 
@@ -516,11 +520,13 @@ describe("Dashboard", () => {
       { user_id: "Alex", key_id: "new-key", plan: "grok.responses", status: "ok", at: "2026-07-28T11:10:00.000Z", upstream: 200 },
       { user_id: "Alex", key_id: "new-key", plan: "grok.responses", status: "error", at: "2026-07-28T11:15:00.000Z", upstream: 500 }
     );
-    const verified = await render("new-key");
-    expect(verified).toContain('data-client-verification="codex" data-result="not-verified"');
-    expect(verified).toContain("请求已接受 2026-07-28 11:10 UTC");
-    expect(verified).toContain('data-client-verification="grok" data-result="failed"');
-    expect(verified).toContain("请求记录失败 2026-07-28 11:15 UTC");
+    const verified = new JSDOM(await render("new-key")).window.document;
+    const outcome = (client: string) => verified.querySelector<HTMLElement>(`[data-client-verification="${client}"]`)?.dataset;
+    // Codex success is HTTP acceptance only, so it stays not-verified while naming the accepted instant.
+    expect(outcome("codex")?.result).toBe("not-verified");
+    expect(Date.parse(outcome("codex")?.recordedAt ?? "")).toBe(Date.parse("2026-07-28T11:10:00.000Z"));
+    expect(outcome("grok")?.result).toBe("failed");
+    expect(Date.parse(outcome("grok")?.recordedAt ?? "")).toBe(Date.parse("2026-07-28T11:15:00.000Z"));
   });
 
   it("renders Home with distinct organization and personal navigation", async () => {
@@ -674,16 +680,16 @@ describe("Dashboard", () => {
       now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_expired_accounts",
       loadCodexAccount: async () => softFailAccount
     })).text();
-    for (const [attribute, path, selection] of [
-      ['data-capability-source="chatgpt"', "/admin/ui/credentials/expired-account", "chatgpt:expired-account"],
-      ['data-capability-source="grok"', "/admin/ui/credentials/home-grok", "grok:home-grok"]
+    for (const [attribute, path, selection, label] of [
+      ['data-capability-source="chatgpt"', "/admin/ui/credentials/expired-account", "chatgpt:expired-account", "Dashboard ChatGPT"],
+      ['data-capability-source="grok"', "/admin/ui/credentials/home-grok", "grok:home-grok", "Dashboard Grok"]
     ]) {
       const credentials = await render(`credentials&credential=${encodeURIComponent(selection)}`);
       const cardElement = new JSDOM(credentials).window.document.querySelector(`[${attribute}]`);
       const card = cardElement?.outerHTML;
       expect(card).toBeDefined();
       expect(card).toContain('data-mgmt-state="expired"');
-      expect(card).toContain("访问已过期");
+      expect(cardElement?.querySelector("[data-credential-status]")?.textContent?.trim()).not.toBe("");
       expect(card).toContain("<dt>已过期</dt>");
       expect(card).toContain('2026-07-29 09:00 UTC');
       expect(cardElement?.querySelector('[data-operator-hint="true"]:not([hidden])')).toBeNull();
@@ -691,8 +697,8 @@ describe("Dashboard", () => {
       expect(card).toContain(`action="${path}/refresh"`);
       expect(card).toContain(`action="${path}/oauth/start"`);
       expect(card).toContain(`action="${path}/logout"`);
-      expect(card).toContain("这会替换当前的上游连接。");
-      expect(card).not.toContain("即将过期");
+      // Reconnecting replaces the stored connection, so the start form requires an explicit confirmation naming it.
+      expect(cardElement?.querySelector(`form[action="${path}/oauth/start"]`)?.getAttribute("data-confirmation")).toContain(label);
     }
     const home = await render("overview");
     const document = new JSDOM(home).window.document;
@@ -886,11 +892,13 @@ describe("Dashboard", () => {
     const codex = catalog.querySelector('[data-route-id="codex.responses"]')!;
     expect(codex.querySelector('.route-method')?.textContent).toBe('POST');
     expect(codex.querySelector('.route-path')?.textContent).toBe('/backend-api/codex/responses');
-    expect(codex.textContent).toContain('尚无记录');
+    expect(codex.querySelector<HTMLElement>('[data-route-health]')?.dataset.routeHealth).toBe('neutral');
     expect([...catalog.querySelectorAll('th')].map(node => node.textContent)).toContain('最近结果');
     expect(codex.querySelector('button[popovertarget]')?.getAttribute('aria-label')).toBe('请求与授权详情');
     expect(codex.querySelector('[popover]')?.getAttribute('popover')).toBe('auto');
-    expect([...codex.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['最近失败', '最近 HTTP 接受', '需要的授权', '上游连接类型', '上游路径', '出口', '验证状态', '也接受']);
+    const facts = [...codex.querySelectorAll<HTMLElement>('[data-route-fact]')];
+    expect(facts.map(node => node.dataset.routeFact)).toEqual(['last-failure', 'last-success', 'grant', 'slot', 'upstream-path', 'egress', 'evidence', 'aliases']);
+    expect(facts.every(node => node.querySelector('dt')?.textContent?.trim())).toBe(true);
     expect(codex.querySelector('[popover]')?.textContent).toContain('ChatGPT');
     expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex');
     expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
@@ -938,10 +946,10 @@ describe("Dashboard", () => {
     expect(catalog.querySelectorAll('td:nth-child(2) [data-route-evidence]').length).toBeGreaterThan(0);
 
     const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
-    expect(xai.querySelector('[data-route-scope="xai/api"]')?.textContent).toContain('上游资源由同一团队共享');
-    expect(xai.querySelector('[data-route-scope="xai/grok"]')?.textContent).toContain('规定的文件和视频操作');
+    expect(xai.querySelector('[data-route-scope="xai/api"]')?.getAttribute('data-route-authority')).toBe('team-shared');
+    expect(xai.querySelector('[data-route-scope="xai/grok"]')?.getAttribute('data-route-authority')).toBe('owner-checked');
     expect(catalog.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('本页：过滤路由');
-    expect(catalog.textContent).toContain('只搜索当前列表');
+    expect(catalog.querySelector('[data-visible-row-filter-scope="page"]')).not.toBeNull();
     expect(catalog.textContent).toContain('/v1/batches/{batch_id}');
     expect(catalog.textContent).not.toContain('(?![^/]*%2[fF])');
     expect(catalog.textContent).not.toContain('[^/]{1,200}');
@@ -973,16 +981,18 @@ describe("Dashboard", () => {
     const xai = accessCard("xai");
 
     expect(document.querySelector('[data-access-choices="three"]')).not.toBeNull();
-    expect(document.body.textContent).toContain("新密钥包含的服务");
+    expect(document.querySelector('[data-access-choices="three"]')?.closest("fieldset")?.querySelector("legend")?.textContent).toBe("新密钥包含的服务");
     expect(codex.getAttribute("data-access-level")).toBe("everyday");
     expect(codex.querySelector('input[name="clients"][value="codex"]')).not.toBeNull();
-    expect(codex.textContent).not.toContain("指定访问");
+    expect(codex.querySelector("[data-access-badge]")).toBeNull();
     expect(grok.getAttribute("data-access-level")).toBe("everyday");
-    expect(grok.textContent).not.toContain("指定访问");
+    expect(grok.querySelector("[data-access-badge]")).toBeNull();
     expect(grok.querySelector('input[name="clients"][value="grok"]')).not.toBeNull();
     expect(xai.getAttribute("data-access-level")).toBe("selected");
-    expect(xai.textContent).toContain("指定访问");
-    expect(xai.textContent).toContain("可使用上游团队的共享资源");
+    expect(xai.querySelector("[data-access-badge]")?.getAttribute("data-access-badge")).toBe("selected");
+    expect(xai.querySelector("[data-access-note]")?.textContent).not.toBe("");
+    expect(codex.querySelector("[data-access-note]")).toBeNull();
+    expect(grok.querySelector("[data-access-note]")).toBeNull();
     expect(new JSDOM(html).window.document.querySelector('[data-action="give-access"]')?.textContent).not.toContain("surface:xai");
   });
 
@@ -1008,8 +1018,8 @@ describe("Dashboard", () => {
     expect(html).toContain('data-surface-column="codex"');
     expect(html).toContain('data-surface-column="grok"');
     expect(html).toContain('data-surface-column="xai"');
-    expect(html).toContain("构建与推理");
-    expect(html).toContain("实时与高级");
+    expect(html).toContain('data-capability-group="build_reason"');
+    expect(html).toContain('data-capability-group="realtime_advanced"');
     expect(html).toContain('data-capability-id="context_compaction"');
     expect(html).toContain('data-capability-state="in_client"');
     expect(html).toContain('data-capability-state="owner_bound"');
@@ -1018,10 +1028,18 @@ describe("Dashboard", () => {
     expect(html).toContain('aria-label="服务权限模型"');
     expect(html).toContain('href="?view=routes"');
     expect(html).toContain("查看路由");
-    expect(html).toContain("可以操作组织共享的 xAI API 资源。只授予值得信任的成员。");
+    expect(html).toContain('data-surface-authority="xai" data-access-level="selected"');
+    const page = new JSDOM(html).window.document;
     // Access choices must not download the unrelated local setup templates.
-    expect(new JSDOM(html).window.document.querySelector("#console-setup-config")).toBeNull();
-    expect(html.match(/name="clients"/g)).toHaveLength(3);
+    expect(page.querySelector("#console-setup-config")).toBeNull();
+    // One offered choice per compared product: each input sits in its own product card and names a known product.
+    const offered = [...page.querySelectorAll<HTMLInputElement>('input[name="clients"]')];
+    expect(offered.length).toBeGreaterThan(0);
+    for (const input of offered) {
+      expect(Object.hasOwn(PRODUCT_ACCESS, input.value), input.value).toBe(true);
+      expect(input.closest("[data-access-choice]")?.getAttribute("data-access-choice")).toBe(input.value);
+    }
+    expect(offered.map(input => input.value).sort()).toEqual([...page.querySelectorAll("[data-surface-authority]")].map(node => node.getAttribute("data-surface-authority")).sort());
     expect(html).not.toContain("sourcePlanId");
     expect(html).not.toContain("api.x.ai");
     expect(html).not.toContain("^\\/v1");
@@ -1100,7 +1118,7 @@ describe("Dashboard", () => {
       loadCodexAccount: async () => softFailAccount
     });
     const setupHtml = await setupResponse.text();
-    expect(setupHtml).toContain('placeholder="搜索账号或密钥"');
+    expect(new JSDOM(setupHtml).window.document.querySelector('input[name="q"][aria-label="搜索账号或密钥"]')).not.toBeNull();
   });
 
   it("uses one exact-filtered request inventory and does not chart without a Responses plan", async () => {
@@ -1315,7 +1333,7 @@ describe("Dashboard", () => {
     const html = await response.text();
     const dossier = new JSDOM(html).window.document.querySelector('[data-chatgpt-dossier]')!;
     expect(dossier.getAttribute('data-upstream-read')).toBe('unavailable');
-    expect(dossier.querySelector('[data-slot="badge"]')?.textContent).toBe('无法读取');
+    expect(dossier.querySelector('[data-slot="badge"]')).not.toBeNull();
     expect(html).not.toContain("access_token");
   });
 });

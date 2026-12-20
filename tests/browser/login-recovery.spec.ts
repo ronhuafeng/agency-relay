@@ -180,13 +180,13 @@ test('callback recovery identifies who can resolve the failure and preserves the
   await context.clearCookies();
   await page.goto('/login/callback');
   await expect(page.getByRole('heading', {name:'登录未完成'})).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('在当前浏览器重新发起登录');
+  await expect(page.getByRole('alert')).toHaveAttribute('data-error-code', 'restart');
   await expect(page.getByRole('button', {name:'使用飞书继续'})).toBeVisible();
 
   const target = '/admin?area=me&view=credits';
   await page.goto('/login?' + new URLSearchParams({error:'user_inactive', return:target}));
   await expect(page.getByRole('heading', {name:'需要管理员处理'})).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('请管理员重新启用');
+  await expect(page.getByRole('alert')).toHaveAttribute('data-error-code', 'user_inactive');
   await expect(page.getByRole('button', {name:'处理后重新登录'})).toBeVisible();
   await expect(page.locator('form')).toHaveAttribute('action', '/login?' + new URLSearchParams({return:target}));
 

@@ -34,7 +34,7 @@ describe("fresh in-document task navigation", () => {
   it("keeps previous data on network failure and offers a retry", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network"))); start(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error"));
-    expect(document.querySelector("main")?.dataset.dashboardView).toBe("people"); expect(document.body.textContent).toContain("仍显示上次的数据");
+    expect(document.querySelector("main")?.dataset.dashboardView).toBe("people"); expect(element("[data-dashboard-notice] a", HTMLAnchorElement).search).toBe("?view=credentials");
     expect(element("[data-dashboard-notice] a", HTMLAnchorElement).textContent).toBe("重试");
   });
   it("discards unverified state and reopens the exact failed read without replaying writes", async () => {
@@ -70,16 +70,17 @@ describe("fresh in-document task navigation", () => {
   });
   it("clears private content on confirmed session expiry and offers login recovery", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "admin_auth_required"}}), {status: 403}))); start(); element("#task-account-link", HTMLAnchorElement).click();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("登录状态无法验证"));
-    expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/login"); expect(location.search).toBe("?view=people");
+    await vi.waitFor(() => expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/login"));
+    expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error"); expect(location.search).toBe("?view=people");
     expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined();
     expect(document.querySelector(".nav-rail")).toBeNull();
   });
   it("clears admin content for the authenticated member shell on a 404 admin-only route", async () => {
     vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response('<nav data-member-nav></nav><main><h1>没有这个页面</h1></main>',{status:404,headers:{"Content-Type":"text/html"}})));
     start();element("#task-account-link",HTMLAnchorElement).click();
-    await vi.waitFor(()=>expect(document.body.textContent).toContain("当前角色已改变"));
-    expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined();
+    await vi.waitFor(()=>expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined());
+    expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error");
+    expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/");
     expect(document.querySelector(".nav-rail")).toBeNull();
   });
   it.each([false, true])("checks successful member-shell role transitions before replacement (personal=%s)", async personal => {
@@ -91,10 +92,10 @@ describe("fresh in-document task navigation", () => {
     start(); element("#task-usage-link", HTMLAnchorElement).click();
     if (personal) {
       await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBe("usage"));
-      expect(document.body.textContent).not.toContain("当前角色已改变");
+      expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).not.toBe("error");
     } else {
-      await vi.waitFor(() => expect(document.body.textContent).toContain("当前角色已改变"));
-      expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined();
+      await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined());
+      expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error");
       expect(document.querySelector(".identity-person")?.textContent).toBe("");
       expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/");
     }
@@ -111,7 +112,7 @@ describe("fresh in-document task navigation", () => {
     expect(document.querySelector(".identity-role")?.textContent).toBe(currentRole);
     expect(document.querySelector<HTMLElement>(".identity")?.dataset.consoleRole).toBe(currentRole === "管理员" ? "admin" : "user");
     expect(document.querySelector(".identity-person strong")?.textContent).toBe("person@example.test");
-    expect(document.body.textContent).not.toContain("当前角色已改变");
+    expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).not.toBe("error");
   });
   it("retains a personal usage range as explicitly stale on a member-shell read failure", async () => {
     element(".shell nav", HTMLElement).setAttribute("data-member-nav", "true");
@@ -119,17 +120,18 @@ describe("fresh in-document task navigation", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('<nav data-member-nav></nav><main><h1>暂时不可用</h1></main>', {status: 503, headers: {"Content-Type": "text/html"}})));
     start(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).toBe("error"));
-    expect(document.body.textContent).toContain("仍显示旧范围 2026-06-18 至 2026-06-24 UTC");
-    expect(document.body.textContent).toContain("已过期");
-    expect(document.body.textContent).not.toContain("当前角色已改变");
-    expect(document.querySelector("[data-usage-range-label]")).not.toBeNull();
+    const retained = element("[data-usage-range-label]", HTMLElement).dataset.usageRangeLabel;
+    expect(retained).toBe("2026-06-18 至 2026-06-24 UTC");
+    expect(element("[data-dashboard-notice] [data-notice-message]", HTMLElement).textContent).toContain(retained);
+    expect(element("main", HTMLElement).dataset.dashboardView).toBe("people");
+    expect(element("[data-dashboard-notice] a", HTMLAnchorElement).search).toBe("?view=credentials");
   });
   it("still clears personal usage on confirmed session loss", async () => {
     element(".shell nav", HTMLElement).setAttribute("data-member-nav", "true");
     document.querySelector("main")?.insertAdjacentHTML("beforeend", '<section data-usage-range-label="old range">Own usage</section>');
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "user_inactive"}}), {status: 403, headers: {"Content-Type": "application/json"}})));
     start(); element("#task-account-link", HTMLAnchorElement).click();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("登录状态无法验证"));
+    await vi.waitFor(() => expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/login"));
     expect(document.querySelector("[data-usage-range-label]")).toBeNull();
   });
   it("keeps unrelated private content for an object-specific denial", async () => {
@@ -143,7 +145,7 @@ describe("fresh in-document task navigation", () => {
     start(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBe("credentials"));
     history.back();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("登录状态无法验证"));
+    await vi.waitFor(() => expect(element("[data-dashboard-notice] a", HTMLAnchorElement).pathname).toBe("/login"));
     expect(document.querySelector("main")?.dataset.dashboardView).toBeUndefined();
     expect(document.querySelector(".nav-rail")).toBeNull();
   });

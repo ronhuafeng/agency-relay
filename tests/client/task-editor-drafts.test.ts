@@ -47,7 +47,7 @@ it("makes a restored email task visible and labels a retained draft after cancel
   const email = mount.querySelector<HTMLInputElement>('[name="email"]')!;
   await act(async () => {email.value = "unfinished@example.test"; email.dispatchEvent(new Event("input",{bubbles:true})); await Promise.resolve();});
   await act(() => Array.from(mount.querySelectorAll<HTMLButtonElement>("button")).find(button=>button.textContent === "取消")!.click());
-  expect(mount.querySelector('[data-task-draft-indicator]')?.textContent).toBe("有未保存的修改");
+  expect(mount.querySelector('[data-task-draft-indicator]')?.getAttribute("role")).toBe("status");
   await act(() => root!.unmount());
   document.body.replaceChildren(); mount = document.createElement("div"); document.body.append(mount); root = createRoot(mount);
   await act(() => root!.render(createElement(TaskEditorView, {control:control("other")})));

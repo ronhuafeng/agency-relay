@@ -85,7 +85,7 @@ export function VisibleRowFilter(props: {
         {props.hideCount ? null : <span className="meta" data-visible-row-filter-count="" aria-live="polite">{props.countLabel}</span>}
         {props.action}
       </div>
-      {props.shownRowsOnly ? <p className="visible-row-filter-scope sr-only">只搜索当前列表。</p> : null}
+      {props.shownRowsOnly ? <p className="visible-row-filter-scope sr-only" data-visible-row-filter-scope="page">只搜索当前列表。</p> : null}
       <div data-visible-row-filter-table="">{props.children}</div>
       <p className="empty" data-visible-row-filter-empty="" hidden>没有匹配的记录。</p>
     </div>

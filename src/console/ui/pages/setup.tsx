@@ -44,13 +44,13 @@ function freshAccessHref(userId: string, base: string): string {
   return inventoryUrl(base, {view:"people",range:null,person:userId,task:"give-access",key:null,q:null,page:null}, "give-access");
 }
 function verificationText(client: string, verifications: readonly KeyClientVerificationRow[] | null, userId: string, keyId: string) {
-  if (!verifications) return {result:"not-verified" as const,text:"请求记录暂时无法读取"};
+  if (!verifications) return {result:"not-verified" as const,text:"请求记录暂时无法读取",at:null,readState:"unavailable" as const};
   const rows = verifications.filter(row=>row.user_id===userId && row.key_id===keyId && executionPlanPresentation(row.plan_id).clientLabel===client);
   const latestSuccess = rows.map(row=>row.last_success_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
   const latestFailure = rows.map(row=>row.last_failure_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
-  if (latestFailure && (!latestSuccess || latestFailure>latestSuccess)) return {result:"failed" as const,text:"请求记录失败 "+formatOperatorInstant(latestFailure)};
-  if (latestSuccess) return {result:rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "not-verified" as const : "works" as const,text:(rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "请求已接受 " : "请求记录成功 ")+formatOperatorInstant(latestSuccess)};
-  return {result:"not-verified" as const,text:"尚无任务请求记录"};
+  if (latestFailure && (!latestSuccess || latestFailure>latestSuccess)) return {result:"failed" as const,text:"请求记录失败 "+formatOperatorInstant(latestFailure),at:latestFailure,readState:null};
+  if (latestSuccess) return {result:rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "not-verified" as const : "works" as const,text:(rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "请求已接受 " : "请求记录成功 ")+formatOperatorInstant(latestSuccess),at:latestSuccess,readState:null};
+  return {result:"not-verified" as const,text:"尚无任务请求记录",at:null,readState:null};
 }
 function localFiles() {
   return configurationTargets(Object.values(PRODUCT_ACCESS).map(access=>access.grant));
@@ -83,11 +83,12 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const checks = model.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
   const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai");
+  const bindingState = (replaceable: boolean | null) => replaceable === null ? "unknown" : replaceable ? "replaceable" : "blocked";
   const preflight = [
-    {label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
-    {label:"服务额度政策", value:checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},
-    {label:"原绑定连接", value:checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${item.replaceable === null ? "未知" : item.replaceable ? "可换发" : "不可换发"}`).join("；") || "未知"},
-    {label:"xAI 连接授权", value:!xaiIncluded ? "此密钥未包含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
+    {fact:"account", state:person.status === "active" ? "active" : "disabled", label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
+    {fact:"quota", state:checks?.map(item => `${item.surface}:${item.entitlement}`).join(" ") || "unknown", label:"服务额度政策", value:checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},
+    {fact:"binding", state:checks?.map(item => `${item.surface}:${bindingState(item.replaceable)}`).join(" ") || "unknown", label:"原绑定连接", value:checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${item.replaceable === null ? "未知" : item.replaceable ? "可换发" : "不可换发"}`).join("；") || "未知"},
+    {fact:"xai-access", state:!xaiIncluded ? "not-included" : scoped?.xaiAllowed === true ? "granted" : scoped?.xaiAllowed === false ? "denied" : "unknown", label:"xAI 连接授权", value:!xaiIncluded ? "此密钥未包含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
   ];
   return <SetupWorkbenchIsland control={{id:"setup-workbench",localFiles:localFiles(),initialMode:held?"held":undefined,selected:{
     id:key.id,owner:person.account_kind==="service" ? `服务账号 · ${presentText(personLabel(person))}` : presentText(personLabel(person)),name:key.name ?? "未命名密钥",prefix:presentText(key.key_prefix),

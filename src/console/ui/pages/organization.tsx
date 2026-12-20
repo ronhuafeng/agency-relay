@@ -48,7 +48,7 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
             <div className="organization-policy-row" key={row.surface_grant} data-quota-default={surface} data-quota-label={surfaceTitle(surface)}>
               <Label htmlFor={id}>{surfaceTitle(surface)}<span className="sr-only"> 每月额度</span></Label>
               <div className="organization-policy-impact" id={`${id}-impact`}>
-                {affected && <strong>继承 {formatNumber(affected.inherited)} · 个人覆盖 {formatNumber(affected.overridden)}</strong>}
+                {affected && <strong data-inherited={affected.inherited} data-overridden={affected.overridden}>继承 {formatNumber(affected.inherited)} · 个人覆盖 {formatNumber(affected.overridden)}</strong>}
                 {surface === "xai" ? <><span>访问权限按上游连接单独授予</span><InfoPopover id="organization-xai-authority" label="xAI API 额度的影响" iconOnly><p>在<a href={adminHref("people")}>成员与服务</a>中为指定账号授予连接权限。此处只调整每月额度。</p></InfoPopover></> : <span>同一账号的所有 {surfaceTitle(surface)} 密钥共用</span>}</div>
               <div className="organization-policy-value"><input type="hidden" name={`expected_${surface}`} value={row.monthly_allowance}/><InputGroup><InputGroupInput id={id} aria-describedby={`${id}-impact ${id}-current`} name={surface} defaultValue={row.monthly_allowance} type="number" min="0" step="1" required inputMode="numeric"/><InputGroupAddon align="inline-end">credits / 月</InputGroupAddon></InputGroup><span className="caption" id={`${id}-current`}>当前额度：{formatNumber(row.monthly_allowance)}</span></div>
             </div>
@@ -72,18 +72,18 @@ export function ControlAuditPage({ rows, truncated = false, person }: { readonly
         <h2>{person ? "此账号的管理操作" : "组织管理操作"}</h2>
         <DashLink href={adminHref("requests", {audit_user: person})}>查看服务请求</DashLink>
       </header>
-      <VisibleRowFilter label="管理记录" placeholder="过滤当前管理记录" countLabel={`${formatNumber(rows.length)} 条`} rowCount={rows.length} shownRowsOnly action={truncated ? <Badge>最近 100 条 · 未显示全部记录</Badge> : undefined}>
+      <VisibleRowFilter label="管理记录" placeholder="过滤当前管理记录" countLabel={`${formatNumber(rows.length)} 条`} rowCount={rows.length} shownRowsOnly action={truncated ? <Badge data-truncated="">最近 100 条 · 未显示全部记录</Badge> : undefined}>
         <div className="management-table"><Table scrollLabel="管理操作记录" aria-label="管理操作记录"><TableHeader><TableRow><TableHead>操作与对象</TableHead><TableHead>操作人</TableHead><TableHead>时间 (UTC)</TableHead><TableHead>结果</TableHead><TableHead className="table-header-help"><span className="sr-only">详情</span><InfoPopover id="management-history-scope" label="记录范围" iconOnly><p>按时间倒序显示最近 100 条管理操作。对象使用当前名称，操作人保留当时的邮箱。</p><p>请求结果请查看请求记录。</p></InfoPopover></TableHead></TableRow></TableHeader><TableBody>
           {rows.length === 0
-            ? <TableRow><TableCell colSpan={5} className="empty">还没有管理操作记录。</TableCell></TableRow>
+            ? <TableRow><TableCell colSpan={5} className="empty" data-empty="none">还没有管理操作记录。</TableCell></TableRow>
             : rows.map((row, index) => (
-              <TableRow className="control-record" key={`${row.at}:${index}`}>
+              <TableRow className="control-record" key={`${row.at}:${index}`} data-audit-action={row.action}>
                 <TableCell className="control-record-object"><strong>{actionLabel(row.action)}</strong>
                 <div className="control-record-target">{row.target_href ? <DashLink className="action-link" href={row.target_href}>{presentText(recordTargetLabel(row))}</DashLink> : <span>{presentText(recordTargetLabel(row))}</span>}</div>
-                {row.xai ? <><span className="record-subline">连接 {row.xai.currentLabel ?? "当前名称不可用"}</span><span className="record-subline">{grantChange(row.xai)} · 版本 {row.xai.revision ?? "当时未记录"}</span></> : null}
+                {row.xai ? <><span className="record-subline">连接 {row.xai.currentLabel ?? "当前名称不可用"}</span><span className="record-subline" data-audit-grant-before={String(row.xai.before)} data-audit-grant-after={String(row.xai.after)} data-audit-revision={row.xai.revision ?? "unrecorded"}>{grantChange(row.xai)} · 版本 {row.xai.revision ?? "当时未记录"}</span></> : null}
                 </TableCell><TableCell className="control-record-actor">{presentText(row.actor_email ?? "未记录邮箱")}<span>{row.actor_role === "admin" ? "管理员" : row.actor_role === "user" ? "成员" : "未记录角色"}</span></TableCell>
                 <TableCell className="control-record-time"><time dateTime={row.at} title={row.at}>{formatOperatorInstantOrDash(row.at).replace(" UTC","")}</time></TableCell>
-                <TableCell className="control-record-result"><ResultBadge row={row} /></TableCell>
+                <TableCell className="control-record-result" data-audit-result={row.result} data-audit-cleanup={row.cleanup === undefined ? undefined : row.cleanup ?? "unrecorded"}><ResultBadge row={row} /></TableCell>
                 <TableCell className="control-record-detail"><InfoPopover id={`control-record-${index}`} label="操作详情" iconOnly><dl className="admin-facts"><div><dt>对象标识</dt><dd>{presentText(row.target_id || "不显示")}</dd></div><div><dt>对象类型</dt><dd>{targetTypeLabel(row)}</dd></div><div><dt>身份类型</dt><dd>{actorKindLabel(row.actor_kind)}</dd></div><div><dt>操作标识</dt><dd>{presentText(row.action)}</dd></div>
                   {row.xai ? <><div><dt>连接稳定标识</dt><dd>{row.xai.credentialId ?? "当时未记录"}</dd></div>
                     <div><dt>连接当前名称</dt><dd>{row.xai.currentLabel ?? (row.xai.credentialId ? "当前名称不可用" : "当时未记录")}</dd></div>
