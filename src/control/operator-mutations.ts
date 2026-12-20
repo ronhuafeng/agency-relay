@@ -40,7 +40,8 @@ import {
   type SurfaceCredentialSelection
 } from "../auth/bindings";
 import { getApiKeyById, getUser } from "../auth/access-store";
-import { createCredential as insertCredential, getCredential, requireCredential, type CapabilitySource, type CredentialRow } from "../auth/credentials";
+import { createCredential as insertCredential, getCredential, requireCredential, type CredentialRow } from "../auth/credentials";
+import { type CapabilitySource } from "../auth/credential-policy";
 import { operatorActor, operatorAuditStatement, type OperatorAuditEntry } from "./mutation-audit";
 import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
 import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";

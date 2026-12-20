@@ -1,7 +1,7 @@
 import { isSafePublicId } from "./return-target";
 import { personLabel } from "./format";
 import { inventoryUrl } from "./ui/href";
-import type { CapabilitySource } from "../auth/credentials";
+import type { CapabilitySource } from "../auth/credential-policy";
 
 export interface ControlAuditRow {
   readonly at: string;

@@ -5,7 +5,7 @@ import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { tokenAuthority } from "../../src/auth/token-authority-stub";
-import type { CapabilitySource } from "../../src/auth/credentials";
+import type { CapabilitySource } from "../../src/auth/credential-policy";
 import { makeFixture } from "../router/fixture";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";

@@ -4,23 +4,7 @@
  */
 import { generateId, nowIso } from "../crypto";
 import { HttpError, credentialNotFound } from "../errors";
-import { sharedCredentialSql } from "./credential-policy";
-
-/** The provider a credential authenticates to. */
-export type CapabilitySource = "chatgpt" | "grok";
-
-export const CAPABILITY_SOURCES: readonly CapabilitySource[] = ["chatgpt", "grok"];
-
-export function isCapabilitySource(value: unknown): value is CapabilitySource {
-  return value === "chatgpt" || value === "grok";
-}
-
-export type CredentialStatus =
-  | "pending_credential"
-  | "active"
-  | "reauth_required"
-  | "retiring"
-  | "revoked";
+import { CAPABILITY_SOURCES, sharedCredentialSql, type CapabilitySource, type CredentialStatus } from "./credential-policy";
 
 export interface CredentialRow {
   id: string;

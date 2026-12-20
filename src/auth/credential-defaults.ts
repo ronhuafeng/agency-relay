@@ -1,7 +1,7 @@
 import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { nowIso } from "../crypto";
 import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsable, surfaceSource, usableCredentialSql } from "./credential-policy";
-import type { CapabilitySource } from "./credentials";
+import type { CapabilitySource } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { operatorAuditStatement, type OperatorActor, type OperatorAuditGate } from "../control/mutation-audit";
 import { readTokenResult } from "./token-result";

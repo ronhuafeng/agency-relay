@@ -23,7 +23,7 @@ import { Label } from "../components/label";
 import { Switch } from "../components/switch";
 import { ObjectWorkspace, TaskClose } from "../task-workspace";
 import type { RetirementPreview } from "../../../auth/credential-defaults";
-import type { CapabilitySource } from "../../../auth/credentials";
+import type { CapabilitySource } from "../../../auth/credential-policy";
 
 // Keep identical labels distinguishable even if two ids share their suffix.
 function disambiguation(credential:{id:string;label:string}, credentials:readonly {id:string;label:string}[]) {

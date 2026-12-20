@@ -4,7 +4,7 @@ import { decryptJson, encryptJson } from "../../src/crypto";
 import { SHARED_CREDENTIAL_ID } from "../router/fixture";
 import { TokenAuthority, type TokenRecords } from "../../src/auth/token-authority";
 import { readTokenResult, type TokenResult } from "../../src/auth/token-result";
-import type { CapabilitySource } from "../../src/auth/credentials";
+import type { CapabilitySource } from "../../src/auth/credential-policy";
 import type { GrokTokenRecord } from "../../src/auth/token-records";
 import type { TokenCiphertext } from "../../src/crypto";
 import { seedCredential } from "../support/rows";

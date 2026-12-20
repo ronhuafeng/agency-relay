@@ -1,4 +1,18 @@
-import type { CapabilitySource } from "./credentials";
+/** The provider a credential authenticates to. */
+export type CapabilitySource = "chatgpt" | "grok";
+
+export const CAPABILITY_SOURCES: readonly CapabilitySource[] = ["chatgpt", "grok"];
+
+export function isCapabilitySource(value: unknown): value is CapabilitySource {
+  return value === "chatgpt" || value === "grok";
+}
+
+export type CredentialStatus =
+  | "pending_credential"
+  | "active"
+  | "reauth_required"
+  | "retiring"
+  | "revoked";
 
 /** The provider whose credentials serve a Surface: xAI is served by Grok credentials. */
 export function surfaceSource(surface: string): CapabilitySource {

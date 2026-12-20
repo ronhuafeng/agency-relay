@@ -6,7 +6,7 @@ import { memberHref } from "../member-href";
 import { personLabel } from "../format";
 import { Icon } from "./icon";
 import { surfaceSource } from "../../auth/credential-policy";
-import type { CapabilitySource } from "../../auth/credentials";
+import type { CapabilitySource } from "../../auth/credential-policy";
 
 const sourceLabel = (source: CapabilitySource): string => source === "chatgpt" ? "ChatGPT" : "Grok";
 export type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
