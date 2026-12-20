@@ -8,8 +8,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 describe("member unavailable exact GET", () => {
   it.each([false,true])("retains a 30-day usage read on failure (delegated=%s)", async delegated => {
-    let failUsage = false;
-    const db = createTestD1({onPrepare:sql => {if (failUsage && sql.includes("usage_daily")) throw new Error("Synthetic usage read unavailable");}});
+    const db = createTestD1();
     onTestFinished(() => db.close()); const fixture = makeFixture({env:{DB:db.binding}});
     const owner = await createUser(fixture,"recover@example.com");
     const actor = {kind:"admin_secret" as const,userId:null,email:null,role:null,subject:null,requestId:"setup"};
@@ -17,8 +16,9 @@ describe("member unavailable exact GET", () => {
     if (service) await commitServiceOwner(fixture.env,actor,service.id,{owner_user_id:owner.user.id,expected_revision:0},fixture.deps.now());
     const cookie = await consoleCookie(fixture,"recover@example.com");
     const path = service ? `/me/service-accounts/${service.id}?view=usage&range=30d` : "/admin?area=me&view=usage&range=30d";
-    failUsage = true;
+    const failure = db.failReads("usage_daily");
     const response = await handleRequest(new Request(`https://admin.example.test${path}`,{headers:{Cookie:`__Host-agency-console=${cookie}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-read-state="unavailable"] a')?.getAttribute("href")).toBe(path);

@@ -8,9 +8,9 @@ import { makeFixture } from "../router/fixture";
 
 const at = "2026-06-24T12:00:00.000Z";
 
-function setup(onPrepare?: (sql: string) => void) {
+function setup() {
   const reads: string[] = [];
-  const db = createTestD1({ onPrepare: sql => { reads.push(sql); onPrepare?.(sql); } });
+  const db = createTestD1({ onPrepare: sql => { reads.push(sql); } });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
   for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, login_capable: true, role: id === "admin" ? "admin" : "user", at });
@@ -163,11 +163,14 @@ describe("request completion-time interval", () => {
   });
 
   it("keeps the request table when only the interval read fails", async () => {
-    const f = setup(sql => { if (sql.includes("completion_bucket")) throw new Error("interval unavailable"); });
+    const f = setup();
+    // Only the interval aggregate reads its CTE "measured"; the request table reads request_audit directly.
+    const failure = f.db.failReads("measured");
     f.seed("visible", { request_id: "request-visible" });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const response = await f.open("/admin?view=audit&audit_plan=codex.responses");
+    expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(200);
     const document = chart(await response.text());
     expect(document.querySelector("[data-completion-state]")?.getAttribute("data-completion-state")).toBe("unavailable");

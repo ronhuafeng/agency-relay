@@ -6,9 +6,8 @@ import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 import { CODEX_AUTH_COLUMNS } from "../../src/codex/credential-store";
 
-// The two provider inventories read one table; these name each read.
+// The ChatGPT and Grok inventories read one table; this names the ChatGPT read.
 const CODEX_READ = `SELECT ${CODEX_AUTH_COLUMNS} FROM credentials`;
-const GROK_LIST = "FROM credentials WHERE capability_source = 'grok' ORDER BY";
 
 function inventoryFixture(populated = true) {
   const db = createTestD1({ onBind: (_sql, values) => {
@@ -133,11 +132,7 @@ describe("complete dashboard inventories", () => {
 
   it("keeps list, creation and person tasks readable when unrelated provider inventories fail", async () => {
     const f = inventoryFixture();
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
-    vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes(CODEX_READ) || sql.includes(GROK_LIST)) throw new Error("synthetic provider inventory failure");
-      return prepare(sql);
-    });
+    const failure = f.db.failReads("credentials");
     for (const query of ["view=access", "view=access&task=add-person", "view=access&task=add-service", "view=access&person=person-000"]) {
       const result = await f.render(query);
       expect(result.status).toBe(200);
@@ -150,6 +145,7 @@ describe("complete dashboard inventories", () => {
         expect(doc.querySelectorAll('[data-credit-surface]')).toHaveLength(3);
       }
     }
+    expect(failure.fired).toBeGreaterThan(0);
   });
 
   it("shows an unread provider as unknown while keeping a known provider binding and key operations available", async () => {
@@ -206,12 +202,9 @@ describe("complete dashboard inventories", () => {
 
   it("preserves known key coverage while a failed quota read shows no fabricated zero or policy control", async () => {
     const f = inventoryFixture();
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
-    vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("LEFT JOIN user_surface_credit_policies AS personal")) throw new Error("synthetic quota failure");
-      return prepare(sql);
-    });
+    const failure = f.db.failReads("user_surface_credit_policies");
     const result = await f.render("view=access&person=person-000&task=give-access");
+    expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(200);
     const doc = new JSDOM(result.html).window.document;
     expect(doc.querySelector('[data-key-id="key-000"]')).not.toBeNull();
@@ -305,16 +298,14 @@ describe("complete dashboard inventories", () => {
     }
   });
 
-  it.each(["FROM api_keys WHERE id", "FROM api_key_surface_credentials"])("reports unavailable when exact key data cannot be read: %s", async failure => {
+  // Earlier list reads also read api_keys; only the exact key read joins its bindings and their connections.
+  it.each(["api_key_surface_credentials", "credentials"])("reports unavailable when exact key data cannot be read: %s", async table => {
     const f = inventoryFixture();
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
-    vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes(failure)) throw new Error("private read failure");
-      return prepare(sql);
-    });
+    const failure = f.db.failReads(table);
     const result = await f.render("view=access&person=person-000&key=key-000");
+    expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     expect(result.html).toContain("data-dashboard-unavailable");
     expect(result.html).not.toContain("没有这个密钥");
@@ -397,7 +388,6 @@ describe("complete dashboard inventories", () => {
   it("keeps Setup inventory read-only and selects an exact key beyond its search and page", async () => {
     const f = inventoryFixture();
     f.enableCodexSetup();
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
     const reads = vi.spyOn(f.db.binding, "prepare");
     const list = await f.render("view=setup");
     expect(list.status).toBe(200);
@@ -420,13 +410,11 @@ describe("complete dashboard inventories", () => {
     const parent = hrefs(detail.html).find(url => url.searchParams.get("q") === "absent" && !url.searchParams.has("person") && !url.searchParams.has("task"));
     expect(parent?.searchParams.get("page")).toBe("3");
     expect(parent?.searchParams.has("range")).toBe(false);
-    reads.mockImplementation(sql => {
-      if (sql.includes("request_audit")) throw new Error("Synthetic verification failure");
-      return prepare(sql);
-    });
+    const failure = f.db.failReads("request_audit");
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
     const failed = await f.render("view=setup&person=person-000&key=key-000");
+    expect(failure.fired).toBeGreaterThan(0);
     expect(failed.status).toBe(200);
     const observation = new JSDOM(failed.html).window.document.querySelector('[data-setup-selected-key="key-000"] [data-client-verification]');
     expect(observation?.textContent).toContain("请求记录暂时无法读取");

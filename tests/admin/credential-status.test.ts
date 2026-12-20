@@ -14,16 +14,9 @@ interface StatusPayload {
 interface FailurePayload { error: { code: string } }
 
 async function fixture() {
-  let metadataFailure = false;
   let atMetadataRead: (() => void) | undefined;
   const db = createTestD1({ onPrepare: sql => {
-    if (!sql.includes("FROM credentials ORDER BY key")) return;
-    atMetadataRead?.();
-    if (metadataFailure) {
-      const error = new Error("fixture-private-message", { cause: new Error("fixture-private-cause") });
-      error.name = "fixture-private-name";
-      throw error;
-    }
+    if (sql.includes("FROM credentials ORDER BY key")) atMetadataRead?.();
   } });
   onTestFinished(() => db.close());
   const providerFetch = vi.fn(async () => { throw new Error("Status must not probe a provider"); });
@@ -54,8 +47,6 @@ async function fixture() {
       expires_at: expires, last_refresh_at: lastRefresh, at: now.toISOString() });
   };
   return { db, env, admin, member, read, seed, providerFetch, authority,
-    failMetadata: () => { metadataFailure = true; },
-    recover: () => { metadataFailure = false; atMetadataRead = undefined; },
     duringMetadata: (action: () => void) => { atMetadataRead = action; } };
 }
 
@@ -122,9 +113,10 @@ describe("administrator credential status metadata", () => {
     f.seed("present", "active");
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
-    f.failMetadata();
+    const failure = f.db.failReads("credentials");
     const failed = await f.read(f.admin, { headers: { "X-Client-Request-Id": "fixture-caller-reference" } });
     const body = await failed.json() as FailurePayload;
+    expect(failure.fired).toBeGreaterThan(0);
     expect(failed.status).toBe(500);
     expect(Object.keys(body)).toEqual(["error"]);
     expect(body.error.code).toBe("internal_error");
@@ -134,8 +126,8 @@ describe("administrator credential status metadata", () => {
     expect(log.mock.calls.flat().map(line => JSON.parse(line))).toEqual([{
       event: "internal_error_redacted", category: "internal_error", stage: "request_dispatch", error_id: reference
     }]);
-    expect(JSON.stringify([body, [...failed.headers]])).not.toContain("fixture-private");
-    f.recover();
+    expect(JSON.stringify([body, [...failed.headers]])).not.toContain(failure.message);
+    failure.restore();
     const recovered = await f.read();
     expect(recovered.status).toBe(200);
     expect((await recovered.json() as StatusPayload).accounts.map(account => account.key)).toEqual(["codex:present"]);

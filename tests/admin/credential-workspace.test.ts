@@ -15,13 +15,10 @@ const ORIGIN = "https://admin.example.test";
 const actor = {kind: "admin_secret" as const, userId: null, email: null, role: null, subject: null, requestId: "synthetic-issuance"};
 
 async function fixture() {
-  let failedRead = false;
   let failedCleanup = false;
   const cleanup: string[] = [];
   const purged: string[] = [];
-  const db = createTestD1({onPrepare: sql => {
-    if (failedRead && sql.includes("FROM credentials") && sql.includes("ORDER BY created_at ASC")) throw new Error("Synthetic connection catalog unavailable");
-  }});
+  const db = createTestD1();
   onTestFinished(() => db.close());
   const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
     idFromName: (name: string) => name,
@@ -59,7 +56,7 @@ async function fixture() {
   const status = () => db.sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get();
   const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY id").all();
   return {db, env: runtime.env, request, api, bindings, defaults, status, audits, cleanup, purged,
-    failRead(value: boolean) { failedRead = value; }, failCleanup(value: boolean) { failedCleanup = value; }};
+    failCleanup(value: boolean) { failedCleanup = value; }};
 }
 
 describe("native credential task commit boundary", () => {
@@ -238,8 +235,10 @@ describe("native credential task commit boundary", () => {
   it("preserves the confirmed default result when the later dashboard read fails and recovers with GET", async () => {
     const f = await fixture();
     const log = vi.spyOn(console, "error").mockImplementation(() => {}); onTestFinished(() => log.mockRestore());
-    f.failRead(true);
+    // The default commits through an INSERT … SELECT, so only the following connection catalog reads fail.
+    const failure = f.db.failReads("credentials");
     const result = await f.request("/admin/ui/credential-defaults/grok", [["credential_account_id", "new"], ["confirm", "1"]]);
+    expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const document = new JSDOM(await result.text()).window.document;
     expect(document.querySelector('[data-mutation-flash="credential_default"]')?.textContent).toContain("默认连接已更新");
@@ -250,7 +249,7 @@ describe("native credential task commit boundary", () => {
     expect(f.defaults().find(row => row.surface_grant === "surface:grok")?.credential_id).toBe("new");
     const committed = f.audits();
     expect(committed.filter(row => row.action === "credential_default.set")).toHaveLength(1);
-    f.failRead(false);
+    failure.restore();
     expect((await f.request(read.getAttribute("href")!)).status).toBe(200);
     expect(f.audits()).toEqual(committed);
   });
