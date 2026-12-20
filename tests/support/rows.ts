@@ -1,0 +1,203 @@
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+
+/**
+ * One builder per seeded row kind. A builder writes the columns a test names and leaves every
+ * other column to the schema's own default. A required column without a schema default gets a
+ * synthetic value; the database still enforces its CHECK, FOREIGN KEY and trigger rules.
+ * Builders take snake_case column names, so a renamed column changes the call sites with it.
+ */
+
+/** created_at / updated_at of a seeded row unless the test names its own (`at` sets both). */
+export const SEEDED_AT = "2026-06-01T00:00:00.000Z";
+
+type Database = DatabaseSync | { readonly sqlite: DatabaseSync };
+type Value = string | number | boolean | null | undefined;
+type Row = Record<string, Value>;
+type Stamped = { at?: string; created_at?: string; updated_at?: string };
+
+export type UserSeed = Row & Stamped & {
+  id: string;
+  email?: string | null;
+  /** Defaults to the trimmed, lower-cased email when `login_capable` is set. */
+  canonical_email?: string | null;
+  role?: "admin" | "user";
+  status?: string;
+  login_capable?: boolean | 0 | 1;
+  account_kind?: "human" | "service";
+  display_name?: string | null;
+};
+
+export function seedUser(db: Database, seed: UserSeed): void {
+  const { at, ...row } = seed;
+  const canonical = row.canonical_email !== undefined || !row.login_capable || typeof row.email !== "string"
+    ? row.canonical_email
+    : row.email.trim().toLowerCase();
+  insert(db, "users", {
+    status: "active",
+    account_kind: "human",
+    ...stamps(at),
+    ...row,
+    canonical_email: canonical
+  });
+}
+
+export type CredentialSeed = Row & Stamped & {
+  id: string;
+  capability_source?: "chatgpt" | "grok";
+  kind?: "shared" | "personal";
+  label?: string;
+  status?: string;
+};
+
+/** A provider connection. Defaults: a shared, active ChatGPT connection labelled with its id. */
+export function seedCredential(db: Database, seed: CredentialSeed): void {
+  const { at, ...row } = seed;
+  insert(db, "credentials", {
+    capability_source: "chatgpt",
+    label: row.id,
+    status: "active",
+    ...stamps(at),
+    ...row
+  });
+}
+
+export type KeySeed = Record<string, Value | readonly string[] | Record<string, string>> & Omit<Stamped, "updated_at"> & {
+  id: string;
+  user_id: string;
+  /** A JSON array as stored, or the grants it lists. Defaults to the bound surfaces. */
+  scopes?: string | readonly string[];
+  /** surface_grant → credential id, written as api_key_surface_credentials rows. */
+  bindings?: Record<string, string>;
+};
+
+/**
+ * An API key row. The defaults name a key no request can present (the prefix and hash are
+ * synthetic); a test that authenticates with the key passes its real prefix and hash.
+ */
+export function seedKey(db: Database, seed: KeySeed): void {
+  const { at, bindings = {}, scopes, ...columns } = seed;
+  const row = columns as Row & { id: string };
+  const grants = scopes ?? (Object.keys(bindings).length > 0 ? Object.keys(bindings) : ["surface:codex"]);
+  const createdAt = row.created_at ?? at ?? SEEDED_AT;
+  insert(db, "api_keys", {
+    key_prefix: `prefix_${row.id}`,
+    key_hash: `hash_${row.id}`,
+    status: "active",
+    expires_at: "2099-01-01T00:00:00.000Z",
+    ...row,
+    scopes: typeof grants === "string" ? grants : JSON.stringify(grants),
+    created_at: createdAt
+  });
+  for (const [surfaceGrant, credentialId] of Object.entries(bindings)) {
+    insert(db, "api_key_surface_credentials", {
+      api_key_id: row.id,
+      surface_grant: surfaceGrant,
+      credential_id: credentialId,
+      created_at: createdAt,
+      updated_at: createdAt
+    });
+  }
+}
+
+/**
+ * A monthly credit allowance. Without `user_id` it sets the organization default of one surface,
+ * or of every surface; with `user_id` it writes that member's policy for one surface.
+ */
+export function setAllowance(
+  db: Database,
+  allowance: number | "unlimited" | "disabled",
+  scope: { user_id?: string; surface_grant?: string; at?: string } = {}
+): void {
+  const sqlite = sqliteOf(db);
+  if (scope.user_id === undefined) {
+    if (typeof allowance !== "number") throw new TypeError("An organization default is a number");
+    if (scope.surface_grant === undefined) {
+      sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = ?").run(allowance);
+    } else {
+      sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = ? WHERE surface_grant = ?")
+        .run(allowance, scope.surface_grant);
+    }
+    return;
+  }
+  if (scope.surface_grant === undefined) throw new TypeError("A member policy names one surface");
+  const at = scope.at ?? SEEDED_AT;
+  sqlite.prepare(
+    `INSERT INTO user_surface_credit_policies
+       (user_id, surface_grant, mode, monthly_allowance, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, surface_grant) DO UPDATE SET
+       mode = excluded.mode, monthly_allowance = excluded.monthly_allowance, updated_at = excluded.updated_at`
+  ).run(...values([
+    scope.user_id,
+    scope.surface_grant,
+    typeof allowance === "number" ? "limited" : allowance,
+    typeof allowance === "number" ? allowance : null,
+    at,
+    at
+  ]));
+}
+
+/** The organization's default connection for one surface. */
+export function setDefaultCredential(db: Database, surfaceGrant: string, credentialId: string, at = SEEDED_AT): void {
+  sqliteOf(db).prepare(
+    `INSERT INTO organization_surface_credential_defaults (surface_grant, credential_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT (surface_grant) DO UPDATE SET credential_id = excluded.credential_id, updated_at = excluded.updated_at`
+  ).run(surfaceGrant, credentialId, at, at);
+}
+
+export type CreditUsageSeed = Row & {
+  user_id: string;
+  surface_grant: string;
+  period_start: string;
+  consumed_credits?: number;
+  admitted_attempts?: number;
+  last_seen_at?: string;
+};
+
+/** A member's consumed credits in one monthly period. */
+export function seedCreditUsage(db: Database, seed: CreditUsageSeed): void {
+  insert(db, "user_surface_credit_usage", { last_seen_at: `${seed.period_start}T00:00:00.000Z`, ...seed });
+}
+
+export type PersonalConnectionSeed = Row & {
+  credential_id: string;
+  owner_user_id: string;
+  upstream_account_id?: string;
+  vault_id?: string | null;
+};
+
+/**
+ * The owner side of a personal ChatGPT connection; its `credentials` row (kind 'personal') must
+ * exist first. Defaults make it usable: session epoch 0, generation 1 and a vault.
+ */
+export function seedPersonalConnection(db: Database, seed: PersonalConnectionSeed): void {
+  insert(db, "personal_codex_connections", {
+    session_epoch: 0,
+    client_id: "app_synthetic",
+    subject: `subject_${seed.credential_id}`,
+    upstream_account_id: `account_${seed.credential_id}`,
+    credential_generation: 1,
+    vault_id: `vault_${seed.credential_id}`,
+    ...seed
+  });
+}
+
+function insert(db: Database, table: string, row: Row): void {
+  const columns = Object.keys(row).filter((column) => row[column] !== undefined);
+  sqliteOf(db).prepare(
+    `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`
+  ).run(...values(columns.map((column) => row[column])));
+}
+
+function stamps(at: string | undefined): { created_at: string; updated_at: string } {
+  return { created_at: at ?? SEEDED_AT, updated_at: at ?? SEEDED_AT };
+}
+
+function values(input: readonly Value[]): SQLInputValue[] {
+  return input.map((value) => typeof value === "boolean" ? Number(value) : value ?? null);
+}
+
+function sqliteOf(db: Database): DatabaseSync {
+  return "sqlite" in db ? db.sqlite : db;
+}

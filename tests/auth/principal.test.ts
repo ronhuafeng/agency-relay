@@ -15,6 +15,7 @@ import {
   makeFixture,
   type Fixture
 } from "../router/fixture";
+import { seedUser } from "../support/rows";
 
 const DASHBOARD = "https://admin.example.test";
 
@@ -128,17 +129,15 @@ it("creates one ordinary user for a canonical email and never revives a disabled
   expect(await memberMutation.text()).toContain('data-console-next="/admin?view=keys"');
   expect(fixture.db.users.get(firstBody.user.id)).toMatchObject({ role: "user" });
 
-  fixture.db.seedConsoleUser({
+  seedUser(fixture.db, {
     id: "legacy_case",
     email: "Ada@Example.com",
-    canonicalEmail: "ada@example.com",
-    loginCapable: false
+    canonical_email: "ada@example.com"
   });
-  fixture.db.seedConsoleUser({
+  seedUser(fixture.db, {
     id: "legacy_space",
     email: " ada@example.com ",
-    canonicalEmail: "ada@example.com",
-    loginCapable: false
+    canonical_email: "ada@example.com"
   });
   const ambiguous = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "ada@example.com" });
   expect(ambiguous.status).toBe(403);
@@ -146,10 +145,11 @@ it("creates one ordinary user for a canonical email and never revives a disabled
   expect(fixture.db.users.get("legacy_case")?.login_capable).toBe(0);
   expect([...fixture.db.users.values()].filter((user) => user.canonical_email === "ada@example.com" && user.login_capable === 1)).toHaveLength(0);
 
-  fixture.db.seedConsoleUser({
+  seedUser(fixture.db, {
     id: "disabled_member",
     email: "disabled@example.com",
-    status: "disabled"
+    status: "disabled",
+    login_capable: true
   });
   const disabled = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "disabled@example.com", subject: "new-subject" });
   expect(disabled.status).toBe(403);
@@ -160,8 +160,8 @@ it("creates one ordinary user for a canonical email and never revives a disabled
 
 it("keeps an administrator's /me personal and keeps admin APIs away from a member", async () => {
   const fixture = makeFixture();
-  fixture.db.seedConsoleUser({ id: "member_admin", email: "admin@example.com", role: "admin" });
-  fixture.db.seedConsoleUser({ id: "member_user", email: "member@example.com", role: "user" });
+  seedUser(fixture.db, { id: "member_admin", email: "admin@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "member_user", email: "member@example.com", role: "user", login_capable: true });
   const me = await consoleCall(fixture, `${DASHBOARD}/me?user_id=member_user`, { email: "admin@example.com" });
   expect(me.headers.get("Cache-Control")).toBe("no-store");
   await expect(me.json()).resolves.toEqual({
@@ -220,9 +220,9 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
 
 it("lets only the protected operator change protection and blocks other administrator changes", async () => {
   const fixture = makeFixture();
-  fixture.db.seedConsoleUser({ id: "owner", email: "owner@example.com", role: "admin" });
-  fixture.db.seedConsoleUser({ id: "peer", email: "peer@example.com", role: "admin" });
-  fixture.db.seedConsoleUser({ id: "ordinary", email: "ordinary@example.com", role: "user" });
+  seedUser(fixture.db, { id: "owner", email: "owner@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "peer", email: "peer@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "ordinary", email: "ordinary@example.com", role: "user", login_capable: true });
   const path = "/admin/users/owner/admin-protection";
   const api = "https://api.trustedtunnel.app";
   const write = (enabled: boolean, id = "owner") => admin(fixture, `${api}/admin/users/${id}/admin-protection`, {
@@ -267,8 +267,8 @@ it("lets only the protected operator change protection and blocks other administ
 
 it("preserves the last administrator, email history, and revoked keys", async () => {
   const fixture = makeFixture();
-  fixture.db.seedConsoleUser({ id: "life_admin", email: "life-admin@example.com", role: "admin" });
-  fixture.db.seedConsoleUser({ id: "life_other", email: "life-other@example.com", role: "admin" });
+  seedUser(fixture.db, { id: "life_admin", email: "life-admin@example.com", role: "admin", login_capable: true });
+  seedUser(fixture.db, { id: "life_other", email: "life-other@example.com", role: "admin", login_capable: true });
   const self = await consoleCall(fixture, `${DASHBOARD}/admin/ui/users/life_admin/role`, {
     method: "POST",
     email: "life-admin@example.com",

@@ -10,6 +10,7 @@ import { handleRequest } from '../../src/router';
 import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from '../../src/console/return-target';
 import { HomePage, type HomeModel } from '../../src/console/ui/pages/home';
 import { parseUsageTrendRange } from '../../src/console/usage-query';
+import { seedUser } from "../support/rows";
 
 const at = '2026-06-24T12:00:00.000Z';
 function fixture(onPrepare?: (sql: string) => void) {
@@ -425,7 +426,7 @@ it('shows connection ids on demand and separates identical labels',async()=>{
 
 it('recovers a failed document read without including identity or changing the JSON response',async()=>{
   const f=makeFixture();
-  f.db.seedConsoleUser({id:'admin',email:'admin@example.com',role:'admin'});
+  seedUser(f.db, {id:'admin',email:'admin@example.com',role:'admin', login_capable: true});
   const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
   const env={...f.env,DB:new Proxy(f.env.DB,{get(target,field){if(field==="prepare") throw new Error("private read diagnostic");return Reflect.get(target,field);}})};
   const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=surfaces',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),env,f.ctx,{...f.deps,now:()=>new Date(at)});

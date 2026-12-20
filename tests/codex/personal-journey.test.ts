@@ -2,6 +2,7 @@ import { expect, it, vi, onTestFinished } from "vitest";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { handleRequest } from "../../src/router";
 import { consoleCookie, makeFixture } from "../router/fixture";
+import { seedUser } from "../support/rows";
 
 const origin="https://admin.example.test";
 const loopback="http://localhost:1455/auth/callback";
@@ -81,7 +82,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   const interfacePath="/me/subscriptions";
   const owners=["ada","bo","admin"];
   const cookies:Record<string,string>={};
-  for(const u of owners){f.db.seedConsoleUser({id:u,email:u+"@example.com",role:u==="admin"?"admin":"user"});cookies[u]=await consoleCookie(f,u+"@example.com");}
+  for(const u of owners){seedUser(f.db, {id:u,email:u+"@example.com",role:u==="admin"?"admin":"user", login_capable: true});cookies[u]=await consoleCookie(f,u+"@example.com");}
   async function begin(owner:string,target?:string){
     const r=await web(cookies[owner]!,interfacePath+(target?"/"+target+"/reconnect":"/connect"),{});
     expect(r.status).toBe(200);

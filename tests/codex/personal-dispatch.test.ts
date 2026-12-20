@@ -4,6 +4,7 @@ import { issueMemberKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { makeFixture, type Fixture } from "../router/fixture";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
+import { seedUser } from "../support/rows";
 
 function personalFixture() {
   const f = makeFixture();
@@ -24,7 +25,7 @@ function personalFixture() {
 async function memberKey(f: Fixture, owner: string) {
   const connection = "connection_" + owner;
   const email = owner + "@example.com";
-  f.db.seedConsoleUser({ id: owner, email });
+  seedUser(f.db, { id: owner, email, login_capable: true });
   await f.env.DB.batch([
     f.env.DB.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal',?,'active',?,?,'chatgpt')")
       .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),

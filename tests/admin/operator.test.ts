@@ -18,6 +18,7 @@ import {
   seedDashboardAdmin,
   type Fixture
 } from "../router/fixture";
+import { seedCreditUsage } from "../support/rows";
 
 describe("admin pages, accounts, and audit", () => {
   it.each(["https://admin.example.test", "https://api.trustedtunnel.app"])("returns the usage query guide on %s without touching usage_daily", async (origin) => {
@@ -759,8 +760,7 @@ describe("admin pages, accounts, and audit", () => {
     const html = await access.text();
     expect([...new JSDOM(html).window.document.querySelectorAll('[data-credit-surface="grok"] td:nth-child(3), [data-credit-surface="grok"] td:nth-child(4) strong, [data-credit-surface="grok"] td:nth-child(5) strong')].map(node=>node.textContent)).toEqual(['2','0','2']);
 
-    fixture.db.seedSurfaceCreditUsage(user.user.id, "surface:grok", {
-      consumed_credits: 1,
+    seedCreditUsage(fixture.db, { user_id: user.user.id, surface_grant: "surface:grok", period_start: "2026-06-01", consumed_credits: 1,
       admitted_attempts: 1,
       last_seen_at: "2026-06-24T10:01:00.000Z"
     });

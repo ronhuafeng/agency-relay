@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
+import { seedCreditUsage } from "../support/rows";
 
 describe("role-aware console", () => {
   it("keeps local configuration available when key, quota, binding and task metadata cannot be read", async () => {
@@ -126,7 +127,7 @@ describe("role-aware console", () => {
     await fixture.tokenAuthority.save("codex", {auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {method: "PUT", body: {credential_account_id: "shared_default"}})).status).toBe(200);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {method: "PUT", body: {monthly_allowance: 1}})).status).toBe(200);
-    fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex", {consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
+    seedCreditUsage(fixture.db, { user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
     const cookie = await consoleCookie(fixture, "exhausted-member@example.com");
     const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const home = new JSDOM(await (await open("/admin")).text()).window.document;

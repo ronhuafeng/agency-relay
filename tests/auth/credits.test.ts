@@ -15,6 +15,7 @@ import { race, startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
+import { seedUser, setAllowance } from "../support/rows";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 const LATER = new Date("2026-08-10T12:05:00.000Z");
@@ -243,10 +244,10 @@ describe("inherited surface allowances", () => {
 describe("member and operator allowance routes", () => {
   it("shows only the caller's credits and lets an admin change defaults without rewriting keys", async () => {
     const fixture = makeFixture();
-    fixture.db.setOrganizationAllowance(0);
+    setAllowance(fixture.db, 0);
     const owner = await createUser(fixture, "allowance-owner@example.com");
     const other = await createUser(fixture, "allowance-other@example.com");
-    fixture.db.seedConsoleUser({ id: "allowance_admin", email: "allowance-admin@example.com", role: "admin" });
+    seedUser(fixture.db, { id: "allowance_admin", email: "allowance-admin@example.com", role: "admin", login_capable: true });
     {
       const member = await handleRequest(new Request("https://admin.example.test/me/credits?user_id=" + other.user.id, {
         headers: { Cookie: `__Host-agency-console=${await consoleCookie(fixture, "allowance-owner@example.com")}` }

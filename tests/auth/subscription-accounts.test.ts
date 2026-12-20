@@ -1,13 +1,12 @@
-import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   normalizeGrokImport,
   publicSubscriptionAccount
 } from "../../src/auth/subscription-accounts";
+import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { handleRequest } from "../../src/router";
-import type { AppDependencies } from "../../src/types";
-import { seedIdentityVersions } from "../support/identity-version";
-import { createTestD1, type TestD1 } from "../support/sqlite-d1";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
+import { admin, makeFixture } from "../router/fixture";
 
 describe("Grok credential import and refresh classification", () => {
   it("normalizes Grok imports without requiring secrets in D1 metadata", () => {
@@ -68,7 +67,7 @@ describe("Grok credential import and refresh classification", () => {
 
 describe("Subscription account admin APIs", () => {
   it("creates, imports, and lists accounts without echoing secrets", async () => {
-    const fixture = makeSubscriptionFixture();
+    const fixture = makeFixture();
     const create = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
@@ -105,7 +104,7 @@ describe("Subscription account admin APIs", () => {
   });
 
   it("allows multiple accounts for the same source", async () => {
-    const fixture = makeSubscriptionFixture();
+    const fixture = makeFixture();
     const first = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
@@ -128,7 +127,7 @@ describe("Subscription account admin APIs", () => {
   });
 
   it("imports Grok OIDC refresh metadata without echoing it", async () => {
-    const fixture = makeSubscriptionFixture();
+    const fixture = makeFixture();
     const createdResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
       body: {
@@ -153,7 +152,7 @@ describe("Subscription account admin APIs", () => {
     expect(imported.status).toBe(201);
     const body = await imported.json();
     expect(JSON.stringify(body)).not.toMatch(/grok-access-secret|grok-refresh-secret|grok-public-client/);
-    const stored = fixture.subscriptionByName.get(`subscription:${created.account.id}`)?.credential;
+    const stored = fixture.tokenAuthority.subscriptionByName.get(`subscription:${created.account.id}`)?.credential;
     expect(stored).toMatchObject({
       oidc_client_id: "grok-public-client"
     });
@@ -161,7 +160,7 @@ describe("Subscription account admin APIs", () => {
   });
 
   it("exposes subscription admin APIs on the CLI admin hostname", async () => {
-    const fixture = makeSubscriptionFixture();
+    const fixture = makeFixture();
     const response = await handleRequest(new Request("https://api.trustedtunnel.app/admin/subscriptions", {
       headers: { Authorization: "Bearer admin-secret" }
     }), fixture.env, fixture.ctx, fixture.deps);
@@ -176,28 +175,16 @@ describe("Subscription account admin APIs", () => {
 describe("Grok credential authority path", () => {
   it("fails locally without a Subscription Account and does not read a Worker secret", async () => {
     const fetchMock = vi.fn(async () => new Response("should-not-run"));
-    const fixture = makeSubscriptionFixture({ fetch: fetchMock });
-    fixture.db.seedUser({
-      id: "user_1",
-      email: "u@example.com",
-      status: "active",
-      created_at: "2026-07-24T00:00:00.000Z",
-      updated_at: "2026-07-24T00:00:00.000Z"
-    });
-    const { hmacSha256Hex, keyPrefix } = await import("../../src/crypto");
+    const fixture = makeFixture();
+    fixture.deps.fetch = fetchMock;
     const plaintext = "cfwd_test_grok_key_aaaaaaaaaaaaaaaaaa";
-    const hash = await hmacSha256Hex("pepper", plaintext);
-    fixture.db.seedApiKey({
+    seedUser(fixture.db, { id: "user_1", email: "u@example.com" });
+    seedKey(fixture.db, {
       id: "key_1",
       user_id: "user_1",
       key_prefix: keyPrefix(plaintext),
-      key_hash: hash,
-      status: "active",
-      scopes: JSON.stringify(["surface:grok"]),
-      expires_at: "2099-01-01T00:00:00.000Z",
-      last_used_at: null,
-      created_at: "2026-07-24T00:00:00.000Z",
-      revoked_at: null
+      key_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, plaintext),
+      scopes: ["surface:grok"]
     });
 
     const response = await handleRequest(new Request("https://grok.trustedtunnel.app/v1/responses", {
@@ -220,40 +207,24 @@ describe("Grok credential authority path", () => {
       JSON.stringify({ id: "resp_ok", object: "response", status: "completed" }),
       { status: 200 }
     ));
-    const fixture = makeSubscriptionFixture({ fetch: fetchMock });
-    fixture.db.seedUser({
-      id: "user_1",
-      email: "u@example.com",
-      status: "active",
-      created_at: "2026-07-24T00:00:00.000Z",
-      updated_at: "2026-07-24T00:00:00.000Z"
-    });
-    const { hmacSha256Hex, keyPrefix } = await import("../../src/crypto");
+    const fixture = makeFixture();
+    fixture.deps.fetch = fetchMock;
     const plaintext = "cfwd_test_grok_key_aaaaaaaaaaaaaaaaaa";
-    const hash = await hmacSha256Hex("pepper", plaintext);
-    fixture.db.seedApiKey({
-      id: "key_1",
-      user_id: "user_1",
-      key_prefix: keyPrefix(plaintext),
-      key_hash: hash,
-      status: "active",
-      scopes: JSON.stringify(["surface:grok"]),
-      expires_at: "2099-01-01T00:00:00.000Z",
-      last_used_at: null,
-      created_at: "2026-07-24T00:00:00.000Z",
-      revoked_at: null
-    });
-    fixture.db.seedSubscriptionAccount({
+    seedUser(fixture.db, { id: "user_1", email: "u@example.com" });
+    seedCredential(fixture.db, {
       id: "sub_grok",
       capability_source: "grok",
       label: "grok-prod",
-      status: "active",
-      expires_at: "2099-01-01T00:00:00.000Z",
-      last_refresh_at: null,
-      created_at: "2026-07-24T00:00:00.000Z",
-      updated_at: "2026-07-24T00:00:00.000Z"
+      expires_at: "2099-01-01T00:00:00.000Z"
     });
-    fixture.db.seedCredentialBinding("key_1", "surface:grok", "sub_grok");
+    seedKey(fixture.db, {
+      id: "key_1",
+      user_id: "user_1",
+      key_prefix: keyPrefix(plaintext),
+      key_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, plaintext),
+      scopes: ["surface:grok"],
+      bindings: { "surface:grok": "sub_grok" }
+    });
     await fixture.env.TOKEN_AUTHORITY.get(
       fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok")
     ).save("grok", {
@@ -281,169 +252,3 @@ describe("Grok credential authority path", () => {
     expect(auth).toBe("Bearer do-access-token");
   });
 });
-
-function makeSubscriptionFixture(options: { fetch?: typeof fetch } = {}) {
-  const testDb = createTestD1();
-  onTestFinished(() => testDb.close());
-  testDb.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 1000000").run();
-  const db = new SubscriptionTestDatabase(testDb);
-
-  const subscriptionByName = new Map<string, { credential?: Record<string, unknown>; revoked: boolean }>();
-  let currentName = "shared_default";
-  const authority = {
-    names: [] as string[],
-    async save(kind: string, credential: Record<string, unknown>) {
-      if (kind === "grok") subscriptionByName.set(currentName, { credential: { ...credential }, revoked: false });
-      return { ok: true as const, value: null };
-    },
-    async fresh(kind: string) {
-      if (kind !== "grok") throw new Error("not configured");
-      const slot = subscriptionByName.get(currentName);
-      if (!slot?.credential || slot.revoked) {
-        const { HttpError } = await import("../../src/errors");
-        throw new HttpError(401, "missing", "authentication_error", "missing_subscription_credential");
-      }
-      return {
-        ok: true as const,
-        value: { access_token: String(slot.credential.access_token) }
-      };
-    },
-    async refreshNow(kind: string) {
-      if (kind !== "grok") throw new Error("not configured");
-      return { ok: true as const, value: { refresh_available: true } };
-    },
-    async revoke(kind: string) {
-      const slot = subscriptionByName.get(currentName);
-      if (kind === "grok" && slot) {
-        slot.revoked = true;
-      }
-    }
-  };
-
-  const env = {
-    EGRESS_PROXY_SECRET: "egress-secret",
-    TOKEN_ENCRYPTION_KEY_V1: "secret",
-    API_KEY_HASH_PEPPER: "pepper",
-    ADMIN_SECRET: "admin-secret",
-    ADMIN_DASHBOARD_HOST: "admin.example.test",
-    CONSOLE_EMAIL_DOMAIN: "example.com",
-    FEISHU_APP_ID: "cli_test",
-    FEISHU_APP_SECRET: "test-secret",
-    REQUEST_AUDIT_RETENTION_DAYS: "30",
-    DB: db.binding,
-    TOKEN_AUTHORITY: {
-      idFromName(name: string) {
-        return { toString: () => name, equals: () => false, name };
-      },
-      get(id: { toString(): string }) {
-        currentName = id.toString();
-        authority.names.push(currentName);
-        return authority;
-      }
-    } as unknown as Env["TOKEN_AUTHORITY"]
-  } as Env;
-
-  const deps: AppDependencies = {
-    fetch: options.fetch ?? (async () => new Response("{}", { status: 200 })),
-    now: () => new Date("2026-07-24T00:00:00.000Z")
-  };
-  const waitUntilPromises: Promise<unknown>[] = [];
-  const ctx = {
-    waitUntil(promise: Promise<unknown>) {
-      waitUntilPromises.push(promise);
-    },
-    async flush() {
-      await Promise.all(waitUntilPromises.splice(0));
-    }
-  };
-
-  return { env, deps, ctx, db, authority, subscriptionByName };
-}
-
-class SubscriptionTestDatabase {
-  readonly binding: D1Database;
-  private readonly sqlite: DatabaseSync;
-
-  constructor(testDb: TestD1) {
-    this.binding = testDb.binding;
-    this.sqlite = testDb.sqlite;
-    seedIdentityVersions(this.sqlite);
-  }
-
-  get operatorMutationAudit(): Array<Record<string, unknown>> {
-    return this.sqlite.prepare(
-      "SELECT * FROM operator_mutation_audit ORDER BY at, rowid"
-    ).all() as Array<Record<string, unknown>>;
-  }
-
-  seedUser(row: Record<string, unknown>): void {
-    this.sqlite.prepare(
-      `INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
-       VALUES (?, ?, ?, ?, ?, 'human')`
-    ).run(...sqliteValues(row.id, row.email, row.status, row.created_at, row.updated_at));
-  }
-
-  seedApiKey(row: Record<string, unknown>): void {
-    this.sqlite.prepare(
-      `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, status, scopes, expires_at, last_used_at, created_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(...sqliteValues(
-      row.id,
-      row.user_id,
-      row.key_prefix,
-      row.key_hash,
-      row.status,
-      row.scopes,
-      row.expires_at,
-      row.last_used_at,
-      row.created_at,
-      row.revoked_at
-    ));
-  }
-
-  seedSubscriptionAccount(row: Record<string, unknown>): void {
-    this.sqlite.prepare(
-      `INSERT INTO credentials
-         (id, capability_source, label, status, expires_at, last_refresh_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(...sqliteValues(
-      row.id,
-      row.capability_source,
-      row.label,
-      row.status,
-      row.expires_at,
-      row.last_refresh_at,
-      row.created_at,
-      row.updated_at
-    ));
-  }
-
-  seedCredentialBinding(apiKeyId: string, surfaceGrant: string, subscriptionAccountId: string): void {
-    const timestamp = "2026-07-24T00:00:00.000Z";
-    this.sqlite.prepare(
-      `INSERT INTO api_key_surface_credentials
-         (api_key_id, surface_grant, credential_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)`
-    ).run(apiKeyId, surfaceGrant, subscriptionAccountId, timestamp, timestamp);
-  }
-}
-
-function sqliteValues(...values: unknown[]): SQLInputValue[] {
-  return values as SQLInputValue[];
-}
-
-async function admin(
-  fixture: ReturnType<typeof makeSubscriptionFixture>,
-  url: string,
-  input: { method: string; body?: unknown }
-): Promise<Response> {
-  return handleRequest(new Request(url, {
-    method: input.method,
-    headers: {
-      Authorization: "Bearer admin-secret",
-      ...(input.body ? { "Content-Type": "application/json" } : {})
-    },
-    body: input.body ? JSON.stringify(input.body) : undefined
-  }), fixture.env, fixture.ctx, fixture.deps);
-}

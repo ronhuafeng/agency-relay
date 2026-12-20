@@ -5,6 +5,7 @@ import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { handleRequest } from "../../src/router";
 import { makeFixture, type Fixture } from "../router/fixture";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
+import { seedUser } from "../support/rows";
 
 /*
  * Outbound contract for every Codex Execution Plan and every legacy alias.
@@ -160,7 +161,7 @@ async function personalKey(f: Fixture) {
       return { ok: true, value: { access_token: "fixture_token", account_id: "account_fixture" } };
     }
   });
-  f.db.seedConsoleUser({ id: owner, email: owner + "@example.com" });
+  seedUser(f.db, { id: owner, email: owner + "@example.com", login_capable: true });
   await f.env.DB.batch([
     f.env.DB.prepare("INSERT INTO credentials(id,kind,label,status,created_at,updated_at,capability_source) VALUES (?,'personal',?,'active',?,?,'chatgpt')")
       .bind(connection, owner, f.deps.now().toISOString(), f.deps.now().toISOString()),
