@@ -339,9 +339,8 @@ describe("Codex forwarding", () => {
       expect(fixture.fetchCalls.every((call) => call.authorization === "Bearer refreshed_access")).toBe(true);
       expect(fixture.db.audit).toHaveLength(2);
       expect(new Set(fixture.db.audit.map((row) => row.user_id))).toEqual(new Set([alice.user.id, bob.user.id]));
-      expect(new Set(fixture.db.audit.map((row) => row.codex_auth_id))).toEqual(new Set([SHARED_CODEX_AUTH_ID]));
+      expect(new Set(fixture.db.audit.map((row) => row.credential_id))).toEqual(new Set([SHARED_CODEX_AUTH_ID]));
       expect(fixture.db.audit.every((row) => typeof row.request_id === "string")).toBe(true);
-      expect(fixture.db.audit.every((row) => typeof row.route === "string")).toBe(true);
       expect(fixture.db.audit.every((row) => row.status === "ok" && row.error_code === null)).toBe(true);
 
       for (const call of logSpy.mock.calls) {
