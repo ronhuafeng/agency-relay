@@ -12,7 +12,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T12:00:00.000Z");
 const at = now.toISOString();
-const grant = "surface:codex:production";
+const grant = "surface:codex";
 const operator: KeyActor = {kind:"admin_secret",userId:null,email:null,role:null,subject:null,requestId:"setup"};
 const human = (id = "owner", role: "user" | "admin" = "user"): ConsolePrincipal => ({id,email:`${id}@example.com`,role,status:"active",sessionEpoch:0});
 const actor = (id = "owner", role: "user" | "admin" = "user", serviceId?: string): KeyActor => ({kind:"access",userId:id,email:`${id}@example.com`,role,subject:null,sessionEpoch:0,requestId:"operation",...(serviceId ? {delegatedServiceId:serviceId} : {})});
@@ -24,12 +24,12 @@ async function setup(db: ReturnType<typeof createTestD1>) {
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ?").run(service.id,grant);
   db.sqlite.prepare("INSERT INTO user_surface_credit_policies VALUES (?,?,'limited',20,?,?)").run(service.id,grant,at,at);
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100");
-  db.sqlite.prepare("INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','production','active',?,?,'chatgpt')").run(at,at);
+  db.sqlite.prepare("INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source) VALUES ('account','shared','Synthetic','active',?,?,'chatgpt')").run(at,at);
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
   const issue = (who: KeyActor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_account_id:"account"}],action:"key.create"},now);
   const key = await issue(operator);
   db.sqlite.prepare("INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at) VALUES (?,?,'2026-10-01',3,3,?)").run(service.id,grant,at);
-  db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at,total_tokens) VALUES ('prior','codex.production.responses',?,?,'ok',?,7)").run(service.id,key.id,at);
+  db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at,total_tokens) VALUES ('prior','codex.responses',?,?,'ok',?,7)").run(service.id,key.id,at);
   return {env,service,key,issue};
 }
 

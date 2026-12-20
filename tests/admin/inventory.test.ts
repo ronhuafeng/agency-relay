@@ -21,19 +21,19 @@ function inventoryFixture(populated = true) {
   ).run(id, email, email, email ? 1 : 0, email ? "human" : "service", email ? null : id, created, created);
   const key = (id: string, owner: string, client: string, created = instant) => db.sqlite.prepare(
     "INSERT INTO api_keys(id,user_id,key_prefix,key_hash,status,scopes,created_at,expires_at) VALUES(?,?,?,?,'active',?,?,'2099-01-01T00:00:00.000Z')"
-  ).run(id, owner, `prefix_${id}`, `private_hash_${id}`, JSON.stringify([`surface:${client}:production`]), created);
+  ).run(id, owner, `prefix_${id}`, `private_hash_${id}`, JSON.stringify([`surface:${client}`]), created);
   if (populated) {
     for (let i = 0; i < 101; i++) person(`person-${String(i).padStart(3, "0")}`, `person${i}@example.test`, i ? instant : "2020-01-01T00:00:00.000Z");
     for (let i = 0; i < 201; i++) key(`key-${String(i).padStart(3, "0")}`, i ? "person-100" : "person-000", i > 1 ? "grok" : "codex", i > 1 ? instant : "2020-01-01T00:00:00.000Z");
   }
   const enableCodexSetup = () => db.sqlite.exec(`
-    INSERT INTO credentials (id,kind,label,environment,status,created_at,updated_at,capability_source)
-      VALUES ('inventory-codex','shared','Inventory Codex','production','active','2026-01-01','2026-01-01','chatgpt');
+    INSERT INTO credentials (id,kind,label,status,created_at,updated_at,capability_source)
+      VALUES ('inventory-codex','shared','Inventory Codex','active','2026-01-01','2026-01-01','chatgpt');
     INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      VALUES ('key-000','surface:codex:production','inventory-codex','2026-01-01','2026-01-01');
+      VALUES ('key-000','surface:codex','inventory-codex','2026-01-01','2026-01-01');
     INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at)
-      VALUES ('surface:codex:production','inventory-codex','2026-01-01','2026-01-01');
-    UPDATE organization_surface_credit_defaults SET monthly_allowance=20 WHERE surface_grant='surface:codex:production';
+      VALUES ('surface:codex','inventory-codex','2026-01-01','2026-01-01');
+    UPDATE organization_surface_credit_defaults SET monthly_allowance=20 WHERE surface_grant='surface:codex';
   `);
   const render = async (query: string) => {
     const response = await adminDashboardResponse({
@@ -159,7 +159,7 @@ describe("complete dashboard inventories", () => {
 
   it("shows an unread provider as unknown while keeping a known provider binding and key operations available", async () => {
     const f = inventoryFixture();
-    f.db.sqlite.exec(`UPDATE api_keys SET scopes='["surface:codex:production","surface:grok:production"]' WHERE id='key-000'`);
+    f.db.sqlite.exec(`UPDATE api_keys SET scopes='["surface:codex","surface:grok"]' WHERE id='key-000'`);
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
       if (sql.includes(CODEX_READ)) throw new Error("synthetic Codex inventory failure");
@@ -191,9 +191,9 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     const at = "2026-09-12T12:00:00.000Z";
     f.db.sqlite.prepare(`INSERT INTO credentials
-      (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
-      VALUES ('grok-known','grok','production','Known Grok','active',1,?,?)`).run(at, at);
-    f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50 WHERE surface_grant='surface:grok:production'");
+      (id,capability_source,label,status,refresh_available,created_at,updated_at)
+      VALUES ('grok-known','grok','Known Grok','active',1,?,?)`).run(at, at);
+    f.db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=50 WHERE surface_grant='surface:grok'");
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
       if (sql.includes(CODEX_READ)) throw new Error("synthetic Codex inventory failure");

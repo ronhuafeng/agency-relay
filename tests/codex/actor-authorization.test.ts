@@ -29,7 +29,7 @@ describe("Codex actor authorization isolation", () => {
   it("strips a caller actor credential before canonical, legacy, and models egress", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "actor-isolation@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const responsesBody = new TextEncoder().encode(JSON.stringify({
       model: "gpt-5.4",
@@ -108,7 +108,7 @@ describe("Codex actor authorization isolation", () => {
   it("does not dispatch a denied wrong surface or nonexistent route carrying actor authorization", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "actor-denied@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const before = await codexCredit(fixture, user.user.id);
 
@@ -231,7 +231,7 @@ async function codexCredit(fixture: Fixture, userId: string): Promise<{ consumed
   const body = await response.json() as {
     states: Array<{ surface_grant: string; consumed_credits: number; admitted_attempts: number }>;
   };
-  const codex = body.states.find((state) => state.surface_grant === "surface:codex:production");
+  const codex = body.states.find((state) => state.surface_grant === "surface:codex");
   expect(codex).toBeDefined();
   return { consumed: codex!.consumed_credits, admitted: codex!.admitted_attempts };
 }

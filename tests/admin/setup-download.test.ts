@@ -6,10 +6,10 @@ import { createTestD1 } from "../support/sqlite-d1";
 
 describe("one-time setup downloads", () => {
   it.each([
-    ["surface:codex:production"],
-    ["surface:grok:production"],
-    ["surface:xai:production"],
-    ["surface:codex:production", "surface:grok:production", "surface:xai:production"]
+    ["surface:codex"],
+    ["surface:grok"],
+    ["surface:xai"],
+    ["surface:codex", "surface:grok", "surface:xai"]
   ].map(scopes => [scopes]))("delivers every byte of the granted client files for %j", async scopes => {
     const db = createTestD1();
     try {

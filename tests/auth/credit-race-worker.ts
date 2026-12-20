@@ -20,8 +20,8 @@ const started = Date.now();
 try {
   await consumeSurfaceCredits({ DB: db.binding } as Env, {
     user_id: "sop-plus",
-    surface_grant: "surface:grok:production",
-    plan_id: "grok.production.responses",
+    surface_grant: "surface:grok",
+    plan_id: "grok.responses",
     credit_charge: 1
   }, new Date("2026-08-10T12:00:00.000Z"));
   parentPort?.postMessage({ ok: true, elapsed: Date.now() - started });

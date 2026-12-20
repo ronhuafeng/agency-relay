@@ -1,4 +1,4 @@
-import { CODEX_SHARED_PRODUCTION_SQL } from "./credential-policy";
+import { CODEX_SHARED_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { generateId, nowIso } from "../crypto";
@@ -24,7 +24,7 @@ export async function commitCodexAdmission(
   const at = nowIso(now);
   const results = await env.DB.batch([
     env.DB.prepare(`UPDATE credentials SET admission_state = ?
-      WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
+      WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(admissionState, authId, ...authority),
     env.DB.prepare(`INSERT INTO operator_mutation_audit (${OPERATOR_MUTATION_AUDIT_COLUMNS})
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'credential', ?, 'ok', ?, ? WHERE changes() = 1`)
@@ -32,7 +32,7 @@ export async function commitCodexAdmission(
         admissionState === "paused" ? "credential.codex_pause" : "credential.codex_resume", authId,
         actor.requestId, JSON.stringify({ admission_state: admissionState })),
     env.DB.prepare(`SELECT ${CODEX_AUTH_COLUMNS} FROM credentials
-      WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND ${serviceAdminAuthoritySql}`)
+      WHERE id = ? AND ${CODEX_SHARED_SQL} AND ${serviceAdminAuthoritySql}`)
       .bind(authId, ...authority)
   ]);
   if (d1ChangeCount(results[0]) !== 1 || d1ChangeCount(results[1]) !== 1) {

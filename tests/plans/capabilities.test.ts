@@ -124,9 +124,9 @@ describe("surface capability catalog", () => {
     expect(projectSurfaceCapabilityView([...plans, extraPlan])).toEqual(projectSurfaceCapabilityView(plans));
 
     expect(() => projectSurfaceCapabilityView(
-      plans.filter((plan) => plan.id !== "xai.production.documents_search")
+      plans.filter((plan) => plan.id !== "xai.documents_search")
     )).toThrow(
-      "Surface capability catalog references missing plan: xai.production.documents_search"
+      "Surface capability catalog references missing plan: xai.documents_search"
     );
   });
 });

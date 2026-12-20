@@ -8,14 +8,10 @@ import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { getApiKeySurfaceCredential } from "./bindings";
 import { getCodexAuth } from "../codex/credential-store";
 import { HttpError } from "../errors";
-import {
-  getSubscriptionAccount,
-  type CapabilitySource
-} from "./subscription-accounts";
+import { getSubscriptionAccount } from "./subscription-accounts";
 import type { TokenAuthority } from "./token-authority";
 import { readTokenResult } from "./token-result";
 import {
-  slotSourceEnvironment,
   type CredentialSlotId
 } from "../plans/execution-plans";
 
@@ -23,14 +19,13 @@ export interface SlotAccountMetadata {
   status: string;
   admission_state?: "enabled" | "paused";
   capability_source?: string;
-  environment?: string;
 }
 
 /** The same pre-token metadata boundary is used by admission and member reads. */
 export function assertSlotAccountMetadata(slot: CredentialSlotId, account: SlotAccountMetadata | null): asserts account is SlotAccountMetadata {
-  const { source, environment } = slotSourceEnvironment(slot);
+  const source = slot;
   if (!account) throw new HttpError(503, source === "chatgpt" ? "Bound ChatGPT Credential Account does not exist" : "Bound Subscription Account does not exist", "server_error", "missing_credential_account");
-  if (source !== "chatgpt" && (account.capability_source !== source || account.environment !== environment)) {
+  if (source !== "chatgpt" && account.capability_source !== source) {
     throw new HttpError(500, "Bound Subscription Account is incompatible", "server_error", "invalid_credential_binding");
   }
   if (source === "chatgpt" && account.admission_state === "paused") throw new HttpError(503, "This ChatGPT account is paused by an administrator. Ask an administrator to resume it.", "server_error", "credential_paused");
@@ -46,9 +41,6 @@ export interface ResolvedSlotCredential {
   accountId?: string;
   /** Bound physical ChatGPT or Grok Credential Account id. */
   physicalAccountId: string;
-  credentialSlot: CredentialSlotId;
-  source: CapabilitySource;
-  environment: "staging" | "production";
   dailyUsagePolicy?: string;
 }
 
@@ -57,7 +49,7 @@ export async function resolveCredentialSlot(
   slot: CredentialSlotId,
   input: { apiKeyId: string; surfaceGrant: string; personalOnly?: boolean }
 ): Promise<ResolvedSlotCredential> {
-  const { source, environment } = slotSourceEnvironment(slot);
+  const source = slot;
   const binding = await getApiKeySurfaceCredential(env, input.apiKeyId, input.surfaceGrant);
   if (!binding) {
     throw new HttpError(
@@ -85,7 +77,7 @@ export async function resolveCredentialSlot(
         .bind(physicalAccountId,input.apiKeyId,input.surfaceGrant,env.CODEX_CLIENT_ID).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
       const fresh=readTokenResult(await vault(env,owned.vault_id).getPersonalAccessToken(physicalAccountId,owned.vault_id,input.apiKeyId,owned.credential_generation));
-      return { accessToken: fresh.access_token, accountId: fresh.account_id, physicalAccountId, credentialSlot: slot, source, environment, personalCredentialGeneration: owned.credential_generation };
+      return { accessToken: fresh.access_token, accountId: fresh.account_id, physicalAccountId, personalCredentialGeneration: owned.credential_generation };
     }
     if (input.personalOnly) {
       throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
@@ -98,9 +90,6 @@ export async function resolveCredentialSlot(
       accessToken: fresh.access_token,
       ...(fresh.account_id ? { accountId: fresh.account_id } : {}),
       physicalAccountId,
-      credentialSlot: slot,
-      source,
-      environment,
       ...(account.daily_usage_policy ? { dailyUsagePolicy: account.daily_usage_policy } : {})
     };
   }
@@ -113,9 +102,6 @@ export async function resolveCredentialSlot(
     return {
       accessToken: fresh.access_token,
       physicalAccountId,
-      credentialSlot: slot,
-      source,
-      environment,
       ...(fresh.account_ref ? { accountId: fresh.account_ref } : {})
     };
   } catch (error) {

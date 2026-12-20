@@ -14,7 +14,7 @@ describe("Codex forwarding", () => {
   it("forwards speech to the fixed OpenAI endpoint with the bound credential", async () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "speech@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     for (const url of [
       "https://api.trustedtunnel.app/v1/audio/speech",
@@ -43,7 +43,7 @@ describe("Codex forwarding", () => {
   it("forwards Codex transcriptions through egress to the ChatGPT transcribe route", async () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "transcribe@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
       method: "POST",
       body: {
@@ -76,7 +76,7 @@ describe("Codex forwarding", () => {
   it("forwards Codex realtime calls through egress to the ChatGPT backend", async () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "realtime-calls@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
       method: "POST",
       body: {
@@ -132,7 +132,7 @@ describe("Codex forwarding", () => {
   it("accepts Codex backend-api paths without moving /v1/responses", async () => {
     const fixture = makeFixture();
     const created = await createUser(fixture, "backend-api@example.com");
-    const keyBody = await createKey(fixture, created.user.id, ["surface:codex:production"]);
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const headers = {
       Authorization: `Bearer ${keyBody.api_key}`,
@@ -183,7 +183,7 @@ describe("Codex forwarding", () => {
   it("authenticates with one joined read and defers a throttled last-used write", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "auth-hot-path@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const preparedBefore = fixture.db.preparedSql.length;
     let releaseTouch: (() => void) | undefined;
@@ -221,8 +221,8 @@ describe("Codex forwarding", () => {
     try {
       const alice = await createUser(fixture, "alice@example.com");
       const bob = await createUser(fixture, "bob@example.com");
-      const aliceKey = await createKey(fixture, alice.user.id, ["surface:codex:production"]);
-      const bobKey = await createKey(fixture, bob.user.id, ["surface:codex:production"]);
+      const aliceKey = await createKey(fixture, alice.user.id, ["surface:codex"]);
+      const bobKey = await createKey(fixture, bob.user.id, ["surface:codex"]);
 
       const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
         method: "POST",
@@ -379,7 +379,7 @@ describe("Codex forwarding", () => {
   it("forwards future Responses bytes once without forcing stream or synthesizing identity", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "opaque@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const requestBytes = new TextEncoder().encode(
       '{ "model": "future-model", "stream": false, "future_field": { "kept": true } }'
@@ -410,7 +410,7 @@ describe("Codex forwarding", () => {
   it.each([true, false])("streams each Responses request after an overload (declared length: %s)", async (declaredLength) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "streaming-upload@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     let releaseUploadRemainder!: () => void;
     const uploadRemainder = new Promise<void>((resolve) => { releaseUploadRemainder = resolve; });
@@ -487,7 +487,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "cancel-upload@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       const abortController = new AbortController();
       let pullCount = 0;
@@ -566,7 +566,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "hostile@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       const requestBytes = new Uint8Array([0xff, 0x00, 0x7b, 0x22, 0x6d, 0x6f, 0x64]);
 
@@ -598,7 +598,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "oversized-observer@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       const requestBytes = new TextEncoder().encode(JSON.stringify({
         model: "not-observed-after-limit",
@@ -636,7 +636,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "carol@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
 
       const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
         method: "POST",
@@ -686,7 +686,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "dana@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       const importResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
         method: "POST",
         body: {
@@ -732,7 +732,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "erin@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const withUsage = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -845,7 +845,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "model-stats@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const first = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -904,7 +904,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "token-failure@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       await fixture.tokenAuthority.revoke();
 
@@ -934,7 +934,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const {user} = await createUser(fixture, "metering@example.com");
-      const key = await createKey(fixture, user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       const provider = fixture.deps.fetch;
       const replies = [
@@ -989,7 +989,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "response-model@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -1025,7 +1025,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "response-model-only@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       for (const requestedModel of ["alias-a", "alias-b"]) {
@@ -1060,7 +1060,7 @@ describe("Codex forwarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "codex-redirect@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       const originalFetch = fixture.deps.fetch;
       fixture.deps.fetch = async (input, init) => {
@@ -1115,7 +1115,6 @@ function expectPublicCodexAuthShape(auth: unknown): void {
   expect(Object.keys(auth as Record<string, unknown>).sort()).toEqual([
     "admission_state",
     "created_at",
-    "environment",
     "expires_at",
     "id",
     "kind",

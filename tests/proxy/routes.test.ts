@@ -31,7 +31,7 @@ describe("Grok Execution Plans", () => {
         status: 200,
         headers: { "Content-Type": "application/json", "x-provider-catalog": "preserve" }
       });
-    }, ["surface:grok:production"]);
+    }, ["surface:grok"]);
     const response = await profileRequest(
       fixture,
       "grok.trustedtunnel.app",
@@ -52,7 +52,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      plan_id: "grok.production.models",
+      plan_id: "grok.models",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A",
@@ -66,7 +66,7 @@ describe("Grok Execution Plans", () => {
     const fixture = await makeFixture(async () => new Response(upstreamBody, {
       status: 503,
       headers: { "Content-Type": "application/json" }
-    }), ["surface:grok:production"]);
+    }), ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -81,7 +81,7 @@ describe("Grok Execution Plans", () => {
     await fixture.ctx.flush();
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toEqual([expect.objectContaining({
-      plan_id: "grok.production.models",
+      plan_id: "grok.models",
       status: "error",
       upstream_status: 503
     })]);
@@ -100,7 +100,7 @@ describe("Grok Execution Plans", () => {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
-    }, ["surface:grok:production"]);
+    }, ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -121,7 +121,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      plan_id: "grok.production.language_models",
+      plan_id: "grok.language_models",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A",
@@ -143,7 +143,7 @@ describe("Grok Execution Plans", () => {
         status: 422,
         headers: { "Content-Type": "application/json" }
       });
-    }, ["surface:grok:production"]);
+    }, ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -160,7 +160,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      plan_id: "grok.production.tokenize_text",
+      plan_id: "grok.tokenize_text",
       status: "error",
       upstream_status: 422,
       response_model: "N/A",
@@ -172,7 +172,7 @@ describe("Grok Execution Plans", () => {
   it.each([
     {
       pathname: "/v1/chat/completions",
-      planId: "grok.production.chat_completions",
+      planId: "grok.chat_completions",
       requestType: "application/json",
       requestBytes: new Uint8Array([123, 34, 109, 111, 100, 101, 108, 34, 58, 255, 125]),
       responseType: "application/json",
@@ -180,7 +180,7 @@ describe("Grok Execution Plans", () => {
     },
     {
       pathname: "/v1/tts",
-      planId: "grok.production.tts",
+      planId: "grok.tts",
       requestType: "application/json",
       requestBytes: new Uint8Array([123, 34, 116, 101, 120, 116, 34, 58, 255, 125]),
       responseType: "audio/mpeg",
@@ -188,7 +188,7 @@ describe("Grok Execution Plans", () => {
     },
     {
       pathname: "/v1/stt",
-      planId: "grok.production.stt",
+      planId: "grok.stt",
       requestType: "multipart/form-data; boundary=opaque-probe",
       requestBytes: new Uint8Array([45, 45, 111, 112, 97, 113, 117, 101, 255, 13, 10]),
       responseType: "application/json",
@@ -210,7 +210,7 @@ describe("Grok Execution Plans", () => {
           status: 200,
           headers: { "Content-Type": responseType, "x-provider-control": "preserve" }
         });
-      }, ["surface:grok:production"]);
+      }, ["surface:grok"]);
 
       const response = await profileRequest(
         fixture,
@@ -282,7 +282,7 @@ describe("Grok Execution Plans", () => {
         statusText: "Created",
         headers: { "Content-Type": "application/json", "x-request-id": "upstream-grok-id" }
       });
-    }, ["surface:grok:production"]);
+    }, ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -315,7 +315,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.db.usageWrites).toBe(1);
     expect(fixture.db.usageDaily[0]).toMatchObject({
       user_id: "user_grok",
-      plan_id: "grok.production.responses",
+      plan_id: "grok.responses",
       response_model: "grok-4.5",
       total_tokens: 18,
       token_measurements: 1,
@@ -327,7 +327,7 @@ describe("Grok Execution Plans", () => {
     expect(logSpy.mock.calls.map(([entry]) => JSON.parse(String(entry))))
       .toContainEqual(expect.objectContaining({
         event: "provider_attempt_timing",
-        plan_id: "grok.production.responses",
+        plan_id: "grok.responses",
         outcome: "completed",
         upstream_status: 201,
         auth_ms: 0,
@@ -374,7 +374,7 @@ describe("Grok Execution Plans", () => {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
-    }, ["surface:grok:production"]);
+    }, ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -396,7 +396,7 @@ describe("Grok Execution Plans", () => {
     await fixture.ctx.flush();
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      plan_id: "grok.production.images_generations",
+      plan_id: "grok.images_generations",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A",
@@ -411,7 +411,7 @@ describe("Grok Execution Plans", () => {
     });
     expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
       user_id: "user_grok",
-      plan_id: "grok.production.images_generations",
+      plan_id: "grok.images_generations",
       capability: "image_generation",
       completed_jobs: 1,
       failed_jobs: 0,
@@ -435,7 +435,7 @@ describe("Grok Execution Plans", () => {
     const fixture = await makeFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
-    }), ["surface:grok:production"]);
+    }), ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -480,7 +480,7 @@ describe("Grok Execution Plans", () => {
       const fixture = await makeFixture(async () => new Response(upstreamBytes, {
         status: 200,
         headers: { "Content-Type": "application/json" }
-      }), ["surface:xai:production"]);
+      }), ["surface:xai"]);
       const response = await profileRequest(
         fixture,
         "xai.trustedtunnel.app",
@@ -505,7 +505,7 @@ describe("Grok Execution Plans", () => {
     const fixture = await makeFixture(async () => new Response(null, {
       status: 302,
       headers: { Location: "https://unexpected.example/responses" }
-    }), ["surface:grok:production"]);
+    }), ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -519,13 +519,13 @@ describe("Grok Execution Plans", () => {
     await expectOpenAIError(response, 502, "upstream_redirect_rejected");
     await fixture.ctx.flush();
     expect(fixture.db.audit).toEqual([expect.objectContaining({
-      plan_id: "grok.production.responses",
+      plan_id: "grok.responses",
       status: "error",
       upstream_status: 302,
       error_code: "upstream_redirect_rejected"
     })]);
     expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
-      plan_id: "grok.production.responses",
+      plan_id: "grok.responses",
       requests: 1,
       ok_requests: 0,
       error_requests: 1,
@@ -538,7 +538,7 @@ describe("Grok Execution Plans", () => {
     const fixture = await makeFixture(async () => new Response(null, {
       status: 302,
       headers: { Location: "https://unexpected.example/image" }
-    }), ["surface:grok:production"]);
+    }), ["surface:grok"]);
 
     const response = await profileRequest(
       fixture,
@@ -557,7 +557,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.audit).toHaveLength(1);
     expect(fixture.db.audit[0]).toMatchObject({
-      plan_id: "grok.production.images_generations",
+      plan_id: "grok.images_generations",
       status: "error",
       upstream_status: 302,
       response_model: "N/A"
@@ -599,7 +599,7 @@ describe("Grok Execution Plans", () => {
     await expect(response.arrayBuffer()).rejects.toThrow("ownership could not be committed");
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.images_generations",
+      plan_id: "grok.images_generations",
       status: "error",
       upstream_status: 200,
       error_code: "xai_file_binding_failed"
@@ -621,7 +621,7 @@ describe("Grok Execution Plans", () => {
     const reached=new Promise<void>(resolve=>{entered=resolve;});
     const held=new Promise<void>(resolve=>{release=resolve;});
     const bytes=new TextEncoder().encode(JSON.stringify({data:[{file_output:{file_id:"file_synthetic-image-accounting-barrier"}}],usage:{cost_in_usd_ticks:1}}));
-    const fixture=await makeFixture(async()=>new Response(bytes,{headers:{"Content-Type":"application/json"}}),["surface:grok:production"],{
+    const fixture=await makeFixture(async()=>new Response(bytes,{headers:{"Content-Type":"application/json"}}),["surface:grok"],{
       beforeRun:async(sql)=>{if(/INSERT INTO media_usage_daily\b/i.test(sql)){entered();await held;}}
     });
     const response=await profileRequest(fixture,"grok.trustedtunnel.app","/v1/images/generations","POST",{Authorization:`Bearer ${RELAY_KEY}`,"Content-Type":"application/json"},"{}");
@@ -666,7 +666,7 @@ describe("Grok Execution Plans", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.images_edits",
+      plan_id: "grok.images_edits",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A"
@@ -755,7 +755,7 @@ describe("Grok Execution Plans", () => {
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(content);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.files_content",
+      plan_id: "grok.files_content",
       status: "ok",
       upstream_status: 200
     });
@@ -796,7 +796,7 @@ describe("Grok Execution Plans", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.files_delete",
+      plan_id: "grok.files_delete",
       status: "ok",
       upstream_status: 200
     });
@@ -839,7 +839,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.db.videoJobs).toHaveLength(1);
     expect(fixture.db.videoJobs[0]).toMatchObject({
       user_id: "user_grok",
-      plan_id: "grok.production.videos_generations",
+      plan_id: "grok.videos_generations",
       status: "pending",
       capability: "video_generation"
     });
@@ -847,7 +847,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.db.mediaStartedJobs).toBe(1);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.videos_generations",
+      plan_id: "grok.videos_generations",
       status: "ok",
       upstream_status: 200,
       response_model: "N/A"
@@ -856,8 +856,8 @@ describe("Grok Execution Plans", () => {
   });
 
   it.each([
-    ["/v1/videos/edits", "grok.production.videos_edits", "video_edit"],
-    ["/v1/videos/extensions", "grok.production.videos_extensions", "video_extension"]
+    ["/v1/videos/edits", "grok.videos_edits", "video_edit"],
+    ["/v1/videos/extensions", "grok.videos_extensions", "video_extension"]
   ] as const)(
     "starts %s opaquely and binds its accounting capability",
     async (pathname, planId, capability) => {
@@ -1002,7 +1002,7 @@ describe("Grok Execution Plans", () => {
     await expectOpenAIError(poll, 502, "xai_file_binding_failed");
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.videos_poll",
+      plan_id: "grok.videos_poll",
       status: "error",
       upstream_status: 200,
       error_code: "xai_file_binding_failed"
@@ -1016,7 +1016,7 @@ describe("Grok Execution Plans", () => {
     fixture.db.seedVideoJob({
       request_id_hash: await hmacSha256Hex("pepper-secret", "video-job:v1:other-user-job"),
       user_id: "another_user",
-      plan_id: "grok.production.videos_poll",
+      plan_id: "grok.videos_poll",
       capability: "video_generation",
       status: "pending",
       video_seconds: null,
@@ -1140,7 +1140,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.db.mediaStartedJobs).toBe(0);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.videos_generations",
+      plan_id: "grok.videos_generations",
       status: "error",
       upstream_status: 200,
       error_code: "video_start_response_invalid"
@@ -1169,7 +1169,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.db.videoJobs).toHaveLength(0);
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.videos_generations",
+      plan_id: "grok.videos_generations",
       status: "error",
       error_code: "provider_control_response_too_large"
     });
@@ -1193,7 +1193,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.videoJobs).toHaveLength(0);
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.videos_generations",
+      plan_id: "grok.videos_generations",
       status: "error",
       upstream_status: 302,
       error_code: "upstream_redirect_rejected"
@@ -1235,7 +1235,7 @@ describe("Grok Execution Plans", () => {
     expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
     expect(fixture.db.videoJobs).toHaveLength(0);
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.videos_generations",
+      plan_id: "grok.videos_generations",
       status: "error",
       error_code: "client_request_aborted"
     });
@@ -1300,7 +1300,7 @@ describe("Grok Execution Plans", () => {
       bodyUsedAtFetch = request.bodyUsed;
       forwardedBody = init?.body;
       return new Response("opaque-upstream", { status: 200 });
-    }, ["surface:grok:production"]);
+    }, ["surface:grok"]);
     request = new Request("https://grok.trustedtunnel.app/v1/responses", {
       method: "POST",
       headers: {
@@ -1322,7 +1322,7 @@ describe("Grok Execution Plans", () => {
     { name: "Gemini carrier", headers: new Headers({ "x-goog-api-key": RELAY_KEY }) },
     { name: "Anthropic carrier", headers: new Headers({ "x-api-key": RELAY_KEY }) }
   ])("rejects $name before D1", async ({ headers }) => {
-    const fixture = await makeFixture(vi.fn(), ["surface:grok:production"]);
+    const fixture = await makeFixture(vi.fn(), ["surface:grok"]);
     const response = await profileRequest(
       fixture,
       "grok.trustedtunnel.app",
@@ -1337,7 +1337,7 @@ describe("Grok Execution Plans", () => {
   it.each(["/v1/responses/compact"])(
     "rejects undeclared path %s with no upstream attempt",
     async (path) => {
-      const fixture = await makeFixture(vi.fn(), ["surface:grok:production"]);
+      const fixture = await makeFixture(vi.fn(), ["surface:grok"]);
       const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
       try {
         const response = await profileRequest(
@@ -1381,7 +1381,7 @@ describe("xAI API admin surface", () => {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
-    }, ["surface:xai:production"]);
+    }, ["surface:xai"]);
 
     const response = await profileRequest(
       fixture,
@@ -1397,14 +1397,14 @@ describe("xAI API admin surface", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.audit).toEqual([expect.objectContaining({
-      plan_id: "xai.production.responses",
+      plan_id: "xai.responses",
       status: "ok",
       upstream_status: 200,
       response_model: "grok-4.5",
       provider_cost_usd_ticks: 5944000
     })]);
     expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
-      plan_id: "xai.production.responses",
+      plan_id: "xai.responses",
       response_model: "grok-4.5",
       total_tokens: 12,
       token_measurements: 1,
@@ -1427,7 +1427,7 @@ describe("xAI API admin surface", () => {
     const fixture = await makeFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
-    }), ["surface:xai:production"]);
+    }), ["surface:xai"]);
 
     const response = await profileRequest(
       fixture,
@@ -1441,7 +1441,7 @@ describe("xAI API admin surface", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
     await fixture.ctx.flush();
     expect(fixture.db.usageDaily).toEqual([expect.objectContaining({
-      plan_id: "xai.production.responses",
+      plan_id: "xai.responses",
       input_tokens: 7,
       total_tokens: 0,
       token_measurements: 0,
@@ -1461,7 +1461,7 @@ describe("xAI API admin surface", () => {
     const fixture = await makeFixture(async () => new Response(upstreamBytes, {
       status: 200,
       headers: { "Content-Type": "application/json" }
-    }), ["surface:xai:production"]);
+    }), ["surface:xai"]);
 
     const response = await profileRequest(
       fixture,
@@ -1476,12 +1476,12 @@ describe("xAI API admin surface", () => {
     await fixture.ctx.flush();
     expect(fixture.db.fileOwners).toHaveLength(0);
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "xai.production.images_generations",
+      plan_id: "xai.images_generations",
       status: "ok",
       upstream_status: 200
     });
     expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
-      plan_id: "xai.production.images_generations",
+      plan_id: "xai.images_generations",
       capability: "image_generation",
       completed_jobs: 1,
       outputs: 1,
@@ -1507,7 +1507,7 @@ describe("xAI API admin surface", () => {
     const fixture = await makeFixture(async (input) => String(input).endsWith("/v1/videos/generations")
       ? new Response(startBytes, { headers: { "Content-Type": "application/json" } })
       : new Response(doneBytes, { headers: { "Content-Type": "application/json" } }),
-    ["surface:xai:production"]);
+    ["surface:xai"]);
 
     const start = await profileRequest(
       fixture,
@@ -1522,7 +1522,7 @@ describe("xAI API admin surface", () => {
     await fixture.ctx.flush();
     expect(fixture.db.videoJobs).toEqual([expect.objectContaining({
       user_id: "user_grok",
-      plan_id: "xai.production.videos_generations",
+      plan_id: "xai.videos_generations",
       capability: "video_generation",
       status: "pending"
     })]);
@@ -1549,8 +1549,8 @@ describe("xAI API admin surface", () => {
     expect(fixture.db.mediaCostMeasurements).toBe(1);
     expect(fixture.db.fileOwners).toHaveLength(0);
     expect(fixture.db.audit.map((row) => row.plan_id)).toEqual([
-      "xai.production.videos_generations",
-      "xai.production.video"
+      "xai.videos_generations",
+      "xai.video"
     ]);
   });
 
@@ -1564,7 +1564,7 @@ describe("xAI API admin surface", () => {
       const fixture = await makeFixture(async () => new Response(upstreamBytes, {
         status: 200,
         headers: { "Content-Type": "application/json" }
-      }), ["surface:xai:production"]);
+      }), ["surface:xai"]);
       const response = await profileRequest(
         fixture,
         "xai.trustedtunnel.app",
@@ -1578,7 +1578,7 @@ describe("xAI API admin surface", () => {
       await fixture.ctx.flush();
       expect(fixture.db.videoJobs).toHaveLength(0);
       expect(fixture.db.imageMediaUsage).toEqual([expect.objectContaining({
-        plan_id: "xai.production.videos_generations",
+        plan_id: "xai.videos_generations",
         capability: "video_generation",
         started_jobs: 1,
         completed_jobs: 0,
@@ -1606,7 +1606,7 @@ describe("xAI API admin surface", () => {
           "x-provider-control": "preserve"
         }
       });
-    }, ["surface:xai:production"]);
+    }, ["surface:xai"]);
 
     const response = await profileRequest(
       allowed,
@@ -1633,7 +1633,7 @@ describe("xAI API admin surface", () => {
     expect(allowed.slotResolveCount()).toBe(1);
     expect(allowed.fetchMock).toHaveBeenCalledTimes(1);
     expect(allowed.db.audit[0]).toMatchObject({
-      plan_id: "xai.production.responses_compact",
+      plan_id: "xai.responses_compact",
       status: "ok",
       upstream_status: 202,
       response_model: "N/A",
@@ -1641,7 +1641,7 @@ describe("xAI API admin surface", () => {
     });
     expect(allowed.db.usageWrites).toBe(0);
 
-    const denied = await makeFixture(vi.fn(), ["surface:grok:production"]);
+    const denied = await makeFixture(vi.fn(), ["surface:grok"]);
     const deniedResponse = await profileRequest(
       denied,
       "xai.trustedtunnel.app",
@@ -1661,7 +1661,7 @@ describe("xAI API admin surface", () => {
       expect(new Headers(init?.headers).get("Authorization"))
         .toBe("Bearer grok-production-provider-secret");
       return Response.json({ value: "fixture-ephemeral-secret", expires_at: 1_786_000_000 });
-    }, ["surface:xai:production"]);
+    }, ["surface:xai"]);
     const response = await profileRequest(
       allowed,
       "xai.trustedtunnel.app",
@@ -1678,13 +1678,13 @@ describe("xAI API admin surface", () => {
     await allowed.ctx.flush();
     expect(allowed.db.audit).toHaveLength(1);
     expect(allowed.db.audit[0]).toMatchObject({
-      plan_id: "xai.production.realtime_client_secrets",
+      plan_id: "xai.realtime_client_secrets",
       status: "ok",
       upstream_status: 200,
       total_tokens: null
     });
 
-    const denied = await makeFixture(vi.fn(), ["surface:grok:production"]);
+    const denied = await makeFixture(vi.fn(), ["surface:grok"]);
     for (const request of [
       new Request("https://xai.trustedtunnel.app/v1/realtime/client_secrets", {
         method: "POST",
@@ -1716,12 +1716,12 @@ describe("Grok and xAI Responses header completion", () => {
   it.each([
     {
       hostname: "grok.trustedtunnel.app",
-      grant: "surface:grok:production",
+      grant: "surface:grok",
       upstream: "https://cli-chat-proxy.grok.com/v1/responses"
     },
     {
       hostname: "xai.trustedtunnel.app",
-      grant: "surface:xai:production",
+      grant: "surface:xai",
       upstream: "https://api.x.ai/v1/responses"
     }
   ])("completes missing SSE Content-Type for $hostname", async ({ hostname, grant, upstream }) => {
@@ -1790,7 +1790,7 @@ interface Fixture {
 
 async function makeFixture(
   fetchImpl: typeof fetch,
-  scopes = ["surface:grok:production"],
+  scopes = ["surface:grok"],
   options: { seedGrok?: boolean;beforeRun?:(sql:string)=>void|Promise<void> } = {}
 ): Promise<Fixture> {
   const seedGrok = options.seedGrok !== false;
@@ -1852,14 +1852,13 @@ async function makeFixture(
     async revokeSubscription() {}
   };
   if (seedGrok) {
-    for (const [id, environment, token] of [
-      ["sub_grok_prod", "production", "grok-production-provider-secret"]
+    for (const [id, token] of [
+      ["sub_grok_prod", "grok-production-provider-secret"]
     ] as const) {
       db.seedSubscriptionAccount({
         id,
         capability_source: "grok",
-        environment,
-        label: `grok-${environment}`,
+        label: "grok",
         status: "active",
         provider_account_ref: null,
         expires_at: "2099-01-01T00:00:00.000Z",
@@ -1884,10 +1883,10 @@ async function makeFixture(
       });
     }
   }
-  if (scopes.includes("surface:xai:production") && seedGrok) {
+  if (scopes.includes("surface:xai") && seedGrok) {
     db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('user_grok','sub_grok_prod',?)").run(now);
   }
-  for (const scope of scopes.filter((value) => value === "surface:grok:production" || value === "surface:xai:production")) {
+  for (const scope of scopes.filter((value) => value === "surface:grok" || value === "surface:xai")) {
     db.sqlite.prepare(
       `INSERT INTO api_key_surface_credentials
          (api_key_id, surface_grant, credential_id, created_at, updated_at)
@@ -2079,13 +2078,10 @@ class PlanDatabase {
   seedSubscriptionAccount(row: Record<string, unknown>): void {
     this.sqlite.prepare(
       `INSERT INTO credentials
-         (id, capability_source, environment, label, status, provider_account_ref,
-          expires_at, refresh_available, last_refresh_at, reauth_required_at,
-          last_success_at, last_failure_at, last_test_at, last_test_status,
-          created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, capability_source, label, status, provider_account_ref, expires_at, refresh_available, last_refresh_at, reauth_required_at, last_success_at, last_failure_at, last_test_at, last_test_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(...sqliteValues(
-      row.id, row.capability_source, row.environment, row.label, row.status,
+      row.id, row.capability_source, row.label, row.status,
       row.provider_account_ref, row.expires_at, row.refresh_available,
       row.last_refresh_at, row.reauth_required_at, row.last_success_at,
       row.last_failure_at, row.last_test_at, row.last_test_status,

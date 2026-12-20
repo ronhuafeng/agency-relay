@@ -24,11 +24,11 @@ it("returns each named route's latest success and failure, and nulls for routes 
   // A route that is no longer in the catalog is not reported.
   audit("7", "codex.retired", "ok", "2026-12-06T00:00:00.000Z");
 
-  const rows = await queryRouteRecentOutcomes(env, ["codex.responses", "codex.models", "xai.production.tts"]);
+  const rows = await queryRouteRecentOutcomes(env, ["codex.responses", "codex.models", "xai.tts"]);
   expect(rows).toEqual([
     { plan_id: "codex.responses", last_success_at: "2026-12-03T00:00:00.000Z", last_failure_at: "2026-12-02T00:00:00.000Z" },
     { plan_id: "codex.models", last_success_at: null, last_failure_at: "2026-12-05T00:00:00.000Z" },
-    { plan_id: "xai.production.tts", last_success_at: null, last_failure_at: null }
+    { plan_id: "xai.tts", last_success_at: null, last_failure_at: null }
   ]);
   expect(await queryRouteRecentOutcomes(env, [])).toEqual([]);
 });

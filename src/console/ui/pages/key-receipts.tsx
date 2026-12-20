@@ -27,7 +27,7 @@ export function KeyReceiptsPage({ report, keyId, match }: {
   const unconfirmed = report.rows.filter(row=>!row.terminal_confirmed).length;
   const recent = memberReceiptsHref(keyId, serviceId);
   const services: Record<string, string> = {
-    "surface:codex:production": "Codex", "surface:grok:production": "Grok", "surface:xai:production": "xAI API"
+    "surface:codex": "Codex", "surface:grok": "Grok", "surface:xai": "xAI API"
   };
   const filter = <form method="post" action={`${scope.prefix}/keys/${encodeURIComponent(keyId)}/receipts`} autoComplete="off" className="receipt-search">
       <Label htmlFor="receipt-id">Codex 客户端请求编号</Label>

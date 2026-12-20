@@ -80,8 +80,8 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await expect(page.getByRole("combobox", {name:"xAI API 新密钥默认连接"})).toBeVisible();
     expect(worker.credentialBindings()).toEqual(before);
     expect(worker.credentialDefaults()).toEqual([
-      {surface_grant: 'surface:grok:production', credential_id: 'task-new'},
-      {surface_grant: 'surface:xai:production', credential_id: 'task-old'}
+      {surface_grant: 'surface:grok', credential_id: 'task-new'},
+      {surface_grant: 'surface:xai', credential_id: 'task-old'}
     ]);
     expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/credential-defaults/grok')).toHaveLength(1);
   });
@@ -113,7 +113,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     expect(worker.credentialStatus('task-old')).toBe('retiring');
     expect(worker.credentialCleanupCalls).toEqual([]);
     expect(worker.credentialBindings().filter(row => row.api_key_id === 'task-keep')).toEqual(before.filter(row => row.api_key_id === 'task-keep'));
-    expect(worker.credentialDefaults().find(row => row.surface_grant === 'surface:xai:production')?.credential_id).toBe('task-old');
+    expect(worker.credentialDefaults().find(row => row.surface_grant === 'surface:xai')?.credential_id).toBe('task-old');
     await expect(page.locator('[data-action="logout-grok"] button')).toBeDisabled();
 
     // Use the provided read boundary; do not reload the native POST response.

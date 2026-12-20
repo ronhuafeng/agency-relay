@@ -17,7 +17,7 @@ it("reconciles charged admissions separately from terminal and usage measurement
   const period = before[0]!.period_start;
   expect(before.every(state => state.period_start === period && state.reconciliation.balance_difference === 0)).toBe(true);
   expect(before.every(state => state.mode === "unlimited" || (state.mode === "limited"
-    && (state.remaining_credits ?? 0) >= (state.surface_grant === "surface:grok:production" ? 2 : 1)))).toBe(true);
+    && (state.remaining_credits ?? 0) >= (state.surface_grant === "surface:grok" ? 2 : 1)))).toBe(true);
   const startedAt = new Date().toISOString();
   for (const surface of ["codex", "grok", "xai"] as const) {
     const path = surface === "codex" ? "/backend-api/codex/responses" : "/v1/responses";
@@ -46,7 +46,7 @@ it("reconciles charged admissions separately from terminal and usage measurement
     if (after.some(state => state.period_start !== period)) throw new Error("Credit proof crossed a UTC month");
     reconciled = after.every((state, index) => {
       const prior = before[index]!;
-      const delta = state.surface_grant === "surface:grok:production" ? 2 : 1;
+      const delta = state.surface_grant === "surface:grok" ? 2 : 1;
       const next = state.reconciliation, previous = prior.reconciliation;
       return state.surface_grant === prior.surface_grant && state.consumed_credits - prior.consumed_credits === delta
         && next.opening_credits === previous.opening_credits && next.opening_balance_captured
@@ -73,7 +73,7 @@ async function credits(user: string): Promise<SurfaceCreditState[]> {
   const body = response.json;
   if (!isRecord(body) || !Array.isArray(body.states) || body.states.length !== 3) throw new Error("Credit projection unavailable");
   const states: unknown[] = body.states;
-  const grants = ["surface:codex:production", "surface:grok:production", "surface:xai:production"];
+  const grants = ["surface:codex", "surface:grok", "surface:xai"];
   expect(grants.every(grant => states.filter(state => isRecord(state)
     && state.surface_grant === grant && state.user_id === user).length === 1)).toBe(true);
   for (const state of states) {

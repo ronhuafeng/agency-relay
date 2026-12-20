@@ -15,13 +15,13 @@ describe("Execution Plans", () => {
     const plans = plansForHostname("xai.trustedtunnel.app");
 
     expect(plans).not.toBeNull();
-    expect(ISSUABLE_SURFACE_GRANTS.has("surface:xai:production")).toBe(true);
+    expect(ISSUABLE_SURFACE_GRANTS.has("surface:xai")).toBe(true);
     expect(plans).not.toHaveLength(0);
     for (const plan of plans ?? []) {
       expect(plan).toMatchObject({
         hostname: "xai.trustedtunnel.app",
-        surfaceGrant: "surface:xai:production",
-        credentialSlot: "grok_production",
+        surfaceGrant: "surface:xai",
+        credentialSlot: "grok",
         protocol: "xai/api",
         upstream: { id: "xai" }
       });
@@ -34,52 +34,52 @@ describe("Execution Plans", () => {
   it("exposes only the endpoint-specific subscription-OAuth-proven xAI REST allowlist", () => {
     const plans = plansForHostname("xai.trustedtunnel.app") ?? [];
     expect(plans.map((plan) => [plan.id, plan.method, plan.auditPath])).toEqual([
-      ["xai.production.models", "GET", "/v1/models"],
-      ["xai.production.model", "GET", "/v1/models/{model_id}"],
-      ["xai.production.language_models", "GET", "/v1/language-models"],
-      ["xai.production.image_generation_models", "GET", "/v1/image-generation-models"],
-      ["xai.production.video_generation_models", "GET", "/v1/video-generation-models"],
-      ["xai.production.tts_voices", "GET", "/v1/tts/voices"],
-      ["xai.production.language_model", "GET", "/v1/language-models/{model_id}"],
-      ["xai.production.image_generation_model", "GET", "/v1/image-generation-models/{model_id}"],
-      ["xai.production.video_generation_model", "GET", "/v1/video-generation-models/{model_id}"],
-      ["xai.production.tts_voice", "GET", "/v1/tts/voices/{voice_id}"],
-      ["xai.production.tokenize_text", "POST", "/v1/tokenize-text"],
-      ["xai.production.chat_completions", "POST", "/v1/chat/completions"],
-      ["xai.production.chat_deferred_completion", "GET", "/v1/chat/deferred-completion/{request_id}"],
-      ["xai.production.tts", "POST", "/v1/tts"],
-      ["xai.production.stt", "POST", "/v1/stt"],
-      ["xai.production.responses", "POST", "/v1/responses"],
-      ["xai.production.responses_compact", "POST", "/v1/responses/compact"],
-      ["xai.production.response", "GET", "/v1/responses/{response_id}"],
-      ["xai.production.response_delete", "DELETE", "/v1/responses/{response_id}"],
-      ["xai.production.images_generations", "POST", "/v1/images/generations"],
-      ["xai.production.images_edits", "POST", "/v1/images/edits"],
-      ["xai.production.videos_generations", "POST", "/v1/videos/generations"],
-      ["xai.production.videos_edits", "POST", "/v1/videos/edits"],
-      ["xai.production.videos_extensions", "POST", "/v1/videos/extensions"],
-      ["xai.production.video", "GET", "/v1/videos/{request_id}"],
-      ["xai.production.files_upload", "POST", "/v1/files"],
-      ["xai.production.files_list", "GET", "/v1/files"],
-      ["xai.production.file", "GET", "/v1/files/{file_id}"],
-      ["xai.production.file_content", "GET", "/v1/files/{file_id}/content"],
-      ["xai.production.file_delete", "DELETE", "/v1/files/{file_id}"],
-      ["xai.production.custom_voices", "GET", "/v1/custom-voices"],
-      ["xai.production.batches", "GET", "/v1/batches"],
-      ["xai.production.batches_create", "POST", "/v1/batches"],
-      ["xai.production.batch", "GET", "/v1/batches/{batch_id}"],
-      ["xai.production.batch_requests", "GET", "/v1/batches/{batch_id}/requests"],
-      ["xai.production.batch_requests_add", "POST", "/v1/batches/{batch_id}/requests"],
-      ["xai.production.batch_results", "GET", "/v1/batches/{batch_id}/results"],
-      ["xai.production.batch_cancel", "POST", "/v1/batches/{batch_id}:cancel"],
-      ["xai.production.file_public_url", "POST", "/v1/files/{file_id}/public-url"],
-      ["xai.production.file_public_url_revoke", "POST", "/v1/files/{file_id}/public-url/revoke"],
-      ["xai.production.documents_search", "POST", "/v1/documents/search"],
-      ["xai.production.realtime_client_secrets", "POST", "/v1/realtime/client_secrets"],
-      ["xai.production.responses_websocket", "GET", "/v1/responses"],
-      ["xai.production.tts_websocket", "GET", "/v1/tts"],
-      ["xai.production.stt_websocket", "GET", "/v1/stt"],
-      ["xai.production.realtime_websocket", "GET", "/v1/realtime"]
+      ["xai.models", "GET", "/v1/models"],
+      ["xai.model", "GET", "/v1/models/{model_id}"],
+      ["xai.language_models", "GET", "/v1/language-models"],
+      ["xai.image_generation_models", "GET", "/v1/image-generation-models"],
+      ["xai.video_generation_models", "GET", "/v1/video-generation-models"],
+      ["xai.tts_voices", "GET", "/v1/tts/voices"],
+      ["xai.language_model", "GET", "/v1/language-models/{model_id}"],
+      ["xai.image_generation_model", "GET", "/v1/image-generation-models/{model_id}"],
+      ["xai.video_generation_model", "GET", "/v1/video-generation-models/{model_id}"],
+      ["xai.tts_voice", "GET", "/v1/tts/voices/{voice_id}"],
+      ["xai.tokenize_text", "POST", "/v1/tokenize-text"],
+      ["xai.chat_completions", "POST", "/v1/chat/completions"],
+      ["xai.chat_deferred_completion", "GET", "/v1/chat/deferred-completion/{request_id}"],
+      ["xai.tts", "POST", "/v1/tts"],
+      ["xai.stt", "POST", "/v1/stt"],
+      ["xai.responses", "POST", "/v1/responses"],
+      ["xai.responses_compact", "POST", "/v1/responses/compact"],
+      ["xai.response", "GET", "/v1/responses/{response_id}"],
+      ["xai.response_delete", "DELETE", "/v1/responses/{response_id}"],
+      ["xai.images_generations", "POST", "/v1/images/generations"],
+      ["xai.images_edits", "POST", "/v1/images/edits"],
+      ["xai.videos_generations", "POST", "/v1/videos/generations"],
+      ["xai.videos_edits", "POST", "/v1/videos/edits"],
+      ["xai.videos_extensions", "POST", "/v1/videos/extensions"],
+      ["xai.video", "GET", "/v1/videos/{request_id}"],
+      ["xai.files_upload", "POST", "/v1/files"],
+      ["xai.files_list", "GET", "/v1/files"],
+      ["xai.file", "GET", "/v1/files/{file_id}"],
+      ["xai.file_content", "GET", "/v1/files/{file_id}/content"],
+      ["xai.file_delete", "DELETE", "/v1/files/{file_id}"],
+      ["xai.custom_voices", "GET", "/v1/custom-voices"],
+      ["xai.batches", "GET", "/v1/batches"],
+      ["xai.batches_create", "POST", "/v1/batches"],
+      ["xai.batch", "GET", "/v1/batches/{batch_id}"],
+      ["xai.batch_requests", "GET", "/v1/batches/{batch_id}/requests"],
+      ["xai.batch_requests_add", "POST", "/v1/batches/{batch_id}/requests"],
+      ["xai.batch_results", "GET", "/v1/batches/{batch_id}/results"],
+      ["xai.batch_cancel", "POST", "/v1/batches/{batch_id}:cancel"],
+      ["xai.file_public_url", "POST", "/v1/files/{file_id}/public-url"],
+      ["xai.file_public_url_revoke", "POST", "/v1/files/{file_id}/public-url/revoke"],
+      ["xai.documents_search", "POST", "/v1/documents/search"],
+      ["xai.realtime_client_secrets", "POST", "/v1/realtime/client_secrets"],
+      ["xai.responses_websocket", "GET", "/v1/responses"],
+      ["xai.tts_websocket", "GET", "/v1/tts"],
+      ["xai.stt_websocket", "GET", "/v1/stt"],
+      ["xai.realtime_websocket", "GET", "/v1/realtime"]
     ]);
   });
 
@@ -125,26 +125,26 @@ describe("Execution Plans", () => {
       if (catalog) expect(plan.method).toBe("GET");
     }
     expect(plans.filter(plan => plan.protocol !== "openai/codex" && plan.creditCharge === 0).map(plan => plan.id)).toEqual([
-      "grok.production.models",
-      "grok.production.language_models",
-      "grok.production.image_generation_models",
-      "grok.production.video_generation_models",
-      "grok.production.tts_voices",
-      "grok.production.language_model",
-      "grok.production.image_generation_model",
-      "grok.production.video_generation_model",
-      "grok.production.tts_voice",
-      "xai.production.models",
-      "xai.production.model",
-      "xai.production.language_models",
-      "xai.production.image_generation_models",
-      "xai.production.video_generation_models",
-      "xai.production.tts_voices",
-      "xai.production.language_model",
-      "xai.production.image_generation_model",
-      "xai.production.video_generation_model",
-      "xai.production.tts_voice",
-      "xai.production.custom_voices"
+      "grok.models",
+      "grok.language_models",
+      "grok.image_generation_models",
+      "grok.video_generation_models",
+      "grok.tts_voices",
+      "grok.language_model",
+      "grok.image_generation_model",
+      "grok.video_generation_model",
+      "grok.tts_voice",
+      "xai.models",
+      "xai.model",
+      "xai.language_models",
+      "xai.image_generation_models",
+      "xai.video_generation_models",
+      "xai.tts_voices",
+      "xai.language_model",
+      "xai.image_generation_model",
+      "xai.video_generation_model",
+      "xai.tts_voice",
+      "xai.custom_voices"
     ]);
   });
 
@@ -154,8 +154,8 @@ describe("Execution Plans", () => {
       .map((plan) => [plan.id, plan.upstreamClientIdentity])).toEqual([
       ["codex.models", "codex_cli"],
       ["codex.responses", "codex_cli"],
-      ["grok.production.models", "grok_build"],
-      ["grok.production.responses", "grok_build"]
+      ["grok.models", "grok_build"],
+      ["grok.responses", "grok_build"]
     ]);
   });
 
@@ -164,20 +164,20 @@ describe("Execution Plans", () => {
       .filter((plan) => plan.usageObserver !== "none")
       .map((plan) => [plan.id, plan.usageObserver])).toEqual([
       ["codex.responses", "responses"],
-      ["grok.production.responses", "responses"],
-      ["grok.production.images_generations", "image"],
-      ["grok.production.images_edits", "image"],
-      ["grok.production.videos_generations", "video"],
-      ["grok.production.videos_edits", "video"],
-      ["grok.production.videos_extensions", "video"],
-      ["grok.production.videos_poll", "video"],
-      ["xai.production.responses", "responses"],
-      ["xai.production.images_generations", "image"],
-      ["xai.production.images_edits", "image"],
-      ["xai.production.videos_generations", "video"],
-      ["xai.production.videos_edits", "video"],
-      ["xai.production.videos_extensions", "video"],
-      ["xai.production.video", "video"]
+      ["grok.responses", "responses"],
+      ["grok.images_generations", "image"],
+      ["grok.images_edits", "image"],
+      ["grok.videos_generations", "video"],
+      ["grok.videos_edits", "video"],
+      ["grok.videos_extensions", "video"],
+      ["grok.videos_poll", "video"],
+      ["xai.responses", "responses"],
+      ["xai.images_generations", "image"],
+      ["xai.images_edits", "image"],
+      ["xai.videos_generations", "video"],
+      ["xai.videos_edits", "video"],
+      ["xai.videos_extensions", "video"],
+      ["xai.video", "video"]
     ]);
   });
 
@@ -185,8 +185,8 @@ describe("Execution Plans", () => {
     expect(listExecutionPlans()
       .filter((plan) => plan.responseHeaderPolicy !== undefined)
       .map((plan) => [plan.id, plan.responseHeaderPolicy])).toEqual([
-      ["grok.production.responses", "complete_missing_sse_content_type"],
-      ["xai.production.responses", "complete_missing_sse_content_type"]
+      ["grok.responses", "complete_missing_sse_content_type"],
+      ["xai.responses", "complete_missing_sse_content_type"]
     ]);
   });
 
@@ -197,14 +197,14 @@ describe("Execution Plans", () => {
       usageObserver: "responses",
       costBasis: "openai_standard"
     });
-    expect(executionPlanPresentation("grok.production.responses")).toEqual({
+    expect(executionPlanPresentation("grok.responses")).toEqual({
       clientLabel: "Grok",
       usageLabel: "Grok 响应",
       usageObserver: "responses",
       costBasis: "provider_reported"
     });
-    expect(executionPlanPresentation("grok.production.images_generations").usageLabel).toBe("Grok 图像");
-    expect(executionPlanPresentation("xai.production.video").usageLabel).toBe("xAI 视频");
+    expect(executionPlanPresentation("grok.images_generations").usageLabel).toBe("Grok 图像");
+    expect(executionPlanPresentation("xai.video").usageLabel).toBe("xAI 视频");
     expect(executionPlanPresentation("xai.unknown")).toEqual({
       clientLabel: "Client",
       usageLabel: "xai.unknown",
@@ -216,19 +216,19 @@ describe("Execution Plans", () => {
   it("uses one shared authority for every operation on a provider surface", () => {
     const shared = {
       "api.trustedtunnel.app": {
-        surfaceGrant: "surface:codex:production",
+        surfaceGrant: "surface:codex",
         protocol: "openai/codex",
-        credentialSlot: "chatgpt_production"
+        credentialSlot: "chatgpt"
       },
       "grok.trustedtunnel.app": {
-        surfaceGrant: "surface:grok:production",
+        surfaceGrant: "surface:grok",
         protocol: "xai/grok",
-        credentialSlot: "grok_production"
+        credentialSlot: "grok"
       },
       "xai.trustedtunnel.app": {
-        surfaceGrant: "surface:xai:production",
+        surfaceGrant: "surface:xai",
         protocol: "xai/api",
-        credentialSlot: "grok_production"
+        credentialSlot: "grok"
       }
     } as const;
     const seenGrants = new Set<string>();
@@ -237,25 +237,23 @@ describe("Execution Plans", () => {
       expect(plans.length).toBeGreaterThan(0);
       seenGrants.add(authority.surfaceGrant);
       for (const plan of plans) {
-        expect(plan).toMatchObject({ hostname, environment: "production", ...authority });
+        expect(plan).toMatchObject({ hostname, ...authority });
       }
     }
     expect(new Set(listExecutionPlans().map(plan => plan.surfaceGrant))).toEqual(seenGrants);
   });
 
-  it("keeps Codex, Grok, and explicitly granted xAI production hostnames only", () => {
+  it("keeps Codex, Grok, and explicitly granted xAI hostnames only", () => {
     expect(listHostnames().sort()).toEqual([
       "api.trustedtunnel.app",
       "grok.trustedtunnel.app",
       "xai.trustedtunnel.app"
     ].sort());
-    expect(plansForHostname("api-staging.trustedtunnel.app")).toBeNull();
-    expect(plansForHostname("grok-staging.trustedtunnel.app")).toBeNull();
-    expect(ISSUABLE_SURFACE_GRANTS.has("surface:codex:staging")).toBe(false);
+    expect(ISSUABLE_SURFACE_GRANTS.has("surface:codex:production")).toBe(false);
     expect([...ISSUABLE_SURFACE_GRANTS].sort()).toEqual([
-      "surface:codex:production",
-      "surface:grok:production",
-      "surface:xai:production"
+      "surface:codex",
+      "surface:grok",
+      "surface:xai"
     ].sort());
   });
 
@@ -278,26 +276,26 @@ describe("Execution Plans", () => {
 
   it("keeps product verification bound to active task-producing plans", () => {
     expect(REAL_TASK_EXECUTION_PLAN_IDS.filter(id => !id.startsWith("codex."))).toEqual([
-      "grok.production.chat_completions",
-      "grok.production.tts",
-      "grok.production.stt",
-      "grok.production.responses",
-      "grok.production.images_generations",
-      "grok.production.images_edits",
-      "grok.production.videos_generations",
-      "grok.production.videos_edits",
-      "grok.production.videos_extensions",
-      "xai.production.tokenize_text",
-      "xai.production.chat_completions",
-      "xai.production.tts",
-      "xai.production.stt",
-      "xai.production.responses",
-      "xai.production.images_generations",
-      "xai.production.images_edits",
-      "xai.production.videos_generations",
-      "xai.production.videos_edits",
-      "xai.production.videos_extensions",
-      "xai.production.files_upload"
+      "grok.chat_completions",
+      "grok.tts",
+      "grok.stt",
+      "grok.responses",
+      "grok.images_generations",
+      "grok.images_edits",
+      "grok.videos_generations",
+      "grok.videos_edits",
+      "grok.videos_extensions",
+      "xai.tokenize_text",
+      "xai.chat_completions",
+      "xai.tts",
+      "xai.stt",
+      "xai.responses",
+      "xai.images_generations",
+      "xai.images_edits",
+      "xai.videos_generations",
+      "xai.videos_edits",
+      "xai.videos_extensions",
+      "xai.files_upload"
     ]);
     const plans = new Map(listExecutionPlans().map((plan) => [plan.id, plan]));
     expect(listExecutionPlans().filter((plan) => plan.realTask).map((plan) => plan.id))
@@ -314,7 +312,6 @@ describe("Execution Plans", () => {
     const allowed = new Set(["openai/codex", "xai/grok", "xai/api"]);
     for (const plan of listExecutionPlans()) {
       expect(allowed.has(plan.protocol)).toBe(true);
-      expect(plan.environment).toBe("production");
     }
   });
 
@@ -333,9 +330,9 @@ describe("Execution Plans", () => {
       } as RequestInit
     ), plansForHostname("grok.trustedtunnel.app") ?? []);
     expect(grok).toMatchObject({
-      id: "grok.production.responses",
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      id: "grok.responses",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       mode: "transparent"
     });
   });
@@ -349,9 +346,9 @@ describe("Execution Plans", () => {
       }
     ), plansForHostname("grok.trustedtunnel.app") ?? []);
     expect(image).toMatchObject({
-      id: "grok.production.images_generations",
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      id: "grok.images_generations",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       mode: "transparent",
       upstream: { id: "xai" },
       auditPath: "/v1/images/generations"
@@ -359,10 +356,10 @@ describe("Execution Plans", () => {
   });
 
   it.each([
-    ["/v1/language-models", "grok.production.language_models"],
-    ["/v1/image-generation-models", "grok.production.image_generation_models"],
-    ["/v1/video-generation-models", "grok.production.video_generation_models"],
-    ["/v1/tts/voices", "grok.production.tts_voices"]
+    ["/v1/language-models", "grok.language_models"],
+    ["/v1/image-generation-models", "grok.image_generation_models"],
+    ["/v1/video-generation-models", "grok.video_generation_models"],
+    ["/v1/tts/voices", "grok.tts_voices"]
   ] as const)("routes the direct-authority-proven xAI catalog %s transparently", (pathname, id) => {
     const plan = matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app${pathname}?limit=1`
@@ -370,8 +367,8 @@ describe("Execution Plans", () => {
 
     expect(plan).toMatchObject({
       id,
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       method: "GET",
       mode: "transparent",
       upstream: { id: "xai" },
@@ -380,18 +377,18 @@ describe("Execution Plans", () => {
   });
 
   it.each([
-    ["/v1/language-models/grok-4.5", "grok.production.language_model"],
-    ["/v1/image-generation-models/grok-imagine-image", "grok.production.image_generation_model"],
-    ["/v1/video-generation-models/grok-imagine-video-1.5", "grok.production.video_generation_model"],
-    ["/v1/tts/voices/eve", "grok.production.tts_voice"]
+    ["/v1/language-models/grok-4.5", "grok.language_model"],
+    ["/v1/image-generation-models/grok-imagine-image", "grok.image_generation_model"],
+    ["/v1/video-generation-models/grok-imagine-video-1.5", "grok.video_generation_model"],
+    ["/v1/tts/voices/eve", "grok.tts_voice"]
   ] as const)("routes the direct-authority-proven xAI detail %s transparently", (pathname, id) => {
     const plans = plansForHostname("grok.trustedtunnel.app") ?? [];
     expect(matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app${pathname}`
     ), plans)).toMatchObject({
       id,
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       method: "GET",
       mode: "transparent",
       upstream: { id: "xai" }
@@ -420,9 +417,9 @@ describe("Execution Plans", () => {
       { method: "POST", body: new Uint8Array([0, 255, 1]) }
     ), plansForHostname("grok.trustedtunnel.app") ?? []);
     expect(plan).toMatchObject({
-      id: "grok.production.tokenize_text",
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      id: "grok.tokenize_text",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       method: "POST",
       mode: "transparent",
       upstream: { id: "xai" },
@@ -431,9 +428,9 @@ describe("Execution Plans", () => {
   });
 
   it.each([
-    ["/v1/chat/completions", "grok.production.chat_completions"],
-    ["/v1/tts", "grok.production.tts"],
-    ["/v1/stt", "grok.production.stt"]
+    ["/v1/chat/completions", "grok.chat_completions"],
+    ["/v1/tts", "grok.tts"],
+    ["/v1/stt", "grok.stt"]
   ] as const)("routes the direct-authority-proven xAI task %s transparently", (pathname, id) => {
     const plan = matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app${pathname}`,
@@ -442,8 +439,8 @@ describe("Execution Plans", () => {
 
     expect(plan).toMatchObject({
       id,
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       method: "POST",
       mode: "transparent",
       upstream: { id: "xai" },
@@ -474,9 +471,9 @@ describe("Execution Plans", () => {
       }
     ), plansForHostname("grok.trustedtunnel.app") ?? []);
     expect(image).toMatchObject({
-      id: "grok.production.images_edits",
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      id: "grok.images_edits",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       mode: "transparent",
       upstream: { id: "xai" },
       auditPath: "/v1/images/edits"
@@ -492,9 +489,9 @@ describe("Execution Plans", () => {
       }
     ), plansForHostname("grok.trustedtunnel.app") ?? []);
     expect(start).toMatchObject({
-      id: "grok.production.videos_generations",
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      id: "grok.videos_generations",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       mode: "video_start",
       mediaCapability: "video_generation",
       upstream: { id: "xai" },
@@ -503,8 +500,8 @@ describe("Execution Plans", () => {
   });
 
   it.each([
-    ["/v1/videos/edits", "grok.production.videos_edits", "video_edit"],
-    ["/v1/videos/extensions", "grok.production.videos_extensions", "video_extension"]
+    ["/v1/videos/edits", "grok.videos_edits", "video_edit"],
+    ["/v1/videos/extensions", "grok.videos_extensions", "video_extension"]
   ] as const)("routes %s through owner-bound video start", (pathname, id, mediaCapability) => {
     const start = matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app${pathname}`,
@@ -515,8 +512,8 @@ describe("Execution Plans", () => {
     ), plansForHostname("grok.trustedtunnel.app") ?? []);
     expect(start).toMatchObject({
       id,
-      credentialSlot: "grok_production",
-      surfaceGrant: "surface:grok:production",
+      credentialSlot: "grok",
+      surfaceGrant: "surface:grok",
       mode: "video_start",
       mediaCapability,
       upstream: { id: "xai" },
@@ -530,7 +527,7 @@ describe("Execution Plans", () => {
       "https://grok.trustedtunnel.app/v1/videos/d97415a1-5796-b7ec-379f-4e6819e08fdf"
     ), plans);
     expect(poll).toMatchObject({
-      id: "grok.production.videos_poll",
+      id: "grok.videos_poll",
       method: "GET",
       mode: "video_poll",
       upstream: { id: "xai" },
@@ -554,21 +551,21 @@ describe("Execution Plans", () => {
       "https://grok.trustedtunnel.app/v1/files",
       { method: "POST", body: new Uint8Array([1, 2, 3]) }
     ), plans)).toMatchObject({
-      id: "grok.production.files_upload",
+      id: "grok.files_upload",
       mode: "file_upload",
       auditPath: "/v1/files"
     });
     expect(matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app/v1/files/${fileId}`
     ), plans)).toMatchObject({
-      id: "grok.production.files_metadata",
+      id: "grok.files_metadata",
       mode: "file_owner",
       auditPath: "/v1/files/{file_id}"
     });
     expect(matchExecutionPlan(new Request(
       `https://grok.trustedtunnel.app/v1/files/${fileId}/content`
     ), plans)).toMatchObject({
-      id: "grok.production.files_content",
+      id: "grok.files_content",
       mode: "file_owner",
       auditPath: "/v1/files/{file_id}/content"
     });
@@ -576,7 +573,7 @@ describe("Execution Plans", () => {
       `https://grok.trustedtunnel.app/v1/files/${fileId}`,
       { method: "DELETE" }
     ), plans)).toMatchObject({
-      id: "grok.production.files_delete",
+      id: "grok.files_delete",
       mode: "file_owner",
       auditPath: "/v1/files/{file_id}"
     });
@@ -601,7 +598,7 @@ describe("Execution Plans", () => {
         expect(plan.realTask).toBe(false);
         expect(matchExecutionPlan(new Request(target), plans)).toBeNull();
       }
-      expect(plan.credentialSlot).toBe("chatgpt_production");
+      expect(plan.credentialSlot).toBe("chatgpt");
     }
     expect(matchExecutionPlan(new Request("https://api.trustedtunnel.app/backend-api/codex/models"), plans))
       .toMatchObject({ id: "codex.models" });

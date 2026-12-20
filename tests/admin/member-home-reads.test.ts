@@ -19,15 +19,15 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const at = fixture.deps.now().toISOString();
   const insertKey = db.sqlite.prepare(`INSERT INTO api_keys
     (id,user_id,key_prefix,key_hash,status,scopes,name,family_id,created_at,expires_at)
-    VALUES (?,?,?,?,'active','["surface:codex:production"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
+    VALUES (?,?,?,?,'active','["surface:codex"]',?,?,?,'2099-01-01T00:00:00.000Z')`);
   insertKey.run("home-key", owner.user.id, "display-home", "invalid-home-hash", "Personal desk", "family:home", at);
   insertKey.run("foreign-key", foreign.user.id, "display-foreign", "invalid-foreign-hash", "Foreign-only key", "family:foreign", at);
   db.sqlite.prepare(`INSERT INTO user_surface_credit_policies
     (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
-    VALUES (?,'surface:codex:production','limited',40,?,?)`).run(owner.user.id, at, at);
+    VALUES (?,'surface:codex','limited',40,?,?)`).run(owner.user.id, at, at);
   db.sqlite.prepare(`INSERT INTO user_surface_credit_usage
     (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)
-    VALUES (?,'surface:codex:production','2026-06-01',9,1,?)`).run(owner.user.id, at);
+    VALUES (?,'surface:codex','2026-06-01',9,1,?)`).run(owner.user.id, at);
   db.sqlite.prepare(`INSERT INTO request_audit
     (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
     VALUES ('home-task','home-correlation','codex.responses',?,'home-key','ok',200,?)`).run(owner.user.id, at);

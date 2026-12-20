@@ -8,7 +8,7 @@ import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
 import { resolveCredentialSlot } from "./slots";
 import { commitProviderAttemptAccounting } from "../usage/accounting";
-import { isChatgptProductionSlot, type ExecutionPlan } from "../plans/execution-plans";
+import type { ExecutionPlan } from "../plans/execution-plans";
 import { stampSubscriptionProviderAttempt } from "./subscription-accounts";
 import { consumeExecutionPlanCredits } from "./credits";
 import { enforceCodexDailyUsage } from "../codex/daily-usage";
@@ -205,7 +205,7 @@ async function commitTerminalOutcome(
   }
 
   const accountId = input.physicalAccountId;
-  if (!accountId || isChatgptProductionSlot(input.plan.credentialSlot)) {
+  if (!accountId || input.plan.credentialSlot === "chatgpt") {
     return { accountingCommitted, subscriptionStamped: null };
   }
 

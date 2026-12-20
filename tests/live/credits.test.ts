@@ -16,10 +16,10 @@ it("admits Codex and Grok surface credits independently", async () => {
       const credited = await admin("PUT", `/admin/users/${userId}/credits/${surface}`, { monthly_allowance: 1 });
       expect(credited.status).toBe(200);
     }
-    const first = await issue(userId, ["surface:codex:production"], [{ surface_grant: "surface:codex:production", credential_account_id: accounts.codex }], keys);
-    const second = await issue(userId, ["surface:codex:production", "surface:grok:production"], [
-      { surface_grant: "surface:codex:production", credential_account_id: accounts.codex },
-      { surface_grant: "surface:grok:production", credential_account_id: accounts.grok }
+    const first = await issue(userId, ["surface:codex"], [{ surface_grant: "surface:codex", credential_account_id: accounts.codex }], keys);
+    const second = await issue(userId, ["surface:codex", "surface:grok"], [
+      { surface_grant: "surface:codex", credential_account_id: accounts.codex },
+      { surface_grant: "surface:grok", credential_account_id: accounts.grok }
     ], keys);
     const codexModel = await codexModelId(first.token);
     const codexBody = JSON.stringify({
@@ -54,8 +54,8 @@ it("admits Codex and Grok surface credits independently", async () => {
     expect(credits.status).toBe(200);
     assertJsonShape(credits.json, {
       states: expect.arrayContaining([
-        expect.objectContaining({ surface_grant: "surface:codex:production", consumed_credits: 1, remaining_credits: 0 }),
-        expect.objectContaining({ surface_grant: "surface:grok:production", consumed_credits: 1, remaining_credits: 0 })
+        expect.objectContaining({ surface_grant: "surface:codex", consumed_credits: 1, remaining_credits: 0 }),
+        expect.objectContaining({ surface_grant: "surface:grok", consumed_credits: 1, remaining_credits: 0 })
       ])
     });
   });
@@ -72,7 +72,7 @@ async function activeAccounts(): Promise<{ codex: string; grok: string }> {
     ? codex.json.auths.filter(isRecord).find((row) => row.status === "active")
     : undefined;
   const grokAccount = isRecord(grok.json) && Array.isArray(grok.json.accounts)
-    ? grok.json.accounts.filter(isRecord).find((row) => row.capability_source === "grok" && row.environment === "production" && row.status === "active")
+    ? grok.json.accounts.filter(isRecord).find((row) => row.capability_source === "grok" && row.status === "active")
     : undefined;
   assertJsonShape(codexAccount, { id: expect.any(String) });
   assertJsonShape(grokAccount, { id: expect.any(String) });

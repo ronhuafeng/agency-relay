@@ -386,7 +386,7 @@ function DefaultAccounts({model}: {readonly model: AccountsPageModel}) {
   return <section id="issuance-defaults" tabIndex={-1} data-default-boundary="true" className="account-defaults" aria-label="新密钥默认连接">
     <header className="task-card-head"><div><h2>新密钥默认连接</h2><p className="caption">只影响新密钥，现有绑定保持不变。</p></div><InfoPopover id="issuance-default-help" label="默认连接的影响" iconOnly><p>更改默认只影响新密钥。现有密钥继续使用原绑定，替换密钥复制原绑定。</p><p>Grok 与 xAI API 分别设置。使用 xAI 默认连接前，账号还需取得该连接的访问权限。</p></InfoPopover></header>
     {model.issuanceDefaults === null ? <p data-read-state="unavailable" role="alert">新密钥默认连接暂时无法读取。<a href={model.canonicalUrl}>重新读取默认连接</a></p> : <div data-issuance-defaults="true">{(["codex","grok","xai"] as const).map(surface=>{
-      const grant = `surface:${surface}:production`;
+      const grant = `surface:${surface}`;
       const row = model.issuanceDefaults!.find(row => row.surface_grant === grant);
       const provider = surface === "codex" ? "codex" : "grok";
       const options = model.accounts.filter(account => account.provider === provider);
@@ -457,7 +457,7 @@ export function AccountsPage({ model }: { readonly model: AccountsPageModel }) {
           {matches.length === 0 ? <li><p className="empty" data-empty={model.accounts.length ? "filter" : "none"}>{model.accounts.length ? "没有匹配的连接。" : "还没有上游连接。"}</p></li> : matches.map((account) => {
             const defaultLabels = (["codex", "grok", "xai"] as const).filter(surface =>
               account.provider === (surface === "codex" ? "codex" : "grok") && model.issuanceDefaults?.some(row =>
-                row.surface_grant === `surface:${surface}:production` && row.account_id === account.id))
+                row.surface_grant === `surface:${surface}` && row.account_id === account.id))
               .map(surface => surface === "xai" ? "xAI API" : surface === "codex" ? "Codex" : "Grok");
             const identity = <><span className="account-identity"><strong>{presentText(account.label)}</strong><small>{account.provider === "codex" ? "ChatGPT" : "Grok"}{disambiguation(account,model.accounts)}{account.provider === "codex" ? <span data-credential-admission="" hidden={account.projection.admissionState !== "paused"}> · 已暂停接收请求</span> : null}</small>{defaultLabels.length > 0 && <small>默认：{defaultLabels.join("、")}</small>}</span><Badge data-credential-status="" className={`account-state tone-${statusToneForState(account.projection.state)}`}>{presentText(account.projection.statusLabel)}</Badge></>;
             return (

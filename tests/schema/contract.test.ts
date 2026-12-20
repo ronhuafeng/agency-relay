@@ -103,7 +103,6 @@ describe("current D1 schema", () => {
     const accountCols = db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
       .map((row) => (row as { name: string }).name);
     expect(accountCols).toContain("capability_source");
-    expect(accountCols).toContain("environment");
     expect(accountCols).not.toContain("project_ref");
     expect(accountCols).not.toContain("access_token");
     expect(accountCols).not.toContain("refresh_token");
@@ -150,7 +149,7 @@ describe("current D1 schema", () => {
     ]);
     expect(db.prepare("SELECT name FROM pragma_table_info('credentials')").all()
       .map((row) => (row as { name: string }).name)).toEqual(expect.arrayContaining([
-      "label", "environment"
+      "label"
     ]));
     expect(db.prepare("SELECT name FROM pragma_table_info('oauth_pending_sessions')").all()
       .map((row) => (row as { name: string }).name)).toContain("credential_account_id");
@@ -171,7 +170,7 @@ describe("current D1 schema", () => {
       INSERT INTO video_jobs
         (request_id_hash, user_id, plan_id, capability, status, video_seconds, outputs, created_at, updated_at)
       VALUES
-        ('hashed-id', 'usr', 'grok.production.videos_generations', 'video_generation', 'pending', 0, 0,
+        ('hashed-id', 'usr', 'grok.videos_generations', 'video_generation', 'pending', 0, 0,
          '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
       UPDATE video_jobs
       SET status = 'done', video_seconds = 6, outputs = 1,
@@ -216,7 +215,7 @@ describe("current D1 schema", () => {
       INSERT INTO video_jobs
         (request_id_hash, user_id, plan_id, capability, status, created_at, updated_at)
       VALUES
-        ('hashed-id', 'usr', 'grok.production.videos_generations', 'video_generation', 'pending',
+        ('hashed-id', 'usr', 'grok.videos_generations', 'video_generation', 'pending',
          '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
       UPDATE video_jobs
       SET status = 'done',
@@ -247,9 +246,9 @@ describe("current D1 schema", () => {
       INSERT INTO video_jobs
         (request_id_hash, user_id, plan_id, capability, status, created_at, updated_at)
       VALUES
-        ('edit-id', 'usr', 'grok.production.videos_edits', 'video_edit', 'pending',
+        ('edit-id', 'usr', 'grok.videos_edits', 'video_edit', 'pending',
          '2026-08-01T01:00:00Z', '2026-08-01T01:00:00Z'),
-        ('extension-id', 'usr', 'grok.production.videos_extensions', 'video_extension', 'pending',
+        ('extension-id', 'usr', 'grok.videos_extensions', 'video_extension', 'pending',
          '2026-08-01T01:01:00Z', '2026-08-01T01:01:00Z');
     `);
     expect(db.prepare(`

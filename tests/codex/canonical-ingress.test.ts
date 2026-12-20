@@ -28,7 +28,7 @@ describe("canonical Codex ingress", () => {
   it("sends canonical and legacy HTTP operations to the same ChatGPT egress without rewriting bodies", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "canonical@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const responsesBody = new TextEncoder().encode(JSON.stringify({
       model: "gpt-5.4",
@@ -166,7 +166,7 @@ describe("canonical Codex ingress", () => {
   it("forwards canonical and legacy Responses upgrades with the selected account", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "upgrade@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const before = await codexCredit(fixture, user.user.id);
 
@@ -203,7 +203,7 @@ describe("canonical Codex ingress", () => {
   it("denies unknown or ambiguous call identifiers before dispatch and charging", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "closed@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const closed = [
       "/v1/live/rtc_test", "/backend-api/codex/live/rtc_test", "/v1/realtime?call_id=rtc_test",
@@ -234,7 +234,7 @@ describe("canonical Codex ingress", () => {
   it("rejects spoofed, encoded, and wrong-method Codex paths before dispatch", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "spoof@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const missing = [
       `${CODEX}/backend-api/codex/v1/models`,
@@ -289,9 +289,9 @@ describe("canonical Codex ingress", () => {
   it("keeps Grok and xAI /v1 on their own providers and credentials", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "other-surfaces@example.com");
-    const codexKey = await createKey(fixture, user.user.id, ["surface:codex:production"]);
-    const grokKey = await createKey(fixture, user.user.id, ["surface:grok:production"]);
-    const xaiKey = await createKey(fixture, user.user.id, ["surface:xai:production"]);
+    const codexKey = await createKey(fixture, user.user.id, ["surface:codex"]);
+    const grokKey = await createKey(fixture, user.user.id, ["surface:grok"]);
+    const xaiKey = await createKey(fixture, user.user.id, ["surface:xai"]);
     await importSharedAuth(fixture);
     fixture.db.updateSubscriptionAccount("sub_grok_test", "active", "2026-08-01T00:00:00.000Z");
     fixture.env.TOKEN_AUTHORITY.get(fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok_test"));
@@ -322,7 +322,7 @@ describe("canonical Codex ingress", () => {
     expect(fixture.fetchCalls[0]?.authorization).toBe("Bearer grok-production-provider-secret");
     expect(fixture.fetchCalls[0]?.authorization).not.toBe("Bearer shared_access");
     expect(fixture.db.audit.at(-1)).toMatchObject({
-      plan_id: "grok.production.models",
+      plan_id: "grok.models",
     });
 
     const xai = await handleRequest(new Request("https://xai.trustedtunnel.app/v1/models", {
@@ -427,7 +427,7 @@ async function codexCredit(fixture: Fixture, userId: string): Promise<{ consumed
   const body = await response.json() as {
     states: Array<{ surface_grant: string; consumed_credits: number; admitted_attempts: number }>;
   };
-  const codex = body.states.find((state) => state.surface_grant === "surface:codex:production");
+  const codex = body.states.find((state) => state.surface_grant === "surface:codex");
   expect(codex).toBeDefined();
   return { consumed: codex!.consumed_credits, admitted: codex!.admitted_attempts };
 }

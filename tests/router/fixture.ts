@@ -223,18 +223,18 @@ export async function createUser(fixture: Fixture, email: string): Promise<{ use
 }
 
 export async function createKey(fixture: Fixture, userId: string, scopes: string[]): Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }> {
-  // Issuance accepts surface:<surface>:<environment> only. For negative-path tests that
+  // Issuance accepts surface:<surface> only. For negative-path tests that
   // store non-issuable scopes, mint a valid key then overwrite the stored grant list.
-  const surfaceGrant = /^surface:[a-z0-9_-]+:(staging|production)$/;
+  const surfaceGrant = /^surface:[a-z0-9_-]+$/;
   const issuable = scopes.length > 0 && scopes.every((s) => surfaceGrant.test(s));
-  const bodyScopes = issuable ? scopes : ["surface:codex:production"];
+  const bodyScopes = issuable ? scopes : ["surface:codex"];
   fixture.db.ensureCredentialAccountsForScopes(bodyScopes);
-  if (bodyScopes.includes("surface:xai:production")) {
+  if (bodyScopes.includes("surface:xai")) {
     await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
   }
   const credential_bindings = bodyScopes.map((scope) => ({
     surface_grant: scope,
-    credential_account_id: scope === "surface:codex:production" ? SHARED_CODEX_AUTH_ID : "sub_grok_test"
+    credential_account_id: scope === "surface:codex" ? SHARED_CODEX_AUTH_ID : "sub_grok_test"
   }));
   const response = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${userId}/keys`, {
     method: "POST",
@@ -250,7 +250,7 @@ export async function createKey(fixture: Fixture, userId: string, scopes: string
 
 
 export async function importSharedAuth(fixture: Fixture): Promise<void> {
-  fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+  fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
   const response = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths/shared_default/import", {
     method: "POST",
     body: {
@@ -596,7 +596,7 @@ export class RouterTestDatabase {
   }
 
   ensureCredentialAccountsForScopes(scopes: readonly string[]): void {
-    if (scopes.includes("surface:codex:production") && !this.codexAuths.has(SHARED_CODEX_AUTH_ID)) {
+    if (scopes.includes("surface:codex") && !this.codexAuths.has(SHARED_CODEX_AUTH_ID)) {
       this.seedCodexAuth({
         id: SHARED_CODEX_AUTH_ID,
         kind: "shared",
@@ -609,12 +609,12 @@ export class RouterTestDatabase {
         updated_at: "2026-06-24T00:00:00.000Z"
       });
     }
-    if (scopes.some((scope) => scope === "surface:grok:production" || scope === "surface:xai:production")
+    if (scopes.some((scope) => scope === "surface:grok" || scope === "surface:xai")
       && !this.subscriptionAccounts.has("sub_grok_test")) {
       this.sqlite.prepare(
         `INSERT INTO credentials
-           (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
-         VALUES ('sub_grok_test', 'grok', 'production', 'Grok test', 'pending_credential', 0, ?, ?)`
+           (id, capability_source, label, status, refresh_available, created_at, updated_at)
+         VALUES ('sub_grok_test', 'grok', 'Grok test', 'pending_credential', 0, ?, ?)`
       ).run("2026-06-24T00:00:00.000Z", "2026-06-24T00:00:00.000Z");
     }
   }
@@ -750,7 +750,7 @@ export class RouterTestDatabase {
            (request_id_hash, user_id, plan_id, capability, status,
             video_seconds, outputs, provider_cost_usd_ticks, created_at,
             updated_at, terminal_at, usage_finalized_at)
-         VALUES (?, ?, 'grok.production.videos_generations', 'video_generation',
+         VALUES (?, ?, 'grok.videos_generations', 'video_generation',
                  'pending', NULL, NULL, NULL, ?, ?, NULL, NULL)`
       ).run(...sqliteValues(row.request_id_hash, userId, row.updated_at, row.updated_at));
     }

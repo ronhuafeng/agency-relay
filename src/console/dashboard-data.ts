@@ -22,7 +22,7 @@ import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import type { CodexAuthRow } from "../codex/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS, originEgress } from "../plans/upstreams";
-import { isChatgptProductionSlot, listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath } from "../plans/execution-plans";
+import { listExecutionPlans, profileForSurfaceGrant, publicExecutionPlanPath } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../plans/capabilities";
 import type { RouteRow } from "./ui/pages/routes";
 import { projectCodexIdentity, projectGrokIdentity, type AuthManagementProjection } from "./auth-management";
@@ -361,7 +361,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         upstreamPath: plan.upstream.path,
         egress: originEgress(upstream.origin, plan.upgrade === "websocket"),
         grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
-        slotLabel: isChatgptProductionSlot(plan.credentialSlot) ? "ChatGPT" : plan.credentialSlot === "grok_production" ? "Grok" : "未记录连接",
+        slotLabel: plan.credentialSlot === "chatgpt" ? "ChatGPT" : "Grok",
         last_success_at: attempt?.last_success_at ?? null,
         last_failure_at: attempt?.last_failure_at ?? null
       };
@@ -375,10 +375,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const grokPending = input.mutationFlash?.kind === "grok_oauth_started" ? input.mutationFlash : null;
     const accounts: AdminDashboardCredentialsModel["accounts"] = [
       ...auths.map(auth => ({ key: `codex:${auth.id}`, id: auth.id, provider: "codex" as const, label: auth.label,
-      defaultEligible: auth.kind === "shared" && auth.environment === "production" && auth.admission_state !== "paused" && defaultCredentialMetadataUsable(auth.status),
+      defaultEligible: auth.kind === "shared" && auth.admission_state !== "paused" && defaultCredentialMetadataUsable(auth.status),
       projection: projectCodexIdentity({ auth, nowMs: base.nowMs, oauthPending: codexPending?.auth_id === auth.id ? codexPending : null }) })),
       ...subscriptions.filter(account => account.capability_source === "grok").map(account => ({ key: `grok:${account.id}`, id: account.id, provider: "grok" as const, label: account.label,
-      defaultEligible: account.environment === "production" && defaultCredentialMetadataUsable(account.status),
+      defaultEligible: defaultCredentialMetadataUsable(account.status),
       projection: projectGrokIdentity({ account, nowMs: base.nowMs, oauthPending: grokPending?.account_id === account.id ? grokPending : null }) }))
     ];
     const selected = accounts.find(account => account.key === requestedAccount);

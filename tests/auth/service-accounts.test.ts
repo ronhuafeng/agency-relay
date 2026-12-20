@@ -16,7 +16,7 @@ import { authenticateEndUser } from "../../src/auth/authenticate";
 const now = new Date("2026-08-10T00:00:00.000Z");
 const actor: LifecycleActor = { kind: "admin_secret", email: null, subject: null, userId: null, role: null, requestId: "service-test" };
 const environment = (DB: D1Database) => ({ DB, CONSOLE_EMAIL_DOMAIN: "example.com", API_KEY_HASH_PEPPER: "synthetic-pepper" } as Env);
-const grant = "surface:codex:production";
+const grant = "surface:codex";
 
 it("trims bounded service names and rejects control characters", () => {
   expect(normalizeServiceName("  Nightly build  ")).toBe("Nightly build");
@@ -65,7 +65,7 @@ it("reserves disabled names across creation and rename without changing rejected
 for (const failure of ["policy", "audit"]) it(`rolls back identity, all policies and audit on ${failure} failure`, async () => {
   const db = createTestD1();
   try {
-    db.sqlite.exec(failure === "policy" ? "CREATE TRIGGER inject_failure BEFORE INSERT ON user_surface_credit_policies WHEN NEW.surface_grant = 'surface:grok:production' BEGIN SELECT RAISE(ABORT, 'injected'); END;" : "CREATE TRIGGER inject_failure BEFORE INSERT ON operator_mutation_audit BEGIN SELECT RAISE(ABORT, 'injected'); END;");
+    db.sqlite.exec(failure === "policy" ? "CREATE TRIGGER inject_failure BEFORE INSERT ON user_surface_credit_policies WHEN NEW.surface_grant = 'surface:grok' BEGIN SELECT RAISE(ABORT, 'injected'); END;" : "CREATE TRIGGER inject_failure BEFORE INSERT ON operator_mutation_audit BEGIN SELECT RAISE(ABORT, 'injected'); END;");
     await expect(commitServiceAccount(environment(db.binding), actor, "Never created", now)).rejects.toThrow("injected");
     for (const table of ["users", "user_surface_credit_policies", "operator_mutation_audit"]) expect(db.sqlite.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
   } finally { db.close(); }

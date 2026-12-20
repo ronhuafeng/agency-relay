@@ -1,6 +1,6 @@
 import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { generateId, nowIso } from "../crypto";
-import { CODEX_SHARED_PRODUCTION_SQL, GROK_PRODUCTION_SQL } from "./credential-policy";
+import { CODEX_SHARED_SQL, GROK_SQL } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { OPERATOR_MUTATION_AUDIT_COLUMNS } from "../control/mutation-audit";
 import { readTokenResult } from "./token-result";
@@ -22,12 +22,12 @@ const CODEX_REPLACEMENT_STATUSES = ["active"] as const;
 export function defaultCredentialMetadataUsable(status: string | null): boolean {
   return status !== null && (USABLE_STATUSES as readonly string[]).includes(status);
 }
-/** Replacement copies a usable production binding; token expiry may be refreshable. */
+/** Replacement copies a usable binding; token expiry may be refreshable. */
 export function replacementCredentialMetadataUsable(surface: OrganizationSurface, account: {
-  status: string; kind?: string; capability_source?: string; environment?: string; admission_state?: "enabled" | "paused";
+  status: string; kind?: string; capability_source?: string; admission_state?: "enabled" | "paused";
 } | null): boolean {
-  if (!account || account.environment !== "production") return false;
-  const codex = surface === "surface:codex:production";
+  if (!account) return false;
+  const codex = surface === "surface:codex";
   const statuses: readonly string[] = codex ? CODEX_REPLACEMENT_STATUSES : USABLE_STATUSES;
   return (!codex || account.admission_state !== "paused") && statuses.includes(account.status) && (codex ? account.kind === "shared" : account.capability_source === "grok");
 }
@@ -35,8 +35,7 @@ export function replacementCredentialMetadataUsable(surface: OrganizationSurface
 /** The same metadata policy at the replacement's atomic SQL boundary. */
 export function replacementCredentialMetadataSql(kind: CredentialKind, alias: string): string {
   const statuses = kind === "codex" ? CODEX_REPLACEMENT_STATUSES : USABLE_STATUSES;
-  return `${alias}.environment = 'production'
-    AND ${alias}.capability_source = '${kind === "codex" ? "chatgpt" : "grok"}' AND ${alias}.kind = 'shared'
+  return `${alias}.capability_source = '${kind === "codex" ? "chatgpt" : "grok"}' AND ${alias}.kind = 'shared'
     ${kind === "codex" ? `AND ${alias}.admission_state = 'enabled'` : ""}
     AND ${alias}.status IN (${statuses.map(status => `'${status}'`).join(",")})`;
 }
@@ -121,7 +120,7 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
       surface_grant: surface,
       credential_account_id: accountId,
       available: row ? await rowUsable(env, row, probe, now) : false,
-      ...(surface === "surface:xai:production" ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {}),
+      ...(surface === "surface:xai" ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {}),
       provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
     };
   }));
@@ -139,8 +138,8 @@ export async function commitCredentialDefault(
          (surface_grant, credential_id, created_at, updated_at)
        SELECT ?, id, ?, ?
        FROM credentials
-       WHERE id = ? AND ${input.surface_grant === "surface:codex:production"
-         ? `${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled'` : GROK_PRODUCTION_SQL}
+       WHERE id = ? AND ${input.surface_grant === "surface:codex"
+         ? `${CODEX_SHARED_SQL} AND admission_state = 'enabled'` : GROK_SQL}
          AND status IN ('active', 'degraded') AND ${authority}
        ON CONFLICT(surface_grant) DO UPDATE SET
          credential_id = excluded.credential_id,
@@ -154,7 +153,7 @@ export async function commitCredentialDefault(
     }
   }, at);
   if (!changed) {
-    throw new HttpError(409, "The credential default is not a usable production account.", "invalid_request_error", "credential_default_unavailable");
+    throw new HttpError(409, "The credential default is not a usable account.", "invalid_request_error", "credential_default_unavailable");
   }
 }
 
@@ -194,7 +193,7 @@ export async function previewCredentialRetirement(env: Env, kind: CredentialKind
   const defaults = defaultRows
     .filter((row) => accountIdOf(row) === accountId)
     .map((row) => row.surface_grant);
-  const xai = kind === "grok" && (defaults.includes("surface:xai:production") || liveKeys.some((key) => key.surface_grant === "surface:xai:production"));
+  const xai = kind === "grok" && (defaults.includes("surface:xai") || liveKeys.some((key) => key.surface_grant === "surface:xai"));
   return {
     account_id: accountId,
     kind,
@@ -367,7 +366,7 @@ export const ORGANIZATION_DEFAULT_ACCOUNT_COLUMNS = "surface_grant, credential_i
 interface DefaultRow {
   surface_grant: OrganizationSurface;
   credential_id: string;
-  /** NULL when the connection is no longer a shared production one. */
+  /** NULL when the connection is no longer a shared one. */
   status: string | null;
   admission_state: "enabled" | "paused" | null;
 }
@@ -376,13 +375,13 @@ async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
   const result = await env.DB.prepare(
     `SELECT d.surface_grant, d.credential_id, c.status, c.admission_state
      FROM organization_surface_credential_defaults AS d
-     LEFT JOIN credentials AS c ON c.id = d.credential_id AND c.kind = 'shared' AND c.environment = 'production'`
+     LEFT JOIN credentials AS c ON c.id = d.credential_id AND c.kind = 'shared'`
   ).all<DefaultRow>();
   return result.results ?? [];
 }
 
 async function rowUsable(env: Env, row: DefaultRow, probe: UsabilityProbe, _now: Date): Promise<boolean> {
-  const kind: CredentialKind = row.surface_grant === "surface:codex:production" ? "codex" : "grok";
+  const kind: CredentialKind = row.surface_grant === "surface:codex" ? "codex" : "grok";
   const accountId = accountIdOf(row);
   if (!accountId || !defaultCredentialMetadataUsable(row.status) || row.admission_state === "paused") return false;
   try {
@@ -393,9 +392,9 @@ async function rowUsable(env: Env, row: DefaultRow, probe: UsabilityProbe, _now:
   }
 }
 
-/** The connections an operator addresses as this kind: shared production ChatGPT ones, or Grok ones. */
+/** The connections an operator addresses as this kind: shared ChatGPT ones, or Grok ones. */
 function kindSql(kind: CredentialKind): string {
-  return kind === "codex" ? CODEX_SHARED_PRODUCTION_SQL : "capability_source = 'grok'";
+  return kind === "codex" ? CODEX_SHARED_SQL : "capability_source = 'grok'";
 }
 
 /** The default's connection, unless it is no longer one an organization can select. */
@@ -404,9 +403,7 @@ function accountIdOf(row: DefaultRow): string | null {
 }
 
 function surfaceId(surface: OrganizationSurface): ServiceAvailability["surface"] {
-  if (surface.startsWith("surface:codex:")) return "codex";
-  if (surface.startsWith("surface:grok:")) return "grok";
-  return "xai";
+  return surface === "surface:codex" ? "codex" : surface === "surface:grok" ? "grok" : "xai";
 }
 
 function statusSql(kind: CredentialKind, status: "retiring" | "revoked"): string {
@@ -432,7 +429,7 @@ async function assertReplacement(env: Env, kind: CredentialKind, accountId: stri
 }
 
 function migrationReplacementSql(kind: CredentialKind): string {
-  return `${kind === "codex" ? `${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled'` : GROK_PRODUCTION_SQL}
+  return `${kind === "codex" ? `${CODEX_SHARED_SQL} AND admission_state = 'enabled'` : GROK_SQL}
     AND status IN ('active', 'degraded')`;
 }
 

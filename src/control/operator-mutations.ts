@@ -55,8 +55,7 @@ import {
   getSubscriptionAccount,
   updateSubscriptionAccountMetadata,
   type CapabilitySource,
-  type SubscriptionAccountRow,
-  type SubscriptionEnvironment
+  type SubscriptionAccountRow
 } from "../auth/subscription-accounts";
 import type { AppDependencies } from "../types";
 import type { CodexAuthRow, CodexToken } from "../codex/types";
@@ -439,7 +438,7 @@ export async function createCodexCredentialAccount(
     action: "credential.codex_create",
     target_type: "credential",
     target_id: auth.id,
-    meta: { label: auth.label, environment: auth.environment }
+    meta: { label: auth.label }
   });
   return auth;
 }
@@ -630,7 +629,6 @@ export async function createGrokSubscription(
   ctx: OperatorMutationContext,
   input: {
     capability_source: CapabilitySource;
-    environment: SubscriptionEnvironment;
     label: string;
     provider_account_ref?: string | null;
   }
@@ -642,7 +640,6 @@ export async function createGrokSubscription(
     target_id: account.id,
     meta: {
       capability_source: account.capability_source,
-      environment: account.environment,
       status: account.status
     }
   });

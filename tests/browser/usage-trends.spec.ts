@@ -71,7 +71,7 @@ for (const scenario of [
       })).toBe(true);
     }
     await expect(page.getByRole('region', {name: '按日用量趋势'})).toBeVisible();
-    expect(await page.locator('[data-trend-plan="grok.production.responses"] .usage-metrics').textContent()).toContain('0 · 已记录 1/4 次请求');
+    expect(await page.locator('[data-trend-plan="grok.responses"] .usage-metrics').textContent()).toContain('0 · 已记录 1/4 次请求');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('API 费率折算');
     await expect(page.locator('.usage-record[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'}).locator('.usage-record-cost')).toContainText('$0.0007');
@@ -105,15 +105,15 @@ for (const scenario of [
     await expect(page.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] .usage-unknown-mark')).toHaveAttribute('aria-label', /未记录/);
     await expect(page.locator('.usage-bar-plot text')).toHaveCount(0);
     await expect(page.locator('.usage-day-tick')).toHaveCount(await page.locator('[data-chart-day]').count());
-    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.production.responses"] .usage-chart-bar')).toHaveAttribute('aria-label', /已记录令牌：0/);
-    const zero = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.production.responses"] .usage-chart-bar');
+    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] .usage-chart-bar')).toHaveAttribute('aria-label', /已记录令牌：0/);
+    const zero = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] .usage-chart-bar');
     expect((await zero.boundingBox())!.height).toBeGreaterThan(0);
-    const withoutRequests = page.locator('[data-chart-day="2026-06-21"] [data-daily-plan="grok.production.responses"]');
+    const withoutRequests = page.locator('[data-chart-day="2026-06-21"] [data-daily-plan="grok.responses"]');
     await expect(withoutRequests.getByRole('img')).toHaveAccessibleName(/没有请求记录/);
     await expect(withoutRequests.locator('.usage-unknown-mark')).toHaveCount(0);
     await expect(page.locator('[data-usage-marker-key]')).toBeVisible();
     const dayDetail = page.getByRole('region', {name: '当日用量'});
-    await page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.production.responses"] .usage-chart-bar').focus();
+    await page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="grok.responses"] .usage-chart-bar').focus();
     await expect(dayDetail).toBeVisible();
     await expect(dayDetail).toContainText('2026-06-24 UTC');
     await expect(dayDetail.getByRole('definition').filter({hasText: /^0\D+1\s*\/\s*4\D*$/})).toBeVisible();
@@ -254,7 +254,7 @@ test.describe('native daily ledger', () => {
     await expect(page.locator('.usage-bar-plot')).toBeVisible();
     await expect(page.locator('.usage-comparison table')).toHaveCount(0);
     await expect(page.locator('.usage-chart-description')).toHaveCount(0);
-    await expect(page.locator('[data-trend-plan="grok.production.responses"] .usage-metrics')).toContainText('0 · 已记录 1/4 次请求');
+    await expect(page.locator('[data-trend-plan="grok.responses"] .usage-metrics')).toContainText('0 · 已记录 1/4 次请求');
     const detailDates = page.getByRole("navigation", {name:"明细时间范围"});
     await detailDates.getByRole("link", {name:"30 天",exact:true}).click();
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");

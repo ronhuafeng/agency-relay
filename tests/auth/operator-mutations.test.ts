@@ -20,7 +20,7 @@ describe("Operator Mutation contracts", () => {
     await expect(issueApiKey(ctx, {
       user_id: "missing",
       name: "Missing",
-      scopes: ["surface:grok:production"]
+      scopes: ["surface:grok"]
     })).rejects.toMatchObject({ status: 404, code: "user_not_found" });
     await expect(revokeApiKey(ctx, "missing")).rejects.toMatchObject({
       status: 404,
@@ -43,7 +43,7 @@ describe("Operator Mutation contracts", () => {
   it.each([false, true])("reports operator source liveness accurately without blocking renewal (expired=%s)", async expired => {
     const {ctx, sqlite}=fixture();
     const user=await createUser(ctx,{id:"operator-source",email:"source@example.test"});
-    const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex:production"],credential_bindings:[{surface_grant:"surface:codex:production",credential_account_id:"auth_test"}]});
+    const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_account_id:"auth_test"}]});
     if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00Z",issued.id);
     const result=await issueReplacementApiKey(ctx,issued.id,"2026-09-09T12:00:00.000Z");
     expect(result.replacement.expires_at).toBe("2026-09-09T12:00:00.000Z");
@@ -58,10 +58,10 @@ describe("Operator Mutation contracts", () => {
     const issued = await issueApiKey(ctx, {
       user_id: user.id,
       name: "Operator key",
-      scopes: ["surface:codex:production", "surface:grok:production"],
+      scopes: ["surface:codex", "surface:grok"],
       credential_bindings: [
-        { surface_grant: "surface:codex:production", credential_account_id: "auth_test" },
-        { surface_grant: "surface:grok:production", credential_account_id: "sub_test" }
+        { surface_grant: "surface:codex", credential_account_id: "auth_test" },
+        { surface_grant: "surface:grok", credential_account_id: "sub_test" }
       ]
     });
 
@@ -96,13 +96,13 @@ function fixture(): { ctx: OperatorMutationContext; sqlite: DatabaseSync } {
   sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 1000000").run();
   sqlite.prepare(
     `INSERT INTO credentials
-       (id, kind, label, environment, status, created_at, updated_at, capability_source)
-     VALUES ('auth_test', 'shared', 'ChatGPT test', 'production', 'active', ?, ?, 'chatgpt')`
+       (id, kind, label, status, created_at, updated_at, capability_source)
+     VALUES ('auth_test', 'shared', 'ChatGPT test', 'active', ?, ?, 'chatgpt')`
   ).run(NOW.toISOString(), NOW.toISOString());
   sqlite.prepare(
     `INSERT INTO credentials
-       (id, capability_source, environment, label, status, refresh_available, created_at, updated_at)
-     VALUES ('sub_test', 'grok', 'production', 'Grok test', 'active', 1, ?, ?)`
+       (id, capability_source, label, status, refresh_available, created_at, updated_at)
+     VALUES ('sub_test', 'grok', 'Grok test', 'active', 1, ?, ?)`
   ).run(NOW.toISOString(), NOW.toISOString());
   const env = {
     DB: testDb.binding,

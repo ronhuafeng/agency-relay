@@ -21,9 +21,9 @@ import { seedIdentityVersions } from "../support/identity-version";
 import { egressFetch } from "../../src/egress/fetch";
 
 const NOW = new Date("2026-10-06T12:00:00.000Z");
-const CODEX = "surface:codex:production";
-const GROK = "surface:grok:production";
-const XAI = "surface:xai:production";
+const CODEX = "surface:codex";
+const GROK = "surface:grok";
+const XAI = "surface:xai";
 const ACTOR: CredentialActor = {
   kind: "access", userId: "admin", email: "admin@example.test", subject: "synthetic-admin",
   role: "admin", sessionEpoch: 0, requestId: "account-admission"
@@ -209,7 +209,7 @@ describe("ChatGPT account admission", () => {
     for (const [status, code] of [["revoked", "credential_inactive"], ["reauth_required", "reauth_required"]]) {
       f.db.sqlite.prepare("UPDATE credentials SET status=? WHERE id='account_a'").run(status!);
       await commitCodexAdmission(f.env, OPERATOR, "account_a", "enabled", NOW);
-      await expect(resolveCredentialSlot(f.env, "chatgpt_production", { apiKeyId: "key_a", surfaceGrant: CODEX }))
+      await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "key_a", surfaceGrant: CODEX }))
         .rejects.toMatchObject({ code });
       expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "enabled", status });
     }
@@ -303,7 +303,7 @@ describe("ChatGPT account admission", () => {
       auth_id: "account_a", access_token: "synthetic-reauthorized", refresh_token: "synthetic-new-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
-    await expect(resolveCredentialSlot(f.env, "chatgpt_production", { apiKeyId: "key_a", surfaceGrant: CODEX }))
+    await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "key_a", surfaceGrant: CODEX }))
       .rejects.toMatchObject({ code: "credential_paused" });
     expect(f.tokenReads).toEqual([]);
     expect(await getCodexAuth(f.env, "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
@@ -595,11 +595,11 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
     VALUES ('admin','admin@example.test','admin@example.test',1,'human','admin','active','t','t'),
       ('owner','owner@example.test','owner@example.test',1,'human','user','active','t','t');
     UPDATE organization_surface_credit_defaults SET monthly_allowance=100;
-    INSERT INTO credentials (id,kind,label,environment,status,expires_at,created_at,updated_at,capability_source)
-      VALUES ('account_a','shared','ChatGPT A','production','active','2099-01-01T00:00:00.000Z','t','t','chatgpt'),
-        ('account_b','shared','ChatGPT B','production','active','2099-01-01T00:00:00.000Z','t','t','chatgpt');
-    INSERT INTO credentials (id,capability_source,environment,label,status,refresh_available,created_at,updated_at)
-      VALUES ('grok_a','grok','production','Grok A','active',1,'t','t');
+    INSERT INTO credentials (id,kind,label,status,expires_at,created_at,updated_at,capability_source)
+      VALUES ('account_a','shared','ChatGPT A','active','2099-01-01T00:00:00.000Z','t','t','chatgpt'),
+        ('account_b','shared','ChatGPT B','active','2099-01-01T00:00:00.000Z','t','t','chatgpt');
+    INSERT INTO credentials (id,capability_source,label,status,refresh_available,created_at,updated_at)
+      VALUES ('grok_a','grok','Grok A','active',1,'t','t');
     INSERT INTO user_surface_credit_policies (user_id,surface_grant,mode,monthly_allowance,created_at,updated_at)
       VALUES ('owner','${CODEX}','limited',40,'t','t');
     INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits,admitted_attempts,last_seen_at)

@@ -22,9 +22,9 @@ import { getCodexAuth, listCodexAuths } from "../codex/credential-store";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminRouteNotFound, codexAuthNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, subscriptionNotFound, userNotFound } from "../errors";
-import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, isChatgptProductionSlot, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
+import { CODEX_API_HOSTNAME, EXECUTION_PLAN_SET_VERSION, listExecutionPlans, publicExecutionPlanPath } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
-import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount, type CapabilitySource, type SubscriptionEnvironment } from "../auth/subscription-accounts";
+import { getSubscriptionAccount, listSubscriptionAccounts, publicSubscriptionAccount, type CapabilitySource } from "../auth/subscription-accounts";
 import { type AppDependencies, type RequestContext } from "../types";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
@@ -359,7 +359,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       const body = await readJsonObject(request);
       const binding = await setApiKeyCredentialBinding(operator, {
         api_key_id: keyId,
-        surface_grant: `surface:${surfaceId}:production` as SurfaceCredentialSelection["surface_grant"],
+        surface_grant: `surface:${surfaceId}` as SurfaceCredentialSelection["surface_grant"],
         credential_account_id: requiredTrimmedString(body, "credential_account_id")
       });
       return jsonResponse({ binding });
@@ -394,7 +394,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         path: publicExecutionPlanPath(plan),
         transport: plan.upgrade ?? "http",
         personal_only: plan.personalOnly === true,
-        environment: plan.environment,
         surface_grant: plan.surfaceGrant,
         credential_slot: plan.credentialSlot,
         credit_charge: plan.creditCharge,
@@ -416,7 +415,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const body = await readJsonObject(request);
     const account = await createGrokSubscription(operator, {
       capability_source: requiredTrimmedString(body, "capability_source") as CapabilitySource,
-      environment: requiredTrimmedString(body, "environment") as SubscriptionEnvironment,
       label: requiredTrimmedString(body, "label"),
       provider_account_ref: nullableStringField(body, "provider_account_ref") ?? null
     });
@@ -591,16 +589,15 @@ async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Res
     let credential: "configured" | "missing" | "active" | "reauth_required" | "pending_credential" | "degraded" | "unknown" = "unknown";
     let accountLastSuccess: string | null = null;
     let accountLastFailure: string | null = null;
-    const subscription_kind = isChatgptProductionSlot(plan.credentialSlot) ? "official_chatgpt" : "official_grok";
-    if (isChatgptProductionSlot(plan.credentialSlot)) {
-      // Official ChatGPT: production Credential Account metadata only.
+    const subscription_kind = plan.credentialSlot === "chatgpt" ? "official_chatgpt" : "official_grok";
+    if (plan.credentialSlot === "chatgpt") {
       const row = codexAuths.find((candidate) => candidate.status === "active") ?? codexAuths[0] ?? null;
       credential = row
         ? (row.status === "active" ? "active" : row.status === "reauth_required" ? "reauth_required" : "configured")
         : "missing";
     } else {
       const account = subscriptionAccounts.find(
-        (row) => row.capability_source === "grok" && row.environment === plan.environment
+        (row) => row.capability_source === "grok"
       );
       if (!account) {
         credential = "missing";
@@ -621,7 +618,6 @@ async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Res
     return {
       plan_id: plan.id,
       hostname: plan.hostname,
-      environment: plan.environment,
       credential_slot: plan.credentialSlot,
       subscription_kind,
       credential_status: credential,
@@ -645,13 +641,6 @@ async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Res
       account_count: codexAuths.length,
       expires_at: codexAuths.find((auth) => auth.status === "active")?.expires_at ?? null,
       refresh_available_metadata: codexAuths.some((auth) => Boolean(auth.last_refresh_at))
-    },
-    official_chatgpt: {
-      production: {
-        status: codexAuths.some((auth) => auth.status === "active") ? "active" : codexAuths[0]?.status ?? "unconfigured",
-        account_count: codexAuths.length,
-        expires_at: codexAuths.find((auth) => auth.status === "active")?.expires_at ?? null
-      }
     },
     egress_proxy: egressConfigured,
     production_ready: database === "available"

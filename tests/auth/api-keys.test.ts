@@ -16,7 +16,7 @@ describe("own API key families", () => {
       method: "POST",
       body: { role: "admin" }
     });
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     await fixture.tokenAuthority.saveToken({
       auth_id: "shared_default",
       access_token: "shared_access",
@@ -63,8 +63,8 @@ describe("own API key families", () => {
       method: "POST",
       body: {
         name: "Other key",
-        scopes: ["surface:codex:production"],
-        credential_bindings: [{ surface_grant: "surface:codex:production", credential_account_id: "shared_default" }]
+        scopes: ["surface:codex"],
+        credential_bindings: [{ surface_grant: "surface:codex", credential_account_id: "shared_default" }]
       }
     })).status).toBe(201);
 
@@ -104,7 +104,7 @@ describe("own API key families", () => {
     expect(replacedBody.api_key).not.toBe(createdBody.api_key);
     const binding = await admin(fixture, `https://api.trustedtunnel.app/admin/keys/${replacedBody.key.id}/credential-bindings`, { method: "GET" });
     expect(await binding.json()).toMatchObject({
-      bindings: [expect.objectContaining({ surface_grant: "surface:codex:production", credential_id: "shared_default" })]
+      bindings: [expect.objectContaining({ surface_grant: "surface:codex", credential_id: "shared_default" })]
     });
     const again = await call("owner@example.com", `/me/keys/${createdBody.key.id}/replace`, "POST", {});
     expect(again.status).toBe(409);
@@ -121,7 +121,7 @@ describe("own API key families", () => {
     expect(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash)
       .toBe(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash);
 
-    fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex:production", {
+    fixture.db.seedSurfaceCreditUsage(owner.user.id, "surface:codex", {
       consumed_credits: 3,
       admitted_attempts: 1,
       last_seen_at: NOW.toISOString()
@@ -131,7 +131,7 @@ describe("own API key families", () => {
     const credits = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits`, { method: "GET" });
     expect(await credits.json()).toMatchObject({
       states: expect.arrayContaining([expect.objectContaining({
-        surface_grant: "surface:codex:production",
+        surface_grant: "surface:codex",
         consumed_credits: 3
       })])
     });
@@ -150,19 +150,19 @@ describe("own API key families", () => {
     for (let index = 0; index < 6; index += 1) {
       sqlite.prepare(
         `INSERT INTO api_keys (id, user_id, key_prefix, key_hash, status, scopes, name, family_id, expires_at, created_at)
-         VALUES (?, 'user_keys', ?, 'hash', 'active', '["surface:codex:production"]', 'Legacy', ?, ?, ?)`
+         VALUES (?, 'user_keys', ?, 'hash', 'active', '["surface:codex"]', 'Legacy', ?, ?, ?)`
       ).run(`legacy_${index}`, `pfx_${index}`, `legacy:${index}`, "2020-01-01T00:00:00.000Z", NOW.toISOString());
     }
     // Grandfathered keys still need a complete usable sticky binding to renew.
     sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      SELECT id,'surface:codex:production','codex_keys',created_at,created_at FROM api_keys WHERE user_id='user_keys'`);
+      SELECT id,'surface:codex','codex_keys',created_at,created_at FROM api_keys WHERE user_id='user_keys'`);
     sqlite.prepare("UPDATE api_keys SET expires_at = '2099-01-01T00:00:00.000Z'").run();
     await expect(commitIssuedKey(env, actor, {
       user_id: "user_keys",
       name: "New family",
-      scopes: ["surface:codex:production"],
+      scopes: ["surface:codex"],
       expires_at: resolveKeyExpiry(undefined, NOW),
-      selections: [{ surface_grant: "surface:codex:production", credential_account_id: "codex_keys" }],
+      selections: [{ surface_grant: "surface:codex", credential_account_id: "codex_keys" }],
       action: "key.create"
     }, NOW)).rejects.toMatchObject({ code: "key_family_cap" });
     const legacy = await env.DB.prepare("SELECT * FROM api_keys WHERE id = 'legacy_0'").first<Record<string, string>>();
@@ -205,7 +205,7 @@ function database(): { env: Env; sqlite: DatabaseSync } {
 
 function seedAccount(sqlite: DatabaseSync): void {
   sqlite.prepare(
-    `INSERT INTO credentials (id, kind, label, environment, status, created_at, updated_at, capability_source)
-     VALUES ('codex_keys', 'shared', 'Codex', 'production', 'active', ?, ?, 'chatgpt')`
+    `INSERT INTO credentials (id, kind, label, status, created_at, updated_at, capability_source)
+     VALUES ('codex_keys', 'shared', 'Codex', 'active', ?, ?, 'chatgpt')`
   ).run(NOW.toISOString(), NOW.toISOString());
 }

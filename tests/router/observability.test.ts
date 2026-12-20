@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../src/auth/bindings", () => ({
   getApiKeySurfaceCredential: vi.fn(async () => ({
     api_key_id: "key_observation",
-    surface_grant: "surface:codex:production",
+    surface_grant: "surface:codex",
     credential_id: "shared_default"
   }))
 }));
@@ -425,7 +425,7 @@ describe("router transport observability", () => {
 
     expect(response.status).toBe(403);
     expect(mocks.authenticateEndUser).toHaveBeenCalledWith(expect.any(Request), env, ctx, {
-      requiredSurfaceGrant: "surface:codex:production"
+      requiredSurfaceGrant: "surface:codex"
     }, expect.any(Date));
     expect(fetchMock).toHaveBeenCalledWith("https://chatgpt.com/backend-api/codex/responses", expect.objectContaining({ redirect: "manual" }));
   });

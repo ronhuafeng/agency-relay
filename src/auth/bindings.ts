@@ -1,4 +1,4 @@
-import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_PRODUCTION_SQL, GROK_PRODUCTION_SQL } from "./credential-policy";
+import { ADMINISTRATIVE_TERMINAL_SQL, CODEX_SHARED_SQL, GROK_SQL } from "./credential-policy";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
@@ -25,9 +25,9 @@ export interface ApiKeySurfaceCredentialRow {
 export const API_KEY_SURFACE_CREDENTIAL_COLUMNS = "api_key_id, surface_grant, credential_id, created_at, updated_at";
 
 export type SurfaceCredentialSelection =
-  | { surface_grant: "surface:codex:production"; credential_account_id: string }
+  | { surface_grant: "surface:codex"; credential_account_id: string }
   | {
-      surface_grant: "surface:grok:production" | "surface:xai:production";
+      surface_grant: "surface:grok" | "surface:xai";
       credential_account_id: string;
     };
 
@@ -53,12 +53,12 @@ export async function insertBoundApiKey(
   const personalOwner = interactiveOwner(input.actor, input.user_id);
   const personal = input.personal_codex_id;
   if (personal !== undefined && (!personalOwner || input.copy_bindings_from_api_key_id
-    || !input.scopes.includes("surface:codex:production")
-    || !input.selections?.some(s => s.surface_grant === "surface:codex:production" && s.credential_account_id === personal))) {
+    || !input.scopes.includes("surface:codex")
+    || !input.selections?.some(s => s.surface_grant === "surface:codex" && s.credential_account_id === personal))) {
     throw personalCodexUnavailable();
   }
   for (const selection of input.selections ?? []) {
-    if (personal !== undefined && selection.surface_grant === "surface:codex:production" && selection.credential_account_id === personal) continue;
+    if (personal !== undefined && selection.surface_grant === "surface:codex" && selection.credential_account_id === personal) continue;
     await assertCredentialAccountCompatible(
       env,
       selection.surface_grant,
@@ -85,11 +85,11 @@ export async function insertBoundApiKey(
   const copySource = input.copy_bindings_from_api_key_id;
   const client = personal !== undefined || copySource ? (env.CODEX_CLIENT_ID ?? null) : null;
   const sharedCodex = personal === undefined && !copySource
-    ? input.selections?.find(s => s.surface_grant === "surface:codex:production")?.credential_account_id : undefined;
+    ? input.selections?.find(s => s.surface_grant === "surface:codex")?.credential_account_id : undefined;
   // A shared selection is never upgraded to personal authority, even if the
   // row for the observed ID changes between preflight and the write.
   const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?", "?")
-    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${CODEX_SHARED_PRODUCTION_SQL})` : "1";
+    : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${CODEX_SHARED_SQL})` : "1";
   const copyGuard = copySource ? copiedBindingsUsableSql() : "1";
   const authority = keyActorAuthority(input.actor, row.user_id);
   const insert = env.DB.prepare(
@@ -202,11 +202,11 @@ function copiedBindingsUsableSql(): string {
     WHERE NOT EXISTS (
       SELECT 1 FROM api_key_surface_credentials AS binding
       WHERE binding.api_key_id = ? AND binding.surface_grant = required_surface.value
-        AND ((required_surface.value = 'surface:codex:production' AND EXISTS (
+        AND ((required_surface.value = 'surface:codex' AND EXISTS (
           SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
             AND ${replacementCredentialMetadataSql("codex", "account")}
-        )) OR (required_surface.value = 'surface:codex:production' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
-        OR (required_surface.value IN ('surface:grok:production','surface:xai:production') AND EXISTS (
+        )) OR (required_surface.value = 'surface:codex' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
+        OR (required_surface.value IN ('surface:grok','surface:xai') AND EXISTS (
           SELECT 1 FROM credentials AS account WHERE account.id = binding.credential_id
             AND ${replacementCredentialMetadataSql("grok", "account")}
         )))
@@ -318,9 +318,9 @@ export async function replaceApiKeySurfaceCredential(
 ): Promise<ApiKeySurfaceCredentialRow> {
   await assertCredentialAccountCompatible(env, input.surface_grant, input.credential_account_id);
   const timestamp = nowIso(now);
-  const account = input.surface_grant === "surface:codex:production"
-    ? `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL})`
-    : `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${GROK_PRODUCTION_SQL} AND ${ADMINISTRATIVE_TERMINAL_SQL})`;
+  const account = input.surface_grant === "surface:codex"
+    ? `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${CODEX_SHARED_SQL} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL})`
+    : `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${GROK_SQL} AND ${ADMINISTRATIVE_TERMINAL_SQL})`;
   const authority = serviceAdminAuthorityBindings(env, actor);
   const results = await env.DB.batch([env.DB.prepare(
     `INSERT INTO api_key_surface_credentials
@@ -374,10 +374,10 @@ export async function assertCredentialAccountCompatible(
   surfaceGrant: SurfaceCredentialSelection["surface_grant"],
   accountId: string
 ): Promise<void> {
-  if (surfaceGrant === "surface:codex:production") {
+  if (surfaceGrant === "surface:codex") {
     const row = await env.DB.prepare(
       `SELECT id FROM credentials
-       WHERE id = ? AND ${CODEX_SHARED_PRODUCTION_SQL}
+       WHERE id = ? AND ${CODEX_SHARED_SQL}
          AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL}
        LIMIT 1`
     ).bind(accountId).first();
@@ -388,7 +388,7 @@ export async function assertCredentialAccountCompatible(
   }
   const row = await env.DB.prepare(
     `SELECT id FROM credentials
-     WHERE id = ? AND ${GROK_PRODUCTION_SQL}
+     WHERE id = ? AND ${GROK_SQL}
        AND ${ADMINISTRATIVE_TERMINAL_SQL}
      LIMIT 1`
   ).bind(accountId).first();

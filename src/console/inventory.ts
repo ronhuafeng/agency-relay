@@ -110,7 +110,7 @@ export async function dashboardKeyBindings(env: Env, keyIds: readonly string[]):
 }
 
 export async function dashboardAccountKeys(env: Env, provider: "codex" | "grok", accountId: string, page: number): Promise<{ page: DashboardPage<DashboardAccountKey>; total: number }> {
-  const organization = provider === "codex" ? "AND a.kind='shared' AND a.environment='production'" : "";
+  const organization = provider === "codex" ? "AND a.kind='shared'" : "";
   const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b JOIN credentials a ON a.id=b.credential_id
     WHERE b.credential_id = ? AND a.capability_source = '${provider === "codex" ? "chatgpt" : "grok"}' ${organization})`;
   const [count, result] = await Promise.all([

@@ -14,8 +14,8 @@ it("attempts every owned cleanup and preserves the primary failure when revocati
         actions.push(`${method} ${path}`);
         if (path === "/admin/keys/first") throw new Error("private transport value");
         return { status: 200, json: { states: [
-          { surface_grant: "surface:codex:production", source: "organization" },
-          { surface_grant: "surface:grok:production", source: "unconfigured" }
+          { surface_grant: "surface:codex", source: "organization" },
+          { surface_grant: "surface:grok", source: "unconfigured" }
         ] } };
       },
       send: async () => ({ status: 401, contentType: "application/json", text: '{"error":{"code":"invalid_api_key"}}' })
@@ -43,8 +43,8 @@ it("accepts verified revocation and inherited policy sources without removing re
       if (method === "DELETE") deleted.push(path);
       if (method === "GET") readback = true;
       return { status: 200, json: { states: [
-        { surface_grant: "surface:codex:production", source: "organization", consumed_credits: 1 },
-        { surface_grant: "surface:grok:production", source: "unconfigured", consumed_credits: 1 }
+        { surface_grant: "surface:codex", source: "organization", consumed_credits: 1 },
+        { surface_grant: "surface:grok", source: "unconfigured", consumed_credits: 1 }
       ] } };
     },
     send: async (url, token, init) => {
@@ -67,8 +67,8 @@ it("rejects successful mutation responses when key or credit readback does not c
   try {
     await withCreditCleanup("owned-user", [{ id: "owned-key", token: "synthetic-token" }], async () => {}, {
       admin: async () => ({ status: 200, json: { states: [
-        { surface_grant: "surface:codex:production", source: "organization" },
-        { surface_grant: "surface:grok:production", source: "personal" }
+        { surface_grant: "surface:codex", source: "organization" },
+        { surface_grant: "surface:grok", source: "personal" }
       ] } }),
       send: async () => ({ status: 405, contentType: "application/json", text: '{"error":{"code":"method_not_allowed"}}' })
     });

@@ -75,7 +75,7 @@ export async function commitServiceAccount(env: Env, actor: LifecycleActor, disp
     // policy or success audit can commit. An exception rolls back the whole batch.
     env.DB.prepare(`INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, created_at, updated_at)
       SELECT ?, value, 'disabled', ?, ? FROM json_each(?) WHERE changes() = 1`)
-      .bind(id, at, at, JSON.stringify(["surface:codex:production", "surface:grok:production", "surface:xai:production"])),
+      .bind(id, at, at, JSON.stringify(["surface:codex", "surface:grok", "surface:xai"])),
     audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, 3)
   ]).catch(handleServiceNameError);
   if (d1ChangeCount(results[2]) !== 1) return rejected(env, actor);

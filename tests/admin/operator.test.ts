@@ -219,8 +219,8 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "board-keys@example.com");
     fixture.db.ensureCredentialAccountsForScopes([
-      "surface:codex:production",
-      "surface:grok:production"
+      "surface:codex",
+      "surface:grok"
     ]);
     // Replacement requires usable metadata; an unconnected account is not enough.
     await importSharedAuth(fixture);
@@ -231,7 +231,7 @@ describe("admin pages, accounts, and audit", () => {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         user_id: user.user.id,
-        scopes: ["surface:codex:production"]
+        scopes: ["surface:codex"]
       })
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(denied.status).toBe(403);
@@ -245,7 +245,7 @@ describe("admin pages, accounts, and audit", () => {
       },
       body: JSON.stringify({
         user_id: user.user.id,
-        scopes: ["surface:codex:production"]
+        scopes: ["surface:codex"]
       })
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(secretAttempt.status).toBe(403);
@@ -255,7 +255,7 @@ describe("admin pages, accounts, and audit", () => {
       body: {
         user_id: user.user.id,
         name: "Board key",
-        scopes: ["surface:codex:production", "surface:grok:production"],
+        scopes: ["surface:codex", "surface:grok"],
         codex_credential_account_id: SHARED_CODEX_AUTH_ID,
         grok_credential_account_id: "sub_grok_test"
       }
@@ -270,7 +270,7 @@ describe("admin pages, accounts, and audit", () => {
     };
     expect(createdBody.token.startsWith("cfwd_")).toBe(true);
     expect(createdBody.user_id).toBe(user.user.id);
-    expect(createdBody.scopes).toEqual(["surface:codex:production", "surface:grok:production"]);
+    expect(createdBody.scopes).toEqual(["surface:codex", "surface:grok"]);
     expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("active");
 
     const auditCreate = fixture.db.operatorMutationAudit.find((row) => row.action === "key.create");
@@ -375,7 +375,7 @@ describe("admin pages, accounts, and audit", () => {
   ])("stores native UTC expiry %s through a normal HTML form", async (value, expected) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "native-expiry@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const form = new URLSearchParams({
       user_id: user.user.id, name: "Board key", clients: "codex", codex_credential_account_id: SHARED_CODEX_AUTH_ID,
       expires_at_utc: value!
@@ -385,7 +385,7 @@ describe("admin pages, accounts, and audit", () => {
     expect(await response.text()).toContain('data-one-time-key="true"');
     const key = [...fixture.db.apiKeys.values()].find(row => row.user_id === user.user.id)!;
     expect(key.expires_at).toBe(expected);
-    expect(JSON.parse(String(key.scopes))).toEqual(["surface:codex:production"]);
+    expect(JSON.parse(String(key.scopes))).toEqual(["surface:codex"]);
   });
 
   it.each([
@@ -401,10 +401,10 @@ describe("admin pages, accounts, and audit", () => {
   ])("rejects invalid or ambiguous dashboard expiry before creating a key: %j", async (expiry) => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "invalid-expiry@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const response = await admin(fixture, "https://admin.example.test/admin/ui/keys", {
       method: "POST", body: {
-        user_id: user.user.id, scopes: ["surface:codex:production"],
+        user_id: user.user.id, scopes: ["surface:codex"],
         codex_credential_account_id: SHARED_CODEX_AUTH_ID, ...expiry
       }
     });
@@ -417,10 +417,10 @@ describe("admin pages, accounts, and audit", () => {
   it("keeps the existing ISO expiry field compatible with dashboard callers", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "legacy-expiry@example.com");
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const expires_at = "2027-01-01T12:45:12.123+08:00";
     const response = await admin(fixture, "https://admin.example.test/admin/ui/keys", {
-      method: "POST", body: { user_id: user.user.id, name: "Board key", scopes: ["surface:codex:production"], codex_credential_account_id: SHARED_CODEX_AUTH_ID, expires_at }
+      method: "POST", body: { user_id: user.user.id, name: "Board key", scopes: ["surface:codex"], codex_credential_account_id: SHARED_CODEX_AUTH_ID, expires_at }
     });
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toMatchObject({ expires_at });
@@ -430,9 +430,9 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-package@example.com");
     fixture.db.ensureCredentialAccountsForScopes([
-      "surface:codex:production",
-      "surface:grok:production",
-      "surface:xai:production"
+      "surface:codex",
+      "surface:grok",
+      "surface:xai"
     ]);
     await fixture.env.DB.batch([
       fixture.env.DB.prepare("UPDATE credentials SET status='active' WHERE id = ?").bind(SHARED_CODEX_AUTH_ID),
@@ -467,11 +467,11 @@ describe("admin pages, accounts, and audit", () => {
     expect(html).not.toContain(String(issued?.key_hash));
 
     const modelOnlyUser = await createUser(fixture, "setup-model-only@example.com");
-    const modelOnlyKey = await createKey(fixture, modelOnlyUser.user.id, ["surface:grok:production"]);
+    const modelOnlyKey = await createKey(fixture, modelOnlyUser.user.id, ["surface:grok"]);
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_setup_grok_models_only",
       key_id: modelOnlyKey.key.id,
-      plan_id: "grok.production.models",
+      plan_id: "grok.models",
       user_id: modelOnlyUser.user.id,
       status: "ok",
       upstream_status: 200,
@@ -481,7 +481,7 @@ describe("admin pages, accounts, and audit", () => {
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_setup_grok_works",
       key_id: String(issued!.id),
-      plan_id: "grok.production.responses",
+      plan_id: "grok.responses",
       user_id: user.user.id,
       status: "ok",
       upstream_status: 200,
@@ -564,7 +564,7 @@ describe("admin pages, accounts, and audit", () => {
   it("returns binding and revocation to the exact key with fresh state and preserved list context", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "key-detail@example.test");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
     const returnTo = `/admin?view=access&person=${person}&key=${key.key.id}&range=30d&q=missing&key_q=missing&key_page=2`;
     const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_account_id: SHARED_CODEX_AUTH_ID, key_return: returnTo }));
@@ -592,7 +592,7 @@ describe("admin pages, accounts, and audit", () => {
   it("returns a replacement package to the original person's Keys context without revoking the old key", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "replacement-context@example.test");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     const person = encodeURIComponent(user.user.id);
     const returnTo = `/admin?view=access&person=${person}&key=${key.key.id}&range=30d&q=person&key_page=2`;
@@ -611,7 +611,7 @@ describe("admin pages, accounts, and audit", () => {
   it("returns an expired-source native replacement without claiming the old secret is live", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "expired-replacement@example.test");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     await fixture.env.DB.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").bind("2020-01-01T00:00:00Z", key.key.id).run();
     const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1"}));
@@ -627,7 +627,7 @@ describe("admin pages, accounts, and audit", () => {
   it.each(["valid", "external", "foreign-key", "foreign-person", "task", "page", "path"])("selects the replacement key and validates Setup return context: %s", async variant => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-return@example.test");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     await importSharedAuth(fixture);
     const person = encodeURIComponent(user.user.id);
@@ -667,7 +667,7 @@ describe("admin pages, accounts, and audit", () => {
   it("ignores a forged key return address without losing a confirmed binding result", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "key-return@example.test");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
     const good = `/admin?view=access&person=${person}&key=${key.key.id}`;
     for (const key_return of [`https://other.example.test${good}`, good.replace(`key=${key.key.id}`, "key=another"), good.replace(`person=${person}`, "person=another"), `${good}&task=give-access`, `${good}&page=0`, good.replace("/admin?", "/admin/ui/keys?")]) {
@@ -686,8 +686,8 @@ describe("admin pages, accounts, and audit", () => {
     expect(created.status).toBe(201);
     const id = "Alex & Morgan / 团队";
     const encoded = encodeURIComponent(id);
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
-    const issued = await admin(fixture, "https://admin.example.test/admin/ui/keys", { method: "POST", body: { user_id: id, name: "Board key", scopes: ["surface:codex:production"], codex_credential_account_id: SHARED_CODEX_AUTH_ID } });
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
+    const issued = await admin(fixture, "https://admin.example.test/admin/ui/keys", { method: "POST", body: { user_id: id, name: "Board key", scopes: ["surface:codex"], codex_credential_account_id: SHARED_CODEX_AUTH_ID } });
     expect(issued.status).toBe(201);
     const key = { key: await issued.json() as { id: string } };
     const canonical = `/admin?view=access&amp;person=${encoded}`;
@@ -750,7 +750,7 @@ describe("admin pages, accounts, and audit", () => {
     await expect(set.json()).resolves.toMatchObject({
       state: {
         user_id: user.user.id,
-        surface_grant: "surface:grok:production",
+        surface_grant: "surface:grok",
         monthly_allowance: 2,
         consumed_credits: 0,
         remaining_credits: 2
@@ -765,14 +765,14 @@ describe("admin pages, accounts, and audit", () => {
     const readBody = await read.json() as { states: Array<{ surface_grant: string; monthly_allowance: number; source: string }> };
     expect(readBody.states).toHaveLength(3);
     expect(readBody.states).toEqual(expect.arrayContaining([
-      expect.objectContaining({ surface_grant: "surface:grok:production", monthly_allowance: 2, source: "personal" })
+      expect.objectContaining({ surface_grant: "surface:grok", monthly_allowance: 2, source: "personal" })
     ]));
 
     const access = await admin(fixture, `https://admin.example.test/admin?view=access&person=${user.user.id}`, { method: "GET" });
     const html = await access.text();
     expect([...new JSDOM(html).window.document.querySelectorAll('[data-credit-surface="grok"] td:nth-child(3), [data-credit-surface="grok"] td:nth-child(4) strong, [data-credit-surface="grok"] td:nth-child(5) strong')].map(node=>node.textContent)).toEqual(['2','0','2']);
 
-    fixture.db.seedSurfaceCreditUsage(user.user.id, "surface:grok:production", {
+    fixture.db.seedSurfaceCreditUsage(user.user.id, "surface:grok", {
       consumed_credits: 1,
       admitted_attempts: 1,
       last_seen_at: "2026-06-24T10:01:00.000Z"
@@ -804,7 +804,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("board ChatGPT Auth lifecycle: absent Connect, authorizing strip, forbidden chrome", async () => {
     const fixture = makeFixture();
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
 
     const blockedImport = await admin(fixture, "https://admin.example.test/admin/ui/codex-auth/import", {
       method: "POST",
@@ -860,7 +860,7 @@ describe("admin pages, accounts, and audit", () => {
 
   it("does not complete a ChatGPT OAuth session into another Credential Account", async () => {
     const fixture = makeFixture();
-    fixture.db.ensureCredentialAccountsForScopes(["surface:codex:production"]);
+    fixture.db.ensureCredentialAccountsForScopes(["surface:codex"]);
     const created = await admin(fixture, "https://api.trustedtunnel.app/admin/codex-auths", {
       method: "POST",
       body: { label: "Second ChatGPT" }
@@ -947,7 +947,6 @@ describe("admin pages, accounts, and audit", () => {
       "https://admin.example.test/admin/ui/subscriptions",
       new URLSearchParams({
         capability_source: "grok",
-        environment: "production",
         label: "Second Grok account"
       })
     );
@@ -968,7 +967,7 @@ describe("admin pages, accounts, and audit", () => {
       return originalFetch(input, init);
     }) as typeof fetch;
     const base = `https://admin.example.test/admin/ui/${provider === "codex" ? "codex-auths" : "subscriptions"}`;
-    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact account", capability_source: "grok", environment: "production", return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
+    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact account", capability_source: "grok", return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
     expect(created.status).toBe(200);
     const createdHtml = await created.text();
     const selected = createdHtml.match(/data-account-detail="([^"]+)"/)?.[1];
@@ -1013,7 +1012,7 @@ describe("admin pages, accounts, and audit", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/subscriptions", new URLSearchParams({
-      label: "Created before read failure", capability_source: "grok", environment: "production", return_range: "30d", return_q: "Other & 中文", return_page: "2"
+      label: "Created before read failure", capability_source: "grok", return_range: "30d", return_q: "Other & 中文", return_page: "2"
     }));
     expect(result.status).toBe(503);
     const html = await result.text();
@@ -1041,7 +1040,7 @@ describe("admin pages, accounts, and audit", () => {
   it("refreshes an account without changing or revoking any end-user key", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "refresh-is-safe@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedAuth(fixture);
     fixture.tokenAuthority.savedToken!.refresh_token = "refresh_token";
     const before = structuredClone(fixture.db.apiKeys.get(key.key.id));
@@ -1084,7 +1083,6 @@ describe("admin pages, accounts, and audit", () => {
       method: "POST",
       body: {
         capability_source: "grok",
-        environment: "production",
         label: `prod "mirror" x"><img src=x onerror=alert(1)>`
       }
     });
@@ -1111,7 +1109,7 @@ describe("admin pages, accounts, and audit", () => {
     const previous = [...fixture.db.subscriptionAccounts.keys()];
     const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "chatgpt", environment: "production", label: "chatgpt-prod" }
+      body: { capability_source: "chatgpt", label: "chatgpt-prod" }
     });
     expect(created.status).toBe(400);
     const page = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
@@ -1127,7 +1125,7 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const created = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "grok", environment: "production", label: "grok-prod" }
+      body: { capability_source: "grok", label: "grok-prod" }
     });
     expect(created.status).toBe(201);
     const { account } = await created.json() as { account: { id: string } };
@@ -1201,11 +1199,11 @@ describe("admin pages, accounts, and audit", () => {
     const fixture = makeFixture();
     const firstResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "grok", environment: "production", label: "Grok A" }
+      body: { capability_source: "grok", label: "Grok A" }
     });
     const secondResponse = await admin(fixture, "https://api.trustedtunnel.app/admin/subscriptions", {
       method: "POST",
-      body: { capability_source: "grok", environment: "production", label: "Grok B" }
+      body: { capability_source: "grok", label: "Grok B" }
     });
     const first = await firstResponse.json() as { account: { id: string } };
     const second = await secondResponse.json() as { account: { id: string } };
@@ -1232,7 +1230,7 @@ describe("admin pages, accounts, and audit", () => {
   it("CLI key create and revoke write operator mutation audit as admin_secret", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "cli-audit@example.com");
-    const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     expect(fixture.db.operatorMutationAudit.some((row) =>
       row.action === "key.create" && row.actor_kind === "admin_secret" && row.target_id === key.key.id
     )).toBe(true);
@@ -1411,7 +1409,7 @@ describe("admin pages, accounts, and audit", () => {
       last_day: "2026-06-24",
       user_id: "usr_bob",
       email: "bob-usage@example.com",
-      plan_id: "xai.production.images_generations",
+      plan_id: "xai.images_generations",
       capability: "image_generation",
       started_jobs: 1,
       completed_jobs: 1,
@@ -1557,7 +1555,7 @@ describe("admin pages, accounts, and audit", () => {
         last_day: "2026-06-24",
         user_id: "usr_bob",
         email: "bob-usage@example.com",
-        plan_id: "xai.production.images_generations",
+        plan_id: "xai.images_generations",
         capability: "image_generation",
         started_jobs: 1,
         completed_jobs: 1,
@@ -1716,7 +1714,7 @@ describe("admin pages, accounts, and audit", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "hank@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -1763,7 +1761,7 @@ describe("admin pages, accounts, and audit", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "iris@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -1807,7 +1805,7 @@ describe("admin pages, accounts, and audit", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "fran@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -1852,7 +1850,7 @@ describe("admin pages, accounts, and audit", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "midnight@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       fixture.deps.now = () => new Date("2026-06-24T23:59:59.900Z");
 
@@ -1884,7 +1882,7 @@ describe("admin pages, accounts, and audit", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "out-of-order@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
       const request = () => new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
@@ -1919,7 +1917,7 @@ describe("admin pages, accounts, and audit", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "jules@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
@@ -2037,7 +2035,7 @@ describe("admin pages, accounts, and audit", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const user = await createUser(fixture, "gina@example.com");
-      const key = await createKey(fixture, user.user.id, ["surface:codex:production"]);
+      const key = await createKey(fixture, user.user.id, ["surface:codex"]);
       await importSharedAuth(fixture);
 
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {

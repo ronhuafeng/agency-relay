@@ -19,9 +19,9 @@ The console session lasts 8 hours. Alternate hosts must not bypass the same Work
 
 | Surface | Host | Exact issuable grant | Credential slot |
 | --- | --- | --- | --- |
-| Codex | `api.trustedtunnel.app` | `surface:codex:production` | `chatgpt_production` |
-| Grok | `grok.trustedtunnel.app` | `surface:grok:production` | `grok_production` |
-| Explicit xAI API | `xai.trustedtunnel.app` | `surface:xai:production` | `grok_production` |
+| Codex | `api.trustedtunnel.app` | `surface:codex` | `chatgpt` |
+| Grok | `grok.trustedtunnel.app` | `surface:grok` | `grok` |
+| Explicit xAI API | `xai.trustedtunnel.app` | `surface:xai` | `grok` |
 
 Each row is one Provider profile in [`src/plans/execution-plans.ts`](../../src/plans/execution-plans.ts). A plan derives its host, grant, protocol and credential slot from that profile. Explicit xAI keeps the Grok production slot and shared-team authority. This classification does not add Runtime OAuth or a second route selector.
 
@@ -125,7 +125,7 @@ Relay has no general room creation, member management or message deletion endpoi
 
 `GET /v1/models` and `POST /v1/responses` target the official CLI gateway `https://cli-chat-proxy.grok.com`. Models are forwarded directly; Agency Relay does not cache, filter, rebuild or invent a fallback catalog. Provider-reported response models may differ from requested or advertised names. The gateway catalog is not an external client's release-bundled catalog authority.
 
-Other admitted Grok plans target `https://api.x.ai` using the bound Grok production subscription credential:
+Other admitted Grok plans target `https://api.x.ai` using the bound Grok connection:
 
 | Group | Exact paths |
 | --- | --- |
@@ -147,9 +147,9 @@ Owner checks protect the declared Grok Files/video routes. Opaque media request 
 The xAI hostname exists because its `/v1/models` and `/v1/responses` have different semantics from the Grok CLI gateway. It uses a separate exact grant, but not a separate credential-slot type:
 
 ```text
-Agency Relay key + surface:xai:production + current entitlement
+Agency Relay key + surface:xai + current entitlement
  -> key's explicit xAI binding and its owner's current grant to that connection
- -> fresh Grok production subscription authority
+ -> fresh Grok connection authority
  -> exact api.x.ai plan
 ```
 
@@ -177,7 +177,7 @@ Management API, custom-voice mutations and file replacement are outside the curr
 
 Plan-declared compatibility identity is `codex_cli`, `grok_build`, or `none`. It never authenticates a caller, selects a credential, or changes grants.
 
-`codex.models` and `codex.responses` select `codex_cli` for both personal and shared ChatGPT connections. `grok.production.models` and `grok.production.responses` select `grok_build`. Direct xAI-backed Grok plans, xAI API plans, all other Codex plans select `none`.
+`codex.models` and `codex.responses` select `codex_cli` for both personal and shared ChatGPT connections. `grok.models` and `grok.responses` select `grok_build`. Direct xAI-backed Grok plans, xAI API plans, all other Codex plans select `none`.
 
 A native Codex bundle includes official Originator/User-Agent and, for models, one matching client version. A Grok bundle includes matching version, identifier and User-Agent; optional client mode must be interactive or headless. Preserve a complete native bundle as a group, including older versions. Remove mixed/conflicting/incomplete bundles together and use only the reviewed stable-channel fallback when a valid adopted version exists. Never combine caller and fallback identity fields. Invalid channel candidates cannot replace a valid stored version; channel movement alone cannot change the reviewed wire shape.
 
@@ -335,4 +335,4 @@ The grant authority is one Durable Object transaction, as stated in [Security](.
 
 ## Non-product ingress and health
 
-Staging hostnames are not product ingress; subscription environment remains metadata where present. Antigravity, Claude and Gemini are not added by this design. `GET /healthz` on Worker/egress proves process liveness only, not organization admission, credential readiness, catalogs or a completed task.
+Antigravity, Claude and Gemini are not added by this design. `GET /healthz` on Worker/egress proves process liveness only, not organization admission, credential readiness, catalogs or a completed task.

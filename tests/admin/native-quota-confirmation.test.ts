@@ -32,7 +32,7 @@ it("retains a native quota commit acknowledgement through a following read failu
     body: new URLSearchParams({ confirm: "1", codex: "129", grok: "1000000", xai: "1000000", expected_codex: "1000000", expected_grok: "1000000", expected_xai: "1000000" })
   }), fixture.env, fixture.ctx, fixture.deps);
   const visible = post.status === 303 ? await open(post.headers.get("location")!) : post;
-  const saved = await real.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant = 'surface:codex:production'").first<{ monthly_allowance: number }>();
+  const saved = await real.prepare("SELECT monthly_allowance FROM organization_surface_credit_defaults WHERE surface_grant = 'surface:codex'").first<{ monthly_allowance: number }>();
   expect(saved?.monthly_allowance).toBe(129);
   expect(visible.status).toBe(503);
   expect(failedReads).toBe(1);

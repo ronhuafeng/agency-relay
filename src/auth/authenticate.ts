@@ -86,7 +86,7 @@ export function assertIssuableSurfaceGrants(grants: string[]): string[] {
   if (grants.length === 0) {
     throw new HttpError(
       400,
-      "Scopes must be a non-empty list of surface:<surface>:<environment> grants",
+      "Scopes must be a non-empty list of surface:<surface> grants",
       "invalid_request_error",
       "missing_surface_grants"
     );
