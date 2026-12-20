@@ -54,7 +54,7 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   expect(Boolean(cookie?.secure && cookie.httpOnly && cookie.sameSite === 'Lax' && !cookie.domain.startsWith('.'))).toBe(true);
 
   await authenticate(context, worker, 'member');
-  await page.goto('/admin?view=keys');
+  await page.goto('/admin?area=me&view=keys');
   await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
   expect(await page.locator('body').textContent()).not.toContain('other@example.test');
   expect(await page.locator('body').textContent()).not.toContain('fixture-codex');
@@ -72,7 +72,7 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
       absent: await request('/me/keys/absent-key', { method: 'DELETE' })
     };
   });
-  expect(outcomes.admin).toEqual({ status: 403, next: '/admin?view=keys' });
+  expect(outcomes.admin).toEqual({ status: 403, next: '/admin?area=me&view=keys' });
   expect(outcomes.foreign).toEqual(outcomes.absent);
   expect(outcomes.foreign.status).toBe(404);
   expect(worker.status('other')).toBe('active');
@@ -86,7 +86,7 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   expect((await rejectedAttack.json() as { error: { code: string } }).error.code).toBe('browser_write_rejected');
   expect(worker.requests.at(-1)).toMatchObject({ path: '/me/ui/keys/member-key/revoke', cookiePresent: true, origin: ATTACKER_ORIGIN, fetchSite: 'same-site' });
   expect(worker.keyMetadata().find((key) => key.id === 'member-key')?.status).toBe('active');
-  const own = await page.goto('/admin?view=credentials');
+  const own = await page.goto('/admin?area=me&view=credentials');
   expect(own?.status()).toBe(200);
   await expect(page.locator('[data-member-view="credentials"]')).toBeVisible();
   expect(await page.locator('body').textContent()).not.toContain('Synthetic Codex');
@@ -299,7 +299,7 @@ test('pending or unknown native Back can be dismissed or accepted without replay
 test.describe('member secret lifecycle (no recordings)', () => {
   test.use({ identity: 'member' });
   test('creation and replacement results are one-time and never restored after leaving', async ({ page, worker }, testInfo) => {
-    await page.goto('/admin?view=keys');
+    await page.goto('/admin?area=me&view=keys');
     await ready(page);
     await openMemberCreate(page);
     await page.getByRole('textbox', { name: '名称', exact: true }).fill('Browser laptop');
@@ -352,7 +352,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
   });
 
   test('stop waiting reconciles a created key without automatic replay', async ({ page, worker }) => {
-    await page.goto('/admin?view=keys'); await ready(page);
+    await page.goto('/admin?area=me&view=keys'); await ready(page);
     const held = worker.hold({ method: 'POST', path: '/me/ui/keys' });
     await openMemberCreate(page);
     await page.getByRole('textbox', { name: '名称', exact: true }).fill('Uncertain result');

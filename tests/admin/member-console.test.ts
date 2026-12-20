@@ -128,7 +128,7 @@ describe("role-aware console", () => {
     const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const home = new JSDOM(await (await open("/admin")).text()).window.document;
     expect(home.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("exhausted");
-    const keys = new JSDOM(await (await open("/admin?view=keys")).text()).window.document;
+    const keys = new JSDOM(await (await open("/admin?area=me&view=keys")).text()).window.document;
     expect(keys.querySelector('input[name="surfaces"][value="codex"]')?.hasAttribute("disabled")).toBe(false);
     const created = await handleRequest(new Request("https://admin.example.test/me/ui/keys", {
       method: "POST",
@@ -136,7 +136,7 @@ describe("role-aware console", () => {
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(created.status).toBe(200);
-    const quota = new JSDOM(await (await open("/admin?view=credits")).text()).window.document;
+    const quota = new JSDOM(await (await open("/admin?area=me&view=credits")).text()).window.document;
     expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
     const codex = quota.querySelector('[data-surface="codex"]')!;
     expect(codex.querySelector('[data-credit-remaining]')?.textContent).toBe("0本月额度已用完");
@@ -180,20 +180,20 @@ describe("role-aware console", () => {
     expect(homeHtml).not.toContain("Accounts");
 
     // A member's credentials view is their own personal connections, never the shared ones.
-    const own = await open("/admin?view=credentials");
+    const own = await open("/admin?area=me&view=credentials");
     expect(own.status).toBe(200);
     const ownHtml = await own.text();
     expect(ownHtml).toContain('data-member-view="credentials"');
     expect(ownHtml).not.toContain("shared_default");
 
-    const quota = await open("/admin?view=credits");
+    const quota = await open("/admin?area=me&view=credits");
     const quotaHtml = await quota.text();
     expect(quotaHtml).toContain('data-member-quota="true"');
     expect(quotaHtml).toContain("codex");
     expect(quotaHtml).toContain("xai");
     expect(quotaHtml).not.toContain("hidden-person@example.com");
 
-    const keys = await open("/admin?view=keys");
+    const keys = await open("/admin?area=me&view=keys");
     const keysHtml = await keys.text();
     expect(keysHtml).toContain('data-member-key-create="true"');
     expect(keysHtml).not.toContain("credential_account");
@@ -220,7 +220,7 @@ describe("role-aware console", () => {
     const createdHtml = await created.text();
     const token = createdHtml.match(/data-created-token="true">([^<]+)/)?.[1] ?? "";
     expect(token.startsWith("cfwd_")).toBe(true);
-    const reread = await open("/admin?view=keys");
+    const reread = await open("/admin?area=me&view=keys");
     const rereadHtml = await reread.text();
     expect(rereadHtml).not.toContain(token);
     expect(rereadHtml).toContain("撤销我的全部密钥");
@@ -264,7 +264,11 @@ describe("role-aware console", () => {
     const usageBody: unknown = await usage.json();
     expect(usageBody).toMatchObject({scope: "self", usage: {totals: {requests: 2}}});
     expect(JSON.stringify(usageBody)).not.toContain(other.user.id);
-    const report = await open(`/admin?view=usage&user_id=${other.user.id}&range=7d`);
+    // The personal page has no owner field: a foreign one is malformed state, not a filter.
+    const foreign = await open(`/admin?area=me&view=usage&user_id=${other.user.id}&range=7d`);
+    expect(foreign.status).toBe(400);
+    expect(await foreign.text()).not.toContain(other.user.id);
+    const report = await open(`/admin?area=me&view=usage&range=7d`);
     expect(report.status).toBe(200);
     const reportHtml = await report.text();
     const reportDoc = new JSDOM(reportHtml).window.document;
@@ -285,7 +289,7 @@ describe("role-aware console", () => {
     for (let i = 0; i < 101; i++) fixture.db.seedUsage({user_id: owner.user.id, day: "2026-06-24", plan_id: "codex.responses", response_model: `model-${i}`, requests: 1, ok_requests: 1, error_requests: 0, input_tokens: 1, output_tokens: 0, total_tokens: 1, token_measurements: 1, provider_cost_usd_ticks: 0, cost_measurements: 0});
     const cookie = await consoleCookie(fixture, "bounded-usage@example.com");
     const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
-    const html = await (await open('/admin?view=usage')).text();
+    const html = await (await open('/admin?area=me&view=usage')).text();
     const document = new JSDOM(html).window.document;
     expect(document.querySelectorAll('.usage-record')).toHaveLength(100);
     expect(document.querySelector('.usage-report-tools')?.textContent).toContain('未显示全部记录');

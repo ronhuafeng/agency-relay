@@ -122,7 +122,7 @@ it("creates one ordinary user for a canonical email and never revives a disabled
     form: { role: "admin", confirm: "1" }
   });
   expect(memberMutation.status).toBe(403);
-  expect(await memberMutation.text()).toContain('data-console-next="/admin?view=keys"');
+  expect(await memberMutation.text()).toContain('data-console-next="/admin?area=me&amp;view=keys"');
   expect(fixture.db.users.get(firstBody.user.id)).toMatchObject({ role: "user" });
 
   seedUser(fixture.db, {
@@ -147,9 +147,10 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
     user: { id: "member_admin", email: "admin@example.com", role: "admin", status: "active" }
   });
 
-  for (const url of [`${DASHBOARD}/`, `${DASHBOARD}/admin?view=setup`]) {
+  // A member's organization address is either their landing page or a missing personal page.
+  for (const [url, status] of [[`${DASHBOARD}/`, 200], [`${DASHBOARD}/admin?view=setup`, 404]] as const) {
     const response = await consoleCall(fixture, url, { email: "member@example.com" });
-    expect(response.status, url).toBe(200);
+    expect(response.status, url).toBe(status);
     const html = await response.text();
     expect(html, url).toContain('data-member-nav="true"');
     expect(html, url).not.toContain("admin@example.com");
@@ -254,7 +255,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
     form: { role: "user", confirm: "1" }
   });
   expect(self.status).toBe(200);
-  expect(await self.text()).toContain('data-console-next="/admin?view=keys"');
+  expect(await self.text()).toContain('data-console-next="/admin?area=me&amp;view=keys"');
   expect(fixture.db.users.get("life_admin")?.role).toBe("user");
   const stale = await consoleCall(fixture, `${DASHBOARD}/admin/usage?scope=all&limit=1`, { email: "life-admin@example.com" });
   expect(stale.status).toBe(403);

@@ -1,4 +1,4 @@
-import { isSafePublicId } from "./return-target";
+import { isSafePublicId } from "./public-id";
 import { personLabel } from "./format";
 import { inventoryUrl } from "./ui/href";
 import type { CapabilitySource } from "../auth/credential-policy";

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type AdminDashboardPageModelBase, type AdminDashboardPageModel, type DashboardRange } from "../dashboard-data";
+import { dashboardViewTitle, DASHBOARD_VIEW_DEFINITIONS, type DashboardRange } from "../admin-location";
+import { type AdminDashboardPageModelBase, type AdminDashboardPageModel } from "../dashboard-data";
 import { consoleDocument } from "../console-shell";
 import { HomePage } from "./pages/home";
 import { CredentialsPage } from "./pages/credentials";

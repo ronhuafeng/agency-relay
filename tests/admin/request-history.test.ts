@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { readRequestHistory, parseRequestHistoryQuery } from "../../src/console/request-history";
+import { readRequestHistory } from "../../src/console/request-history";
+import { parseRequestHistoryQuery } from "../../src/console/request-history-query";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
