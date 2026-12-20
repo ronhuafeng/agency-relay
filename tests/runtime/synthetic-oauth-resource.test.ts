@@ -1,10 +1,9 @@
-import { createRequire } from "node:module";
+import {createMiniflare} from "../support/miniflare";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
 
-const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.resolve("wrangler/package.json"))("miniflare");
 
 const ISSUER = "https://console.example.test";
 const MCP = "https://mcp.example.test";
@@ -30,7 +29,7 @@ async function start(): Promise<{ runtime: { dispatchFetch: typeof fetch; dispos
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire("/");' },
     define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent"
   });
-  const runtime = new Miniflare(convertV4MiniflareOptions({
+  const runtime = createMiniflare({
     modules: true, script: compiled.outputFiles[0]!.text, compatibilityDate: "2026-06-24", compatibilityFlags: ["nodejs_compat"],
     bindings: {
       ADMIN_DASHBOARD_HOST: "console.example.test",
@@ -39,7 +38,7 @@ async function start(): Promise<{ runtime: { dispatchFetch: typeof fetch; dispos
       OAUTH_OTHER_RESOURCE_ORIGIN: OTHER
     },
     durableObjects: { GRANTS: { className: "RuntimeGrantAuthority", useSQLite: true } }
-  }));
+  });
   return { runtime };
 }
 
@@ -176,7 +175,7 @@ it("rejects a registration body that stops arriving", async () => {
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire("/");' },
     define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent"
   });
-  const runtime = new Miniflare(convertV4MiniflareOptions({
+  const runtime = createMiniflare({
     modules: true, script: compiled.outputFiles[0]!.text, compatibilityDate: "2026-06-24", compatibilityFlags: ["nodejs_compat"],
     host: "127.0.0.1", port,
     bindings: {
@@ -186,7 +185,7 @@ it("rejects a registration body that stops arriving", async () => {
       OAUTH_OTHER_RESOURCE_ORIGIN: OTHER
     },
     durableObjects: { GRANTS: { className: "RuntimeGrantAuthority", useSQLite: true } }
-  }));
+  });
   try {
     await runtime.ready;
     const status = await new Promise<number>((resolve, reject) => {

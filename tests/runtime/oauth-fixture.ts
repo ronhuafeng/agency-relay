@@ -1,11 +1,10 @@
-import {createRequire} from "node:module";
+import {createMiniflare} from "../support/miniflare";
 import {readFileSync,readdirSync} from "node:fs";
 import {build} from "esbuild";
 import {unstable_splitSqlQuery} from "wrangler";
 import {createConsoleSession} from "../../src/auth/console-session";
 import {createHash} from "node:crypto";
 
-const {Miniflare,convertV4MiniflareOptions}=createRequire(import.meta.resolve("wrangler/package.json"))("miniflare");
 export const ISSUER="https://console.example.test";
 export const RESOURCE="https://design.example.test/google-stitch";
 export const OTHER_RESOURCE="https://design.example.test/catalog";
@@ -171,12 +170,12 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
       {id:"other",resource:OTHER_RESOURCE,profile:"synthetic.catalog",label:"Other"}
     ])
   };
-  const runtime=new Miniflare(convertV4MiniflareOptions({modules:true,script:compiled.outputFiles[0]!.text,
+  const runtime=createMiniflare({modules:true,script:compiled.outputFiles[0]!.text,
     compatibilityDate:"2026-06-24",compatibilityFlags:["nodejs_compat","enable_request_signal","request_signal_passthrough"],bindings,d1Databases:{DB:"runtime-test"},
     serviceBindings:{SYNTHETIC_UPSTREAM:options.upstream??syntheticMcp},
     durableObjects:{RUNTIME_OAUTH:{className:"RuntimeOAuthFixture",useSQLite:true},RUNTIME_CREDENTIALS:{className:"RuntimeCredentialsFixture",useSQLite:true}},
     ...(persist?{resourcePersistencePath:persist}:{})
-  }));
+  });
   try {
     const db=await runtime.getD1Database("DB") as D1Database;
     const restored=!!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='users'").first();

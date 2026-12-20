@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import {createMiniflare} from "../support/miniflare";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { promisify } from "node:util";
@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
 
-const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.resolve("wrangler/package.json"))("miniflare");
 
 function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<{ port: number; close: () => Promise<void> }> {
   const server = createServer(handler);
@@ -43,7 +42,7 @@ it("lets Codex log in and consume the protected MCP tool catalogue", async () =>
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire("/");' },
     define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent"
   });
-  const runtime = new Miniflare(convertV4MiniflareOptions({
+  const runtime = createMiniflare({
     modules: true, script: compiled.outputFiles[0]!.text, compatibilityDate: "2026-06-24", compatibilityFlags: ["nodejs_compat"],
     bindings: {
       ADMIN_DASHBOARD_HOST: "127.0.0.1",
@@ -52,7 +51,7 @@ it("lets Codex log in and consume the protected MCP tool catalogue", async () =>
       OAUTH_OTHER_RESOURCE_ORIGIN: "https://other.example.test"
     },
     durableObjects: { GRANTS: { className: "RuntimeGrantAuthority", useSQLite: true } }
-  }));
+  });
   const forward = async (origin: string, request: IncomingMessage, response: ServerResponse) => {
     const incoming = new URL(request.url ?? "/", origin);
     const chunks: Buffer[] = [];

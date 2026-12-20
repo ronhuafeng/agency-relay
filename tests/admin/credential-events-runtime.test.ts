@@ -1,10 +1,9 @@
-import { createRequire } from "node:module";
+import {createMiniflare} from "../support/miniflare";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 
 // Reuse Wrangler's pinned runtime rather than installing a second workerd.
-const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.resolve("wrangler/package.json"))("miniflare");
 
 it("upgrades and publishes through real Workers WebSockets and rejects revoked session authority", async () => {
   const compiled = await build({
@@ -29,13 +28,13 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     CODEX_OAUTH_TOKEN_URL: "https://provider.invalid/token", CODEX_CLIENT_ID: "runtime-synthetic-client",
     FEISHU_APP_ID: "runtime-synthetic-app", FEISHU_APP_SECRET: "runtime-synthetic-secret", REQUEST_AUDIT_RETENTION_DAYS: "7"
   };
-  const runtime = new Miniflare(convertV4MiniflareOptions({ modules: true, script: compiled.outputFiles[0]!.text,
+  const runtime = createMiniflare({ modules: true, script: compiled.outputFiles[0]!.text,
     compatibilityDate: "2026-06-24", compatibilityFlags: ["nodejs_compat"], bindings,
     d1Databases: { DB: "runtime-credential-db" }, durableObjects: {
       TOKEN_AUTHORITY: { className: "TokenAuthority", useSQLite: true },
       CREDENTIAL_EVENTS: { className: "CredentialEvents", useSQLite: true }
     }
-  }));
+  });
   try {
     const database: D1Database = await runtime.getD1Database("DB");
     await database.exec("CREATE TABLE users(id TEXT PRIMARY KEY,canonical_email TEXT,role TEXT,status TEXT,account_kind TEXT,login_capable INTEGER,console_session_epoch INTEGER); CREATE TABLE console_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT,created_at TEXT,session_epoch INTEGER); CREATE TABLE codex_auths(id TEXT PRIMARY KEY,status TEXT,expires_at TEXT,last_refresh_at TEXT,admission_state TEXT NOT NULL DEFAULT 'enabled'); CREATE TABLE subscription_accounts(id TEXT PRIMARY KEY,status TEXT,expires_at TEXT,last_refresh_at TEXT);");
