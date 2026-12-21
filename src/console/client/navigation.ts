@@ -5,6 +5,12 @@ import { setConsoleStatus } from "./background-refresh";
 import { consoleErrorCode } from "../ui/messages";
 interface Context { url: string; scroll: number; focusLink: string | null }
 interface Entry { relayEntry: string; relayDepth: number }
+/** Where a document left off when a page link took the reader to another document, so Back can
+ * return to it: scroll restoration is manual for in-document tasks, and focus is never restored. */
+const returnKey = (entry: string): string => `relay-return:${entry}`;
+function returnStore(action: (store: Storage) => string | null | void): string | null {
+  try { return action(sessionStorage) ?? null; } catch { return null; }
+}
 export interface TaskController {
   notice(message: string, kind?: string, url?: URL | null, linkLabel?: string, errorCode?: string): void;
   currentUrl(): URL;
@@ -104,7 +110,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const stop = region.querySelector<HTMLElement>("[data-stop-waiting]"); if (stop) stop.hidden = kind !== "pending"; updateInset();
   };
   const clearPrivatePage = (): void => {
-    drafts.clear(); contexts.clear(); paneFocus = null;
+    drafts.clear(); contexts.clear(); paneFocus = null; privateCleared = true; returnStore(store => store.removeItem(returnKey(entry)));
     const region = main().querySelector<HTMLElement>("[data-dashboard-notice]");
     if (region) main().replaceChildren(region); else main().replaceChildren();
     main().removeAttribute("data-dashboard-view"); main().removeAttribute("data-dashboard-mutation");
@@ -122,7 +128,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   };
   const position = (url: URL, context?: Context): void => {
     updateInset(); const target = url.hash ? document.getElementById(url.hash.slice(1)) : null; const section = visible(target) ? target : null;
-    const link = context?.focusLink ? Array.from(main().querySelectorAll<HTMLAnchorElement>("a[data-dashboard-link]")).find((link) => link.href === context.focusLink && visible(link)) : undefined;
+    const link = context?.focusLink ? Array.from(main().querySelectorAll<HTMLAnchorElement>("a[href]")).find((link) => link.href === context.focusLink && visible(link)) : undefined;
     const destination = link ?? section ?? main().querySelector<HTMLElement>("[data-person-detail] [autofocus],[data-credential-detail] [autofocus]") ?? heading();
     if (section instanceof HTMLDetailsElement) section.open = true; focus(destination);
     if (context) scrollTo({ top: context.scroll, behavior: "instant" }); else if (section) section.scrollIntoView(); else scrollTo({ top: 0, behavior: "instant" });
@@ -231,8 +237,20 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     if (url.pathname === currentUrl.pathname && url.search === currentUrl.search) { if (next) sectionNavigation(url, next); else { currentUrl = url; position(url); } return; }
     void navigateTask(url, "back", next);
   }, { signal });
-  window.addEventListener("pagehide", () => { contexts.clear(); paneFocus = null; drafts.clear(); }, { signal });
+  let leftFrom: HTMLAnchorElement | null = null; let privateCleared = false;
+  document.addEventListener("click", (event) => { leftFrom = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("main#content a[href]") : null; }, { signal, capture: true });
+  window.addEventListener("pagehide", () => {
+    if (!privateCleared) returnStore(store => store.setItem(returnKey(entry), JSON.stringify({ url: currentUrl.href, scroll: scrollY, focusLink: leftFrom?.isConnected ? leftFrom.href : null } satisfies Context)));
+    contexts.clear(); paneFocus = null; drafts.clear();
+  }, { signal });
   updateInset(); drafts.restore(shell());
+  // Only an entry this tab left holds a position, so finding one means the reader came back to it.
+  const returned = savedEntry ? returnStore(store => store.getItem(returnKey(entry))) : null;
+  returnStore(store => store.removeItem(returnKey(entry)));
+  if (returned) {
+    const context = JSON.parse(returned) as Context; const saved = new URL(context.url);
+    if (saved.pathname === currentUrl.pathname && saved.search === currentUrl.search) position(currentUrl, context);
+  }
   return {
     notice, currentUrl: () => new URL(currentUrl), discardDraft: (form) => drafts.discard(form),
     setMutationPending: (value) => {

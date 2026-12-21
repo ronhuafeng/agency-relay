@@ -74,6 +74,19 @@ export function initializeMemberKeyRows(scope: ParentNode): void {
   }
   if (listeners) return;
   listeners = new AbortController(); const signal = listeners.signal;
+  // A link elsewhere on the page (a client's 创建密钥) only moves the hash to the form, and
+  // not at all when it is already there: open the form for it.
+  document.addEventListener("click",event => {
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href*="#member-key-form"]:not([data-member-create-toggle])') : null;
+    const current = inventory();
+    if (!link || !current || event.defaultPrevented || locked(current)) return;
+    const target = new URL(link.href);
+    if (target.hash !== "#member-key-form" || target.origin + target.pathname + target.search !== location.origin + location.pathname + location.search) return;
+    // The form preselects the client it was rendered for; a client chosen since needs the server's form.
+    const row = current.querySelector<HTMLElement>("[data-member-create-row]");
+    if (row && (target.searchParams.get("client") ?? "") !== (row.dataset.client ?? "")) { event.preventDefault(); history.pushState(null,"",target.href); location.reload(); return; }
+    create(current,true);
+  },{signal});
   document.addEventListener("click",event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const trigger = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-member-key-toggle],a[data-member-create-toggle],a[data-member-create-close]") : null;

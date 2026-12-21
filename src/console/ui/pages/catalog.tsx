@@ -95,7 +95,8 @@ function EgressActions({ source, catalog }: { readonly source: CatalogSourceRow;
 function Sources({ catalog, sources }: { readonly catalog: CatalogPageModel; readonly sources: readonly CatalogSourceRow[] }) {
   return <section className="sheet span-12" aria-labelledby="catalog-sources">
     <div className="sheet-head"><h2 id="catalog-sources">上游来源与出口</h2></div>
-    <div className="catalog-scroll">
+    {/* Wide at every width: the scroller is a named, focusable region so the keyboard can reach its columns. */}
+    <div className="catalog-scroll" role="region" aria-label="上游来源" tabIndex={0}>
       <table className="catalog-table">
         <thead><tr><th scope="col">来源</th><th scope="col" className="numeric">操作</th><th scope="col">当前出口</th><th scope="col">出口测试 · 代理</th><th scope="col">出口测试 · 直连</th><th scope="col">近 24 小时请求</th><th scope="col">出口操作</th></tr></thead>
         <tbody>{sources.map(source => <tr key={source.id} data-source={source.id}>
@@ -121,7 +122,8 @@ function Filters({ catalog }: { readonly catalog: CatalogPageModel }) {
       <Keep fields={catalog.fields} omit={source ? ["credential", "op"] : ["op"]} />
       <div className="catalog-field catalog-query">
         <Label htmlFor="catalog-q">筛选操作</Label>
-        <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名、路径或别名" />
+        {/* No form-state restore: after Back the box must show the filter the page applies, not text typed before leaving. */}
+        <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名、路径或别名" autoComplete="off" />
       </div>
       {source ? <ConnectionSelect catalog={catalog} id="catalog-connection" /> : null}
       <Button type="submit" variant="outline">筛选</Button>
@@ -288,7 +290,7 @@ export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalog
             {Object.entries(catalog.search.fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
             <div className="catalog-field catalog-query">
               <Label htmlFor="catalog-q">筛选操作</Label>
-              <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名或路径" />
+              <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名或路径" autoComplete="off" />
             </div>
             <Button type="submit" variant="outline">筛选</Button>
           </form>

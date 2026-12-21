@@ -121,6 +121,8 @@ test.describe('native service selection',() => {
   test('choosing xAI reveals its shared authority before the native form is submitted',async({page,worker}) => {
     worker.seedCredentialTasks(); worker.setQuotaDefault('xai',10);
     await page.goto('/admin?area=me&view=keys');
+    // Natively the creation row opens as the target of its own link.
+    await page.getByRole('link',{name:'创建密钥',exact:true}).click();
     const form = page.locator('[data-member-key-create]');
     const xai = form.getByRole('checkbox',{name:'xAI API',exact:true});
     const consequence = form.getByText(/已签发的上游凭据/);
@@ -286,7 +288,7 @@ test('unavailable key reads preserve local generation without selecting a substi
 
 test('native result refresh cannot issue a second secret and GET return stays exact',async({browser,worker})=>{
   const context=await browser.newContext({baseURL:ORIGIN,proxy:{server:worker.proxy},ignoreHTTPSErrors:true,javaScriptEnabled:false});
-  try{await authenticate(context,worker,'member');const page=await context.newPage();await page.goto('/admin?area=me&view=keys');
+  try{await authenticate(context,worker,'member');const page=await context.newPage();await page.goto('/admin?area=me&view=keys');await page.getByRole('link',{name:'创建密钥',exact:true}).click();
     const form=page.locator('[data-member-key-create]');await form.getByRole('textbox',{name:'名称',exact:true}).fill('Native laptop');await form.getByRole('checkbox',{name:'Codex',exact:true}).check();await form.getByRole('button',{name:'创建密钥',exact:true}).click();
     await expect.poll(()=>page.locator('[data-one-time-key]').isVisible()).toBe(true);expect(worker.countKeys()).toBe(2);
     await page.reload();await expect.poll(()=>page.locator('[data-member-result="confirmed"]').isVisible()).toBe(true);expect(await page.locator('[data-one-time-key]').count()).toBe(0);expect(worker.countKeys()).toBe(2);

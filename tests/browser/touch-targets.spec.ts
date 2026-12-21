@@ -213,8 +213,9 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
       await statusButton.scrollIntoViewIfNeeded();
       const corners = await statusButton.evaluate(button => {
         const rect = button.getBoundingClientRect();
-        return [rect.left + 1, rect.right - 1].every(x =>
-          [rect.top + 1, rect.bottom - 1].every(y =>
+        // Four pixels in, the same inset as the trial clicks: a rounded corner's outermost pixel is not the button.
+        return [rect.left + 4, rect.right - 4].every(x =>
+          [rect.top + 4, rect.bottom - 4].every(y =>
             button.contains(button.ownerDocument.elementFromPoint(x, y))));
       });
       expect(corners, 'The whole status button target belongs to the button').toBe(true);

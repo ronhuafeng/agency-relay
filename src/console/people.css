@@ -41,7 +41,7 @@
 
 /* An object page: the path back, then state beside its actions. */
 .people-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
-.people-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); }
+.people-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); min-width:0; overflow-wrap:anywhere; }
 .people-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); }
 .people-crumb .ui-icon { width:16px; height:16px; }
 .people-crumb + .people-object,.people-crumb + .sheet { margin-top:calc(var(--space-wide) * -1 + var(--space-related)); }
@@ -50,7 +50,7 @@
 .object-state h2 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
 .object-state p { margin:0; }
 .object-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
-.object-actions .inline-form { display:flex; }
+.object-actions .inline-form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); min-width:0; max-width:100%; }
 .object-actions .danger-action:is([data-slot=button],[data-variant][data-size]) { color:var(--color-destructive); }
 .people-object .sheet-pad>h2 { margin:0; font:var(--typography-section-title); }
 .people-object .fact-list { font:var(--typography-body); }
@@ -75,7 +75,7 @@
 .person-credit-table .state-word { white-space:normal; }
 .person-credit-table [data-slot=progress] { margin-top:var(--space-tight); }
 .person-credit-table [data-slot=progress][data-full] [data-slot=progress-indicator] { background:var(--color-destructive); }
-.credit-policy-disclosure>summary { list-style:none; cursor:pointer; min-height:var(--control-target); }
+.credit-policy-disclosure>summary { list-style:none; cursor:pointer; min-height:var(--control-target); min-width:44px; display:inline-flex; align-items:center; justify-content:flex-end; }
 .credit-policy-disclosure>summary::-webkit-details-marker { display:none; }
 .credit-editor-row>td { padding:var(--space-content) var(--space-section); background:var(--color-secondary); }
 .credit-editor { display:grid; gap:var(--space-related); justify-items:start; }
@@ -99,6 +99,8 @@
   .object-actions { justify-content:flex-start; }
   .object-actions>* { flex:1 1 auto; }
   .object-actions [data-slot=button] { width:100%; }
+  /* Without scripts a confirmation stands before its button; the button takes the rest of the row. */
+  .object-actions .inline-form>[data-slot=button] { flex:1 1 10rem; width:auto; }
   .people-table :is(th,td):first-child,.person-credit-table :is(th,td):first-child { padding-left:var(--space-content); }
   .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
   .credit-editor-row>td { padding-inline:var(--space-content); }

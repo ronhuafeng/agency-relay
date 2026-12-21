@@ -5,7 +5,7 @@ import { initializeMemberKeyRows, disposeMemberKeyRows } from "../../src/console
 function page(collection = "/admin?area=me&view=keys", selected: string | null = null): string {
   return `<main id="content" data-console-read-url="${collection}${selected ? `&key=${selected}` : ""}"><div class="member-key-workspace"><section data-member-key-collection="${collection}">
     <table><thead><tr><th><a href="#member-key-form" data-member-create-toggle aria-expanded="true">Create</a></th></tr></thead><tbody>
-      <tr data-member-create-row><td colspan="2"><form data-member-key-create><input name="name"><a href="${collection}" data-member-create-close data-member-enhanced-only hidden>Cancel</a></form></td></tr>
+      <tr data-member-create-row data-client="${new URL(collection,"https://relay.test").searchParams.get("client") ?? ""}"><td colspan="2"><form data-member-key-create><input name="name"><a href="${collection}" data-member-create-close data-member-enhanced-only hidden>Cancel</a></form></td></tr>
       ${["first","second"].map(id=>`<tr data-key-id="${id}" ${selected===id ? 'data-state="selected"' : ""}><td><a href="${selected===id ? collection : `${collection}&key=${id}`}" data-member-key-toggle="${id}">Manage ${id}</a></td></tr>
         <tr data-member-key-row="${id}" ${selected===id ? 'data-member-key-open="true"' : "hidden"}><td colspan="2"><section data-key-detail="${id}"><form><input name="name" value="${id}"></form></section></td></tr>`).join("")}
       ${selected==="foreign" ? '<tr data-member-key-missing><td>No such key</td></tr>' : ""}
@@ -124,4 +124,21 @@ it("uses the current delegated scope after a mutation replaces main",()=>{
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe(collection+"&key=first");
   toggle("first").click();
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe(collection);
+});
+
+it("opens creation from another link to the form, even when the address already ends in it",()=>{
+  history.replaceState(null,"","/admin?area=me&view=keys&client=codex#member-key-form");
+  document.body.innerHTML=page("/admin?area=me&view=keys&client=codex");
+  document.querySelector("main")!.insertAdjacentHTML("beforeend",'<a id="setup-create" href="/admin?area=me&view=keys&client=codex#member-key-form">为 Codex 创建密钥</a><a id="elsewhere" href="/admin?area=me&view=keys&client=grok#member-key-form">Grok</a>');
+  initializeMemberKeyRows(document);
+  const create=get<HTMLElement>("[data-member-create-row]");
+  get<HTMLAnchorElement>("[data-member-create-toggle]").click();
+  expect(create.hidden).toBe(true);
+  // Registered after the runtime's listener, so it only stops jsdom from navigating.
+  document.addEventListener("click",event=>event.preventDefault());
+  get<HTMLAnchorElement>("#elsewhere").click();
+  expect(create.hidden,"a link to another page's form is a navigation, not this form").toBe(true);
+  get<HTMLAnchorElement>("#setup-create").click();
+  expect(create.hidden).toBe(false);
+  expect(get<HTMLAnchorElement>("[data-member-create-toggle]").getAttribute("aria-expanded")).toBe("true");
 });

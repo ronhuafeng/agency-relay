@@ -64,15 +64,17 @@ for (const scenario of [
     if (scenario.identity === 'member') {
       await expect(page.locator('[data-member-quota]')).toBeVisible();
     }
-    await expect(page.getByRole('region', {name: '按日用量趋势'})).toBeVisible();
+    await expect(page.locator('#usage-trends')).toBeVisible();
     expect(await page.locator('[data-trend-plan="grok.responses"] dl').textContent()).toContain('0 · 已记录 1/4 次请求');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText(COST_LABELS.api_equivalent);
     await expect(page.locator('[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'})).toContainText('$0.0007');
-    const usageDetail = page.getByRole('button', {name: '查看用量详情：Codex · gpt-5.5 · member@example.test', exact: true});
+    // Personal rows name no account: every row is the member's own.
+    const usageDetail = page.getByRole('button', {name: scenario.identity === 'member' ? '查看用量详情：Codex · gpt-5.5' : '查看用量详情：Codex · gpt-5.5 · member@example.test', exact: true});
     await usageDetail.click();
     const detail = page.getByRole('complementary', {name: '用量详情'});
-    await expect(detail.getByText('member@example.test', {exact: true})).toBeVisible();
+    if (scenario.identity === 'admin') await expect(detail.getByText('member@example.test', {exact: true})).toBeVisible();
+    else await expect(detail).not.toContainText('@example.test');
     await expect(detail).toContainText('API 费率折算');
     await expect(detail).toContainText('令牌记录覆盖');
     await expect(detail).toContainText('费用记录覆盖');
@@ -80,7 +82,7 @@ for (const scenario of [
     await expect(detail).toHaveCount(0);
     if (scenario.identity === "member") expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
     await expectNoPageOverflow(page);
-    await expect(page.getByRole('table', {name: '按账号和服务的用量'})).toHaveCount(1);
+    await expect(page.getByRole('table', {name: scenario.identity === 'member' ? '按服务和模型的用量' : '按账号和服务的用量'})).toHaveCount(1);
     const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(metric).toHaveValue(scenario.identity === 'member' ? 'count' : 'tokens');
     await metric.selectOption('count');
@@ -281,15 +283,25 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
       await groups.getByRole("link", {name:"按使用者"}).click();
       await expect(page.locator("details>summary").filter({hasText:"Nightly build"})).toBeVisible();
     } else await expect(groups).toHaveCount(0);
-    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
     const range = page.getByRole("navigation", {name:"UTC 时间范围"});
+    if (identity === "admin") {
+      // The organization report keeps its range above the chart and does not follow the
+      // reader; the chosen grouping survives a range change.
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await expect(range).toBeInViewport({ratio:1});
+      await range.getByRole("link", {name:"30 天",exact:true}).click();
+      await expect(page).toHaveURL(url => url.searchParams.get("range") === "30d" && url.searchParams.get("group") === "user");
+      await expect(groups.getByRole("link", {name:"按使用者"})).toHaveAttribute("aria-current","true");
+      await expect(page.locator("[data-usage-plan]").filter({hasText:"older-observation"})).toBeVisible();
+      return;
+    }
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
     await expect(range).toBeInViewport({ratio:1});
     await range.getByRole("link", {name:"30 天",exact:true}).click();
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");
     await expect(details.getByRole("heading",{name:"用量明细"})).toBeInViewport();
     await expect(range).toBeInViewport({ratio:1});
     expect(await details.evaluate(node=>node.getBoundingClientRect().top >= document.querySelector('nav[aria-label="UTC 时间范围"]')!.parentElement!.getBoundingClientRect().bottom)).toBe(true);
-    if (identity === "admin") await expect(groups.getByRole("link", {name:"按使用者"})).toHaveAttribute("aria-current","true");
     await expect(page.locator("[data-usage-plan]").filter({hasText:"older-observation"})).toBeVisible();
   });
 });

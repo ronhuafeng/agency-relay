@@ -99,8 +99,13 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await page.keyboard.press('Escape');
     if (width < 720) {
       await expect(page.getByRole("button", { name: "精确定位", exact: true })).toBeVisible();
-      const bounds = await page.locator("[data-request-record]").first().evaluate(row => ({bottom:row.getBoundingClientRect().bottom,viewport:innerHeight}));
-      expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
+      // The page reads filters, result mix, completion interval, then the records.
+      const order = await page.locator("[data-request-record]").first().evaluate(row => {
+        const top = row.getBoundingClientRect().top;
+        const bottom = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().bottom;
+        return top >= bottom('nav[aria-label="结果"]') && top >= bottom('[data-completion-chart]');
+      });
+      expect(order, "records follow the result mix and the completion interval").toBe(true);
       const table = page.getByRole("region", {name: "保留的请求记录", exact: true});
       expect(await table.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await table.evaluate(element=>element.clientWidth)+1);
       const visible = await table.locator("[data-request-record]").first().evaluate(row => {
@@ -161,7 +166,9 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await expect(page.locator('html')).toHaveAttribute('data-task-document','filtered-requests');
     await expect(page.locator('[data-result-filter="error"]')).toHaveAttribute('aria-current','true');
     await expect(page.locator('[data-request-record="history-27"]')).toBeVisible();
-    await expect(page.getByRole('region',{name:'本次请求的证据'}).getByText("上游 HTTP 状态", {exact: true}).locator("..").locator("dd")).toHaveText("未记录");
+    const upstream = page.locator('[data-request-detail="history-27"] dl[aria-label="本次请求的证据"] [data-fact="upstream-status"]');
+    await expect(upstream).toHaveAttribute("data-fact-state", "unrecorded");
+    await expect(upstream.locator("dd")).toHaveText("未记录");
     await expect(page.locator("main")).not.toContainText("0 ms");
     await page.goBack();
     await expect(page).toHaveURL(filteredUrl);

@@ -111,6 +111,8 @@ test.describe('SSR and hydration parity', () => {
       await authenticate(native, worker, 'member');
       const plain = await native.newPage();
       await plain.goto('/admin?area=me&view=keys');
+      // Natively the creation row opens as the target of its own link.
+      await plain.getByRole('link', { name: '创建密钥', exact: true }).click();
       const nativeExpiry = await plain.getByRole('combobox', { name: '有效期' }).inputValue();
       const nativeCodex = await plain.getByRole('checkbox', { name: 'Codex', exact: true }).isEnabled();
       const nativeGrok = await plain.getByRole('checkbox', { name: 'Grok', exact: true }).isEnabled();

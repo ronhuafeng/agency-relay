@@ -5,11 +5,10 @@ for (const script of [true, false]) test.describe(`table keyboard access, script
   for (const view of ["requests", "catalog-source"] as const) test(`${view} exposes reachable rows and uses scrolling only for wide content`, async ({page, worker}) => {
     if (view === "requests") worker.seedRequestHistory();
     await page.goto(view === "requests" ? "/admin?view=requests" : "/admin?view=catalog&by=source");
-    // The upstream source table is the catalog's wide content; its scroller is the table's own parent.
-    const region = view === "requests"
-      ? page.getByRole("region", {name: "保留的请求记录", exact: true}).first()
-      : page.getByRole("region", {name: "上游来源与出口", exact: true}).locator("table").locator("xpath=..");
-    if (view === "requests") await expect(region).toHaveAttribute("data-slot", "table-container");
+    // Each wide table's scroller is its own named region that the keyboard can focus.
+    const region = page.getByRole("region", {name: view === "requests" ? "保留的请求记录" : "上游来源", exact: true});
+    await expect(region).toHaveAttribute("tabindex", "0");
+    await expect(region.locator(":scope>table")).toHaveCount(1);
     const geometry = await region.evaluate(element => ({
       clientWidth: element.clientWidth, scrollWidth: element.scrollWidth,
       parentWidth: element.parentElement?.clientWidth,
