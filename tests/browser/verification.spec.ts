@@ -37,7 +37,7 @@ async function stub(page: Page, state: Stub) {
           { id: "codex.mcp#tools/list", label: "MCP", ref: "POST /mcp tools/list", route: { ...mcp, revision: "1" } },
         ].map((item) => ({ ...item, upstream: "chatgpt", egress: state.egress })),
         history: [
-          { ...evidence, operation: "codex.models", egress: "proxy", revision: state.revision, outcome: state.outcome },
+          { ...evidence, operation: "codex.models", egress: "proxy", revision: "1", outcome: state.outcome },
           { ...evidence, operation: "codex.models", egress: "proxy", revision: "1", outcome: "success" },
           { ...evidence, operation: "codex.mcp#initialize", egress: "proxy", revision: "1", outcome: "success" },
         ],
@@ -71,7 +71,8 @@ test("route panel shows when a stored switch reaches every request and scoped gr
     egress: "proxy",
     revision: "1",
     outcome: "success",
-    origins: [{ id: "chatgpt", seq: 1, egress: "proxy", settledAt: Date.now() + 600000, traffic: [] }],
+    // The page may run on a fixture clock: one bound far ahead, one long past.
+    origins: [{ id: "chatgpt", seq: 1, egress: "proxy", settledAt: Date.parse("2100-01-01T00:00:00Z"), traffic: [] }],
   };
   await stub(page, state);
   await page.goto("/admin?view=routes");
@@ -85,7 +86,7 @@ test("route panel shows when a stored switch reaches every request and scoped gr
   await expect(item(page, "codex.mcp#tools/list").locator("summary")).toHaveAttribute("data-group-verified", "1");
   // The success was proven through the proxy: once the origin goes direct it is history, not current.
   state.egress = "direct";
-  state.origins = [{ id: "chatgpt", seq: 2, egress: "direct", settledAt: Date.now() - 1000, traffic: [] }];
+  state.origins = [{ id: "chatgpt", seq: 2, egress: "direct", settledAt: 1, traffic: [] }];
   await panel.getByRole("button", { name: "刷新记录" }).click();
   await expect(panel.locator("[data-origin-egress]")).toHaveAttribute("data-egress-settled", "settled");
   await expect(item(page, "codex.models")).toHaveAttribute("data-verification-state", "unverified");
