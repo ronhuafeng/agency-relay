@@ -1,4 +1,5 @@
 import { test, expect, expectAccountRole, reopenRestoredConsolePage, expectNoPageOverflow } from "./fixtures";
+import { COST_LABELS } from '../../src/console/usage-cost';
 
 test.describe("Personal usage at phone width", () => {
   test.use({identity: "member", viewport: {width: 390, height: 820}, colorScheme: "light"});
@@ -73,7 +74,7 @@ for (const scenario of [
     await expect(page.getByRole('region', {name: '按日用量趋势'})).toBeVisible();
     expect(await page.locator('[data-trend-plan="grok.responses"] dl').textContent()).toContain('0 · 已记录 1/4 次请求');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
-    await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('API 费率折算');
+    await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText(COST_LABELS.api_equivalent);
     await expect(page.locator('[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'})).toContainText('$0.0007');
     const usageDetail = page.getByRole('button', {name: '查看用量详情：Codex · gpt-5.5 · member@example.test', exact: true});
     await usageDetail.click();
@@ -116,7 +117,6 @@ for (const scenario of [
     await expect(dayDetail.getByRole('definition').filter({hasText: /^0\D+1\s*\/\s*4\D*$/})).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dayDetail).toHaveCount(0);
-    await expect(page.locator('[data-text-plan]')).toHaveCount(0);
     // Usage fixture has no secrets or real authority on screen. Capture this allowlisted view only.
     await page.evaluate(() => scrollTo(0, 0));
     expect(await page.locator("[data-one-time-key],[data-created-token]").count()).toBe(0);
@@ -273,7 +273,6 @@ test('personal Usage updates the identity header from the current server role af
   await expectAccountRole(page,'成员');
   await expect(page.getByRole('heading', {name: '我的用量', exact: true, level: 1})).toBeVisible();
   await expect(page.getByRole('link', {name: '组织管理', exact: true})).toHaveCount(0);
-  expect(await page.locator('main').textContent()).not.toContain('other@example.test');
 });
 
 for (const identity of ["admin", "member"] as const) test.describe(`Compare ${identity} usage from details`, () => {

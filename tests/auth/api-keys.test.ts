@@ -139,10 +139,15 @@ describe("own API key families", () => {
     });
     expect(fixture.db.apiKeys.get(replacedBody.key.id)?.status).toBe("active");
 
+    const ownerKeys = () => [...fixture.db.apiKeys.values()].filter((key) => key.user_id === owner.user.id);
+    const held = ownerKeys().length;
+    expect(held).toBeGreaterThan(0);
     const cleared = await call("owner@example.com", "/me/keys/revoke-all", "POST", {});
     expect(cleared.status).toBe(200);
     expect(fixture.db.users.get(owner.user.id)?.status).toBe("active");
-    expect([...fixture.db.apiKeys.values()].filter((key) => key.user_id === owner.user.id).every((key) => key.status === "revoked")).toBe(true);
+    // Revocation keeps every key row: none is deleted and none stays usable.
+    expect(ownerKeys()).toHaveLength(held);
+    expect(ownerKeys().filter((key) => key.status !== "revoked")).toEqual([]);
   });
 
   it("keeps a grandfathered family replaceable without opening a sixth family", async () => {

@@ -138,7 +138,9 @@ test.describe('member draft during background reads', () => {
     await page.clock.fastForward(120000);
     await expect(page.locator('[data-console-recovery]')).toBeVisible();
     await expect(page.locator('[data-member-key-create]')).toHaveCount(0);
-    expect(await page.locator('body').textContent()).not.toContain('Unfinished service key');
+    // The draft was a form value: no surviving control or browser storage may hold it.
+    expect(await page.evaluate(held => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')].some(control => control.value.includes(held))
+      || [localStorage, sessionStorage].some(store => Object.values(store).some(value => String(value).includes(held))), 'Unfinished service key')).toBe(false);
     expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
   });
 });

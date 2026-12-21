@@ -1,5 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { test, expect, expectAccountRole } from "./fixtures";
+import { COST_LABELS } from "../../src/console/usage-cost";
 
 async function expectTokenEvidence(chart: Locator) {
   const point = (day: string, plan: string) => chart.locator(`[data-chart-day="${day}"] [data-daily-plan="${plan}"]`).getByRole("img");
@@ -29,7 +30,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     const grok = page.locator('[data-trend-plan="grok.responses"]');
     await expect(trends.getByRole("group", {name: /^分组柱状图/})).toHaveCount(1);
     expect(await grok.locator("dl").textContent()).toContain("0 · 已记录 1/4 次请求");
-    await expect(grok).not.toContainText("上游计量金额");
+    await expect(grok).not.toContainText(COST_LABELS.provider_reported);
     const latestVisible = () => page.locator("[aria-label=每日保留记录及明确失败]").evaluate(plot => {
       const days = plot.querySelectorAll("[data-request-day]");
       const earlier = days[days.length-2]!.getBoundingClientRect();

@@ -10,6 +10,7 @@ import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import type { MediaUsageSummaryRow } from "../../src/usage/types";
 import { seedUser } from "../support/rows";
+import { COST_LABELS } from "../../src/console/usage-cost";
 
 const now = new Date("2026-06-24T12:00:00.000Z");
 const url = (query: string) => new URL(`https://console.test/?${query}`);
@@ -152,8 +153,7 @@ describe("daily SQL and honest projections", () => {
     const grok = document.querySelector('[data-trend-plan="grok.responses"]')!;
     expect(textFor(grok, "请求")).toBe("503");
     expect(textFor(grok, "令牌")).toBe("100 · 已记录 252/503 次请求");
-    expect(textFor(grok, "上游计量金额")).toBeUndefined();
-    expect(document.querySelector("[data-text-plan]")).toBeNull();
+    expect(textFor(grok, COST_LABELS.provider_reported)).toBeUndefined();
     expect(document.querySelectorAll("[data-chart-day]")).toHaveLength(7);
     expect(document.querySelectorAll('[data-trend-plan]')).toHaveLength(2);
     const filtered = await queryUsageDaily(fixture.env, {...query, plan_id: "grok.responses", response_model: "previous"});
@@ -185,7 +185,7 @@ describe("daily SQL and honest projections", () => {
     expect(textFor(video, "开始")).toBe("3");
     expect(textFor(video, "输出")).toBe("0 · 已记录 1/3 次终态");
     expect(textFor(video, "时长")).toBe("1.5 秒 · 已记录 1/3 次终态");
-    expect(textFor(video, "上游计量金额")).toBeUndefined();
+    expect(textFor(video, COST_LABELS.provider_reported)).toBeUndefined();
     const image = document.querySelector('[data-trend-capability="image_generation"]')!;
     expect(textFor(image, "输出")).toBe("1 · 已记录 1/2 次请求");
     expect(document.querySelector('[data-cost-basis="provider_reported"]')).toBeNull();

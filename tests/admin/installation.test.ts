@@ -81,7 +81,7 @@ describe("shared authenticated console installation", () => {
     expect(own.status).toBe(200);
     const ownDoc = new JSDOM(await own.text()).window.document;
     expect(ownDoc.querySelector('[data-member-view="keys"]')).not.toBeNull();
-    expect(ownDoc.body.textContent).not.toContain("other-private@example.com");
+    expect(ownDoc.documentElement.outerHTML).not.toContain("other-private@example.com");
     expect([...ownDoc.querySelectorAll('[data-member-nav] a[href*="view="]')].every(a => new URL(a.getAttribute("href")!, ORIGIN).searchParams.get("area") === "me")).toBe(true);
     expect((await call("/admin?area=unknown&view=keys")).status).toBe(404);
     expect((await call("/admin?area=me&area=me&view=keys")).status).toBe(404);

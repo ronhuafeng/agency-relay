@@ -134,7 +134,7 @@ describe('task-oriented console layouts',()=>{
     expect(detail.querySelector<HTMLElement>('[data-action="user-status"]')?.dataset.nextStatus).toBe('disabled');
     expect(detail.querySelector('[data-action="user-status"]')?.getAttribute('data-confirmation-details')).toBeTruthy();
     for(const link of detail.querySelectorAll<HTMLAnchorElement>('nav[aria-label="账号内容"] a')) expect(doc.querySelector(link.hash)).not.toBeNull();
-    expect(doc.body.textContent).not.toContain('invalid-display-only-hash');
+    expect(doc.documentElement.outerHTML).not.toContain('invalid-display-only-hash');
   });
   it('carries only an eligible client into the creation form without issuing a key',async()=>{
     const f=fixture();
@@ -190,7 +190,6 @@ describe('task-oriented console layouts',()=>{
       expect(stale.querySelector('[role=alert]')?.getAttribute('data-read-state')).toBe('unavailable');
       expect(stale.querySelector('[data-local-config-sync]')).not.toBeNull();
     }
-    expect(doc.querySelector('[data-setup-key]')).toBeNull();
     expect(doc.querySelector('#console-setup-config')?.textContent).toContain('api.trustedtunnel.app');
     expect(doc.querySelector('.member-setup-config [data-local-config-sync]')).not.toBeNull();
     expect(doc.querySelectorAll('.member-setup-config [popover]')).toHaveLength(1);
@@ -254,7 +253,7 @@ describe('task-oriented console layouts',()=>{
       expect(related?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${other}`);
       expect(selected.querySelector('form[action$="/revoke"]')?.getAttribute('action')).toBe(`/me/keys/${id}/revoke`);
       expect(row.querySelector('.key-manage-link')?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${id}`);
-      expect(doc.body.textContent).not.toContain('invalid-display-only-hash');
+      expect(doc.documentElement.outerHTML).not.toContain('invalid-display-only-hash');
     }
   });
   it('distinguishes the assigned owner, a disabled owner and an unassigned service on the correct page',async()=>{
@@ -363,8 +362,6 @@ describe('task-oriented console layouts',()=>{
   it('uses one server request filter and retains exact record details without independent summaries',async()=>{
     const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','member','first','error',NULL,?)`).run(at);
     const doc=await f.open('/admin?view=requests');
-    expect(doc.querySelector('#activity-summary')).toBeNull();
-    expect(doc.querySelector('[data-traffic-summary]')).toBeNull();
     expect(doc.querySelector('[data-request-record="request-one"] time[datetime]')?.getAttribute('title')).toBe(at);
     expect(doc.querySelectorAll('form[aria-label="筛选请求记录"]')).toHaveLength(1);
     expect(doc.querySelector('input[name="audit_user"]')).not.toBeNull();

@@ -116,7 +116,7 @@ export function initializeRecovery(dispose: () => void): () => void {
     // at all. The private task is already gone while the denial body or /me
     // establishes which public action the current session can take.
     const status = document.createElement('p');
-    status.setAttribute('role', 'status'); status.textContent = '正在确认当前账号和权限…'; document.body.append(status);
+    status.dataset.consoleAuthorityStatus = ''; status.setAttribute('role', 'status'); status.textContent = '正在确认当前账号和权限…'; document.body.append(status);
     checking = status;
     const controller = new AbortController(); check = controller;
     const finish = (state: RecoveryState, description: string): void => {

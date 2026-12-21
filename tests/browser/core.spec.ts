@@ -56,8 +56,9 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   await authenticate(context, worker, 'member');
   await page.goto('/admin?area=me&view=keys');
   await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
-  expect(await page.locator('body').textContent()).not.toContain('other@example.test');
-  expect(await page.locator('body').textContent()).not.toContain('fixture-codex');
+  // Identifiers render in attributes as readily as in text, so inspect the serialized page.
+  expect(await page.content()).not.toContain('other@example.test');
+  expect(await page.content()).not.toContain('fixture-codex');
   await expect(page.getByRole('navigation', { name: '控制台页面' })).toHaveCount(0);
   const outcomes = await page.evaluate(async () => {
     const request = async (path: string, init?: RequestInit) => {

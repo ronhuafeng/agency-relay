@@ -62,7 +62,9 @@ describe("retained request SQL projection", () => {
     const back = await readRequestHistory(f.env, new URL(second.previousUrl!, f.url()));
     expect(back.rows.map(row => row.id)).toEqual(first.rows.map(row => row.id));
     expect(back.previousUrl).toBeNull();
-    expect(f.reads.filter(sql => sql.includes("FROM request_audit a")).every(sql => /LIMIT \?|WHERE a.id = \? LIMIT 1/.test(sql))).toBe(true);
+    const historyReads = f.reads.filter(sql => /\bFROM request_audit\b/.test(sql));
+    expect(historyReads.length).toBeGreaterThanOrEqual(5);
+    expect(historyReads.filter(sql => !/LIMIT \?|WHERE a.id = \? LIMIT 1/.test(sql))).toEqual([]);
   });
 
   it("shows only a receipt with the same attempt, principal, key and plan, and preserves endpoint evidence on receipt failure", async () => {
@@ -107,7 +109,9 @@ describe("retained request SQL projection", () => {
     expect(reread.detail).toMatchObject({ keyId: "historical-key", currentKeyName: null, currentEmail: "renamed@example.com", tokens: 0, costTicks: 0 });
     f.db.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM users WHERE id = 'other'");
     expect((await readRequestHistory(f.env, f.url("&record=audit-a"))).detail).toMatchObject({ userId: "other", currentEmail: null });
-    expect(f.reads.filter(sql => sql.includes("FROM request_audit a")).every(sql => !/SELECT \*|credential_defaults|credit_|credentials/.test(sql))).toBe(true);
+    const historyReads = f.reads.filter(sql => /\bFROM request_audit\b/.test(sql));
+    expect(historyReads.length).toBeGreaterThanOrEqual(3);
+    expect(historyReads.filter(sql => /SELECT \*|credential_defaults|credit_|credentials/.test(sql))).toEqual([]);
   });
 
   it("finds one person by mailbox or by ID and rejects unrelated filters without guessing old authority", async () => {
@@ -131,7 +135,7 @@ describe("retained request SQL projection", () => {
     const history = await readRequestHistory(f.env, f.url("&record=audit-old"));
     expect(history.detail).toMatchObject({ path: null, catalogMethod: null, credentialId: null, tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, unrecognizedError: true });
     expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|must-not-render/);
-    expect(f.reads.find(sql => sql.includes("FROM request_audit a"))).not.toMatch(/key_hash|upstream_account_id/);
+    expect(f.reads.find(sql => /\bFROM request_audit\b/.test(sql))).not.toMatch(/key_hash|upstream_account_id/);
   });
 
   it("validates bounds, duplicate parameters, dates, directions and filter scopes before SQL", () => {
@@ -158,7 +162,7 @@ describe("request history protected router and HTML", () => {
     }
     expect(document.querySelector('[role="alert"]')?.id).toBe("request-date-error");
     expect(document.querySelector('[data-request-empty],[data-request-record]')).toBeNull();
-    expect(f.reads.some(sql => sql.includes("FROM request_audit a"))).toBe(false);
+    expect(f.reads.some(sql => /\bFROM request_audit\b/.test(sql))).toBe(false);
     const corrected = new URL(path, f.url());
     corrected.searchParams.set("audit_from", "2026-06-24");
     const recovered = await f.open(`${corrected.pathname}${corrected.search}`);

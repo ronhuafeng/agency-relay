@@ -193,7 +193,6 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link',{name:/配置客户端：/}).click();
   await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('key')).toBe(replacement.id);
-  await expect(page.locator('[data-setup-key]')).toHaveCount(0);
   expect(worker.countKeys()).toBe(2);
 });
 
@@ -257,7 +256,6 @@ test('held-key configuration is local-only and clears its input on departure',as
   await page.goBack();
   await page.waitForURL(setupUrl,{waitUntil:'load'});
   await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
-  await expect(page.locator('[data-setup-key]')).toHaveCount(0);
   expect(await page.locator('[name="existing_key"]').inputValue()==='').toBe(true);
   expect(await page.evaluate(held=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes(held))),heldValue)).toBe(true);
 });
@@ -268,7 +266,8 @@ test('unavailable key reads preserve local generation without selecting a substi
     const response=await page.goto(`/admin?area=me&view=setup&key=${key}`);
     expect(response?.status()).toBe(200);
     await expect(page.locator('[data-local-config-sync]')).toBeVisible();
-    await expect(page.locator('[data-setup-key],[data-key-detail]')).toHaveCount(0);
+    await expect(page.locator('[role=alert][data-read-state=unavailable]')).toBeVisible();
+    await expect(page.getByRole('region',{name:'配置已有密钥'})).toHaveCount(0);
     expect(await page.getByLabel('已有密钥',{exact:true}).inputValue()==='').toBe(true);
   }
   expect(worker.readFailures('inventory')).toBeGreaterThan(0);

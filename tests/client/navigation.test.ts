@@ -136,7 +136,7 @@ describe("fresh in-document task navigation", () => {
   });
   it("keeps unrelated private content for an object-specific denial", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "object_denied"}}), {status: 403}))); start(); element("#task-account-link", HTMLAnchorElement).click();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("没有这个页面的访问权限"));
+    await vi.waitFor(() => expect(element("[data-dashboard-notice]", HTMLElement).dataset.errorCode).toBe("page_access_denied"));
     expect(document.querySelector("main")?.dataset.dashboardView).toBe("people");
   });
   it("clears private content when Back confirms that the session expired", async () => {

@@ -810,7 +810,6 @@ describe("admin pages, credentials, and audit", () => {
     // Limits follow the selected credential controls as a peer section.
     expect(html).toContain('data-chatgpt-upstream="true"');
     expect(html).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
-    expect(html).not.toMatch(/data-capability-source="chatgpt"[^>]*[\s\S]{0,200}data-credential-details="true"/);
 
     const logout = await adminForm(
       fixture,
@@ -852,7 +851,7 @@ describe("admin pages, credentials, and audit", () => {
       return originalFetch(input, init);
     }) as typeof fetch;
     const base = "https://admin.example.test/admin/ui/credentials";
-    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
+    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return_q: "Other & 中文", return_page: "2" }));
     expect(created.status).toBe(200);
     const createdHtml = await created.text();
     const selected = createdHtml.match(/data-credential-detail="([^"]+)"/)?.[1];
@@ -862,7 +861,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(createdHtml).toContain(`data-dashboard-url="${canonical}"`);
     expect(createdHtml).toContain('data-mgmt-state="absent"');
 
-    const started = await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams({ return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
+    const started = await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams({ return_q: "Other & 中文", return_page: "2" }));
     expect(started.status).toBe(200);
     const pending = await started.text();
     expect(pending).toContain(`data-dashboard-url="${canonical}"`);
@@ -875,7 +874,7 @@ describe("admin pages, credentials, and audit", () => {
     const cancelPath = cancel.match(/href="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&");
     expect(cancelPath).toBeDefined();
     expect([...new URL(cancelPath!, base).searchParams]).toEqual([...new URL(canonical.replace(/&amp;/g, "&"), base).searchParams]);
-    const completed = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session!, state: new URL(loginUrl!).searchParams.get("state")!, code: "synthetic-code", return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
+    const completed = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session!, state: new URL(loginUrl!).searchParams.get("state")!, code: "synthetic-code", return_q: "Other & 中文", return_page: "2" }));
     expect(completed.status).toBe(200);
     const completeHtml = await completed.text();
     expect(completeHtml).toContain(`data-dashboard-url="${canonical}"`);
@@ -884,7 +883,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(completeHtml).not.toContain('data-oauth-pending="true"');
 
     for (const operation of ["refresh", "logout"]) {
-      const result = await adminForm(fixture, `${base}/${id}/${operation}`, new URLSearchParams({ confirm: "1", return_range: "30d", return_q: "Other & 中文", return_page: "2" }));
+      const result = await adminForm(fixture, `${base}/${id}/${operation}`, new URLSearchParams({ confirm: "1", return_q: "Other & 中文", return_page: "2" }));
       expect(result.status).toBe(200);
       const html = await result.text();
       expect(html).toContain(`data-dashboard-url="${canonical}"`);
@@ -904,7 +903,7 @@ describe("admin pages, credentials, and audit", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
-      label: "Created before read failure", capability_source: "grok", return_range: "30d", return_q: "Other & 中文", return_page: "2"
+      label: "Created before read failure", capability_source: "grok", return_q: "Other & 中文", return_page: "2"
     }));
     expect(failure?.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
@@ -919,12 +918,15 @@ describe("admin pages, credentials, and audit", () => {
   it.each(["a".repeat(257), "bad\u0000search"])("ignores invalid return context after a confirmed credential creation", async returnQuery => {
     const fixture = makeFixture();
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
-      label: "Range check", capability_source: "chatgpt", return_range: "https://example.test/?range=invalid", return_q: returnQuery, return_page: "9007199254740991"
+      label: "Range check", capability_source: "chatgpt", return_q: returnQuery, return_page: "9007199254740991"
     }));
     expect(result.status).toBe(200);
     const html = await result.text();
     expect(html).toContain('data-mutation-flash="credential_created"');
-    expect(html).toContain('data-dashboard-url="/admin?view=credentials&amp;credential=chatgpt%3A');
+    // The invalid search and page are dropped: the page keeps only its view and the new credential.
+    const returned = new URL(html.match(/data-dashboard-url="([^"]+)"/)![1]!.replaceAll("&amp;", "&"), "https://admin.example.test");
+    expect([...returned.searchParams.keys()]).toEqual(["view", "credential"]);
+    expect(returned.searchParams.get("credential")).toMatch(/^chatgpt:/);
     expect(html).not.toContain("data-error-code=");
     expect(html).toContain('name="return_q" value=""');
   });

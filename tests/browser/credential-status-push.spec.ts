@@ -99,7 +99,7 @@ for (const session of ["active", "expired", "unavailable"] as const) test(`webso
     channel!.close({code: 4403});
     await expect.poll(() => page.locator("[data-slot=sidebar-wrapper],[data-console-email],input,[data-credential-key]").count()).toBe(0);
     await expect.poll(() => worker.requests.some(r => r.path === "/me")).toBe(true);
-    await expect(page.getByRole("status")).toHaveText("正在确认当前账号和权限…");
+    await expect(page.locator('[role="status"][data-console-authority-status]')).toBeVisible();
   } finally { identity.release(session === "unavailable" ? 503 : undefined); }
   const expected = {active: "authority", expired: "login", unavailable: "unavailable"}[session];
   await expect(page.locator("[data-console-recovery]")).toHaveAttribute("data-recovery-state", expected);
