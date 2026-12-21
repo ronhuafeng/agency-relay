@@ -118,6 +118,39 @@ export function requiredTrimmedString(body: Record<string, unknown>, field: stri
   return value.trim();
 }
 
+/** The allowlisted class of an unexpected error. Never the message: bound values,
+ * SQL fragments and caller input can all appear in exception text. */
+export type ErrorKind =
+  | "d1_overloaded" | "d1_resource_limit" | "d1_storage_reset" | "connection_lost" | "d1_schema"
+  | "sqlite_constraint" | "sqlite_busy" | "d1_error" | "durable_object_error" | "timeout" | "program_error" | "unknown";
+
+// Message shapes from Cloudflare's D1 error list (developers.cloudflare.com/d1/observability/debug-d1/).
+// D1 runs inside a Durable Object, so D1 messages are matched before the generic Durable Object ones.
+const ERROR_KINDS: ReadonlyArray<readonly [ErrorKind, RegExp]> = [
+  ["d1_resource_limit", /Too many resources consumed|exceeded its (?:memory|CPU time) limit|maximum response size limit|Exceeded maximum DB size|exceeded D1's/iu],
+  ["d1_overloaded", /\bD1 DB is overloaded\b/iu],
+  ["d1_storage_reset", /caused object to be reset|reset because its code was updated|transient issue on remote node|Replica disconnected from primary/iu],
+  ["connection_lost", /\bNetwork connection lost\b/iu],
+  ["d1_schema", /\bno such (?:table|column)\b|\bD1_COLUMN_NOTFOUND\b|\bhas no column named\b/iu],
+  ["sqlite_constraint", /\bSQLITE_CONSTRAINT\b|\bconstraint failed\b/iu],
+  ["sqlite_busy", /\bSQLITE_BUSY\b|\bdatabase is locked\b/iu],
+  ["d1_error", /\bD1_(?:ERROR|EXEC_ERROR|TYPE_ERROR)\b|\bSQLITE_[A-Z]+\b/u],
+  ["durable_object_error", /\bDurable Object\b/iu],
+  ["timeout", /\btimed? ?out\b/iu]
+];
+
+export function errorKind(error: unknown): ErrorKind {
+  if (!(error instanceof Error)) return "unknown";
+  const message = error.message + (error.cause instanceof Error ? " " + error.cause.message : "");
+  for (const [kind, pattern] of ERROR_KINDS) if (pattern.test(message)) return kind;
+  // Workers marks platform errors with these properties when the message is generic.
+  const flags = error as Error & { overloaded?: unknown; remote?: unknown; retryable?: unknown };
+  if (flags.overloaded === true || flags.remote === true || flags.retryable === true) return "durable_object_error";
+  if (error.name === "TimeoutError") return "timeout";
+  if (error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError || error instanceof SyntaxError) return "program_error";
+  return "unknown";
+}
+
 function normalizeError(error: unknown): HttpError {
   if (error instanceof HttpError) {
     return error;
@@ -127,7 +160,7 @@ function normalizeError(error: unknown): HttpError {
   const reference = crypto.randomUUID();
   console.error(JSON.stringify({
     event: "internal_error_redacted", category: PUBLIC_INTERNAL_CODE,
-    stage: "request_dispatch", error_id: reference
+    stage: "request_dispatch", error_id: reference, error_kind: errorKind(error)
   }));
   return new HttpError(500, PUBLIC_INTERNAL_MESSAGE, "server_error", PUBLIC_INTERNAL_CODE, {
     headers: new Headers({ "x-relay-error-id": reference })

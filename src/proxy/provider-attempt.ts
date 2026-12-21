@@ -6,6 +6,7 @@
  */
 import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
+import { errorKind } from "../errors";
 import { resolveCredentialSlot } from "../auth/slots";
 import { commitProviderAttemptAccounting } from "../usage/accounting";
 import type { ExecutionPlan } from "../plans/execution-plans";
@@ -214,11 +215,12 @@ async function commitTerminalOutcome(
       terminal_event: observation?.observation_status === "ok" && !observation.client_aborted
         ? observation.terminal_event : null
     }, accountingAt);
-  } catch {
+  } catch (error) {
     accountingCommitted = false;
     console.error(JSON.stringify({
       event: "request_accounting_failed",
-      plan_id: input.plan.id
+      plan_id: input.plan.id,
+      error_kind: errorKind(error)
     }));
   }
 

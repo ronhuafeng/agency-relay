@@ -276,7 +276,7 @@ describe("streaming Responses accounting through the router", () => {
       expect(outcome).not.toContain("no column named request_id");
       expect(errorSpy).toHaveBeenCalledTimes(1);
       expect(String(errorSpy.mock.calls[0][0])).toBe(
-        '{"event":"request_accounting_failed","plan_id":"codex.responses"}'
+        '{"event":"request_accounting_failed","plan_id":"codex.responses","error_kind":"d1_schema"}'
       );
     } finally {
       logSpy.mockRestore();
