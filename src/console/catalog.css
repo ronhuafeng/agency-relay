@@ -49,6 +49,7 @@
 details.catalog-capability>summary.catalog-group-title { display:flex; min-height:44px; }
 
 .catalog-scroll { overflow-x:auto; }
+.catalog-scroll:focus-visible { outline:2px solid var(--color-ring); outline-offset:-2px; }
 .catalog-table { width:100%; border-collapse:collapse; }
 .catalog-table :is(th,td) { padding:var(--space-related) var(--space-compact); border-top:1px solid var(--color-line-soft); border-bottom:0; text-align:left; vertical-align:middle; font-size:inherit; }
 .catalog-table thead th { border-top:0; font:var(--typography-caption); color:var(--color-muted-foreground); white-space:nowrap; }

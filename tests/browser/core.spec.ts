@@ -139,7 +139,8 @@ for (const width of REVIEW_WIDTHS) {
       expect(worker.requests.filter((request) => request.method === 'POST')).toHaveLength(0);
       await page.goBack();
       await expect(search).toHaveValue('person-');
-      expect(Math.abs(await page.evaluate(() => scrollY) - before)).toBeLessThan(40);
+      // The runtime restores the position once it starts on the returned document.
+      await expect.poll(async () => Math.abs(await page.evaluate(() => scrollY) - before)).toBeLessThan(40);
       await expectNoPageOverflow(page);
       // Back returns keyboard focus to the account link the reader left from.
       await expect(source).toBeFocused();

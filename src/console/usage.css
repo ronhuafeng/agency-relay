@@ -72,6 +72,8 @@
   .usage-search :is([data-slot=input],[data-slot=input-group-control]) { font-size:var(--typography-input-phone-font-size); }
 }
 .usage-search [data-slot=input-group] { width:100%; }
+/* The search button stays inside the toolbar: the addon's negative end margin grows with root text and pushed it past a 320px page. */
+.usage-search [data-slot=input-group-addon][data-align=inline-end] { margin-right:0; }
 .usage-search-clear { color:var(--color-muted-foreground); font:var(--typography-caption); text-decoration:none; }
 .usage-comparison { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; padding:0; }
 .usage-chart-legend { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-compact); margin:0; }

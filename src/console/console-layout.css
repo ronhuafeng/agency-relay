@@ -310,6 +310,9 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .member-bulk-actions { display:flex; justify-content:flex-end; padding-block:var(--space-compact); }
 .member-key-header-actions>[data-slot=button],.member-bulk-actions>[data-slot=button] { white-space:nowrap; }
 .member-keys-table .member-key-expanded-row[hidden] { display:none; }
+/* The creation row opens for a first key or when its form is the target, natively and enhanced
+ * alike, so scripts arriving never fold a form the first paint showed. */
+.member-keys-table .member-key-expanded-row[data-member-create-row]:not([data-first-key=true]):not([data-member-key-open]):not(:has(:target)) { display:none; }
 .member-keys-table .member-key-expanded-row>td { white-space:normal; padding:var(--space-content); background:var(--color-secondary); }
 .member-keys-table .row-actions { width:96px; white-space:nowrap; }
 .member-keys-table .row-actions [data-slot=button] { display:inline-flex; }
