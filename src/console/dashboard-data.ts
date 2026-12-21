@@ -1,4 +1,4 @@
-import {policySnapshot} from "../egress/settings";
+import {effectiveEgress, policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
 import type { UsageTrendsModel } from "./ui/usage-trends";
@@ -19,9 +19,9 @@ import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, typ
 import { getUser } from "../auth/access-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
-import { type CapabilitySource } from "../auth/credential-policy";
+import { capabilitySourceLabel, type CapabilitySource } from "../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
-import { UPSTREAMS, originEgress } from "../plans/upstreams";
+import { UPSTREAMS } from "../plans/upstreams";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "./capabilities";
 import { productLabel } from "./client-setup";
@@ -311,11 +311,10 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         personalOnly: plan.personalOnly === true,
         ...(planEvidence ? { evidence: planEvidence } : {}),
         upstream: upstream.id,
-        upstreamLabel: upstream.label,
         upstreamPath: plan.upstream.path,
-        egress: plan.upgrade === "websocket" ? "direct" : policy.get(upstream.origin)?.selection ?? originEgress(upstream.origin,false),
+        egress: effectiveEgress(policy, upstream.origin, plan.upgrade === "websocket"),
         grantLabel: grantLabel(plan.surfaceGrant),
-        slotLabel: plan.credentialSlot === "chatgpt" ? "ChatGPT" : "Grok",
+        slotLabel: capabilitySourceLabel(plan.credentialSlot),
         last_success_at: attempt?.last_success_at ?? null,
         last_failure_at: attempt?.last_failure_at ?? null
       };

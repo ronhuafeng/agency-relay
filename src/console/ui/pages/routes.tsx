@@ -29,7 +29,6 @@ export interface RouteRow {
   readonly personalOnly: boolean;
   readonly evidence?: CapabilityEvidence;
   readonly upstream: UpstreamId;
-  readonly upstreamLabel: string;
   /** Upstream path template; the origin is the upstream's. */
   readonly upstreamPath: string;
   readonly egress: UpstreamEgress;
