@@ -12,7 +12,8 @@ import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./
 import { MemberScope } from "./member-scope";
 import { delegatedService, type ServiceContext } from "../auth/service-delegation";
 import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocationHref, memberViewStyles, memberViewTitle, type MemberSection, type MemberView } from "./member-href";
-import { loadMemberCatalog, loadMemberHome, loadMemberTimeline, type MemberSpace } from "./member-data";
+import { loadMemberCatalogAccess, loadMemberHome, loadMemberTimeline, type MemberSpace } from "./member-data";
+import { loadMemberCatalogPage } from "./catalog-data";
 import { readMemberRequests } from "./member-requests";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
@@ -29,7 +30,8 @@ import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authori
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {ConsoleRead} from "./read-recovery";
 import { MemberKeysPage, MemberSecretPage, MemberUnavailablePage, MemberMissingPage } from "./ui/pages/member";
-import { MemberCatalogPage, MemberHomePage, MemberPageHead, SETTINGS_INTRO } from "./ui/pages/member-home";
+import { MemberHomePage, MemberPageHead, SETTINGS_INTRO } from "./ui/pages/member-home";
+import { MemberCatalogPage } from "./ui/pages/catalog";
 import { MemberRequestsPage, MemberTimelinePage, MemberUsagePage } from "./ui/pages/member-records";
 
 export async function memberConsoleResponse(input: {
@@ -159,7 +161,8 @@ export function memberSecretPage(input: {
 function memberReadUrl(location: MemberLocation, serviceId?: string): string {
   switch (location.view) {
     case "timeline": return memberLocationHref("timeline", {key: location.key, kind: location.kind, window: location.window === "7d" ? null : location.window, entry: location.entry}, serviceId);
-    case "requests": return memberLocationHref("requests", {key: location.key, result: location.result, day: location.day, request: location.request, record: location.record, before: location.before}, serviceId);
+    case "requests": return memberLocationHref("requests", {key: location.key, result: location.result, day: location.day, request: location.request, record: location.record, before: location.before, op: location.op}, serviceId);
+    case "catalog": return memberLocationHref("catalog", {surface: location.surface, q: location.search || null, show: location.show, op: location.op}, serviceId);
     case "usage": return memberLocationHref("usage", {range: location.trend?.key, q: location.search || null}, serviceId);
     case "keys": return memberLocationHref("keys", {key: location.key, client: location.client, connection: location.connection}, serviceId);
     case "integrations": return memberLocationHref("integrations", {installation: location.installation, section: location.section === "configuration" ? null : location.section, consent: location.consent}, serviceId);
@@ -193,8 +196,17 @@ async function renderView(input: {
       return {body: createElement(MemberHomePage, {model}), data: model};
     }
     case "catalog": {
-      const model = await loadMemberCatalog(input.env, space, input.now);
-      return {body: createElement(MemberCatalogPage, {model}), data: model};
+      const serviceId = input.service?.id;
+      const services = await loadMemberCatalogAccess(input.env, space, input.now, (read, error) => trace.degraded(read, error));
+      const model = await loadMemberCatalogPage(input.env, {role: "member", ownerId, services},
+        {surface: location.surface, q: location.search, show: location.show, op: location.op}, input.now, {
+          page: fields => memberLocationHref("catalog", fields, serviceId),
+          form: {action: serviceId ? `/me/service-accounts/${encodeURIComponent(serviceId)}` : "/admin", fields: serviceId ? {view: "catalog"} : {area: "me", view: "catalog"}},
+          requests: op => memberLocationHref("requests", {op}, serviceId),
+          credentials: serviceId ? null : memberHref("credentials"),
+          keys: memberHref("keys", undefined, serviceId)
+        });
+      return {body: createElement(MemberCatalogPage, {catalog: model}), data: model};
     }
     case "timeline": {
       const model = await loadMemberTimeline(input.env, space, location, input.now);

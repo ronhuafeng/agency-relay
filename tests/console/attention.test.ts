@@ -63,6 +63,15 @@ describe("attention", () => {
       .toEqual(["credential:grok:paused"]);
   });
 
+  it("reports a connection whose access expired, and not one that is still valid", async () => {
+    const { db, env } = setup();
+    seedCredential(db, { id: "lapsed", expires_at: "2026-12-21T09:00:00.000Z" });
+    seedCredential(db, { id: "valid", capability_source: "grok", expires_at: "2026-12-22T09:00:00.000Z" });
+    const items = (await readAttention(env, { role: "admin" }, NOW)).items.filter(item => item.id.startsWith("credential:"));
+    expect(of(items)).toEqual(["credential:lapsed:expired"]);
+    expect(items[0]).toMatchObject({ condition: "expired", since: "2026-12-21T09:00:00.000Z" });
+  });
+
   it("lists every service without a usable default, and a proxied origin while the proxy is not configured", async () => {
     const { env } = setup({});
     const { items, checked } = await readAttention(env, { role: "admin" }, NOW);

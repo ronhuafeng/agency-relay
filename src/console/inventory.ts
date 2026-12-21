@@ -52,20 +52,18 @@ export async function dashboardPeoplePage(env: Env, search: string, page: number
   return { rows: result.results.slice(0, pageSize), page, hasNext: result.results.length > pageSize };
 }
 
-export async function dashboardKeyPage(env: Env, input: { person?: string; search: string; page: number; activeOnly?: boolean }): Promise<DashboardPage<DashboardKey>> {
-  const filters = ["1 = 1"];
-  const bindings: (string | number)[] = [];
-  if (input.person !== undefined) { filters.push("k.user_id = ?"); bindings.push(input.person); }
-  if (input.activeOnly) filters.push("k.status = 'active'");
+/** One account's keys, most recently used first; the search matches a key's name, prefix or services. */
+export async function dashboardKeyPage(env: Env, input: { person: string; search: string; page: number }): Promise<DashboardPage<DashboardKey>> {
+  const filters = ["k.user_id = ?"];
+  const bindings: (string | number)[] = [input.person];
   if (input.search) {
-    filters.push(`(instr(lower(k.user_id), lower(?)) > 0 OR instr(lower(k.key_prefix), lower(?)) > 0 OR instr(lower(COALESCE(k.name, '')), lower(?)) > 0
-      OR instr(lower(${keyGrantsSql("k.id")}), lower(?)) > 0 OR instr(lower(COALESCE(u.email, '')), lower(?)) > 0
-      OR instr(lower(COALESCE(u.display_name, '')), lower(?)) > 0)`);
-    bindings.push(input.search, input.search, input.search, input.search, input.search, input.search);
+    filters.push(`(instr(lower(k.key_prefix), lower(?)) > 0 OR instr(lower(COALESCE(k.name, '')), lower(?)) > 0
+      OR instr(lower(${keyGrantsSql("k.id")}), lower(?)) > 0)`);
+    bindings.push(input.search, input.search, input.search);
   }
   const result = await env.DB.prepare(
     `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.expires_at, k.last_used_at, k.created_at
-     FROM api_keys AS k LEFT JOIN users AS u ON u.id = k.user_id
+     FROM api_keys AS k
      WHERE ${filters.join(" AND ")}
      ORDER BY COALESCE(julianday(k.last_used_at), 0) DESC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
   ).bind(...bindings, DASHBOARD_PAGE_SIZE + 1, (input.page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey>>();
@@ -89,13 +87,6 @@ export async function dashboardAccessKeys(env: Env, userIds: readonly string[]):
      WHERE status = 'active' AND user_id IN (${slots(userIds)})`
   ).bind(...userIds).all<Projected<DashboardAccessKey>>();
   return result.results.map(withKeyGrants);
-}
-
-export async function dashboardKeyOwners(env: Env, userIds: readonly string[]): Promise<UserRow[]> {
-  const result = await env.DB.prepare(
-    `SELECT ${USER_ROW_COLUMNS} FROM users WHERE id IN (${slots(userIds)})`
-  ).bind(...userIds).all<UserRow>();
-  return result.results;
 }
 
 export async function dashboardKeyBindings(env: Env, keyIds: readonly string[]): Promise<ApiKeySurfaceCredentialRow[]> {

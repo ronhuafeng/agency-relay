@@ -1,12 +1,4 @@
 /* Client setup owns this composition; colors and controls remain Relay-owned. */
-.setup-context-picker { min-width:0; border:var(--control-divider) solid var(--color-border); background:var(--color-card); }
-.setup-context-picker>summary { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:var(--space-content); min-height:var(--control-target); padding:var(--space-compact) var(--space-content); cursor:pointer; list-style:none; }
-.setup-context-picker>summary::-webkit-details-marker { display:none; }
-.setup-context-picker>summary>span { font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); }
-.setup-context-picker>summary>strong { font-size:var(--typography-body-font-size); overflow-wrap:anywhere; }
-.setup-context-picker[open]>summary { border-bottom:var(--control-divider) solid var(--color-line-soft); }
-.setup-context-picker[open]>summary>.ui-icon { transform:rotate(90deg); }
-.setup-context-picker>summary:focus-visible { outline:3px solid var(--color-ring); outline-offset:3px; }
 .setup-workbench { width:100%; container:configuration-workbench / inline-size; display:grid; gap:var(--space-page); min-width:0; padding:var(--space-page); }
 .setup-workbench-key { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-compact); padding-bottom:var(--space-content); border-bottom:var(--control-divider) solid var(--color-line-soft); }
 .setup-workbench-key>div:first-child { min-width:0; display:grid; gap:var(--space-micro); }

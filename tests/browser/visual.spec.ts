@@ -19,11 +19,11 @@ const reviewDirectory = (engine: string) => join('tmp', 'console-review', engine
 
 for (const scenario of [
   { width: 390, colorScheme: 'dark', identity: 'member', view: 'keys', subject: 'representative' },
-  { width: 390, colorScheme: 'light', identity: 'member', view: 'setup&key=member-key', subject: 'key configuration' },
+  { width: 390, colorScheme: 'light', identity: 'member', view: 'keys&client=codex', subject: 'key configuration' },
   { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people', subject: 'representative' },
   { width: 390, colorScheme: 'dark', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
   { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
-  { width: 1440, colorScheme: 'dark', identity: 'admin', view: 'routes', subject: 'routes' }
+  { width: 1440, colorScheme: 'dark', identity: 'admin', view: 'catalog', subject: 'catalog' }
 ] as const) {
   test.describe(`safe ${scenario.subject} ${scenario.width}px ${scenario.colorScheme}`, () => {
     test.use({ viewport: { width: scenario.width, height: 900 }, colorScheme: scenario.colorScheme, identity: scenario.identity });
@@ -44,23 +44,14 @@ for (const scenario of [
       const control = scenario.subject === 'person detail'
         ? page.getByRole('textbox', { name: '新的组织邮箱' })
         : scenario.subject === 'key configuration' ? page.getByLabel('已有密钥',{exact:true})
-        : scenario.subject === 'routes' ? page.getByRole('tab', { name: 'ChatGPT', exact: true })
+        : scenario.subject === 'catalog' ? page.getByRole('search', { name: '筛选操作' }).getByRole('searchbox')
         : scenario.identity === 'member' ? page.getByRole('textbox', { name: '名称', exact: true }) : page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' });
       if (scenario.subject === 'person detail') {
         await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
         await expect(control).toHaveValue('');
       }
       await control.scrollIntoViewIfNeeded();
-      if (scenario.subject === 'routes') {
-        await control.focus();
-        await expect(control).toBeFocused();
-        await control.press('ArrowRight');
-        await expect(page.getByRole('tab', { name: 'OpenAI', exact: true })).toBeFocused();
-        await expect(page.getByRole('tabpanel')).toHaveCount(1);
-        await expect(page.getByRole('tabpanel')).toContainText('https://api.openai.com');
-        await page.getByRole('tab', { name: 'OpenAI', exact: true }).press('ArrowLeft');
-        await control.focus();
-      } else await control.click();
+      await control.click();
       await expect(control).toBeFocused();
       const box = await control.boundingBox();
       expect(box).not.toBeNull();

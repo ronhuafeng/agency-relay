@@ -141,7 +141,7 @@ describe("native credential task commit boundary", () => {
   it("gates administrator setup on eligibility of the selected key's current connection", async () => {
     const f = await fixture();
     setAllowance(f.db, 50);
-    const open = async () => new JSDOM(await (await f.request('/admin?view=setup&person=member&key=move')).text()).window.document;
+    const open = async () => new JSDOM(await (await f.request('/admin?view=people&person=member&key=move&task=configure-client')).text()).window.document;
     const active = await open();
     const replace = active.querySelector<HTMLFormElement>('form[data-action="create-setup-package"]');
     expect(replace?.getAttribute('action')).toBe('/admin/ui/keys/move/replace');
@@ -150,7 +150,7 @@ describe("native credential task commit boundary", () => {
     expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
     expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=people&person=member#xai-access');
     expect(blocked.querySelector('form[data-local-config-sync]')).not.toBeNull();
-    const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['key_return','/admin?view=setup&person=member&key=move']]);
+    const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['key_return','/admin?view=people&person=member&key=move']]);
     expect(stale.status).toBe(403);
     expect(f.db.sqlite.prepare("SELECT count(*) AS n FROM api_keys WHERE user_id='member'").get()).toEqual({n:2});
   });

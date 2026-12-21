@@ -36,7 +36,7 @@ for (const width of REVIEW_WIDTHS) test.describe(`semantic typography ${width}px
     // credential read proves that the foreground listener has been installed.
     await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === '/admin/credential-status' && r.status() === 200),
-      page.goto('/admin?view=overview')
+      page.goto('/admin?view=credentials')
     ]);
     worker.expireSessions();
     const [identity] = await Promise.all([
@@ -56,7 +56,7 @@ test.describe("shared title typography", () => {
   test("uses canonical titles in page and section compositions", async ({page}) => {
     await page.goto("/admin?view=people&person=member&task=give-access");
     await expectTypography(page.getByRole("heading", {name:"创建密钥",exact:true}), "page-title");
-    await page.goto("/admin?view=routes");
+    await page.goto("/admin?view=inbox");
     await expectTypography(page.locator("main h2").first(), "section-title");
   });
 });

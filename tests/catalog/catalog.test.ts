@@ -2,16 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   CATALOG,
   CATALOG_OPERATIONS,
-  catalogFor,
   operationById,
   operationOfPlan,
-  operationsByUpstream,
   type CatalogOperation
 } from "../../src/catalog/catalog";
 import { EXECUTION_PLANS, executionPlanById } from "../../src/plans/execution-plans";
 // Independent oracles while the two classifications this catalog replaces still exist.
 import { external, references } from "../../src/verification/references";
-import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/console/capabilities";
 import { scenarioFor } from "../../src/verification/catalog";
 
 const capabilityById = new Map(CATALOG.flatMap((group) => group.capabilities).map((entry) => [entry.id, entry]));
@@ -111,13 +108,10 @@ describe("operation catalog", () => {
     }
   });
 
-  it("carries the capability evidence of the capability comparison", () => {
-    const old = capabilityEvidenceByPlan(projectSurfaceCapabilityView(EXECUTION_PLANS));
-    const renamed = { tested: "tested", unverified: "untested", exploratory: "exploring" } as const;
-    for (const plan of EXECUTION_PLANS) {
-      const claimed = old.get(plan.id);
-      expect(operationOfPlan(plan.id)?.evidence, plan.id).toBe(claimed ? renamed[claimed] : "untested");
-    }
+  it("states the evidence of tested, untested and exploring operations", () => {
+    expect(operationOfPlan("codex.audio_transcriptions")?.evidence).toBe("tested");
+    expect(operationOfPlan("codex.set_voice")?.evidence).toBe("untested");
+    expect(operationOfPlan("codex.hangup")?.evidence).toBe("exploring");
   });
 
   it("carries the probe scenarios of the verification catalog", () => {
@@ -139,26 +133,5 @@ describe("operation catalog", () => {
         for (const member of entry.operations) expect([member.groupId, member.capabilityId]).toEqual([group.id, entry.id]);
       }
     }
-  });
-
-  it("scopes the catalog to one surface without losing that surface's plans", () => {
-    const grokPlans = EXECUTION_PLANS.filter((plan) => plan.surfaceGrant === "surface:grok").map((plan) => plan.id);
-    const scoped = catalogFor("grok").flatMap((group) => group.capabilities.flatMap((entry) => entry.operations));
-    expect(scoped.every((entry) => entry.surface === "grok")).toBe(true);
-    expect(new Set(scoped.flatMap((entry) => entry.planIds))).toEqual(new Set(grokPlans));
-    expect(scoped.some((entry) => entry.planIds.includes("xai.models") || entry.planIds.includes("codex.models"))).toBe(false);
-    expect(catalogFor().flatMap((group) => group.capabilities.flatMap((entry) => entry.operations))).toEqual(CATALOG_OPERATIONS);
-  });
-
-  it("groups operations by the upstream origin their plans go to", () => {
-    const groups = operationsByUpstream();
-    expect(groups.flatMap((group) => group.operations)).toHaveLength(CATALOG_OPERATIONS.length);
-    for (const plan of EXECUTION_PLANS) {
-      const group = groups.find((candidate) => candidate.operations.some((entry) => entry.planIds.includes(plan.id)));
-      expect(group?.upstream, plan.id).toBe(plan.upstream.id);
-    }
-    const unknown = groups.find((group) => group.upstream === null);
-    expect(unknown?.operations.every((entry) => !entry.connected)).toBe(true);
-    expect(operationsByUpstream("xai").map((group) => group.upstream)).toEqual(["xai"]);
   });
 });

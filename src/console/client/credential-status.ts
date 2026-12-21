@@ -84,28 +84,6 @@ export function initializeCredentialStatus(): () => void {
       && !root.querySelector("form[data-credential-refresh]");
     root.querySelectorAll<HTMLElement>("[data-credential-read-current]").forEach(link => { link.hidden = !blocked && !missingRefresh; });
   };
-  const updateAttention = (root: HTMLElement, status: CredentialStatus): void => {
-    if (!root.hasAttribute("data-home-credential")) return;
-    const queue = document.querySelector<HTMLElement>("main#content [data-attention-queue]");
-    if (!queue) return;
-    let item = Array.from(queue.querySelectorAll<HTMLElement>("[data-attention-credential]"))
-      .find(candidate => candidate.dataset.attentionCredential === status.key);
-    if (status.tone !== "warn" && status.tone !== "bad") {
-      if (item?.contains(document.activeElement)) root.querySelector<HTMLAnchorElement>("a")?.focus({preventScroll: true});
-      item?.remove();
-      return;
-    }
-    if (!item) {
-      const template = root.querySelector<HTMLTemplateElement>("[data-credential-attention-item]");
-      const content = template?.content.firstElementChild;
-      if (!content) return;
-      item = content.cloneNode(true) as HTMLElement;
-      queue.prepend(item);
-    }
-    item.dataset.tone = status.tone;
-    const detail = item.querySelector<HTMLElement>("[data-credential-status]");
-    if (detail) detail.textContent = status.statusLabel;
-  };
   // A state word repeats its tone in color and glyph; the page's template holds each tone's glyph.
   const updateStateWord = (label: HTMLElement, tone: StatusTone): void => {
     const word = label.closest<HTMLElement>("[data-credential-tone]");
@@ -141,7 +119,6 @@ export function initializeCredentialStatus(): () => void {
       restrictRefresh(root, !status?.refreshable);
       updateAdmission(root, status);
       if (!status) return;
-      updateAttention(root, status);
       const authorizing = root.dataset.oauthPending === "true";
       if (root.hasAttribute("data-mgmt-state") && !authorizing) root.dataset.mgmtState = status.state;
       if (!authorizing) root.querySelectorAll<HTMLElement>("[data-credential-status]").forEach(badge => {
@@ -175,15 +152,6 @@ export function initializeCredentialStatus(): () => void {
         if (hint.textContent !== message) hint.textContent = message;
         hint.hidden = !message;
       });
-    });
-    document.querySelectorAll<HTMLElement>("[data-attention-queue]").forEach(queue => {
-      const count = queue.children.length;
-      const panel = queue.closest<HTMLElement>('[data-panel="attention"]');
-      if (panel) {
-        panel.hidden = count === 0;
-        const total = panel.querySelector<HTMLElement>("[data-attention-count]");
-        if (total) total.textContent = `${count} 项`;
-      }
     });
   };
   const invalidate = (): void => {

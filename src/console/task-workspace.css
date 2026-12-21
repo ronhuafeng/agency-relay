@@ -1,16 +1,8 @@
 /* Contextual task geometry. Tokens and Agency Relay primitives own visual values. */
-.setup-workspace { min-width:0; display:grid; gap:var(--space-content); }
-.setup-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
-.object-workspace { min-width:0; container:object-workspace / inline-size; }
-.object-workspace-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); align-items:start; }
-.object-workspace-collection,.object-workspace-task { min-width:0; }
-.object-workspace-task { container:object-task / inline-size; }
+.object-workspace-collection { min-width:0; }
 .task-head-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--space-related); min-width:0; }
 .task-head-actions>[data-slot=button] { flex:none; }
-.task-card-head>h2 { flex:1; min-width:0; overflow-wrap:anywhere; }
-.setup-choice-card { display:grid; gap:var(--space-content); padding:var(--space-content); }
 .person-detail .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
-.setup-choice-card { display:grid; gap:var(--space-content); padding:var(--space-content); }
 [data-action=give-access] .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
 .setup-detail>.section-links { margin:0; }
 .runtime-collection,.runtime-detail { display:grid; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }

@@ -23,15 +23,17 @@ test.describe("xAI connection permission on mobile", () => {
     await page.getByRole("alertdialog").getByRole("button", {name:"收回权限"}).click();
     await expect(row).toHaveAttribute("data-granted", "false");
     await expect(page.locator('[data-xai-connection="task-new"]')).toHaveAttribute("data-granted", "true");
-    await page.locator(".person-related").getByRole("link",{name:"管理记录",exact:true}).click();
-    await expect(page).toHaveURL(/view=control-audit&person=member$/);
-    const record=page.getByRole("table", {name: "管理操作记录", exact: true}).locator("tbody tr").filter({hasText:"收回 xAI 连接访问权限"}).first();
-    await expect(record.getByRole("cell").first()).toContainText("task-old");
-    await record.getByRole("button",{name:"操作详情"}).click();
-    await expect(record.locator("[popover]")).toBeVisible();
-    await expect(record.locator('[data-audit-grant-before="true"][data-audit-grant-after="false"]')).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await page.getByRole("link",{name:"返回账号",exact:true}).click();
+    // The account's timeline records the revocation against this account and the exact connection.
+    await page.getByRole("region",{name:"时间线",exact:true}).getByRole("link",{name:"完整时间线",exact:true}).click();
+    await expect(page).toHaveURL(/view=timeline&window=30d&subject=user%3Amember$|view=timeline&subject=user%3Amember&window=30d$/);
+    const record=page.locator('li.timeline-row[data-action="xai_access.revoke"]');
+    await expect(record).toHaveCount(1);
+    await record.getByRole("link").click();
+    await expect(record).toHaveAttribute("aria-current","true");
+    const involved=page.locator(".timeline-selection");
+    await expect(involved.getByRole("link",{name:"task-old",exact:false})).toHaveCount(1);
+    await involved.getByRole("link",{name:"member@example.test",exact:true}).click();
+    await expect(page).toHaveURL(/view=people&person=member/);
     await expect(row).toHaveAttribute("data-granted","false");
     await authenticate(context, worker, "member");
     await page.goto("/admin?area=me&view=home");
@@ -71,7 +73,7 @@ test.describe("native xAI grant for a service account", () => {
   test("inherited allowance and the manager's own grant leave service access independent", async ({page, worker, context}) => {
     worker.seedCredentialTasks();
     const serviceId = await worker.seedDelegatedService();
-    await page.goto("/admin?view=credit-policy");
+    await page.goto("/admin?view=people&tab=defaults");
     const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
     await quotas.locator('input[name="xai"]').fill("90");
     await quotas.locator("[data-confirmation-fallback] input").check();
@@ -113,7 +115,7 @@ test.describe("native xAI grant for a service account", () => {
 
 test("an organization allowance and an admin grant reach the exact member key and its next provider call", async ({page, worker, context}) => {
   worker.seedCredentialTasks();
-  await page.goto("/admin?view=credit-policy");
+  await page.goto("/admin?view=people&tab=defaults");
   const quotas = page.locator('form[action="/admin/ui/credit-defaults"]');
   await quotas.locator('input[name="xai"]').fill("7");
   await expect(quotas.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);

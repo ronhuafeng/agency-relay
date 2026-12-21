@@ -21,8 +21,7 @@ async function geometry(page: Page, scripted = true) {
     };
     return { scrollY, scrollPaddingTop: getComputedStyle(document.documentElement).scrollPaddingTop, viewport: innerWidth, documentWidth: document.documentElement.scrollWidth,
       admin: Boolean(document.querySelector('nav[aria-label=控制台页面], [role=navigation][aria-label=控制台页面]')), main: box('main#content'), rail: box('[data-slot=sidebar]'),
-      routes: [...document.querySelectorAll('[data-view-role=routes] [role=tabpanel]')].map(panel => ({state: panel.getAttribute('data-state'), visible: panel.checkVisibility(), targeted: Boolean(panel.querySelector(':target'))})),
-      task: box('[data-person-detail], [data-task-help=configuration], form[aria-label=筛选请求记录], [data-route-upstream]'),
+      task: box('[data-task-help=configuration], [data-person-detail], form[aria-label=筛选请求记录], [data-catalog-by]'),
       // Native disclosure bodies must begin collapsed, without requiring script.
       exposedClosedBodies: [...document.querySelectorAll('details:not([open]) > :not(summary)')]
         .filter(element => element.checkVisibility()).length };
@@ -47,7 +46,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.use({ viewport: { width, height: 900 } });
   test('script arrival preserves shell and task geometry', async ({ page, context, worker }) => {
     worker.seedAdminLayouts();
-    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=setup', 'admin'], ['view=requests', 'admin'], ['view=routes', 'admin'], ['view=routes#route-upstream-openai', 'admin'], ['area=me&view=keys', 'member']] as const) {
+    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=people&person=member&key=member-key&task=configure-client', 'admin'], ['view=requests', 'admin'], ['view=catalog', 'admin'], ['view=catalog&by=source#catalog-sources', 'admin'], ['area=me&view=keys', 'member']] as const) {
       // Each first-paint case needs a new document. A fragment-only transition
       // within the previous page does not request another enhancement runtime.
       await page.goto('about:blank');
@@ -72,15 +71,14 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
         // Native parsing and fragment selection must finish without downloading
         // the enhancement runtime. This is an event boundary, not a delay.
         await page.waitForLoadState('domcontentloaded');
-        if (view.includes('#route-upstream-openai')) await expect(page.locator(':target')).toHaveAttribute('id', 'route-upstream-openai');
+        if (view.includes('#catalog-sources')) await expect(page.locator(':target')).toHaveAttribute('id', 'catalog-sources');
         await expect(page.locator('main#content')).toBeVisible();
-        if (view.includes('view=setup')) await expect(page.getByRole('button', { name: '生成配置文件', exact: true })).toBeDisabled();
+        if (view.includes('task=configure-client')) await expect(page.getByRole('tab', { name: 'Codex CLI', exact: true })).toBeDisabled();
         const before = await geometry(page); valid(before);
         release();
         await page.waitForLoadState('load');
-        if (view.includes('view=setup')) {
-          // Native member navigation is already present in SSR. Only the enabled
-          // client picker proves enhancement; download still needs an explicit client.
+        if (view.includes('task=configure-client')) {
+          // Only the enabled client picker proves the configuration workbench was enhanced.
           await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
         } else await page.waitForFunction(() => document.querySelector('#console-dialog-root') !== null
           && typeof history.state?.relayEntry === 'string');
@@ -88,7 +86,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
         const after = await geometry(page); valid(after);
         expect(after.scrollPaddingTop, `${view} native and enhanced scroll inset agree`).toBe(before.scrollPaddingTop);
         for (const landmark of ['main', 'rail', 'task'] as const) for (const dimension of ['x', 'y', 'width', 'height'] as const)
-          expect(Math.abs(after[landmark][dimension] - before[landmark][dimension]), `${view} ${landmark} ${dimension} stays stable; route panels ${JSON.stringify({before: {routes: before.routes, scrollY: before.scrollY, rail: before.rail}, after: {routes: after.routes, scrollY: after.scrollY, rail: after.rail}})}`).toBeLessThanOrEqual(1);
+          expect(Math.abs(after[landmark][dimension] - before[landmark][dimension]), `${view} ${landmark} ${dimension} stays stable; ${JSON.stringify({before: {scrollY: before.scrollY, rail: before.rail}, after: {scrollY: after.scrollY, rail: after.rail}})}`).toBeLessThanOrEqual(1);
       } catch (error) { failure = error; } finally {
         release();
         const failures = (await Promise.allSettled([...pending])).flatMap(result => result.status === 'rejected' ? [result.reason] : []);
@@ -130,7 +128,7 @@ test('critical stylesheet finishes before the enhancement runtime starts downloa
   // does not expose real resource entries. This probe owns an unmocked page.
   const page = await context.newPage();
   try {
-    await page.goto('/admin?view=routes');
+    await page.goto('/admin?view=catalog');
     const ordering = await page.evaluate(() => {
       const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
       const css = resources.find(entry => /\/admin\/console-[a-f0-9]+\.css$/.test(entry.name));
@@ -145,6 +143,6 @@ test('critical stylesheet finishes before the enhancement runtime starts downloa
 test('a failed stylesheet does not leave runtime startup waiting forever', async ({ page, context, worker }) => {
   await authenticate(context, worker, 'admin');
   await page.route('**/admin/console-*.css', route => route.abort('failed'));
-  await page.goto('/admin?view=setup');
+  await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
   await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
 });

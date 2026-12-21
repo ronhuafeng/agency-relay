@@ -2,16 +2,12 @@ import type { ReactNode } from "react";
 import { DASHBOARD_NAV_GROUPS, DASHBOARD_NAV_VIEWS, DASHBOARD_VIEWS, dashboardViewStyles, dashboardViewTitle, isRangedView, type DashboardNavGroup, type DashboardRange } from "../admin-location";
 import { type AdminDashboardPageModelBase, type AdminDashboardPageModel } from "../dashboard-data";
 import { consoleDocument } from "../console-shell";
-import { HomePage } from "./pages/home";
 import { InboxPage } from "./pages/inbox";
 import { CatalogPage } from "./pages/catalog";
 import { TimelinePage } from "./pages/timeline";
 import { CredentialsPage } from "./pages/credentials";
 import { RequestHistory } from "./pages/request-history";
 import { UsagePage } from "./pages/usage";
-import { RoutesIsland } from "./islands";
-import { QuotasPage, ControlAuditPage } from "./pages/organization";
-import { SetupPage } from "./pages/setup";
 import { PeoplePage } from "./pages/people";
 import {RuntimeAdminPage} from "./pages/runtime";
 import { MutationNotice } from "./mutation-notice";
@@ -30,20 +26,14 @@ function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
     case "catalog": return <CatalogPage catalog={model.catalog} />;
     case "timeline": return <TimelinePage timeline={model.timeline} />;
     case "runtime": return <RuntimeAdminPage model={model} tool={model.tool}/>;
-    case "overview": return <HomePage model={model} />;
     case "credentials": return <CredentialsPage model={model} />;
     case "people": return <PeoplePage model={model} />;
-    case "setup": return <SetupPage model={model} />;
     case "requests": return <RequestHistory model={model.history} completion={model.completion} summary={model.summary} choices={model.choices} now={new Date(model.nowMs)} retryHref={model.canonicalUrl} />;
     case "usage": return <UsagePage model={model} organization />;
-    case "routes": return <><RoutesIsland routes={model.routes} /><p className="field-help">查看独立 MCP 地址、启用状态和 OAuth 授权，请前往<a href={adminHref("runtime")}>工具服务</a>。</p></>;
-    case "credit-policy": return <QuotasPage defaults={model.defaults} impact={model.impact} />;
-    case "control-audit": return <ControlAuditPage rows={model.rows} truncated={model.truncated} person={model.person} />;
   }
 }
 export function DashboardContent({model}: {readonly model: AdminDashboardPageModel}) {
-  const noticeOwnedByPage = model.view === "setup";
-  return <>{!noticeOwnedByPage ? <MutationNotice flash={model.mutationFlash} /> : null}<DashboardPage model={model} /></>;
+  return <><MutationNotice flash={model.mutationFlash} /><DashboardPage model={model} /></>;
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
   const range = isRangedView(model.view) ? model.range?.trend.key : undefined;

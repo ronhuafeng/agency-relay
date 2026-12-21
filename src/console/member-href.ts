@@ -18,7 +18,7 @@ export const MEMBER_SECTIONS = {
 export type MemberSection = keyof typeof MEMBER_SECTIONS;
 
 /** Every personal page field, in the order a location is written after `view`. */
-export const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "q", "installation", "section", "consent"] as const;
+export const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section", "consent"] as const;
 export type MemberField = typeof MEMBER_FIELDS[number];
 
 /** The personal pages, in display order: the section that contains each, its title (also its tab
@@ -26,9 +26,9 @@ export type MemberField = typeof MEMBER_FIELDS[number];
  * and its page stylesheet. A personal-only page does not exist in a service scope. */
 export const MEMBER_VIEWS = {
   home: { section: "home", title: "首页", fields: [] },
-  catalog: { section: "catalog", title: "接口", fields: [] },
+  catalog: { section: "catalog", title: "接口", fields: ["surface", "q", "show", "op"] },
   timeline: { section: "records", title: "时间线", fields: ["key", "kind", "window", "entry"] },
-  requests: { section: "records", title: "我的请求", fields: ["key", "result", "day", "request", "record", "before"] },
+  requests: { section: "records", title: "我的请求", fields: ["key", "result", "day", "request", "record", "before", "op"] },
   usage: { section: "records", title: "用量与额度", fields: ["range", "q"], styles: ["usage"] },
   keys: { section: "settings", title: "密钥与客户端", fields: ["key", "client", "connection"] },
   credentials: { section: "settings", title: "个人订阅", personalOnly: true, fields: [] },

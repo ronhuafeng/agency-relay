@@ -13,7 +13,6 @@ import { consoleWritesBlocked, initializeMutations } from "./mutations";
 import { organizationWrites } from "./organization-writes";
 import { memberWrites } from "./member-writes";
 import { initializeMemberKeyRows, disposeMemberKeyRows } from "./member-key-rows";
-import { initializeVisibleRowFilters } from "./filters";
 import { initializeSetup } from "./setup";
 import { ISLANDS, isIslandKind, type IslandKind, type IslandProps, type IslandRender } from "../ui/island-registry";
 import { ReviewCounts } from "../ui/review-counts";
@@ -270,7 +269,7 @@ if (mount) {
   const unmount = mountConsoleDialog(mount);
   let stop = (): void => {};
   initializeSetup();
-  const initialize = (root: ParentNode): void => { prepareControls(root); initializeUsageRanges(root); initializeVisibleRowFilters(root); initializeCredentialWorkspace(root); };
+  const initialize = (root: ParentNode): void => { prepareControls(root); initializeUsageRanges(root); initializeCredentialWorkspace(root); };
   initialize(document);
   let acceptBackground = (doc: Document): void => {
     const next = doc.querySelector(".shell"); const current = document.querySelector(".shell");

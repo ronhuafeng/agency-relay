@@ -37,32 +37,6 @@ test("a credential notification updates the open exact detail while retaining it
   expect(worker.requests.filter(request => request.path === "/admin/credential-status").every(request => request.cookiePresent && !request.authorizationPresent)).toBe(true);
 });
 
-test("Home keeps connection status and recovery actions consistent as an account fails and recovers", async ({ page, worker }) => {
-  let channel: WebSocketRoute | undefined;
-  await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=overview");
-  const account = page.locator('[data-home-credential="chatgpt"][data-credential-key="chatgpt:fixture-codex"]');
-  await expect(account.locator("[data-credential-status]")).toHaveText("已连接");
-  await expect.poll(() => Boolean(channel)).toBe(true);
-  const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
-  await expect(page.locator('[data-panel="attention"]')).toBeHidden();
-  const attention = page.locator('[data-attention="credential"][data-attention-credential="chatgpt:fixture-codex"]');
-  worker.setBoundCredentialStatus("reauth_required"); channel!.send(JSON.stringify({type: "credentials-changed"}));
-  await expect(account.locator("[data-credential-status]")).toHaveText("需要重新连接");
-  await expect(attention).toBeVisible();
-  await expect(attention).toContainText("需要重新连接");
-  await expect(page.locator("[data-attention-count]")).toHaveText("1 项");
-  await attention.getByRole("link").focus();
-  worker.setBoundCredentialStatus("active"); channel!.send(JSON.stringify({type: "credentials-changed"}));
-  await expect(account.locator("[data-credential-status]")).toHaveText("已连接");
-  await expect(attention).toBeHidden();
-  // Focus moves to the same connection's own link, not to an unrelated control.
-  await expect(account.locator('a[href*="credential=chatgpt%3Afixture-codex"]')).toBeFocused();
-  await expect(page.locator('[data-panel="attention"]')).toBeHidden();
-  expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
-  expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
-});
-
 async function openObservedCredential(page: Page): Promise<void> {
   await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === "/admin/credential-status" && r.status() === 200),

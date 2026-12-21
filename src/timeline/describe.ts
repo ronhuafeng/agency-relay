@@ -23,11 +23,6 @@ export function serviceName(surfaceGrant: unknown): string {
   return typeof surfaceGrant === "string" ? SERVICE_NAMES[surfaceGrant] ?? profileForSurfaceGrant(surfaceGrant)?.id ?? "服务" : "服务";
 }
 
-/** Current labels for every object the changes name, read in one statement per object type. */
-export async function readSubjectLabels(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "ADMIN_DASHBOARD_HOST">, subjects: readonly Subject[]): Promise<SubjectLabels> {
-  return (await readSubjects(env, subjects)).labels;
-}
-
 export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "ADMIN_DASHBOARD_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
   const ids = (type: Subject[0]) => JSON.stringify([...new Set(subjects.filter(s => s[0] === type).map(s => s[1]))]);
   const [users, keys, credentials] = await Promise.all([
@@ -158,9 +153,6 @@ export function describeActor(change: Pick<ChangeEntry, "actor" | "action">, lab
   const name = (actor.userId ? labels.get(`user:${actor.userId}`) : undefined) ?? actor.email ?? "已删除的账号";
   return actor.role === "admin" ? `${name}（管理员）` : name;
 }
-
-/** Whether a change happened to an object by itself rather than by a person. */
-export const isSystemChange = (change: Pick<ChangeEntry, "actor">) => change.actor.kind === "system";
 
 /** Every subject the changes name and every actor, for one label read. */
 export function labelSubjects(changes: readonly ChangeEntry[]): Subject[] {

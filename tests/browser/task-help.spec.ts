@@ -3,7 +3,7 @@ import { buildClientSetupFiles, CLIENT_SETUP_TOKEN_PLACEHOLDER, PRODUCT_ACCESS }
 
 test('configuration path copy remains usable when the Clipboard API is unavailable', async ({page}) => {
   await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true}); });
-  await page.goto('/admin?view=setup&person=member&key=member-key');
+  await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
   const target = page.locator('[data-setup-selected-key="member-key"] [data-setup-client="codex"]');
   await target.getByRole('button', {name: '复制 Codex CLI 安装位置', exact: true}).click();
   await expect(target.getByRole('status')).toHaveAttribute('data-copy-state', 'failed');
@@ -60,18 +60,15 @@ for (const script of [true, false]) test.describe(`assigned-service contextual h
     const service = await worker.seedDelegatedService();
     const prefix = `/me/service-accounts/${service}?view=`;
     await page.goto(prefix + 'keys');
-    await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'客户端配置',exact:true}).click();
-    await page.waitForURL(prefix + 'setup', {waitUntil: 'load'});
-    await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
     const recovery = page.locator('[data-task-help="configuration"]');
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');
-    await expect(recovery.getByRole('link', {name: '查看密钥', exact: true})).toHaveAttribute('href', prefix + 'keys');
-    await expect(recovery.getByRole('link', {name: '查看额度', exact: true})).toHaveAttribute('href', prefix + 'credits');
-    await recovery.getByRole('link', {name: '查看密钥', exact: true}).click();
-    await page.waitForURL(prefix + 'keys', {waitUntil: 'load'});
-    await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id', service);
-    await expect(page.locator('[data-key-id="member-key"]')).toHaveCount(0);
+    // Recovery stays in the assigned service, never the member's own records.
+    await expect(recovery.getByRole('link', {name: '查看我的请求', exact: true})).toHaveAttribute('href', prefix + 'requests');
+    await expect(recovery.getByRole('link', {name: '查看额度', exact: true})).toHaveAttribute('href', prefix + 'usage');
+    await recovery.getByRole('link', {name: '查看我的请求', exact: true}).click();
+    await page.waitForURL(prefix + 'requests', {waitUntil: 'load'});
+    await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
     expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
   });
 });
@@ -79,7 +76,9 @@ for (const script of [true, false]) test.describe(`assigned-service contextual h
 for (const owner of ['personal','delegated','administrator'] as const) test(`local ${owner} client choice matches its download and displayed destination`, async ({page,context,worker}) => {
   const service = owner === 'delegated' ? await worker.seedDelegatedService() : null;
   await authenticate(context,worker,owner === 'administrator' ? 'admin' : 'member');
-  await page.goto(service ? `/me/service-accounts/${service}?view=setup` : owner === 'administrator' ? '/admin?view=setup' : '/admin?area=me&view=keys');
+  await page.goto(service ? `/me/service-accounts/${service}?view=keys` : owner === 'administrator' ? '/admin?view=people&person=member&key=member-key&task=configure-client' : '/admin?area=me&view=keys');
+  // An administrator generates local files for a key they already hold from that key's configuration task.
+  if (owner === 'administrator') await page.locator('[data-setup-selected-key="member-key"]').getByRole('button',{name:'已有密钥',exact:true}).click();
   const form = page.locator('[data-local-config-sync]');
   await expect(form).toBeVisible();
   const heldKey = form.getByLabel('已有密钥',{exact:true});

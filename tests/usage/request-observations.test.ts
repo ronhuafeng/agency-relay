@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished } from "vitest";
-import { cleanupRequestAudit, queryDailyRequestObservations, queryRequestAttemptState } from "../../src/usage/queries";
+import { cleanupRequestAudit, queryRequestAttemptState } from "../../src/usage/queries";
 import { seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
@@ -113,6 +113,12 @@ function expectedDays(rows: readonly AuditRow[]) {
   return [...days.values()].sort((left, right) => left.day.localeCompare(right.day));
 }
 
+/** The daily aggregate as stored: requests and failures per day. */
+async function days(env: Env) {
+  return (await env.DB.prepare(`SELECT day, SUM(requests) AS observed, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
+    FROM request_audit_daily WHERE day >= ? AND day <= ? GROUP BY day ORDER BY day`).bind(RANGE.from, RANGE.to).all()).results;
+}
+
 async function routes(env: Env) {
   return (await queryRequestAttemptState(env, RANGE)).map(({ upstream_status_sample, avg_latency_ms, ...row }) => ({
     ...row,
@@ -136,7 +142,7 @@ it("counts every retained request of the range, whatever its observer, status or
   const grok = expected.find(route => route.plan_id === "grok.responses")!;
   expect(grok.request_count).toBeGreaterThan(grok.ok_count + grok.error_count);
   expect(await routes(env)).toEqual(expectedWithLatency(rows));
-  expect(await queryDailyRequestObservations(env, RANGE)).toEqual(expectedDays(rows));
+  expect(await days(env)).toEqual(expectedDays(rows));
 });
 
 it("drops what retention deleted from every figure, including a route or upstream status left with no request", async () => {
@@ -150,14 +156,14 @@ it("drops what retention deleted from every figure, including a route or upstrea
   expect(expected.map(route => route.plan_id)).not.toContain("xai.images");
   expect(expected.find(route => route.plan_id === "codex.responses")!.upstream_statuses).not.toContain("502");
   expect(await routes(env)).toEqual(expectedWithLatency(retained));
-  expect(await queryDailyRequestObservations(env, RANGE)).toEqual(expectedDays(retained));
+  expect(await days(env)).toEqual(expectedDays(retained));
 });
 
 it("counts the audit retained before the aggregate existed exactly once", async () => {
   const { db, env, rows } = database({ beforeAggregate: true });
   for (const name of migrations().filter(name => name >= "0010")) db.sqlite.exec(read(name));
   expect(await routes(env)).toEqual(expectedWithLatency(rows));
-  expect(await queryDailyRequestObservations(env, RANGE)).toEqual(expectedDays(rows));
+  expect(await days(env)).toEqual(expectedDays(rows));
   // Requests after the migration are counted once more each, by the trigger alone.
   db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, status, upstream_status, latency_ms, created_at)
     VALUES ('after', 'codex.models', 'usr_observed', 'error', 500, 60, '2026-06-24T12:00:00.000Z')`).run();
@@ -176,25 +182,21 @@ it("refuses a change to a counted column and keeps other columns writable", () =
     .toEqual({ status: "ok", error_code: "synthetic_code" });
 });
 
-it("reads a few aggregate rows per day and seeks the latest outcomes, never every retained request", async () => {
+it("seeks the latest outcomes of each route, never every retained request", async () => {
   const { env, db, explained } = database();
   explained.length = 0;
   await queryRequestAttemptState(env, RANGE);
-  await queryDailyRequestObservations(env, RANGE);
-  expect(explained).toHaveLength(2);
-  const plans = explained.map(({ sql, values }) => plan(db.sqlite, sql, values));
-  const audit = plans.flat().filter(detail => /\brequest_audit\b/.test(detail));
-  const aggregate = plans.flat().filter(detail => /\brequest_audit_daily\b/.test(detail));
-  // Two seeks per route for the latest success and failure; the day series never reads the audit.
-  expect(plans[1]!.filter(detail => /\brequest_audit\b/.test(detail))).toEqual([]);
+  expect(explained).toHaveLength(1);
+  const details = plan(db.sqlite, explained[0]!.sql, explained[0]!.values);
+  const audit = details.filter(detail => /\brequest_audit\b/.test(detail));
+  // Two seeks per route for the latest success and failure; the counts come from the aggregate.
   expect(audit).toHaveLength(2);
   for (const detail of audit) {
     expect(detail).toMatch(/^SEARCH request_audit USING (COVERING )?INDEX idx_request_audit_plan_status_created \(plan_id=\? AND status=\? AND created_at>\? AND created_at<\?\)$/);
   }
-  expect(aggregate).toHaveLength(2);
-  for (const detail of aggregate) {
-    expect(detail).toMatch(/^SEARCH request_audit_daily USING INDEX request_audit_daily_group \(day>\? AND day<\?\)$/);
-  }
+  const aggregate = details.filter(detail => /\brequest_audit_daily\b/.test(detail));
+  expect(aggregate).toHaveLength(1);
+  expect(aggregate[0]).toMatch(/^SEARCH request_audit_daily USING INDEX request_audit_daily_group \(day>\? AND day<\?\)$/);
 });
 
 function plan(sqlite: DatabaseSync, sql: string, values: readonly unknown[]): string[] {

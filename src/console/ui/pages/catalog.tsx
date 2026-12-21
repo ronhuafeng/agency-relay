@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type {
-  CatalogCapabilityRow, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, RecordState, RecordView, Tone
+  CatalogCapabilityRow, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, MemberCatalogPageModel, MemberCatalogRow, RecordState, RecordView, Tone
 } from "../../catalog-data";
 import { formatNumber } from "../../format";
 import { Button } from "../components/button";
@@ -9,6 +9,9 @@ import { Label } from "../components/label";
 import { NativeSelect, NativeSelectOption } from "../components/native-select";
 import { ConfirmationFallback, confirmationAttributes } from "../fields";
 import { Icon, type IconName } from "../icon";
+import { StateWord } from "../timeline-list";
+import { MemberPageHead } from "./member-home";
+import { useMemberScope } from "../../member-scope";
 
 const STATE_LABEL: Record<RecordState | "all", string> = { all: "全部", ok: "最近成功", failed: "最近失败", denied: "被拒", none: "尚无记录" };
 const TONE_ICON: Partial<Record<Tone, IconName>> = { ok: "check", bad: "close", warn: "revoke" };
@@ -223,6 +226,88 @@ export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel })
       <Filters catalog={catalog} />
       <Operations catalog={catalog} />
       {catalog.selection ? <Selection catalog={catalog} /> : null}
+    </div>
+  </>;
+}
+
+function MemberRow({ row }: { readonly row: MemberCatalogRow }) {
+  return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
+    <span className="catalog-name two-line">
+      <a href={row.href} data-dashboard-link="">{row.name}</a>
+      <span className="technical caption">{row.path}</span>
+    </span>
+    <span className="catalog-cell"><span className="catalog-label">协议：</span>{row.protocol}</span>
+    <span className="catalog-cell numeric"><span className="catalog-label">计额度：</span>{row.credit}</span>
+    <span className="catalog-cell" data-access={row.now.code}><span className="catalog-label">现在：</span><StateWord tone={row.now.tone} label={row.now.label} /></span>
+    <span className="catalog-cell catalog-record two-line"><Record record={row.record} />{row.note ? <span className="caption">{row.note}</span> : null}</span>
+  </li>;
+}
+
+function MemberSelection({ catalog }: { readonly catalog: MemberCatalogPageModel }) {
+  const selection = catalog.selection!;
+  return <aside className="sheet span-4 catalog-selection" aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
+    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="">关闭</a></div>
+    <div className="sheet-pad">
+      {selection.routes.map(route => <p key={route} className="technical">{route}</p>)}
+      <dl className="fact-list">
+        <dt>现在</dt><dd data-access={selection.now.code}><StateWord tone={selection.now.tone} label={selection.now.label} /></dd>
+        {selection.facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
+      </dl>
+      {selection.action ? <Button asChild><a href={selection.action.href} data-link="operation-action">{selection.action.label}</a></Button> : null}
+    </div>
+    <div className="sheet-head"><h3>调用示例</h3></div>
+    <div className="sheet-pad">
+      <pre className="catalog-example" data-example=""><code>{selection.example.lines.join("\n")}</code></pre>
+      <p className="caption">{selection.example.note}</p>
+    </div>
+    <div className="sheet-foot">
+      <a className="text-link" href={selection.requestsHref} data-dashboard-link="" data-link="operation-requests">我对这个操作的请求<Icon name="arrow" /></a>
+    </div>
+  </aside>;
+}
+
+/** The member's catalog: the operations of one service their live keys reach, what each lets them do now and their own latest record. */
+export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalogPageModel }) {
+  const service = Boolean(useMemberScope().service);
+  const { totals } = catalog;
+  const hidden = totals.personalOnly && !catalog.showAll && catalog.showHref;
+  return <>
+    <MemberPageHead section="catalog" view="catalog" intro={service ? "这个服务账号的密钥现在能调用哪些操作，以及最近调用它们的结果。" : "你的密钥现在能调用哪些操作，以及你最近调用它们的结果。"} />
+    <div className="page-grid" data-catalog-scope="member">
+      {catalog.surfaceMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="service">{service ? "这个服务账号" : "你"}的有效密钥不含这个服务。下面是{totals.service}的操作。</p> : null}
+      {catalog.selectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="operation">{totals.service || "这个服务"}没有这个已接入的操作。</p> : null}
+      {catalog.surface === null ? <section className="sheet span-12" aria-label="操作" data-empty="services">
+        <p className="sheet-pad">还没有有效的密钥，所以没有可调用的操作。</p>
+        <div className="sheet-foot"><span className="caption">签发一把密钥后，这里列出它能调用的操作。</span><a className="text-link" href={catalog.keysHref}>密钥与客户端<Icon name="arrow" /></a></div>
+      </section> : <>
+        <div className="catalog-filters span-12">
+          <nav className="chip-group" aria-label="服务">
+            {catalog.services.map(entry => <a key={entry.id} href={entry.href} data-dashboard-link="" data-service-tab={entry.id} aria-current={entry.current ? "true" : undefined}>{entry.label} <b>{formatNumber(entry.operations)}</b></a>)}
+          </nav>
+          <form method="get" action={catalog.search.action} data-dashboard-search="" role="search" aria-label="筛选操作" className="catalog-search">
+            {Object.entries(catalog.search.fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+            <div className="catalog-field catalog-query">
+              <Label htmlFor="catalog-q">筛选操作</Label>
+              <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名或路径" />
+            </div>
+            <Button type="submit" variant="outline">筛选</Button>
+          </form>
+        </div>
+        <section className={`sheet ${catalog.selection ? "span-8" : "span-12"} catalog-list`} aria-label="操作" data-catalog-surface={catalog.surface}>
+          {catalog.groups.length ? <>
+            <div className="catalog-row catalog-columns" aria-hidden="true"><span>操作</span><span>协议</span><span className="numeric">计额度</span><span>现在</span><span>{service ? "最近的记录" : "我最近的记录"}</span></div>
+            {catalog.groups.map(group => <section key={group.id} aria-labelledby={`catalog-group-${group.id}`} data-group={group.id}>
+              <h3 className="catalog-group-title" id={`catalog-group-${group.id}`}>{group.name}</h3>
+              <ul className="catalog-operations">{group.operations.map(row => <MemberRow key={row.id} row={row} />)}</ul>
+            </section>)}
+          </> : <p className="timeline-empty" data-empty="operations">没有符合筛选的操作。</p>}
+          <div className="sheet-foot">
+            <span className="caption" data-listed={totals.listed}>{totals.service} 下 {formatNumber(totals.operations)} 个操作{totals.personalOnly ? `，其中 ${formatNumber(totals.personalOnly)} 个需要个人订阅` : ""}。显示 {formatNumber(totals.listed)} 个。</span>
+            {catalog.showHref ? <a className="text-link" href={catalog.showHref} data-dashboard-link="" data-show={hidden ? "all" : "reachable"}>{hidden ? "显示全部" : "只看能调用的"}</a> : null}
+          </div>
+        </section>
+        {catalog.selection ? <MemberSelection catalog={catalog} /> : null}
+      </>}
     </div>
   </>;
 }

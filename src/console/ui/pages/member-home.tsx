@@ -1,5 +1,5 @@
 import { MEMBER_SECTIONS, memberSectionViews, memberViewTitle, type MemberSection, type MemberView } from "../../member-href";
-import { allowanceUsed, serviceLabel, type MemberCatalogModel, type MemberHomeModel } from "../../member-data";
+import { allowanceUsed, serviceLabel, type MemberHomeModel } from "../../member-data";
 import { useMemberScope } from "../../member-scope";
 import { formatNumber } from "../../format";
 import { Button } from "../components/button";
@@ -33,7 +33,7 @@ function Meter({ used, cap, label }: { readonly used: number; readonly cap: numb
 
 export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
   const scope = useMemberScope();
-  const issue = model.canCreate ? <Button asChild><a href={`${scope.href("keys")}#member-key-form`}><Icon name="keys" />签发密钥</a></Button> : null;
+  const issue = model.canCreate ? <Button asChild><a href={`${scope.href("keys")}#member-key-form`}><Icon name="keys" />创建密钥</a></Button> : null;
   return <>
     <MemberPageHead section="home" view="home" intro={scope.service ? "这个服务账号现在能用什么，以及有什么需要你处理。" : "你现在能用什么，以及有什么需要你处理。"} action={issue} />
     <div className="page-grid">
@@ -90,25 +90,6 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
             <StateWord tone={service.status === "active" ? "ok" : "no"} label={service.status === "active" ? "已启用" : "已停用"} />
           </li>)}</ul>
         </section> : null}
-    </div>
-  </>;
-}
-
-/** Until the shared operations catalog takes a member scope, this page names the services the
- * member's keys reach and how. */
-export function MemberCatalogPage({ model }: { readonly model: MemberCatalogModel }) {
-  const scope = useMemberScope();
-  return <>
-    <MemberPageHead section="catalog" view="catalog" intro={scope.service ? "这个服务账号的密钥现在能调用哪些服务。" : "你的密钥现在能调用哪些服务。"} />
-    <div className="page-grid">
-      <section className="sheet span-12" aria-labelledby="member-catalog">
-        <div className="sheet-head"><h2 id="member-catalog">{scope.service ? "密钥可用的服务" : "我的密钥可用的服务"}</h2></div>
-        {model.services.length ? <ul className="value-rows">{model.services.map(service => <li key={`${service.id}:${service.via}`} data-surface={service.id}>
-          <span className="two-line"><strong>{serviceLabel(service.id)}</strong><span className="caption">经 {service.via} · {formatNumber(service.keys)} 把密钥</span></span>
-          <span className="caption">{formatNumber(service.operations)} 个操作</span>
-        </li>)}</ul> : <p className="sheet-pad">还没有有效的密钥，所以没有可调用的服务。<a href={scope.href("keys")}>签发密钥</a></p>}
-        <div className="sheet-foot"><span className="caption">每个操作的协议、是否计额度和你最近的调用结果，会在接口目录里逐项列出。</span></div>
-      </section>
     </div>
   </>;
 }

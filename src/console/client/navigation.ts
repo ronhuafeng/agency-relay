@@ -3,7 +3,7 @@ import { consoleLoginHref } from "../return-target";
 import type { Drafts } from "./drafts";
 import { setConsoleStatus } from "./background-refresh";
 import { consoleErrorCode } from "../ui/messages";
-interface Context { url: string; scroll: number; focusLink: string | null; filters: string[] }
+interface Context { url: string; scroll: number; focusLink: string | null }
 interface Entry { relayEntry: string; relayDepth: number }
 export interface TaskController {
   notice(message: string, kind?: string, url?: URL | null, linkLabel?: string, errorCode?: string): void;
@@ -118,12 +118,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     drafts.capture(shell());
     const link = source ?? document.activeElement?.closest<HTMLAnchorElement>("a[data-dashboard-link]") ?? null;
     const url = link ? new URL(link.href, location.href) : null;
-    contexts.set(entry, { url: currentUrl.href, scroll: scrollY, focusLink: url && url.origin === currentUrl.origin && url.pathname === currentUrl.pathname && !link?.hasAttribute("download") ? url.href : null,
-      filters: Array.from(document.querySelectorAll<HTMLInputElement>("[data-visible-row-filter-input]"), (input) => input.value) });
-  };
-  const restoreFilters = (context: Context | undefined): void => {
-    if (!context) return;
-    document.querySelectorAll<HTMLInputElement>("[data-visible-row-filter-input]").forEach((input, index) => { input.value = context.filters[index] ?? ""; input.dispatchEvent(new Event("input", { bubbles: true })); });
+    contexts.set(entry, { url: currentUrl.href, scroll: scrollY, focusLink: url && url.origin === currentUrl.origin && url.pathname === currentUrl.pathname && !link?.hasAttribute("download") ? url.href : null });
   };
   const position = (url: URL, context?: Context): void => {
     updateInset(); const target = url.hash ? document.getElementById(url.hash.slice(1)) : null; const section = visible(target) ? target : null;
@@ -137,7 +132,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     if (busy) { sequence++; controller?.abort(); busy = false; main().removeAttribute("aria-busy"); notice(""); }
     save(); const context = next ? contexts.get(next.relayEntry) : undefined; currentUrl = url;
     if (next) { entry = next.relayEntry; depth = next.relayDepth; } else { entry = crypto.randomUUID(); depth++; history.pushState(state(), "", url); }
-    restoreFilters(context); position(url, context);
+    position(url, context);
   };
   const navigateTask = async (url: URL, mode: "push" | "refresh" | "back", next: Entry | null = null, source: HTMLAnchorElement | null = null): Promise<void> => {
     save(source); const requestSequence = ++sequence; controller?.abort(); controller = new AbortController(); busy = true;
@@ -189,7 +184,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
       if (mode === "push") { entry = crypto.randomUUID(); depth++; history.pushState(state(), "", url); }
       else if (mode === "back") { entry = next?.relayEntry ?? crypto.randomUUID(); depth = next?.relayDepth ?? 0; history.replaceState(state(), "", url); }
       else history.replaceState(state(), "", url);
-      const changed = drafts.restore(shell()); restoreFilters(context);
+      const changed = drafts.restore(shell());
       notice(changed ? "部分表单选项已改变，请检查当前值。" : "", changed ? "stale" : "success"); position(url, context);
     } catch (error) {
       if (requestSequence !== sequence) return;

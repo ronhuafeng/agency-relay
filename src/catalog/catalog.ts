@@ -1,5 +1,5 @@
 import { executionPlanById, profileForSurfaceGrant, type ExecutionPlan } from "../plans/execution-plans";
-import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
+import type { UpstreamId } from "../plans/upstreams";
 import {
   CONNECTED_GROUPS,
   type CapabilityDeclaration,
@@ -200,18 +200,6 @@ export const CATALOG_OPERATIONS: readonly CatalogOperation[] =
 const OPERATION_BY_ID = new Map(CATALOG_OPERATIONS.map((entry) => [entry.id, entry]));
 const OPERATION_BY_PLAN = new Map(CATALOG_OPERATIONS.flatMap((entry) => entry.planIds.map((planId) => [planId, entry] as const)));
 
-/** The catalog of one surface, or of all; capabilities and groups left empty are dropped. */
-export function catalogFor(surface?: CatalogSurface): readonly CatalogGroup[] {
-  if (surface === undefined) return CATALOG;
-  return CATALOG.flatMap((group) => {
-    const capabilities = group.capabilities.flatMap((entry) => {
-      const operations = entry.operations.filter((candidate) => candidate.surface === surface);
-      return operations.length ? [{ ...entry, operations }] : [];
-    });
-    return capabilities.length ? [{ ...group, capabilities }] : [];
-  });
-}
-
 /** The operation a plan performs; undefined for an id outside the plan catalog. */
 export function operationOfPlan(planId: string): CatalogOperation | undefined {
   return OPERATION_BY_PLAN.get(planId);
@@ -219,22 +207,4 @@ export function operationOfPlan(planId: string): CatalogOperation | undefined {
 
 export function operationById(operationId: string): CatalogOperation | undefined {
   return OPERATION_BY_ID.get(operationId);
-}
-
-/**
- * Operations grouped by upstream origin, in `UPSTREAMS` order; operations whose upstream is not
- * known come last under `null`. Empty groups are dropped.
- */
-export function operationsByUpstream(surface?: CatalogSurface): readonly {
-  readonly upstream: UpstreamId | null;
-  readonly operations: readonly CatalogOperation[];
-}[] {
-  const scoped = surface === undefined
-    ? CATALOG_OPERATIONS
-    : CATALOG_OPERATIONS.filter((entry) => entry.surface === surface);
-  const keys: (UpstreamId | null)[] = [...(Object.keys(UPSTREAMS) as UpstreamId[]), null];
-  return keys.flatMap((upstream) => {
-    const operations = scoped.filter((entry) => (entry.upstream ?? null) === upstream);
-    return operations.length ? [{ upstream, operations }] : [];
-  });
 }

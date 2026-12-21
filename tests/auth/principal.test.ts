@@ -148,7 +148,7 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
   });
 
   // A member's organization address is either their landing page or a missing personal page.
-  for (const [url, status] of [[`${DASHBOARD}/`, 200], [`${DASHBOARD}/admin?view=setup`, 404]] as const) {
+  for (const [url, status] of [[`${DASHBOARD}/`, 200], [`${DASHBOARD}/admin?view=people`, 404]] as const) {
     const response = await consoleCall(fixture, url, { email: "member@example.com" });
     expect(response.status, url).toBe(status);
     const html = await response.text();

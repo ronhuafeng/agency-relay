@@ -34,7 +34,7 @@ it('accepts every console page location the console renders, for each role', asy
   };
   const seeds: Array<[string, string]> = [
     ...DASHBOARD_NAV_VIEWS.map(view => [viewHref(view), 'admin'] as [string, string]),
-    ['/admin?view=people&person=member&key=first', 'admin'], ['/admin?view=setup&person=member&key=first', 'admin'],
+    ['/admin?view=people&person=member&key=first', 'admin'], ['/admin?view=people&person=member&task=configure-client&key=first', 'admin'],
     ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => [memberHref(view), 'member'] as [string, string]),
     [memberHref('keys', 'first'), 'member'], [memberHref('requests', 'first'), 'member']
   ];
@@ -62,7 +62,7 @@ it('accepts every console page location the console renders, for each role', asy
   expect(rendered.size).toBeGreaterThan(20);
   // The task locations whose acceptance once diverged from their pages are among the rendered links.
   expect([...rendered.keys()].some(target => new URL(target, ORIGIN).searchParams.get('task') === 'add-credential')).toBe(true);
-  expect([...rendered.keys()].some(target => { const query = new URL(target, ORIGIN).searchParams; return query.get('task') === 'sync-configuration' && query.has('key'); })).toBe(true);
+  expect([...rendered.keys()].some(target => { const query = new URL(target, ORIGIN).searchParams; return query.get('task') === 'configure-client' && query.has('key'); })).toBe(true);
   for (const [target, source] of rendered) expect(consoleReturnTarget(target), source).toBe(target);
   // Server-renders every page reached in two link levels (well over a hundred documents).
 }, 60_000);
@@ -109,12 +109,15 @@ it.each([
 
 it('decides query state with the destination page grammar', () => {
   // The organization page accepts a task with its object, the member page a client only on its keys page.
-  for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=setup&person=member&key=k&task=sync-configuration',
+  for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=people&person=member&task=configure-client&key=k',
     '/admin?area=me&view=keys&key=first&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok',
     '/admin?area=me&view=requests&key=first&result=error', '/admin?area=me&view=timeline&kind=denials&window=1d']) expect(consoleReturnTarget(target)).toBe(target);
-  for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=setup&person=member', '/admin?view=requests&audit_cursor=opaque',
+  for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=people&person=member&task=configure-client', '/admin?view=requests&audit_cursor=opaque',
     '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=requests&client=codex', '/me/service-accounts/svc_one?view=credentials',
     // A field another page accepts is not accepted here: no page reads it.
-    '/admin?view=people&range=7d', '/admin?view=routes&status=ok', '/admin?view=credit-policy&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses']) expect(consoleReturnTarget(target)).toBeNull();
-  for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=control-audit&person=member']) expect(consoleReturnTarget(target)).toBe(target);
+    '/admin?view=people&range=7d', '/admin?view=catalog&status=ok', '/admin?view=people&tab=defaults&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses',
+    '/admin?view=timeline&person=member',
+    // Removed pages are no destination at all.
+    '/admin?view=overview', '/admin?view=setup', '/admin?view=credit-policy', '/admin?view=routes', '/admin?view=control-audit']) expect(consoleReturnTarget(target)).toBeNull();
+  for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=timeline&subject=user%3Amember&window=30d', '/admin?view=people&tab=defaults']) expect(consoleReturnTarget(target)).toBe(target);
 });

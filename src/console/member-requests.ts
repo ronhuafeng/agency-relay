@@ -4,7 +4,7 @@
  * account's request cannot be listed, selected, used as a cursor or charged against, whatever the
  * address asks for. Bodies, prompts and connection identities never enter this model.
  */
-import { operationOfPlan } from "../catalog/catalog";
+import { operationById, operationOfPlan } from "../catalog/catalog";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { nonNegativeIntegerOrNull } from "../records";
 import { requestOutcomeReason } from "./request-outcome";
@@ -20,6 +20,8 @@ export interface MemberRequestQuery {
   request: string | null;
   record: string | null;
   before: string | null;
+  /** A catalog operation the list is narrowed to: its plans' requests. */
+  op?: string | null;
 }
 
 export interface MemberRequest {
@@ -54,6 +56,8 @@ export interface MemberRequestPage {
   detail: MemberRequestDetail | null;
   /** The owner's keys, newest first, for the key filter. */
   keys: Array<{ id: string; label: string }>;
+  /** The name of the operation the list is narrowed to. */
+  operation: string | null;
 }
 
 interface StoredRequest {
@@ -98,6 +102,7 @@ export async function readMemberRequests(env: Pick<Env, "DB">, ownerId: string, 
   if (query.result === "ok") where.push("a.status = 'ok'");
   if (query.result === "error") where.push("a.status <> 'ok'");
   if (query.day) { where.push("a.created_at >= ? AND a.created_at < ?"); values.push(`${query.day}T00:00:00.000Z`, nextDay(query.day)); }
+  if (query.op) { where.push("a.plan_id IN (SELECT value FROM json_each(?))"); values.push(JSON.stringify(operationById(query.op)?.planIds ?? [])); }
   if (query.request) { where.push("(a.request_id = ? OR a.id = ?)"); values.push(query.request, query.request); }
   // The cursor is one of the owner's own records; another account's record id matches nothing.
   if (query.before) { where.push("(a.created_at, a.id) < (SELECT created_at, id FROM request_audit WHERE id = ? AND user_id = ?)"); values.push(query.before, ownerId); }
@@ -121,6 +126,7 @@ export async function readMemberRequests(env: Pick<Env, "DB">, ownerId: string, 
       ...project(selected), inputTokens: nonNegativeIntegerOrNull(selected.input_tokens), cachedTokens: nonNegativeIntegerOrNull(selected.cached_input_tokens),
       outputTokens: nonNegativeIntegerOrNull(selected.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(selected.reasoning_tokens), charge
     } : null,
-    keys: keys.results.map(key => ({ id: key.id, label: key.name ? `${key.name} · ${key.key_prefix}` : key.key_prefix }))
+    keys: keys.results.map(key => ({ id: key.id, label: key.name ? `${key.name} · ${key.key_prefix}` : key.key_prefix })),
+    operation: query.op ? operationById(query.op)?.name ?? query.op : null
   };
 }

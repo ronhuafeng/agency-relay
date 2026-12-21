@@ -30,7 +30,7 @@ export function TimelineList({ days, selectedId, entryHref, flat = false, empty 
   readonly flat?: boolean;
   readonly empty: string;
 }) {
-  if (!days.some(day => day.rows.length)) return <p className="timeline-empty">{empty}</p>;
+  if (!days.some(day => day.rows.length)) return <p className="timeline-empty" data-empty="none">{empty}</p>;
   if (flat) return <ol className="timeline-list" data-compact="true">{days.flatMap(day => day.rows).map(row => <Row key={row.key} row={row} selected={false} entryHref={entryHref} compact />)}</ol>;
   return <>{days.map(day => <section key={day.label} aria-label={day.label}>
     <h3 className="timeline-day">{day.label}</h3>

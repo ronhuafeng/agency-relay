@@ -65,9 +65,9 @@ test.describe('delegated service management', () => {
     expect(replacement.family_id).toBe(first.family_id); expect(replacement.expires_at).toBe('2026-07-24T12:00:00.000Z');
     await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task] [data-task-success="none"]`)).toBeVisible();
     await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link', {name: /配置客户端：/}).click();
-    await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
-    await expect(page).toHaveURL(prefix+'?view=setup&key='+replacement.id+'&client=codex');
-    await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
+    // Client configuration lives on the service's keys page, scoped to the replacement key.
+    await expect(page).toHaveURL(prefix+'?view=keys&key='+replacement.id+'&client=codex');
+    await expect(page.locator('[data-task-help="configuration"]')).toBeVisible();
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
     await page.goto(prefix + '?view=credits');
     const codexQuota = page.locator('[data-member-quota] [data-surface=codex]');

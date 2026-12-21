@@ -2,16 +2,14 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { CodexAccountSnapshot } from "../../src/codex/account";
-import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/console/capabilities";
-import { listExecutionPlans } from "../../src/plans/execution-plans";
+
 import { consoleError } from "../../src/console/ui/messages";
 import { makeFixture } from "../router/fixture";
 import type { DatabaseSync } from "node:sqlite";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
 import { COST_LABELS } from "../../src/console/usage-cost";
-import { initializeVisibleRowFilters } from "../../src/console/client/filters";
-import { UPSTREAMS } from "../../src/plans/upstreams";
+
 
 const SEEDED = "2026-01-01T00:00:00.000Z";
 
@@ -209,9 +207,9 @@ const softFailAccount: CodexAccountSnapshot = {
 
 describe("Dashboard", () => {
   it.each([
-    "view=credit-policy", "view=credentials&task=add-credential", "view=people&task=add-person",
+    "view=people&tab=defaults", "view=credentials&task=add-credential", "view=people&task=add-person",
     "view=people&person=Alex&task=give-access", "view=people&person=Alex&key=key-Alex",
-    "view=people&person=Sam", "view=setup&person=Alex&key=key-Alex"
+    "view=people&person=Sam", "view=people&person=Alex&task=configure-client&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
     seedUser(db, { id:"Alex", email:"alex@example.com", at: SEEDED });
@@ -261,7 +259,7 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
     seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", bindings: grantBindings(db, ["surface:codex"]), expires_at, created_at: "2026-07-01T00:00:00.000Z" });
-    for (const view of ["people", "setup"]) {
+    for (const view of ["people"]) {
       const response = await adminDashboardResponse({
         env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "people" ? "&person=Alex" : ""}`),
         identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
@@ -319,12 +317,11 @@ describe("Dashboard", () => {
     expect(pausedDetail).toContain('data-access-client="codex" data-access-state="paused"');
     expect(pausedDetail).toContain('data-access-client="grok" data-access-state="none"');
     expect(pausedDetail).toContain('data-access-client="xai" data-access-state="none"');
-    const setup = await render("setup&person=Morgan&key=morgan-valid");
-    const keyRow = setup.match(/<li[^>]*data-setup-key-id="morgan-valid"[\s\S]*?<\/li>/)?.[0];
-    expect(keyRow).toContain('data-key-state="paused"');
-    const recorded = new JSDOM(setup).window.document.querySelector<HTMLElement>('[data-client-verification="codex"][data-result="works"]');
+    // The key page of a disabled account's key reads as paused, and keeps the request that proved its client.
+    const keyPage = new JSDOM(await render("people&person=Morgan&task=configure-client&key=morgan-valid")).window.document;
+    expect(keyPage.querySelector('[data-key-detail="morgan-valid"] [data-key-state]')?.getAttribute("data-key-state")).toBe("paused");
+    const recorded = keyPage.querySelector<HTMLElement>('[data-client-verification="codex"][data-result="works"]');
     expect(recorded?.dataset.recordedAt).toMatch(/^2026-07-28T10:00/);
-    expect(setup).not.toContain('data-setup-key-id="morgan-revoked"');
   });
 
   it("preserves the exact person in fresh-access links and never defaults a missing person to someone else", async () => {
@@ -341,7 +338,7 @@ describe("Dashboard", () => {
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
       loadCodexAccount: async () => softFailAccount
     })).text();
-    const setup = await render(`https://admin.example.test/admin?view=setup&person=${encodeURIComponent(person)}&key=expired-target`);
+    const setup = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&task=configure-client&key=expired-target`);
     expect(setup).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access#give-access"`);
     const selected = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&task=give-access`);
     expect(selected).toContain(`<input type="hidden" name="user_id" value="${person.replaceAll("&", "&amp;")}"/>`);
@@ -401,7 +398,7 @@ describe("Dashboard", () => {
     expect(adding).toContain('data-dashboard-url="/admin?view=people&amp;task=add-person"');
   });
 
-  it.each(["view=people&task=unknown", "view=overview&task=add-person", "view=people&task=add-person&task=add-person", "view=people&task=give-access", "view=people&task=give-access&person=", "view=setup&task=give-access&person=Alex"])("rejects an invalid task query %s", async (query) => {
+  it.each(["view=people&task=unknown", "view=inbox&task=add-person", "view=people&task=add-person&task=add-person", "view=people&task=give-access", "view=people&task=give-access&person=", "view=catalog&task=give-access&person=Alex"])("rejects an invalid task query %s", async (query) => {
     const response = await adminDashboardResponse({
       env: emptyEnv(), url: new URL(`https://admin.example.test/admin?${query}`),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
@@ -411,16 +408,11 @@ describe("Dashboard", () => {
   });
 
   it.each([
-    ["overview", "users"],
-    ["overview", "api_keys"],
-    ["overview", "credentials"],
-    ["overview", "request_audit"],
+    ["inbox", "control_changes"],
     ["credentials", "credentials"],
     ["people", "users"],
     ["people", "api_keys"],
-    ["setup", "api_keys"],
     ["requests", "request_audit"],
-    ["routes", "request_audit"],
     ["usage", "usage_daily"]
   ])("shows unavailable %s data when %s cannot be read", async (view, table) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -440,7 +432,7 @@ describe("Dashboard", () => {
     const html = await response.text();
     expect(html).toContain("data-dashboard-unavailable");
     expect(html).toContain('aria-label="控制台页面"');
-    expect(html).toContain(`href="/admin?view=${view}${view === "overview" || view === "usage" ? "&amp;range=7d" : ""}"`);
+    expect(html).toContain(`href="/admin?view=${view}${view === "inbox" || view === "usage" ? "&amp;range=7d" : ""}"`);
     expect(html).toContain(">重试<");
     expect(html).not.toContain("data-empty=");
     expect(html).not.toContain(failure.message);
@@ -477,7 +469,7 @@ describe("Dashboard", () => {
     const failure = testDb.failReads("api_keys");
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
-      url: new URL("https://admin.example.test/admin?view=setup&person=Alex&key=key-test"),
+      url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=configure-client&key=key-test"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-after-create",
       loadCodexAccount: async () => softFailAccount,
@@ -491,9 +483,9 @@ describe("Dashboard", () => {
     expect(html).toContain('data-dashboard-mutation="key_created"');
     expect(html).toContain('download="codex-config.toml"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(html).toContain('href="/admin?view=setup&amp;person=Alex&amp;key=key-test"');
+    expect(html).toContain('href="/admin?view=people&amp;person=Alex&amp;task=configure-client&amp;key=key-test"');
     expect(html).toContain(">重试<");
-    expect(html).toContain('data-dashboard-url="/admin?view=setup&amp;person=Alex&amp;key=key-test"');
+    expect(html).toContain('data-dashboard-url="/admin?view=people&amp;person=Alex&amp;task=configure-client&amp;key=key-test"');
     expect(JSON.stringify(log.mock.calls)).not.toContain("cfwd_test_only");
   });
 
@@ -513,7 +505,7 @@ describe("Dashboard", () => {
       { user_id: "Alex", key_id: "new-key", plan: "grok.models", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 }
     );
     const render = async (key: string) => (await adminDashboardResponse({
-      env, url: new URL(`https://admin.example.test/admin?view=setup&person=Alex&key=${key}`),
+      env, url: new URL(`https://admin.example.test/admin?view=people&person=Alex&task=configure-client&key=${key}`),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "req_setup_key",
       loadCodexAccount: async () => softFailAccount
@@ -538,148 +530,6 @@ describe("Dashboard", () => {
     expect(Date.parse(outcome("codex")?.recordedAt ?? "")).toBe(Date.parse("2026-07-28T11:10:00.000Z"));
     expect(outcome("grok")?.result).toBe("failed");
     expect(Date.parse(outcome("grok")?.recordedAt ?? "")).toBe(Date.parse("2026-07-28T11:15:00.000Z"));
-  });
-
-  it("renders Home with distinct organization and personal navigation", async () => {
-    const env = emptyEnv();
-    const response = await adminDashboardResponse({
-      env,
-      url: new URL("https://admin.example.test/admin?view=overview&range=7d"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-28T12:00:00.000Z"),
-      requestId: "req_v3_pulse",
-      loadCodexAccount: async () => softFailAccount
-    });
-    expect(response.status).toBe(200);
-    const html = await response.text();
-    expect(html).toContain('data-dashboard-nav="grouped"');
-
-    expect(html).toContain('data-nav-group="workspace"');
-    expect(html).toContain('data-nav-group="resources"');
-    expect(html).toContain('data-nav-group="observation"');
-    expect(html).toContain('data-nav-group="investigation"');
-    const document = new JSDOM(html).window.document;
-    const navigation = document.querySelector('[role="navigation"].nav-rail');
-    expect(navigation?.querySelector('a[href="/admin?area=me&view=home"]')?.textContent).toBe("我的空间");
-    expect(navigation?.querySelector('a[href*="view=credit-policy"]')?.textContent).toBe("额度政策");
-    expect(navigation?.querySelector('a[href*="view=control-audit"]')?.textContent).toBe("管理记录");
-    expect(document.querySelector('.site-header [data-dashboard-refresh]')).toBeNull();
-    expect(document.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?view=overview&range=7d');
-    expect(document.querySelector('[data-panel="attention"]')).toBeNull();
-    const connect = [...document.querySelectorAll('main a')].filter(link=>link.textContent === '添加上游连接');
-    expect(connect).toHaveLength(1);
-    expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
-    expect(connect[0]?.closest('[data-panel="setup"]')).not.toBeNull();
-    expect(document.querySelector('[data-home-usage="available"]')?.textContent).toContain("所选时段没有用量记录");
-    expect(document.querySelector('[data-home-usage] a[href="/admin?view=usage&range=7d"]')).not.toBeNull();
-    expect(html).not.toContain("ADMIN_SECRET");
-  });
-
-  it("links each plan's request failures in the range from Home to exact request filters", async () => {
-    const { env, db } = dashboardFixture();
-    db.seedAudits(
-      { plan: "grok.responses", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 },
-      { plan: "grok.responses", status: "ok", at: "2026-07-29T10:30:00.000Z", upstream: 200 },
-      { plan: "grok.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 },
-      { plan: "codex.responses", status: "error", at: "2026-07-22T23:59:59.999Z", upstream: 500 },
-      { plan: "codex.responses", status: "error", at: "2026-07-27T00:00:00.000Z", upstream: 500 },
-      { plan: "codex.responses", status: "error", at: "2026-07-28T23:59:59.999Z", upstream: 500 },
-      { plan: "codex.responses", status: "ok", at: "2026-07-29T09:00:00.000Z", upstream: 200 },
-      { plan: "codex.responses", status: "error", at: "2026-07-29T11:30:00.000Z", upstream: 500 }
-    );
-    const response = await adminDashboardResponse({
-      env,
-      url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-29T12:00:00.000Z"),
-      requestId: "req_latest_real_task",
-      loadCodexAccount: async () => softFailAccount
-    });
-    const html = await response.text();
-    const attention = new JSDOM(html).window.document.querySelector('[data-panel="historical-failures"]')!;
-    const failures = [...attention.querySelectorAll<HTMLElement>('[data-attention="client-failure"]')]
-      .map(row => [new URL(row.querySelector("a")!.getAttribute("href")!, "https://admin.example.test").searchParams.get("audit_plan"), row.dataset.failureCount]);
-    expect(failures).toContainEqual(["codex.responses", "3"]);
-    expect(failures).toContainEqual(["grok.responses", "1"]);
-    const attentionLink = attention.querySelector('a')!;
-    const failureUrl = new URL(attentionLink.getAttribute('href')!, 'https://console.invalid');
-    expect(failureUrl.searchParams.get('audit_plan')).toBe('codex.responses');
-    expect(failureUrl.searchParams.get('audit_result')).toBe('error');
-    expect(failureUrl.searchParams.get('audit_from')).toBe('2026-07-23');
-    expect(failureUrl.searchParams.get('audit_to')).toBe('2026-07-29');
-    const history = await adminDashboardResponse({env,url:failureUrl,identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now:new Date("2026-07-29T12:00:00.000Z"),requestId:"bounded-history",loadCodexAccount:async()=>softFailAccount});
-    const doc = new JSDOM(await history.text()).window.document;
-    expect([...doc.querySelectorAll('[data-request-record]')].map(row => row.getAttribute('data-request-record'))).toEqual(['audit_8','audit_6','audit_5']);
-  });
-
-  it("keeps Home credential recovery distinct from observed request failures", async () => {
-    const { env, db } = dashboardFixture();
-    seedCredential(db, { id: "disconnected", label: "Dashboard ChatGPT", status: "revoked", at: SEEDED });
-    db.seedAudits(
-      { plan: "codex.responses", status: "ok", at: "2026-07-29T09:00:00.000Z", upstream: 200 },
-      { plan: "codex.models", status: "error", at: "2026-07-29T11:00:00.000Z", upstream: 500 },
-      { plan: "grok.models", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 }
-    );
-    const render = async () => (await adminDashboardResponse({
-      env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_home_probes",
-      loadCodexAccount: async () => softFailAccount
-    })).text();
-    const first = new JSDOM(await render()).window.document;
-    const failurePlans = (document: Document) => [...document.querySelectorAll('[data-attention="client-failure"] a')].map(link => new URL(link.getAttribute("href")!, "https://console.invalid").searchParams.get("audit_plan"));
-    expect(first.querySelector('[data-home-credential="chatgpt"]')?.textContent).toContain("已断开");
-    expect(failurePlans(first)).toEqual(["codex.models"]);
-    db.seedAudits(
-      { plan: "grok.responses", status: "error", at: "2026-07-29T10:00:00.000Z", upstream: 500 }
-    );
-    const second = new JSDOM(await render()).window.document;
-    expect(second.querySelector('[data-home-credential="chatgpt"]')?.textContent).toContain("已断开");
-    expect(failurePlans(second)).toEqual(["codex.models", "grok.responses"]);
-  });
-
-  it.each([
-    ["active", null, "已连接", false],
-    ["active", "2026-07-29T12:05:00.000Z", "即将过期", true],
-    ["active", "2026-07-29T12:00:00.000Z", "访问已过期", true],
-    ["active", "2026-07-29T09:00:00.000Z", "访问已过期", true],
-    ["reauth_required", null, "需要重新连接", true]
-  ] as const)("uses the Credentials recovery state on Home for %s / %s", async (status, expiresAt, label, needsAttention) => {
-    const { env, db } = dashboardFixture();
-    seedCredential(db, { id: "home-account", label: "Dashboard ChatGPT", status, expires_at: expiresAt, at: SEEDED });
-    seedCredential(db, { id: "home-grok", capability_source: "grok", label: "Dashboard Grok", status, expires_at: expiresAt, at: SEEDED });
-    const html = await (await adminDashboardResponse({
-      env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_home_account",
-      loadCodexAccount: async () => softFailAccount
-    })).text();
-    const credential = html.match(/data-home-credential="chatgpt"[\s\S]*?<\/article>/)?.[0];
-    expect(credential).toContain(label);
-    expect(html.match(/data-home-credential="grok"[\s\S]*?<\/article>/)?.[0]).toContain(label);
-    const attention = new JSDOM(html).window.document.querySelector('[data-panel="attention"]')?.outerHTML;
-    expect(Boolean(attention?.includes('data-attention="credential"'))).toBe(needsAttention);
-    if (needsAttention) {
-      expect(attention).toContain(label);
-      expect(attention).toContain('href="/admin?view=credentials&amp;credential=chatgpt%3Ahome-account"');
-      expect(attention).toContain('credential=grok%3Ahome-grok"');
-    }
-  });
-
-  it("keeps first-credential onboarding when no existing credential needs recovery", async () => {
-    const { env } = dashboardFixture();
-    const html = await (await adminDashboardResponse({
-      env, url: new URL("https://admin.example.test/admin?view=overview"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-29T12:00:00.000Z"), requestId: "req_first_account",
-      loadCodexAccount: async () => softFailAccount
-    })).text();
-    const document = new JSDOM(html).window.document;
-    const connect = [...document.querySelectorAll('main a')].filter(link=>link.textContent === '添加上游连接');
-    expect(connect).toHaveLength(1);
-    expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
-    expect(document.querySelector('[data-panel="attention"]')).toBeNull();
   });
 
   it("keeps expired credential recovery scoped and distinct from connection or client success", async () => {
@@ -712,12 +562,12 @@ describe("Dashboard", () => {
       // Reconnecting replaces the stored connection, so the start form requires an explicit confirmation naming it.
       expect(cardElement?.querySelector(`form[action="${path}/oauth/start"]`)?.getAttribute("data-confirmation")).toContain(label);
     }
-    const home = await render("overview");
-    const document = new JSDOM(home).window.document;
-    expect([...document.querySelectorAll("[data-home-credential]")].map(card => card.getAttribute("data-credential-key"))).toHaveLength(2);
-    expect(document.querySelectorAll('[data-attention-queue] [data-attention-credential]')).toHaveLength(2);
-    // No connection admits requests, so setup stays next to the recovery queue.
-    expect(document.querySelector('[data-panel="setup"] a[href="/admin?view=credentials&task=add-credential"]')).not.toBeNull();
+    // The inbox lists both expired connections, each with its action on its own connection page.
+    const inbox = new JSDOM(await render("inbox")).window.document;
+    for (const [id, selection] of [["expired-account", "chatgpt:expired-account"], ["home-grok", "grok:home-grok"]]) {
+      const item = inbox.querySelector(`[data-attention="credential:${id}:expired"]`);
+      expect(item?.querySelector("a")?.getAttribute("href")).toContain(`credential=${encodeURIComponent(selection!)}`);
+    }
   });
 
   it("groups provisional metering by subscription authority without model-only aggregation", async () => {
@@ -851,7 +701,7 @@ describe("Dashboard", () => {
   it("renders product pages and advanced diagnostics", async () => {
     const env = emptyEnv();
     for (const [view, markers] of [
-      ["routes", ['data-view-role="routes"', 'data-routes-grouped="upstream"']],
+      ["catalog", ['data-dashboard-view="catalog"']],
       ["credentials", ['data-view-role="credentials"', 'id="credentials-list"', "添加上游连接"]],
       [
         "people",
@@ -862,7 +712,6 @@ describe("Dashboard", () => {
           'task=add-person'
         ]
       ],
-      ["setup", ['data-view-role="setup"', "连接客户端", "搜索账号或密钥"]],
       [
         "requests",
         [
@@ -886,103 +735,7 @@ describe("Dashboard", () => {
         expect(html).toContain(marker);
       }
       expect(html).not.toContain("ADMIN_SECRET");
-      if (view === "setup") {
-        expect(new JSDOM(html).window.document.querySelector('[data-local-config-sync] fieldset')?.hasAttribute('disabled')).toBe(true);
-      }
     }
-  });
-
-  it("keeps each exact route, recent-result meaning and native diagnostic details accessible", async () => {
-    const response = await adminDashboardResponse({
-      env: emptyEnv(), url: new URL("https://admin.example.test/admin?view=routes"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-08-02T12:00:00.000Z"), requestId: "req_route_catalog",
-      loadCodexAccount: async () => softFailAccount
-    });
-    expect(response.status).toBe(200);
-    const document = new JSDOM(await response.text()).window.document;
-    const catalog = document.querySelector('[data-view-role="routes"]')!;
-    const codex = catalog.querySelector('[data-route-id="codex.responses"]')!;
-    expect(codex.querySelector('[data-route-transport]')?.textContent).toBe('POST');
-    expect(codex.querySelector('[data-route-path]')?.textContent).toBe('/backend-api/codex/responses');
-    expect(codex.querySelector<HTMLElement>('td [data-route-health]')?.dataset.routeHealth).toBe('neutral');
-    expect(codex.querySelector('button[popovertarget]')?.getAttribute('aria-label')).toBe('请求与授权详情');
-    expect(codex.querySelector('[popover]')?.getAttribute('popover')).toBe('auto');
-    const facts = [...codex.querySelectorAll<HTMLElement>('[data-route-fact]')];
-    expect(facts.map(node => node.dataset.routeFact)).toEqual(['last-failure', 'last-success', 'grant', 'slot', 'upstream-path', 'egress', 'evidence', 'aliases']);
-    expect(facts.every(node => node.querySelector('dt')?.textContent?.trim())).toBe(true);
-    expect(codex.querySelector('[popover] [data-route-fact="slot"] dd')?.textContent).toMatch(/\S/);
-    expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex');
-    expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
-
-    // Every plan appears once, grouped by the upstream that serves it, not by the Relay host it arrives on.
-    const plans = listExecutionPlans();
-    const rendered = [...catalog.querySelectorAll('[data-route-upstream] [data-route-id]')].map(row => ({
-      id: row.getAttribute('data-route-id')!,
-      upstream: row.closest('[data-route-upstream]')!.getAttribute('data-route-upstream'),
-      row
-    }));
-    expect(rendered.map(route => route.id).sort()).toEqual(plans.map(plan => plan.id).sort());
-    // With no administrator selection, an HTTP route leaves by its upstream's declared default egress;
-    // the egress proxy carries HTTP only, so a WebSocket always leaves directly.
-    for (const route of rendered) {
-      const plan = plans.find(candidate => candidate.id === route.id)!;
-      expect(route.upstream, route.id).toBe(plan.upstream.id);
-      expect(route.row.querySelector('[popover] [data-route-egress]')?.getAttribute('data-route-egress'), route.id)
-        .toBe(plan.upgrade === 'websocket' ? 'direct' : UPSTREAMS[plan.upstream.id].egress);
-    }
-    expect(new Set(rendered.map(route => route.row.querySelector('[popover] [data-route-egress]')?.getAttribute('data-route-egress'))))
-      .toEqual(new Set(['proxy', 'direct']));
-    const sockets = catalog.querySelector('[data-route-upstream="openai"] [data-route-id="codex.realtime_websocket"]')!;
-    expect(sockets.querySelector('[popover] [data-route-upstream-path]')?.parentElement?.textContent).toBe('/v1/realtime' + 'https://api.openai.com');
-
-    // A WebSocket is not presented as an HTTP GET beside the same path's other methods.
-    expect(catalog.querySelector('[data-route-id="codex.responses_websocket"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('websocket');
-    expect(catalog.querySelector('[data-route-id="xai.tts_websocket"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('websocket');
-    expect(catalog.querySelector('[data-route-id="xai.tts"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('http');
-    expect(catalog.querySelector('[data-route-id="xai.tts"] [data-route-transport]')?.textContent).toBe('POST');
-
-    // Personal-only routes say so; shared-connection routes do not.
-    expect(catalog.querySelector('[data-route-id="codex.set_voice"] [data-route-personal-only]')).not.toBeNull();
-    expect(catalog.querySelector('[data-route-id="codex.voices"] [data-route-personal-only]')).toBeNull();
-
-    // A path a client actually uses finds the route that serves it.
-    const sideband = catalog.querySelector('[data-route-id="codex.live_sideband"]')!;
-    expect([...sideband.querySelectorAll('[data-route-aliases] [data-route-alias]')].map(node => node.textContent)).toEqual(['/v1/live/{call_id}']);
-    expect(catalog.querySelectorAll('[data-route-id="codex.audio_translations"] [data-route-aliases] [data-route-alias]')).toHaveLength(0);
-    // The page filter finds a route from the concrete path a client sends, not only from its template.
-    initializeVisibleRowFilters(catalog);
-    const shown = (path: string) => [...catalog.querySelectorAll<HTMLElement>('[data-route-upstream]')].flatMap(group => {
-      const input = group.querySelector<HTMLInputElement>('[data-visible-row-filter-input]')!;
-      input.value = path; input.dispatchEvent(new input.ownerDocument.defaultView!.Event('input'));
-      return [...group.querySelectorAll<HTMLElement>('[data-route-id]')].filter(row => !row.hidden).map(row => row.dataset.routeId);
-    });
-    expect(shown('/v1/live/rtc_client_call')).toEqual(['codex.live_sideband']);
-    expect(shown('/backend-api/codex/live/rtc_client_call?intent=sideband')).toEqual(['codex.live_sideband']);
-    expect(shown('/v1/batches/batch_7:cancel')).toContain('xai.batch_cancel');
-    expect(shown('/v1/live/rtc_client_call/extra')).toEqual([]);
-    expect(shown('/v1/live/{call_id}')).toEqual(['codex.live_sideband']);
-
-    // Evidence comes from the capability catalogue, never a page-local route list; only routes without
-    // tested evidence are flagged in the table itself.
-    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
-    for (const { id, row } of rendered) {
-      const claimed = evidence.get(id) ?? null;
-      expect(row.querySelector('[popover] [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id).toBe(claimed);
-      expect(row.querySelector('[data-route-markers] [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id)
-        .toBe(claimed === 'tested' ? null : claimed);
-    }
-    expect(catalog.querySelectorAll('[data-route-markers] [data-route-evidence]').length).toBeGreaterThan(0);
-
-    const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
-    expect(xai.querySelector('[data-route-scope="surface:xai"]')?.getAttribute('data-route-authority')).toBe('team-shared');
-    expect(xai.querySelector('[data-route-scope="surface:grok"]')?.getAttribute('data-route-authority')).toBe('owner-checked');
-    expect(catalog.querySelectorAll('[data-route-upstream] [data-visible-row-filter-input]')).toHaveLength(catalog.querySelectorAll('[data-route-upstream]').length);
-    expect(catalog.querySelector('[data-visible-row-filter-scope="page"]')).not.toBeNull();
-    expect(catalog.textContent).toContain('/v1/batches/{batch_id}');
-    expect(catalog.textContent).not.toContain('(?![^/]*%2[fF])');
-    expect(catalog.textContent).not.toContain('[^/]{1,200}');
-    expect(catalog.querySelectorAll('table tbody tr')).toHaveLength(catalog.querySelectorAll('[data-route-id]').length);
   });
 
   it("explains each access choice in product language before it is granted", async () => {
@@ -1086,16 +839,6 @@ describe("Dashboard", () => {
     expect(requestAuditReads.fired).toBeGreaterThan(0);
     expect(keysDocument.querySelectorAll("[data-key-id]")).toHaveLength(3);
 
-    const setupResponse = await adminDashboardResponse({
-      env,
-      url: new URL("https://admin.example.test/admin?view=setup"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-28T12:00:00.000Z"),
-      requestId: "req_setup_filter",
-      loadCodexAccount: async () => softFailAccount
-    });
-    const setupHtml = await setupResponse.text();
-    expect(new JSDOM(setupHtml).window.document.querySelector('input[name="q"][aria-label="搜索账号或密钥"]')).not.toBeNull();
   });
 
   it("uses one exact-filtered request inventory and does not chart without a Responses plan", async () => {
@@ -1149,7 +892,7 @@ describe("Dashboard", () => {
 
     const overview = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=overview&range=7d"),
+      url: new URL("https://admin.example.test/admin?view=inbox&range=7d"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_shell_a",

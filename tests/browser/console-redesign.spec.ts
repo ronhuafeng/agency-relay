@@ -49,24 +49,6 @@ test('a changed read waits for an open policy editor even without a changed fiel
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
-test('upstream tabs retain exact hash, independent filters and keyboard selection', async ({page, worker}) => {
-  worker.seedAdminLayouts();
-  await page.goto('/admin?view=routes#route-upstream-grok_cli');
-  await expect(page.getByRole('tab',{name:'Grok',exact:true})).toHaveAttribute('aria-selected','true');
-  await expect(page.locator('[data-route-upstream="chatgpt"]')).toBeHidden();
-  await page.getByRole('tab',{name:'ChatGPT',exact:true}).click();
-  const codex=page.locator('[data-route-upstream="chatgpt"]');
-  await codex.getByRole('searchbox').fill('/backend-api/codex/responses');
-  await page.getByRole('tab',{name:'OpenAI',exact:true}).click();
-  await page.getByRole('tab',{name:'OpenAI',exact:true}).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('tab',{name:'ChatGPT',exact:true})).toBeFocused();
-  await expect(codex.getByRole('searchbox')).toHaveValue('/backend-api/codex/responses');
-  await expect(codex.locator('[data-route-id="codex.responses"]')).toBeVisible();
-  await expect(codex.locator('[data-route-id="codex.models"]')).toBeHidden();
-  expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);
-});
-
 test('member creation opens on demand and cancel preserves its safe draft', async ({page, context, worker}) => {
   await authenticate(context,worker,'member');
   await page.goto('/admin?area=me&view=keys&key=member-key');

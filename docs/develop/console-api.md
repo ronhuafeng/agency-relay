@@ -20,30 +20,28 @@ This map starts at the browser. It covers calls made by the website, including n
 
 | View or selection | Server read | Available decision |
 | --- | --- | --- |
-| `home` | `readMemberAccess`, personal `listDelegatedServices`, `readRuntimeMemberInstallations` and usable personal Codex connection presence | Choose a service, find a blocked prerequisite, inspect a recent request or switch responsibility. The tool summary has only ID, label and state. |
-| `keys`, optional `key` for detail or `client` for an editable creation choice and optional personal Codex `connection` | `readMemberAccess`, personal `readActivePersonalConnections` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. Recheck the owner and availability. Never silently substitute another connection. |
-| `keys&key=…&receipts=…`, optional `before` | `readKeyReceipts` | See the dated accounting result for one key. |
-| `setup`, optional `client` and `key` | Public templates. Only an explicit key reads `readMemberAccess` to validate scope and current bindings. | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
-| `credits` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |
-| `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily`, filtered report context from `queryUsageCoverage` and an independent `listSurfaceCreditStates` | Inspect a bounded range, model and measurement coverage alongside this month’s remaining credits. Opening credit details preserves the range, model and export query. |
-| `integrations`, optional `installation`, `section` and `consent` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Retain the selected registration across navigation. Preserve revocation when access disappears. |
+| `home` | `loadMemberHome`: attention in the member's scope (`readAttention`), service availability and allowance, recent records | Act on what stopped the member's keys, see each service's state and the latest records. |
+| `catalog` | The shared operations catalog (`loadCatalogPage`) in member scope: services the owner's live keys reach, records of the owner only | Find an operation, whether it can be called now and why not, and the owner's latest result. |
+| `timeline`, optional `key`, `kind`, `window`, `entry` | `loadMemberTimeline`: the owner's changes, denials and requests, and a shared connection only as the service it affected | Read what changed and what was refused, newest first. |
+| `requests`, optional `key`, `result`, `day`, `request`, `record`, `before` | `readMemberRequests`, scoped to the owner in SQL | Inspect one request and its charged admission. |
+| `usage`, optional `range`, `q` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily`, `queryUsageCoverage` and an independent `listSurfaceCreditStates` | Inspect a bounded range and its measurement coverage alongside this month's remaining credits. |
+| `keys`, optional `key` for detail, `client` for a creation or configuration choice and personal Codex `connection` | `readMemberAccess`, personal `readActivePersonalConnections` | Inspect the exact key, its bindings, eligibility and replacement, and write a client's files locally; the held key stays in the browser. Never silently substitute another connection. |
 | `credentials` | `readPersonalSubscriptions` | Manage personal ChatGPT credentials and their affected keys. |
+| `integrations`, optional `installation`, `section` and `consent` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Retain the selected registration across navigation. Preserve revocation when access disappears. |
 
 **Organization scope.** `GET /admin?view=…` uses [dashboard selection](../../src/console/dashboard.ts) and [loadDashboard](../../src/console/dashboard-data.ts). Each view accepts exactly the fields its row in the [page grammar](../../src/console/admin-location.ts) lists; the console writes every organization link from that grammar. A field the selected view does not accept is a malformed address (400), like an unknown or repeated field.
 
 | View | Server reads | Available decision |
 | --- | --- | --- |
+| `inbox` (default), optional `range` | `loadInbox`: `readAttention`, request totals from `request_audit_daily` and `admission_denials`, the latest changes | See what needs action with its impact and one action each, and whether traffic is healthy. |
 | `search&q=…` | Parallel person, credential and exact request lookups via `dashboardPeoplePage`, `listCredentials` and `readRequestHistory` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
-| `overview` | `dashboardInventoryCounts`, `queryRequestAttemptState`, daily usage and daily request observations, the credential list | Triage exceptions and drill into matching records or credentials. |
-| `people` | `dashboardPeoplePage`, selected user, key page and exact key, credit states, owner, assigned service impact, xAI access and eligible credentials | Identify a person or service before editing identity, ownership, grants, keys or limits. |
-| `setup` | Active key page, owners, exact key and target member access | Choose an exact client and key, compare task evidence and replacement eligibility. |
-| `credentials`, optional `credential={capability_source}:{id}` | `listCredentials`, issuance defaults or linked keys, retirement, selected credential usage and daily settings | Connect, inspect, configure defaults, migrate or retire. |
-| `runtime` | `readRuntimeAdmin` | Manage installation, members and Feishu tools under the current revision. |
-| `credit-policy` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
-| `requests` | `readRequestHistory`, `readCompletionTime` | Inspect filtered requests and the eligible duration sample. |
+| `people`, optional `person`, `key`, `task`, `tab=defaults`, `kind`, `q`, paging | `loadPeople`: the account list with today's requests and refusals, the account page, the key page (with the `configure-client` task) and the organization defaults tab | Identify an account or key before editing identity, ownership, grants, keys, limits or organization defaults. |
+| `credentials`, optional `credential={capability_source}:{id}`, `task` | `loadConnectionList`, `loadConnectionDetail`, issuance defaults or linked keys, retirement, usage and daily settings | Connect, test, inspect impact and timeline, configure defaults, migrate or retire. |
+| `catalog`, optional `credential`, `by=source`, `q`, `state`, `coverage=all`, `op` | `loadCatalogPage`: operation records and service denials in scope, the connection's latest test, upstream sources with egress and their tests | Find what each operation can do through a connection, test a connection, and choose or test an origin's egress. |
+| `runtime` | `readRuntimeAdmin`, `readToolObject` | Manage installation, members and Feishu tools under the current revision. |
+| `timeline`, optional `subject`, `kind_filter`, `window`, `entry` | `loadTimelinePage`: changes, connection tests, denials and request failures merged by day | Read what changed, by whom, and what was refused or failed around it, for one object or the organization. |
+| `requests` | `readRequestHistory`, `readCompletionTime`, `readRequestSummary`, `readRequestFilterChoices` | Inspect filtered requests, their result mix and the eligible duration sample. |
 | `usage` | Organization usage readers with shared credential breakdown | Compare by credential, user or model and export the same measurements. |
-| `routes` | `listExecutionPlans`, `queryRouteRecentOutcomes`, the egress policy | Review supported routes and recent results. |
-| `control-audit` | `readControlAudit` | Inspect management activity, optionally for one subject. |
 
 **Additional browser calls.** [Console HTTP](../../src/console/http.ts), [control HTTP](../../src/control/http.ts), [browser recovery](../../src/console/client/recovery.ts) and [credential updates](../../src/console/client/credential-status.ts) own these transports.
 
@@ -63,7 +61,6 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | --- | --- |
 | GET and POST `/login`, GET `/login/callback`, GET and POST `/logout` | [Feishu sign-in](../../src/console/login.ts), return to a permitted read, exit browser session. |
 | `P/keys`, `P/keys/revoke-all`, `P/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. A console form receives a document; any other caller receives JSON. The [member key route table](../../src/console/member-routes.ts) owns these addresses. |
-| `P/keys/{key}/receipts` | Lookup by request identifier. This POST is a lookup. |
 | `/me/credentials/{connect,complete,cancel}`, `/me/credentials/{credential}/{reconnect,disconnect}` | Personal credential handoff and affected-key review. |
 | GET `/runtime/authorize`, GET and POST `/runtime/consent/{decision}` | [Client consent](../../src/runtime/authorization.ts) initiated externally. Review and allow or deny the exact client and service. |
 | `/me/ui/runtime-clients/{consent}/revoke` | Revoke the member's exact client authorization. [Runtime locations](../../src/console/runtime-location.ts) own this address and its matcher. |
@@ -82,6 +79,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | `credentials` (with `capability_source`), `credentials/{credential}/{oauth/start,oauth/complete,refresh,logout,migrate,cleanup}` | Create, authorize, maintain or retire the exact credential. |
 | `credentials/{credential}/{pause,resume,daily-usage}` | ChatGPT only: control admission, schedule or change a dated usage allowance. |
 | `runtime-installations/{installation}` | [Tool operations](../../src/runtime/console.ts) use `configure`, `rename`, `path`, `supply`, `access`, `tools` (review then apply), `enable`, `disable`, `recover` or `retire`. |
+| `catalog/{connection-test,egress-test,egress}` | Test a shared connection through the administrator's own bound key, test an origin's egress, or set or restore its egress under its current sequence. |
 
 ## Other entry points on the same host
 

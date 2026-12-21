@@ -42,8 +42,7 @@ export const DASHBOARD_TASKS = {
   "add-service": { view: "people", title: "创建服务账号" },
   "give-access": { view: "people", title: "创建密钥" },
   "configure-client": { view: "people", title: "配置客户端" },
-  "add-credential": { view: "credentials", title: "添加上游连接" },
-  "sync-configuration": { view: "setup", title: "生成配置文件" }
+  "add-credential": { view: "credentials", title: "添加上游连接" }
 } as const satisfies Record<string, { view: string; title: string }>;
 export type DashboardTask = keyof typeof DASHBOARD_TASKS;
 
@@ -70,12 +69,6 @@ export const DASHBOARD_VIEWS = {
   timeline: { title: "时间线", group: "records", fields: ["subject", "kind_filter", "window", "entry"] },
   requests: { title: "请求记录", group: "records", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
   usage: { title: "用量报告", group: "records", fields: ["range", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
-  // Retired with their pages (T6): reachable only by address until then.
-  overview: { title: "组织概览", fields: ["range"], ranged: true },
-  setup: { title: "客户端配置", fields: ["person", "task", "key", "q", "page"] },
-  "credit-policy": { title: "额度政策", fields: [] },
-  routes: { title: "服务路由", fields: [] },
-  "control-audit": { title: "管理记录", fields: ["person"] },
   search: { title: "搜索结果", fields: ["q"] }
 } as const satisfies Record<string, DashboardViewDefinition>;
 
@@ -164,7 +157,6 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("installation") !== undefined && !/^[a-z][a-z0-9-]{0,63}$/.test(raw("installation")!)
     || raw("section") !== undefined && (raw("installation") === undefined || !isRuntimeSection(raw("section")!))
     || view === "runtime" && raw("installation") === undefined && (params.has("q") || params.has("page"))
-    || view === "control-audit" && person !== undefined && (!nonblank(person) || !freeText(person))
     || raw("kind") !== undefined && !["everyone", "human", "admin", "service", "denied"].includes(raw("kind")!)
     || raw("tab") !== undefined && (raw("tab") !== "defaults" || person !== undefined)
     || raw("page_size") !== undefined && !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === raw("page_size"))
@@ -179,9 +171,8 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("op") !== undefined && !/^[a-z0-9][a-z0-9._:/-]{0,127}$/.test(raw("op")!)
     || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)
     || view === "credentials" && params.has("page") && credential === undefined
-    || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "sync-configuration" && task !== "configure-client")
+    || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "configure-client")
     || task === "configure-client" && key === undefined
-    || view === "setup" && person !== undefined && key === undefined
     || task === "give-access" && !nonblank(person)
     || (params.has("key_q") || params.has("key_page")) && !nonblank(person)
   ) throw invalidDashboardQuery();

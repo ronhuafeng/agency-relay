@@ -18,7 +18,6 @@ import { Field, KeyExpiryField, ConfirmationFallback, InventorySearchView, confi
 import { clientAccess } from "../person-access";
 import { TaskEditorIsland, PeopleCreateIsland } from "../islands";
 import { credentialChoices, ClientAccessOption } from "../access-options";
-import { capabilityView } from "../capabilities";
 import { PersonCredits } from "../person-credits";
 import { KeyPage } from "../key-detail";
 import { TaskClose } from "../task-workspace";
@@ -173,7 +172,7 @@ function AccountHead({ model, personUrl }: { readonly model: AdminDashboardPeopl
 }
 
 function GiveAccess({ model, personId, cancelHref }: { readonly model: AdminDashboardPeopleModel; readonly personId: string; readonly cancelHref: string }) {
-  const services = capabilityView.surfaces.map(access => {
+  const services = Object.values(PRODUCT_ACCESS).map(access => {
     const state = model.creditStates?.find(row => row.user_id === personId && row.surface_grant === access.grant);
     return { access, accounts: credentialChoices(model, access.id), entitled: Boolean(state && creditStateEntitlesIssuance(state)) };
   });

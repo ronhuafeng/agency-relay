@@ -171,8 +171,9 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await expect(disable).toBeFocused();
       expect(worker.status('other')).toBe('active');
       if (width < 1000) await page.locator('label[for=console-navigation-toggle]').click();
-      await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '额度政策', exact: true }).click();
-      await expect(page.locator('[data-view-role="credit-policy"]')).toBeVisible();
+      await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '成员与服务', exact: true }).click();
+      await page.getByRole('navigation', { name: '成员与服务', exact: true }).getByRole('link', { name: '组织默认额度', exact: true }).click();
+      await expect(page.locator('form[action="/admin/ui/credit-defaults"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-credits', width);
       await reachable(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name: '保存额度', exact: true }));
       await page.goto('/admin?view=credentials&task=add-credential');
@@ -271,7 +272,7 @@ test.describe('enlarged content', () => {
 for (const width of [390, 1280]) test.describe(`native confirmation prompt ${width}px`, () => {
   test.use({ viewport: { width, height: 900 }, script: false });
   test('keeps the acknowledgement and its consequence help on one line inside the viewport', async ({ page }) => {
-    for (const url of ['/admin?view=people&person=member', '/admin?view=people&person=member&key=member-key', '/admin?view=credentials&credential=chatgpt%3Afixture-codex', '/admin?view=setup&person=member&key=member-key']) {
+    for (const url of ['/admin?view=people&person=member', '/admin?view=people&person=member&key=member-key', '/admin?view=credentials&credential=chatgpt%3Afixture-codex', '/admin?view=people&person=member&key=member-key&task=configure-client']) {
       await page.goto(url);
       const boxes = await page.locator('main [data-confirmation-prompt]').evaluateAll(prompts => prompts.filter(prompt => prompt.checkVisibility()).map(prompt => {
         const check = prompt.querySelector('input[type=checkbox]')!.getBoundingClientRect();

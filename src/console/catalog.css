@@ -26,7 +26,7 @@
 .catalog-row { display:grid; grid-template-columns:minmax(0,3.4fr) minmax(0,1.1fr) minmax(0,.7fr) minmax(0,1fr) minmax(0,2.4fr); gap:var(--space-compact); align-items:center; min-height:52px; padding:var(--space-related) var(--space-section); border-top:1px solid var(--color-line-soft); }
 :is([data-catalog-by=source] .catalog-row) { grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,.5fr) minmax(0,1.2fr) minmax(0,1.9fr); }
 .catalog-columns { min-height:44px; border-top:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
-.catalog-columns .numeric,.catalog-cell.numeric { text-align:right; font-variant-numeric:tabular-nums; }
+.catalog-columns .numeric,.catalog-cell.numeric { justify-content:flex-end; text-align:right; font-variant-numeric:tabular-nums; }
 .catalog-name { min-width:0; }
 .catalog-name a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .catalog-cell { min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-control); }
@@ -64,6 +64,14 @@ details.catalog-capability>summary.catalog-group-title { display:flex; }
 
 .catalog-selection .sheet-pad>p { margin:0; }
 .catalog-selection dd.technical { white-space:pre-line; }
+.catalog-selection .sheet-pad>[data-slot=button] { align-self:flex-start; }
+
+/* A member's catalog: one service's operations under their capability groups, without folding, with
+   what the member can do now; the selected operation shows the request a client sends. */
+[data-catalog-scope=member] .catalog-row { grid-template-columns:minmax(0,4fr) minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.7fr) minmax(0,2.4fr); }
+[data-catalog-scope=member] .catalog-operations>.catalog-row>.catalog-name { padding-left:0; }
+[data-catalog-scope=member] .catalog-record { align-items:flex-start; }
+.catalog-example { margin:0; padding:var(--space-compact); overflow-x:auto; background:var(--color-secondary); border-radius:var(--rounded-control); font-family:var(--font-mono); font-size:var(--typography-technical-font-size); white-space:pre; }
 
 @container console-main (max-width:900px) {
   /* A narrow row: the operation on its own line, then its facts and record as one wrapping line. */
@@ -72,7 +80,7 @@ details.catalog-capability>summary.catalog-group-title { display:flex; }
   .catalog-cell { gap:0; }
   .catalog-columns { display:none; }
   .catalog-row>.catalog-cell:empty { display:none; }
-  .catalog-cell.numeric { text-align:left; }
+  .catalog-cell.numeric { justify-content:flex-start; text-align:left; }
   .catalog-label { position:static; width:auto; height:auto; overflow:visible; clip:auto; color:var(--color-muted-foreground); }
   .catalog-operations>.catalog-row>.catalog-name { padding-left:var(--space-content); }
   .catalog-operations>.catalog-row>.catalog-cell:nth-child(2) { padding-left:var(--space-content); }
@@ -82,4 +90,7 @@ details.catalog-capability>summary.catalog-group-title { display:flex; }
   /* The source table keeps its columns and scrolls inside its frame. */
   .catalog-table :is(th,td) { white-space:nowrap; }
   .page-grid>.catalog-selection { grid-row:3; }
+  /* The member's selection follows the filters, above the list it was chosen from. */
+  .page-grid[data-catalog-scope=member]>.catalog-selection { grid-row:2; }
+  [data-catalog-scope=member] .catalog-operations>.catalog-row>:is(.catalog-name,.catalog-cell:nth-child(2)) { padding-left:0; }
 }

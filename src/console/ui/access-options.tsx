@@ -2,7 +2,6 @@ import type { AdminDashboardPeopleModel } from "../dashboard-data";
 import { projectCredential } from "../auth-management";
 import { AccessChoiceIsland } from "./islands";
 import { SelectView } from "./forms";
-import type { SurfaceCapabilitySurface } from "../capabilities";
 import { isAdministrativeTerminal, surfaceSource } from "../../auth/credential-policy";
 import { PRODUCT_ACCESS, type ProductAccessId } from "../client-setup";
 import { profileForSurfaceGrant } from "../../plans/execution-plans";
@@ -25,14 +24,15 @@ export function credentialChoices(model: AdminDashboardPeopleModel, client: Clie
       disabled: !hasPermission || paused || isAdministrativeTerminal(credential.status)};
   }) ?? null;
 }
-export function ClientAccessOption({access, accounts, entitled, retryHref}: {readonly access: SurfaceCapabilitySurface; readonly accounts: ReturnType<typeof credentialChoices>; readonly entitled: boolean; readonly retryHref: string}) {
+export function ClientAccessOption({access, accounts, entitled, retryHref}: {readonly access: typeof PRODUCT_ACCESS[Client]; readonly accounts: ReturnType<typeof credentialChoices>; readonly entitled: boolean; readonly retryHref: string}) {
   if (accounts === null) return <div className="access-option" data-credential-read-state="unknown"><strong>{access.label}</strong><p role="alert">连接列表暂时无法读取。<a href={retryHref}>重新读取</a></p></div>;
   const hasConnection = accounts.some(account => !account.disabled);
   const unavailable = !entitled || !hasConnection;
-  const description = access.id === "xai" ? "可使用上游团队的共享资源" : "";
-  return <div className="access-option"><AccessChoiceIsland choice={{id: access.id, disabled: unavailable, accessLevel: access.accessLevel, label: access.label, badge: access.accessLevel === "selected" ? "指定访问" : null, description}} />
+  // xAI reaches the upstream team's shared resources, so it is granted only to selected members.
+  const selected = access.id === "xai";
+  return <div className="access-option"><AccessChoiceIsland choice={{id: access.id, disabled: unavailable, accessLevel: selected ? "selected" : "everyday", label: access.label, badge: selected ? "指定访问" : null, description: selected ? "可使用上游团队的共享资源" : ""}} />
     {!hasConnection ? <p className="caption">当前没有可选择的 {access.label} 上游连接。{access.id === "xai" ? <a href="#xai-access">查看连接权限</a> : null}</p> : null}
-    {!entitled ? <p className="caption" data-issuance-blocker="quota">当前额度不允许为 {access.label} 签发密钥。<a href="#credits">查看额度</a></p> : null}
+    {!entitled ? <p className="caption" data-issuance-blocker="quota">当前额度不允许为 {access.label} 创建密钥。<a href="#credits">查看额度</a></p> : null}
     {unavailable ? null : <SelectView control={{id: `select-access-${access.id}`, name: `${access.id}_credential_id`, label: `${access.label} 上游连接`, required: false, value: "", options: [{value: "", label: "选择连接", disabled: false}, ...accounts.map((account) => ({value: account.id, label: `${account.label} · ${account.status}`, disabled: account.disabled, state: account.state}))]}} />}
   </div>;
 }

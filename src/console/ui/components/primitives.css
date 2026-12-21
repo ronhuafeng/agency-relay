@@ -50,8 +50,6 @@
 [data-slot=switch-thumb] { position:relative; width:20px; height:20px; border:2px solid var(--color-foreground); border-radius:var(--rounded-none); background:var(--color-card); box-shadow:none; transition:none; translate:none; }
 [data-slot=switch-thumb][data-state=checked] { transform:translateX(20px); background:var(--color-foreground); }
 [data-slot=switch-thumb][data-state=unchecked] { transform:translateX(0); background:var(--color-card); }
-.status-switch-control { display:flex; align-items:center; gap:var(--space-control); min-height:var(--control-target); }
-.status-switch-control [data-slot=label] { min-height:var(--control-target); cursor:pointer; }
 [data-slot=table-container] { min-width:0; }
 [data-slot=table] { border-collapse:collapse; }
 [data-slot=table-cell] { white-space:normal; }

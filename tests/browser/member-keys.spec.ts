@@ -356,14 +356,28 @@ test('key identity, status and dates stay intact across the navigation and inven
 
 test('members can inspect potential upstream operations without creating a key or invoking a provider', async ({page, worker}) => {
   await page.setViewportSize({width:390,height:844});
-  await page.goto('/admin?area=me&view=home');
-  const catalog = page.locator('[data-surface-capability-view]');
-  await catalog.locator(':scope > summary').click();
-  const cell = catalog.locator('[data-capability-id="room_files"] [data-surface-cell="codex"]');
-  await expect(cell.locator('[data-route-personal-only]')).toBeVisible();
-  await cell.locator('summary').click();
-  await expect(cell.locator('code').first()).toHaveText('POST /backend-api/messaging/rooms/{room}/files');
-  await expect(catalog.locator('[data-capability-id="audio_translation"] [data-surface-cell="codex"]')).toHaveAttribute('data-capability-evidence', 'exploratory');
-  await expect(catalog.getByRole('link',{name:'查看路由'})).toHaveCount(0);
+  await page.goto('/admin?area=me&view=catalog');
+  await expect(page.locator('[data-catalog-scope="member"]')).toBeVisible();
+  const keys = worker.countKeys();
+  await page.locator('[data-operation="codex.responses"]').getByRole('link').click();
+  await expect(page).toHaveURL(/area=me&view=catalog&op=codex.responses/);
+  const selection = page.locator('[data-selected-operation="codex.responses"]');
+  await expect(selection).toBeVisible();
+  await expect(selection.locator('.technical').first()).toHaveText('POST /backend-api/codex/responses');
+  await expect(selection.locator('[data-example] code')).toBeVisible();
+  // The member's catalog never links into the organization's administration pages.
+  await expect(page.locator('main a[href^="/admin?view="]')).toHaveCount(0);
+  expect(worker.countKeys()).toBe(keys);
   expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
+});
+
+test('a member cannot start an organization connection test or egress change', async ({page, worker}) => {
+  await page.goto('/admin?area=me&view=catalog');
+  await expect(page.locator('main [data-action="connection-test"],main [data-action="egress-test"],main [data-action="egress-change"]')).toHaveCount(0);
+  const status = await page.evaluate(async () => (await fetch('/me/verification', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'L1', upstream: 'chatgpt', egress: 'direct', confirm: true})
+  })).status);
+  expect(status).toBe(403);
+  expect(worker.requests.some(request => request.path.startsWith('/backend-api/'))).toBe(false);
 });

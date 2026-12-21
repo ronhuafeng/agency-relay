@@ -2,11 +2,14 @@ import { test, expect, expectNoPageOverflow } from "./fixtures";
 
 for (const script of [true, false]) test.describe(`table keyboard access, script ${script}`, () => {
   test.use({script, viewport: {width: 768, height: 900}});
-  for (const view of ["requests", "routes"] as const) test(`${view} exposes reachable rows and uses scrolling only for wide content`, async ({page, worker}) => {
+  for (const view of ["requests", "catalog-source"] as const) test(`${view} exposes reachable rows and uses scrolling only for wide content`, async ({page, worker}) => {
     if (view === "requests") worker.seedRequestHistory();
-    await page.goto(`/admin?view=${view}`);
-    const region = page.getByRole("region", {name: view === "requests" ? "保留的请求记录" : /的路由$/, exact: true}).first();
-    await expect(region).toHaveAttribute("data-slot", "table-container");
+    await page.goto(view === "requests" ? "/admin?view=requests" : "/admin?view=catalog&by=source");
+    // The upstream source table is the catalog's wide content; its scroller is the table's own parent.
+    const region = view === "requests"
+      ? page.getByRole("region", {name: "保留的请求记录", exact: true}).first()
+      : page.getByRole("region", {name: "上游来源与出口", exact: true}).locator("table").locator("xpath=..");
+    if (view === "requests") await expect(region).toHaveAttribute("data-slot", "table-container");
     const geometry = await region.evaluate(element => ({
       clientWidth: element.clientWidth, scrollWidth: element.scrollWidth,
       parentWidth: element.parentElement?.clientWidth,

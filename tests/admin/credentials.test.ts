@@ -147,7 +147,7 @@ describe("credential linked access", () => {
     expect(new JSDOM(second.html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     const beyond = await f.render("&credential=grok%3Atwin&page=3");
     expect(beyond.html).toContain('data-empty="page"');
-    expect(beyond.html).not.toContain('data-empty="none"');
+    expect(linkedSection(beyond.html)).not.toContain('data-empty="none"');
     expect(new JSDOM(linkedSection(beyond.html)).window.document.querySelector("[data-linked-keys]")?.getAttribute("data-linked-keys")).toBe("65");
     expect(f.load).not.toHaveBeenCalled();
   });

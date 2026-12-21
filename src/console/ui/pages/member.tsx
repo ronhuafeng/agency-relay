@@ -12,7 +12,7 @@ import { Button } from "../components/button";
 import { ConfirmationFallback } from "../fields";
 import { CopySecretIsland, MemberKeyFormIsland, TaskEditorIsland } from "../islands";
 import { type CheckControl, type SelectControl } from "../models";
-import { SyncTask } from "./setup";
+import { SyncTask } from "../key-detail";
 import { Badge } from "../components/badge";
 import { InfoPopover } from "../components/info-popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
@@ -141,7 +141,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
     <section className="sheet member-key-inventory" id={SECTION.memberKeyInventory} tabIndex={-1} aria-labelledby="member-key-title" data-member-key-collection={memberHref("keys")}>
       <header className="sheet-head"><h2 id="member-key-title">{scope.service ? "密钥" : "我的密钥"}</h2>
         <div className="member-key-header-actions">{live !== null ? <span className="caption">{formatNumber(live)} / {formatNumber(KEY_FAMILY_CAP)}</span> : null}
-          <Button asChild><a href="#member-key-form" data-member-create-toggle aria-controls="member-key-create-row" aria-expanded="true" aria-label="签发密钥"><Icon name="keys"/>签发密钥</a></Button>
+          <Button asChild><a href="#member-key-form" data-member-create-toggle aria-controls="member-key-create-row" aria-expanded="true" aria-label="创建密钥"><Icon name="keys"/>创建密钥</a></Button>
         </div>
       </header>
       {staleConnection && <p className="sheet-pad" role="alert">此连接已失效或无法读取。<a href={memberHref("credentials")}>重新选择个人订阅</a></p>}

@@ -122,6 +122,28 @@ describe("timeline", () => {
     expect(touched?.getAttribute("href")).toContain("team");
   });
 
+  it("tells two connections with one name apart by the object each change links to, and never renders other details", async () => {
+    const { db, env } = setup();
+    seedCredential(db, { id: "conn-a", capability_source: "grok", label: "同名连接" });
+    seedCredential(db, { id: "conn-b", capability_source: "grok", label: "同名连接" });
+    for (const [id, credential] of [["chg_a", "conn-a"], ["chg_b", "conn-b"]] as const) {
+      db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, action, result, meta, subjects)
+        VALUES (?, '2026-12-21T08:00:00.000Z', 'admin_secret', 'xai_access.grant', 'ok', ?, ?)`)
+        .run(id, JSON.stringify({ user_id: "wang", credential_id: credential, never_render: "private-canary" }),
+          JSON.stringify([["user", "wang"], ["credential", credential]]));
+    }
+    const linked = async (entry: string) => {
+      const page = await open(env, `?view=timeline&subject=user:wang&entry=${entry}`);
+      expect(page.documentElement.outerHTML).not.toContain("private-canary");
+      return [...page.querySelectorAll(".timeline-selection .value-rows a")].map(link => link.getAttribute("href")).filter(href => href?.includes("conn-"));
+    };
+    const [a, b] = [await linked("chg_a"), await linked("chg_b")];
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(1);
+    expect(a[0]).toContain("conn-a");
+    expect(b[0]).toContain("conn-b");
+  });
+
   it("narrows to one object and offers the way back to all objects", async () => {
     const { env } = setup();
     const page = await open(env, "?view=timeline&subject=user:wang");

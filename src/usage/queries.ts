@@ -254,53 +254,6 @@ export async function queryClientVerification(env: Env, userId: string): Promise
   return result.results ?? [];
 }
 
-export interface DailyRequestObservation {
-  day: string;
-  observed: number;
-  failed: number;
-}
-
-/** Retained requests and failures per UTC day of a finite range, from request_audit_daily:
- * a few rows per day, whatever the traffic. */
-export async function queryDailyRequestObservations(env: Env, range: { from: string; to: string }): Promise<DailyRequestObservation[]> {
-  const result = await env.DB.prepare(`SELECT day, SUM(requests) AS observed,
-      SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
-    FROM request_audit_daily WHERE day >= ? AND day <= ?
-    GROUP BY day ORDER BY day`)
-    .bind(range.from, range.to).all<DailyRequestObservation>();
-  return result.results;
-}
-
-export interface RouteRecentOutcome {
-  plan_id: string;
-  last_success_at: string | null;
-  last_failure_at: string | null;
-}
-
-/**
- * The latest success and failure of each named route. Two index seeks per route
- * (idx_request_audit_plan_status_created), independent of retained audit size.
- */
-export async function queryRouteRecentOutcomes(env: Env, planIds: readonly string[]): Promise<RouteRecentOutcome[]> {
-  if (planIds.length === 0) return [];
-  const result = await env.DB.prepare(
-    `SELECT
-       routes.value AS plan_id,
-       (SELECT created_at FROM request_audit
-         WHERE plan_id = routes.value AND status = 'ok'
-         ORDER BY created_at DESC LIMIT 1) AS last_success_at,
-       (SELECT created_at FROM request_audit
-         WHERE plan_id = routes.value AND status = 'error'
-         ORDER BY created_at DESC LIMIT 1) AS last_failure_at
-     FROM json_each(?) AS routes`
-  ).bind(JSON.stringify(planIds)).all<RouteRecentOutcome>();
-  return (result.results ?? []).map(row => ({
-    plan_id: String(row.plan_id ?? ""),
-    last_success_at: stringOrNull(row.last_success_at),
-    last_failure_at: stringOrNull(row.last_failure_at)
-  }));
-}
-
 /**
  * Attempt state of each route over a finite UTC day range. Counts, mean latency and upstream
  * statuses come from request_audit_daily (rows per day × route × status × upstream status);

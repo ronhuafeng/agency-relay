@@ -11,7 +11,3 @@ export function PathSegments({ path }: { readonly path: string }) {
   return <Segments parts={path.split(/(?=\/)/)}/>;
 }
 
-/** An email or dotted name wraps only before "@" and after ".". */
-export function AddressSegments({ address }: { readonly address: string }) {
-  return <Segments parts={address.split(/(?=@)|(?<=\.)/)}/>;
-}
