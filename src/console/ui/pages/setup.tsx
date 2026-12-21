@@ -59,7 +59,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const key = model.selectedKey;
   const person = model.users.find(user=>user.id===model.selectedPersonId);
   if (!key || !person) return <Card className="workspace-section" data-setup-missing=""><div className="task-card-head"><h2>没有这个密钥</h2><TaskClose href={closeHref} label="收起密钥配置"/></div><p className="caption">这个账号没有这个密钥。</p></Card>;
-  const files = configurationTargets(key.scopes);
+  const files = configurationTargets(key.grants);
   const expired = keyIsExpired(key,model.nowMs);
   const justCreated = (model.mutationFlash?.kind==="key_created" || model.mutationFlash?.kind==="key_replacement_created") && model.mutationFlash.key_id===key.id;
   const subject = adminHref("people", {person: person.id});
@@ -80,7 +80,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unknown:"未知"};
   const checks = model.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
-  const xaiIncluded = key.scopes.includes("surface:xai");
+  const xaiIncluded = key.grants.includes("surface:xai");
   const bindingState = (replaceable: boolean | null) => replaceable === null ? "unknown" : replaceable ? "replaceable" : "blocked";
   const preflight = [
     {fact:"account", state:person.status === "active" ? "active" : "disabled", label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
@@ -110,7 +110,7 @@ export function SetupPage({model}: {readonly model: SetupPageModel}) {
   const nextHref = model.keyPage.hasNext ? inventoryUrl(model.canonicalUrl,{page:String(model.keyPage.page+1)},"setup-list") : null;
   const pickerControl: SetupKeyInventoryControl = {selectedId:model.selectedKeyId,search:inventorySearchControl(model.canonicalUrl,"q","page","搜索账号或密钥","setup-list"),page:model.keyPage.page,previousHref,nextHref,choices:model.keys.map(key=>{
     const person = model.users.find(user=>user.id===key.user_id);
-    return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id))+(person?.account_kind==="service" && model.users.some(other=>other.id!==person.id && personLabel(other)===personLabel(person)) ? " · "+person.id : ""),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(key.scopes).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
+    return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id))+(person?.account_kind==="service" && model.users.some(other=>other.id!==person.id && personLabel(other)===personLabel(person)) ? " · "+person.id : ""),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(key.grants).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
   })};
   const selectedPerson = model.users.find(person=>person.id===model.selectedPersonId);
   return <section aria-label="连接客户端" className="setup-workspace" data-view-role="setup" id="setup-detail" tabIndex={-1}>

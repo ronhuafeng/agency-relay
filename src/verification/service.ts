@@ -202,7 +202,7 @@ export async function verification(
         apiKey.user_id !== actor.id ||
         apiKey.status !== "active" ||
         apiKey.expires_at <= deps.now().toISOString() ||
-        !apiKey.scopes.includes(choice.grant)
+        !apiKey.grants.includes(choice.grant)
       )
         throw forbidden();
       context.verification = {

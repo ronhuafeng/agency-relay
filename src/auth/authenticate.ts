@@ -52,7 +52,7 @@ export async function authenticateEndUser(
     throw new HttpError(401, "API key expired", "authentication_error", "api_key_expired");
   }
 
-  if (!candidate.apiKey.scopes.includes(authorization.requiredSurfaceGrant)) {
+  if (!candidate.apiKey.grants.includes(authorization.requiredSurfaceGrant)) {
     throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
   }
 
@@ -78,7 +78,7 @@ export function assertIssuableSurfaceGrants(grants: string[]): string[] {
   if (grants.length === 0) {
     throw new HttpError(
       400,
-      "Scopes must be a non-empty list of surface:<surface> grants",
+      "Surface grants must be a non-empty list of surface:<surface> grants",
       "invalid_request_error",
       "missing_surface_grants"
     );

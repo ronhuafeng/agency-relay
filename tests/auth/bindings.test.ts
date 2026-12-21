@@ -18,7 +18,7 @@ describe("API key Surface Credential bindings", () => {
       user_id: "user_binding",
       name: "Workstation",
       action: "key.create",
-      scopes: ["surface:codex", "surface:grok", "surface:xai"],
+      grants: ["surface:codex", "surface:grok", "surface:xai"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [
         { surface_grant: "surface:codex", credential_id: "auth_a" },
@@ -41,7 +41,7 @@ describe("API key Surface Credential bindings", () => {
       name: "Workstation replacement",
       action: "key.replace.create",
       family_id: first.family_id!,
-      scopes: ["surface:codex", "surface:grok", "surface:xai"],
+      grants: ["surface:codex", "surface:grok", "surface:xai"],
       expires_at: "2099-01-01T00:00:00.000Z",
       copy_bindings_from_api_key_id: first.id
     }, NOW);
@@ -61,7 +61,7 @@ describe("API key Surface Credential bindings", () => {
       user_id: "user_binding",
       name: "Service",
       action: "key.create",
-      scopes: ["surface:grok", "surface:xai"],
+      grants: ["surface:grok", "surface:xai"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [
         { surface_grant: "surface:grok", credential_id: "sub_a" },
@@ -92,7 +92,7 @@ describe("API key Surface Credential bindings", () => {
       user_id: "user_binding",
       name: "Unlimited",
       action: "key.create",
-      scopes: ["surface:codex"],
+      grants: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex", credential_id: "auth_a" }]
     }, NOW);
@@ -105,7 +105,7 @@ describe("API key Surface Credential bindings", () => {
       user_id: "user_binding",
       name: "Unavailable",
       action: "key.create",
-      scopes: ["surface:codex"],
+      grants: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex", credential_id: "auth_a" }]
     }, NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
@@ -122,7 +122,7 @@ describe("API key Surface Credential bindings", () => {
         user_id: "user_binding",
         name: "Partial",
         action: "key.create",
-        scopes: ["surface:codex", "surface:grok"],
+        grants: ["surface:codex", "surface:grok"],
         expires_at: "2099-01-01T00:00:00.000Z",
         selections
       }, NOW)).rejects.toMatchObject({ code: "invalid_credential_bindings" });
@@ -137,7 +137,7 @@ describe("API key Surface Credential bindings", () => {
       user_id: "user_binding",
       name: "Wrong account type",
       action: "key.create",
-      scopes: ["surface:codex"],
+      grants: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex", credential_id: "sub_a" }]
     }, NOW)).rejects.toMatchObject({ code: "invalid_credential" });

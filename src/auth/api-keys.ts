@@ -87,7 +87,7 @@ export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(),
     name: row.name ?? null,
     key_prefix: row.key_prefix,
     status: row.status,
-    scopes: row.scopes,
+    scopes: row.grants,
     family_id: row.family_id ?? null,
     expires_at: row.expires_at,
     last_used_at: row.last_used_at,
@@ -98,12 +98,12 @@ export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(),
 
 export async function listMemberKeys(env: Env, userId: string, now = new Date()): Promise<PublicApiKey[]> {
   const result = await env.DB.prepare(
-    `SELECT k.id, k.user_id, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS scopes, k.name, k.family_id, k.expires_at,
+    `SELECT k.id, k.user_id, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.name, k.family_id, k.expires_at,
             k.last_used_at, k.created_at, k.revoked_at, u.status AS owner_status
      FROM api_keys AS k JOIN users AS u ON u.id = k.user_id
      WHERE k.user_id = ?
      ORDER BY k.created_at, k.id`
-  ).bind(userId).all<Omit<ApiKeyRow, "key_hash" | "scopes"> & { scopes: string; owner_status: string }>();
+  ).bind(userId).all<Omit<ApiKeyRow, "key_hash" | "grants"> & { grants: string; owner_status: string }>();
   return (result.results ?? []).map(row => publicApiKey(withKeyGrants(row), now, row.owner_status));
 }
 
@@ -130,7 +130,7 @@ export async function issueMemberKey(
   return commitIssuedKey(env, actor, {
     user_id: userId,
     name: normalizeKeyName(input.name),
-    scopes: grants,
+    grants,
     expires_at: resolveKeyExpiry(input.expires_at, now),
     selections,
     personal_codex_id: personal ?? undefined,
@@ -226,7 +226,7 @@ export async function commitIssuedKey(
     user_id: string;
     key_id?: string;
     name: string | null;
-    scopes: string[];
+    grants: string[];
     expires_at: string;
     family_id?: string;
     selections?: readonly SurfaceCredentialSelection[];
@@ -240,7 +240,7 @@ export async function commitIssuedKey(
   const user = await getUser(env, input.user_id);
   if (!user) throw userNotFound();
   if (user.status !== "active") throw userInactive();
-  const grants = assertIssuableSurfaceGrants(input.scopes);
+  const grants = assertIssuableSurfaceGrants(input.grants);
   await assertIssuanceEntitlement(env, input.user_id, grants, now);
   if (input.copy_bindings_from_api_key_id) {
     await assertCopiedBindingsUsable(env, input.copy_bindings_from_api_key_id, grants, actor, input.user_id);
@@ -256,7 +256,7 @@ export async function commitIssuedKey(
     actor,
     key_prefix: prefix,
     key_hash: await hmacSha256Hex(env.API_KEY_HASH_PEPPER, plaintext),
-    scopes: grants,
+    grants,
     name: input.name,
     family_id: input.family_id,
     expires_at: input.expires_at,
@@ -266,7 +266,7 @@ export async function commitIssuedKey(
     audit: (keyId) => auditStatement(env, actor, input.action, keyId, {
       user_id: input.user_id,
       key_prefix: prefix,
-      scopes: grants.join(","),
+      surface_grants: grants.join(","),
       expires_at: input.expires_at,
       ...(input.meta ?? {})
     }, now)
@@ -284,11 +284,11 @@ export async function commitReplacement(
   submissionFingerprint?: string
 ): Promise<IssuedApiKey> {
   // A key's surfaces are its binding rows; a source without any has nothing to copy.
-  if (existing.scopes.length === 0) throw replacementBindingsUnavailable();
+  if (existing.grants.length === 0) throw replacementBindingsUnavailable();
   return commitIssuedKey(env, actor, {
     user_id: existing.user_id,
     name: existing.name ?? null,
-    scopes: existing.scopes,
+    grants: existing.grants,
     expires_at: resolveKeyExpiry(expiresAt, now),
     family_id: existing.family_id,
     copy_bindings_from_api_key_id: existing.id,
@@ -336,13 +336,16 @@ export async function revokeKey(
   return { id: current.id, revoked: true, already_revoked: true, key_prefix: current.key_prefix };
 }
 
+/** The grants for a member request's surface ids (`codex`, `grok`, `xai`), as the console sends them. */
 export function memberSurfaces(values: readonly string[]): OrganizationSurface[] {
   if (values.length === 0) {
     throw new HttpError(400, "Choose at least one surface.", "invalid_request_error", "missing_surface_grants");
   }
   return assertIssuableSurfaceGrants(values.map((value) => {
-    return Object.hasOwn(PROVIDER_RELAY_PROFILES, value)
-      ? PROVIDER_RELAY_PROFILES[value as keyof typeof PROVIDER_RELAY_PROFILES].surfaceGrant : value;
+    if (!Object.hasOwn(PROVIDER_RELAY_PROFILES, value)) {
+      throw new HttpError(400, `Unknown surface: ${value}`, "invalid_request_error", "invalid_surface_grants");
+    }
+    return PROVIDER_RELAY_PROFILES[value as keyof typeof PROVIDER_RELAY_PROFILES].surfaceGrant;
   })) as OrganizationSurface[];
 }
 

@@ -108,7 +108,7 @@ stale prior owner.
 credits, usage and setup. Personal `/me` continues to select the signed-in human.
 Owners reuse the canonical name, expiry, five-family capacity, bounded replacement
 overlap and complete usable sticky-binding rules. The service's stable ID owns all
-keys, families, scopes, bindings, allowances, consumption and history; the human's
+keys, families, surface grants, bindings, allowances, consumption and history; the human's
 personal capacity and allowance are unchanged. Owners cannot select upstream IDs,
 change service identity/status, credit policy/defaults, assignment or organization audit.
 Foreign, unassigned and missing service IDs produce equivalent denial.
@@ -173,7 +173,7 @@ Users may revoke their own keys and sign out, but cannot self-deactivate. Signin
 
 [Credit operations](../operate/credits.md) owns the effective monthly policy for a user and surface: how a personal policy and the organization default resolve, what Unlimited, a finite cap, zero and Disabled mean, exhaustion, zero-charge plans and atomic admission. [Surfaces](surfaces.md#client-ingress-and-gates) lists every gate a request passes.
 
-Issuing or replacing a key requires current issuance entitlement for every requested or copied surface. Reject rather than silently omit disallowed scopes. xAI also requires a current grant to the exact connection used by the new or replacement key.
+Issuing or replacing a key requires current issuance entitlement for every requested or copied surface. Reject rather than silently omit a disallowed surface grant. xAI also requires a current grant to the exact connection used by the new or replacement key.
 
 The administrator can inspect `GET /admin/users/:id/xai-access` and conditionally set one
 connection through `PUT /admin/users/:id/xai-access/:account` with the last read

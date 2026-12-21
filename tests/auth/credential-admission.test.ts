@@ -343,7 +343,7 @@ describe("ChatGPT credential admission", () => {
     const before = preserved(f.db.sqlite);
     inject = true;
     const pending = operation === "issue" ? commitIssuedKey(f.env, OPERATOR, {
-      user_id: "owner", name: "New", scopes: [CODEX], expires_at: "2026-11-01T00:00:00.000Z",
+      user_id: "owner", name: "New", grants: [CODEX], expires_at: "2026-11-01T00:00:00.000Z",
       selections: [{ surface_grant: CODEX, credential_id: "account_a" }], action: "key.create"
     }, NOW) : operation === "replace" ? replaceMemberKey(f.env, OPERATOR, "owner", "key_a", null, NOW)
       : operation === "rebind" ? replaceApiKeySurfaceCredential(f.env, {

@@ -33,7 +33,7 @@ for (const action of ["issue", "rename", "revoke"] as const) {
       const existing = (await getApiKeyById(env, "existing"))!;
       armed = true;
       const outcome = await (action === "issue"
-        ? commitIssuedKey(env, manager, { user_id: service.id, name: "New key", scopes: ["surface:codex"], expires_at: "2026-12-01T00:00:00.000Z", selections: [{ surface_grant: "surface:codex", credential_id: "synthetic-account" }], action: "key.create" }, now)
+        ? commitIssuedKey(env, manager, { user_id: service.id, name: "New key", grants: ["surface:codex"], expires_at: "2026-12-01T00:00:00.000Z", selections: [{ surface_grant: "surface:codex", credential_id: "synthetic-account" }], action: "key.create" }, now)
         : action === "rename" ? renameMemberKey(env, manager, service.id, existing.id, "After", now)
           : revokeKey(env, manager, existing, now)).then(() => "changed", error => error.code as string);
       expect(outcome).toBe(drift === "none" ? "changed" : "console_identity_changed");

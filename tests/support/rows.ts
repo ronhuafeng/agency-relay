@@ -78,7 +78,7 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
    */
   bindings?: Record<string, string>;
   /** A key has no grant list of its own; its bindings are its grants. */
-  scopes?: never;
+  grants?: never;
 };
 
 /**

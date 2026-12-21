@@ -45,6 +45,12 @@ describe("own API key families", () => {
     });
     expect(forbidden.status).toBe(400);
 
+    // A member request names surfaces by id; a grant string is not a second spelling.
+    const grantSpelling = await call("owner@example.com", "/me/keys", "POST", { name: "First", surfaces: ["surface:codex"] });
+    expect(grantSpelling.status).toBe(400);
+    await expect(grantSpelling.json()).resolves.toMatchObject({ error: { code: "invalid_surface_grants" } });
+    expect(fixture.db.apiKeys.size).toBe(0);
+
     const created = await call("owner@example.com", "/me/keys", "POST", {
       name: "  First  ",
       surfaces: ["codex"],
@@ -154,7 +160,7 @@ describe("own API key families", () => {
     await expect(commitIssuedKey(env, actor, {
       user_id: "user_keys",
       name: "New family",
-      scopes: ["surface:codex"],
+      grants: ["surface:codex"],
       expires_at: resolveKeyExpiry(undefined, NOW),
       selections: [{ surface_grant: "surface:codex", credential_id: "codex_keys" }],
       action: "key.create"
