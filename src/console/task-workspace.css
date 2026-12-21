@@ -1,5 +1,4 @@
 /* Contextual task geometry. Tokens and Agency Relay primitives own visual values. */
-.people-workspace { min-width:0; display:block; }
 .setup-workspace { min-width:0; display:grid; gap:var(--space-content); }
 .setup-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
 .object-workspace { min-width:0; container:object-workspace / inline-size; }
@@ -9,11 +8,10 @@
 .task-head-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--space-related); min-width:0; }
 .task-head-actions>[data-slot=button] { flex:none; }
 .task-card-head>h2 { flex:1; min-width:0; overflow-wrap:anywhere; }
-.task-card-head>.task-title { font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); margin:0; }
 .setup-choice-card { display:grid; gap:var(--space-content); padding:var(--space-content); }
-.person-key-inventory { display:grid; gap:var(--space-compact); margin-top:var(--space-compact); container:member-workspace / inline-size; min-width:0; }
-.person-key-inventory .key-detail { max-width:none; margin:0; }
 .person-detail .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
+.setup-choice-card { display:grid; gap:var(--space-content); padding:var(--space-content); }
+[data-action=give-access] .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
 .setup-detail>.section-links { margin:0; }
 .runtime-collection,.runtime-detail { display:grid; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }
 .runtime-collection,.runtime-detail { container:runtime-member / inline-size; }
@@ -70,20 +68,10 @@
   .runtime-client-management dl>div { grid-template-columns:minmax(0,1fr); gap:var(--space-micro); }
 }
 /* An account row needs a full email and its state; the account task needs room for its ledgers. */
-@container object-workspace (min-width:880px) {
-  .people-object-workspace>[data-task-open=true] { grid-template-columns:minmax(300px,.65fr) minmax(0,1.55fr); }
-  /* Beside the selected account the list keeps identity and state; kind, access and managers stay in its detail. */
-  .people-object-workspace>[data-task-open=true] :is(.people-table th:nth-child(2),.people-table td[data-label=密钥授权],.account-kind,.person-owner) { display:none; }
-}
+
 @container people-index (max-width:540px) {
-  .people-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .people-toolbar .inventory-search { grid-column:1/-1; }
   .people-create-task>[data-slot=button] { white-space:normal; padding:var(--space-related); }
   .people-create-form { grid-template-columns:minmax(0,1fr); }
-}
-@container person (max-width:580px) {
-  .person-detail-head { grid-template-columns:minmax(0,1fr); }
-  .person-detail-head>.task-head-actions { justify-content:space-between; }
 }
 
 /* Runtime installations: object selection above the access and configuration workspaces. */

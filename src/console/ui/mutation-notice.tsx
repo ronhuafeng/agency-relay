@@ -32,7 +32,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   }
   if (flash?.kind === "credential_refresh_error") return <section className="panel mutation-flash" role="alert" data-mutation-flash={flash.kind}><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-error-code={flash.error_code}>{flash.message} <a href={adminHref("people", {person: flash.user_id}, "xai-access")}>查看连接权限</a></p>;
-  if (flash?.kind === "credit_default_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={adminHref("credit-policy")}>查看当前组织额度</a></section>;
+  if (flash?.kind === "credit_default_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={adminHref("people", {tab: "defaults"})}>查看当前组织额度</a></section>;
   if (flash?.kind === "service_error") return flash.action === "create" || flash.error_code === "service_name_conflict" ? null : <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "user_lifecycle_error") return <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (!flash || flash.kind === "user_create_error" || flash.kind === "credential_oauth_started") return null;
@@ -43,7 +43,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
       <div className="panel-head"><h2>组织额度已更新</h2></div>
       <p className="panel-caption">{flash.defaults.map(row=>`${productAccessLabels([row.surface_grant])[0] ?? row.surface_grant} · 每月 ${row.monthly_allowance} credits`).join("；")}。使用组织默认额度的账号受此设置影响，个人额度和已用量保持不变。</p>
-      <p className="panel-caption"><a className="action-link" data-dashboard-link="" data-quota-confirmed-read="" href={adminHref("credit-policy")}>查看当前组织额度</a></p>
+      <p className="panel-caption"><a className="action-link" data-dashboard-link="" data-quota-confirmed-read="" href={adminHref("people", {tab: "defaults"})}>查看当前组织额度</a></p>
       <p className="panel-caption" data-quota-read-guidance="">请使用上方链接读取最新额度；若刷新时提示再次提交，请取消。</p>
     </section>
   );

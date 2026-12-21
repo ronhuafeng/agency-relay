@@ -53,15 +53,14 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await page.locator('[data-user-id="layout-long"]').getByRole('link',{name:'long.person.for.console.layout.and.precise.return@example.test',exact:true}).click();
     await expect(page.locator('[data-person-detail="layout-long"]')).toBeVisible();
     await inspect(page,info,'long-person','admin');
-    await page.getByRole('link',{name:'收起账号详情',exact:true}).click();await expect(page.getByRole('searchbox',{name:'搜索邮箱、名称或 ID'})).toHaveValue('long.person');
-    await page.goto('/admin?view=people&person=member&q=member');
-    await page.getByRole('navigation',{name:'账号内容'}).getByRole('link',{name:'密钥',exact:true}).click();
+    await page.locator('.people-crumb').getByRole('link',{name:'成员与服务',exact:true}).click();await expect(page.locator('tr[data-user-id="layout-long"]')).toBeVisible();
+    await page.goto('/admin?view=people&person=member#keys');
     expect(await page.locator('section#keys').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
       const rect=link.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1&&rect.width>=44&&rect.height>=44;
     }))).toBe(true);
-    await page.getByRole('link',{name:'管理密钥 display_member'}).click();
+    await page.locator('#keys [data-key-id="member-key"] a').click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
-    await page.getByRole('link',{name:'收起密钥详情',exact:true}).click();await expect(page).toHaveURL(/person=member/);await expect(page).toHaveURL(/q=member/);
+    await page.locator('.people-crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
     await authenticate(context,worker,'member');
     for(const view of ['home','credits','usage','setup','key-detail','setup-key'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);await inspect(page,info,`member-${view}`,'member');
@@ -85,8 +84,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
 test.describe('native narrow policy and key controls',()=>{
   test.use({script:false,viewport:{width:320,height:900},colorScheme:'dark'});
   test('native policy form keeps the exact person and acknowledgement',async({page,worker},info)=>{
-    await page.goto('/admin?view=people&person=member&q=member');
-    await page.getByRole('navigation',{name:'账号内容'}).getByRole('link',{name:'额度',exact:true}).click();
+    await page.goto('/admin?view=people&person=member#credits');
     await page.locator('[data-credit-user=member][data-credit-surface=codex]').getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
     const policy=page.locator('#credit-policy-member-codex-editor');
     await policy.getByRole('spinbutton').fill('37');

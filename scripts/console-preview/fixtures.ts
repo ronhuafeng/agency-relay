@@ -101,6 +101,8 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     for (const [id, name, status] of [["service-build", "每日构建", "active"], ["service-report", "用量周报", "disabled"]]) {
       insert.run(id, null, "user", status, "service", name, stamp, stamp);
     }
+    // One service has a manager; the active one still needs one, so both list states and the attention item show.
+    db.sqlite.prepare(`INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service-report','member',1,?)`).run(stamp);
     db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at) VALUES ('preview-codex','chatgpt','团队 Codex','active',?,?)`).run(stamp, stamp);
     db.sqlite.prepare(`INSERT INTO credentials (id,capability_source,label,status,created_at,updated_at)
       VALUES ('preview-xai','grok','共享团队连接','active',?,?)`).run(stamp,stamp);

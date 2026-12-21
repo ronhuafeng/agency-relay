@@ -68,11 +68,11 @@ test('admin creates and renames the exact service, then disables and enables it 
   expect(worker.serviceIdentity(id!)?.display_name).toBe('Nightly builds renamed');
   await page.unroute(renamePath);
   const detail = page.locator('[data-person-detail]');
-  await detail.getByRole('switch', { name: /启用账号/ }).first().click();
+  await detail.getByRole('button', { name: '停用账号', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_status"]')).toHaveAttribute('data-user-status', 'disabled');
   expect(worker.status(id!)).toBe('disabled');
-  await detail.getByRole('switch', { name: /启用账号/ }).first().click();
+  await detail.getByRole('button', { name: '启用账号', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '启用账号', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_status"]')).toHaveAttribute('data-user-status', 'active');
   expect(worker.status(id!)).toBe('active');
@@ -92,10 +92,9 @@ test('admin creates and renames the exact service, then disables and enables it 
   await page.getByRole('alertdialog').getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="credit_policy"]')).toHaveAttribute('data-credit-surface', 'codex');
   expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex', monthly_allowance: 12 }]);
-  await page.getByRole('link',{name:'收起账号详情'}).click();
+  await page.locator('.people-crumb').getByRole('link',{name:'成员与服务',exact:true}).click();
   await expect(page.locator('[data-person-detail]')).toHaveCount(0);
-  await expect(page.getByRole('searchbox',{name:'搜索邮箱、名称或 ID'})).toHaveValue('Nightly');
-  await expect(page.getByRole('navigation',{name:'账号类型'}).getByRole('link',{name:'服务账号'})).toHaveAttribute('aria-current','page');
+  await expect(page.locator(`tr[data-user-id="${id}"]`)).toBeVisible();
   await expect(page.locator('[data-user-id]')).toHaveCount(1);
   await expect(page.locator('[data-user-id]')).toHaveAttribute('data-user-id', id!);
 });

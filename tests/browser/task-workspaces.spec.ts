@@ -43,25 +43,6 @@ test('an unknown creation outcome recovers the current collection without reopen
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path===action)).toHaveLength(1);
 });
 
-test('closing exact key tasks retains safe expiry drafts separately for management and configuration', async ({page,worker}) => {
-  await page.goto('/admin?view=people&person=member&key=member-key');
-  const replacement=page.locator('[data-action="replace-key"] input[name="expires_at_utc"]');
-  await replacement.fill('2026-11-11T12:30');
-  await page.getByRole('link',{name:'收起密钥详情',exact:true}).click();
-  await page.locator('[data-key-id="member-key"]').getByRole('link',{name:'管理密钥',exact:true}).click();
-  await expect(replacement).toHaveValue('2026-11-11T12:30');
-  await page.locator('[data-key-id="member-key"]').getByRole('link',{name:'配置客户端',exact:true}).click();
-  const configuration=page.locator('[data-action="create-setup-package"] input[name="expires_at_utc"]');
-  await expect(configuration).toHaveValue('');
-  await configuration.fill('2026-12-12T13:40');
-  await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();
-  await page.locator('[data-setup-key-id="member-key"] a').click();
-  await expect(configuration).toHaveValue('2026-12-12T13:40');
-  await page.getByRole('link',{name:'管理密钥',exact:true}).click();
-  await expect(replacement).toHaveValue('2026-11-11T12:30');
-  expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
-});
-
 test('local client drafts survive exact selection while held secrets and selected-key evidence stay separate',async({page,worker})=>{
   worker.seedCredentialTasks();
   await page.goto('/admin?view=setup');

@@ -107,6 +107,7 @@ describe('task-oriented console layouts',()=>{
     if (path.startsWith("/admin?view=requests")) fragments.push("#request-history");
     if (path.startsWith("/admin?view=credentials")) fragments.push("#connection-management", "#credential-detail");
     if (path.endsWith("task=add-service")) fragments.push("#add-service");
+    if (path.startsWith("/admin?view=people&person=")) fragments.push("#credits", "#keys", "#xai-access", "#identity");
     expect(fragments.length).toBeGreaterThan(0);
     for(const fragment of fragments) {
       expect(doc.querySelector(fragment)).not.toBeNull();
@@ -124,20 +125,19 @@ describe('task-oriented console layouts',()=>{
   it('preserves the selected person, key actions, policy facts and exact filtered parent',async()=>{
     const f=fixture(); const doc=await f.open('/admin?view=people&q=member&person=member');
     const detail=doc.querySelector('[data-person-detail="member"]')!;
-    expect(detail.querySelector('a[aria-label="管理密钥 display_first"]')?.getAttribute('href')).toContain('person=member');
-    expect(detail.querySelector('a[aria-label="管理密钥 display_first"]')?.getAttribute('href')).toContain('key=first');
-    const parent=new URL(doc.querySelector('a[aria-label="收起账号详情"]')!.getAttribute('href')!,'https://console.invalid');
-    expect(parent.searchParams.get('q')).toBe('member');expect(parent.searchParams.has('person')).toBe(false);
+    expect(detail.querySelector('a[aria-label$=" · display_first"]')?.getAttribute('href')).toBe('/admin?view=people&person=member&key=first');
+    // The account is its own page; its path leads back to the list.
+    expect(doc.querySelector('.people-crumb a')?.getAttribute('href')).toBe('/admin?view=people');
+    expect(doc.querySelectorAll('tr[data-user-id]')).toHaveLength(0);
     for(const surface of ['codex','grok','xai']) {
       const policy=detail.querySelector(`[data-credit-surface="${surface}"]`)!;
       expect(policy.querySelector('[data-credit-source]')?.getAttribute('data-credit-source')).toBe('organization');
-      expect(policy.querySelector('form')?.getAttribute('action')).toBe(`/admin/ui/users/member/credits/${surface}`);
+      expect(detail.querySelector(`#credit-policy-member-${surface}-editor form[data-action="credit-set"]`)?.getAttribute('action')).toBe(`/admin/ui/users/member/credits/${surface}`);
       expect(detail.querySelector(`#credit-policy-member-${surface}-editor select[name="mode"]`)?.querySelectorAll('option')).toHaveLength(3);
     }
     // Disabling a human member: the confirmation is the human-disable variant and carries its consequence details.
     expect(detail.querySelector<HTMLElement>('[data-action="user-status"]')?.dataset.nextStatus).toBe('disabled');
     expect(detail.querySelector('[data-action="user-status"]')?.getAttribute('data-confirmation-details')).toBeTruthy();
-    for(const link of detail.querySelectorAll<HTMLAnchorElement>('nav[aria-label="账号内容"] a')) expect(doc.querySelector(link.hash)).not.toBeNull();
     expect(doc.documentElement.outerHTML).not.toContain('invalid-display-only-hash');
   });
   it('carries only an eligible client into the creation form without issuing a key',async()=>{
@@ -267,20 +267,23 @@ describe('task-oriented console layouts',()=>{
     for(let i=0;i<12;i++) seedUser(f.db,{id:'service-'+String(i).padStart(2,'0'),account_kind:'service',display_name:'Build '+String(i).padStart(2,'0'),at});
     f.db.sqlite.prepare("INSERT INTO service_account_owners VALUES ('service-10','member',1,?)").run(at);
     const page=()=>f.open('/admin?view=people&kind=service&page_size=10&page=2');
-    expect((await page()).querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('管理人：member@example.com');
+    const owner=(doc:Document,id:string)=>doc.querySelector<HTMLElement>(`[data-user-id=${id}] [data-owner-state]`);
+    expect(owner(await page(),'service-10')?.textContent).toBe('服务账号 · 管理人 member@example.com');
+    expect(owner(await page(),'service-10')?.dataset.ownerState).toBe('assigned');
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='member'").run();
     const doc=await page();
-    expect(doc.querySelector('[data-user-id=service-10] .person-identity')?.textContent).toContain('member@example.com · 已停用');
-    expect(doc.querySelector('[data-user-id=service-11] .person-identity')?.textContent).toContain('管理人：未分配');
+    expect(owner(doc,'service-10')?.textContent).toBe('服务账号 · 管理人 member@example.com（已停用）');
+    expect(owner(doc,'service-10')?.dataset.ownerState).toBe('missing');
+    expect(owner(doc,'service-11')?.textContent).toBe('服务账号 · 没有管理人');
     expect((await f.open('/admin?view=people&kind=human')).querySelector('[data-user-id=service-10]')).toBeNull();
   });
   it('anchors a renamed member and maps defaults by both provider and stable connection',async()=>{
     const f=fixture();
     for(const email of ['member@example.com','renamed@example.com']){
       f.db.sqlite.prepare("UPDATE users SET email=? WHERE id='member'").run(email);
-      const identity=(await f.open('/admin?view=people&person=member')).querySelector('.person-detail-identity')!;
-      expect(identity.querySelector('h2')?.textContent).toBe(email);
-      expect(identity.querySelector('code')?.textContent).toBe('member');
+      const doc=await f.open('/admin?view=people&person=member');
+      expect(doc.querySelector('[data-person-detail="member"] .object-head h2')?.textContent).toBe(email);
+      expect(doc.querySelector('#identity .fact-list')?.textContent).toContain(email);
     }
     seedCredential(f.db,{id:'layout-grok',capability_source:'grok',label:'Display only',at});
     setDefaultCredential(f.db,'surface:xai','layout-grok',at);

@@ -26,7 +26,7 @@ export const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const
 export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
 /** Every page field, in the order a location is written after `view`. */
-export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "coverage", "installation", "section", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
+export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "coverage", "installation", "section", "person", "task", "key", "credential", "tab", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
 export type AdminField = typeof ADMIN_FIELDS[number];
 
 /** The navigation groups, in display order. */
@@ -41,6 +41,7 @@ export const DASHBOARD_TASKS = {
   "add-person": { view: "people", title: "添加成员" },
   "add-service": { view: "people", title: "创建服务账号" },
   "give-access": { view: "people", title: "创建密钥" },
+  "configure-client": { view: "people", title: "配置客户端" },
   "add-credential": { view: "credentials", title: "添加上游连接" },
   "sync-configuration": { view: "setup", title: "生成配置文件" }
 } as const satisfies Record<string, { view: string; title: string }>;
@@ -62,7 +63,7 @@ interface DashboardViewDefinition {
 /** The organization pages, in navigation order. */
 export const DASHBOARD_VIEWS = {
   inbox: { title: "待处理", group: "inbox", fields: ["range"], ranged: true },
-  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
+  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "tab", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
   credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "page"], detail: ["credential", "连接详情"] },
   catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "coverage", "op"], detail: ["op", "操作详情"] },
   runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"] },
@@ -164,7 +165,8 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("section") !== undefined && (raw("installation") === undefined || !isRuntimeSection(raw("section")!))
     || view === "runtime" && raw("installation") === undefined && (params.has("q") || params.has("page"))
     || view === "control-audit" && person !== undefined && (!nonblank(person) || !freeText(person))
-    || raw("kind") !== undefined && !["everyone", "human", "admin", "service"].includes(raw("kind")!)
+    || raw("kind") !== undefined && !["everyone", "human", "admin", "service", "denied"].includes(raw("kind")!)
+    || raw("tab") !== undefined && (raw("tab") !== "defaults" || person !== undefined)
     || raw("page_size") !== undefined && !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === raw("page_size"))
     || raw("group") !== undefined && !["credential", "user", "model"].includes(raw("group")!)
     || raw("window") !== undefined && !TIMELINE_WINDOWS.includes(raw("window")! as TimelineWindow)
@@ -177,7 +179,8 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("op") !== undefined && !/^[a-z0-9][a-z0-9._:/-]{0,127}$/.test(raw("op")!)
     || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)
     || view === "credentials" && params.has("page") && credential === undefined
-    || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "sync-configuration")
+    || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "sync-configuration" && task !== "configure-client")
+    || task === "configure-client" && key === undefined
     || view === "setup" && person !== undefined && key === undefined
     || task === "give-access" && !nonblank(person)
     || (params.has("key_q") || params.has("key_page")) && !nonblank(person)

@@ -74,12 +74,6 @@ export function CreditPolicyForm({control, initialMode = control.mode}: {readonl
     </form>
   );
 }
-export function CreditPolicySwitch({control,onEnable}: {readonly control: CreditPolicyControl; readonly onEnable: () => void}) {
-  const enhanced = useEnhanced();
-  if (control.mode === "disabled") return <Switch checked={false} disabled={!enhanced} aria-label={`${control.clientLabel} 请求准入`} onCheckedChange={onEnable}/>;
-  const warning: Confirmation = {primary: `停用 ${control.personLabel} 的 ${control.clientLabel} 请求准入？新请求立即被拒绝。`, details: "包括不计额度的操作。密钥不会被撤销。"};
-  return <form className="inline-form" method="post" action={control.action} data-action="credit-set" {...confirmationAttributes(warning)}><input type="hidden" name="person_return" value={control.personReturn}/><input type="hidden" name="mode" value="disabled"/><input type="hidden" name="confirm" value="1"/><ConfirmationFallback message={warning.primary} details={warning.details}/><Switch type="submit" checked aria-label={`${control.clientLabel} 请求准入`} data-confirm-label={`停用 ${control.clientLabel}`} data-variant="destructive"/></form>;
-}
 export function AddAccountView(_: { readonly control: AddAccountControl }) {
   const enhanced = useEnhanced();
   const [kind, setKind] = useState<CapabilitySource>(CAPABILITY_SOURCES[0]!);

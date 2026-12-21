@@ -273,10 +273,10 @@ describe("admin pages, credentials, and audit", () => {
     expect(keysPage.status).toBe(200);
     const keysHtml = await keysPage.text();
     expect(keysHtml).toContain('data-keys-admin="true"');
-    expect(keysHtml).toContain('data-person-access-summary');
+    expect(keysHtml).toContain('data-access-client="codex"');
     expect(keysHtml).toContain('data-credit-allowances="true"');
     const keysDoc = new JSDOM(keysHtml).window.document;
-    expect(keysDoc.querySelector('[data-credit-user][data-credit-surface="codex"] td:first-child [data-credit-source]')?.getAttribute("data-credit-source")).toBe("organization");
+    expect(keysDoc.querySelector('[data-credit-user][data-credit-surface="codex"] [data-credit-source]')?.getAttribute("data-credit-source")).toBe("organization");
     expect(keysHtml).toContain('task=give-access');
     expect(keysHtml).not.toContain('action="/admin/ui/keys"');
     expect(keysHtml).toMatch(/revoked|Revoke/i);
@@ -351,7 +351,7 @@ describe("admin pages, credentials, and audit", () => {
     const created = await adminForm(fixture, "https://admin.example.test/admin/ui/keys", form);
     expect(created.status).toBe(200);
     const html = await created.text();
-    expect(html).toContain('data-dashboard-view="setup"');
+    expect(html).toContain('data-dashboard-view="people"');
     expect(html).toContain('data-one-time-key="true"');
     expect(html).not.toContain('data-action="create-setup-package"');
     expect(html).toContain('data-client-setup="codex"');
@@ -363,7 +363,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain("安装到");
     const issued = [...fixture.db.apiKeys.values()].find((row) => row.user_id === user.user.id);
     expect(issued).toBeDefined();
-    expect(html).toContain(`data-dashboard-url="/admin?view=setup&amp;person=${user.user.id}&amp;key=${issued!.id}"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${user.user.id}&amp;key=${issued!.id}"`);
     expect(html).not.toContain(String(issued?.key_hash));
 
     const modelOnlyUser = await createUser(fixture, "setup-model-only@example.com");
@@ -388,7 +388,7 @@ describe("admin pages, credentials, and audit", () => {
       usage_observer: "responses",
       usage_capture: null
     }, new Date("2026-06-24T00:01:00.000Z"));
-    const nextPage = await admin(fixture, `https://admin.example.test/admin?view=setup&person=${user.user.id}&key=${issued!.id}`, { method: "GET" });
+    const nextPage = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}&key=${issued!.id}&task=configure-client`, { method: "GET" });
     const nextHtml = await nextPage.text();
     expect(nextHtml).not.toContain('data-one-time-key="true"');
     expect(nextHtml).not.toContain('data-created-token="true"');
@@ -396,7 +396,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(new JSDOM(nextHtml).window.document.querySelector('[data-local-config-sync] fieldset')?.hasAttribute('disabled')).toBe(true);
     expect(nextHtml).toContain('data-client-verification="grok"');
     expect(nextHtml).toContain('data-client-verification="grok" data-result="works"');
-    const modelOnly = await admin(fixture, `https://admin.example.test/admin?view=setup&person=${modelOnlyUser.user.id}&key=${modelOnlyKey.key.id}`, { method: "GET" });
+    const modelOnly = await admin(fixture, `https://admin.example.test/admin?view=people&person=${modelOnlyUser.user.id}&key=${modelOnlyKey.key.id}&task=configure-client`, { method: "GET" });
     expect(await modelOnly.text()).toContain('data-client-verification="grok" data-result="not-verified"');
   });
 
@@ -482,7 +482,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(revoked.status).toBe(200);
     const revokedHtml = await revoked.text();
     expect(revokedHtml).toContain(`data-key-detail="${key.key.id}"`);
-    expect(new JSDOM(revokedHtml).window.document.querySelector<HTMLElement>('.key-detail-head .key-state')?.dataset.keyState).toBe('revoked');
+    expect(new JSDOM(revokedHtml).window.document.querySelector<HTMLElement>('.object-head .key-state')?.dataset.keyState).toBe('revoked');
     expect(revokedHtml).not.toContain('data-action="replace-key"');
     expect(revokedHtml).not.toContain('data-action="revoke-key"');
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("revoked");
@@ -502,7 +502,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain('data-one-time-key');
     expect(html).toContain(`href="/admin?view=people&amp;person=${person}&amp;q=person&amp;key_page=2#keys"`);
     const replacement = [...fixture.db.apiKeys.values()].find(candidate => candidate.user_id === user.user.id && candidate.id !== key.key.id)!;
-    expect(html).toContain(`data-dashboard-url="/admin?view=setup&amp;person=${person}&amp;key=${replacement.id}"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${person}&amp;key=${replacement.id}"`);
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("active");
     expect([...fixture.db.apiKeys.values()].filter(candidate => candidate.user_id === user.user.id && candidate.status === "active")).toHaveLength(2);
   });
@@ -523,33 +523,29 @@ describe("admin pages, credentials, and audit", () => {
     expect([...fixture.db.apiKeys.values()].filter(candidate=>candidate.user_id===user.user.id)).toHaveLength(2);
   });
 
-  it.each(["valid", "external", "foreign-key", "foreign-person", "task", "page", "path"])("selects the replacement key and validates Setup return context: %s", async variant => {
+  it.each(["valid", "external", "foreign-key", "foreign-person", "task", "page", "path"])("opens the replacement key and validates the old key's return context: %s", async variant => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-return@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedCredential(fixture);
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const context = new URL(`https://admin.example.test/admin?view=setup&person=${person}&key=${key.key.id}&q=absent&page=3`);
+    const context = new URL(`https://admin.example.test/admin?view=people&person=${person}&key=${key.key.id}&key_q=absent&key_page=3`);
     if (variant === "external") context.hostname = "other.example.test";
     if (variant === "foreign-key") context.searchParams.set("key", "other");
     if (variant === "foreign-person") context.searchParams.set("person", "other");
-    if (variant === "task") context.searchParams.set("task", "sync-configuration");
-    if (variant === "page") context.searchParams.set("page", "0");
+    if (variant === "task") context.searchParams.set("task", "configure-client");
+    if (variant === "page") context.searchParams.set("key_page", "0");
     if (variant === "path") context.pathname = "/admin/ui/keys";
     const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1",key_return:context.href}));
     expect(response.status).toBe(200);
     const html = await response.text();
     const canonical = new URL(html.match(/data-dashboard-url="([^"]+)"/)![1]!.replaceAll("&amp;", "&"), "https://admin.example.test");
     const replacement = [...fixture.db.apiKeys.values()].find(candidate => candidate.user_id === user.user.id && candidate.id !== key.key.id)!;
-    expect(canonical.searchParams.get("view")).toBe("setup");
-    expect(canonical.searchParams.get("person")).toBe(user.user.id);
-    expect(canonical.searchParams.get("key")).toBe(replacement.id);
+    // The new key opens on its own page; the old key's address keeps a valid list context only.
+    expect(Object.fromEntries(canonical.searchParams)).toEqual({ view: "people", person: user.user.id, key: replacement.id });
     const accepted = variant === "valid" || variant === "task";
-    expect(canonical.searchParams.has("range")).toBe(false);
-    expect(canonical.searchParams.get("q")).toBe(accepted ? "absent" : null);
-    expect(canonical.searchParams.get("page")).toBe(accepted ? "3" : null);
-    expect(html).toContain(`data-setup-selected-key="${replacement.id}"`);
+    expect(html).toContain(`data-key-detail="${replacement.id}"`);
     expect(html).not.toContain('data-action="create-setup-package"');
     expect(html).not.toContain('data-result="works"');
     const overlap = html.match(/data-replacement-overlap="true"[\s\S]*?<\/p>/)![0];
@@ -558,7 +554,8 @@ describe("admin pages, credentials, and audit", () => {
     expect(previous.searchParams.get("view")).toBe("people");
     expect(previous.searchParams.get("person")).toBe(user.user.id);
     expect(previous.searchParams.get("key")).toBe(key.key.id);
-    expect(previous.searchParams.has("q")).toBe(false);
+    expect(previous.searchParams.get("key_q")).toBe(accepted ? "absent" : null);
+    expect(previous.searchParams.get("key_page")).toBe(accepted ? "3" : null);
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("active");
     expect(replacement.status).toBe("active");
   });
@@ -668,7 +665,8 @@ describe("admin pages, credentials, and audit", () => {
 
     const access = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}`, { method: "GET" });
     const html = await access.text();
-    expect([...new JSDOM(html).window.document.querySelectorAll('[data-credit-surface="grok"] td:nth-child(3), [data-credit-surface="grok"] td:nth-child(4) strong, [data-credit-surface="grok"] td:nth-child(5) strong')].map(node=>node.textContent)).toEqual(['2','0','2']);
+    const grokCredit = (page: string) => [...new JSDOM(page).window.document.querySelectorAll('[data-credit-surface="grok"] :is([data-credit-cap],[data-credit-used])')].map(node=>node.textContent);
+    expect(grokCredit(html)).toEqual(['每月 2','0 / 2']);
 
     seedCreditUsage(fixture.db, { user_id: user.user.id, surface_grant: "surface:grok", period_start: "2026-06-01", consumed_credits: 1 });
     const usedAccess = await admin(
@@ -677,7 +675,7 @@ describe("admin pages, credentials, and audit", () => {
       { method: "GET" }
     );
     const usedHtml = await usedAccess.text();
-    expect([...new JSDOM(usedHtml).window.document.querySelectorAll('[data-credit-surface="grok"] td:nth-child(3), [data-credit-surface="grok"] td:nth-child(4) strong, [data-credit-surface="grok"] td:nth-child(5) strong')].map(node=>node.textContent)).toEqual(['2','1','1']);
+    expect(grokCredit(usedHtml)).toEqual(['每月 2','1 / 2']);
 
     const removed = await admin(
       fixture,

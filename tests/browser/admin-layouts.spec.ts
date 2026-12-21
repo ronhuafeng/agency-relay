@@ -288,34 +288,22 @@ test('quota pending actions and stop-waiting reconcile the committed value once'
   expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
 });
 
-test('account rows stay inside their collection, beside the selected account when space permits', async ({page}) => {
-  await page.goto('/admin?view=people&person=member');
+test('account rows stay inside their collection at every width', async ({page}) => {
+  await page.goto('/admin?view=people');
   const rows = page.locator('.people-table tr[data-user-id]');
-  const access = page.locator('.people-table td[data-label=密钥授权]').first();
   await expect(rows.first()).toBeVisible();
   for (const width of [390,565,624,1000,1280]) {
     await page.setViewportSize({width,height:900});
     const clipped = await rows.evaluateAll(list => list.filter(row => {
       const container = row.closest('table')!.parentElement!.getBoundingClientRect();
-      return [...row.querySelectorAll('.person-link,.person-state')].some(node => {
+      return [...row.querySelectorAll('td')].some(node => {
         const bounds = node.getBoundingClientRect();
         return bounds.right > container.right + 1 || bounds.left < container.left - 1;
       });
     }).length);
     expect(clipped, String(width)).toBe(0);
   }
-  const list = page.locator('#people-list'), detail = page.locator('#person-detail');
-  await page.setViewportSize({width:1280,height:900});
-  let [listBox, detailBox] = [await list.boundingBox(), await detail.boundingBox()];
-  expect(detailBox!.x).toBeGreaterThanOrEqual(listBox!.x + listBox!.width);
-  expect(detailBox!.y).toBeLessThan(listBox!.y + listBox!.height);
-  await expect(access).toBeHidden();
-  await page.setViewportSize({width:390,height:900});
-  [listBox, detailBox] = [await list.boundingBox(), await detail.boundingBox()];
-  expect(detailBox!.y).toBeGreaterThanOrEqual(listBox!.y + listBox!.height);
-  await expect(access).toBeVisible();
 });
-
 test('management help fits the header and keeps the close action visible on a phone', async ({page}) => {
   await page.setViewportSize({width:390,height:820});
   await page.goto('/admin?view=control-audit');

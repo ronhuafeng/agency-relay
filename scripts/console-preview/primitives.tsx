@@ -8,7 +8,6 @@ import { InfoPopover } from "../../src/console/ui/components/info-popover";
 import { Input } from "../../src/console/ui/components/input";
 import { Label } from "../../src/console/ui/components/label";
 import { Progress } from "../../src/console/ui/components/progress";
-import { StatusSwitch } from "../../src/console/ui/components/status-switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../src/console/ui/components/table";
 import { ConfirmationFallback } from "../../src/console/ui/fields";
 
@@ -34,10 +33,6 @@ export function renderPrimitiveGallery(): string {
           </Specimen>
           <Specimen title="Badge">
             <p><Badge>neutral</Badge><Badge data-tone="ok">已启用</Badge><Badge>已停用</Badge><Badge data-key-state="active">有效</Badge><Badge data-key-state="expired">已过期</Badge><Badge data-key-state="revoked">已撤销</Badge></p>
-          </Specimen>
-          <Specimen title="StatusSwitch">
-            <form className="inline-form"><StatusSwitch enabled label="lin@example.test：启用账号" confirmLabel="停用账号" stateLabel="已启用" /></form>
-            <form className="inline-form"><StatusSwitch enabled={false} label="chen@example.test：启用账号" confirmLabel="启用账号" stateLabel="已停用" /></form>
           </Specimen>
           <Specimen title="InfoPopover">
             <InfoPopover id="gallery-help" label="说明"><p>帮助内容。</p></InfoPopover>
