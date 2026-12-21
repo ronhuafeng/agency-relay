@@ -13,6 +13,12 @@ function locked(root: HTMLElement): boolean {
     || Boolean(main?.querySelector('form[aria-busy="true"],[data-one-time-key]'));
 }
 
+/** The exact key location within the current scoped collection (member-href.ts writes `key` first). */
+function keyHref(root: HTMLElement, id: string): string {
+  return `${root.dataset.memberKeyCollection!}&key=${encodeURIComponent(id)}`;
+}
+
+/** Every toggle of the open key closes it to the collection; any other toggle opens its key. */
 function select(root: HTMLElement, id: string | null): void {
   const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-member-key-row]"));
   const selected = rows.find(row => row.dataset.memberKeyRow === id);
@@ -23,6 +29,7 @@ function select(root: HTMLElement, id: string | null): void {
   root.querySelectorAll<HTMLElement>("[data-member-key-toggle]").forEach(trigger => {
     const open = trigger.dataset.memberKeyToggle === selected?.dataset.memberKeyRow;
     trigger.setAttribute("aria-expanded", String(open));
+    trigger.setAttribute("href", open ? root.dataset.memberKeyCollection! : keyHref(root, trigger.dataset.memberKeyToggle!));
     if (open) trigger.setAttribute("aria-current", "true"); else trigger.removeAttribute("aria-current");
   });
   root.querySelectorAll<HTMLElement>("[data-key-id]").forEach(row => {
@@ -69,7 +76,7 @@ export function initializeMemberKeyRows(scope: ParentNode): void {
   listeners = new AbortController(); const signal = listeners.signal;
   document.addEventListener("click",event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const trigger = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-member-key-toggle],a[data-member-key-close],a[data-member-create-toggle],a[data-member-create-close]") : null;
+    const trigger = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-member-key-toggle],a[data-member-create-toggle],a[data-member-create-close]") : null;
     const current = inventory(); if (!trigger || !current?.contains(trigger)) return;
     event.preventDefault(); if (locked(current)) return;
     if (trigger.hasAttribute("data-member-create-toggle") || trigger.hasAttribute("data-member-create-close")) {
@@ -79,12 +86,12 @@ export function initializeMemberKeyRows(scope: ParentNode): void {
       if (!open) current.querySelector<HTMLElement>("[data-member-create-toggle]")?.focus();
       return;
     }
-    const id = trigger.dataset.memberKeyToggle ?? trigger.dataset.memberKeyClose;
+    const id = trigger.dataset.memberKeyToggle;
     const row = Array.from(current.querySelectorAll<HTMLElement>("[data-member-key-row]")).find(candidate=>candidate.dataset.memberKeyRow===id);
     if (!row) return;
-    const open = trigger.hasAttribute("data-member-key-toggle") && row.hidden;
+    const open = row.hidden;
     select(current,open ? id! : null);
-    address(current,open ? trigger.href : current.dataset.memberKeyCollection!);
+    address(current,open ? keyHref(current,id!) : current.dataset.memberKeyCollection!);
     const controls = Array.from(current.querySelectorAll<HTMLElement>("[data-member-key-toggle]"));
     if (open) {
       current.querySelectorAll<HTMLElement>("[data-member-key-focus]").forEach(control=>control.removeAttribute("data-member-key-focus"));

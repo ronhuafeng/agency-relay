@@ -1,5 +1,6 @@
 import { requestHistoryFilterOptions } from "./request-history";
 import { RequestHistoryDateRangeError } from "./request-history-query";
+import { readAttention } from "./attention";
 import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
 import { memberHref } from "./member-href";
 import { createElement, Fragment } from "react";
@@ -87,7 +88,12 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
     // (credentials), a Durable Object (runtime), a mutation response, a task or the
     // whole document handler.
     const retryable = !input.mutationFlash && !query.task && view !== "credentials" && view !== "runtime";
-    const model = await trace.readOnly("view", load, retryable);
+    // The navigation's inbox count; a failed count read shows no count, never a wrong one.
+    const [model, attentionCount] = await Promise.all([
+      trace.readOnly("view", load, retryable),
+      view === "inbox" ? undefined : readAttention(input.env, {role: "admin"}, input.now).then(attention => attention.items.length, () => undefined)
+    ]);
+    model.attentionCount = model.view === "inbox" ? model.inbox.attention.items.length : attentionCount;
     trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.

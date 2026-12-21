@@ -21,7 +21,7 @@ function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[])
 }
 function assertNoIssuance(db: ReturnType<typeof createTestD1>) {
   expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:1});
-  expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='key.replace.create'").get()).toEqual({count:0});
+  expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='key.replace.create'").get()).toEqual({count:0});
   expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_key_surface_credentials WHERE api_key_id != 'source'").get()).toEqual({count:0});
 }
 

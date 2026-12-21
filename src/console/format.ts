@@ -61,3 +61,25 @@ export function formatUsdColumn(ticks: number): string {
 
 const USAGE_SECONDS_FORMAT = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
 export function formatUsageSeconds(value: number): string { return `${USAGE_SECONDS_FORMAT.format(value)} 秒`; }
+
+/**
+ * A recent instant as a reader scans it: the time alone today, month-day and time this year,
+ * the full date otherwise. Always UTC, as every console time is.
+ */
+export function formatRecentInstant(value: string, now: Date, suffix = " UTC"): string {
+  const millis = parseIsoMillis(value);
+  if (millis === undefined) return value;
+  const iso = new Date(millis).toISOString(), today = now.toISOString();
+  if (iso.slice(0, 10) === today.slice(0, 10)) return `${iso.slice(11, 16)}${suffix}`;
+  if (iso.slice(0, 4) === today.slice(0, 4)) return `${iso.slice(5, 10)} ${iso.slice(11, 16)}${suffix}`;
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}${suffix}`;
+}
+
+const CJK = "\\u3400-\\u9fff\\uf900-\\ufaff";
+/** One space between Chinese and Latin text in a composed sentence, never inside either. */
+export function spaceMixed(text: string): string {
+  return text
+    .replace(new RegExp(`([${CJK}])([A-Za-z0-9@])`, "g"), "$1 $2")
+    .replace(new RegExp(`([A-Za-z0-9.])([${CJK}])`, "g"), "$1 $2")
+    .replace(/ {2,}/g, " ");
+}

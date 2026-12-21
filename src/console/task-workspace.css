@@ -74,22 +74,20 @@
   .runtime-service-icon { inline-size:calc(2 * var(--space-content)); }
   .runtime-client-management dl>div { grid-template-columns:minmax(0,1fr); gap:var(--space-micro); }
 }
-@container object-workspace (min-width:1120px) {
-  .object-workspace-layout[data-task-open=true] { grid-template-columns:minmax(300px,.8fr) minmax(0,1.6fr); }
-}
 @container object-workspace (min-width:700px) {
   .credential-object-workspace>.object-workspace-layout { grid-template-columns:minmax(224px,.65fr) minmax(0,1.55fr); }
+}
+/* An account row needs a full email and its state; the account task needs room for its ledgers. */
+@container object-workspace (min-width:880px) {
+  .people-object-workspace>[data-task-open=true] { grid-template-columns:minmax(300px,.65fr) minmax(0,1.55fr); }
+  /* Beside the selected account the list keeps identity and state; kind, access and managers stay in its detail. */
+  .people-object-workspace>[data-task-open=true] :is(.people-table th:nth-child(2),.people-table td[data-label=密钥授权],.account-kind,.person-owner) { display:none; }
 }
 @container people-index (max-width:540px) {
   .people-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .people-toolbar .inventory-search { grid-column:1/-1; }
   .people-create-task>[data-slot=button] { white-space:normal; padding:var(--space-related); }
   .people-create-form { grid-template-columns:minmax(0,1fr); }
-}
-@container object-task (max-width:760px) {
-  .request-detail-identity { grid-template-columns:minmax(0,1fr); gap:var(--space-related); }
-  .request-detail-identity>div { grid-template-columns:88px minmax(0,1fr); }
-  .request-outcome { flex-wrap:wrap; }
 }
 @container person (max-width:580px) {
   .person-detail-head { grid-template-columns:minmax(0,1fr); }
@@ -135,7 +133,7 @@
 .runtime-retirement { display:grid; gap:var(--space-related); padding-block-start:var(--space-content); border-top:1px solid var(--color-border); }
 .runtime-retirement form { justify-items:start; }
 .runtime-retirement p { margin:0; }
-.runtime-recovery { display:grid; gap:var(--space-compact); padding:var(--space-content); border-left:3px solid var(--color-warn); background:var(--color-secondary); }
+.runtime-recovery { display:grid; gap:var(--space-compact); padding:var(--space-content); border:1px solid var(--color-warn); background:var(--color-secondary); }
 .runtime-recovery p { margin:0; }
 .runtime-recovery form { justify-items:start; }
 @container runtime-admin (max-width:600px) {

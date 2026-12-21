@@ -5,6 +5,7 @@ import { Input } from "./components/input";
 import { NativeSelect } from "./components/native-select";
 import { Field, FieldError, FieldLabel } from "./components/field";
 import { InfoPopover } from "./components/info-popover";
+import { PathSegments } from "./path-segments";
 import { PUBLIC_ID_PATTERN } from "../public-id";
 import { SECTION } from "../sections";
 
@@ -19,6 +20,14 @@ export function RequestScope({retentionDays, id = "request-history-scope"}: {rea
   return <InfoPopover id={id} label="记录范围" iconOnly><p>仅显示当前仍保留的请求元数据{retentionDays === null ? "；保留配置暂时无法确认" : `；保留 ${retentionDays} 天`}。并非每次入口拒绝都采集，旧记录可能已清理。</p><p>用量报告和管理记录分别保存。历史成功不代表当前服务健康。</p></InfoPopover>;
 }
 
+/** The applied UTC date range in words, so empty date inputs never imply an unstated range. */
+function appliedRange(from: string, to: string): string {
+  if (from && to) return `显示 ${from} 至 ${to} 的保留记录`;
+  if (from) return `显示 ${from} 起的保留记录`;
+  if (to) return `显示截至 ${to} 的保留记录`;
+  return "显示全部保留记录";
+}
+
 export function RequestFiltersView({control}: {readonly control: RequestFiltersControl}) {
   const q = control.query;
   const [expanded, setExpanded] = useState(Boolean(q.user || q.request || q.recordId));
@@ -29,6 +38,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
   const [plan, setPlan] = useState(q.plan);
   const planLabel = control.services.find(service => service.id === plan)?.label ?? (plan ? plan + "（历史标识）" : "");
   const pathIndex = planLabel.indexOf(" /");
+  const route = pathIndex < 0 ? planLabel : <>{planLabel.slice(0, pathIndex + 1)}<PathSegments path={planLabel.slice(pathIndex + 1)}/></>;
   const [dates, setDates] = useState({from:q.from, to:q.to});
   const dateOrderError = Boolean(dates.from && dates.to && dates.from > dates.to);
   const readDates = (current: HTMLFormElement) => {
@@ -55,6 +65,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
       <div className="request-filter-primary">
         <Field><FieldLabel htmlFor="request-from">开始日期（UTC）</FieldLabel><Input id="request-from" type="date" name="audit_from" defaultValue={q.from} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} /></Field>
         <Field><FieldLabel htmlFor="request-to">结束日期（UTC）</FieldLabel><Input id="request-to" type="date" name="audit_to" defaultValue={q.to} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} />{dateOrderError ? <FieldError id="request-date-error">结束日期不能早于开始日期。</FieldError> : null}</Field>
+        <div className="request-range" data-request-range="">{q.from && q.to && q.from > q.to ? null : <span className="caption">{appliedRange(q.from, q.to)}</span>}<RequestScope retentionDays={control.retentionDays}/></div>
         <Field><FieldLabel htmlFor="request-plan">服务与路由</FieldLabel><div className="request-route-choice">
           <NativeSelect id="request-plan" name="audit_plan" defaultValue={q.plan} onChange={event=>setPlan(event.currentTarget.value)}>
             <option value="">全部服务</option>
@@ -62,10 +73,8 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
             {control.services.map(service => <option key={service.id} value={service.id}>{service.label}</option>)}
           </NativeSelect>
           {planLabel && (enhanced
-            ? <span className="request-route-value" data-request-route-value="" aria-hidden="true">{pathIndex < 0 ? planLabel :
-              <>{planLabel.slice(0, pathIndex + 1)}<span>{planLabel.slice(pathIndex + 1).split("/").slice(1).map((segment, index) =>
-                <span key={index}>/{segment}</span>)}</span></>}</span>
-            : <span className="caption">已应用路由　{planLabel}</span>)}
+            ? <span className="request-route-value" data-request-route-value="" aria-hidden="true">{route}</span>
+            : <span className="caption">已应用路由　{route}</span>)}
         </div></Field>
         <Field><FieldLabel htmlFor="request-result">结果</FieldLabel><NativeSelect id="request-result" name="audit_result" defaultValue={q.result}><option value="">全部结果</option><option value="ok">成功</option><option value="error">失败</option><option value="unknown">未识别</option></NativeSelect></Field>
       </div>
@@ -74,7 +83,6 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
         <Button type="button" variant="outline" hidden={!enhanced} aria-controls="request-exact-filters" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>精确定位{exactCount ? ` · ${exactCount}` : ""}<ChevronDown className="ui-icon" aria-hidden="true" /></Button>
         <details ref={disclosure} hidden={enhanced} className="request-exact-disclosure" open={expanded} onToggle={event=>{if (!enhanced) setExpanded(event.currentTarget.open);}}><Button asChild variant="outline"><summary role="button" aria-controls="request-exact-filters">精确定位{exactCount ? ` · ${exactCount}` : ""}<ChevronDown className="ui-icon" aria-hidden="true" /></summary></Button></details>
         {filtered ? <Button asChild variant="ghost"><a data-dashboard-link="" href="?view=requests#request-history">清除筛选</a></Button> : null}
-        <RequestScope retentionDays={control.retentionDays}/>
       </div>
       <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>
         <Field><FieldLabel htmlFor="request-person">账号</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或账号 ID · 精确匹配" defaultValue={q.user} maxLength={254}

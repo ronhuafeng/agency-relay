@@ -5,7 +5,7 @@ import { personalGrantVault } from "../auth/token-authority-stub";
 import { decryptJson, encryptJson, generateId, hmacSha256Hex, nowIso } from "../crypto";
 import { HttpError } from "../errors";
 import { organizationDomainBinding, organizationHumanSql } from "../auth/actor";
-import { operatorAuditStatement } from "../auth/audit";
+import { changeStatement } from "../auth/changes";
 import { d1ChangeCount } from "../records";
 import type { AppDependencies } from "../types";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
@@ -176,9 +176,9 @@ type PersonalConnectionAction = "personal_codex.connect" | "personal_codex.recon
 function auditPersonalConnection(
   env: Env, owner: ConsolePrincipal, action: PersonalConnectionAction, id: string, requestId: string, at: string
 ) {
-  return operatorAuditStatement(env, {
+  return changeStatement(env, {
     actorKind: "console", email: owner.email, userId: owner.id, role: owner.role, requestId
-  }, { action, targetType: "personal_codex_connection", targetId: id }, at, { whenChanged: 1, currentRole: true });
+  }, { action, subjects: [["credential", id], ["user", owner.id]] }, at, { whenChanged: 1, currentRole: true });
 }
 
 export async function disconnectPersonal(

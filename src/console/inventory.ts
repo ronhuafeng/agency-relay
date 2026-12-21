@@ -17,14 +17,6 @@ const slots = (ids: readonly string[]) => ids.length ? ids.map(() => "?").join("
 const USER_ROW_COLUMNS = "id, email, role, status, account_kind, display_name, created_at, updated_at";
 const pageResult = <T>(rows: T[], page: number): DashboardPage<T> => ({ rows: rows.slice(0, DASHBOARD_PAGE_SIZE), page, hasNext: rows.length > DASHBOARD_PAGE_SIZE });
 
-export async function dashboardInventoryCounts(env: Env): Promise<{ userCount: number; keyCount: number }> {
-  const counts = await env.DB.prepare(
-    "SELECT (SELECT COUNT(*) FROM users) AS userCount, (SELECT COUNT(*) FROM api_keys) AS keyCount"
-  ).first<{ userCount: number; keyCount: number }>();
-  if (!counts) throw new Error("Inventory counts unavailable");
-  return counts;
-}
-
 export interface DashboardPerson extends UserRow {
   owner_user_id: string | null;
   owner_email: string | null;

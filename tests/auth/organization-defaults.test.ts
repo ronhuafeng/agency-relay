@@ -17,7 +17,8 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   onTestFinished(() => db.close());
   const env = { DB:db.binding, CONSOLE_EMAIL_DOMAIN:"example.test" } as Env;
   const defaults = () => db.sqlite.prepare("SELECT surface_grant, monthly_allowance FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
-  const audits = () => db.sqlite.prepare("SELECT target_id, meta FROM operator_mutation_audit WHERE action = 'credit_default.set' ORDER BY target_id").all();
+  const audits = () => db.sqlite.prepare(`SELECT s.subject_type || ':' || s.subject_id AS subject, c.meta FROM control_changes c
+    JOIN control_change_subjects s ON s.change_id = c.id WHERE c.action = 'credit_default.set' ORDER BY subject`).all();
   return { ...db, env, defaults, audits };
 }
 
@@ -32,7 +33,7 @@ describe("one organization-default commit", () => {
     const result = await commitOrganizationCreditDefaults(db.env, ACTOR, CHANGES, NOW);
     expect(db.defaults()).toEqual(CHANGES.map(({surface_grant,monthly_allowance}) => ({surface_grant,monthly_allowance})));
     expect(result[2]?.shared_provider_authority).toContain("does not isolate");
-    expect(db.audits()).toEqual(CHANGES.map(row => ({target_id:row.surface_grant,meta:JSON.stringify({surface_grant:row.surface_grant,previous_monthly_allowance:0,monthly_allowance:row.monthly_allowance})})));
+    expect(db.audits()).toEqual(CHANGES.map(row => ({subject:`policy:credit_default:${row.surface_grant}`,meta:JSON.stringify({surface_grant:row.surface_grant,previous_monthly_allowance:0,monthly_allowance:row.monthly_allowance})})));
     expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all()).toEqual(policies);
     expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_usage").all()).toEqual(usage);
   });
@@ -71,7 +72,7 @@ describe("one organization-default commit", () => {
 
   it("rolls back every default if the audit insert fails", async () => {
     const db = fixture();
-    db.sqlite.exec("CREATE TRIGGER reject_quota_audit BEFORE INSERT ON operator_mutation_audit BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END");
+    db.sqlite.exec("CREATE TRIGGER reject_quota_audit BEFORE INSERT ON control_changes BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END");
     const before = db.defaults();
     await expect(commitOrganizationCreditDefaults(db.env, ACTOR, CHANGES, NOW)).rejects.toThrow("synthetic audit failure");
     expect(db.defaults()).toEqual(before);

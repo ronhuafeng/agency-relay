@@ -18,7 +18,7 @@ function fixture() {
   seedUser(db, {id: 'person', email: 'current@example.test', role: 'user', at});
   seedCredential(db, {id: 'shared-id', label: 'ChatGPT same label', at});
   seedCredential(db, {id: 'grok-id', capability_source: 'grok', label: 'Grok same label', at});
-  const insert = db.sqlite.prepare(`INSERT INTO operator_mutation_audit (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'console','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
+  const insert = db.sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta) VALUES (?,?,'console','historical@example.test','admin',?,?,?,?,'safe-test','{}')`);
   return { db, add(id: string, targetType: string, targetId: string, action = 'user.email', result = 'ok') { insert.run(id,at,action,targetType,targetId,result); }, env: { DB: db.binding } as Env };
 }
 
@@ -80,9 +80,9 @@ describe('bounded human control audit', () => {
     f.db.sqlite.exec("UPDATE credentials SET label='已更名' WHERE id='conn-B'");
     f.add('legacy','user','person','xai_access.grant');
     f.add('missing','user','deleted-person','xai_access.grant');
-    f.db.sqlite.prepare("UPDATE operator_mutation_audit SET meta=? WHERE id='legacy'").run(JSON.stringify({never_render:"private-canary"}));
+    f.db.sqlite.prepare("UPDATE control_changes SET meta=? WHERE id='legacy'").run(JSON.stringify({never_render:"private-canary"}));
     for (let i = 0; i < 105; i++) f.add("unrelated-" + i,"user","other","user.email");
-    f.db.sqlite.exec("UPDATE operator_mutation_audit SET at='2026-07-01T00:00:00.000Z' WHERE target_id='other'");
+    f.db.sqlite.exec("UPDATE control_changes SET at='2026-07-01T00:00:00.000Z' WHERE target_id='other'");
     const organization = await readControlAudit(f.env);
     expect(organization.truncated).toBe(true);
     expect(organization.rows.every(row=>row.target_id === "other")).toBe(true);
@@ -99,6 +99,7 @@ describe('bounded human control audit', () => {
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, {rows,truncated,person:"person"}))).window.document;
     expect(doc.querySelector('a[href="/admin?view=people&person=person"]')?.textContent).toBe('返回账号');
     expect(doc.querySelector('a[href="/admin?view=control-audit"]')?.textContent).toBe('查看组织记录');
+    expect(doc.querySelector('a[href="/admin?view=requests&audit_user=person#request-history"]')?.textContent).toBe('请求记录');
     const records = [...doc.querySelectorAll('.control-record')];
     expect(records[0]?.textContent).toContain('conn-A');
     const grant = (index: number) => { const span = records[index]?.querySelector<HTMLElement>('.control-record-object [data-audit-revision]'); return [span?.dataset.auditGrantBefore, span?.dataset.auditGrantAfter, span?.dataset.auditRevision]; };

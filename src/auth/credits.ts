@@ -3,7 +3,7 @@ import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-cod
 import { nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement, creditDefaultPolicy, type Subject } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 import { HttpError, userNotFound } from "../errors";
 import { ISSUABLE_SURFACE_GRANTS, PROVIDER_RELAY_PROFILES, type ExecutionPlan } from "../plans/execution-plans";
@@ -228,7 +228,7 @@ export async function commitPersonalCreditPolicy(
          updated_at = excluded.updated_at`,
     bindings: [input.user_id, input.surface_grant, mode, input.monthly_allowance, at, at],
     action: "credit_policy.set",
-    targetId: `${input.user_id}:${input.surface_grant}`,
+    subjects: [["user", input.user_id]],
     meta
   }, at);
   return requireState(await listSurfaceCreditStates(env, now, input.user_id), input.surface_grant);
@@ -248,7 +248,7 @@ export async function clearPersonalCreditPolicy(
     statement: (authority) => `DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ? AND ${authority}`,
     bindings: [input.user_id, input.surface_grant],
     action: "credit_policy.delete",
-    targetId: `${input.user_id}:${input.surface_grant}`,
+    subjects: [["user", input.user_id]],
     meta: {
       user_id: input.user_id,
       surface_grant: input.surface_grant,
@@ -300,10 +300,9 @@ export async function commitOrganizationCreditDefaults(
       bindings:[requested,at]
     }),
     // One audit row per default. The first exists only if every default changed, each later one only if the row before it does.
-    ...input.map((row, index) => operatorAuditStatement(env, actor, {
+    ...input.map((row, index) => changeStatement(env, actor, {
       action: "credit_default.set",
-      targetType: "surface_credit",
-      targetId: row.surface_grant,
+      subjects: [["policy", creditDefaultPolicy(row.surface_grant)]],
       meta: {surface_grant: row.surface_grant, previous_monthly_allowance: row.expected_monthly_allowance, monthly_allowance: row.monthly_allowance}
     }, at, {whenChanged: index === 0 ? input.length : 1}))
   ]);
@@ -484,15 +483,15 @@ async function commitCreditMutation(
     statement: (authority: string) => string;
     bindings: unknown[];
     action: string;
-    targetId: string;
+    subjects: readonly Subject[];
     meta: Record<string, string | number | null>;
   },
   at: string
 ): Promise<boolean> {
   const results = await env.DB.batch([
     prepareCreditStatement(env, actor, input),
-    operatorAuditStatement(env, actor, {
-      action: input.action, targetType: "surface_credit", targetId: input.targetId, meta: input.meta
+    changeStatement(env, actor, {
+      action: input.action, subjects: input.subjects, meta: input.meta
     }, at, { whenChanged: 1 })
   ]);
   const changed = d1ChangeCount(results[results.length - 1]) === 1;

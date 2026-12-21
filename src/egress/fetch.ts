@@ -62,6 +62,11 @@ function egressProxy(env: EgressProxyEnv): { fetch: Fetcher["fetch"]; secret: st
   return { fetch: (input, init) => proxy.fetch(input, init), secret: env.EGRESS_PROXY_SECRET };
 }
 
+/** Whether a proxied request could leave: the binding and its secret are both configured. */
+export function egressProxyReady(env: EgressProxyEnv): boolean {
+  try { egressProxy(env); return true; } catch { return false; }
+}
+
 const underlying=new WeakMap<typeof fetch,typeof fetch>();
 /**
  * `baseFetch` with the egress policy applied. A proxied origin with a missing binding or secret

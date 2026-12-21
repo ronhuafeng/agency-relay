@@ -2,13 +2,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./components/button";
 import { Field, ConfirmationFallback } from "./fields";
 import { SelectView } from "./forms";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { useEnhanced } from "./use-enhanced";
 import type { FieldControl, SelectControl } from "./models";
 
 export interface TaskEditorControl {
   readonly id: string;
   readonly label: string;
+  /** The trigger glyph names the task; an edit is the default. */
+  readonly icon?: IconName;
   readonly action: string;
   readonly submitLabel: string;
   readonly fields: readonly FieldControl[];
@@ -46,7 +48,7 @@ export function TaskEditorView({control}: {readonly control: TaskEditorControl})
     return () => listeners.abort();
   }, [control.draftKind]);
   return <details ref={disclosure} className="task-editor" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <Button asChild variant="ghost"><summary ref={trigger} role="button" aria-label={control.label} aria-expanded={enhanced ? open : undefined}><Icon name="edit"/>{control.label}{!open && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</summary></Button>
+    <Button asChild variant="ghost"><summary ref={trigger} role="button" aria-label={control.label} aria-expanded={enhanced ? open : undefined}><Icon name={control.icon ?? "edit"}/>{control.label}{!open && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</summary></Button>
     <div>
       <form ref={form} className="board-form task-editor-form" method="post" action={control.action} autoComplete="off" data-dashboard-draft={control.draftKind} data-draft-scope={control.draftScope} data-confirmation={control.confirmation} data-confirmation-details={control.confirmationDetails} data-confirm-email={control.confirmEmail ? "" : undefined} data-replaced-key-state={control.replacedKeyState}>
         {Object.entries(control.hidden).map(([name,value]) => <input key={name} type="hidden" name={name} value={value}/>)}

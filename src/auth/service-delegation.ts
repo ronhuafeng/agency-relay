@@ -1,5 +1,5 @@
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement, type Subject } from "./changes";
 import { nowIso } from "../crypto";
 import { HttpError, serviceNotFound } from "../errors";
 import type { ConsolePrincipal } from "./principal";
@@ -60,10 +60,9 @@ export async function commitServiceOwner(env: Env, actor: Actor, id: string,
         revision = excluded.revision, updated_at = excluded.updated_at`)
       .bind(id, input.owner_user_id, input.expected_revision, at, id, id, input.expected_revision,
         input.owner_user_id, input.owner_user_id, organizationDomainBinding(env), ...currentAdminBindings(env, actor)),
-    operatorAuditStatement(env, actor, {
+    changeStatement(env, actor, {
       action: "service.owner.change",
-      targetType: "user",
-      targetId: id,
+      subjects: [["user", id], ...ownerSubjects(previous.owner_user_id, input.owner_user_id)],
       meta: {previous_owner_user_id: previous.owner_user_id, owner_user_id: input.owner_user_id, previous_revision: input.expected_revision, revision: input.expected_revision + 1, credentials_unchanged: true}
     }, at, {whenChanged: 1})
   ]);
@@ -72,4 +71,9 @@ export async function commitServiceOwner(env: Env, actor: Actor, id: string,
     throw ownerUnchanged();
   }
   return {owner_user_id: input.owner_user_id, owner_email: null, owner_status: null, revision: input.expected_revision + 1};
+}
+
+/** The previous and the new owner of a service account, when it has them. */
+function ownerSubjects(...owners: Array<string | null>): Subject[] {
+  return owners.filter((owner): owner is string => owner !== null).map(owner => ["user", owner] as const);
 }

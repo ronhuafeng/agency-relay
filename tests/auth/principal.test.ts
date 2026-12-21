@@ -181,7 +181,7 @@ it("keeps an administrator's /me personal and keeps admin APIs away from a membe
   });
   expect(roleMutation.status).toBe(403);
   expect(fixture.db.users.get("member_user")?.role).toBe("user");
-  expect(fixture.db.operatorMutationAudit.some((row) => row.result === "ok" && String(row.action).startsWith("user."))).toBe(false);
+  expect(fixture.db.controlChanges.some((row) => row.result === "ok" && String(row.action).startsWith("user."))).toBe(false);
 
   const created = await createUser(fixture, "key-owner@example.com");
   const key = await createKey(fixture, created.user.id, ["surface:codex"]);
@@ -232,8 +232,8 @@ it("lets only the protected operator change protection and blocks other administ
   expect(fixture.db.users.get("owner")).toMatchObject({
     role: "admin", status: "active", email: "owner@example.com", console_session_epoch: 0
   });
-  const actions = () => fixture.db.operatorMutationAudit
-    .filter(row => row.target_id === "owner" && row.result === "ok").map(row => row.action);
+  const actions = () => fixture.db.controlChanges
+    .filter(row => row.subjects.includes("user:owner") && row.result === "ok").map(row => row.action);
   expect(actions()).toEqual(["user.admin_protect"]);
   await expect((await write(false)).json()).resolves.toEqual({ id: "owner", admin_protected: false });
   const demoted = await consoleCall(fixture, DASHBOARD + "/admin/ui/users/owner/role", {
@@ -276,15 +276,15 @@ it("preserves the last administrator, email history, and revoked keys", async ()
   expect(lastDisable.status).toBe(409);
   await expect(lastDisable.json()).resolves.toMatchObject({ error: { code: "last_active_admin" } });
   expect(fixture.db.users.get("life_other")).toMatchObject({ role: "admin", status: "active" });
-  expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "user.demote" && row.target_id === "life_other" && row.result === "ok")).toHaveLength(0);
-  expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "user.disable" && row.target_id === "life_other" && row.result === "ok")).toHaveLength(0);
+  expect(fixture.db.controlChanges.filter((row) => row.action === "user.demote" && row.subjects.includes("user:life_other") && row.result === "ok")).toHaveLength(0);
+  expect(fixture.db.controlChanges.filter((row) => row.action === "user.disable" && row.subjects.includes("user:life_other") && row.result === "ok")).toHaveLength(0);
 
   const promoted = await admin(fixture, "https://api.trustedtunnel.app/admin/users/life_admin/role", {
     method: "POST",
     body: { role: "admin" }
   });
   expect(promoted.status).toBe(200);
-  const demoted = fixture.db.operatorMutationAudit.find((row) => row.action === "user.demote" && row.target_id === "life_admin");
+  const demoted = fixture.db.controlChanges.find((row) => row.action === "user.demote" && row.subjects.includes("user:life_admin"));
   expect(demoted).toMatchObject({
     actor_kind: "console",
     actor_user_id: "life_admin",
@@ -320,7 +320,7 @@ it("preserves the last administrator, email history, and revoked keys", async ()
   });
   expect(collision.status).toBe(409);
   expect(fixture.db.users.get("life_other")?.email).toBe("life-other@example.com");
-  expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "user.email" && row.target_id === "life_other" && row.result === "ok")).toHaveLength(0);
+  expect(fixture.db.controlChanges.filter((row) => row.action === "user.email" && row.subjects.includes("user:life_other") && row.result === "ok")).toHaveLength(0);
   const oldLogin = await consoleCall(fixture, `${DASHBOARD}/me`, { email: "rename-owner@example.com" });
   const oldBody = await oldLogin.json() as { user: { id: string; role: string } };
   expect(oldBody.user.id).not.toBe(owner.user.id);
@@ -393,7 +393,7 @@ it("lets competing logins and mixed admin demotion/disable commit only one lawfu
       "SELECT id, role, status, account_kind FROM users WHERE email = 'first@example.com'"
     ).all() as Array<{ id: string; role: string; status: string; account_kind: string }>;
     expect(users).toEqual([{ id: jitResults[0]?.id, role: "user", status: "active", account_kind: "human" }]);
-    const audits = jitRead.sqlite.prepare("SELECT action FROM operator_mutation_audit").all();
+    const audits = jitRead.sqlite.prepare("SELECT action FROM control_changes").all();
     expect(audits).toEqual([{ action: "user.jit" }]);
     jitRead.close();
   } finally {

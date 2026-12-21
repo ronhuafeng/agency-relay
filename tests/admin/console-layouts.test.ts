@@ -53,25 +53,29 @@ describe('task-oriented console layouts',()=>{
     expect(request.querySelector('.request-outcome a[href*="credential=chatgpt%3Alayout-account"]')).not.toBeNull();
     expect(request.querySelector('.request-detail-tools a[href*="control-audit&person=member"]')).not.toBeNull();
   });
-  it('chooses an exact next read from personal evidence and never promotes another account’s activity',async()=>{
+  it('keeps the latest own result in its service row and never promotes another account’s activity',async()=>{
     const f=fixture();
-    const next=async()=> (await f.open('/admin?area=me&view=home','member'))
-      .querySelector('section[aria-label="下一步"] a')?.getAttribute('href');
+    const home=()=>f.open('/admin?area=me&view=home','member');
+    const result=async()=>{
+      const doc=await home();
+      // The row owns the status and its link; no separate banner repeats it.
+      expect(doc.querySelector('section[aria-label="下一步"]')).toBeNull();
+      const link=doc.querySelector('[data-surface=codex] .member-task-result');
+      return {href:link?.getAttribute('href'),state:link?.querySelector('[data-request-result]')?.getAttribute('data-request-result')};
+    };
     const observe=f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses',?,?,?,?)");
     observe.run('foreign','other','first','error',at);
-    expect(await next()).toBeUndefined();
+    expect((await result()).state).not.toBe('failed');
     observe.run('fail','member','second','error','2026-06-23T00:00:00.000Z');
-    expect(await next()).toBe('/admin?area=me&view=keys&key=second');
+    expect(await result()).toEqual({href:'/admin?area=me&view=keys&key=second',state:'failed'});
     observe.run('succeed','member','first','ok',at);
-    expect(await next()).toBeUndefined();
+    expect((await result()).href).toBe('/admin?area=me&view=keys&key=first');
+    expect((await result()).state).not.toBe('failed');
     f.db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-06-24T11:00:00.000Z' WHERE id='first'");
-    const rotated=await f.open('/admin?area=me&view=home','member');
-    const card=rotated.querySelector('[data-surface=codex] .member-task-result')!;
-    expect(card.getAttribute('href')).toBe(rotated.querySelector('section[aria-label="下一步"] a')?.getAttribute('href'));
-    expect(card.querySelector('[data-request-result=failed]')).not.toBeNull();
+    expect(await result()).toEqual({href:'/admin?area=me&view=keys&key=second',state:'failed'});
     f.db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-06-24T11:00:00.000Z'");
-    expect(await next()).toBeUndefined();
-    const first = await f.open('/admin?area=me&view=home','member');
+    const first = await home();
+    expect(first.querySelector('[data-surface=codex] .service-activity')?.textContent).toContain('历史密钥的最近请求');
     expect(first.querySelector('[data-surface=codex] a[aria-label="接入 Codex CLI，创建密钥"]')?.getAttribute("href")).toBe('/admin?area=me&view=keys&client=codex#member-key-form');
   });
   it('limits organization request drill-down to unfiltered reports in the same date range',async()=>{
@@ -171,7 +175,9 @@ describe('task-oriented console layouts',()=>{
     expect(visible.getAttribute('data-member-key-row')).toBe('second');
     expect(visible.previousElementSibling?.getAttribute('data-key-id')).toBe('second');
     expect(visible.querySelector('[data-key-detail] form')?.getAttribute('action')).toBe('/me/keys/second/rename');
-    expect(visible.querySelector('[data-member-key-close]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
+    // The open row's own toggle closes it natively.
+    expect(visible.previousElementSibling?.querySelector('[data-member-key-toggle]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
+    expect(selected.querySelector('[data-key-id=first] [data-member-key-toggle]')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=first');
     expect(selected.querySelectorAll('[data-member-key-row]')).toHaveLength(2);
     for(const row of selected.querySelectorAll('[data-member-key-row]')) {
       const id=row.getAttribute('data-member-key-row')!;
@@ -197,7 +203,7 @@ describe('task-oriented console layouts',()=>{
     const detail=keys.querySelector('[data-key-detail="second"]')!;
     expect(detail.querySelector('section[aria-label="这个密钥的任务记录"] [data-key-task] [data-task-success="none"]')).not.toBeNull();
     expect(detail.textContent).not.toContain('Workstation first');
-    expect(detail.querySelector('[data-member-key-close]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
+    expect(keys.querySelector('[data-key-id=second] [data-member-key-toggle]')?.getAttribute('href')).toBe('/admin?area=me&view=keys');
   });
   it('keeps zero, unlimited and disabled allowance facts without fabricated progress',async()=>{
     const f=fixture();
@@ -308,7 +314,7 @@ describe('task-oriented console layouts',()=>{
     setAllowance(f.db,'unlimited',{user_id:'member',surface_grant:'surface:grok',at});
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
     const doc=await f.open('/admin?view=credit-policy');
-    const fact=(service:string)=>{const strong=doc.querySelector<HTMLElement>(`[data-quota-default="${service}"] .organization-policy-impact strong`);return [strong?.dataset.inherited,strong?.dataset.overridden];};
+    const fact=(service:string)=>{const strong=doc.querySelector<HTMLElement>(`[data-quota-default="${service}"] .organization-policy-impact [data-inherited]`);return [strong?.dataset.inherited,strong?.dataset.overridden];};
     expect(fact('codex')).toEqual(['0','2']);expect(fact('grok')).toEqual(['1','1']);expect(fact('xai')).toEqual(['2','0']);
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
     const partial=await f.open('/admin?view=credit-policy');
@@ -316,14 +322,14 @@ describe('task-oriented console layouts',()=>{
     expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
   });
   it('links Home failures to the observed plan, UTC date and failure result',()=>{
-    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},userCount:2,keyCount:3,credentials:[],trends:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),daily:{responses:[],media:[]},scopeLabel:'组织用量'},attempts:[{plan_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
+    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},credentials:[],usage:{responses:[],media:[]},attempts:[{plan_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
     const doc=new JSDOM(renderToStaticMarkup(createElement(HomePage,{model}))).window.document;
     const link=doc.querySelector('[data-attention="client-failure"] a')!;
     const url=new URL(link.getAttribute('href')!,'https://console.invalid');
     expect(url.pathname).toBe('/admin');expect(url.searchParams.get('audit_plan')).toBe('codex.responses');expect(url.searchParams.get('audit_result')).toBe('error');
     expect(url.searchParams.get('audit_from')).toBe('2026-06-18');expect(url.searchParams.get('audit_to')).toBe('2026-06-24');expect(url.hash).toBe('#request-history');
     const sparse=renderToStaticMarkup(createElement(HomePage,{model:{...model, requestTrend:{...model.requestTrend,rows:[{day:'2026-06-24',observed:5000,failed:1}]}}}));
-    expect(new JSDOM(sparse).window.document.querySelector('[data-request-day="2026-06-24"] .daily-errors')?.textContent).toBe('1 次失败 · <0.1%');
+    expect(new JSDOM(sparse).window.document.querySelector('[data-request-day="2026-06-24"] .daily-errors')?.textContent).toBe('1 次失败 <0.1%');
     expect(new JSDOM(renderToStaticMarkup(createElement(HomePage,{model:{...model,attempts:[]}}))).window.document.querySelector('[data-attention-queue]')).toBeNull();
   });
   it('opens the UTC day observations and explicit failures that produced each rate',async()=>{
@@ -338,16 +344,16 @@ describe('task-oriented console layouts',()=>{
     const failures=await f.open(trend.querySelector('.incident-summary a[href*="audit_result=error"]')!.getAttribute('href')!);
     expect([...failures.querySelectorAll('[data-request-record]')].map(row=>row.getAttribute('data-request-record'))).toEqual(['final']);
     expect(trend.querySelectorAll('[data-request-day]')).toHaveLength(7);
-    expect(trend.querySelector('[data-request-day="2026-06-18"] .daily-errors')?.textContent).toBe('0 次失败 · 0%');
-    expect(trend.querySelector('[data-request-day="2026-06-19"] .daily-errors')?.textContent).toBe('无记录 · —');
+    expect(trend.querySelector('[data-request-day="2026-06-18"] .daily-errors')?.textContent).toBe('0 次失败 0%');
+    expect(trend.querySelector('[data-request-day="2026-06-19"] .daily-errors')).toBeNull();
     const day=trend.querySelector('[data-request-day="2026-06-24"]')!;
-    expect(day.querySelector('.daily-errors')?.textContent).toBe('1 次失败 · 50%');
+    expect(day.querySelector('.daily-errors')?.textContent).toBe('1 次失败 50%');
     for(const [selector,ids] of [['.daily-day',['final','uncertain']],['.daily-errors',['final']]] as const){
       const list=await f.open(day.querySelector(selector)!.getAttribute('href')!);
       expect([...list.querySelectorAll('[data-request-record]')].map(row=>row.getAttribute('data-request-record'))).toEqual(ids);
     }
   });
-  it('keeps resource and usage evidence visible when retained observations cannot be read',async()=>{
+  it('keeps failures and usage evidence visible when retained observations cannot be read',async()=>{
     const f=fixture(sql=>{
       if(/\bAS observed\b/.test(sql)) throw new Error("daily aggregate unavailable");
     });
@@ -356,8 +362,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelector('[data-panel=daily-requests] [role=alert][data-read-state=unavailable]')).not.toBeNull();
     expect(doc.querySelector('[data-attention="client-failure"] a')?.textContent).toContain('查看这 1 次失败');
     expect(doc.querySelector('[data-request-day]')).toBeNull();
-    expect(doc.querySelector('[data-home-summary]')).not.toBeNull();
-    expect(doc.querySelector('#usage-trends')).not.toBeNull();
+    expect(doc.querySelector('[data-home-usage=available]')).not.toBeNull();
   });
   it('uses one server request filter and retains exact record details without independent summaries',async()=>{
     const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','member','first','error',NULL,?)`).run(at);

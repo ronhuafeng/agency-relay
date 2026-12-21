@@ -14,6 +14,7 @@ import { RequestFiltersIsland } from "../islands";
 import { TaskClose } from "../task-workspace";
 import { RequestScope } from "../request-filters";
 import { adminHref } from "../href";
+import { AddressSegments, PathSegments } from "../path-segments";
 import { SECTION } from "../../sections";
 
 /** The read-only diagnosis every recorded request points to. */
@@ -26,32 +27,27 @@ function Result({ value }: { readonly value: RequestHistoryRecord["status"] }) {
 function Fact({ label, fact, state, children }: { readonly label: string; readonly fact?: string; readonly state?: string; readonly children: ReactNode }) {
   return <div data-fact={fact} data-fact-state={state}><dt>{label}</dt><dd>{children}</dd></div>;
 }
-function HistoryScope({ model, id = "request-history-scope" }: { readonly model: RequestHistoryModel; readonly id?: string }) {
-  return <RequestScope retentionDays={model.retentionDays} id={id}/>;
-}
 function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; readonly model: RequestHistoryModel }) {
   return <Card role="article" data-request-detail={row.id} className="request-detail-panel">
-    <header className="request-detail-head"><div><h2>{row.service}</h2><code>{row.path ?? "路径未记录"}</code></div><div className="task-head-actions"><Result value={row.status} /><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div></header>
+    <header className="request-detail-head"><div><h2>{row.service}</h2><code>{row.path ? <PathSegments path={row.path}/> : "路径未记录"}</code></div><div className="task-head-actions"><Result value={row.status} /><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div></header>
     <dl className="request-detail-identity">
       <Fact label="账号（当前）">{row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</Fact>
       <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
       <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
+      <Fact label="记录耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{row.latencyMs === null ? "未记录" : `${formatNumber(row.latencyMs)} ms`}</Fact>
+      <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
     </dl>
-    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined} data-error-code={row.errorCode ?? undefined} data-outcome-reason={row.status === "ok" ? undefined : row.reasonKind}>
-      <p>{row.status==="ok" ? "Relay 已记录请求成功。" : row.reason}</p><p className="caption">客户端任务是否完成，需结合客户端结果核对。</p>
+    {row.status === "ok" ? null : <section aria-label="处理结果" className="request-outcome" data-error-code={row.errorCode ?? undefined} data-outcome-reason={row.reasonKind}>
+      <p>{row.reason}</p>
       {row.status==="error" && row.credentialKey ? <Button asChild><a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
-    </section>
+    </section>}
     <section aria-label="本次请求的证据" className="request-evidence"><h3>本次请求的证据</h3><dl className="decision-facts">
       <Fact label="准入计次" fact="admission" state={model.detailAdmission === "unavailable" ? "unavailable" : model.detailAdmission ? `charged:${model.detailAdmission.credit_charge}` : "none"}>{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
       <Fact label="上游 HTTP 状态" fact="upstream-status" state={row.upstreamStatus === null ? "unrecorded" : String(row.upstreamStatus)}>{row.upstreamStatus ?? "未记录"}</Fact>
       <Fact label="Relay 终态" fact="relay-result" state={row.status === "ok" || row.status === "error" ? row.status : "unrecognized"}>{row.status === "ok" ? "记录成功" : row.status === "error" ? "记录失败" : "未识别"}</Fact>
       <Fact label="客户端结果" fact="client-result" state="client-check">需在客户端核对</Fact>
     </dl></section>
-    <dl className="usage-facts">
-      <Fact label="记录耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{row.latencyMs === null ? "未记录" : `${formatNumber(row.latencyMs)} ms`}</Fact>
-      <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
-    </dl>
-    <div className="usage-details request-detail-tools">
+    <div className="request-detail-tools">
       <a className="action-link" href={REQUEST_DIAGNOSIS_URL}>查看只读诊断说明</a>
       {row.status!=="error" && row.credentialKey && <a className="action-link" href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a>}
       {row.userId && <a className="action-link" href={adminHref("control-audit",{person:row.userId})}>查看账号变更</a>}
@@ -64,7 +60,7 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
         <Fact label="内部审计记录 ID">{row.id}</Fact>
         <Fact label="请求关联标识">{row.requestId ?? "未记录可安全展示的标识"}（不能当作唯一记录 ID）</Fact>
         <Fact label="Execution Plan">{row.plan ?? "未记录可安全展示的标识"}</Fact>
-        <Fact label="规范路径（记录）">{row.path ?? "未记录可安全展示的规范路径"}</Fact>
+        <Fact label="规范路径（记录）">{row.path ? <PathSegments path={row.path}/> : "未记录可安全展示的规范路径"}</Fact>
         <Fact label="请求方法（记录）" fact="method" state="unrecorded">未记录</Fact>
         <Fact label="当前目录方法">{row.catalogMethod ?? "当前目录无此项"}（当前标签，非历史快照）</Fact>
         <Fact label="服务名称">{row.service}（当前目录标签）</Fact>
@@ -74,12 +70,11 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
         <Fact label="当前密钥名称">{row.currentKeyName ?? "对象已删除或标签不可用"}（非历史快照）</Fact>
         <Fact label="上游凭据标识">{row.credentialId ?? "未记录"}</Fact>
         <Fact label="安全错误码">{row.errorCode ?? (row.unrecognizedError ? "未识别，不展示原始值" : "未记录")}</Fact>
-        <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
         <Fact label="输入／缓存令牌">{row.inputTokens === null ? "未记录" : formatNumber(row.inputTokens)} / {row.cachedTokens === null ? "未记录" : formatNumber(row.cachedTokens)}</Fact>
         <Fact label="输出／推理令牌">{row.outputTokens === null ? "未记录" : formatNumber(row.outputTokens)} / {row.reasoningTokens === null ? "未记录" : formatNumber(row.reasoningTokens)}</Fact>
         <Fact label="上游金额原始值（ticks）">{row.costTicks === null ? "未记录" : formatNumber(row.costTicks)}（上游报告值，不是账单）</Fact>
       </dl>
-    </InfoPopover><HistoryScope model={model} id="request-detail-scope"/></div>
+    </InfoPopover></div>
   </Card>;
 }
 
@@ -97,7 +92,7 @@ function CompletionChart({ model, retryHref }: { readonly model: CompletionTimeM
   const ready = model.state === "ready" ? model : null;
   return <section className="completion-chart" aria-label="完成时间" data-completion-chart="" data-completion-state={model.state} data-completion-reason={model.state === "not-applicable" ? model.reason : undefined} data-completion-minimum={COMPLETION_SAMPLE_MINIMUM} data-completion-window={ready?.window.source} data-completion-capped={ready ? String(ready.window.capped) : undefined} data-completion-window-start={ready?.window.start} data-completion-window-end={ready?.window.end} data-completion-plotted={ready ? String(ready.buckets.some(bucket => bucket.sufficient)) : undefined}>
     <header className="completion-chart-head"><h2>完成时间</h2>{ready && <p className="completion-chart-note">纵轴是记录耗时（秒），包含约 3 秒的首事件下限，不是纯输出时间。横轴是生成令牌（输出 + 推理）。</p>}</header>
-    {model.state === "needs-plan" ? <p className="completion-chart-note">在「服务与路由」中选定一条 Responses 路由，查看耗时分布。</p> : null}
+    {model.state === "needs-plan" ? <p className="completion-chart-note">选择一条 Responses 路由后显示耗时分布。</p> : null}
     {model.state === "not-applicable" ? <p className="completion-chart-note">{model.reason === "request" ? "按精确请求标识筛选时不计算。" : "结果筛选为失败或未识别时不计算。"}</p> : null}
     {model.state === "unavailable" ? <p role="alert">暂时无法读取。<a href={retryHref}>重新读取</a></p> : null}
     {ready ? <><p className="completion-chart-note">{windowCopy(ready.window)}</p><CompletionPlot buckets={ready.buckets} /></> : null}
@@ -127,7 +122,7 @@ function CompletionPlot({ buckets }: { readonly buckets: readonly CompletionBuck
 export function RequestHistory({ model, completion, retryHref }: { readonly model: RequestHistoryModel; readonly completion: CompletionTimeModel; readonly retryHref: string }) {
   const q = model.query;
   return <>
-    {q.record ? <div id={SECTION.requestDetail} tabIndex={-1}>{model.detail ? <RequestDetail row={model.detail} model={model} /> : <section role="status" className="unavailable-view" data-request-missing=""><div className="task-card-head"><h2>未找到保留记录</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div><p>这条内部记录可能未采集、已清理或不可用。查不到记录不代表没有发生请求。</p><p>仅凭这次查询无法判断重新调用是否会重复执行。</p><HistoryScope model={model} id="request-missing-scope"/></section>}</div> : null}
+    {q.record ? <div id={SECTION.requestDetail} tabIndex={-1}>{model.detail ? <RequestDetail row={model.detail} model={model} /> : <section role="status" className="unavailable-view" data-request-missing=""><div className="task-card-head"><h2>未找到保留记录</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div><p>这条内部记录可能未采集、已清理或不可用。查不到记录不代表没有发生请求。</p><p>仅凭这次查询无法判断重新调用是否会重复执行。</p><RequestScope retentionDays={model.retentionDays} id="request-missing-scope"/></section>}</div> : null}
     <RequestFiltersIsland control={{action:new URL(model.listUrl, "https://console.invalid").pathname,query:q,services:model.services,retentionDays:model.retentionDays}} />
     {q.result!=="error" && <CompletionChart model={completion} retryHref={retryHref} />}
     <div className="request-collection"><Table className="request-table" scrollLabel="保留的请求记录" role="table" aria-label="保留的请求记录"><colgroup><col className="request-service-column"/><col className="request-result-column"/><col className="request-time-column"/><col className="request-person-column"/><col className="request-path-column"/><col className="request-status-column"/><col className="request-latency-column"/><col className="request-inspect-column"/></colgroup><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">服务</TableHead><TableHead scope="col">结果</TableHead><TableHead scope="col">时间（UTC）</TableHead><TableHead scope="col">账号（当前）</TableHead><TableHead scope="col">请求路径</TableHead><TableHead scope="col" className="number">上游状态</TableHead><TableHead scope="col" className="number">耗时</TableHead><TableHead scope="col">操作</TableHead></TableRow></TableHeader><TableBody role="rowgroup">
@@ -135,8 +130,8 @@ export function RequestHistory({ model, completion, retryHref }: { readonly mode
         <TableCell role="cell">{row.service}</TableCell>
         <TableCell role="cell"><Result value={row.status}/></TableCell>
         <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{formatOperatorInstant(row.at).split(" ")[0]}</span>{" "}<span>{formatOperatorInstant(row.at).split(" ").slice(1).join(" ")}</span></time></TableCell>
-        <TableCell role="cell">{row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.serviceName ?? row.currentEmail ?? row.userId}</a> : row.currentEmail ?? "未记录"}</TableCell>
-        <TableCell role="cell"><code>{row.path ?? "路径未记录"}</code></TableCell>
+        <TableCell role="cell">{row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}><AddressSegments address={row.serviceName ?? row.currentEmail ?? row.userId}/></a> : row.currentEmail ? <AddressSegments address={row.currentEmail}/> : "未记录"}</TableCell>
+        <TableCell role="cell"><code>{row.path ? <PathSegments path={row.path}/> : "路径未记录"}</code></TableCell>
         <TableCell role="cell" className="number"><span className="request-small-label">上游 </span>{row.upstreamStatus ?? "未记录"}</TableCell>
         <TableCell role="cell" className="number"><span className="request-small-label">耗时 </span>{row.latencyMs===null?"未记录":`${formatNumber(row.latencyMs)} ms`}</TableCell>
         <TableCell role="cell"><a className="action-link request-record-link" data-dashboard-link="" data-task-link="" href={row.href} aria-label={`查看请求 ${row.id}`}><span>查看</span><ChevronRight className="ui-icon" aria-hidden="true" /></a></TableCell>

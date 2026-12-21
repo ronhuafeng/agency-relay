@@ -31,6 +31,6 @@ it.each([
     expect(outcomes.filter(value=>value.oneTime)).toHaveLength(1);expect(outcomes.filter(value=>value.acknowledged)).toHaveLength(replay?1:0);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:operation==="create"?(replay?1:5):2});
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_key_surface_credentials").get()).toEqual({count:operation==="create"?1:2});
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action IN ('key.create','key.replace.create')").get()).toEqual({count:1});
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action IN ('key.create','key.replace.create')").get()).toEqual({count:1});
   }finally{db.close();rmSync(directory,{recursive:true,force:true});}
 });

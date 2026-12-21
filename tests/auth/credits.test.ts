@@ -299,7 +299,7 @@ describe("member and operator allowance routes", () => {
       body: { monthly_allowance: 1 }
     });
     expect(keyBindings()).toEqual(grantsBefore);
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credit_default.set" && row.result === "ok")).toBe(true);
+    expect(fixture.db.controlChanges.some((row) => row.action === "credit_default.set" && row.result === "ok")).toBe(true);
     const failed = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/missing`, {
       method: "PUT",
       body: { monthly_allowance: 1 }

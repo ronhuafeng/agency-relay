@@ -11,13 +11,16 @@ type Model = Awaited<ReturnType<typeof readPersonalSubscriptions>>;
 const statusLabel = { active: "已连接", disconnected: "已断开", reauth_required: "需要重新授权" } as const;
 
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
-  const connect = <section className="subscription-entry"><div><h2>个人 ChatGPT 连接</h2><p className="lede">连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p></div>
-    <form method="post" action="/me/credentials/connect"><Button type="submit">连接 ChatGPT</Button></form></section>;
+  const connected = model.connections.length > 0;
+  // Connecting is the page's primary action only until a connection exists.
+  const connect = <Card className="subscription-connect">
+    <CardContent><p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
+      <form method="post" action="/me/credentials/connect"><Button type="submit" variant={connected ? "outline" : "default"}>连接 ChatGPT</Button></form></CardContent></Card>;
+  // The Settings tab names this page; the heading stays for assistive navigation.
   return <div className="view-stack">
-    <header className="page-head"><h1>我的订阅</h1>
-    </header>
-    {!model.connections.length && connect}
-    <p className="caption" data-plan-allowance="unavailable">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
+    <h1 className="sr-only">我的订阅</h1>
+    {!connected && connect}
+    {connected && <p className="caption" data-plan-allowance="unavailable">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>}
     {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required")).map(connection => {
       const endpoint = "/me/credentials/" + encodeURIComponent(connection.id);
       const disconnected = connection.status === "disconnected";
@@ -59,7 +62,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
         </CardContent>
       </Card>;
     })}
-    {model.connections.length>0 && connect}
+    {connected && connect}
   </div>;
 }
 
@@ -67,7 +70,7 @@ export function PersonalSubscriptionAuthorization({ pending }: {
   readonly pending: Awaited<ReturnType<typeof startPersonalSignIn>>;
 }) {
   return <>
-    <header className="page-head"><h1>我的订阅</h1></header>
+    <h1 className="sr-only">我的订阅</h1>
     <Card>
       <CardHeader><CardTitle><h2>授权 ChatGPT</h2></CardTitle></CardHeader>
       <CardContent>

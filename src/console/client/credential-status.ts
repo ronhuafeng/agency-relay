@@ -86,12 +86,12 @@ export function initializeCredentialStatus(): () => void {
   };
   const updateAttention = (root: HTMLElement, status: CredentialStatus): void => {
     if (!root.hasAttribute("data-home-credential")) return;
-    const queue = root.closest(".home-operations")?.querySelector<HTMLElement>("[data-attention-queue]");
+    const queue = document.querySelector<HTMLElement>("main#content [data-attention-queue]");
     if (!queue) return;
     let item = Array.from(queue.querySelectorAll<HTMLElement>("[data-attention-credential]"))
       .find(candidate => candidate.dataset.attentionCredential === status.key);
     if (status.tone !== "warn" && status.tone !== "bad") {
-      if (item?.contains(document.activeElement)) document.querySelector<HTMLAnchorElement>(".home-resource-summary a[href*='view=credentials']")?.focus({preventScroll: true});
+      if (item?.contains(document.activeElement)) root.querySelector<HTMLAnchorElement>("a")?.focus({preventScroll: true});
       item?.remove();
       return;
     }

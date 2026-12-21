@@ -16,7 +16,7 @@
 .completion-extent { stroke:var(--color-muted-foreground); stroke-width:1; }
 .completion-median { stroke:var(--color-foreground); stroke-width:2; }
 .completion-chart-x { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-micro); margin-top:var(--space-related); color:var(--color-muted-foreground); font:var(--typography-caption); text-align:center; }
-.completion-chart-x>div { display:grid; gap:var(--space-micro); min-width:0; overflow-wrap:anywhere; }
+.completion-chart-x>div { display:grid; gap:var(--space-micro); min-width:0; word-break:keep-all; overflow-wrap:anywhere; }
 .completion-chart-x [data-completion-sample=ready]>span:first-child { color:var(--color-foreground); }
 .completion-legend { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-content); margin:0; padding:0; color:var(--color-muted-foreground); font:var(--typography-caption); list-style:none; }
 .completion-legend>li { display:flex; align-items:center; gap:var(--space-micro); }
@@ -29,7 +29,15 @@
 }
 .request-filters { display:block; padding:var(--space-content); margin:0; max-width:none; width:100%; background:var(--color-card); border:1px solid var(--color-border); }
 .request-filter-content { display:grid; gap:var(--space-content); }
-.request-filter-primary { display:grid; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-compact); }
+/* Fields wrap by their own minimum width: dates share a row and service shares one with result on a phone.
+   The applied range follows the dates there and the whole field row where all four fit. */
+.request-filter-primary,.request-exact-filters { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-compact); }
+.request-filter-primary>[data-slot=field] { flex:2 1 136px; }
+.request-filter-primary>[data-slot=field]:has([name=audit_plan]) { flex:3 1 176px; }
+.request-filter-primary>[data-slot=field]:has([name=audit_result]) { flex:1.6 1 112px; }
+.request-range { display:flex; align-items:center; gap:var(--space-micro); flex-basis:100%; margin:0; }
+@container request-workspace (min-width:640px) { .request-range { order:1; } }
+.request-exact-filters>[data-slot=field] { flex:1 1 200px; }
 .request-filters [data-slot=field] { min-width:0; gap:var(--space-related); }
 .request-filters [data-slot=field-label] { font:var(--typography-caption); color:var(--color-muted-foreground); }
 .request-filters :is(input,select) { min-width:0; width:100%; }
@@ -39,7 +47,6 @@
 .request-route-choice [data-slot=native-select-wrapper],.request-route-value { grid-area:1/1; }
 .request-route-choice [data-slot=native-select] { height:100%; }
 .request-route-choice [data-slot=native-select-icon] { z-index:2; }
-.request-route-value span { display:inline-block; max-width:100%; overflow-wrap:anywhere; }
 .request-route-value { z-index:1; display:block; pointer-events:none; overflow-wrap:anywhere; margin:var(--control-divider); border-radius:var(--rounded-control); padding:var(--space-control) calc(var(--space-wide) + var(--space-related)) var(--space-control) var(--space-compact); background:var(--color-card); color:var(--color-foreground); font:var(--typography-body); }
 @media (max-width:600px) {
   .request-route-value { font:var(--typography-input-phone); }
@@ -48,34 +55,27 @@
 .request-filter-actions>button[aria-expanded=true] .ui-icon,.request-exact-disclosure[open] .ui-icon { transform:rotate(180deg); }
 .request-exact-disclosure { padding:0; border:0; background:transparent; }
 .request-exact-disclosure>summary { margin:0; }
-.request-exact-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-compact); padding-top:var(--space-content); border-top:1px solid var(--color-line-soft); }
-@container request-workspace (min-width:760px) { .request-filter-primary { grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) minmax(220px,1.5fr) minmax(120px,.8fr); } }
-@container request-workspace (max-width:420px) { .request-filter-primary>[data-slot=field]:nth-child(n+3),.request-exact-filters>[data-slot=field] { grid-column:1/-1; } }
-@container request-workspace (max-width:340px) { .request-filter-primary>[data-slot=field] { grid-column:1/-1; } }
+.request-exact-filters { padding-top:var(--space-content); border-top:1px solid var(--color-line-soft); }
 .request-detail-panel { display:grid; padding:var(--space-content); gap:var(--space-content); max-width:1000px; }
 .request-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-compact); }
 .request-detail-head>div:not(.task-head-actions) { min-width:0; display:grid; gap:var(--space-micro); }
 .request-detail-head h2 { margin:0; font-size:var(--size-subheading); font-weight:var(--typography-section-title-font-weight); }
 .request-detail-head code { font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); overflow-wrap:anywhere; }
-.request-detail-identity { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-compact); margin:0; }
+.request-detail-identity { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:var(--space-compact); margin:0; }
 .request-detail-identity>div { display:grid; gap:var(--space-micro); min-width:0; }
 .request-detail-identity :is(dt,dd) { margin:0; overflow-wrap:anywhere; font-size:var(--typography-caption-font-size); }
 .request-detail-identity dt { color:var(--color-muted-foreground); }
-.request-outcome { display:flex; align-items:center; justify-content:space-between; gap:var(--space-compact); padding:var(--space-compact); border:1px solid var(--color-line-soft); border-left:3px solid var(--color-ring); background:var(--color-secondary); }
-.request-outcome[data-tone=bad] { border-left-color:var(--color-destructive); }
+.request-outcome { display:flex; align-items:center; justify-content:space-between; gap:var(--space-compact); }
 .request-outcome p { margin:0; min-width:0; }
 .request-outcome [data-slot=button] { flex-shrink:0; }
-.request-detail-panel>.usage-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0; margin:0; padding:var(--space-compact) 0; border-block:1px solid var(--color-line-soft); }
-.request-detail-panel>.usage-facts>div { grid-template-columns:1fr; gap:var(--space-micro); padding:0 var(--space-compact); border:0; background:transparent; }
-.request-detail-panel>.usage-facts>div+div { border-left:1px solid var(--color-line-soft); }
-.request-detail-panel>.usage-facts dd { font-weight:var(--typography-section-title-font-weight); }
 .request-detail-tools { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-content); }
 .request-collection { container:request-list / inline-size; min-width:0; background:var(--color-card); border:1px solid var(--color-border); }
 .request-table { table-layout:fixed; min-width:952px; }
 .request-time-column { width:120px; }
 .request-person-column { width:216px; }
 .request-service-column { width:96px; }
-.request-path-column { width:200px; }
+/* The path takes the width the fixed columns leave, so wide screens keep it on one line; the table minimum still leaves it 200px. */
+.request-path-column { width:auto; }
 .request-result-column { width:72px; }
 .request-status-column { width:88px; }
 .request-latency-column { width:96px; }
@@ -94,14 +94,10 @@
 .request-collection>[data-request-empty] { margin:0; padding:var(--space-page); color:var(--color-muted-foreground); }
 .request-pagination { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
 .request-record-link>.ui-icon { display:none; }
-.request-filter-actions>.info-popover { margin-left:auto; }
 @container request-workspace (max-width:720px) {
   .request-detail-identity { grid-template-columns:1fr; gap:var(--space-related); }
   .request-detail-identity>div { grid-template-columns:88px minmax(0,1fr); }
   .request-outcome { flex-wrap:wrap; }
-  .request-detail-panel>.usage-facts>div { padding-inline:var(--space-related); }
-  .request-detail-panel>.usage-facts dt { font-size:var(--typography-caption-font-size); }
-  .request-detail-panel>.usage-facts dd { font-size:var(--typography-body-font-size); }
 }
 
 .request-small-label { display:none; }

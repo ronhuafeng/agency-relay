@@ -571,8 +571,9 @@ describe("Dashboard", () => {
     const connect = [...document.querySelectorAll('main a')].filter(link=>link.textContent === '添加上游连接');
     expect(connect).toHaveLength(1);
     expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
-    expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
-    expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
+    expect(connect[0]?.closest('[data-panel="setup"]')).not.toBeNull();
+    expect(document.querySelector('[data-home-usage="available"]')?.textContent).toContain("所选时段没有用量记录");
+    expect(document.querySelector('[data-home-usage] a[href="/admin?view=usage&range=7d"]')).not.toBeNull();
     expect(html).not.toContain("ADMIN_SECRET");
   });
 
@@ -715,9 +716,10 @@ describe("Dashboard", () => {
     }
     const home = await render("overview");
     const document = new JSDOM(home).window.document;
-    expect(document.querySelector('[data-home-summary] a[href*="credentials"] strong')?.textContent).toBe("2");
-    expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
-    expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
+    expect([...document.querySelectorAll("[data-home-credential]")].map(card => card.getAttribute("data-credential-key"))).toHaveLength(2);
+    expect(document.querySelectorAll('[data-attention-queue] [data-attention-credential]')).toHaveLength(2);
+    // No connection admits requests, so setup stays next to the recovery queue.
+    expect(document.querySelector('[data-panel="setup"] a[href="/admin?view=credentials&task=add-credential"]')).not.toBeNull();
   });
 
   it("groups provisional metering by subscription authority without model-only aggregation", async () => {
@@ -1181,7 +1183,8 @@ describe("Dashboard", () => {
     expect(filters?.querySelector('[name="audit_plan"]')).not.toBeNull();
     expect(filters?.querySelector('[name="audit_user"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-request-record]')).toHaveLength(10);
-    expect(document.querySelector('.request-filter-actions .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
+    expect(document.querySelector('[data-request-range] .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
+    expect(document.querySelector('[data-request-range]')?.textContent).toContain('显示全部保留记录');
     expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
   });
 

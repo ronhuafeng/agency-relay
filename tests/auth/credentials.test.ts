@@ -106,7 +106,7 @@ describe("Credential admin APIs", () => {
     expect(listed.status).toBe(200);
     const listBody = await listed.json() as { credentials: Array<{ id: string }> };
     expect(listBody.credentials.some((credential) => credential.id === created.credential.id)).toBe(true);
-    expect(fixture.db.operatorMutationAudit.map((row) => row.action)).toEqual([
+    expect(fixture.db.controlChanges.map((row) => row.action)).toEqual([
       "credential.grok_create",
       "credential.grok_import"
     ]);
@@ -130,7 +130,7 @@ describe("Credential admin APIs", () => {
     expect(listedPairs[0]).toEqual(["chatgpt", "team"]);
     expect(listedPairs.slice(1)).toEqual(expect.arrayContaining([["grok", "grok-prod"], ["grok", "grok-prod-2"]]));
     expect(listedPairs).toHaveLength(3);
-    expect(fixture.db.operatorMutationAudit.map((row) => row.action)).toEqual([
+    expect(fixture.db.controlChanges.map((row) => row.action)).toEqual([
       "credential.grok_create", "credential.grok_create", "credential.chatgpt_create"
     ]);
   });

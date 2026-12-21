@@ -137,7 +137,7 @@ test.describe("Feishu tool selection",()=>{
     await expect(add).toBeChecked();
     await expect(section.getByRole("button",{name:"保存工具设置",exact:true})).toBeDisabled();
     expect(attempts()).toBe(beforeReading);
-    const writes=await fixture.db.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='runtime.tools' AND target_id='lark-doc'").first();
+    const writes=await fixture.db.prepare("SELECT COUNT(*) AS count FROM control_changes c JOIN control_change_subjects s ON s.change_id=c.id WHERE c.action='runtime.tools' AND s.subject_type='tool' AND s.subject_id='lark-doc'").first();
     expect(writes?.count).toBe(1);
   });
   test("saves the union of two bulk-selected domains in one submission",async({page,worker})=>{

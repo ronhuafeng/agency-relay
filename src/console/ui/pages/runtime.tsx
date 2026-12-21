@@ -149,7 +149,7 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
     }
   }
   return <section className="runtime-collection" aria-labelledby="runtime-installations-title" id="runtime-installations">
-    <header className="page-head"><h1 id="runtime-installations-title">我的工具</h1></header>
+    <h1 id="runtime-installations-title" className="sr-only">我的工具</h1>
     <div className="tool-directory">
     <section aria-label="按工具接入">
     {model.installations.length ?

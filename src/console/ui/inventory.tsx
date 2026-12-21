@@ -38,7 +38,8 @@ export function InventoryPages(props: {
   readonly label: string;
   readonly anchor: ConsoleSection;
 }) {
-  if (props.pageSize === undefined && props.page === 1 && !props.hasNext) return null;
+  // Everything fits on one page: neither paging nor a page size has anything to change.
+  if (props.page === 1 && !props.hasNext) return null;
   const previous = props.page > 1
     ? inventoryUrl(props.base, { [props.field]: props.page === 2 ? null : String(props.page - 1) }, props.anchor)
     : null;

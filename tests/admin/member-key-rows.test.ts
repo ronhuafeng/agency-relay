@@ -6,8 +6,8 @@ function page(collection = "/admin?area=me&view=keys", selected: string | null =
   return `<main id="content" data-console-read-url="${collection}${selected ? `&key=${selected}` : ""}"><div class="member-key-workspace"><section data-member-key-collection="${collection}">
     <table><thead><tr><th><a href="#member-key-form" data-member-create-toggle aria-expanded="true">Create</a></th></tr></thead><tbody>
       <tr data-member-create-row><td colspan="2"><form data-member-key-create><input name="name"><a href="${collection}" data-member-create-close data-member-enhanced-only hidden>Cancel</a></form></td></tr>
-      ${["first","second"].map(id=>`<tr data-key-id="${id}" ${selected===id ? 'data-state="selected"' : ""}><td><a href="${collection}&key=${id}" data-member-key-toggle="${id}">Manage ${id}</a></td></tr>
-        <tr data-member-key-row="${id}" ${selected===id ? 'data-member-key-open="true"' : "hidden"}><td colspan="2"><section data-key-detail="${id}"><a href="${collection}" data-member-key-close="${id}">Close</a><form><input name="name" value="${id}"></form></section></td></tr>`).join("")}
+      ${["first","second"].map(id=>`<tr data-key-id="${id}" ${selected===id ? 'data-state="selected"' : ""}><td><a href="${selected===id ? collection : `${collection}&key=${id}`}" data-member-key-toggle="${id}">Manage ${id}</a></td></tr>
+        <tr data-member-key-row="${id}" ${selected===id ? 'data-member-key-open="true"' : "hidden"}><td colspan="2"><section data-key-detail="${id}"><form><input name="name" value="${id}"></form></section></td></tr>`).join("")}
       ${selected==="foreign" ? '<tr data-member-key-missing><td>No such key</td></tr>' : ""}
     </tbody></table></section></div></main>`;
 }
@@ -39,6 +39,9 @@ it("locally opens the exact authorized row, retains collapsed drafts and makes n
   expect(toggle("second").getAttribute("aria-expanded")).toBe("true");
   expect(main.dataset.consoleReadUrl).toBe("/admin?area=me&view=keys&key=second");
   expect(location.search).toBe("?area=me&view=keys");
+  // The open row's toggle is its native close; the others still open their own key.
+  expect(toggle("second").getAttribute("href")).toBe("/admin?area=me&view=keys");
+  expect(toggle("first").getAttribute("href")).toBe("/admin?area=me&view=keys&key=first");
   draft.value = "Unsaved name";
   toggle("first").click();toggle("second").click();
   expect(get<HTMLInputElement>('[data-key-detail="second"] input')).toBe(draft);
@@ -46,16 +49,18 @@ it("locally opens the exact authorized row, retains collapsed drafts and makes n
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("closes a native exact selection to a collection read and returns focus to its trigger",()=>{
+it("closes a native exact selection through its own toggle and returns focus to it",()=>{
   history.replaceState(null,"","/admin?area=me&view=keys&key=second");
   document.body.innerHTML=page("/admin?area=me&view=keys","second");
   initializeMemberKeyRows(document);
-  get<HTMLAnchorElement>('[data-member-key-close="second"]').click();
+  expect(toggle("second").getAttribute("href")).toBe("/admin?area=me&view=keys");
+  toggle("second").click();
   expect(row("second").hidden).toBe(true);
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe("/admin?area=me&view=keys");
   expect(location.search).toBe("?area=me&view=keys&key=second");
   expect(document.activeElement).toBe(toggle("second"));
   expect(toggle("second").getAttribute("aria-expanded")).toBe("false");
+  expect(toggle("second").getAttribute("href")).toBe("/admin?area=me&view=keys&key=second");
 });
 
 it("moves focus from a now-hidden family link to the selected inventory row",()=>{
@@ -67,7 +72,8 @@ it("moves focus from a now-hidden family link to the selected inventory row",()=
   expect(row("first").hidden).toBe(true);expect(row("second").hidden).toBe(false);
   expect(document.activeElement).toBe(toggle("second"));
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe("/admin?area=me&view=keys&key=second");
-  get<HTMLAnchorElement>('[data-member-key-close="second"]').click();
+  toggle("second").click();
+  expect(row("second").hidden).toBe(true);
   expect(document.activeElement).toBe(toggle("second"));
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -101,7 +107,7 @@ it.each(["pending","unknown","authority"])("keeps %s state visible instead of ch
   if(state==="unknown")main.setAttribute("data-console-writes-blocked","");
   if(state==="authority")document.documentElement.setAttribute("data-console-authority-pending","");
   try {
-    toggle("second").click();get<HTMLAnchorElement>('[data-member-key-close="first"]').click();get<HTMLAnchorElement>("[data-member-create-toggle]").click();
+    toggle("second").click();toggle("first").click();get<HTMLAnchorElement>("[data-member-create-toggle]").click();
     expect(row("first").hidden).toBe(false);expect(row("second").hidden).toBe(true);
     expect(get<HTMLElement>("[data-member-create-row]").hidden).toBe(true);
     expect(main.dataset.consoleReadUrl).toBe("/admin?area=me&view=keys&key=first");
@@ -116,6 +122,6 @@ it("uses the current delegated scope after a mutation replaces main",()=>{
   initializeMemberKeyRows(document);toggle("first").click();
   expect(row("first").hidden).toBe(false);expect(row("second").hidden).toBe(true);
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe(collection+"&key=first");
-  get<HTMLAnchorElement>('[data-member-key-close="first"]').click();
+  toggle("first").click();
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe(collection);
 });

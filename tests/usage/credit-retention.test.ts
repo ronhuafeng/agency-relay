@@ -74,4 +74,33 @@ describe("credit history retention", () => {
     expect(db.sqlite.prepare("SELECT COUNT(*) AS n FROM credit_admissions").get()).toEqual({ n: 0 });
     expect(db.sqlite.prepare("SELECT COUNT(*) AS n FROM user_surface_credit_usage").get()).toEqual({ n: 0 });
   });
+
+  it("keeps denial counts and probes for the request window and every change forever", async () => {
+    const db = createTestD1();
+    onTestFinished(db.close);
+    // The window is 30 days before 2026-12-21T03:17Z: 2026-11-21T03:17Z. A row exactly at the cutoff is kept.
+    const denial = db.sqlite.prepare(`INSERT INTO admission_denials
+      (day, key_id, user_id, surface_grant, credential_id, reason, denials, first_at, last_at) VALUES (?, ?, 'member', 'surface:codex', '', 'scope_denied', 1, ?, ?)`);
+    denial.run("2026-11-21", "old", "2026-11-21T03:16:59.999Z", "2026-11-21T03:16:59.999Z");
+    denial.run("2026-11-21", "edge", "2026-11-21T03:17:00.000Z", "2026-11-21T03:17:00.000Z");
+    const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started)
+      VALUES (?, 'admin', 'L1', 'chatgpt', 'none', '0', 'r1', 'direct', 'SJC', ?)`);
+    probe.run("old", "2026-10-01T00:00:00.000Z");
+    probe.run("recent", "2026-12-20T00:00:00.000Z");
+    db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, action, result, subjects)
+      VALUES ('chg_old', '2020-01-01T00:00:00.000Z', 'system', 'credential.reauth_required', 'ok', '[["credential","c"]]')`).run();
+
+    const pending: Promise<unknown>[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    onTestFinished(() => log.mockRestore());
+    handleScheduled({ cron: "17 3 * * *", scheduledTime: NOW.getTime(), noRetry() {} } as unknown as ScheduledController,
+      { DB: db.binding, REQUEST_AUDIT_RETENTION_DAYS: "30" } as Env,
+      { waitUntil(promise) { pending.push(promise); } },
+      { fetch: async () => new Response(null, { status: 500 }), now: () => NOW });
+    await Promise.all(pending);
+
+    expect(db.sqlite.prepare("SELECT key_id FROM admission_denials").all()).toEqual([{ key_id: "edge" }]);
+    expect(db.sqlite.prepare("SELECT id FROM probes").all()).toEqual([{ id: "recent" }]);
+    expect(db.sqlite.prepare("SELECT id FROM control_changes").all()).toEqual([{ id: "chg_old" }]);
+  });
 });

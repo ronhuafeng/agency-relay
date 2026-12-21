@@ -127,6 +127,6 @@ it("gives native human creation a known rejection when authority changes before 
     expect(doc.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-terminal-result")).toBe("rejected");
     expect(doc.querySelector('a[href="/login"]')).not.toBeNull();
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE email = 'new@example.com'").get()).toEqual({ count: 0 });
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'user.create'").get()).toEqual({ count: 0 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'user.create'").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });

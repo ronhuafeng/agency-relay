@@ -1,0 +1,34 @@
+import { readAttention, type Attention } from "./attention";
+import type { DashboardRange } from "./admin-location";
+import { loadTimelinePage } from "./timeline-data";
+import type { TimelineDay } from "./timeline-rows";
+
+/** The administrator's inbox: what needs action now, then a line of request totals and the latest changes. */
+export interface InboxModel {
+  attention: Attention;
+  /** Requests in the selected range; null when the totals could not be read. */
+  requests: { admitted: number; failed: number; denied: number } | null;
+  changes: TimelineDay[];
+}
+
+const RECENT_CHANGES = 4;
+
+export async function loadInbox(env: Env, range: DashboardRange, now: Date): Promise<InboxModel> {
+  const [attention, requests, changes] = await Promise.all([
+    readAttention(env, { role: "admin" }, now),
+    readRequestTotals(env, range).catch(() => null),
+    loadTimelinePage(env, { role: "admin" }, { window: "all", limit: RECENT_CHANGES }, now)
+  ]);
+  return { attention, requests, changes: changes.days };
+}
+
+/** Admitted requests and their explicit failures from the daily aggregate; refusals from the denial ledger. */
+async function readRequestTotals(env: Env, range: DashboardRange) {
+  const { from, to } = range.trend;
+  const [audit, denials] = await Promise.all([
+    env.DB.prepare(`SELECT COALESCE(SUM(requests), 0) AS admitted, COALESCE(SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END), 0) AS failed
+      FROM request_audit_daily WHERE day >= ? AND day <= ?`).bind(from, to).first<{ admitted: number; failed: number }>(),
+    env.DB.prepare("SELECT COALESCE(SUM(denials), 0) AS denied FROM admission_denials WHERE day >= ? AND day <= ?").bind(from, to).first<{ denied: number }>()
+  ]);
+  return { admitted: audit?.admitted ?? 0, failed: audit?.failed ?? 0, denied: denials?.denied ?? 0 };
+}

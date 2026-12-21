@@ -1,6 +1,6 @@
 import { generateId } from "../crypto";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement } from "../auth/audit";
+import { changeStatement } from "../auth/changes";
 import type { Actor } from "../auth/actor";
 import { HttpError } from "../errors";
 import { isOrganizationLoginUser } from "../auth/principal";
@@ -30,8 +30,8 @@ function changed(): HttpError {
   return new HttpError(409,"Runtime state changed. Read its current state before retrying.","invalid_request_error","runtime_changed");
 }
 
-function audit(env:Env,actor:Actor,id:string,action:string,at:string,meta:Record<string,unknown>):D1PreparedStatement {
-  return operatorAuditStatement(env,actor,{action,targetType:"runtime_installation",targetId:id,meta},at,{whenChanged:1});
+function audit(env:Env,actor:Actor,id:string,action:string,at:string,meta:Record<string,unknown>,user?:string):D1PreparedStatement {
+  return changeStatement(env,actor,{action,subjects:user?[["tool",id],["user",user]]:[["tool",id]],meta},at,{whenChanged:1});
 }
 
 async function rowFor(env:Env,id:string):Promise<InstallationRow|null> {
@@ -105,7 +105,7 @@ export async function changeRuntimeInstallation(env:Env,actor:Actor,id:string,in
   if(!row||row.revision!==input.expectedRevision) throw changed();
   if(input.action==="recover") {
     if(input.operationId!==row.operation_id)throw changed();
-  } else if(await env.DB.prepare("SELECT 1 FROM operator_mutation_audit WHERE target_type='runtime_installation' AND target_id=? AND json_extract(meta,'$.operation_id')=? LIMIT 1").bind(id,input.operationId).first())throw changed();
+  } else if(await env.DB.prepare("SELECT 1 FROM control_change_subjects s JOIN control_changes c ON c.id=s.change_id WHERE s.subject_type='tool' AND s.subject_id=? AND json_extract(c.meta,'$.operation_id')=? LIMIT 1").bind(id,input.operationId).first())throw changed();
   if(input.action==="recover" && row.phase==="cleaning") {
     if(input.operationId!==row.operation_id) throw changed();
     await finishCleanup(env,actor,row,at);
@@ -188,7 +188,7 @@ export async function setRuntimeAccess(env:Env,actor:Actor,id:string,subject:str
       ON CONFLICT(installation_id,user_id) DO UPDATE SET revision=runtime_installation_access.revision+1,state=excluded.state,expires_at=excluded.expires_at,updated_at=excluded.updated_at`)
       .bind(id,subject,input.state,input.expiresAt,at,id,resource,declared.profile,RUNTIME_PROFILES[declared.profile].revision,
         subject,input.state,target.email,organizationDomainBinding(env),id,subject,input.expectedRevision,...currentAdminBindings(env,actor)),
-    audit(env,actor,id,"runtime.access."+input.state,at,{user_id:subject,revision:input.expectedRevision+1})
+    audit(env,actor,id,"runtime.access."+input.state,at,{user_id:subject,revision:input.expectedRevision+1},subject)
   ]);
   if(d1ChangeCount(results[1])!==1) throw changed();
   return readRuntimeAccess(env,actor,id,subject);
@@ -206,8 +206,8 @@ export async function readRuntimeAccess(env:Env,actor:Actor,id:string,subject:st
  * The operator must read the current installation before starting another write. */
 export async function readRuntimeOperation(env:Env,actor:Actor,id:string,operationId:string) {
   requireRuntimeInstallation(env,id);await assertCurrentAdmin(env,actor);
-  const rows=await env.DB.prepare(`SELECT action,at FROM operator_mutation_audit
-    WHERE target_type='runtime_installation' AND target_id=? AND json_extract(meta,'$.operation_id')=? ORDER BY rowid LIMIT 8`)
+  const rows=await env.DB.prepare(`SELECT c.action,c.at FROM control_change_subjects s JOIN control_changes c ON c.id=s.change_id
+    WHERE s.subject_type='tool' AND s.subject_id=? AND json_extract(c.meta,'$.operation_id')=? ORDER BY c.rowid LIMIT 8`)
     .bind(id,operationId).all<{action:string;at:string}>();
   await assertCurrentAdmin(env,actor);return rows.results;
 }

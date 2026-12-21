@@ -19,9 +19,12 @@ for (const width of LAYOUT_WIDTHS) {
           const paths = await page.locator('main :is([data-route-path],[data-route-upstream-path],dd > [data-route-alias])').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
           expect(paths.every(path => path >= Math.min(width - 48, 120))).toBe(true);
           const route = page.locator('[data-route-id="codex.responses"]');
-          await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
-          await expect(route.getByText('最近失败', { exact: true })).toBeVisible();
-          await expect(route.getByText('需要的授权', { exact: true })).toBeVisible();
+          // Wide enhanced layouts show the selected route beside the list instead of a per-row popover.
+          const facts = width >= 1200 ? page.getByRole('complementary', {name:'所选路由详情'}).first() : route;
+          if (width >= 1200) await route.getByRole('button', {name:'查看 POST /backend-api/codex/responses 的详情', exact:true}).click();
+          else await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
+          await expect(facts.getByText('最近失败', { exact: true })).toBeVisible();
+          await expect(facts.getByText('需要的授权', { exact: true })).toBeVisible();
           await page.keyboard.press('Escape');
         }
         if (view === 'control-audit') {
@@ -97,8 +100,8 @@ test('route filtering, exact provider selection and Back retain context', async 
   await expect(host.locator('[data-route-id="codex.responses"]')).toBeVisible();
   await expect(host.locator('[data-route-id="codex.models"]')).toBeHidden();
   const websocket = host.locator('[data-route-id="codex.responses_websocket"]');
-  await websocket.getByRole('button', {name:'请求与授权详情'}).press('Enter');
-  const routeDetail = page.locator('aside:popover-open');
+  await websocket.getByRole('button', {name:'查看 WebSocket /backend-api/codex/responses 的详情', exact:true}).press('Enter');
+  const routeDetail = host.getByRole('complementary', {name:'所选路由详情'});
   await expect(routeDetail).toContainText('WebSocket /backend-api/codex/responses');
   await expect(routeDetail).toContainText('api.trustedtunnel.app');
   await page.keyboard.press('Escape');
@@ -194,10 +197,10 @@ test.describe('enlarged administrator workspace', () => {
     // CSS zoom tests 2x layout magnification. This is not browser-chrome or device zoom evidence.
     await page.evaluate(() => { document.documentElement.style.zoom='2'; });
     const route=page.locator('[data-route-id="codex.responses"]');
-    const summary=route.getByRole('button', {name:'请求与授权详情',exact:true});
+    const summary=route.getByRole('button', {name:'查看 POST /backend-api/codex/responses 的详情',exact:true});
     await summary.focus();
     await page.keyboard.press('Enter');
-    await expect(route.getByText('需要的授权',{exact:true})).toBeVisible();
+    await expect(page.getByRole('complementary', {name:'所选路由详情'}).first().getByText('需要的授权',{exact:true})).toBeVisible();
     const safe=await page.locator('main').evaluate(main => [...main.querySelectorAll('button[popovertarget]')].filter(element=>element.checkVisibility()).every(element=>element.getBoundingClientRect().right <= innerWidth + 1));
     expect(safe).toBe(true);
     await expect(page.locator('[data-one-time-key],[data-created-token],[data-authorizing]')).toHaveCount(0);
@@ -285,19 +288,32 @@ test('quota pending actions and stop-waiting reconcile the committed value once'
   expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
 });
 
-test('member rows keep the whole action inside their collection at intermediate widths', async ({page}) => {
-  await page.goto('/admin?view=people');
-  const arrows = page.getByRole('link', {name:/^查看 .+ 的访问管理$/});
-  await expect(arrows.first()).toBeVisible();
-  for (const width of [565,624,1000,1280]) {
+test('account rows stay inside their collection, beside the selected account when space permits', async ({page}) => {
+  await page.goto('/admin?view=people&person=member');
+  const rows = page.locator('.people-table tr[data-user-id]');
+  const access = page.locator('.people-table td[data-label=密钥授权]').first();
+  await expect(rows.first()).toBeVisible();
+  for (const width of [390,565,624,1000,1280]) {
     await page.setViewportSize({width,height:900});
-    const clipped = await arrows.evaluateAll(links => links.filter(link => {
-      const bounds = link.getBoundingClientRect();
-      const container = link.closest('table')!.parentElement!.getBoundingClientRect();
-      return bounds.right > container.right + 1 || bounds.left < container.left - 1;
+    const clipped = await rows.evaluateAll(list => list.filter(row => {
+      const container = row.closest('table')!.parentElement!.getBoundingClientRect();
+      return [...row.querySelectorAll('.person-link,.person-state')].some(node => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.right > container.right + 1 || bounds.left < container.left - 1;
+      });
     }).length);
     expect(clipped, String(width)).toBe(0);
   }
+  const list = page.locator('#people-list'), detail = page.locator('#person-detail');
+  await page.setViewportSize({width:1280,height:900});
+  let [listBox, detailBox] = [await list.boundingBox(), await detail.boundingBox()];
+  expect(detailBox!.x).toBeGreaterThanOrEqual(listBox!.x + listBox!.width);
+  expect(detailBox!.y).toBeLessThan(listBox!.y + listBox!.height);
+  await expect(access).toBeHidden();
+  await page.setViewportSize({width:390,height:900});
+  [listBox, detailBox] = [await list.boundingBox(), await detail.boundingBox()];
+  expect(detailBox!.y).toBeGreaterThanOrEqual(listBox!.y + listBox!.height);
+  await expect(access).toBeVisible();
 });
 
 test('management help fits the header and keeps the close action visible on a phone', async ({page}) => {

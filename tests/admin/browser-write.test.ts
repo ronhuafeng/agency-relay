@@ -54,7 +54,7 @@ describe("console browser writes", () => {
     });
     expect(crossSite.status).toBe(403);
     expect(fixture.db.users.size).toBe(0);
-    expect(fixture.db.operatorMutationAudit).toHaveLength(0);
+    expect(fixture.db.controlChanges).toHaveLength(0);
 
     seedDashboardAdmin(fixture);
     const created = await consoleWrite(fixture, users, {

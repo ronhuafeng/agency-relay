@@ -60,8 +60,7 @@ for (const script of [true, false]) test.describe(`assigned-service contextual h
     const service = await worker.seedDelegatedService();
     const prefix = `/me/service-accounts/${service}?view=`;
     await page.goto(prefix + 'keys');
-    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'服务概况',exact:true}).click();
-  await page.getByRole('navigation',{name:'服务选择'}).getByRole('link',{name:'客户端配置',exact:true}).click();
+    await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'客户端配置',exact:true}).click();
     await page.waitForURL(prefix + 'setup', {waitUntil: 'load'});
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
     const recovery = page.locator('[data-task-help="configuration"]');

@@ -209,7 +209,7 @@ test('configuration retains the exact key and any explicit service choice', asyn
       await link.click();
       await expect(page).toHaveURL(setup);
       if (target) await expect(page.getByRole('tab',{name:target==='codex'?'Codex CLI':'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
-      else await expect(page.getByText('请选择客户端。',{exact:true})).toBeVisible();
+      else await expect(page.getByText('选择要配置的客户端',{exact:true})).toBeVisible();
     }
   }
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);

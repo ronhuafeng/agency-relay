@@ -1,3 +1,4 @@
+import { CHANGES_ABOUT, changeSubjects } from "../support/changes";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -72,9 +73,11 @@ it("transfers and removes delegation without altering service identity, policies
     await expect(delegatedService(f.env,human("next"),f.service.id)).rejects.toMatchObject({status:404});
     await revokeMemberKey(f.env,actor("admin","admin",f.service.id),f.service.id,f.key.id,now);
     await expect(authenticate()).rejects.toMatchObject({code:"invalid_api_key"});
-    const audits=db.sqlite.prepare("SELECT actor_user_id,target_id,meta FROM operator_mutation_audit WHERE action='service.owner.change' ORDER BY rowid").all();
+    const audits=db.sqlite.prepare("SELECT id,actor_user_id,meta FROM control_changes WHERE action='service.owner.change' ORDER BY rowid").all();
     expect(audits.map(row=>JSON.parse(String(row.meta)).credentials_unchanged)).toEqual([true,true,true]);
-    expect(audits[1]).toMatchObject({actor_user_id:"admin",target_id:f.service.id});
+    expect(audits[1]).toMatchObject({actor_user_id:"admin"});
+    // The change is on the service's timeline and on both owners'.
+    expect(changeSubjects(db.sqlite,String(audits[1]!.id))).toEqual(["user:next","user:owner",`user:${f.service.id}`].sort());
     expect(JSON.parse(String(audits[1]!.meta))).toMatchObject({previous_owner_user_id:"owner",owner_user_id:"next"});
   }finally{db.close();}
 });
@@ -86,7 +89,7 @@ it("retains explicit owner assignment after admin demotion; human disable blocks
     const captured=actor("owner","admin",f.service.id);
     db.sqlite.exec("UPDATE users SET role='user' WHERE id='owner'");
     const issued=await f.issue(captured);
-    expect(db.sqlite.prepare("SELECT actor_user_id,actor_role FROM operator_mutation_audit WHERE target_id = ?").get(issued.id)).toEqual({actor_user_id:"owner",actor_role:"user"});
+    expect(db.sqlite.prepare(`SELECT actor_user_id,actor_role FROM (${CHANGES_ABOUT})`).get("api_key",issued.id)).toEqual({actor_user_id:"owner",actor_role:"user"});
     await commitUserStatus(f.env,operator,"owner","disabled",now);
     await expect(delegatedService(f.env,human(),f.service.id)).rejects.toMatchObject({status:404});
     await expect(revokeMemberKey(f.env,captured,f.service.id,issued.id,now)).rejects.toMatchObject({status:404});
@@ -134,7 +137,7 @@ for(const operation of ["issue","replace","rename","revoke","revoke-all"] as con
       const outcome=await (operation==="issue"?f.issue(who):operation==="replace"?replaceMemberKey(f.env,who,serviceId,f.key.id,undefined,now):operation==="rename"?renameMemberKey(f.env,who,serviceId,f.key.id,"Renamed",now):operation==="revoke"?revokeMemberKey(f.env,who,serviceId,f.key.id,now):revokeAllMemberKeys(f.env,who,serviceId,now)).then(()=>true,()=>false);
       const allowed=drift==="service-disable" && ["rename","revoke","revoke-all"].includes(operation);
       expect(outcome).toBe(allowed);
-      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE request_id='operation'").get()).toEqual({count:allowed?1:0});
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE request_id='operation'").get()).toEqual({count:allowed?1:0});
       if(!allowed){expect(JSON.stringify(db.sqlite.prepare("SELECT * FROM api_keys").all()) === JSON.stringify(beforeKeys)).toBe(true);expect(JSON.stringify(db.sqlite.prepare("SELECT * FROM api_key_surface_credentials").all()) === JSON.stringify(beforeBindings)).toBe(true);}
     }finally{competitor.close();db.close();rmSync(directory,{recursive:true,force:true});}
   });
@@ -146,7 +149,7 @@ it("rejects stale assignment versions and rolls back ownership if the canonical 
     await commitServiceOwner(f.env,operator,f.service.id,{owner_user_id:null,expected_revision:1},now);
     await commitServiceOwner(f.env,operator,f.service.id,{owner_user_id:"owner",expected_revision:2},now);
     await expect(commitServiceOwner(f.env,operator,f.service.id,{owner_user_id:"next",expected_revision:1},now)).rejects.toMatchObject({code:"service_owner_changed"});
-    db.sqlite.exec("CREATE TRIGGER fail_owner_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action='service.owner.change' BEGIN SELECT RAISE(ABORT,'injected-owner-audit'); END;");
+    db.sqlite.exec("CREATE TRIGGER fail_owner_audit BEFORE INSERT ON control_changes WHEN NEW.action='service.owner.change' BEGIN SELECT RAISE(ABORT,'injected-owner-audit'); END;");
     await expect(commitServiceOwner(f.env,operator,f.service.id,{owner_user_id:"next",expected_revision:3},now)).rejects.toThrow("injected-owner-audit");
     expect(await readServiceOwner(f.env,f.service.id)).toMatchObject({owner_user_id:"owner",revision:3});
   }finally{db.close();}
@@ -169,7 +172,7 @@ for (const drift of ["transfer", "new-owner-disable", "admin-demotion", "admin-d
       const rejection = drift.startsWith("admin-") ? {status: 403, code: "admin_required"} : {status: 409, code: "service_owner_changed"};
       await expect(commitServiceOwner(f.env, actor("admin", "admin"), serviceId, {owner_user_id: "next", expected_revision: 1}, now)).rejects.toMatchObject(rejection);
       expect(await readServiceOwner(f.env, serviceId)).toMatchObject({owner_user_id: drift === "transfer" ? null : "owner", revision: drift === "transfer" ? 2 : 1});
-      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE request_id = 'operation'").get()).toEqual({count: 0});
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE request_id = 'operation'").get()).toEqual({count: 0});
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE user_id = ? AND status = 'active'").get(serviceId)).toEqual({count: 1});
     } finally { competitor.close(); db.close(); rmSync(directory, {recursive: true, force: true}); }
   });
@@ -186,13 +189,13 @@ it("rejects a guessed next revision rather than auditing an earlier owner after 
   try {
     const f=await setup(db);serviceId=f.service.id;armed=true;
     const committed=await commitServiceOwner(f.env,actor("admin","admin"),serviceId,{owner_user_id:null,expected_revision:2},now).then(()=>true,error=>{expect(error.code).toBe("service_owner_changed");return false;});
-    const audit=db.sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE request_id='operation' AND action='service.owner.change'").get();
+    const audit=db.sqlite.prepare("SELECT meta FROM control_changes WHERE request_id='operation' AND action='service.owner.change'").get();
     // Safe attribution scalars establish the pre-fix counterexample without keys or hashes.
     expect({committed,previousOwner:audit?JSON.parse(String(audit.meta)).previous_owner_user_id:null}).toEqual({committed:false,previousOwner:null});
     armed=false;
     competitor.sqlite.prepare("UPDATE service_account_owners SET owner_user_id='next',revision=2 WHERE service_user_id=?").run(serviceId);
     await commitServiceOwner(f.env,actor("admin","admin"),serviceId,{owner_user_id:null,expected_revision:2},now);
-    const fresh=db.sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE request_id='operation' AND action='service.owner.change'").get()!;
+    const fresh=db.sqlite.prepare("SELECT meta FROM control_changes WHERE request_id='operation' AND action='service.owner.change'").get()!;
     expect(JSON.parse(String(fresh.meta))).toMatchObject({previous_owner_user_id:"next",previous_revision:2,revision:3});
   }finally{competitor.close();db.close();rmSync(directory,{recursive:true,force:true});}
 });

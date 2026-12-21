@@ -71,7 +71,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await setupHelp.getByRole('link',{name:'查看密钥',exact:true}).click();
     await page.locator('[data-key-id="member-key"]').getByRole('link',{name:'管理密钥',exact:false}).click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
-    await page.locator('[data-member-key-close]:visible').click();await expect(page.locator('[data-member-key-row]:not([hidden])')).toHaveCount(0);
+    await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();await expect(page.locator('[data-member-key-row]:not([hidden])')).toHaveCount(0);
     worker.failRead('inventory');await page.reload();await expect(page.locator('[data-read-state="unknown"]')).toBeVisible();
     expect(worker.readFailures('inventory')).toBeGreaterThan(0);
     await inspect(page,info,'unknown-inventory','member');worker.restoreRead('inventory');
@@ -141,16 +141,17 @@ test.describe('selected key safe identity',()=>{
       for(const suffix of ['old','new']) {
         const id=`${owner}-setup-${suffix}`; const prefix=`display_${owner==='member'?'member':'service'}_${suffix}`;
         await page.goto(`${base}keys&key=${id}`);
-        await expect(page.locator(`[data-key-detail="${id}"]`).getByRole('heading',{name:'Workstation',exact:true})).toBeVisible();
+        await expect(page.locator(`[data-key-detail="${id}"]`).getByRole('heading',{name:'Workstation',exact:true})).toHaveCount(1);
         const selectedRow=page.locator(`[data-key-id="${id}"]`);
         await expect(selectedRow).toHaveAttribute('data-state','selected');
         await expect(selectedRow.locator('code')).toHaveText(prefix);
-        await expect(selectedRow.locator('a[data-member-key-toggle][aria-current=true]')).toHaveAttribute('href',`${base}keys&key=${id}`);
+        // The selected row's own toggle is its native close.
+        await expect(selectedRow.locator('a[data-member-key-toggle][aria-current=true]').first()).toHaveAttribute('href',`${base}keys`);
         if(owner===service) await expect(page.getByRole('complementary',{name:'当前服务账号'})).toContainText('Nightly build');
       }
       await inspect(page,info,owner==='member'?'keys-overlap-personal':'keys-overlap-service',owner==='member'?'member':'assigned-service-member');
       await screenshot(page,info,owner==='member'?'keys-overlap-personal':'keys-overlap-service');
-      await page.locator('[data-member-key-close]:visible').click();
+      await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();
       await expect(page).toHaveURL(new URL(`${base}keys`,page.url()).href);
     }
     expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);

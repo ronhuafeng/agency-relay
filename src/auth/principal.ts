@@ -1,6 +1,6 @@
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, inOrganizationDomain, organizationDomainBinding, organizationHumanSql, type Actor } from "./actor";
 import type { UserRow } from "./types";
 import { HttpError, adminAuthRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
@@ -271,8 +271,8 @@ async function commitLifecycle(
   // changes() belongs to this transaction, so a rejected conditional update cannot insert a success audit.
   const results = await env.DB.batch([
     env.DB.prepare(statement.update).bind(...statement.updateBindings),
-    operatorAuditStatement(env, actor, {
-      action: statement.action, targetType: "user", targetId: userId, meta: statement.meta
+    changeStatement(env, actor, {
+      action: statement.action, subjects: [["user", userId]], meta: statement.meta
     }, at, { whenChanged: 1 })
   ]);
   return d1ChangeCount(results[1]) === 1;
@@ -292,10 +292,10 @@ async function provisionLoginUser(
        SELECT ?, ?, 'user', 'active', 'human', ?, ?
        WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`
     ).bind(id, email, at, at, email),
-    operatorAuditStatement(env, {
+    changeStatement(env, {
       actorKind: "console", email, userId: id, role: "user", requestId
     }, {
-      action: "user.jit", targetType: "user", targetId: id, meta: { role: "user", status: "active" }
+      action: "user.jit", subjects: [["user", id]], meta: { role: "user", status: "active" }
     }, at, { whenChanged: 1 })
   ]);
 }

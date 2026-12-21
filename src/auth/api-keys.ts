@@ -18,7 +18,7 @@ import {
 import { generateApiKey, hmacSha256Hex, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getApiKeyById, getUser } from "./access-store";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement, type Subject } from "./changes";
 import type { Actor } from "./actor";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import { keyLifecycle, type KeyLifecycle } from "./key-state";
@@ -187,7 +187,7 @@ export async function renameMemberKey(
   const guard = keyActorAuthority(env, actor, userId);
   const results = await env.DB.batch([
     env.DB.prepare(`UPDATE api_keys SET name = ? WHERE id = ? AND user_id = ? AND ${guard.sql}`).bind(nextName, existing.id, userId, ...guard.values),
-    auditStatement(env, actor, "key.rename", existing.id, {
+    auditStatement(env, actor, "key.rename", [["api_key", existing.id]], {
       user_id: userId,
       key_prefix: existing.key_prefix,
       name: nextName
@@ -227,7 +227,7 @@ export async function revokeAllMemberKeys(
     env.DB.prepare(
       `UPDATE api_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${guard.sql}`
     ).bind(at, userId, ...guard.values),
-    auditStatement(env, actor, "key.revoke_all", userId, { user_id: userId }, now)
+    auditStatement(env, actor, "key.revoke_all", [["user", userId]], { user_id: userId }, now)
   ]);
   const revoked = d1ChangeCount(results[0]);
   if (revoked === 0) await assertKeyActorAuthority(env, actor, userId);
@@ -274,7 +274,11 @@ export async function commitIssuedKey(
     selections: input.selections,
     personal_codex_id: input.personal_codex_id,
     copy_bindings_from_api_key_id: input.copy_bindings_from_api_key_id,
-    audit: (keyId) => auditStatement(env, actor, input.action, keyId, {
+    audit: (keyId) => auditStatement(env, actor, input.action, [
+      ["api_key", keyId],
+      ...(input.copy_bindings_from_api_key_id ? [["api_key", input.copy_bindings_from_api_key_id] as const] : []),
+      ...(input.selections ?? []).map(selection => ["credential", selection.credential_id] as const)
+    ], {
       user_id: input.user_id,
       key_prefix: prefix,
       surface_grants: grants.join(","),
@@ -326,7 +330,7 @@ export async function revokeKey(
     env.DB.prepare(
       `UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND ${guard.sql}`
     ).bind(at, existing.id, existing.user_id, ...guard.values),
-    auditStatement(env, actor, "key.revoke", existing.id, {
+    auditStatement(env, actor, "key.revoke", [["api_key", existing.id]], {
       user_id: existing.user_id,
       key_prefix: existing.key_prefix,
       previous_status: existing.status,
@@ -377,10 +381,10 @@ function auditStatement(
   env: Env,
   actor: Actor,
   action: string,
-  targetId: string,
+  subjects: readonly Subject[],
   meta: Record<string, string | number | boolean | null>,
   now: Date
 ): D1PreparedStatement {
-  return operatorAuditStatement(env, actor, { action, targetType: "api_key", targetId, meta }, nowIso(now),
+  return changeStatement(env, actor, { action, subjects, meta }, nowIso(now),
     { whenChanged: "any", recordChanged: true, currentRole: true });
 }

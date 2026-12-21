@@ -1,3 +1,4 @@
+import { SUBJECT_LIST } from "../support/changes";
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
@@ -33,8 +34,8 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
   };
   const bindings = () => db.sqlite.prepare(`SELECT surface_grant,credential_id,created_at,updated_at
     FROM api_key_surface_credentials WHERE api_key_id='key-bound' ORDER BY surface_grant`).all();
-  const audits = () => db.sqlite.prepare(`SELECT action,target_type,target_id,actor_user_id,actor_role,result,meta
-    FROM operator_mutation_audit WHERE request_id='binding-write' ORDER BY rowid`).all();
+  const audits = () => db.sqlite.prepare(`SELECT action,${SUBJECT_LIST},actor_user_id,actor_role,result,meta
+    FROM control_changes WHERE request_id='binding-write' ORDER BY rowid`).all();
   return { db, ctx, bindings, audits };
 }
 
@@ -49,7 +50,7 @@ describe("credential binding SQL commit", () => {
     ]);
     expect(f.db.sqlite.prepare("SELECT user_id,status,name,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual(keyBefore);
     expect(f.audits()).toEqual([{
-      action: "key.credential_binding.set", target_type: "api_key_surface_credential", target_id: `key-bound:${GRANTS[2]}`,
+      action: "key.credential_binding.set", subjects: "api_key:key-bound,credential:grok-new,user:owner",
       actor_user_id: "admin", actor_role: "admin", result: "ok",
       meta: JSON.stringify({ api_key_id: "key-bound", surface_grant: GRANTS[2], credential_id: "grok-new" })
     }]);
@@ -93,7 +94,7 @@ describe("credential binding SQL commit", () => {
   it("rolls back the binding when its success audit cannot be written", async () => {
     const f = fixture();
     const before = f.bindings();
-    f.db.sqlite.exec(`CREATE TRIGGER fail_binding_audit BEFORE INSERT ON operator_mutation_audit
+    f.db.sqlite.exec(`CREATE TRIGGER fail_binding_audit BEFORE INSERT ON control_changes
       WHEN NEW.action='key.credential_binding.set' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
     await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toThrow("synthetic audit failure");
     expect(f.bindings()).toEqual(before);

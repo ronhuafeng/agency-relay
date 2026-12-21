@@ -144,7 +144,7 @@ const tested = (label: string, planIds: readonly string[], detail?: string): Cap
   ({ ...capability("included", label, planIds, detail), evidence: "tested" });
 /** A registered transport without sufficient business-result evidence. */
 const unverified = (planIds: readonly string[], detail?: string): CapabilityCellDefinition =>
-  ({ ...capability("unverified", "未验证", planIds, detail), evidence: "unverified" });
+  ({ ...capability("unverified", "未实测", planIds, detail), evidence: "unverified" });
 /** A candidate interface without confirmed subscription support. */
 const exploratory = (planIds: readonly string[], detail?: string): CapabilityCellDefinition =>
   ({ ...capability("unverified", "探索中", planIds, detail), evidence: "exploratory" });

@@ -1,6 +1,8 @@
 import type { AuthManagementProjection, StatusTone } from "../../auth-management";
 import { statusToneForState } from "../../auth-management";
 import type { DailyRequestObservation, RequestAttemptStateRow } from "../../../usage/queries";
+import type { UsageDailyResult } from "../../../usage/types";
+import type { UsageTrendRange } from "../../../usage/usage-query";
 import { formatNumber, formatOperatorInstantOrDash, presentText } from "../../format";
 import { planLabels } from "../../plan-labels";
 import { DashLink, Panel, View } from "../chrome";
@@ -9,8 +11,7 @@ import { capabilitySourceLabel, type CapabilitySource } from "../../../auth/cred
 import { Icon } from "../icon";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../components/empty";
-import { UsageTrends, type UsageTrendsModel } from "../usage-trends";
+import { Card, CardContent } from "../components/card";
 
 export interface HomeCredential {
   readonly key: string;
@@ -21,12 +22,10 @@ export interface HomeCredential {
 
 export interface HomeModel {
   readonly canonicalUrl: string;
-  readonly userCount: number;
-  readonly keyCount: number;
   readonly attempts: readonly RequestAttemptStateRow[];
-  readonly requestTrend: {range: UsageTrendsModel["range"]; rows: readonly DailyRequestObservation[] | null};
+  readonly requestTrend: {range: UsageTrendRange; rows: readonly DailyRequestObservation[] | null};
   readonly credentials: readonly HomeCredential[];
-  readonly trends: UsageTrendsModel | null;
+  readonly usage: UsageDailyResult | null;
 }
 
 interface AttentionItem {
@@ -79,6 +78,17 @@ function CredentialCards({ credentials }: { readonly credentials: readonly HomeC
   </article>)}</>;
 }
 
+/** Shown until one connection is active and admits requests; each step opens its own page. */
+function SetupSteps({ hasCredentials }: { readonly hasCredentials: boolean }) {
+  return <Panel panel="setup" title="开始转发请求">
+    <ol className="attention-list home-setup">
+      <li><div><strong>上游连接</strong><span>{hasCredentials ? "现有连接都不能接收请求。恢复上方的连接，或添加一个新连接。" : "成员的请求经由上游连接转发。"}</span></div><Button asChild><DashLink href={adminHref("credentials", {task: "add-credential"})}>添加上游连接</DashLink></Button></li>
+      <li><div><strong>成员与密钥</strong><span>管理成员的服务权限和密钥。</span></div><DashLink className="action-link" href={viewHref("people")}>管理成员<Icon name="arrow"/></DashLink></li>
+      <li><div><strong>客户端配置</strong><span>为 Codex CLI、Grok Build 或 xAI API 生成配置文件。</span></div><DashLink className="action-link" href={viewHref("setup")}>配置客户端<Icon name="arrow"/></DashLink></li>
+    </ol>
+  </Panel>;
+}
+
 function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["requestTrend"]; base: string}) {
   const days = range.days.map(day => rows?.find(row => row.day === day) ?? {day, observed: 0, failed: 0});
   const observed = days.reduce((total, day) => total + day.observed, 0);
@@ -105,63 +115,59 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
         </DashLink>
         <span title="明确失败数除以保留记录数">失败率 <strong>{rate(failed,observed)}</strong></span>
       </div>
-      {days.length>1 && <span className="daily-scroll-hint">共 {days.length} 天 · 左右滑动查看其他日期</span>}
-      <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}><div className="daily-series">{days.map(day => {
-        const filters = {audit_from:day.day, audit_to:day.day};
-        return <div key={day.day} className="daily-column" data-request-day={day.day}>
-          <DashLink className="daily-day" href={adminHref("requests", filters, "request-history")} aria-label={`${day.day} 的全部 ${day.observed} 条保留记录`}>
-            <span className="daily-track"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">
-              <rect x="0" width="36" y={100 - day.observed * 100 / peak} height={day.observed * 100 / peak}/>
-              <rect className="daily-failed" x="0" width="36" y={100 - day.failed * 100 / peak} height={day.failed * 100 / peak}/>
-            </svg></span><strong>{day.day.slice(5)}</strong><span>{formatNumber(day.observed)} 条</span>
-          </DashLink>
-          <DashLink className="daily-errors" href={adminHref("requests",{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>{day.observed ? `${formatNumber(day.failed)} 次失败 · ${rate(day.failed, day.observed)}` : "无记录 · —"}</DashLink>
-        </div>;
-      })}</div></div>
-
+      <div className="daily-viewport">
+        {days.length>1 && <span className="daily-scroll-hint">共 {days.length} 天 · 左右滑动查看其他日期</span>}
+        <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}><div className="daily-series">{days.map(day => {
+          const filters = {audit_from:day.day, audit_to:day.day};
+          return <div key={day.day} className="daily-column" data-request-day={day.day}>
+            <DashLink className="daily-day" href={adminHref("requests", filters, "request-history")} aria-label={`${day.day} 的全部 ${day.observed} 条保留记录`}>
+              <span className="daily-track"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">
+                <rect x="0" width="36" y={100 - day.observed * 100 / peak} height={day.observed * 100 / peak}/>
+                <rect className="daily-failed" x="0" width="36" y={100 - day.failed * 100 / peak} height={day.failed * 100 / peak}/>
+              </svg></span><strong>{day.day.slice(5)}</strong><span>{formatNumber(day.observed)} 条</span>
+            </DashLink>
+            {/* A day without records has no failures to open; "0 条" above already says so. */}
+            {day.observed > 0 && <DashLink className="daily-errors" href={adminHref("requests",{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>
+              <span>{formatNumber(day.failed)} 次失败</span> <span>{rate(day.failed, day.observed)}</span>
+            </DashLink>}
+          </div>;
+        })}</div></div>
+      </div>
     </>}
   </Panel>;
+}
+
+function UsageLink({ usage, range, retry }: { readonly usage: UsageDailyResult | null; readonly range: UsageTrendRange; readonly retry: string }) {
+  const report = <DashLink className="action-link" href={viewHref("usage", range.key)}>用量报告<Icon name="arrow"/></DashLink>;
+  if (!usage) return <Card role="alert" data-home-usage="unavailable"><CardContent className="home-usage"><span>用量暂时无法读取，当前统计未知。<DashLink href={retry}>重试</DashLink></span>{report}</CardContent></Card>;
+  const tokens = usage.responses.reduce((sum, row) => sum + row.total_tokens, 0);
+  const measured = usage.responses.reduce((sum, row) => sum + row.token_measurements, 0);
+  const media = usage.media.reduce((sum, row) => sum + row.completed_jobs, 0);
+  const facts = [
+    usage.responses.length > 0 ? `已记录令牌 ${measured ? formatNumber(tokens) : "未记录"}` : "",
+    usage.media.length > 0 ? `媒体完成 ${formatNumber(media)}` : ""
+  ].filter(Boolean);
+  return <Card data-home-usage="available"><CardContent className="home-usage"><span>{facts.length ? `所选时段 · ${facts.join(" · ")}` : "所选时段没有用量记录"}</span>{report}</CardContent></Card>;
 }
 
 export function HomePage({ model }: { readonly model: HomeModel }) {
   const failures = historicalFailures(model);
   const attention = model.credentials.filter(credential=>["bad","warn"].includes(statusToneForState(credential.projection.state)));
-  const emptyUsage = model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0;
-  const connectAction = <Button asChild><DashLink href={adminHref("credentials", {task: "add-credential"})}>添加上游连接</DashLink></Button>;
-  return <View label="首页" role="home" mode="product" className="pulse-board view-stack">
-    <div className="home-operations">
-      {model.credentials.length>0 && <Panel className="attention-panel" panel="attention" hidden={!attention.length} title="需要处理的连接" meta={<span data-attention-count="">{`${attention.length} 项`}</span>}>
-        <ul className="attention-list" data-attention-queue="true">{attention.map(credential=>
-          <AttentionRow key={credential.key} item={credentialAttention(credential)}/>)}</ul>
-      </Panel>}
-      <div className="home-investigate">
-        <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
-      {failures.length > 0 && <Panel panel="historical-failures" title="近期失败记录">
-        <p className="caption">所选时段失败最多的 5 项，当前状态请查上游连接。</p>
+  const usable = model.credentials.some(credential => credential.projection.state === "active" && credential.projection.admissionState !== "paused");
+  return <View label="首页" role="home" mode="product" className="view-stack">
+    {model.credentials.length>0 && <Panel className="attention-panel" panel="attention" hidden={!attention.length} title="需要处理的连接" meta={<span data-attention-count="">{`${attention.length} 项`}</span>}>
+      <ul className="attention-list" data-attention-queue="true">{attention.map(credential=>
+        <AttentionRow key={credential.key} item={credentialAttention(credential)}/>)}</ul>
+    </Panel>}
+    {usable ? null : <SetupSteps hasCredentials={model.credentials.length > 0}/>}
+    <div className="home-investigate">
+      <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
+      {failures.length > 0 && <Panel panel="historical-failures" title="所选时段失败最多">
+        <p className="caption">最多 5 项。当前状态见上游连接。</p>
         <ul className="attention-list">{failures.map(item=><AttentionRow key={item.href} item={item}/>)}</ul>
       </Panel>}
-      </div>
-    <div className="home-overview-grid">
-        <section className="operator-actions" aria-label="快速排查">
-          <h2>排查问题</h2>
-          <DashLink href={viewHref("requests")}><Icon name="requests"/><span>追踪一次请求</span><Icon name="arrow"/></DashLink>
-          <DashLink href={adminHref("people", {kind:"everyone"})}><Icon name="people"/><span>核对账号权限</span><Icon name="arrow"/></DashLink>
-          <DashLink href={viewHref("control-audit")}><Icon name="control-audit"/><span>查看管理变更</span><Icon name="arrow"/></DashLink>
-        </section>
-      {model.credentials.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-credentials="true"><CredentialCards credentials={model.credentials}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
     </div>
-    <div aria-label="当前资源数量" className="magnitude-row home-resource-summary" data-home-summary="true">
-      <DashLink className="magnitude" href={adminHref("people", {kind: "everyone"})}><Icon name="people"/><span>成员与服务账号</span><strong>{formatNumber(model.userCount)}</strong><Icon name="arrow"/></DashLink>
-      <div className="magnitude"><Icon name="keys"/><span>密钥</span><strong>{formatNumber(model.keyCount)}</strong></div>
-      <DashLink className="magnitude" href={viewHref("credentials")}><Icon name="credentials"/><span>上游连接</span><strong>{formatNumber(model.credentials.length)}</strong><Icon name="arrow"/></DashLink>
-    </div>
-    </div>
-    {model.trends ? <UsageTrends className="home-usage-panel" model={model.trends} emptyAction={model.credentials.length === 0 ? connectAction : undefined}/> : <Panel title="用量报告">
-      <Empty role="alert" data-home-usage="unavailable"><EmptyHeader><EmptyTitle>用量暂时无法读取</EmptyTitle></EmptyHeader><EmptyContent><p>当前统计未知，请重试。</p><Button asChild variant="outline"><DashLink href={model.canonicalUrl}>重试</DashLink></Button></EmptyContent></Empty>
-    </Panel>}
-    {model.credentials.length === 0 && emptyUsage ? <div className="home-get-started">
-      <Panel title="成员与服务"><p>管理成员的服务权限和密钥。</p><DashLink className="action-link" href={viewHref("people")}>管理成员<Icon name="arrow"/></DashLink></Panel>
-      <Panel title="客户端配置"><p>为 Codex CLI、Grok Build 或 xAI API 生成配置文件。</p><DashLink className="action-link" href={viewHref("setup")}>配置客户端<Icon name="arrow"/></DashLink></Panel>
-    </div> : null}
+    {model.credentials.length > 0 && <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-credentials="true"><CredentialCards credentials={model.credentials}/></div></Panel>}
+    <UsageLink usage={model.usage} range={model.requestTrend.range} retry={model.canonicalUrl}/>
   </View>;
 }

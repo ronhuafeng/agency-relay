@@ -4,6 +4,8 @@ import { forwardTransparentProxy } from "../../src/proxy/adapter";
 import type { AppDependencies } from "../../src/types";
 import { createTestD1 } from "../support/sqlite-d1";
 import { switchEgress } from "../../src/egress/settings";
+
+const EGRESS_ADMIN = { actorKind: "console", email: null, userId: "admin", role: "admin", requestId: null } as const;
 import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { UPSTREAMS } from "../../src/plans/upstreams";
 
@@ -244,7 +246,7 @@ describe("stored egress settings", () => {
       expect(chatgpt.length).toBeGreaterThan(1);
       const selected = defaults.get(chatgpt[0]!.plan) === "proxy" ? "direct" : "proxy";
 
-      await switchEgress(stored.binding, "admin", "chatgpt", selected, 0, now);
+      await switchEgress({ DB: stored.binding }, EGRESS_ADMIN, "chatgpt", selected, 0, now);
       const switched = await observe();
       for (const request of requests) {
         const expected = request.upstream === "chatgpt" && !request.websocket ? selected : defaults.get(request.plan);
@@ -252,7 +254,7 @@ describe("stored egress settings", () => {
       }
       for (const request of requests.filter(r => r.websocket)) expect(switched.get(request.plan), request.plan).toBe("direct");
 
-      await switchEgress(stored.binding, "admin", "chatgpt", null, 1, now);
+      await switchEgress({ DB: stored.binding }, EGRESS_ADMIN, "chatgpt", null, 1, now);
       expect(await observe()).toEqual(defaults);
     } finally {
       stored.close();

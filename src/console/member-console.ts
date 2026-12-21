@@ -284,7 +284,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
   const peers = section === "keys" ? (Object.keys(MEMBER_VIEWS) as MemberView[]).filter(item => MEMBER_VIEWS[item].section === "keys" && memberViewExists(item, Boolean(service))) : [];
   const localNav = peers.length ? createElement("nav",{className:"member-context","aria-label":MEMBER_SECTIONS.keys.label},
     ...peers.map(item=>createElement("a",{key:item,href:memberHref(item,undefined,service?.id),"aria-current":item===view?"page":undefined},
-      tabLabel(item)))) : null;
+      memberViewTitle(item, Boolean(service))))) : null;
   const nonce = randomNonce();
   const document = consoleDocument({
     nonce,
@@ -310,11 +310,6 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
   const response = consoleHtmlResponse(document, status, nonce, true);
   response.headers.set("X-Request-Id", requestId);
   return response;
-}
-
-function tabLabel(view: MemberView): string {
-  const entry: { title: string; tab?: string } = MEMBER_VIEWS[view];
-  return entry.tab ?? entry.title;
 }
 
 export function memberReceiptQueryError(principal: ConsolePrincipal, keyId: string, requestId: string, service?: ServiceContext): Response {

@@ -88,7 +88,7 @@ function frontmatter(light: TokenNormalizedSet, dark: TokenNormalizedSet): strin
   return `---
 version: alpha
 name: Agency Relay Console
-description: Cyan actions, a horizontal task bar, cool white workspaces and deep indigo dark surfaces.
+description: Cyan actions, a task rail for the organization and a task bar for personal spaces, cool white workspaces and deep indigo dark surfaces.
 colors:
 ${palette}
 typography:

@@ -5,10 +5,11 @@
 import { receiptCutoff } from "./usage/admission-receipts";
 import { monthlyPeriodStart, pruneCreditAdmissions, pruneCreditUsage } from "./auth/credits";
 import { authenticateEndUser } from "./auth/authenticate";
+import { recordDenial } from "./usage/denials";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
 import { d1ChangeCount } from "./records";
-import { errorResponse, jsonResponse, routeNotFound } from "./errors";
+import { HttpError, errorResponse, jsonResponse, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
@@ -77,14 +78,17 @@ export async function handleRequest(
       throw routeNotFound();
     }
     // Every plan on a host requires that host's one surface grant.
+    const surfaceGrant = hostPlans[0]!.surfaceGrant;
     const auth = await authenticateEndUser(request, env, ctx, {
-      requiredSurfaceGrant: hostPlans[0]!.surfaceGrant
+      requiredSurfaceGrant: surfaceGrant,
+      onIdentified: key => { requestContext.identified = { ...key, surfaceGrant }; }
     }, deps.now());
     requestContext.authCompletedAt = deps.now().getTime();
 
     if (!plan) {
       const pathPlans = hostPlans.filter((candidate) => planPathMatches(candidate, url.pathname));
       const pathKnown = pathPlans.length > 0;
+      recordDenial(env, ctx, requestContext, pathKnown ? "method_not_allowed" : "path_not_allowed", deps.now(), deps.sleep);
       return await planPolicyRejection(
         request,
         auth,
@@ -104,6 +108,7 @@ export async function handleRequest(
         "query_credential_not_allowed",
         400
       );
+      recordDenial(env, ctx, requestContext, "query_credential_not_allowed", deps.now(), deps.sleep);
       return recordLocalRejection(requestContext, response);
     }
 
@@ -113,7 +118,9 @@ export async function handleRequest(
 
     return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
   } catch (error) {
-    return recordLocalRejection(requestContext, errorResponse(error, requestContext.requestId));
+    const response = errorResponse(error, requestContext.requestId);
+    if (response.status >= 400) recordDenial(env, ctx, requestContext, error instanceof HttpError && error.code ? error.code : "server_error", deps.now(), deps.sleep);
+    return recordLocalRejection(requestContext, response);
   }
 }
 
@@ -216,6 +223,11 @@ async function runRetentionCleanup(
   // Sequential: the steps share one database, and each reports its own result.
   const steps: Record<string, CleanupStep> = {
     request_audit: await cleanupStep(() => cleanupRequestAudit(env, cutoff)),
+    // Denial counts and probes are request-level evidence: they share the request window.
+    admission_denials: await cleanupStep(async () => d1ChangeCount(
+      await env.DB.prepare("DELETE FROM admission_denials WHERE last_at < ?").bind(cutoff).run())),
+    probes: await cleanupStep(async () => d1ChangeCount(
+      await env.DB.prepare("DELETE FROM probes WHERE started < ?").bind(cutoff).run())),
     video_jobs: await cleanupStep(() => cleanupVideoJobs(env, cutoff)),
     credit_admission_lookups: await cleanupStep(async () => d1ChangeCount(
       await env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receipts).run())),

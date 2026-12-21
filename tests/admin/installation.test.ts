@@ -66,7 +66,7 @@ describe("shared authenticated console installation", () => {
     expect(doc.querySelector('head script[data-console-bootstrap]')).toBeNull();
     expect(doc.querySelector('link[rel="manifest"]')?.getAttribute("crossorigin")).toBe("use-credentials");
     expect(doc.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href")).toBe("/admin/app-icon-192.png");
-    expect(doc.querySelector(role === "admin" ? '[data-dashboard-view="overview"]' : '[data-member-view="home"]')).not.toBeNull();
+    expect(doc.querySelector(role === "admin" ? '[data-dashboard-view="inbox"]' : '[data-member-view="home"]')).not.toBeNull();
     await f.env.DB.prepare("UPDATE users SET status = 'disabled' WHERE id = 'viewer'").run();
     for (const path of DASHBOARD_APP_PATHS) expect((await call(path)).status).toBe(403);
   });

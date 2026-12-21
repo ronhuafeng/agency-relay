@@ -10,8 +10,8 @@ describe("current D1 schema", () => {
 
     expect(columns("credentials").length).toBeGreaterThan(0);
     expect(columns("credentials").filter((name) => name.includes("token"))).toEqual([]);
-    expect(columns("operator_mutation_audit").length).toBeGreaterThan(0);
-    expect(columns("operator_mutation_audit").filter((name) => name.includes("token"))).toEqual([]);
+    expect(columns("control_changes").length).toBeGreaterThan(0);
+    expect(columns("control_changes").filter((name) => name.includes("token"))).toEqual([]);
     expect(columns("video_jobs").filter((name) => name.includes("request_id"))).toEqual(["request_id_hash"]);
     expect(columns("xai_file_owners").filter((name) => name.includes("file_id"))).toEqual(["file_id_hash"]);
   });

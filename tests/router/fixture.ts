@@ -191,7 +191,8 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
         headers: { "Content-Type": "text/event-stream" }
       });
     },
-    now: () => new Date("2026-06-24T00:00:00.000Z")
+    now: () => new Date("2026-06-24T00:00:00.000Z"),
+    sleep: async () => undefined
   };
   // Whichever egress an origin uses, the request reaches deps.fetch as the real upstream request,
   // resolved per call so tests may replace it.
@@ -641,8 +642,11 @@ export class RouterTestDatabase {
     return this.tableMap("credentials", (row) => String(row.id));
   }
 
-  get operatorMutationAudit(): Array<Record<string, unknown>> {
-    return this.tableRows("operator_mutation_audit");
+  /** Every recorded change, with `subjects` as the "type:id" objects it names. */
+  get controlChanges(): Array<Record<string, unknown> & { subjects: string[] }> {
+    return this.tableRows("control_changes").map(row => ({
+      ...row, subjects: (JSON.parse(String(row.subjects)) as Array<[string, string]>).map(([type, id]) => `${type}:${id}`)
+    }));
   }
 
   get surfaceCreditPolicies(): Map<string, Record<string, unknown>> {

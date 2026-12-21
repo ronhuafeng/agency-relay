@@ -3,6 +3,9 @@ import { DASHBOARD_NAV_GROUPS, DASHBOARD_NAV_VIEWS, DASHBOARD_VIEWS, dashboardVi
 import { type AdminDashboardPageModelBase, type AdminDashboardPageModel } from "../dashboard-data";
 import { consoleDocument } from "../console-shell";
 import { HomePage } from "./pages/home";
+import { InboxPage } from "./pages/inbox";
+import { CatalogPage } from "./pages/catalog";
+import { TimelinePage } from "./pages/timeline";
 import { CredentialsPage } from "./pages/credentials";
 import { RequestHistory } from "./pages/request-history";
 import { UsagePage } from "./pages/usage";
@@ -23,6 +26,9 @@ type DashboardChromeModel = AdminDashboardPageModelBase & { readonly range?: Das
 function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
   switch (model.view) {
     case "search": return <SearchResults model={model}/>;
+    case "inbox": return <InboxPage inbox={model.inbox} range={model.range} now={new Date(model.nowMs)} />;
+    case "catalog": return <CatalogPage catalog={model.catalog} />;
+    case "timeline": return <TimelinePage timeline={model.timeline} />;
     case "runtime": return <RuntimeAdminPage model={model}/>;
     case "overview": return <HomePage model={model} />;
     case "credentials": return <CredentialsPage model={model} />;
@@ -43,8 +49,8 @@ function Navigation({model}: {readonly model: DashboardChromeModel}) {
   const range = isRangedView(model.view) ? model.range?.trend.key : undefined;
   return <ConsoleNavigation current={dashboardViewTitle(model.view)} email={model.operatorLabel} role="admin" actorId={model.operatorId} switches={[{href: memberHref("home"), label: "我的空间"}]}>
     {(Object.entries(DASHBOARD_NAV_GROUPS) as [DashboardNavGroup, string][]).map(([group,title]) => <SidebarGroup key={group} id={`section-${group}`} className="console-nav-group" data-nav-group={group}>
-    <SidebarGroupLabel>{title}</SidebarGroupLabel>
-    <SidebarMenu>{DASHBOARD_NAV_VIEWS.filter(view => (DASHBOARD_VIEWS[view] as {group?: DashboardNavGroup}).group === group).map(view => <SidebarMenuItem key={view}><SidebarMenuButton isActive={view === model.view}><a href={viewHref(view, range)} data-dashboard-link="" aria-current={view === model.view ? "page" : undefined}><Icon name={view} /><span>{dashboardViewTitle(view)}</span></a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
+    {title ? <SidebarGroupLabel>{title}</SidebarGroupLabel> : null}
+    <SidebarMenu>{DASHBOARD_NAV_VIEWS.filter(view => (DASHBOARD_VIEWS[view] as {group?: DashboardNavGroup}).group === group).map(view => <SidebarMenuItem key={view}><SidebarMenuButton isActive={view === model.view}><a href={viewHref(view, range)} data-dashboard-link="" aria-current={view === model.view ? "page" : undefined}><Icon name={view} /><span>{dashboardViewTitle(view)}</span>{view === "inbox" && model.attentionCount ? <span className="nav-count" aria-label={`${model.attentionCount} 件待处理`}>{model.attentionCount}</span> : null}</a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
 }
 export function renderDashboardDocument(model: DashboardChromeModel, nonce: string, content: ReactNode, revision?: string): string {

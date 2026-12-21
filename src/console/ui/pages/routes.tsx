@@ -1,5 +1,5 @@
 import {Verification} from "../verification";
-import { formatNumber, formatOperatorInstantOrDash, presentText } from "../../format";
+import { formatNumber, formatOperatorInstantOrDash } from "../../format";
 import { VisibleRowFilter } from "../chrome";
 import { Badge } from "../components/badge";
 import { InfoPopover } from "../components/info-popover";
@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/tabs";
 import { useEnhanced } from "../use-enhanced";
 import { initializeVisibleRowFilters, rowFilterMatches } from "../../client/filters";
 import { routeUpstreamAnchor } from "../../sections";
+import { PathSegments } from "../path-segments";
 
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../../../plans/upstreams";
 import type { CapabilityEvidence } from "../../capabilities";
@@ -20,6 +21,8 @@ export interface RouteRow {
   readonly okEvidence: "http_acceptance" | "recorded_result";
   readonly grant: string;
   readonly id: string;
+  /** The operation family this route belongs to, as the upstream reference names it. */
+  readonly family: string;
   readonly hostname: string;
   readonly method: string;
   readonly transport: "http" | "websocket";
@@ -38,7 +41,7 @@ export interface RouteRow {
   readonly last_failure_at: string | null;
 }
 
-const EVIDENCE_LABEL: Record<CapabilityEvidence, string> = { tested: "已实测", unverified: "未验证", exploratory: "探索中" };
+const EVIDENCE_LABEL: Record<CapabilityEvidence, string> = { tested: "已实测", unverified: "未实测", exploratory: "探索中" };
 const EVIDENCE_TONE: Record<CapabilityEvidence, string> = { tested: "ok", unverified: "neutral", exploratory: "warn" };
 const EGRESS_LABEL: Record<UpstreamEgress, string> = { proxy: "经出口代理", direct: "Worker 直连" };
 
@@ -60,16 +63,16 @@ function healthLabel(health: "ok" | "warn" | "neutral", okEvidence: RouteRow["ok
 
 function RouteFacts({route}: {route: RouteRow}) {
   return <>
-    <p><code className="route-path" data-route-path="">{methodLabel(route)} {route.path}</code><span className="record-subline">{route.hostname}</span></p>
+    <p><strong className="route-family">{route.family}</strong><code className="route-path" data-route-path="">{methodLabel(route)} <PathSegments path={route.path}/></code><span className="record-subline">{route.hostname}</span></p>
     <dl className="admin-facts">
       <div data-route-fact="last-failure"><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{formatOperatorInstantOrDash(route.last_failure_at)}</time></dd></div>
       <div data-route-fact="last-success"><dt>{route.okEvidence === "http_acceptance" ? "最近 HTTP 接受" : "最近记录成功"}</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
       <div data-route-fact="grant"><dt>需要的授权</dt><dd>{route.grantLabel}{route.personalOnly && <span className="record-subline" data-route-personal-only="">仅限个人连接</span>}<code className="record-subline">{route.grant}</code></dd></div>
       <div data-route-fact="slot"><dt>上游连接类型</dt><dd>{route.slotLabel}</dd></div>
-      <div data-route-fact="upstream-path"><dt>上游路径</dt><dd><code className="route-path" data-route-upstream-path="">{route.upstreamPath}</code><span className="record-subline">{UPSTREAMS[route.upstream].origin}</span></dd></div>
+      <div data-route-fact="upstream-path"><dt>上游路径</dt><dd><code className="route-path" data-route-upstream-path=""><PathSegments path={route.upstreamPath}/></code><span className="record-subline">{UPSTREAMS[route.upstream].origin}</span></dd></div>
       <div data-route-fact="egress"><dt>出口</dt><dd data-route-egress={route.egress}>{EGRESS_LABEL[route.egress]}</dd></div>
-      {route.evidence && <div data-route-fact="evidence"><dt>验证状态</dt><dd data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</dd></div>}
-      {route.aliases.length > 0 && <div data-route-fact="aliases"><dt>也接受</dt><dd>{route.aliases.map(alias => <code key={alias} className="route-path" data-route-alias="">{alias}</code>)}</dd></div>}
+      {route.evidence && <div data-route-fact="evidence"><dt>能力实测</dt><dd data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</dd></div>}
+      {route.aliases.length > 0 && <div data-route-fact="aliases"><dt>也接受</dt><dd>{route.aliases.map(alias => <code key={alias} className="route-path" data-route-alias=""><PathSegments path={alias}/></code>)}</dd></div>}
     </dl>
     <a className="action-link" data-dashboard-link="" href={adminHref("requests", {audit_plan: route.id}, "request-history")}>查看此路由的请求</a>
     {route.last_failure_at && <a className="action-link" data-dashboard-link="" href={adminHref("requests", {audit_plan: route.id, audit_result: "error"}, "request-history")}>只看失败请求</a>}
@@ -77,7 +80,7 @@ function RouteFacts({route}: {route: RouteRow}) {
 }
 
 function routeFilterText(route: RouteRow) {
-  return [methodLabel(route), route.path, ...route.aliases, route.grantLabel, healthLabel(healthOf(route), route.okEvidence), route.slotLabel,
+  return [route.family, methodLabel(route), route.path, ...route.aliases, route.grantLabel, healthLabel(healthOf(route), route.okEvidence), route.slotLabel,
     route.personalOnly ? "仅限个人连接" : "", route.evidence ? EVIDENCE_LABEL[route.evidence] : "", EGRESS_LABEL[route.egress],
     formatOperatorInstantOrDash(route.last_failure_at), formatOperatorInstantOrDash(route.last_success_at)].join(" ");
 }
@@ -121,9 +124,8 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
   return (
     <section className="panel surface-host" data-route-upstream={upstream} aria-labelledby={headingId}>
       <div className="panel-head">
-        <div className="route-host-identity"><h2 id={headingId} className={tabbed ? "sr-only" : undefined}>{label}</h2><code>{UPSTREAMS[upstream].origin}</code></div>
+        <div className="route-host-identity"><h2 id={headingId} className={tabbed ? "sr-only" : undefined}>{label}</h2><code>{UPSTREAMS[upstream].origin}</code><span data-route-egress-summary="">{services.length === 1 ? `${services[0]![1]} · ` : ""}{egressSummary(routes)}</span></div>
       </div>
-      <p className="field-help" data-route-egress-summary="">{egressSummary(routes)}</p>
       <Verification upstream={upstream}/>
       {services.map(([grant, service]) =>
         <p key={grant} className="field-help" data-route-scope={grant} data-route-authority={SURFACE_SCOPE[grant]?.authority}>{services.length > 1 ? `${service}：` : ""}{SURFACE_SCOPE[grant]?.note}</p>)}
@@ -133,24 +135,26 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
         }
       }}>
       <VisibleRowFilter label={`${label} 的路由`} placeholder="过滤路由" countLabel={`${formatNumber(routes.length)} 条`} rowCount={routes.length} shownRowsOnly hideCount>
-        <div className="route-table"><Table scrollLabel={`${label} 的路由`} role="table" aria-label={`${label} 的路由`}><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">方法</TableHead><TableHead scope="col">请求路径</TableHead><TableHead scope="col">服务</TableHead><TableHead scope="col">最近结果</TableHead><TableHead scope="col"><span className="sr-only">详情</span></TableHead></TableRow></TableHeader><TableBody role="rowgroup">
+        <div className="route-table"><Table scrollLabel={`${label} 的路由`} role="table" aria-label={`${label} 的路由`}><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">方法</TableHead><TableHead scope="col">接口与路径</TableHead>{services.length > 1 && <TableHead scope="col">服务</TableHead>}<TableHead scope="col">最近结果</TableHead><TableHead scope="col" className="route-info-cell"><span className="sr-only">详情</span></TableHead></TableRow></TableHeader><TableBody role="rowgroup">
           {routes.map((route) => {
             const health = healthOf(route);
             return (
               <TableRow role="row" key={route.id} data-route-id={route.id} data-route-health={health} data-filter-text={routeFilterText(route)} data-filter-paths={routePaths(route).join(" ")} data-inspected={enhanced && route.id === active?.id ? "true" : undefined}>
-                <TableCell role="cell"><code className="route-method" data-route-transport={route.transport}>{methodLabel(route)}</code></TableCell>
-                <TableCell role="cell">
-                  <code className="route-path route-native-path" data-route-path="">{presentText(route.path)}</code>
-                  {enhanced && <button type="button" className="route-inspect-path" aria-label={`查看 ${methodLabel(route)} ${route.path} 的详情`} aria-pressed={route.id === active?.id} aria-controls={inspectorId} onClick={() => setChosen(route.id)}><code className="route-path">{presentText(route.path)}</code></button>}
-                  {route.aliases.length > 0 && <span className="record-subline route-aliases" data-route-aliases=""><span>也接受</span><span>{route.aliases.map(alias => <code key={alias} data-route-alias="">{alias}</code>)}</span></span>}
+                <TableCell role="cell" className="route-method-cell"><code className="route-method" data-route-transport={route.transport}>{methodLabel(route)}</code></TableCell>
+                <TableCell role="cell" className="route-path-cell">
+                  <span className="route-native-path"><span className="route-family">{route.family}</span><code className="route-path" data-route-path=""><PathSegments path={route.path}/></code></span>
+                  {enhanced && <button type="button" className="route-inspect-path" aria-label={`查看 ${methodLabel(route)} ${route.path} 的详情`} aria-pressed={route.id === active?.id} aria-controls={inspectorId} onClick={() => setChosen(route.id)}><span className="route-family">{route.family}</span><code className="route-path"><PathSegments path={route.path}/></code></button>}
+                  {route.aliases.length > 0 && <span className="record-subline route-aliases" data-route-aliases=""><span>也接受</span><span>{route.aliases.map(alias => <code key={alias} data-route-alias=""><PathSegments path={alias}/></code>)}</span></span>}
                   {(route.personalOnly || (route.evidence && route.evidence !== "tested")) && <span className="route-markers" data-route-markers="">
                     {route.personalOnly && <Badge className="tone-badge" data-route-personal-only="">仅限个人连接</Badge>}
                     {route.evidence && route.evidence !== "tested" && <Badge className={`tone-badge tone-${EVIDENCE_TONE[route.evidence]}`} data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</Badge>}
                   </span>}
                 </TableCell>
-                <TableCell role="cell">{route.grantLabel}</TableCell>
-                <TableCell role="cell"><Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`} data-route-health={health}>{healthLabel(health, route.okEvidence)}</Badge></TableCell>
-                <TableCell role="cell"><InfoPopover id={`route-info-${upstream}-${encodeURIComponent(route.id)}`} label="请求与授权详情" iconOnly>
+                {services.length > 1 && <TableCell role="cell" className="route-service-cell">{route.grantLabel}</TableCell>}
+                <TableCell role="cell" className="route-result-cell">{health === "neutral"
+                  ? <span className="route-no-result" data-route-health={health}>{healthLabel(health, route.okEvidence)}</span>
+                  : <Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`} data-route-health={health}>{healthLabel(health, route.okEvidence)}</Badge>}</TableCell>
+                <TableCell role="cell" className="route-info-cell"><InfoPopover id={`route-info-${upstream}-${encodeURIComponent(route.id)}`} label="请求与授权详情" iconOnly>
                   <RouteFacts route={route}/>
                 </InfoPopover></TableCell>
               </TableRow>

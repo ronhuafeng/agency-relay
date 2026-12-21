@@ -212,14 +212,14 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
 it("rejects an omitted owner field instead of removing a disabled human's assignment", async () => {
   const f = await fixture(); try {
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(f.owner.id);
-    const audits = f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='service.owner.change'").get();
+    const audits = f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='service.owner.change'").get();
     const response = await f.call(`/admin/ui/services/${f.service.id}/owner`, {person:f.admin.id, method:"POST", html:true,
       body:{expected_revision:"1", confirm:"1"}});
     expect(response.status).toBe(400);
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('form[data-dashboard-draft="service-name"] input[name="display_name"]')?.getAttribute('value')).toBe('Nightly automation');
     expect(f.db.sqlite.prepare("SELECT owner_user_id,revision FROM service_account_owners WHERE service_user_id=?").get(f.service.id)).toEqual({owner_user_id:f.owner.id,revision:1});
-    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='service.owner.change'").get()).toEqual(audits);
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='service.owner.change'").get()).toEqual(audits);
   } finally {f.db.close();}
 });
 
@@ -250,7 +250,7 @@ it("requires an explicit valid owner value and preserves operator JSON null remo
     expect((await call({confirm:true,expected_revision:1,owner_user_id:null})).status).toBe(200);
     expect((await call({confirm:true,expected_revision:2,owner_user_id:f.other.id})).status).toBe(200);
     expect(f.db.sqlite.prepare("SELECT owner_user_id,revision FROM service_account_owners WHERE service_user_id=?").get(f.service.id)).toEqual({owner_user_id:f.other.id,revision:3});
-    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='service.owner.change'").get()).toEqual({count:3});
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='service.owner.change'").get()).toEqual({count:3});
   }finally{f.db.close();}
 });
 

@@ -96,7 +96,7 @@ describe("connection-specific xAI access", () => {
     for (const key of [first.api_key, second.token]) expect(await f.call(key, "/v1/models", "GET")).toBe(403);
     await expect(replaceMemberKey(f.env, operator, f.owner, first.key.id, undefined, f.deps.now())).rejects.toMatchObject({status: 403});
     expect(f.calls).toHaveLength(4);
-    expect((await f.env.DB.prepare("SELECT action FROM operator_mutation_audit WHERE action LIKE 'xai_access.%' ORDER BY rowid").all()).results)
+    expect((await f.env.DB.prepare("SELECT action FROM control_changes WHERE action LIKE 'xai_access.%' ORDER BY rowid").all()).results)
       .toEqual([{action: "xai_access.grant"}, {action: "xai_access.revoke"}]);
   });
 
@@ -221,7 +221,7 @@ describe("connection-specific xAI access", () => {
     const input = {user_id: f.owner, credential_id: source, granted: true, expected_granted: false, expected_revision: 0};
     const member = {actorKind: "console", email: "other@example.com", userId: f.other, role: "admin", requestId: "member"} as const;
     await expect(setXaiAccess(f.env, member, input)).rejects.toMatchObject({status: 403});
-    await f.env.DB.prepare("CREATE TRIGGER fail_grant_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action='xai_access.grant' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END").run();
+    await f.env.DB.prepare("CREATE TRIGGER fail_grant_audit BEFORE INSERT ON control_changes WHEN NEW.action='xai_access.grant' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END").run();
     await expect(setXaiAccess(f.env, operator, input)).rejects.toThrow();
     expect((await f.env.DB.prepare("SELECT * FROM xai_connection_access").all()).results).toEqual([]);
   });

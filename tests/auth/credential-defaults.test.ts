@@ -13,6 +13,7 @@ import {
 } from "../../src/auth/credential-defaults";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
+import { changeSubjects } from "../support/changes";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
 import { createConsoleSession } from "../../src/auth/console-session";
@@ -75,7 +76,7 @@ describe("credential defaults and retirement", () => {
     expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status });
     expect(sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all())
       .toEqual([{ api_key_id: "key_concurrent", surface_grant: `surface:${surface}`, credential_id: "old" }]);
-    expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT action FROM control_changes").all()).toEqual([]);
   });
 
   it.each([false, true])("only cleans an already revoked credential for a currently authorized administrator (demoted=%s)", async demoted => {
@@ -92,21 +93,21 @@ describe("credential defaults and retirement", () => {
     else await expect(outcome).resolves.toMatchObject({ d1_status: "revoked", completion: "complete", token_cleanup: "cleared" });
     expect(cleared).toBe(!demoted);
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get()).toEqual({ status: "revoked" });
-    expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual(demoted ? [] : [{ action: "credential.cleanup" }]);
+    expect(sqlite.prepare("SELECT action FROM control_changes").all()).toEqual(demoted ? [] : [{ action: "credential.cleanup" }]);
   });
 
   it("rolls back metadata and does not clear tokens when the disconnect success audit fails", async () => {
     const { env, sqlite } = fixture();
     seedUser(sqlite, { id: "admin_user", email: "admin@example.com", role: "admin", at: AT });
     seedCredential(sqlite, { id: "old", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
-    sqlite.exec(`CREATE TRIGGER fail_disconnect_audit BEFORE INSERT ON operator_mutation_audit
+    sqlite.exec(`CREATE TRIGGER fail_disconnect_audit BEFORE INSERT ON control_changes
       WHEN NEW.action='credential.disconnect' BEGIN SELECT RAISE(ABORT,'synthetic disconnect audit failure'); END;`);
     let cleared = false;
     await expect(disconnectCredential(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "old" }, async () => { cleared = true; }, NOW))
       .rejects.toThrow("synthetic disconnect audit failure");
     expect(cleared).toBe(false);
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get()).toEqual({ status: "active" });
-    expect(sqlite.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT action FROM control_changes").all()).toEqual([]);
   });
 
   it.each([
@@ -126,7 +127,7 @@ describe("credential defaults and retirement", () => {
     expect(cleared).toBe(false);
     expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "retiring" });
     expect(sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all()).toEqual(before);
-    expect(sqlite.prepare("SELECT action,result FROM operator_mutation_audit").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT action,result FROM control_changes").all()).toEqual([]);
   });
 
   it.each(["codex", "grok", "xai"] as const)("recovers failed cleanup of a revoked %s credential without changing its status or bindings", async surface => {
@@ -147,7 +148,7 @@ describe("credential defaults and retirement", () => {
     expect(cleared).toBe(true);
     expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "revoked" });
     expect(sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials").all()).toEqual(bindings);
-    expect(sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY rowid").all()).toEqual([
+    expect(sqlite.prepare("SELECT action,result,meta FROM control_changes ORDER BY rowid").all()).toEqual([
       { action: "credential.cleanup_retry", result: "error", meta: JSON.stringify({ capability_source: source, token_cleanup: "failed" }) },
       { action: "credential.cleanup_retry", result: "ok", meta: JSON.stringify({ capability_source: source, token_cleanup: "cleared" }) }
     ]);
@@ -181,7 +182,7 @@ describe("credential defaults and retirement", () => {
     releaseBody();
     expect((await response).status).toBe(403);
     expect(sqlite.prepare("SELECT count(*) AS count FROM organization_surface_credential_defaults").get()).toEqual({ count: 0 });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
   });
 
   it.each([
@@ -203,7 +204,7 @@ describe("credential defaults and retirement", () => {
     }, NOW)).rejects.toMatchObject({ status });
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_old'").get()).toEqual({ credential_id: "codex_old" });
     expect(sqlite.prepare("SELECT credential_id FROM organization_surface_credential_defaults").get()).toEqual({ credential_id: "codex_old" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
   });
 
   it("does not disconnect or clear encrypted credentials after a concurrent administrator disable", async () => {
@@ -215,7 +216,7 @@ describe("credential defaults and retirement", () => {
     let cleared = false;
     await expect(disconnectCredential(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "codex_a" }, async () => { cleared = true; }, NOW)).rejects.toMatchObject({ status: 403 });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_a'").get()).toEqual({ status: "active" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
     expect(cleared).toBe(false);
   });
 
@@ -226,7 +227,7 @@ describe("credential defaults and retirement", () => {
     sqlite.exec("UPDATE users SET console_session_epoch = 1 WHERE id = 'admin_user'");
     let cleared = false;
     await expect(retryCredentialCleanup(env, ACCESS_ACTOR, { capability_source: "chatgpt", credential_id: "codex_a" }, async () => { cleared = true; }, NOW)).rejects.toMatchObject({ status: 403 });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
     expect(cleared).toBe(false);
   });
 
@@ -254,12 +255,12 @@ describe("credential defaults and retirement", () => {
       { surface_grant: "surface:xai", credential_id: "grok_a" }
     ]);
     seedCredential(sqlite, { id: "codex_reauth", status: "reauth_required", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
-    const auditsBeforeRejectedDefault = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get();
+    const auditsBeforeRejectedDefault = sqlite.prepare("SELECT count(*) AS count FROM control_changes").get();
     await expect(commitCredentialDefault(env, ACTOR, {
       surface_grant: "surface:codex",
       credential_id: "codex_reauth"
     }, NOW)).rejects.toMatchObject({ code: "credential_default_unavailable" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual(auditsBeforeRejectedDefault);
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual(auditsBeforeRejectedDefault);
     await expect(selectIssuanceDefaults(env, ["surface:grok"], async () => {
       throw new Error("secret-account-grok_a");
     })).rejects.toMatchObject({
@@ -290,7 +291,7 @@ describe("credential defaults and retirement", () => {
     await expect(disconnectCredential(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old" }, async () => undefined))
       .rejects.toMatchObject({ code: "credential_disconnect_blocked" });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "active" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit WHERE action = 'credential.disconnect' AND result = 'ok'").get())
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes WHERE action = 'credential.disconnect' AND result = 'ok'").get())
       .toEqual({ count: 0 });
 
     const migrated = await migrateCredentialBindings(env, ACTOR, {
@@ -301,8 +302,13 @@ describe("credential defaults and retirement", () => {
       default_surfaces: ["surface:codex"]
     }, NOW);
     expect(migrated).toEqual({ migrated_bindings: 2, migrated_defaults: 1 });
-    const bindingAudit = sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE action = 'credential.migrate_bindings'").get() as { meta: string };
+    const bindingAudit = sqlite.prepare("SELECT id, meta FROM control_changes WHERE action = 'credential.migrate_bindings'").get() as { id: string; meta: string };
     expect(JSON.parse(bindingAudit.meta)).toMatchObject({ changed: 2, replacement_credential_id: "codex_new" });
+    // Each step of a retirement is on both connections' timelines and on every moved key's and its owner's.
+    const subjectsOf = (action: string) => changeSubjects(sqlite, (sqlite.prepare("SELECT id FROM control_changes WHERE action = ?").get(action) as { id: string }).id);
+    expect(subjectsOf("credential.migrate_bindings")).toEqual(["api_key:key_move", "api_key:key_move2", "credential:codex_new", "credential:codex_old", "user:user_a"]);
+    expect(subjectsOf("credential.migrate_defaults")).toEqual(["credential:codex_new", "credential:codex_old", "policy:credential_default:surface:codex"]);
+    expect(subjectsOf("credential.retire")).toEqual(["credential:codex_new", "credential:codex_old"]);
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_keep'").get())
       .toEqual({ credential_id: "codex_old" });
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_move'").get())
@@ -326,10 +332,10 @@ describe("credential defaults and retirement", () => {
     }, NOW);
     expect(partial).toMatchObject({ completion: "partial", d1_status: "revoked", token_cleanup: "failed", recovery: "retry_cleanup" });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
-    const auditsBeforeRetry = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get() as { count: number };
+    const auditsBeforeRetry = sqlite.prepare("SELECT count(*) AS count FROM control_changes").get() as { count: number };
     const retried = await retryCredentialCleanup(env, ACTOR, { capability_source: "chatgpt", credential_id: "codex_old" }, async () => undefined);
     expect(retried).toMatchObject({ completion: "complete", d1_status: "revoked", token_cleanup: "cleared" });
-    const auditsAfterRetry = sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get();
+    const auditsAfterRetry = sqlite.prepare("SELECT count(*) AS count FROM control_changes").get();
     expect(auditsAfterRetry).toEqual({ count: auditsBeforeRetry.count + 1 });
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_keep'").get())
       .toEqual({ credential_id: "codex_old" });
@@ -341,7 +347,7 @@ describe("credential defaults and retirement", () => {
       key_ids: ["key_move"],
       default_surfaces: ["surface:codex"]
     }, NOW)).rejects.toMatchObject({ code: "retirement_unchanged" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get()).toEqual(auditsAfterRetry);
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual(auditsAfterRetry);
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "revoked" });
   });
 });
@@ -373,7 +379,7 @@ describe("credential default routes", () => {
       revoked: true, completion: "partial", token_cleanup: "failed", recovery: "retry_cleanup"
     });
     expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "revoked" });
-    expect(JSON.parse((sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE action='credential.disconnect'").get() as { meta: string }).meta))
+    expect(JSON.parse((sqlite.prepare("SELECT meta FROM control_changes WHERE action='credential.disconnect'").get() as { meta: string }).meta))
       .toEqual({ capability_source: source, live_bindings: 0, force: false });
     const retried = await admin(runtime, `${path}/cleanup`, { method: "POST" });
     expect(retried.status).toBe(200);
@@ -381,7 +387,7 @@ describe("credential default routes", () => {
     expect(await retried.json()).toEqual({ completion: "complete", d1_status: "revoked", token_cleanup: "cleared" });
     expect(cleanupAttempts).toBe(2);
     expect(sqlite.prepare(`SELECT status FROM credentials WHERE id='old'`).get()).toEqual({ status: "revoked" });
-    expect(sqlite.prepare("SELECT action,result FROM operator_mutation_audit ORDER BY rowid").all()).toEqual([
+    expect(sqlite.prepare("SELECT action,result FROM control_changes ORDER BY rowid").all()).toEqual([
       { action: "credential.disconnect", result: "ok" }, { action: "credential.cleanup", result: "error" },
       { action: "credential.cleanup_retry", result: "ok" }
     ]);

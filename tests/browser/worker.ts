@@ -446,9 +446,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       for (let index = 0; index < 16; index++) db.sqlite.prepare(`INSERT INTO credentials
         (id,capability_source,label,status,created_at,updated_at) VALUES (?,'grok',?,?,?,?)`)
         .run(index === 0 ? 'fixture-grok' : `layout-${index}`, index === 0 ? 'Synthetic Grok shared identifier' : `Synthetic operations account ${index} 长名称用于验证窄屏重排与对象可读性`, index === 0 ? 'reauth_required' : 'active', NOW, NOW);
-      for (let index = 0; index < 105; index++) db.sqlite.prepare(`INSERT INTO operator_mutation_audit
-        (id,at,actor_kind,actor_email,actor_role,action,target_type,target_id,result,request_id,meta)
-        VALUES (?,?,'console','display-only-long-operator-address@example.test','admin','credential.grok_refresh','credential','fixture-grok',?,'display-only','{}')`)
+      for (let index = 0; index < 105; index++) db.sqlite.prepare(`INSERT INTO control_changes
+        (id,at,actor_kind,actor_email,actor_role,action,result,request_id,meta,subjects)
+        VALUES (?,?,'console','display-only-long-operator-address@example.test','admin','credential.grok_refresh',?,'display-only','{}','[["credential","fixture-grok"]]')`)
         .run(`layout-${String(index).padStart(3,'0')}`, NOW, index === 104 ? 'denied' : 'ok');
     },
     seedMemberReceipt(recordId: string) {

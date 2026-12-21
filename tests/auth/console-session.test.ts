@@ -98,12 +98,12 @@ for (const transition of ["email", "disable"] as const) {
     try {
       const principal = await resolveConsolePrincipal(env, "before@example.com", now);
       const token = await createConsoleSession(env, principal, now);
-      db.sqlite.exec("CREATE TRIGGER reject_lifecycle_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action IN ('user.email', 'user.disable') BEGIN SELECT RAISE(ABORT, 'synthetic audit abort'); END;");
+      db.sqlite.exec("CREATE TRIGGER reject_lifecycle_audit BEFORE INSERT ON control_changes WHEN NEW.action IN ('user.email', 'user.disable') BEGIN SELECT RAISE(ABORT, 'synthetic audit abort'); END;");
       const change = transition === "email" ? commitUserEmail(env, actor, principal.id, "after@example.com", now) : commitUserStatus(env, actor, principal.id, "disabled", now);
       await expect(change).rejects.toThrow("synthetic audit abort");
       expect(await verifyConsoleAccess(request(token), env, now)).toEqual(principal);
       expect(db.sqlite.prepare("SELECT email, status, console_session_epoch FROM users WHERE id = ?").get(principal.id)).toEqual({ email: "before@example.com", status: "active", console_session_epoch: 0 });
-      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action IN ('user.email', 'user.disable')").get()).toEqual({ count: 0 });
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action IN ('user.email', 'user.disable')").get()).toEqual({ count: 0 });
     } finally { db.close(); }
   });
 }
@@ -135,7 +135,7 @@ it("rejects a concurrent stale rename without recording a false previous email",
     await commitUserEmail(env, actor, principal.id, "winner@example.com", now);
     release.resolve();
     expect(await pending).toBe("lifecycle_rejected");
-    const audits = db.sqlite.prepare("SELECT meta FROM operator_mutation_audit WHERE action = 'user.email'").all() as { meta: string }[];
+    const audits = db.sqlite.prepare("SELECT meta FROM control_changes WHERE action = 'user.email'").all() as { meta: string }[];
     expect(audits.map(row => JSON.parse(row.meta))).toEqual([{ previous_email: "before@example.com", email: "winner@example.com" }]);
     expect((await resolveConsolePrincipal(env, "winner@example.com", now)).sessionEpoch).toBe(1);
   } finally { release.resolve(); db.close(); }
@@ -170,7 +170,7 @@ it("rejects old actor authority after email migration or disable-enable at lifec
     await commitUserStatus(env, actor, admin.id, "active", now);
     await expect(commitUserEmail(env, staleActor, target.id, "new@example.com", now)).rejects.toMatchObject({ code: "admin_required" });
     await expect(commitHumanUser(env, staleActor, "created@example.com", now)).rejects.toMatchObject({ code: "admin_required" });
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE request_id = 'stale-actor'").get()).toEqual({ count: 0 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE request_id = 'stale-actor'").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });
 
@@ -184,7 +184,7 @@ it("domain or collision rejection preserves the old session and produces no succ
     await expect(commitUserEmail(env, actor, principal.id, "outside@other.test", now)).rejects.toMatchObject({ code: "invalid_email_domain" });
     await expect(commitUserEmail(env, actor, principal.id, "occupied@example.com", now)).rejects.toMatchObject({ code: "email_conflict" });
     expect(await verifyConsoleAccess(request(token), env, now)).toEqual(principal);
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'user.email'").get()).toEqual({ count: 0 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'user.email'").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });
 
@@ -206,6 +206,6 @@ it.each(["bad\u0001@example.com", "bad\u00a0@example.com", "Bad@example.com"])("
     await expect(commitUserRole(env, actor, "real", "user", now)).rejects.toMatchObject({ code: "last_active_admin" });
     await expect(commitUserStatus(env, actor, "real", "disabled", now)).rejects.toMatchObject({ code: "last_active_admin" });
     expect(db.sqlite.prepare("SELECT status, role, console_session_epoch FROM users WHERE id = 'real'").get()).toEqual({ status: "active", role: "admin", console_session_epoch: 0 });
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });

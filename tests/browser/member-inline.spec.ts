@@ -24,11 +24,12 @@ test('exact key rows open locally with keyboard focus and retain independent dra
   await family.focus();await page.keyboard.press('Enter');
   await expect(oldRow).toBeHidden();await expect(newRow).toBeVisible();
   await expect(newTrigger).toBeFocused();
-  await newRow.locator('[data-member-key-close]').click();
+  await newTrigger.click();
+  await expect(newRow).toBeHidden();
   await expect(newTrigger).toBeFocused();
   await oldTrigger.click();
   await expect(oldName).toHaveValue('Unfinished old name');
-  await oldRow.locator('[data-member-key-close]').click();
+  await oldTrigger.click();
   await expect(oldRow).toBeHidden();
   await expect(oldTrigger).toBeFocused();
   await page.locator('[data-key-id="member-setup-new"] a[data-member-key-toggle]').last().click();
@@ -53,7 +54,7 @@ test('an open key row defers new lifecycle data and closing it permits a collect
   await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
   await expect(page.locator('[data-member-key-row="member-key"]')).toBeVisible();
   expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);
-  await page.locator('[data-member-key-close="member-key"]').click();
+  await page.locator('[data-key-id="member-key"] a[data-member-key-toggle]').first().click();
   await page.locator('main#content').focus();
   worker.advanceClock(120000);
   await page.clock.fastForward(120000);
@@ -74,7 +75,7 @@ test('a quiet exact-key response cannot reopen a row closed during that read', a
   worker.advanceClock(120000);
   await page.clock.fastForward(120000);
   await read.entered;
-  await page.locator('[data-member-key-close="member-key"]').click();
+  await page.locator('[data-key-id="member-key"] a[data-member-key-toggle]').first().click();
   await page.locator('main#content').focus();
   const response = page.waitForResponse(result => new URL(result.url()).pathname === '/admin' && new URL(result.url()).searchParams.get('key') === 'member-key');
   read.release();

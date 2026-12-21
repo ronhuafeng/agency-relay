@@ -194,8 +194,8 @@ describe("own API key families", () => {
     expect(() => resolveKeyExpiry("2020-01-01T00:00:00.000Z", NOW)).toThrow(/future/);
     expect(() => resolveKeyExpiry("2028-01-01T00:00:00.000Z", NOW)).toThrow(/365 days/);
     expect(await listMemberKeys(env, "user_keys")).toHaveLength(7);
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit WHERE action = 'key.create'").get()).toEqual({ count: 0 });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit WHERE action = 'key.replace.create'").get()).toEqual({ count: 1 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes WHERE action = 'key.create'").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes WHERE action = 'key.replace.create'").get()).toEqual({ count: 1 });
   });
 });
 

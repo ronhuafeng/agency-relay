@@ -325,12 +325,12 @@ describe("router admission", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     const now = fixture.deps.now().getTime();
 
-    await switchEgress(fixture.env.DB, created.user.id, "chatgpt", "proxy", 0, now);
+    await switchEgress(fixture.env, { actorKind: "console", email: null, userId: created.user.id, role: "admin", requestId: null }, "chatgpt", "proxy", 0, now);
     expect((await models()).status).toBe(200);
     expect(proxied).toHaveLength(1);
     expect(fixture.fetchCalls).toHaveLength(0);
 
-    await switchEgress(fixture.env.DB, created.user.id, "chatgpt", "direct", 1, now);
+    await switchEgress(fixture.env, { actorKind: "console", email: null, userId: created.user.id, role: "admin", requestId: null }, "chatgpt", "direct", 1, now);
     expect((await models()).status).toBe(200);
     expect(proxied).toHaveLength(1);
     expect(fixture.fetchCalls).toHaveLength(1);
@@ -340,7 +340,7 @@ describe("router admission", () => {
       { egress: "direct", is_probe: 0 }
     ]);
     // Restore the table default; the policy snapshot is isolate-wide and later tests share it.
-    await switchEgress(fixture.env.DB, created.user.id, "chatgpt", null, 2, now);
+    await switchEgress(fixture.env, { actorKind: "console", email: null, userId: created.user.id, role: "admin", requestId: null }, "chatgpt", null, 2, now);
   });
 
   it("does not admit Surface Credit when the Codex fallback version is missing", async () => {

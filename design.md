@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Agency Relay Console
-description: Cyan actions, a horizontal task bar, cool white workspaces and deep indigo dark surfaces.
+description: Cyan actions, a task rail for the organization and a task bar for personal spaces, cool white workspaces and deep indigo dark surfaces.
 colors:
   primary: "#00dbe9"
   primary-foreground: "#002a2f"
@@ -195,8 +195,8 @@ facts. A browser-local step must never look like a remote confirmation.
 - **Visitor.** Identify the service, sign in and return to the intended task.
   An authorization handoff names both parties and the consequence.
 
-Use a horizontal task bar with a cyan index under the active destination and a quiet canvas
-in the content area. Keep the same type and color roles across themes. Use
+Organization pages use a left task rail and personal spaces a horizontal task bar; both
+mark the active destination with a cyan index and leave a quiet canvas in the content area. Keep the same type and color roles across themes. Use
 a visible task title, then place actions with the object they affect. Prefer
 a direct link over a new control panel duplicating the same choice.
 
@@ -210,6 +210,16 @@ product authorities and source.
 
 New screens are designed from Agency Relay's actual read models and API operations.
 Generated counts, controls, roles, code examples and success claims are not product facts.
+
+### Pixel character
+
+Pixel character is a small, fixed accent set, not a texture spread over content.
+It lives only where an element leaves the page flow or answers a press: overlays
+(popover, menu, dialog) take a 2px `--color-pixel` border and `--shadow-overlay`;
+the fixed status notice and the signed-out gate take `--shadow-pixel`; the switch
+thumb is square; a pressed button shifts by its shadow offset. Content in the
+page flow (cards, tables, charts, lists) stays flat, and pages never restate these
+shadows. Content surfaces use the card color; no inverse panels in ordinary pages.
 
 ### Authority and review
 
@@ -306,7 +316,9 @@ with current connection problems, separate from historical request evidence.
 
 Narrow screens place the brand and account menu in one compact navigation line. There is no global refresh
 button, page-name breadcrumb, selected-object echo or routine update timestamp.
-Browser refresh provides an explicit fresh read. A compact transient status may show a pending
+Browser refresh provides an explicit fresh read. A diagnostic panel that loads only when
+opened (per-operation verification) may offer its own reread, because it takes no part in
+the page's quiet reads. A compact transient status may show a pending
 operation, unavailable update or deferred new data only while that state is useful.
 It does not intercept the control that replaces that operation.
 Place page actions beside their inventory, chart or exact task. Keep the page's
@@ -345,26 +357,26 @@ areas. Never hide document overflow to conceal a broken layout.
 ### Current page compositions
 
 Exact geometry, sizes and per-page states are owned by the page source and the
-[browser layout specs](tests/browser/); this table keeps only each page's primary
-organization and the decisions a reader could not infer, with their reason.
+[browser layout specs](tests/browser/); this table keeps each page's question, its order
+of content and the decisions a reader could not infer.
 
-| Page | Primary organization and non-obvious decisions |
-| --- | --- |
-| Organization overview | Put current connection exceptions first. Follow with daily requests, investigation shortcuts, historical failures beside connections, resource totals and usage. A failed usage read leaves known resource facts visible, because one unavailable read must not hide unrelated facts. |
-| Members and services | A retained, paginated collection beside the selected account's workspace, compared side by side when space permits so the list context survives inspection. Exact keys outside the current page still open, and a missing key never selects a substitute. |
-| Credentials | Lead with the display name, provider and admission state. Distinguish duplicate names with a short identifier. Keep the full identifier available on demand. Keep health distinct from request admission. Align paired dates and routine maintenance actions. Group disconnect with its dependencies, migration and recovery so a blocked action explains the next step. Section links switch between connection management, daily limits, linked keys and upstream usage when available. Pending authorization stays in one task. On narrow screens a switcher collapses the catalog. The catalog links to organization defaults, which apply only to new keys. |
-| Client configuration | Exact key selection above one two-column workbench with an always-visible public code preview. Held-key local generation is the initial mode because it creates no secret; replacement stays a separately confirmed consequential action. |
-| Request activity | Show the completion interval only for applicable outcomes. Keep account, service, result and detail action together in responsive rows. Reflow before the table exceeds its container. The interval is calculated only on this page, for one selected Responses plan and successful measured rows, over at most 48 UTC hours. A longer selected range stays capped and marked; fewer than five rows in a token bucket stay visible but unplotted. Exact detail opens in-page and closing returns focus to the record. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
-| Usage | Keep UTC dates with the 1/7/30-day selector while scrolling. Pin only the period on narrow layouts. A date change from the list returns to the updated details. Group organization details by credential by default, with user and model alternatives. Show current service account names and keep identifiers in detail. Label unverifiable or private upstream attribution explicitly. Search and export precede the chart and share its committed query. Show range totals and missing model and token counts. Keep the coverage of the original scope when filtering by model. For a single day and series, present the value and exact breakdown without a redundant plot. Group the metric selector and legend above the daily bars. Keep each day legible in the seven-day phone view. Aligned service rows follow the plot. Keep display and export limits with the detail table. |
-| Routes | One tab per upstream in the catalog over a method/path/recorded-result table. One Relay service reaches several upstreams and one upstream serves several services, so each row names its service. Rows mark WebSocket transport, personal-only access, verification status from the capability catalog and accepted historical paths; the upstream address and egress stay in its details. Exact native hash links work without scripts. |
-| Per-operation verification | One labelled toolbar (connection, filter, refresh) above a state filter whose counts follow the text filter. Operations group by upstream, then family; family coverage appears once on the family and counts within one upstream, matching the scoped Routes panel. Each row is a state badge, an aligned method and path and one line of evidence or the blocking reason. On wide containers the family name takes a left column so a one-operation family costs one row; narrower containers put it above its rows. Verification stays behind its confirmation, and expanding an unimplemented entry sends nothing. |
-| Management records | An operation/object, historical actor, time and result table; secondary recorded identifiers on demand. |
-| Organization allowance | Place inheritance and override counts beside each service input. Confirm the three values together. Link the xAI row to the separate permission decision in People. The selected account in People lists each xAI connection, its current permission, and its grant or revoke action. |
-| My workspace | Prioritize blockers and recent activity. Align the actions across services regardless of key count. Offer setup for an existing key or scoped creation for a new service. On narrow screens, label these facts within each service. Show the time and key with the result. Prefer active keys. Label historical results when none are active. If only tools are available, put them before unavailable model services. A failed read stays unknown and never hides independent facts. |
-| My allowance | One service table of cap, used and remaining credits. Finite zero, exhausted, unlimited, disabled and unavailable remain distinct. |
-| My keys | Keep creation above the inventory and bulk revocation below it. Show the whole known inventory, including historical keys. Management expands below the exact row. An unconfirmed write blocks further writes until a fresh read, so a mutation cannot be repeated by accident. |
-| My tools | Make the tool the unit of selection. One full-row link pairs its name and relevant status with the next action. Align icons, text starts and action edges. Show clients inside the tool. When a client name spans several tools, offer a reverse index by display name. Keep the actual grants distinct. Keep revocation behind each client's disclosure and confirmation. Retain a separate route to records only when their tool is no longer listed. |
-| My client setup | Choose a client and use a saved key locally or open the scoped creation form with the client selected. The form reads eligibility and asks for confirmation. Direct setup works without inventory. An exact key link checks current bindings before narrowing the client options. |
+| Page | Question it answers | Composition and non-obvious decisions |
+| --- | --- | --- |
+| Organization overview | Is anything broken now, and is traffic healthy? | Connections that need action first; setup steps only while no connection is active and accepting requests; the daily request trend with recent failures beside it; the connection list; one usage row with the range's recorded tokens and a link to Usage. No shortcut or count cards and no second usage chart: each fact has its page. A failed usage read is an alert with a retry, never zero. |
+| Members and services | Who has access, and what does this account hold? | The retained, paginated list beside the selected account from an 880px container; beside a detail the list shows only identity and state. The account header links to 用量报告, 请求记录 and 管理记录 for that account; an in-page jump list reaches its sections. Exact keys outside the current page still open, and a missing key never selects a substitute. |
+| Credentials | Which upstream connections serve requests, and what blocks one? | Lead with display name, provider and admission state; distinguish duplicate names with a short identifier. Health stays distinct from request admission. Disconnect is grouped with its dependencies, migration and recovery. The list's first row returns to the defaults for new keys. Pending authorization stays one task. |
+| Client configuration | How does this client reach Relay with this key? | Exact key selection above one workbench with a public code preview. Held-key local generation is the initial mode because it creates no secret; replacement is a separately confirmed action. |
+| Request activity | What happened to these requests? | Filters with the applied range stated, then the completion interval (one Responses plan, successful measured rows, at most 48 UTC hours), then the record table whose path column takes the remaining width. Detail opens in-page; its outcome block appears only for failed or unrecognized records. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
+| Usage | Who used what, and how completely was it measured? | UTC range selector, search and export above the chart; totals and coverage once; details grouped by connection, user or model. Partial measurement is stated once per report; rows carry only their own coverage numbers. |
+| Routes | What does Relay accept for this upstream, and is it working? | One tab per upstream. A header line names the origin, the service when there is only one, and how requests leave. Rows name the operation family above its path and show a recorded result only when there is one. With scripts on a wide container, an inspector beside the list replaces per-row detail popovers; without them each row keeps its native popover. Exact hash links work without scripts. |
+| Per-operation verification | Does each operation work through this connection? | One toolbar (connection, filter, reread) above a state filter whose counts follow the text filter. Operations group by upstream, then family; family coverage counts every operation in it. Verification stays behind its confirmation; an unimplemented entry sends nothing. |
+| Management records | Who changed what, and when? | Operation/object, actor, time and result table. Scoped to one account it links to that account's 请求记录. |
+| Organization allowance | What does each service allow per account per month? | Each service input shows how many accounts use the organization default and how many have a personal allowance. The three values save together under one confirmation. xAI permission is granted per connection in People. |
+| My workspace | Can I work now, and what needs me? | Services in lanes: needs action, recently used, unused, ready to connect, unavailable. Metric labels appear once beside the first lane on wide layouts and per row on narrow ones. Unavailable services show only their reason, with one shared line about whom to contact. Verification and capability comparison sit together under 服务能力. |
+| My allowance | How much can I still use this month? | One table of remaining, cap and used credits per service. Finite zero, exhausted, unlimited, disabled and unavailable stay distinct. |
+| My keys | Which keys exist and what can each do? | Creation above the inventory, bulk revocation below. The row toggle is the only open/close control; the expanded detail adds only what the row lacks (creation time, recent results, bindings) and one group of key actions. An unconfirmed write blocks further writes until a fresh read. |
+| My tools | Which tools and client grants do I have? | The tool is the unit of selection; one full-row link pairs name and status with the next action. Clients and their revocation sit inside the tool behind a confirmation. |
+| My client setup | How do I configure a client? | Choose a client, then use a saved key locally or open the scoped creation form with that client selected. Direct setup works without inventory. |
 
 On narrow containers, stack the retained collection and task in reading order.
 Selection focuses the task; close restores the collection's safe context when
@@ -547,6 +559,24 @@ Clients, tools and records:
 | Usage tokens | `令牌` | all |
 | Read failure | `暂时无法读取` | all |
 | Unconfirmed write | `结果尚未确认` | all |
+
+Navigation:
+
+| Space | Destinations |
+| --- | --- |
+| Organization rail | `组织概览`; `成员与服务`, `客户端配置`; `上游连接`, `工具服务`, `服务路由`; `用量报告`, `额度政策`; `请求记录`, `管理记录` |
+| Personal space | `首页`, `使用分析`, `设置` |
+| Delegated service space | `服务概况`, `使用分析`, `服务设置` |
+
+Links name their destination with these words, scoped by the URL (`请求记录`, not `此账号的请求`).
+
+State families never share a word, because each answers a different question:
+
+| Family | States | Question |
+| --- | --- | --- |
+| Route recorded result | `最近失败` / `HTTP 已接受` / `最近记录成功` / `尚无记录` | What did real traffic last show on this route? |
+| Capability evidence | `已实测` / `未实测` / `探索中` | Has a test account ever completed this task? |
+| Per-operation verification | `未验证` / `验证中` / `已验证` / `验证未通过` / `需要条件` / `尚未接入` | Does this operation work through this connection now? |
 
 Business verbs still mean exactly what the [product contract](docs/product/experience.md#setup-and-safe-verbs)
 defines. If concise wording would hide a new secret, a changed binding or shared
