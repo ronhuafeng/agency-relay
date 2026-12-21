@@ -21,7 +21,7 @@ import type { TokenCiphertext } from "../../src/crypto";
 import { seedCredential, seedCreditUsage, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedIdentityVersions } from "../support/identity-version";
-import { egressFetch } from "../../src/egress/fetch";
+import { egressProxyTo } from "../support/upstream";
 
 const NOW = new Date("2026-10-06T12:00:00.000Z");
 const CODEX = "surface:codex";
@@ -144,7 +144,7 @@ describe("ChatGPT credential admission", () => {
     const forwarded: string[] = [];
     const waits: Promise<unknown>[] = [];
     const upstream = async (url: RequestInfo | URL) => { forwarded.push(String(url)); return Response.json({ models: [] }); };
-    f.env.EGRESS_PROXY = { fetch: upstream } as unknown as Fetcher;
+    f.env.EGRESS_PROXY = egressProxyTo(upstream).EGRESS_PROXY;
     const request = (key: string, host: string) => handleRequest(new Request(`https://${host}/v1/models`, {
       headers: { Authorization: `Bearer ${tokens.get(key)}` }
     }), f.env, { waitUntil: work => { waits.push(work); } }, {
@@ -194,7 +194,7 @@ describe("ChatGPT credential admission", () => {
     await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{})).rejects.toMatchObject({code:'credential_default_unavailable'});
     const waits: Promise<unknown>[] = [];
     const upstream = vi.fn(async () => Response.json({data:[]}));
-    f.env.EGRESS_PROXY = {fetch:upstream} as unknown as Fetcher;
+    f.env.EGRESS_PROXY = egressProxyTo(upstream).EGRESS_PROXY;
     try {
       for (const id of ['key_a','key_b']) {
         const token = 'cfwd_'+id+'_synthetic_retirement';
@@ -241,7 +241,7 @@ describe("ChatGPT credential admission", () => {
     const forwarded: string[] = [];
     const waits: Promise<unknown>[] = [];
     const upstream = async (url: RequestInfo | URL) => { forwarded.push(String(url)); return Response.json({ models: [] }); };
-    f.env.EGRESS_PROXY = { fetch: upstream } as unknown as Fetcher;
+    f.env.EGRESS_PROXY = egressProxyTo(upstream).EGRESS_PROXY;
     const request = () => handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
       headers: { Authorization: `Bearer ${token}` }
     }), f.env, { waitUntil: work => { waits.push(work); } }, {
@@ -371,9 +371,8 @@ describe("ChatGPT daily subscription usage", () => {
     const { env, db } = fixture();
     let providerUsed = 70;
     let resetAt = "2026-10-09T00:00:00Z";
-    const upstream = async () => sample(providerUsed, resetAt);
-    env.EGRESS_PROXY = { fetch: upstream } as unknown as Fetcher;
-    const save = (fields: Record<string, string>) => saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", fields, () => NOW);
+    let upstream = async () => sample(providerUsed, resetAt);
+    const save = (fields: Record<string, string>) => saveDailyUsageSettings(env, () => upstream(), ACTOR, "account_a", fields, () => NOW);
     const schedule = { action: "schedule", revision: "0", enabled: "1", default_percent: "20", tue: "25", wed: "25" };
     await expect(save(schedule)).rejects.toMatchObject({
       code: "daily_usage_plan_exceeds_allowance", plannedPercent: 70, remainingPercent: 30
@@ -405,7 +404,7 @@ describe("ChatGPT daily subscription usage", () => {
     await expect(save({ ...fits, revision: "3", wed: "13", thu: "12" }))
       .rejects.toMatchObject({ plannedPercent: 25, remainingPercent: 20 });
 
-    env.EGRESS_PROXY = { fetch: async () => new Response(null, { status: 503 }) } as unknown as Fetcher;
+    upstream = async () => new Response(null, { status: 503 });
     await expect(save({ ...fits, revision: "3" })).rejects.toMatchObject({ code: "daily_usage_allowance_unavailable" });
     expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 3 });
     await save({ ...fits, revision: "3", enabled: "0" });
@@ -419,8 +418,7 @@ describe("ChatGPT daily subscription usage", () => {
         (credential_id,day,reset_at,window_seconds,low_bps,high_bps,observed_at)
         VALUES ('account_a','2026-10-06',?,604800,7000,8000,?)`).run(Date.parse(reset) / 1000, NOW.toISOString());
     } });
-    env.EGRESS_PROXY = { fetch: async () => sample(75, reset) } as unknown as Fetcher;
-    await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", {
+    await expect(saveDailyUsageSettings(env, async () => sample(75, reset), ACTOR, "account_a", {
       action: "schedule", revision: "0", enabled: "1", default_percent: "0", wed: "13", thu: "12"
     }, () => NOW)).rejects.toMatchObject({ status: 409 });
     expect(await getCredential(env, "chatgpt", "account_a")).toMatchObject({ daily_usage_revision: 0, daily_usage_policy: null });
@@ -430,11 +428,11 @@ describe("ChatGPT daily subscription usage", () => {
   it("shares one daily meter across keys on the same connection and handles both resets", async () => {
     const { env, db } = fixture();
     let clock = NOW;
-    env.EGRESS_PROXY = { fetch: async () => sample(30, "2026-10-07T20:00:00Z") } as unknown as Fetcher;
-    await saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", {
+    const initial = async () => sample(30, "2026-10-07T20:00:00Z");
+    await saveDailyUsageSettings(env, initial, ACTOR, "account_a", {
       action: "schedule", revision: "0", enabled: "1", default_percent: "12", tue: "18"
     }, () => clock);
-    await saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", {
+    await saveDailyUsageSettings(env, initial, ACTOR, "account_a", {
       action: "set-date", revision: "1", date: "2026-10-06", date_percent: "15"
     }, () => clock);
     expect(await settings()).toMatchObject({ usedPercent: null, limit: { percent: 15, source: "date" } });
@@ -456,7 +454,7 @@ describe("ChatGPT daily subscription usage", () => {
       forward.push(path);
       return Response.json({ models: [] });
     };
-    env.EGRESS_PROXY = { fetch: upstream } as unknown as Fetcher;
+    env.EGRESS_PROXY = egressProxyTo(upstream).EGRESS_PROXY;
     const request = async (path = "/v1/responses", key = "key_a") => {
       const response = await handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
         headers: { Authorization: `Bearer ${keys.get(key)}`, "Content-Type": "application/json" },
@@ -515,7 +513,7 @@ describe("ChatGPT daily subscription usage", () => {
     expect(await settings()).toMatchObject({ usedPercent: 0, limit: { percent: 12, source: "default" } });
     expect(count()).toBe(3);
 
-    await saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", {
+    await saveDailyUsageSettings(env, upstream, ACTOR, "account_a", {
       action: "set-date", revision: "2", date: "2026-10-07", date_percent: "0"
     }, () => clock);
     expect(await request()).toMatchObject({ status: 429, code: "subscription_daily_usage_exhausted" });
@@ -544,15 +542,17 @@ describe("ChatGPT daily subscription usage", () => {
   it.each(["fits", "exceeds", "unavailable"])("returns a public denial when admin authority is lost during a %s read", async outcome => {
     const { env, db } = fixture();
     const session = await createConsoleSession(env, { id: "admin", email: "admin@example.test", sessionEpoch: 0 }, NOW);
-    env.EGRESS_PROXY = { fetch: async () => {
+    const upstream = async (input: RequestInfo | URL) => {
+      if (String(input) !== "https://chatgpt.com/backend-api/wham/usage") throw new Error("Unexpected dispatch");
       db.sqlite.exec("UPDATE users SET role='user' WHERE id='admin'");
       return outcome === "unavailable" ? new Response(null, { status: 503 })
         : sample(outcome === "fits" ? 30 : 99, "2026-10-07T20:00:00Z");
-    } } as unknown as Fetcher;
+    };
+    env.EGRESS_PROXY = egressProxyTo(upstream).EGRESS_PROXY;
     const response = await handleRequest(new Request("https://admin.example.test/admin/ui/credentials/account_a/daily-usage", {
       method: "POST", headers: { Accept: "text/html", Origin: "https://admin.example.test", Cookie: `__Host-agency-console=${session}` },
       body: new URLSearchParams({ action: "schedule", enabled: "1", revision: "0", default_percent: "10" })
-    }), env, { waitUntil() {} }, { now: () => NOW, fetch: async () => { throw new Error("Unexpected dispatch"); } });
+    }), env, { waitUntil() {} }, { now: () => NOW, fetch: upstream });
     expect(response.status).toBe(403);
     const html = await response.text();
     expect(html.includes("ChatGPT A")).toBe(false);
@@ -563,21 +563,21 @@ describe("ChatGPT daily subscription usage", () => {
 
   it("requires current admin authority and revisions, and rolls back if the audit cannot commit", async () => {
     const { env, db } = fixture();
-    env.EGRESS_PROXY = { fetch: async () => sample(30, "2026-10-07T20:00:00Z") } as unknown as Fetcher;
+    const usage = async () => sample(30, "2026-10-07T20:00:00Z");
     const clock = () => NOW;
     const schedule = { action: "schedule", revision: "0", enabled: "1", default_percent: "12", tue: "0" };
-    await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), { ...ACTOR, userId: "owner", email: "owner@example.test" }, "account_a", schedule, clock))
+    await expect(saveDailyUsageSettings(env, usage, { ...ACTOR, userId: "owner", email: "owner@example.test" }, "account_a", schedule, clock))
       .rejects.toMatchObject({ code: "admin_required" });
-    await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", { ...schedule, default_percent: "101" }, clock))
+    await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", { ...schedule, default_percent: "101" }, clock))
       .rejects.toMatchObject({ code: "invalid_daily_usage_settings" });
-    await saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", schedule, clock);
+    await saveDailyUsageSettings(env, usage, ACTOR, "account_a", schedule, clock);
     const saved = (await getCredential(env, "chatgpt", "account_a"))!;
     expect(await readDailyUsageSettings(env, saved, NOW)).toMatchObject({ limit: { percent: 0, source: "weekday" }, revision: 1 });
-    await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", schedule, clock))
+    await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", schedule, clock))
       .rejects.toMatchObject({ code: "daily_usage_settings_changed" });
     db.sqlite.exec(`CREATE TRIGGER reject_daily_usage_audit BEFORE INSERT ON operator_mutation_audit
       WHEN NEW.action='credential.chatgpt_daily_usage' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
-    await expect(saveDailyUsageSettings(env, egressFetch(env, fetch), ACTOR, "account_a", { ...schedule, revision: "1", enabled: "0" }, clock))
+    await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", { ...schedule, revision: "1", enabled: "0" }, clock))
       .rejects.toThrow("synthetic audit failure");
     expect(await getCredential(env, "chatgpt", "account_a")).toEqual(saved);
     expect(audits(db.sqlite)).toMatchObject([{ target_id: "account_a", action: "credential.chatgpt_daily_usage" }]);

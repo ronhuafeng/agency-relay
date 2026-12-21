@@ -1,9 +1,6 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fetchCodexAccountResource, readCodexAccountSnapshot } from "../../src/codex/account";
-import { egressFetch } from "../../src/egress/fetch";
 import type { FreshAccessToken } from "../../src/auth/token-records";
-import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
-import { createTestD1 } from "../support/sqlite-d1";
 import {
   CODEX_PROFILE_RESPONSE,
   CODEX_RESET_CREDITS_RESPONSE,
@@ -24,7 +21,6 @@ describe("Codex account snapshot", () => {
 
   it("reads the three fixed account resources concurrently with server-held auth", async () => {
     const pending = new Map<string, (response: Response) => void>();
-    const transportTraceIds = new Set<string>();
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       expect(init?.method).toBe("GET");
@@ -35,34 +31,23 @@ describe("Codex account snapshot", () => {
       expect(headers.get("Accept")).toBe("application/json");
       expect(headers.get("Cookie")).toBeNull();
       expect(headers.get("CF-Access-Jwt-Assertion")).toBeNull();
-      expect(headers.get(egressProtocol.manifestHeader)).toBe(JSON.stringify([
-        "accept",
-        "authorization",
-        "chatgpt-account-id"
-      ]));
-      const transportTraceId = headers.get(egressProtocol.transportTrace.header);
-      expect(transportTraceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      transportTraceIds.add(transportTraceId!);
+      expect([...headers.keys()].sort()).toEqual(["accept", "authorization", "chatgpt-account-id"]);
       return new Promise<Response>((resolve) => pending.set(url, resolve));
     });
 
-    const snapshotPromise = readCodexAccountSnapshot(
-      egressFetch(env({}, fetchMock as typeof fetch), fetch),
-      token()
-    );
+    const snapshotPromise = readCodexAccountSnapshot(fetchMock as typeof fetch, token());
 
-    // All three are in flight before any resolves: the egress policy read is the only await first.
+    // All three are in flight before any resolves.
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-    expect(transportTraceIds.size).toBe(3);
     expect([...pending.keys()].sort()).toEqual([
-      "http://egress-proxy.internal/backend-api/wham/profiles/me",
-      "http://egress-proxy.internal/backend-api/wham/rate-limit-reset-credits",
-      "http://egress-proxy.internal/backend-api/wham/usage"
+      "https://chatgpt.com/backend-api/wham/profiles/me",
+      "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+      "https://chatgpt.com/backend-api/wham/usage"
     ]);
 
-    pending.get("http://egress-proxy.internal/backend-api/wham/usage")?.(Response.json(CODEX_USAGE_RESPONSE));
-    pending.get("http://egress-proxy.internal/backend-api/wham/profiles/me")?.(Response.json(CODEX_PROFILE_RESPONSE));
-    pending.get("http://egress-proxy.internal/backend-api/wham/rate-limit-reset-credits")?.(Response.json(CODEX_RESET_CREDITS_RESPONSE));
+    pending.get("https://chatgpt.com/backend-api/wham/usage")?.(Response.json(CODEX_USAGE_RESPONSE));
+    pending.get("https://chatgpt.com/backend-api/wham/profiles/me")?.(Response.json(CODEX_PROFILE_RESPONSE));
+    pending.get("https://chatgpt.com/backend-api/wham/rate-limit-reset-credits")?.(Response.json(CODEX_RESET_CREDITS_RESPONSE));
 
     await expect(snapshotPromise).resolves.toMatchObject({
       usage: {
@@ -131,7 +116,7 @@ describe("Codex account snapshot", () => {
       return Response.json({ available_count: 1 });
     });
 
-    await expect(readCodexAccountSnapshot(egressFetch(env({}, fetchMock), fetch), token())).resolves.toMatchObject({
+    await expect(readCodexAccountSnapshot(fetchMock, token())).resolves.toMatchObject({
       usage: {
         status: "available",
         data: {
@@ -169,7 +154,7 @@ describe("Codex account snapshot", () => {
       return Response.json(CODEX_RESET_CREDITS_RESPONSE);
     });
 
-    const snapshot = await readCodexAccountSnapshot(egressFetch(env({}, fetchMock), fetch), token());
+    const snapshot = await readCodexAccountSnapshot(fetchMock, token());
 
     expect(snapshot.usage).toEqual({ status: "unavailable" });
     expect(snapshot.profile.status).toBe("available");
@@ -214,7 +199,7 @@ describe("Codex account snapshot", () => {
       return Response.json({ available_count: 321, credits: resetCredits });
     });
 
-    const snapshot = await readCodexAccountSnapshot(egressFetch(env({}, fetchMock), fetch), token());
+    const snapshot = await readCodexAccountSnapshot(fetchMock, token());
 
     expect(snapshot.usage.status).toBe("available");
     if (snapshot.usage.status !== "available") {
@@ -241,18 +226,6 @@ describe("Codex account snapshot", () => {
     expect(snapshot.resetCredits.data.credits).toHaveLength(100);
   });
 });
-
-/** Migrated and empty: no administrator override, so each origin takes its table default. */
-const policy = createTestD1();
-afterAll(() => policy.close());
-
-function env(_overrides: Partial<Env> = {}, proxyFetch?: typeof fetch): Env {
-  return {
-    DB: policy.binding,
-    EGRESS_PROXY: proxyFetch ? ({ fetch: proxyFetch } as unknown as Fetcher) : undefined,
-    EGRESS_PROXY_SECRET: "egress-secret"
-  } as Env;
-}
 
 function token(): FreshAccessToken {
   return { access_token: "shared-access", upstream_account_id: "acct-shared" };

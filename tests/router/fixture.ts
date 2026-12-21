@@ -10,6 +10,7 @@ import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
 import { codexAccountResponses } from "../fixtures/codex-account";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
+import { egressProxyTo } from "../support/upstream";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
 
 /** The shared ChatGPT credential every router fixture starts with. */
@@ -192,10 +193,10 @@ export function makeFixture(options: FixtureOptions = {}): Fixture {
     },
     now: () => new Date("2026-06-24T00:00:00.000Z")
   };
-  // Proxied egress leaves only through the EGRESS_PROXY VPC binding. The fixture's
-  // upstream double stands in for that binding, resolved per call so tests may replace it.
+  // Whichever egress an origin uses, the request reaches deps.fetch as the real upstream request,
+  // resolved per call so tests may replace it.
   if (!("EGRESS_PROXY" in (options.env ?? {}))) {
-    env.EGRESS_PROXY = { fetch: (input: RequestInfo | URL, init?: RequestInit) => deps.fetch(input, init) } as unknown as Fetcher;
+    env.EGRESS_PROXY = egressProxyTo((input, init) => deps.fetch(input, init)).EGRESS_PROXY;
   }
   return { env, db, tokenAuthority, accountResponses, fetchCalls, ctx: new FakeExecutionContext(), deps };
 }

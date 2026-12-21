@@ -11,6 +11,7 @@ import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitUserEmail, resolveConsolePrincipal } from "../../src/auth/principal";
 import { createTestD1 } from "../support/sqlite-d1";
+import { egressProxyTo, type UpstreamDouble } from "../support/upstream";
 import {oauthFixture} from "../runtime/oauth-fixture";
 
 export const ORIGIN = "https://console.relay.test";
@@ -84,6 +85,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   let clock = new Date(NOW);
   let codexRefreshFailure: "reauth_required" | "codex_token_refresh_failed" | "missing_access_token" | null = null;
   let loginIdentity: Identity | null = null;
+  /** The ChatGPT upstream a spec stubbed, reached directly or through the egress proxy. */
+  let chatgptUpstream: UpstreamDouble | null = null;
   const env: Env = {
     DB: db.binding,
     ADMIN_DASHBOARD_HOST: new URL(ORIGIN).hostname,
@@ -177,7 +180,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       const handlerStart = performance.now();
       const response = runtimeFixture?await runtimeFixture.runtime.dispatchFetch(request.url,{method,headers:Object.fromEntries(headers),...(body.length?{body}:{}),redirect:"manual"}):await handleRequest(request, env, { waitUntil: (promise) => { void promise.catch(() => unexpected.push("background failure")); } }, {
         now: () => new Date(clock),
-        fetch: async (input) => {
+        fetch: async (input, init) => {
           // Explicit synthetic IdP responses for the Agency Relay callback boundary only.
           // No actual Feishu or provider network is contacted.
           if (loginIdentity && String(input) === "https://accounts.feishu.cn/oauth/v3/token") return Response.json({access_token: "fixture-login-token"});
@@ -185,6 +188,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
             const email = `${loginIdentity}@example.test`; loginIdentity = null;
             return Response.json({code: 0, data: {email, tenant_key: "fixture-tenant"}});
           }
+          if (chatgptUpstream && new URL(String(input)).origin === "https://chatgpt.com") return chatgptUpstream(input, init);
           unexpected.push("external provider request"); throw new Error("External provider network disabled in browser fixture");
         }
       });
@@ -295,28 +299,27 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     readFailures(kind: ReadFailure) { return fired.get(kind) ?? 0; },
     failCredentialCleanup(value: boolean) { credentialCleanupFails = value; },
     stubCodexAllowance(usedPercent: number, resetAt: string) {
-      env.EGRESS_PROXY = {
-        fetch: async (input: RequestInfo | URL) => {
-          if (String(input) !== "http://egress-proxy.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
-          return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
-            used_percent: usedPercent, limit_window_seconds: 604_800, reset_at: Date.parse(resetAt) / 1000
-          } } });
-        }
-      } as unknown as Fetcher;
+      chatgptUpstream = async (input) => {
+        if (String(input) !== "https://chatgpt.com/backend-api/wham/usage") return new Response(null, { status: 503 });
+        return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
+          used_percent: usedPercent, limit_window_seconds: 604_800, reset_at: Date.parse(resetAt) / 1000
+        } } });
+      };
+      env.EGRESS_PROXY = egressProxyTo((input, init) => chatgptUpstream!(input, init)).EGRESS_PROXY;
     },
     async probeCodexModels(token: string) {
       let calls = 0;
       const pending: Promise<unknown>[] = [];
-      const fetchEgress = async (input: RequestInfo | URL) => {
+      const upstream = async (input: RequestInfo | URL) => {
         const target = new URL(input instanceof Request ? input.url : String(input));
-        if (target.origin !== "http://egress-proxy.internal" || target.pathname !== "/backend-api/codex/models") throw new Error("Unexpected synthetic egress operation");
+        if (target.origin !== "https://chatgpt.com" || target.pathname !== "/backend-api/codex/models") throw new Error("Unexpected synthetic provider operation");
         calls++;
         return Response.json({models:[]});
       };
       const response = await handleRequest(new Request("https://api.trustedtunnel.app/backend-api/codex/models?client_version=0.149.0", {
         headers:{Authorization:"Bearer " + token, Originator:"codex_cli_rs", "User-Agent":"codex_cli_rs/0.149.0 (Linux 6.6; x86_64) unknown"}
-      }), {...env, EGRESS_PROXY:{fetch:fetchEgress} as unknown as Fetcher}, {waitUntil: promise => {pending.push(promise);}}, {
-        now:() => new Date(clock), fetch:async () => {throw new Error("Unexpected external request");}
+      }), {...env, EGRESS_PROXY:egressProxyTo(upstream).EGRESS_PROXY}, {waitUntil: promise => {pending.push(promise);}}, {
+        now:() => new Date(clock), fetch:upstream
       });
       await response.arrayBuffer();
       await Promise.all(pending);

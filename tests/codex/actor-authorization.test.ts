@@ -10,7 +10,7 @@ import {
   type Fixture
 } from "../router/fixture";
 
-const EGRESS = "http://egress-proxy.internal";
+const CHATGPT = "https://chatgpt.com";
 const CODEX = "https://api.trustedtunnel.app";
 const ACTOR_HEADER = "x-openai-actor-authorization";
 const ACTOR_SECRET = "caller-spoofed-test-actor-secret";
@@ -26,7 +26,7 @@ const RESPONSES_SSE = [
 ].join("\n");
 
 describe("Codex actor authorization isolation", () => {
-  it("strips a caller actor credential before canonical, legacy, and models egress", async () => {
+  it("strips a caller actor credential before canonical, legacy, and models upstream requests", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "actor-isolation@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
@@ -44,7 +44,7 @@ describe("Codex actor authorization isolation", () => {
         method: "POST",
         actorHeaderName: "X-OpenAI-Actor-Authorization",
         body: responsesBody,
-        egressUrl: `${EGRESS}/backend-api/codex/responses`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/responses`,
         contentType: "text/event-stream",
         output: RESPONSES_SSE,
         plan: "codex.responses",
@@ -55,7 +55,7 @@ describe("Codex actor authorization isolation", () => {
         method: "POST",
         actorHeaderName: "x-OpEnAi-AcToR-aUtHoRiZaTiOn",
         body: responsesBody,
-        egressUrl: `${EGRESS}/backend-api/codex/responses`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/responses`,
         contentType: "text/event-stream",
         output: RESPONSES_SSE,
         plan: "codex.responses",
@@ -66,7 +66,7 @@ describe("Codex actor authorization isolation", () => {
         method: "GET",
         actorHeaderName: "X-OPENAI-ACTOR-AUTHORIZATION",
         body: undefined,
-        egressUrl: `${EGRESS}/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
         contentType: "application/json",
         output: '{"models":[{"slug":"upstream-model"}]}',
         plan: "codex.models",
@@ -82,11 +82,11 @@ describe("Codex actor authorization isolation", () => {
       expect(result.text, item.url).toBe(item.output);
       expect(result.text, item.url).not.toContain(ACTOR_SECRET);
       expect(result.fetchCount, item.url).toBe(1);
-      expect(result.call?.url, item.url).toBe(item.egressUrl);
+      expect(result.call?.url, item.url).toBe(item.upstreamUrl);
       expect(result.call?.method, item.url).toBe(item.method);
       expect(result.call?.url, item.url).not.toContain("api.openai.com");
       expect(result.call?.rawBody, item.url).toEqual(item.body ?? new Uint8Array());
-      expect(selectedEgress(result.call!.headers, key.api_key), item.url).toEqual({
+      expect(sentUpstream(result.call!.headers, key.api_key), item.url).toEqual({
         authorization: SELECTED_AUTHORIZATION,
         account: SELECTED_ACCOUNT,
         kept: KEPT_VALUE
@@ -192,17 +192,13 @@ function headerReflectsActor(headers: Headers): boolean {
   return false;
 }
 
-function selectedEgress(headers: Headers, apiKey: string): { authorization: string | null; account: string | null; kept: string | null } {
+function sentUpstream(headers: Headers, apiKey: string): { authorization: string | null; account: string | null; kept: string | null } {
   const names = [...headers.keys()].map((name) => name.toLowerCase());
   expect(names).not.toContain(ACTOR_HEADER);
   expect(headers.get(ACTOR_HEADER)).toBeNull();
-  const manifest = JSON.parse(headers.get("x-egress-manifest") ?? "null") as unknown;
-  expect(Array.isArray(manifest)).toBe(true);
-  const manifestNames = (manifest as string[]).map((name) => name.toLowerCase());
-  expect(manifestNames).not.toContain(ACTOR_HEADER);
-  expect(manifestNames).toContain("authorization");
-  expect(manifestNames).toContain("chatgpt-account-id");
-  expect(manifestNames).toContain(KEPT_HEADER);
+  expect(names).toContain("authorization");
+  expect(names).toContain("chatgpt-account-id");
+  expect(names).toContain(KEPT_HEADER);
   for (const [name, value] of headers) {
     expect(name.toLowerCase()).not.toBe(ACTOR_HEADER);
     expect(value).not.toContain(ACTOR_SECRET);
