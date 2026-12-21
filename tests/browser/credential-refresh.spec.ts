@@ -3,7 +3,7 @@ import { test, expect } from "./fixtures";
 for (const script of [true, false]) test.describe(`refresh feedback with scripts ${script}`, () => {
 test.use({ script });
 test("a rejected Codex refresh shows reconnect status and the failure immediately", async ({ page, worker }) => {
-  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic");
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
   const account = page.locator('[data-mgmt-state="active"]');
   await expect(account).toBeVisible();
   worker.failCodexRefresh("reauth_required");
@@ -14,7 +14,7 @@ test("a rejected Codex refresh shows reconnect status and the failure immediatel
   await expect(page.getByRole("button", { name: "重新连接", exact: true })).toBeVisible();
   // Native POST keeps its action address; the rendered page owns the read URL.
   const readUrl = new URL((await page.locator("main#content").getAttribute("data-dashboard-url"))!, page.url());
-  expect(readUrl.searchParams.get("q")).toBe("Synthetic");
+  expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex");
   expect(worker.requests.filter(request => request.method === "POST")).toHaveLength(1);
 });
 

@@ -1,21 +1,16 @@
 /* Contextual task geometry. Tokens and Agency Relay primitives own visual values. */
 .people-workspace { min-width:0; display:block; }
-.accounts-workspace { min-width:0; }
 .setup-workspace { min-width:0; display:grid; gap:var(--space-content); }
-.accounts-workspace,.setup-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
+.setup-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
 .object-workspace { min-width:0; container:object-workspace / inline-size; }
 .object-workspace-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); align-items:start; }
 .object-workspace-collection,.object-workspace-task { min-width:0; }
 .object-workspace-task { container:object-task / inline-size; }
-.object-workspace-task>:is(.person-detail,.key-detail,.account-detail,.setup-detail) { width:100%; max-width:none; }
 .task-head-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--space-related); min-width:0; }
 .task-head-actions>[data-slot=button] { flex:none; }
 .task-card-head>h2 { flex:1; min-width:0; overflow-wrap:anywhere; }
 .task-card-head>.task-title { font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); margin:0; }
-.account-create-task,.setup-choice-card { display:grid; gap:var(--space-content); padding:var(--space-content); }
-.account-create-task .add-account { padding:0; }
-.accounts-toolbar { display:flex; justify-content:flex-start; gap:var(--space-related); margin-bottom:var(--space-compact); }
-.oauth-task-controls { border:0; margin:0; padding:0; min-width:0; }
+.setup-choice-card { display:grid; gap:var(--space-content); padding:var(--space-content); }
 .person-key-inventory { display:grid; gap:var(--space-compact); margin-top:var(--space-compact); container:member-workspace / inline-size; min-width:0; }
 .person-key-inventory .key-detail { max-width:none; margin:0; }
 .person-detail .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
@@ -73,9 +68,6 @@
   .runtime-service-item>a { padding:var(--space-compact); gap:var(--space-related); }
   .runtime-service-icon { inline-size:calc(2 * var(--space-content)); }
   .runtime-client-management dl>div { grid-template-columns:minmax(0,1fr); gap:var(--space-micro); }
-}
-@container object-workspace (min-width:700px) {
-  .credential-object-workspace>.object-workspace-layout { grid-template-columns:minmax(224px,.65fr) minmax(0,1.55fr); }
 }
 /* An account row needs a full email and its state; the account task needs room for its ledgers. */
 @container object-workspace (min-width:880px) {

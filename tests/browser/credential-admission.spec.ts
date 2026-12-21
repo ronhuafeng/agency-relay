@@ -1,8 +1,9 @@
 import type { Locator, Page, WebSocketRoute } from "@playwright/test";
 import { test, expect, openNativeConfirmation, expectNoPageOverflow } from "./fixtures";
 
-const target = "/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic";
-const admission = (page: Page) => page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-admission-control]');
+const target = "/admin?view=credentials&credential=chatgpt%3Afixture-codex";
+const admission = (page: Page) => page.locator('[data-credential-detail="chatgpt:fixture-codex"] form[data-credential-admission-form]');
+const pausedMark = (page: Page) => page.locator('[data-credential-detail="chatgpt:fixture-codex"] .connection-status [data-credential-admission]');
 const admissionPosts = (requests: Array<{method: string; path: string}>) => requests.filter(request => request.method === "POST" && /\/admin\/ui\/credentials\/fixture-codex\/(pause|resume)$/.test(request.path));
 async function confirm(page: Page, form: Locator, script: boolean, label: string) {
   if (!script) {await openNativeConfirmation(form); await form.locator('[data-confirmation-fallback] input').check();}
@@ -19,7 +20,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
     worker.seedAdminLayouts();
     const before = worker.credentialAdmissionFacts(); const keys = worker.keyMetadata();
     await page.goto(target);
-    const form = admission(page).locator("form");
+    const form = admission(page);
     const toggle = form.getByRole("switch");
     if (script) {
       await expect(form.locator('[data-confirmation-fallback]')).toBeHidden();
@@ -46,9 +47,12 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expect(toggle).not.toBeChecked();
     await expect(form).toHaveAttribute("action", "/admin/ui/credentials/fixture-codex/resume");
     await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"][data-mgmt-state]')).toHaveAttribute("data-mgmt-state", "active");
+    await expect(pausedMark(page)).toBeVisible();
+    // The impact names the services it is the default for; their defaults live on the list.
+    await page.getByRole("region", {name:"影响",exact:true}).getByRole("link", {name:"更改",exact:true}).click();
     await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).toBeVisible();
     await expect(page.locator('[data-credential-key="grok:fixture-grok"] [data-credential-admission]:not([hidden])')).toHaveCount(0);
-    await page.getByRole("link", {name:"新密钥默认连接",exact:true}).click();
+    await expect(page.locator('[data-credential-key="chatgpt:fixture-codex"] [data-credential-admission]')).toBeVisible();
     const currentDefault = page.locator('#default-codex-credential option[value="fixture-codex"]');
     await expect(currentDefault).toHaveJSProperty("selected", true);
     await expect(currentDefault).toBeDisabled();
@@ -72,24 +76,16 @@ for (const script of [true, false]) test.describe(`credential admission script $
   test("checks the shared connection plan against remaining allowance", async ({page, worker}) => {
     worker.stubCodexAllowance(70, "2026-06-26T00:00:00Z");
     await page.goto(target);
-    const sections = page.getByRole("navigation", {name:"连接详情分区"});
-    const management = admission(page).getByRole("switch");
-    await expect(management).toBeVisible();
-    const dailyLink = sections.getByRole("link", {name:"每日限额"});
-    await dailyLink.focus();
-    await page.keyboard.press("Enter");
-    await expect(management).toBeHidden();
+    await expect(admission(page).getByRole("switch")).toBeVisible();
+    // The state row links to the section holding the rules.
+    await page.getByRole("link", {name:"调整每日用量"}).click();
     const section = page.getByRole("region", { name: "每日用量控制", exact: true });
+    await expect(section).toBeInViewport();
     const state = section.locator("[data-daily-usage-state]");
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
     await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
     const limit = section.getByRole("spinbutton", { name: "默认每日上限（%）" });
     await limit.fill("35");
-    await sections.getByRole("link", {name:"关联密钥"}).click();
-    await expect(section).toBeHidden();
-    await expect(page.getByRole("heading", {name:/个关联密钥$/})).toBeVisible();
-    await page.goBack();
-    await expect(limit).toHaveValue("35");
     await section.getByRole("button", { name: "保存每日规则" }).click();
     const rejection = page.locator('[data-error-code="daily_usage_plan_exceeds_allowance"]');
     await expect(rejection).toContainText("70%");
@@ -157,7 +153,7 @@ test("an uncertain pause blocks replay and reconciles the exact committed accoun
   await expect(admission(page).locator('[data-confirmation-fallback]')).toBeHidden();
   const write = worker.hold({method:"POST",path:"/admin/ui/credentials/fixture-codex/pause"});
   try {
-    await confirm(page, admission(page).locator("form"), true, "暂停接收请求");
+    await confirm(page, admission(page), true, "暂停接收请求");
     await write.entered;
     expect(worker.credentialAdmissionFacts().credential?.admission_state).toBe("paused");
     // The server has committed, but no success response has arrived in this page.
@@ -166,12 +162,12 @@ test("an uncertain pause blocks replay and reconciles the exact committed accoun
     await expect(page.locator('[data-dashboard-notice]')).toContainText("操作结果尚未确认");
     write.release();
     await expect(admission(page).getByRole("switch")).toBeDisabled();
-    await admission(page).locator("form").evaluate(form=>(form as HTMLFormElement).requestSubmit());
+    await admission(page).evaluate(form=>(form as HTMLFormElement).requestSubmit());
     expect(admissionPosts(worker.requests)).toHaveLength(1);
     await page.locator('[data-dashboard-notice]').getByRole("link", {name:"查看当前状态",exact:true}).click();
     await expect(admission(page).getByRole("switch")).not.toBeChecked();
     await expect(admission(page).getByRole("switch")).toBeEnabled();
-    await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/resume");
+    await expect(admission(page)).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/resume");
     expect(admissionPosts(worker.requests)).toHaveLength(1);
   } finally { write.release(); }
 });
@@ -182,19 +178,20 @@ test("a metadata pause invalidates the stale control and keeps the exact recover
   await page.goto(target);
   await expect.poll(()=>Boolean(channel)).toBe(true);
   await expect.poll(()=>worker.requests.filter(request=>request.path === "/admin/credential-status").length).toBeGreaterThan(0);
-  const search = page.getByRole("searchbox", {name:"搜索连接",exact:true});
-  await search.fill("unfinished search");
+  // An unfinished edit elsewhere on the page survives the status push.
+  const draft = page.getByRole("region", {name:"每日用量控制",exact:true}).getByRole("spinbutton", {name:"默认每日上限（%）"});
+  await draft.fill("35");
   worker.setBoundCredentialAdmission("paused"); channel!.send(JSON.stringify({type:"credentials-changed"}));
   await expect(admission(page).getByRole("switch")).toBeDisabled();
   await expect(admission(page).getByRole("switch")).not.toBeChecked();
-  await expect(admission(page).locator('[data-credential-admission]')).toBeVisible();
+  await expect(pausedMark(page)).toBeVisible();
   await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"][data-mgmt-state]')).toHaveAttribute("data-mgmt-state", "active");
   await expect(page.locator('[data-action="refresh-chatgpt"] button')).toBeEnabled();
-  await expect(admission(page).locator("form")).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/pause");
-  await expect(search).toHaveValue("unfinished search");
+  await expect(admission(page)).toHaveAttribute("action","/admin/ui/credentials/fixture-codex/pause");
+  await expect(draft).toHaveValue("35");
   await admission(page).getByRole("link", {name:"查看当前状态",exact:true}).click();
   await expect(admission(page).getByRole("switch")).not.toBeChecked();
   await expect(admission(page).getByRole("switch")).toBeEnabled();
-  expect(new URL(page.url()).searchParams.get("q")).toBe("Synthetic");
+  expect(new URL(page.url()).searchParams.get("credential")).toBe("chatgpt:fixture-codex");
   expect(admissionPosts(worker.requests)).toHaveLength(0);
 });

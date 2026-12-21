@@ -52,7 +52,7 @@ test("a standalone preview applies the chosen theme to the linked stylesheet and
 test("refresh replaces the document and keeps the selected object", async ({page}) => {
   let revision = "original";
   const unexpected: string[] = [];
-  const object = "/admin?view=credentials&credential=chatgpt%3Asynthetic&q=team#credential-detail";
+  const object = "/admin?view=credentials&credential=chatgpt%3Asynthetic#credential-detail";
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== "http://preview.test") {unexpected.push(url.origin); await route.abort(); return;}

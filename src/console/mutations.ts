@@ -506,7 +506,6 @@ async function dashboardAfterMutation(
   flash: DashboardMutationFlash,
   status = 200,
   keyReturn?: string,
-  credentialSearch?: string,
   credentialPage?: string
 ): Promise<Response> {
   const view = MUTATION_RESULT_VIEW[flash.kind];
@@ -516,8 +515,7 @@ async function dashboardAfterMutation(
   if (flash.kind === "runtime_changed" || flash.kind === "runtime_error" || flash.kind === "catalog_changed" || flash.kind === "catalog_error") page = `/admin${new URL(flash.return_url, url).search}`;
   if (view === "credentials") {
     const credential = dashboardCredentialForMutation(flash);
-    const search = credentialSearch && credentialSearch.length <= 256 && !/[\u0000-\u001f\u007f]/.test(credentialSearch) ? credentialSearch.trim() : "";
-    page = adminHref("credentials", {credential, q: search || null, page: credential && credentialPage && isDashboardPageToken(credentialPage) ? credentialPage : null});
+    page = adminHref("credentials", {credential, page: credential && credentialPage && isDashboardPageToken(credentialPage) ? credentialPage : null});
   }
   if (view === "people") {
     const person = "user_id" in flash ? flash.user_id : url.searchParams.get("person");
@@ -597,8 +595,9 @@ function formCredentialBindings(body: JsonObject, scopes: readonly string[]): Su
   });
 }
 
-function mutationReturn(body: JsonObject): [string | undefined, string | undefined] {
-  return [stringField(body, "return_q"), stringField(body, "return_page")];
+/** The page of a connection's bound keys a credential form returns to. */
+function mutationReturn(body: JsonObject): [string | undefined] {
+  return [stringField(body, "return_page")];
 }
 
 /** The form's UTC expiry: absent keeps the issuance default, empty means none chosen. */

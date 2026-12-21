@@ -729,14 +729,14 @@ describe("admin pages, credentials, and audit", () => {
     const formHtml = await formStart.text();
     expect(formHtml).toContain('data-mgmt-state="authorizing"');
     expect(formHtml).toContain('data-oauth-pending="true"');
-    expect(formHtml).toContain("credential-body");
+    expect(formHtml).toContain('data-authorizing="true"');
     expect(formHtml).toContain(">打开登录<");
     expect(formHtml).toContain(">保存回调地址<");
     expect(formHtml).toContain(">取消<");
     expect(formHtml).toContain('data-action="oauth-cancel"');
     expect(formHtml).toContain("auth.openai.com/oauth/authorize");
-    // Guidance sits in the OAuth strip callout inside the card body (not under the title).
-    expect(formHtml).toContain("credential-oauth-guide");
+    // Guidance sits in the authorizing strip beside the callout form.
+    expect(new JSDOM(formHtml).window.document.querySelector('[data-authorizing="true"] [role="status"]')?.textContent).toContain("回调地址");
     expect(fixture.db.controlChanges.some((row) => row.action === "credential.chatgpt_oauth_start")).toBe(true);
   });
 
@@ -787,15 +787,12 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain(">重新连接<");
     expect(html).toContain(">断开<");
     expect(html).toContain("op@example.com");
-    expect(new JSDOM(html).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] .credential-status-meta')?.textContent).toContain("已连接");
-    // Identity and status are shown together once per credential.
+    const state = new JSDOM(html).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] [data-credential-status]');
+    expect(state?.textContent).toBe("已连接");
+    // Identity and status are shown together once per credential, beside its own actions.
+    expect(state?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");
     expect(html).toContain('data-capability-source="chatgpt"');
-    // Each credential keeps its status beside its own actions.
     expect(html).toContain('data-credential-detail="chatgpt:shared_default"');
-    expect(html).toContain("credential-detail");
-    expect(html).toContain("credential-status-meta");
-    expect(html).toContain("credential-title-stack");
-    expect(html).toContain("tone-ok");
     // Limits follow the selected credential controls as a peer section.
     expect(html).toContain('data-chatgpt-upstream="true"');
     expect(html).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
@@ -831,7 +828,7 @@ describe("admin pages, credentials, and audit", () => {
     expect([...fixture.db.grokCredentials.values()]).toHaveLength(1);
   });
 
-  it.each(["chatgpt", "grok"])("keeps every %s credential form result on its exact credential, search and linked-key page", async source => {
+  it.each(["chatgpt", "grok"])("keeps every %s credential form result on its exact credential and linked-key page", async source => {
     const fixture = makeFixture();
     const originalFetch = fixture.deps.fetch;
     fixture.deps.fetch = (async (input, init) => {
@@ -840,17 +837,17 @@ describe("admin pages, credentials, and audit", () => {
       return originalFetch(input, init);
     }) as typeof fetch;
     const base = "https://admin.example.test/admin/ui/credentials";
-    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return_q: "Other & 中文", return_page: "2" }));
+    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return_page: "2" }));
     expect(created.status).toBe(200);
     const createdHtml = await created.text();
     const selected = createdHtml.match(/data-credential-detail="([^"]+)"/)?.[1];
     expect(selected).toMatch(new RegExp(`^${source}:`));
     const id = selected!.slice(source.length + 1);
-    const canonical = `/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}&amp;q=Other%20%26%20%E4%B8%AD%E6%96%87&amp;page=2`;
+    const canonical = `/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}&amp;page=2`;
     expect(createdHtml).toContain(`data-dashboard-url="${canonical}"`);
     expect(createdHtml).toContain('data-mgmt-state="absent"');
 
-    const started = await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams({ return_q: "Other & 中文", return_page: "2" }));
+    const started = await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams({ return_page: "2" }));
     expect(started.status).toBe(200);
     const pending = await started.text();
     expect(pending).toContain(`data-dashboard-url="${canonical}"`);
@@ -863,7 +860,7 @@ describe("admin pages, credentials, and audit", () => {
     const cancelPath = cancel.match(/href="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&");
     expect(cancelPath).toBeDefined();
     expect([...new URL(cancelPath!, base).searchParams]).toEqual([...new URL(canonical.replace(/&amp;/g, "&"), base).searchParams]);
-    const completed = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session!, state: new URL(loginUrl!).searchParams.get("state")!, code: "synthetic-code", return_q: "Other & 中文", return_page: "2" }));
+    const completed = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session!, state: new URL(loginUrl!).searchParams.get("state")!, code: "synthetic-code", return_page: "2" }));
     expect(completed.status).toBe(200);
     const completeHtml = await completed.text();
     expect(completeHtml).toContain(`data-dashboard-url="${canonical}"`);
@@ -872,7 +869,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(completeHtml).not.toContain('data-oauth-pending="true"');
 
     for (const operation of ["refresh", "logout"]) {
-      const result = await adminForm(fixture, `${base}/${id}/${operation}`, new URLSearchParams({ confirm: "1", return_q: "Other & 中文", return_page: "2" }));
+      const result = await adminForm(fixture, `${base}/${id}/${operation}`, new URLSearchParams({ confirm: "1", return_page: "2" }));
       expect(result.status).toBe(200);
       const html = await result.text();
       expect(html).toContain(`data-dashboard-url="${canonical}"`);
@@ -892,7 +889,7 @@ describe("admin pages, credentials, and audit", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
-      label: "Created before read failure", capability_source: "grok", return_q: "Other & 中文", return_page: "2"
+      label: "Created before read failure", capability_source: "grok", return_page: "2"
     }));
     expect(failure?.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
@@ -901,23 +898,24 @@ describe("admin pages, credentials, and audit", () => {
     expect(credential).toBeDefined();
     expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}&amp;q=Other%20%26%20%E4%B8%AD%E6%96%87&amp;page=2"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}&amp;page=2"`);
   });
 
-  it.each(["a".repeat(257), "bad\u0000search"])("ignores invalid return context after a confirmed credential creation", async returnQuery => {
+  it.each(["9007199254740991", "0", "bad\u0000page"])("ignores an invalid return page after a confirmed credential creation", async returnPage => {
     const fixture = makeFixture();
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
-      label: "Range check", capability_source: "chatgpt", return_q: returnQuery, return_page: "9007199254740991"
+      label: "Range check", capability_source: "chatgpt", return_page: returnPage
     }));
     expect(result.status).toBe(200);
     const html = await result.text();
     expect(html).toContain('data-mutation-flash="credential_created"');
-    // The invalid search and page are dropped: the page keeps only its view and the new credential.
+    // The invalid page is dropped: the page keeps only its view and the new credential.
     const returned = new URL(html.match(/data-dashboard-url="([^"]+)"/)![1]!.replaceAll("&amp;", "&"), "https://admin.example.test");
     expect([...returned.searchParams.keys()]).toEqual(["view", "credential"]);
     expect(returned.searchParams.get("credential")).toMatch(/^chatgpt:/);
     expect(html).not.toContain("data-error-code=");
-    expect(html).toContain('name="return_q" value=""');
+    expect(html).toContain('name="return_page" value="1"');
+    expect(html).not.toContain('name="return_q"');
   });
 
   it("refreshes a credential without changing or revoking any end-user key", async () => {
@@ -1026,13 +1024,12 @@ describe("admin pages, credentials, and audit", () => {
     expect(activeHtml).toContain(">刷新连接<");
     expect(activeHtml).toContain(">重新连接<");
     // Product, credential label, and state remain explicit on the same card.
-    const header = new JSDOM(activeHtml).window.document.querySelector(".credential-card-head");
-    const title = header?.querySelector(".credential-title-stack");
-    expect(title?.querySelector("h2")?.textContent).toBe("grok-prod");
-    expect(title?.querySelector(".credential-title-label")?.textContent).toBe("Grok");
-    const connection = header?.querySelector(".credential-status-meta");
+    const header = new JSDOM(activeHtml).window.document.querySelector(".connection-identity");
+    expect(header?.querySelector("h2")?.textContent).toBe("grok-prod");
+    expect(header?.querySelector(".eyebrow")?.textContent).toContain("Grok 连接");
+    const connection = header?.querySelector("[data-credential-status]");
     expect(connection?.textContent).toBe("已连接");
-    expect(connection?.classList.contains("tone-ok")).toBe(true);
+    expect(connection?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");
     expect(activeHtml).toContain(`data-credential-detail="grok:${credential.id}"`);
     expect(activeHtml).not.toContain('data-chatgpt-upstream="true"');
 

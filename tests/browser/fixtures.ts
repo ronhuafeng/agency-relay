@@ -116,7 +116,7 @@ const LAYOUT_TARGETS = [
   'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(:disabled)',
   'select:not(:disabled)', 'summary', '[data-slot="button"]',
   '[data-slot="sidebar"] a', '[data-console-email] a',
-  '.action-link', '.account-link', '.linked-key-link', '.person-link', '.key-link',
+  '.action-link', '.person-link', '.key-link',
   '.section-links a', '.person-sections a', '.ranges a', '.console-simple .keys a',
   'label[for="console-navigation-toggle"]', 'label[data-confirmation-fallback]',
   '.radix-check label', 'label.radix-check', '.access-choice > label'

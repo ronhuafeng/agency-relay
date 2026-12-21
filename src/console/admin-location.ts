@@ -63,7 +63,7 @@ interface DashboardViewDefinition {
 export const DASHBOARD_VIEWS = {
   inbox: { title: "待处理", group: "inbox", fields: ["range"], ranged: true },
   people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
-  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "q", "page"], detail: ["credential", "连接详情"] },
+  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "page"], detail: ["credential", "连接详情"] },
   catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "coverage", "op"], detail: ["op", "操作详情"] },
   runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"] },
   timeline: { title: "时间线", group: "records", fields: ["subject", "kind_filter", "window", "entry"] },

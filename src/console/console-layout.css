@@ -117,8 +117,7 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .key-facts>div { align-items:baseline; display:grid; grid-template-columns:1fr; padding:0; gap:var(--space-micro); border:0; }
 .key-facts dd { margin:0; text-align:left; overflow-wrap:anywhere; font-size:var(--typography-technical-font-size); }
 .section-links { display:flex; flex-wrap:wrap; gap:var(--space-micro); padding:0 0 var(--space-micro); border-bottom:1px solid var(--color-border); }
-.accounts-index { min-width:0; }
-.people-index,.accounts-index { background:transparent; border:0; border-radius:0; padding:0; box-shadow:none; }
+.people-index { background:transparent; border:0; border-radius:0; padding:0; box-shadow:none; }
 .people-index { min-width:0; container:people-index / inline-size; }
 .people-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:var(--space-related); margin-bottom:var(--space-compact); }
 .people-toolbar .inventory-search { margin:0; }
@@ -131,8 +130,6 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .people-kinds a { text-decoration:none; }
 .people-kinds :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])) { padding:var(--space-related) var(--space-control); background:transparent; border:0; border-bottom:2px solid transparent; box-shadow:none; color:var(--color-muted-foreground); }
 .people-kinds a[data-slot=button][aria-current=page],.people-kinds a[data-variant][data-size][aria-current=page] { background:var(--color-accent); border-bottom-color:var(--color-ring); color:var(--color-foreground); }
-.account-list li { border-bottom:1px solid var(--color-line-soft); border-bottom-color:var(--color-line-soft); }
-.account-list li:last-child { border-bottom:0; }
 /* Keep the access decision in the same row before and after native confirmation
    is enhanced. A separate action row leaves long connection names readable on mobile. */
 .xai-access-table { table-layout:fixed; }
@@ -155,16 +152,13 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 /* The row owns the selected surface and leading edge; its link must not paint a second one. */
 .people-table .person-link[aria-current=true],.people-table .person-link[aria-current=true]:hover { background:transparent; box-shadow:none; }
 .people-table .person-identity small { display:block; max-width:100%; font:var(--typography-caption-font-size)/var(--typography-label-line-height) var(--font-mono); }
-.account-identity { display:grid; min-width:0; overflow-wrap:anywhere; }
 .person-identity { display:grid; min-width:0; overflow-wrap:anywhere; }
-.person-identity,.account-identity { gap:var(--space-micro); }
-.person-identity strong,.account-identity strong { font-size:var(--typography-body-font-size); }
+.person-identity { gap:var(--space-micro); }
+.person-identity strong { font-size:var(--typography-body-font-size); }
 .person-access-list { display:flex; align-items:center; flex-wrap:wrap; font-size:var(--typography-technical-font-size); gap:var(--space-inset) var(--space-related); }
 .person-access { padding:var(--control-divider) calc(var(--space-inset) - var(--control-divider)); background:var(--color-secondary); border-radius:var(--rounded-control); font-size:var(--typography-caption-font-size); }
-:is(.account-link,.linked-key-link,.person-link)[aria-current=true],:is(.account-link,.linked-key-link,.person-link)[aria-current=true]:hover { background:var(--color-accent); color:var(--color-foreground); box-shadow:inset 3px 0 var(--color-primary); }
-:is(.account-link,.linked-key-link,.person-link)[aria-current=true] :is(strong,small,code,.meta,.linked-key-identity) { color:var(--color-foreground); }
-.person-link[aria-current=true] .person-access[data-access-state=granted],.account-link[aria-current=true] .tone-ok { color:var(--color-ok); }
-.person-link[aria-current=true] :is(.person-access[data-access-state=expired],.person-access[data-access-state=paused]),.account-link[aria-current=true] .tone-bad { color:var(--color-destructive); }
+.person-link[aria-current=true] .person-access[data-access-state=granted] { color:var(--color-ok); }
+.person-link[aria-current=true] :is(.person-access[data-access-state=expired],.person-access[data-access-state=paused]) { color:var(--color-destructive); }
 .person-detail[data-slot=card] { display:grid; gap:0; align-content:start; max-width:none; }
 .person-detail-identity { flex:1 1 240px; }
 .person-title { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-related); }
@@ -184,21 +178,11 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .person-related { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:0 var(--space-related); margin-inline:calc(-1 * var(--space-related)); }
 .person-detail .person-status-form { flex:0 1 auto; width:auto; margin:0; padding:0; border:0; background:transparent; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--space-micro) var(--space-related); }
 .key-detail { max-width:720px; display:grid; gap:var(--space-page); }
-.key-detail,.account-detail-content,.account-linked-keys { background:var(--color-card); border:1px solid var(--color-border); padding:var(--space-content); border-radius:var(--rounded-control); }
+.key-detail { background:var(--color-card); border:1px solid var(--color-border); padding:var(--space-content); border-radius:var(--rounded-control); }
 .credit-editor { display:grid; gap:var(--space-related); justify-items:start; }
 .credit-editor>[data-state=open] { width:100%; }
 .person-detail [data-action=give-access] .person-access-summary { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-compact); padding-top:var(--space-compact); }
 .person-detail [data-action=give-access] .person-access-summary>div { display:flex; gap:var(--space-related); padding:var(--space-inset) var(--space-control); background:var(--color-secondary); border:1px solid var(--color-line-soft); font-size:var(--typography-caption-font-size); }
-
-.account-detail .account-defaults ul { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-content); }
-.account-detail .account-defaults .info-popover { margin-left:auto; }
-.account-detail .account-defaults { padding:var(--space-content); border:1px solid var(--color-border); background:var(--color-card); }
-.accounts-workspace[data-show-detail=false]>.oauth-task-controls>.account-defaults { padding:0; border:0; }
-.account-defaults h2 { font-size:var(--typography-section-title-font-size); }
-.linked-key-identity { display:grid; min-width:0; overflow-wrap:anywhere; font-size:var(--typography-technical-font-size); grid-template-columns:minmax(0,1fr); gap:calc(var(--space-micro) - var(--control-divider)); }
-.linked-key-identity>code,.linked-key-identity>span { font-size:var(--typography-caption-font-size); }
-.linked-key-link>.key-state { max-width:none; overflow-wrap:anywhere; grid-column:2; font-size:var(--typography-caption-font-size); }
-.linked-key-link>.ui-icon { align-self:center; width:16px; height:16px; color:var(--color-muted-foreground); grid-column:3; grid-row:1; }
 .setup-choice-card>div { min-width:0; max-width:100%; }
 .key-picker-head { display:flex; justify-content:space-between; gap:var(--space-compact); margin-bottom:var(--space-compact); }
 .key-picker-choices { list-style:none; margin:0; padding:0; }
@@ -337,7 +321,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .console-help-popover :is(ol,ul) { display:grid; gap:var(--space-compact); padding-left:var(--space-section); }
 .record-subline { display:block; font-size:var(--typography-caption-font-size); color:var(--color-muted-foreground); margin-top:var(--space-micro); overflow-wrap:anywhere; }
 /* These are page sections, not cards nested in the canvas. */
-.usage-trends,.people-index,.accounts-index { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; }
+.usage-trends,.people-index { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; }
 /* A chart, a ledger and a collection each use one task surface. */
 .people-index [data-slot=table-container] { background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-control); }
 .route-catalog .surface-host>.panel-head { padding:var(--space-compact) var(--space-content); align-items:center; }
@@ -361,13 +345,10 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .route-table .route-aliases code { display:block; font-size:var(--typography-caption-font-size); overflow-wrap:anywhere; }
 .route-table .route-markers { display:flex; flex-wrap:wrap; gap:var(--space-micro); margin-top:var(--space-micro); }
 .route-catalog .admin-facts dd [data-route-alias] { display:block; }
-.account-snapshot { padding:var(--space-content); }
-.account-snapshot>.workspace-section { gap:var(--space-compact); }
-.account-snapshot>.workspace-section>h2 { margin:0; font-size:var(--typography-body-font-size); }
 .account-snapshot .account-panel { border:1px solid var(--color-line-soft); background:var(--color-card); padding:var(--space-compact); }
 .account-snapshot .account-panel .panel-head { padding:0 0 var(--space-compact); }
 .account-snapshot .account-panel .panel-head h3 { font-size:var(--typography-section-title-font-size); letter-spacing:normal; }
-.account-snapshot .account-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); padding:0; gap:var(--space-compact); }
+.account-snapshot .account-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:var(--space-compact); }
 .account-snapshot .account-panel[data-upstream-read=unavailable] { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-related) var(--space-content); padding:var(--space-related) var(--space-compact); }
 .account-snapshot .account-panel[data-upstream-read=unavailable]>.panel-head { width:100%; min-height:32px; padding:0; }
 .account-snapshot .account-panel[data-upstream-read=unavailable]>.panel-head h3 { font-size:var(--typography-body-font-size); }
@@ -471,9 +452,6 @@ table.member-quota-table [data-slot=progress] { height:6px; margin:0; }
   .attention-list li { align-items:flex-start; flex-direction:column; grid-template-columns:1fr; gap:var(--space-micro); }
   .attention-list .action-link { min-height:44px; justify-self:start; }
   [data-slot=card-content],[data-slot=card-header] { padding:var(--space-compact); }
-  .linked-key-link { gap:var(--space-related) var(--space-compact); grid-template-columns:minmax(0,1fr) 16px; }
-  .linked-key-link>.key-state { max-width:none; grid-column:1; }
-  .linked-key-link>.ui-icon { grid-column:2; grid-row:1/3; }
 }
 
 /* Object tables and task editors own their space; the sidebar owns identity.
@@ -623,8 +601,6 @@ table.member-quota-table [data-slot=progress] { height:6px; margin:0; }
 .credit-table-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); padding:var(--space-compact); color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); }
 .member-quota-board { container:quota-board / inline-size; margin-top:var(--space-content); background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); }
 .mutation-confirmation { padding:var(--space-related) var(--space-compact); margin:0; font-size:var(--typography-technical-font-size); color:var(--color-ok); }
-.account-link .account-identity { display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; gap:var(--space-micro) var(--space-compact); }
-.account-link .account-identity small { color:var(--color-muted-foreground); }
 .person-detail .access-choice { min-height:44px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related); }
 .person-detail .access-choice>input[type=checkbox]:not([hidden])+label { flex:1; }
 .person-detail .access-choice-body { flex-basis:100%; }
@@ -654,7 +630,6 @@ table.member-quota-table [data-slot=progress] { height:6px; margin:0; }
 @media(max-width:600px) {
   table.member-quota-table :is(th,td) { padding:var(--space-related) var(--space-inset); font-size:var(--typography-caption-font-size); }
   .member-quota-table .credit-used { min-width:56px; }
-  .account-link .account-identity { gap:var(--space-micro) var(--space-related); }
 }
 
 /* The task switch belongs to the current workspace, independent of global navigation. */

@@ -105,12 +105,12 @@ test('route filtering, exact provider selection and Back retain context', async 
   await expect(routeDetail).toContainText('WebSocket /backend-api/codex/responses');
   await expect(routeDetail).toContainText('api.trustedtunnel.app');
   await page.keyboard.press('Escape');
-  await page.goto('/admin?view=credentials&q=shared');
+  await page.goto('/admin?view=credentials');
   await page.locator('[data-credential-key="grok:fixture-grok"] a').click();
   await expect(page.locator('[data-credential-detail="grok:fixture-grok"] h2').first()).toContainText('Synthetic Grok shared identifier');
-  await expect(page).toHaveURL(/q=shared/);
+  await expect(page).toHaveURL(/credential=grok%3Afixture-grok/);
   await page.goBack();
-  await expect(page.getByRole('searchbox', { name:'搜索连接' })).toHaveValue('shared');
+  await expect(page.locator('#credentials-list')).toBeVisible();
   // Back restores the list asynchronously; the row's own link, not its detail links, takes focus.
   await expect(page.locator('[data-credential-key="grok:fixture-grok"]').getByRole('link', { name: 'Synthetic Grok shared' })).toBeFocused();
 });
@@ -177,9 +177,9 @@ test.describe('native narrow administrator details', () => {
     const route=page.locator('[data-route-id="codex.responses"]');
     await route.getByRole('button', {name:'请求与授权详情',exact:true}).click();
     await expect(route.getByText('ChatGPT',{exact:true})).toBeVisible();
-    await page.goto('/admin?view=credentials&credential=grok%3Afixture-grok&q=shared');
-    await page.getByRole('link',{name:'收起连接详情',exact:true}).click();
-    await expect(page.getByRole('searchbox',{name:'搜索连接'})).toHaveValue('shared');
+    await page.goto('/admin?view=credentials&credential=grok%3Afixture-grok');
+    await page.getByRole('navigation',{name:'位置',exact:true}).getByRole('link',{name:'上游连接',exact:true}).click();
+    await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).toBeVisible();
     await page.goto('/admin?view=setup&person=member&key=member-key');
     await expect(page.locator('[data-setup-selected-key="member-key"]').getByText('~/.codex/config.toml',{exact:true})).toBeVisible();
     await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();

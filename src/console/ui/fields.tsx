@@ -8,13 +8,9 @@ import { Icon } from "./icon";
 import { useId } from "react";
 import { Field as FieldPrimitive, FieldLabel } from "./components/field";
 
-export function ReturnFields({ query, page }: { readonly query: string; readonly page: string }) {
-  return (
-    <>
-      <input type="hidden" name="return_q" value={query} />
-      <input type="hidden" name="return_page" value={page} />
-    </>
-  );
+/** The page of a connection's bound keys a credential form returns to. */
+export function ReturnFields({ page }: { readonly page: string }) {
+  return <input type="hidden" name="return_page" value={page} />;
 }
 
 /**
