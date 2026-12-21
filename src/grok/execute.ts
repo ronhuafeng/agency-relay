@@ -1,4 +1,5 @@
-import { forwardTransparentPlan, beginGrokProviderAttempt } from "./provider-transport";
+import { beginGrokProviderAttempt } from "./provider-transport";
+import { forwardPlan } from "../proxy/plan-forward";
 import { executeFileUploadPlan, executeFileOwnerPlan } from "./file-control";
 import { executeVideoStartPlan, executeVideoPollPlan, createTransparentVideoPlanObserver } from "./video-control";
 import { createImagePlanObserver, isImagePlan, imageCapability } from "./image-observation";
@@ -72,20 +73,12 @@ async function executeTransparentGrokPlan(
     : undefined;
   let response: Response;
   try {
-    response = await forwardTransparentPlan(
-      request,
-      ctx,
-      deps,
-      requestContext,
-      plan,
-      target,
-      credentials,
-      request.body,
-      attempt,
-      imageObserver ?? videoObserver
+    response = await forwardPlan(
+      request, ctx, deps, requestContext, plan, target, credentials, request.body, attempt,
+      { observer: imageObserver ?? videoObserver }
     );
   } catch (error) {
-    if (isImagePlan(plan) && error instanceof ProxyUpstreamError && error.attempted) {
+    if (isImagePlan(plan) && error instanceof ProxyUpstreamError) {
       ctx.waitUntil(recordImageMediaUsage(env, {
         user_id: auth.user.id,
         credential_id: attempt.credential.credentialId,

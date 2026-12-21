@@ -1,7 +1,8 @@
-import { isSuccess, type ResponseObserver } from "./provider-transport";
+import { isSuccess } from "./provider-transport";
+import type { ResponseObserver } from "../proxy/plan-forward";
 import { XAI_FILE_ID, bindFileId } from "./file-ownership";
 import { recordImageMediaUsage } from "./media-store";
-import { type ExecutionPlan } from "../plans/execution-plans";
+import { type ExecutionPlan, type ImageCapability } from "../plans/execution-plans";
 import { type ProxyResponseBodyOutcome } from "../proxy/adapter";
 
 const MAX_IMAGE_METADATA_DEPTH = 64;
@@ -627,6 +628,7 @@ export function isImagePlan(plan: ExecutionPlan): boolean {
   return plan.usageObserver === "image";
 }
 
-export function imageCapability(plan: ExecutionPlan): "image_generation" | "image_edit" {
-  return plan.id.endsWith("images_edits") ? "image_edit" : "image_generation";
+/** The image capability an image plan declares (the catalog requires it). */
+export function imageCapability(plan: ExecutionPlan): ImageCapability {
+  return plan.mediaCapability as ImageCapability;
 }

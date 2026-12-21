@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { planLabels, planOkEvidence } from "../../src/console/plan-labels";
 
 describe("recorded plan labels", () => {
@@ -19,9 +18,12 @@ describe("recorded plan labels", () => {
     expect(planOkEvidence("xai.unknown")).toBe("recorded_result");
   });
 
-  it("reads a Codex ok outcome as HTTP acceptance and a Grok or xAI one as a recorded result", () => {
-    for (const plan of listExecutionPlans()) {
-      expect(planOkEvidence(plan.id), plan.id).toBe(plan.surfaceGrant === "surface:codex" ? "http_acceptance" : "recorded_result");
+  it("reads an ok outcome by where the plan settles, whatever its provider", () => {
+    for (const id of ["codex.models", "codex.responses_websocket", "xai.models", "xai.responses_compact"]) {
+      expect(planOkEvidence(id), id).toBe("http_acceptance");
+    }
+    for (const id of ["codex.responses", "grok.responses", "grok.models", "xai.responses", "xai.images_generations"]) {
+      expect(planOkEvidence(id), id).toBe("recorded_result");
     }
   });
 });

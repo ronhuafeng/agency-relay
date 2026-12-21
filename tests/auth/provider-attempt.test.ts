@@ -43,7 +43,9 @@ describe("Provider Attempt gate", () => {
     const attempt = await admit(env);
     sqlite.exec(`CREATE TRIGGER reject_usage BEFORE INSERT ON usage_daily
       BEGIN SELECT RAISE(ABORT, 'synthetic_usage_failure'); END;`);
-    expect(await attempt.complete(OK)).toMatchObject({ accountingCommitted: false });
+    const outcomes = outcomeEvents();
+    await attempt.complete(OK);
+    expect(outcomes()).toEqual([expect.objectContaining({ accounting_committed: false })]);
     expect(sqlite.prepare("SELECT count(*) AS count FROM request_audit").get()).toEqual({ count: 0 });
     expect((await listSurfaceCreditStates(env, COMPLETED_AT, "user_provider_attempt"))[1]?.reconciliation)
       .toMatchObject({ recorded_admission_credits: 1, terminal_confirmed_credits: 0, terminal_unconfirmed_credits: 1 });
@@ -55,7 +57,9 @@ describe("Provider Attempt gate", () => {
     const attempt = await admit(env);
     expect(() => sqlite.exec("UPDATE credit_admissions SET terminal_confirmed = 1"))
       .toThrow("credit_terminal_witness_missing");
-    expect(await attempt.complete(OK)).toMatchObject({ accountingCommitted: true });
+    const outcomes = outcomeEvents();
+    await attempt.complete(OK);
+    expect(outcomes()).toEqual([expect.objectContaining({ accounting_committed: true })]);
     sqlite.exec("DELETE FROM request_audit");
     expect(sqlite.prepare("SELECT terminal_confirmed FROM credit_admissions").get()).toEqual({ terminal_confirmed: 1 });
     expect(() => sqlite.exec("UPDATE credit_admissions SET terminal_confirmed = 0"))
@@ -91,7 +95,7 @@ describe("Provider Attempt gate", () => {
   });
 
   it("reports request-local admission phase timings without durable fields", async () => {
-    const { env } = fixture();
+    const { env, sqlite } = fixture();
     const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
     const ticks = [100, 350, 500].map((offset) => new Date(STARTED_AT.getTime() + offset));
 
@@ -111,12 +115,17 @@ describe("Provider Attempt gate", () => {
       plan
     });
 
-    expect(attempt.timing).toEqual({
+    const outcomes = outcomeEvents();
+    ticks.push(new Date(STARTED_AT.getTime() + 900));
+    await attempt.complete(OK);
+    expect(outcomes()).toEqual([expect.objectContaining({
       auth_ms: 75,
       credential_slot_ms: 250,
       credit_admission_ms: 150,
       request_to_admission_ms: 500
-    });
+    })]);
+    const columns = sqlite.prepare("SELECT name FROM pragma_table_info('request_audit')").all().map(row => String(row.name));
+    expect(columns.filter(name => name.endsWith("_ms"))).toEqual(["latency_ms"]);
   });
 
   it("admits one charge and commits one terminal audit and Responses aggregate", async () => {
@@ -158,7 +167,7 @@ describe("Provider Attempt gate", () => {
     const outcome = {
       requestStatus: "error" as const,
       upstreamStatus: 200,
-      errorCode: "relay_postprocess_failed",
+      errorCode: "xai_file_binding_failed" as const,
       usage: {
         model: "grok-4.5",
         usage: {
@@ -199,7 +208,7 @@ describe("Provider Attempt gate", () => {
       plan_id: "grok.responses",
       status: "error",
       upstream_status: 200,
-      error_code: "relay_postprocess_failed",
+      error_code: "xai_file_binding_failed",
       response_model: "grok-4.5",
       input_tokens: 10,
       cached_input_tokens: 4,
@@ -331,6 +340,15 @@ describe("Provider Attempt gate", () => {
 });
 
 const OK = { requestStatus: "ok" as const, upstreamStatus: 200, errorCode: null };
+
+/** The `provider_attempt_outcome` events logged from now until the test ends. */
+function outcomeEvents(): () => Record<string, unknown>[] {
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  onTestFinished(() => logSpy.mockRestore());
+  return () => logSpy.mock.calls
+    .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+    .filter(event => event.event === "provider_attempt_outcome");
+}
 function admit(env: Env) {
   return admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
     requestContext: { requestId: "repeatable_caller_id", startedAt: STARTED_AT.getTime() },

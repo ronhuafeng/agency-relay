@@ -50,7 +50,7 @@ describe("streaming Responses accounting through the router", () => {
     }
   });
 
-  it("keeps streaming request counters when the client cancels before response.completed", async () => {
+  it("records a client cancel before response.completed as an aborted attempt without inventing usage", async () => {
     const fixture = makeFixture();
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
@@ -77,14 +77,16 @@ describe("streaming Responses accounting through the router", () => {
 
       expect(fixture.db.usageDaily.get(`${user.user.id}:2026-06-24:codex.responses:N/A`)).toMatchObject({
         requests: 1,
-        ok_requests: 1,
-        error_requests: 0,
+        ok_requests: 0,
+        error_requests: 1,
         input_tokens: 0,
         output_tokens: 0,
         total_tokens: 0
       });
       expect(fixture.db.audit[0]).toMatchObject({
-        status: "ok",
+        status: "error",
+        upstream_status: 200,
+        error_code: "client_request_aborted",
         input_tokens: null,
         output_tokens: null,
         total_tokens: null

@@ -1,15 +1,15 @@
 /**
  * Codex (openai/codex) Execution Plan handlers.
  */
-import { bindCreatedMedia, forwardCodexWebSocket, requestedResource, requireMediaOwner } from "./media";
+import { bindCreatedMedia, requestedResource, requireMediaOwner } from "./media";
 import { observeRequestedModel } from "./requested-model";
 import { diagnoseMissingContentType } from "./response-prefix-diagnostic";
 import { HttpError } from "../errors";
 import { type ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
-import { admitProviderAttempt, type ProviderAttemptOutcome } from "../proxy/provider-attempt";
-import { attemptedFailure, forwardTransparentProxy, type ProxyForwardOptions, type ProxyUpstreamCredentials } from "../proxy/adapter";
-import type { TransportObservation } from "../proxy/observation";
+import { admitProviderAttempt } from "../proxy/provider-attempt";
+import type { ProxyUpstreamCredentials } from "../proxy/adapter";
+import { forwardPlan } from "../proxy/plan-forward";
 import type { AuthenticatedUser } from "../auth/types";
 import type { FreshAccessToken } from "../auth/token-records";
 import type { AppDependencies, RequestContext } from "../types";
@@ -99,47 +99,18 @@ export async function executeCodexPlan(
         access_token: attempt.credential.accessToken,
         ...(attempt.credential.upstreamAccountId ? { upstream_account_id: attempt.credential.upstreamAccountId } : {})
       };
-    // A WebSocket is a different transport: a handshake, then a frame relay.
-    if (plan.upgrade) {
-      return await forwardCodexWebSocket(request, target, deps, requestContext, attempt, plan, codexCredentials(token, "none", null));
-    }
-
     // The Responses observer also records the model the caller asked for.
-    const observesResponses = plan.usageObserver === "responses";
     let requestedModel: string | null = null;
-    const forwardedBody = observesResponses
+    const forwardedBody = plan.usageObserver === "responses"
       ? observeRequestedModel(request.headers, body, (model) => { requestedModel = model; })
       : body;
-    const observed = (observation?: TransportObservation) =>
-      observation && requestedModel ? { ...observation, requested_model: requestedModel } : observation;
-    // A Codex attempt's request status is the provider's HTTP acceptance; observation describes the rest.
-    const settle = (upstreamStatus: number, observation: TransportObservation, usage: ProviderAttemptOutcome["usage"] = null) =>
-      attempt.complete({
-        requestStatus: upstreamStatus >= 200 && upstreamStatus < 300 ? "ok" : "error",
-        upstreamStatus,
-        errorCode: null,
-        usage,
-        observation: observed(observation)
-      });
-    const options: ProxyForwardOptions = {
-      context: requestContext,
+    const credentials = codexCredentials(token, plan.upstreamClientIdentity, fallbackIdentityVersion);
+    const response = await forwardPlan(request, ctx, deps, requestContext, plan, target, credentials, forwardedBody, attempt, {
+      annotate: (observation) => requestedModel ? { ...observation, requested_model: requestedModel } : observation,
       encodeBody: "manual",
-      observeUsage: observesResponses,
-      responseDiagnostic: observesResponses ? diagnoseMissingContentType : undefined,
-      waitUntil: (promise) => ctx.waitUntil(promise)
-    };
-    if (plan.terminalAt === "headers") options.onResponseHeaders = (status, observation) => void settle(status, observation);
-    else options.onResponseBodyDone = (outcome) => void settle(outcome.upstreamStatus, outcome.observation, outcome.usage);
-    let response: Response;
-    try {
-      const credentials = codexCredentials(token, plan.upstreamClientIdentity, fallbackIdentityVersion);
-      response = await forwardTransparentProxy(request, deps, target, credentials, forwardedBody, options);
-    } catch (error) {
-      const failure = attemptedFailure(error);
-      if (failure) void attempt.complete({ ...failure, observation: observed(failure.observation) });
-      throw error;
-    }
-    if (plan.personalOnly) response.headers.set("Cache-Control", "no-store");
+      responseDiagnostic: plan.usageObserver === "responses" ? diagnoseMissingContentType : undefined
+    });
+    if (plan.personalOnly && response.status !== 101) response.headers.set("Cache-Control", "no-store");
     return await bindCreatedMedia(env, auth, attempt.credential.credentialId, plan.createdResource, response, deps.now());
   } catch (error) {
     void body?.cancel().catch(() => undefined);
