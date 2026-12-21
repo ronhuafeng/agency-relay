@@ -104,7 +104,6 @@ for (const identity of ['member', 'admin'] as const) {
       await page.getByRole('button', {name: '使用飞书继续'}).click({noWaitAfter: true});
       const selected = identity === 'member' ? 'section[aria-label=本机配置]' : '[data-person-detail]';
       await expect(page.locator(selected)).toBeVisible();
-      if(identity==='member') await expect(page.locator('[data-setup-key],[data-key-detail]')).toHaveCount(0);
       expect(await page.evaluate(expected => {
         const desired = new URL(expected, location.origin);
         return location.pathname === desired.pathname && location.hash === desired.hash

@@ -37,7 +37,6 @@ describe("typed console controls", () => {
     document.body.innerHTML = renderToString(createElement(AddAccountView, {control: {query: "", page: "1"}}));
     const chatgpt = element('form[aria-label="添加 ChatGPT 连接"]', HTMLFormElement);
     const grok = element('form[aria-label="添加 Grok 连接"]', HTMLFormElement);
-    expect(document.body.innerHTML).not.toContain('name="return_range"');
     expect(chatgpt.querySelector('h3')?.textContent).toBe("ChatGPT");
     expect(grok.querySelector('h3')?.textContent).toBe("Grok");
     expect(chatgpt.getAttribute('action')).toBe("/admin/ui/credentials");

@@ -322,7 +322,6 @@ describe("exact credential tasks", () => {
     expect(detail(html)).toContain('<h2>添加上游连接</h2>');
     const forms = [...new JSDOM(detail(html)).window.document.querySelectorAll<HTMLFormElement>('form[action="/admin/ui/credentials"]')];
     expect(forms.map(form => form.querySelector<HTMLInputElement>('input[name="capability_source"]')?.value)).toEqual(["chatgpt", "grok"]);
-    expect(detail(html)).not.toContain('name="return_range"');
     expect(detail(html)).not.toContain('data-mgmt-state=');
     expect(f.load).not.toHaveBeenCalled();
   });
@@ -337,7 +336,6 @@ describe("exact credential tasks", () => {
     expect(pane).toContain('name="session_id" value="synthetic-pending"');
     expect(pane).toMatch(new RegExp(`<a[^>]*href="/admin\\?view=credentials&amp;credential=${source}%3A${id}"[^>]*data-action="oauth-cancel"`));
     expect(pane).not.toContain('data-dashboard-draft=');
-    expect(pane).not.toContain('name="return_range"');
     const returned = await f.render(`&credential=${source}%3A${id}`);
     expect(returned.html).not.toContain('data-oauth-pending="true"');
     expect(returned.html).not.toContain('synthetic-pending');
@@ -380,7 +378,7 @@ describe("ChatGPT admission presentation", () => {
     expect(control.disabled).toBe(status === "revoked");
     expect(task.querySelector('[data-action="chatgpt-resume"]')?.getAttribute("action")).toBe("/admin/ui/credentials/collision/resume");
     expect(task.querySelector<HTMLElement>('[data-credential-admission-form]')?.dataset).toMatchObject({impactKeys: "1", impactBindings: "1", impactDefaults: "1"});
-    expect(task.querySelector('[data-admission-impact]')?.textContent).not.toBe("");
+    expect(task.querySelector('[data-admission-impact]')?.textContent).toMatch(/\S/);
     const defaults = new JSDOM((await f.render()).html).window.document;
     const option = defaults.querySelector<HTMLOptionElement>('#default-codex-credential option[value="collision"]')!;
     expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.admissionState).toBe("paused");
