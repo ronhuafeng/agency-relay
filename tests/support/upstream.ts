@@ -1,4 +1,4 @@
-import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
+import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json" with { type: "json" };
 import { EGRESS_CONTROL_HEADERS } from "../../src/egress/fetch";
 
 /** An upstream double: receives each request exactly as the real upstream would. */
