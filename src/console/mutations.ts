@@ -21,7 +21,7 @@ import { commitCredentialDefault, migrateCredentialBindings, disconnectCredentia
 import { sharedCredentialSource } from "../auth/credentials";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import type { AdminQuery, DashboardViewKey } from "./admin-location";
+import type { DashboardViewKey } from "./admin-location";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
@@ -489,8 +489,8 @@ const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardView
   credential_admission: "credentials", credential_cleanup: "credentials", credential_created: "credentials", credential_imported: "credentials", credential_refreshed: "credentials", credential_daily_usage: "credentials", credential_default: "credentials",
   credential_disconnected: "credentials", credential_migrated: "credentials", credential_oauth_started: "credentials",
   credential_refresh_error: "credentials", credential_task_error: "credentials",
-  key_created: "setup", key_replacement_created: "setup",
-  credit_default: "credit-policy", credit_default_error: "credit-policy",
+  key_created: "people", key_replacement_created: "people",
+  credit_default: "people", credit_default_error: "people",
   credential_binding: "people", key_replacement_error: "people", key_revoked: "people", credit_policy: "people",
   service_changed: "people", service_error: "people", service_owner_changed: "people",
   user_create_error: "people", user_created: "people", user_email: "people", user_lifecycle_error: "people", user_role: "people", user_status: "people",
@@ -519,7 +519,7 @@ async function dashboardAfterMutation(
   }
   if (view === "people") {
     const person = "user_id" in flash ? flash.user_id : url.searchParams.get("person");
-    page = adminHref("people", {person: person || null,
+    page = flash.kind === "credit_default" || flash.kind === "credit_default_error" ? adminHref("people", {tab: "defaults"}) : adminHref("people", {person: person || null,
       task: flash.kind === "user_create_error" ? "add-person" : flash.kind === "service_error" && flash.action === "create" ? "add-service" : null});
     if (["xai_access", "xai_access_error", "credit_policy", "user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
       const destination = dashboardPersonReturnUrl(keyReturn, url, flash.user_id, now);
@@ -528,8 +528,7 @@ async function dashboardAfterMutation(
     if (flash.kind === "key_replacement_error") {
       const action = new URL(url);
       action.searchParams.set("person", flash.user_id);
-      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, now)
-        ?? dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, now, "setup");
+      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, now);
       page = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.key_id});
     }
     if (flash.kind === "credential_binding" || flash.kind === "key_revoked") {
@@ -537,18 +536,16 @@ async function dashboardAfterMutation(
       if (destination) page = `/admin${destination.search}`;
     }
   }
+  // A new key opens on its own page, where its one-time package is shown.
   if (flash.kind === "key_created" || flash.kind === "key_replacement_created") {
-    let search: Pick<AdminQuery, "q" | "page"> = {};
     if (flash.kind === "key_replacement_created") {
       const action = new URL(url);
       action.searchParams.set("person", flash.user_id);
       const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, now);
-      const setupDestination = destination ? null : dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, now, "setup");
-      if (setupDestination) search = {q: setupDestination.searchParams.get("q") || undefined, page: setupDestination.searchParams.get("page") || undefined};
       const previous = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.previous_key_id});
-      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null}, "keys") };
+      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null, task: null}, "keys") };
     }
-    page = adminHref("setup", {person: flash.user_id, key: flash.key_id, ...search});
+    page = adminHref("people", {person: flash.user_id, key: flash.key_id});
   }
   const pageUrl = new URL(page, url.origin);
   const response = await adminDashboardResponse({

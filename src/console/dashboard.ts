@@ -118,12 +118,12 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
 }
 
 /** A form may return only to its own valid dashboard key address. */
-export function dashboardKeyReturnUrl(value: string | null, action: URL, keyId: string, now: Date, view: "people" | "setup" = "people"): URL | null {
+export function dashboardKeyReturnUrl(value: string | null, action: URL, keyId: string, now: Date): URL | null {
   if (!value) return null;
   try {
     const url = new URL(value, action);
     if (url.origin !== action.origin || !isConsoleDocumentPath(url.pathname)
-      || url.searchParams.get("view") !== view || url.searchParams.get("key") !== keyId
+      || url.searchParams.get("view") !== "people" || url.searchParams.get("key") !== keyId
       || url.searchParams.get("person") !== action.searchParams.get("person")) return null;
     parseAdminLocation(url, now);
     return url;

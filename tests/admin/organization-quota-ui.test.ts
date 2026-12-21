@@ -21,7 +21,7 @@ describe('organization quota response negotiation',()=>{
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('main')?.getAttribute('data-dashboard-mutation')).toBe('credit_default');
     expect(doc.querySelector('[data-mutation-flash]')?.textContent).toContain('每月 42 credits');
-    expect(doc.querySelector('main')?.getAttribute('data-dashboard-url')).toBe('/admin?view=credit-policy');
+    expect(doc.querySelector('main')?.getAttribute('data-dashboard-url')).toBe('/admin?view=people&tab=defaults');
     expect(doc.querySelectorAll('form[action="/admin/ui/credit-defaults"] button[type=submit]')).toHaveLength(1);
     expect(doc.querySelectorAll('form[action^="/admin/ui/credit-defaults/"]')).toHaveLength(0);
   });
@@ -31,7 +31,7 @@ describe('organization quota response negotiation',()=>{
     expect(response.headers.get('cache-control')).toBe('no-store');
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-mutation-flash="credit_default"]')?.textContent).toContain('每月 42 credits');
-    expect(doc.querySelector('[data-quota-confirmed-read]')?.getAttribute('href')).toBe('/admin?view=credit-policy');
+    expect(doc.querySelector('[data-quota-confirmed-read]')?.getAttribute('href')).toBe('/admin?view=people&tab=defaults');
     expect(doc.querySelector('[data-quota-read-guidance]')?.textContent).toMatch(/\S/);
   });
   it('does not acknowledge rejected input',async()=>{

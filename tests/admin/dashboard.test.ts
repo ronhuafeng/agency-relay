@@ -4,7 +4,6 @@ import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { CodexAccountSnapshot } from "../../src/codex/account";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/console/capabilities";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
-import { PRODUCT_ACCESS } from "../../src/console/client-setup";
 import { consoleError } from "../../src/console/ui/messages";
 import { makeFixture } from "../router/fixture";
 import type { DatabaseSync } from "node:sqlite";
@@ -277,9 +276,8 @@ describe("Dashboard", () => {
         expect(keyRow).toContain('data-key-state="expired"');
         expect(keyRow).not.toMatch(/data-action="(?:replace-key|create-setup-package)"/);
         if (view === "people") {
-          expect(new JSDOM(html).window.document.querySelector('[data-user-id="Alex"] [data-access-state="expired"] .sr-only')?.textContent).toBe("：密钥已过期");
           expect(html).toContain('data-access-client="codex" data-access-state="expired"');
-          expect(keyRow).toContain('aria-label="管理密钥 preview_alex"');
+          expect(keyRow).toContain('preview_alex"');
         }
       } else {
         expect(keyRow).toContain('data-key-state="active"');
@@ -308,13 +306,13 @@ describe("Dashboard", () => {
     })).text();
     const people = await render("people");
     const peopleDocument = new JSDOM(people).window.document;
-    expect(peopleDocument.querySelector('[data-user-id="Alex"] [data-access-state="granted"] .sr-only')?.textContent).toBe("：密钥有效");
+    const active = peopleDocument.querySelector('[data-user-id="Alex"]');
+    expect(active?.querySelector('[data-label="服务"]')?.textContent).toBe("Codex");
+    expect(active?.querySelector('[data-label="服务"] .muted')).toBeNull();
     const paused = peopleDocument.querySelector('[data-user-id="Morgan"]');
-    expect(paused?.querySelector('[data-enabled="false"]')?.textContent?.trim()).not.toBe("");
-    // A read-only row state is a worded badge, never a colour swatch alone.
-    expect(paused?.querySelector('[data-enabled="false"]')?.getAttribute("data-slot")).toBe("badge");
-    expect(paused?.querySelector('[data-access-state="paused"] .sr-only')?.textContent).toBe("：账号已停用");
-    expect([...paused!.querySelectorAll('[data-access-state]')].map(badge=>badge.firstChild?.textContent)).toEqual(["Codex"]);
+    // A row state is a word, never a colour swatch alone; a disabled account's services read as paused.
+    expect(paused?.querySelector('[data-label="状态"]')?.textContent).toBe("已停用");
+    expect(paused?.querySelector('[data-label="服务"] .muted')?.textContent).toBe("Codex");
     const activeDetail = await render("people&person=Alex");
     expect(activeDetail).toContain('data-access-client="codex" data-access-state="granted"');
     const pausedDetail = await render("people&person=Morgan");
@@ -373,7 +371,7 @@ describe("Dashboard", () => {
     expect(new JSDOM(list).window.document.querySelectorAll('.people-table form')).toHaveLength(0);
     const selected = await render("&person=Alex");
     const detail = new JSDOM(selected).window.document.querySelector('[data-person-detail="Alex"]')?.outerHTML ?? "";
-    expect(detail).toContain('data-person-access-summary');
+    expect(detail).toContain('data-access-client="codex" data-access-state="granted"');
     expect(detail).toContain('person=Alex&amp;task=give-access');
     expect(detail).not.toContain('action="/admin/ui/keys"');
     expect(detail).toContain('data-key-id="key-Alex"');
@@ -381,10 +379,10 @@ describe("Dashboard", () => {
     const keyDetail = await render("&person=Alex&key=key-Alex");
     expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/revoke?person=Alex"');
     expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/credential-bindings/codex?person=Alex"');
-    expect(detail.match(/data-action="credit-set"/g)).toHaveLength(6);
+    // One allowance form per service, whose mode also stops the service.
+    expect(detail.match(/data-action="credit-set"/g)).toHaveLength(3);
     const creditDoc = new JSDOM(detail).window.document;
-    expect(creditDoc.querySelectorAll('form[data-action="credit-set"]:has(select[name=mode])')).toHaveLength(3);
-    expect(creditDoc.querySelectorAll('form[data-action="credit-set"]:has(input[name=mode][value=disabled])')).toHaveLength(3);
+    expect([...creditDoc.querySelectorAll('form[data-action="credit-set"] select[name=mode]')].map(select => [...select.querySelectorAll("option")].map(option => option.getAttribute("value")))).toEqual(Array(3).fill(["limited", "unlimited", "disabled"]));
     expect(detail).not.toContain('Morgan');
     const task = await render("&person=Alex&task=give-access");
     expect(task).toContain('<title>创建密钥 · Agency Relay 控制台</title>');
@@ -859,7 +857,7 @@ describe("Dashboard", () => {
         "people",
         [
           'data-view-role="people"',
-          'aria-label="账号和客户端访问"',
+          'aria-label="账号"',
           'data-empty="none"',
           'task=add-person'
         ]
@@ -1027,55 +1025,6 @@ describe("Dashboard", () => {
     expect(new JSDOM(html).window.document.querySelector('[data-action="give-access"]')?.textContent).not.toContain("surface:xai");
   });
 
-  it("reveals one complete read-only surface comparison without disturbing the access choice", async () => {
-    const { env, db } = dashboardFixture();
-    seedUser(db, { id: "Alex", at: SEEDED });
-    const response = await adminDashboardResponse({
-      env,
-      url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=give-access"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-08-02T00:00:00.000Z"),
-      requestId: "req_surface_capability_view",
-      loadCodexAccount: async () => softFailAccount
-    });
-
-    expect(response.status).toBe(200);
-    const html = await response.text();
-    expect(html).toContain('data-surface-capability-view="true"');
-    expect(html).toContain('id="capabilities"');
-    expect(html).toContain("比较客户端能力");
-    expect(html).toContain('aria-label="服务能力比较"');
-    expect(new JSDOM(html).window.document.querySelector('.surface-capability-view th[scope="col"]')?.textContent).toBe('能力');
-    expect(html).toContain('data-surface-column="codex"');
-    expect(html).toContain('data-surface-column="grok"');
-    expect(html).toContain('data-surface-column="xai"');
-    expect(html).toContain('data-capability-group="build_reason"');
-    expect(html).toContain('data-capability-group="realtime_advanced"');
-    expect(html).toContain('data-capability-id="context_compaction"');
-    expect(html).toContain('data-capability-state="in_client"');
-    expect(html).toContain('data-capability-state="owner_bound"');
-    expect(html).toContain('data-capability-state="team_access"');
-    expect(html).toContain('<span class="capability-state" aria-label="尚未接入">—</span>');
-    expect(html).toContain('aria-label="服务权限模型"');
-    expect(html).toContain('href="?view=routes"');
-    expect(html).toContain("查看路由");
-    expect(html).toContain('data-surface-authority="xai" data-access-level="selected"');
-    const page = new JSDOM(html).window.document;
-    // Access choices must not download the unrelated local setup templates.
-    expect(page.querySelector("#console-setup-config")).toBeNull();
-    // One offered choice per compared product: each input sits in its own product card and names a known product.
-    const offered = [...page.querySelectorAll<HTMLInputElement>('input[name="clients"]')];
-    expect(offered.length).toBeGreaterThan(0);
-    for (const input of offered) {
-      expect(Object.hasOwn(PRODUCT_ACCESS, input.value), input.value).toBe(true);
-      expect(input.closest("[data-access-choice]")?.getAttribute("data-access-choice")).toBe(input.value);
-    }
-    expect(offered.map(input => input.value).sort()).toEqual([...page.querySelectorAll("[data-surface-authority]")].map(node => node.getAttribute("data-surface-authority")).sort());
-    expect(html).not.toContain("sourcePlanId");
-    expect(html).not.toContain("api.x.ai");
-    expect(html).not.toContain("^\\/v1");
-  });
-
   it("keeps key management directly reachable and sorted by last used", async () => {
     const { env, db } = dashboardFixture();
     seedUser(db, { id: "usr_a", email: "a@example.com", at: SEEDED });
@@ -1117,18 +1066,14 @@ describe("Dashboard", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('data-advanced-keys="true"');
-    expect(html).toContain('data-keys-table="true"');
-    expect(html).toContain('placeholder="搜索邮箱、名称或 ID"');
-    expect(html).toContain('aria-label="密钥"');
     const keysDocument = new JSDOM(html).window.document;
-    expect(keysDocument.querySelector('[aria-label="密钥"] a[aria-label="管理密钥 mp_new"]')?.getAttribute("href")).toContain("key=");
-    expect(keysDocument.querySelector('[data-keys-table] time')).not.toBeNull();
+    expect(keysDocument.querySelector('[data-advanced-keys] a[aria-label$=" · mp_new"]')?.getAttribute("href")).toContain("key=");
     expect(html).toContain("mp_new");
     expect(html).toContain("mp_old");
     expect(html).toContain("mp_never");
     expect(html).toContain("Codex、Grok");
     // last-used desc: newer prefix appears before older in table body order
-    const bodyIdx = html.indexOf('data-keys-table="true"');
+    const bodyIdx = html.indexOf('data-advanced-keys="true"');
     const newIdx = html.indexOf("mp_new", bodyIdx);
     const oldIdx = html.indexOf("mp_old", bodyIdx);
     const neverIdx = html.indexOf("mp_never", bodyIdx);
@@ -1137,7 +1082,9 @@ describe("Dashboard", () => {
     expect(neverIdx).toBeGreaterThan(oldIdx);
     expect(html).not.toContain("ChatGPT account");
     expect(html).not.toContain("ADMIN_SECRET");
-    expect(requestAuditReads.fired).toBe(0);
+    // Today's request counts come from request records; when they fail, the keys stay readable.
+    expect(requestAuditReads.fired).toBeGreaterThan(0);
+    expect(keysDocument.querySelectorAll("[data-key-id]")).toHaveLength(3);
 
     const setupResponse = await adminDashboardResponse({
       env,

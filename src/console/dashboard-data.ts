@@ -1,25 +1,19 @@
 import {effectiveEgress, policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
-import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
-import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
-import { listXaiAccess } from "../auth/xai-access";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import type { ConsoleRead } from "./read-recovery";
-import { DASHBOARD_PEOPLE_PAGE_SIZE, type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
-import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
+import { type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
-import { isOrganizationLoginUser } from "../auth/principal";
 import type { Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
 import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryRouteRecentOutcomes, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
 import { getUser } from "../auth/access-store";
-import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
-import { listCredentials, type CredentialRow } from "../auth/credentials";
+import { listCredentials } from "../auth/credentials";
 import { capabilitySourceLabel, type CapabilitySource } from "../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageDailyResult, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS } from "../plans/upstreams";
@@ -30,8 +24,8 @@ import { planOkEvidence } from "./plan-labels";
 import type { RouteRow } from "./ui/pages/routes";
 import { loadConnectionDetail, loadConnectionList, type ConnectionDetailFacts, type ConnectionListFacts } from "./connections-data";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
-import { dashboardCreditImpact, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
-import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
+import { dashboardCreditImpact, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardKeyOwners, dashboardCredentialKeys, type DashboardPage, type DashboardKey } from "./inventory";
+import { listOrganizationCreditDefaults } from "../auth/credits";
 import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
@@ -41,6 +35,7 @@ import { adminHref } from "./ui/href";
 import { loadInbox, type InboxModel } from "./inbox-data";
 import { loadCatalogPage, type CatalogPageModel } from "./catalog-data";
 import { loadTimelinePage, parseSubject, type TimelinePageModel } from "./timeline-data";
+import { loadPeople, type PeopleModel } from "./people-data";
 import { references } from "../verification/references";
 
 /** Each plan's operation family, named once by the upstream reference list. */
@@ -187,29 +182,8 @@ export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelB
   connection: ConnectionDetailFacts | null;
 }
 
-export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase {
+export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase, PeopleModel {
   view: "people";
-  selectedPersonId?: string | null;
-  addingPerson?: boolean;
-  addingService?: boolean;
-  givingAccess?: boolean;
-  assignedServiceImpact?: AssignedServiceImpact;
-  serviceOwner?: ServiceOwner | null;
-  serviceOwnerCandidates?: Array<{id:string;email:string}> | null;
-  serviceOwnerKeys?: PublicApiKey[] | null;
-  /** `can_sign_in`: a person whose mailbox is in the organization domain. */
-  selectedUser: (NonNullable<Awaited<ReturnType<typeof getUser>>> & { can_sign_in?: boolean }) | null;
-  selectedKeyId: string | null;
-  selectedKey: DashboardKey | null;
-  peoplePage: DashboardPage<AdminDashboardPeopleModel["users"][number]>;
-  keyPage: DashboardPage<DashboardKey> | null;
-  accessKeys: DashboardAccessKey[];
-  users: Array<{ owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; id: string; email: string | null; role?: "admin" | "user"; can_sign_in?: boolean; account_kind?: "human" | "service"; display_name?: string | null; status: string; created_at: string }>;
-  keys: DashboardKey[];
-  creditStates: SurfaceCreditState[] | null;
-  xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
-  credentials: CredentialRow[] | null;
-  credentialBindings: ApiKeySurfaceCredentialRow[];
 }
 
 export interface AdminDashboardSetupModel extends AdminDashboardPageModelBase {
@@ -217,8 +191,8 @@ export interface AdminDashboardSetupModel extends AdminDashboardPageModelBase {
   selectedPersonId: string | null;
   selectedKeyId: string | null;
   selectedKey: DashboardKey | null;
-  users: AdminDashboardPeopleModel["users"];
-  keys: AdminDashboardPeopleModel["keys"];
+  users: Awaited<ReturnType<typeof dashboardKeyOwners>>;
+  keys: DashboardKey[];
   keyPage: DashboardPage<DashboardKey>;
   verifications: KeyClientVerificationRow[] | null;
   replacement: MemberKeyFact["replacement"] | null;
@@ -418,57 +392,8 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "people": {
-    const [peoplePage, selectedUser] = await Promise.all([
-      dashboardPeoplePage(input.env, query.q ?? "", Number(query.page ?? 1), query.kind ?? "human", Number(query.page_size ?? DASHBOARD_PEOPLE_PAGE_SIZE)),
-      requestedPerson === null ? null : getUser(input.env, requestedPerson)
-    ]);
-    const userIds = [...new Set([...peoplePage.rows.map(user => user.id), ...(selectedUser ? [selectedUser.id] : [])])];
-    const personOverview = selectedUser;
-    // Everything that depends only on the selected account is read together; only the
-    // reads that need the confirmed key (its bindings and their choices) follow it.
-    const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess] = await Promise.all([
-      dashboardAccessKeys(input.env, userIds),
-      personOverview ? dashboardKeyPage(input.env, { person: selectedUser.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }).catch(() => null) : { rows: [], page: 1, hasNext: false },
-      personOverview ? listSurfaceCreditStates(input.env, input.now, selectedUser.id).catch(() => null) : [],
-      selectedUser && requestedKey !== null ? dashboardPersonKey(input.env, selectedUser.id, requestedKey) : null,
-      selectedUser?.account_kind === "service" ? Promise.all([
-        readServiceOwner(input.env, selectedUser.id).catch(() => null),
-        listServiceOwnerCandidates(input.env).catch(() => null),
-        listMemberKeys(input.env, selectedUser.id, input.now).catch(() => null)
-      ]) : null,
-      selectedUser?.account_kind === "human" ? readAssignedServiceImpact(input.env, selectedUser.id) : null,
-      selectedUser ? listXaiAccess(input.env, selectedUser.id).catch(() => null) : []
-    ]);
-    const needsCredentials = Boolean(selectedKey || selectedUser && task === "give-access");
-    const [credentialBindings, credentials] = await Promise.all([
-      selectedKey ? dashboardKeyBindings(input.env, [selectedKey.id]) : [],
-      needsCredentials ? listCredentials(input.env).catch(() => null) : []
-    ]);
-    model = {
-      ...base,
-      view,
-      users: peoplePage.rows.map(user => ({ ...user, can_sign_in: isOrganizationLoginUser(input.env, user) })),
-      ...(serviceIdentity ? {
-        serviceOwner: serviceIdentity[0], serviceOwnerCandidates: serviceIdentity[1], serviceOwnerKeys: serviceIdentity[2]
-      } : {}),
-      ...(assignedServiceImpact ? {assignedServiceImpact} : {}),
-      selectedUser: selectedUser ? { ...selectedUser, can_sign_in: isOrganizationLoginUser(input.env, selectedUser) } : null,
-      selectedKeyId: requestedKey,
-      selectedKey,
-      peoplePage,
-      keyPage,
-      accessKeys,
-      selectedPersonId: requestedPerson,
-      addingPerson: task === "add-person",
-      addingService: task === "add-service",
-      givingAccess: task === "give-access",
-      keys: keyPage?.rows ?? [],
-      creditStates,
-      xaiAccess,
-      credentials,
-      credentialBindings
-    };
-    break;
+      model = {...base, view, ...await loadPeople(input, query, trace)};
+      break;
     }
     case "setup": {
     const [keyPage, selectedKey] = await Promise.all([

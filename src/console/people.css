@@ -1,0 +1,129 @@
+/* Members and services: the account list with its two tabs, one account and one key.
+   Shared page geometry (page grid, sheets, state words, value rows, timeline) is object-pages.css. */
+
+.people-page { display:flex; flex-direction:column; gap:var(--space-wide); max-width:1128px; }
+.people-page .muted { color:var(--color-muted-foreground); }
+.people-page .two-line { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
+.people-page .two-line a,.people-crumb a,.people-table a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+
+/* List: intro and creation, tabs as links, the search and kind chips above the table. */
+.people-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-content); }
+.people-head .page-intro { margin:0; flex:1 1 360px; }
+.people-head .people-create { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
+.people-head .people-create-content { flex-basis:100%; }
+.people-tabs { display:flex; gap:var(--space-micro); border-bottom:1px solid var(--color-border); }
+.people-tabs a { display:flex; align-items:center; min-height:var(--control-target); padding:0 var(--space-compact); margin-bottom:calc(var(--control-divider) * -1); color:var(--color-muted-foreground); text-decoration:none; border-bottom:3px solid transparent; }
+.people-tabs a[aria-current] { color:var(--color-foreground); font-weight:var(--typography-label-font-weight); border-bottom-color:var(--color-primary); }
+.people-bar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
+.people-bar .inventory-search { flex:1 1 240px; margin:0; }
+.people-bar .chip-group { flex:0 1 auto; }
+
+.people-table { table-layout:fixed; min-width:720px; }
+.people-table th { font:var(--typography-caption); color:var(--color-muted-foreground); background:var(--color-secondary); white-space:nowrap; }
+.people-table :is(th,td) { padding:var(--space-compact); vertical-align:middle; }
+.people-table :is(th,td):first-child { padding-left:var(--space-section); width:24%; }
+.people-table :is(th,td):last-child { padding-right:var(--space-section); width:22%; }
+.people-table :is(th,td):nth-child(2) { width:10%; }
+.people-table :is(th,td):nth-child(3) { width:18%; }
+.people-table :is(th,td):nth-child(4) { width:8%; }
+.people-table td { border-top:1px solid var(--color-line-soft); }
+.people-table .empty { margin:0; color:var(--color-muted-foreground); }
+.people-page .sheet>[data-slot=table-container] { border-radius:inherit; }
+.people-page .sheet-foot .inventory-pages { margin:0; }
+
+/* Organization default allowance: three services side by side, saved together. */
+.people-defaults .metric-row>div { gap:var(--space-related); }
+.people-defaults .metric-row label { font:var(--typography-caption); color:var(--color-muted-foreground); }
+.people-defaults .metric-row [data-slot=input-group] { flex:0 0 auto; }
+.people-defaults .metric-row input { padding-inline:var(--space-compact); font-size:var(--size-subheading); font-weight:var(--weight-bold); font-variant-numeric:tabular-nums; }
+.people-defaults .metric-row .caption { display:flex; flex-direction:column; }
+.people-defaults .sheet-foot p { margin:0; flex:1 1 320px; }
+
+/* An object page: the path back, then state beside its actions. */
+.people-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
+.people-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); }
+.people-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); }
+.people-crumb .ui-icon { width:16px; height:16px; }
+.people-crumb + .people-object,.people-crumb + .sheet { margin-top:calc(var(--space-wide) * -1 + var(--space-related)); }
+.object-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-content) var(--space-wide); align-items:start; padding:var(--space-section); }
+.object-state { display:flex; flex-direction:column; gap:var(--space-control); min-width:0; }
+.object-state h2 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
+.object-state p { margin:0; }
+.object-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
+.object-actions .inline-form { display:flex; }
+.object-actions .danger-action:is([data-slot=button],[data-variant][data-size]) { color:var(--color-destructive); }
+.people-object .sheet-pad>h2 { margin:0; font:var(--typography-section-title); }
+.people-object .fact-list { font:var(--typography-body); }
+.people-object .board-form:not(.sheet-pad) { padding:0; }
+.people-object .sheet-pad .board-form { border-top:1px solid var(--color-line-soft); padding-top:var(--space-content); }
+.people-object .sheet-foot .text-link .ui-icon { width:16px; height:16px; }
+.service-keys { margin:0; padding:0; list-style:none; display:grid; gap:var(--space-tight); }
+.person-identity-actions { display:flex; flex-wrap:wrap; gap:var(--space-related); }
+.people-object .value-rows>li { min-height:64px; }
+.people-object .value-rows .inline-form [data-slot=button] { white-space:nowrap; }
+
+/* Allowance per service: the editor opens under its row. */
+.person-credit-table { table-layout:fixed; min-width:640px; }
+.person-credit-table th { font:var(--typography-caption); color:var(--color-muted-foreground); background:var(--color-secondary); white-space:nowrap; }
+.person-credit-table :is(th,td) { padding:var(--space-compact); vertical-align:middle; }
+.person-credit-table :is(th,td):first-child { padding-left:var(--space-section); width:14%; }
+.person-credit-table :is(th,td):nth-child(2) { width:15%; }
+.person-credit-table :is(th,td):nth-child(3) { width:14%; }
+.person-credit-table :is(th,td):nth-child(4) { width:20%; }
+.person-credit-table :is(th,td):last-child { padding-right:var(--space-section); width:10%; }
+.person-credit-table td { border-top:1px solid var(--color-line-soft); }
+.person-credit-table .state-word { white-space:normal; }
+.person-credit-table [data-slot=progress] { margin-top:var(--space-tight); }
+.person-credit-table [data-slot=progress][data-full] [data-slot=progress-indicator] { background:var(--color-destructive); }
+.credit-policy-disclosure>summary { list-style:none; cursor:pointer; min-height:var(--control-target); }
+.credit-policy-disclosure>summary::-webkit-details-marker { display:none; }
+.credit-editor-row>td { padding:var(--space-content) var(--space-section); background:var(--color-secondary); }
+.credit-editor { display:grid; gap:var(--space-related); justify-items:start; }
+.credit-editor .inline-form { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-compact); }
+.credit-editor-secondary { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-compact); }
+.person-credit-table tr:has(.credit-policy-disclosure:not([open])) + .credit-editor-row { display:none; }
+
+/* Key: one row per service with its connection and the choice of another. */
+.key-bindings>li { align-items:start; padding-block:var(--space-compact); }
+.key-bindings>li { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); }
+.key-binding-form { display:flex; align-items:end; gap:var(--space-related); min-width:0; }
+.key-binding-form>.radix-field { flex:1 1 auto; min-width:0; }
+.key-configure>.setup-workbench { border-radius:var(--rounded-container); }
+
+@container console-main (max-width:900px) {
+  .people-page { gap:var(--space-section); }
+  .people-crumb + .people-object,.people-crumb + .sheet { margin-top:calc(var(--space-section) * -1 + var(--space-related)); }
+  .people-head .people-create { justify-content:flex-start; }
+  .people-bar .chip-group { flex:1 1 100%; }
+  .object-head { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
+  .object-actions { justify-content:flex-start; }
+  .object-actions>* { flex:1 1 auto; }
+  .object-actions [data-slot=button] { width:100%; }
+  .people-table :is(th,td):first-child,.person-credit-table :is(th,td):first-child { padding-left:var(--space-content); }
+  .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
+  .credit-editor-row>td { padding-inline:var(--space-content); }
+  /* The account's state, actions and impact come before its timeline, which closes the page. */
+  .people-object>.people-main { display:contents; }
+  .people-object>.people-main>* { grid-column:1/-1; }
+  .people-object>.people-main>.object-timeline { order:1; }
+  .key-bindings>li { grid-template-columns:minmax(0,1fr); }
+  .key-binding-form { flex-wrap:wrap; }
+}
+
+/* On a phone each account or service is one block: name first, then labelled facts. */
+@container console-main (max-width:640px) {
+  .people-bar .chip-group { flex-wrap:wrap; }
+  :is(.people-table,.person-credit-table) { min-width:0; display:block; }
+  :is(.people-table,.person-credit-table) :is(tbody,tr) { display:block; }
+  :is(.people-table,.person-credit-table) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  :is(.people-table tr[data-user-id],.person-credit-table tr[data-credit-surface]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-related) var(--space-compact); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
+  :is(.people-table tr[data-user-id],.person-credit-table tr[data-credit-surface])>td { display:block; width:auto; min-width:0; padding:0; border:0; text-align:start; }
+  :is(.people-table,.person-credit-table) td[data-label]::before { content:attr(data-label); display:block; font:var(--typography-caption); color:var(--color-muted-foreground); }
+  .people-table tr[data-user-id]>td:first-child { grid-column:1/-1; }
+  .people-table tr:not([data-user-id])>td { display:block; padding:var(--space-content); }
+  .person-credit-table tr[data-credit-surface]>td:first-child { grid-row:1; grid-column:1; }
+  .person-credit-table tr[data-credit-surface]>td:last-child { grid-row:1; grid-column:2; justify-self:end; }
+  .person-credit-table tr[data-credit-surface]>td:last-child::before { display:none; }
+  .person-credit-table .credit-editor-row>td { display:block; }
+}
+
