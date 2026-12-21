@@ -453,12 +453,11 @@ const PRUNE_BATCH = 10_000;
 const PRUNE_STATEMENTS = 30;
 
 /**
- * Deletes admission records older than `cutoff`, the earliest instant any reader still needs,
- * and usage counters of past periods. Admissions are deleted oldest first in bounded
- * statements (rowid follows insertion), so one run never holds a long write; a backlog
- * drains over several runs. Lookups cascade.
+ * Deletes admission records older than `cutoff`, the earliest instant any reader still needs.
+ * Admissions are deleted oldest first in bounded statements (rowid follows insertion), so one
+ * run never holds a long write; a backlog drains over several runs. Lookups cascade.
  */
-export async function pruneCreditHistory(env: Env, cutoff: string, now: Date): Promise<{ admissions: number; usage: number }> {
+export async function pruneCreditAdmissions(env: Env, cutoff: string, now: Date): Promise<number> {
   if (cutoff > `${monthlyPeriodStart(now)}T00:00:00.000Z`) throw new Error("Credit history cutoff is inside the current period");
   let admissions = 0;
   for (let statement = 0; statement < PRUNE_STATEMENTS; statement += 1) {
@@ -469,9 +468,13 @@ export async function pruneCreditHistory(env: Env, cutoff: string, now: Date): P
     admissions += deleted;
     if (deleted < PRUNE_BATCH) break;
   }
-  const usage = d1ChangeCount(await env.DB.prepare("DELETE FROM user_surface_credit_usage WHERE period_start < ?")
+  return admissions;
+}
+
+/** Deletes the usage counters of past periods; only the current period's balance reads them. */
+export async function pruneCreditUsage(env: Env, now: Date): Promise<number> {
+  return d1ChangeCount(await env.DB.prepare("DELETE FROM user_surface_credit_usage WHERE period_start < ?")
     .bind(monthlyPeriodStart(now)).run());
-  return { admissions, usage };
 }
 
 export function monthlyPeriodStart(now: Date): string {
