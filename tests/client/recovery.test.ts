@@ -280,7 +280,7 @@ it.each([
   expect(document.querySelector('[data-console-recovery] a')?.getAttribute('href')).toBe('/');
 });
 
-it.each(['member', 'dashboard'])('retains an already unknown %s submission when the next authority read fails', async area => {
+it('retains an already unknown submission when the next authority read fails', async () => {
   const main = document.querySelector<HTMLElement>('main')!;
   main.setAttribute('data-console-writes-blocked', '');
   main.querySelector('[data-one-time-key]')?.remove();
