@@ -35,8 +35,6 @@ export interface SetupWorkbenchKey {
   readonly verifications: readonly SetupVerification[];
   readonly manageHref: string;
   readonly closeHref: string;
-  readonly heldHref: string;
-  readonly selectedHref: string;
   readonly newKeyHref?: string;
   readonly hideTemplates?: boolean;
   readonly replacementBlocker?: {reason: string; message: string; action: string; href: string};
@@ -50,7 +48,6 @@ export interface SetupWorkbenchControl {
   readonly localFiles: readonly SetupFileTarget[];
   readonly existing?:boolean;
   readonly selected?: SetupWorkbenchKey;
-  readonly initialMode?: "held";
   /** Personal recovery pages: own requests, usage and allowance, and a new key for each client. */
   readonly recovery?: { readonly requests: string; readonly usage: string; readonly newKey: Readonly<Record<ProductAccessId, string>> };
 }
@@ -59,7 +56,7 @@ export interface SetupWorkbenchControl {
 export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchControl}) {
   const enhanced = useEnhanced();
   const key = control.selected;
-  const [mode,setMode] = useState<"selected" | "held">(key && control.initialMode !== "held" ? "selected" : "held");
+  const [mode,setMode] = useState<"selected" | "held">(key ? "selected" : "held");
   const [selectedClient,setSelectedClient] = useState(key?.files.length === 1 ? key.files[0]!.client : "");
   const [heldClient,setHeldClient] = useState<string>(control.initialClient ?? "");
   const client = mode === "selected" ? selectedClient : heldClient;
@@ -118,7 +115,10 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
   };
   const content = <>
     {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>选择要配置的客户端</h2><p className="caption">选择后可查看文件位置和配置模板。只下载模板时，无需填写密钥。</p></div>}
-    {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式"><Button asChild variant={mode === "selected" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.selectedHref} aria-pressed={mode === "selected"} onClick={event=>{event.preventDefault();chooseMode("selected");}}>{key.replacement ? "更换密钥" : "所选密钥"}</a></Button><Button asChild variant={mode === "held" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.heldHref} aria-pressed={mode === "held"} onClick={event=>{event.preventDefault();chooseMode("held");}}>已有密钥</a></Button></div> : null}
+    {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式">
+      <Button type="button" variant={mode === "selected" ? "secondary" : "outline"} aria-pressed={mode === "selected"} disabled={!enhanced} onClick={()=>chooseMode("selected")}>{key.replacement ? "更换密钥" : "所选密钥"}</Button>
+      {/* A held key's files are written in the browser, so without scripts this mode is unavailable. */}
+      <Button type="button" variant={mode === "held" ? "secondary" : "outline"} aria-pressed={mode === "held"} disabled={!enhanced} onClick={()=>chooseMode("held")}>已有密钥</Button></div> : null}
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
       {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}
       {key.preflight && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>

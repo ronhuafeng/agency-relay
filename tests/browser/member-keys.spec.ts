@@ -4,13 +4,14 @@ import { ORIGIN } from './worker';
 
 test.use({identity:'member'});
 test('client choice reaches an editable, unsubmitted key form', async ({page,worker})=>{
-  await page.goto('/admin?area=me&view=home');
-  await page.locator('[data-member-home] [data-surface=codex]').getByRole('link',{name:/配置客户端/}).click();
+  await page.goto('/admin?area=me&view=keys');
+  await page.getByRole('link',{name:'配置客户端：member workstation',exact:true}).click();
   expect(new URL(page.url()).searchParams.get('key')).toBe('member-key');
-  await expect(page.getByRole('region',{name:'配置已有密钥'})).toBeVisible();
-  await expect(page.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
+  const setup=page.getByRole('region',{name:'配置客户端',exact:true});
+  await expect(setup.getByText('member workstation',{exact:true})).toBeVisible();
+  await expect(setup.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'客户端配置'}).click();
+  await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'密钥与客户端'}).click();
   await page.getByRole('tab',{name:'Codex CLI'}).click();
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
   await page.getByRole('tab',{name:'Grok Build'}).click();
@@ -191,27 +192,35 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
   await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task] [data-task-success="none"]`)).toBeVisible();
   await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link',{name:/配置客户端：/}).click();
-  await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
+  await expect(page.locator('#member-client-setup')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('key')).toBe(replacement.id);
   expect(worker.countKeys()).toBe(2);
 });
 
 test('configuration retains the exact key and any explicit service choice', async ({page,worker}) => {
   worker.seedCredentialTasks();
+  worker.setQuotaDefault('grok',50);
+  // A single-service key carries its service; a multi-service key leaves the choice open.
   for (const [id,name,client] of [['member-key','member workstation','codex'],['task-keep','task-keep',null]] as const) {
-    for (const view of ['home','keys']) {
-      await page.goto('/admin?area=me&view=' + view);
-      const target = client ?? (view==='home' ? 'grok' : null);
-      const setup = '/admin?area=me&view=keys&key='+id+(target ? '&client='+target : '');
-      const row = view === 'keys' ? page.locator(`[data-key-id="${id}"]`) : page.locator(`[data-surface="${client ?? 'grok'}"]`);
-      const link = row.getByRole('link',{name:'配置客户端：' + name,exact:true});
-      await expect(link).toHaveAttribute('href',setup);
-      await link.click();
-      await expect(page).toHaveURL(setup);
-      if (target) await expect(page.getByRole('tab',{name:target==='codex'?'Codex CLI':'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
-      else await expect(page.getByText('选择要配置的客户端',{exact:true})).toBeVisible();
-    }
+    await page.goto('/admin?area=me&view=keys');
+    const setup = '/admin?area=me&view=keys&key='+id+(client ? '&client='+client : '')+'#member-client-setup';
+    const link = page.locator(`[data-key-id="${id}"]`).getByRole('link',{name:'配置客户端：' + name,exact:true});
+    await expect(link).toHaveAttribute('href',setup);
+    await link.click();
+    await expect(page).toHaveURL(setup);
+    const setupSection = page.locator('#member-client-setup');
+    await expect(setupSection.getByText(name,{exact:true})).toBeVisible();
+    if (client) await expect(page.getByRole('tab',{name:'Codex CLI',exact:true})).toHaveAttribute('aria-selected','true');
+    else await expect(page.getByText('选择要配置的客户端',{exact:true})).toBeVisible();
   }
+  // A key's own service row names the service explicitly.
+  await page.goto('/admin?area=me&view=keys&key=task-keep');
+  const explicit = '/admin?area=me&view=keys&key=task-keep&client=grok#member-client-setup';
+  const check = page.locator('[data-key-detail="task-keep"] [data-binding-surface="grok"]').getByRole('link',{name:'核对客户端配置',exact:true});
+  await expect(check).toHaveAttribute('href',explicit);
+  await check.click();
+  await expect(page).toHaveURL(explicit);
+  await expect(page.getByRole('tab',{name:'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
@@ -228,8 +237,8 @@ test('held-key configuration is local-only and clears its input on departure',as
   await expect(form.locator('[data-setup-feedback]')).toHaveAttribute('data-setup-feedback', 'success');
   expect(worker.requests.filter(request=>request.method!=='GET')).toHaveLength(before);
   const setupUrl=ORIGIN+'/admin?area=me&view=keys&client=codex';
-  const keysUrl=ORIGIN+'/admin?area=me&view=keys';
-  const destination=worker.hold({method:'GET',path:'/admin',view:'keys'});
+  const requestsUrl=ORIGIN+'/admin?area=me&view=requests';
+  const destination=worker.hold({method:'GET',path:'/admin',view:'requests'});
   // This journey deliberately holds the runtime. Normal repeat visits reuse
   // the immutable script; routing disables HTTP cache for this interruption probe.
   const bypassCache = (route: import('@playwright/test').Route) => route.continue();
@@ -238,24 +247,24 @@ test('held-key configuration is local-only and clears its input on departure',as
   const script=worker.hold({method:'GET',path:consoleClientPath()});
   const help=page.locator('[data-task-help="configuration"]');
   await help.getByRole('button',{name:'安装与排错',exact:true}).click();
-  const departure=help.getByRole('link',{name:'查看密钥',exact:true}).click();
+  const departure=help.getByRole('link',{name:'查看我的请求',exact:true}).click();
   try {
     await destination.entered;
     expect(page.url()).toBe(setupUrl);
   } finally {destination.release();}
   try {
     await script.entered;
-    await expect(page).toHaveURL(keysUrl);
-    await expect(page.locator('[data-key-id="member-key"]')).toBeVisible();
+    await expect(page).toHaveURL(requestsUrl);
+    await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
   } finally {script.release(); await page.unroute(scriptPattern, bypassCache);}
   await departure;
   // Native click waits for commit; even visible SSR can precede document load.
   // Finish this departure before testing the separate Back journey.
-  await page.waitForURL(keysUrl,{waitUntil:'load'});
-  await expect(page.locator('[data-key-id="member-key"]')).toBeVisible();
+  await page.waitForURL(requestsUrl,{waitUntil:'load'});
+  await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
   await page.goBack();
   await page.waitForURL(setupUrl,{waitUntil:'load'});
-  await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
+  await expect(page.locator('#member-client-setup')).toBeVisible();
   expect(await page.locator('[name="existing_key"]').inputValue()==='').toBe(true);
   expect(await page.evaluate(held=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes(held))),heldValue)).toBe(true);
 });
@@ -266,8 +275,9 @@ test('unavailable key reads preserve local generation without selecting a substi
     const response=await page.goto(`/admin?area=me&view=keys&key=${key}`);
     expect(response?.status()).toBe(200);
     await expect(page.locator('[data-local-config-sync]')).toBeVisible();
-    await expect(page.locator('[role=alert][data-read-state=unavailable]')).toBeVisible();
-    await expect(page.getByRole('region',{name:'配置已有密钥'})).toHaveCount(0);
+    await expect(page.locator('[role=alert][data-read-state=unknown]')).toBeVisible();
+    // No key is named as the configuration target while the inventory is unread.
+    await expect(page.locator('#member-client-setup').getByRole('link',{name:'改为通用配置',exact:true})).toHaveCount(0);
     expect(await page.getByLabel('已有密钥',{exact:true}).inputValue()==='').toBe(true);
   }
   expect(worker.readFailures('inventory')).toBeGreaterThan(0);
@@ -325,7 +335,7 @@ test('a stale replacement refuses newly unusable bindings while rename and revok
 test('key identity, status and dates stay intact across the navigation and inventory transitions',async({page,worker})=>{
   worker.seedCredentialTasks();
   await page.goto('/admin?area=me&view=keys');
-  const rows=page.getByRole('table',{name:'密钥',exact:true}).locator('tr[data-key-id]');
+  const rows=page.getByRole('table',{name:'我的密钥',exact:true}).locator('tr[data-key-id]');
   expect(await rows.count()).toBeGreaterThan(1);
   // Use constant-width synthetic labels so the test does not depend on random fixtures.
   await rows.evaluateAll(items=>items.forEach((row,i)=>{
@@ -341,10 +351,16 @@ test('key identity, status and dates stay intact across the navigation and inven
     const issues=await rows.evaluateAll(items=>items.flatMap(row=>{
       const fields=row.querySelectorAll('code,[data-key-state],td:nth-child(2)>span,td:nth-child(4),td:nth-child(5)');
       const broken=[...fields].filter(field=>{
-        const range=document.createRange();
-        range.selectNodeContents(field);
+        // Measure the text itself: WebKit also reports a block child's own box for a
+        // contents range, which is not a rendered line.
+        const walker=document.createTreeWalker(field,NodeFilter.SHOW_TEXT);
+        const rects:DOMRect[]=[];
+        for(let text=walker.nextNode();text;text=walker.nextNode()){
+          const range=document.createRange();
+          range.selectNodeContents(text);
+          rects.push(...[...range.getClientRects()].filter(rect=>rect.width>0));
+        }
         const cell=field.closest('td')!.getBoundingClientRect();
-        const rects=[...range.getClientRects()];
         return rects.length===0 || rects.some(rect=>rect.top>rects[0]!.top+1 || rect.left<cell.left-1 || rect.right>cell.right+1);
       });
       const holder=row.closest('[data-slot=table-container]')!;

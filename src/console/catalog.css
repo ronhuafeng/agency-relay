@@ -46,7 +46,7 @@
 .catalog-toggle { display:flex; align-items:center; gap:var(--space-control); }
 .catalog-toggle .ui-icon { width:16px; height:16px; flex:none; }
 .catalog-capability:not([open])>summary .catalog-toggle .ui-icon,.catalog-capability:not([open])>summary.catalog-toggle .ui-icon { transform:rotate(-90deg); }
-details.catalog-capability>summary.catalog-group-title { display:flex; }
+details.catalog-capability>summary.catalog-group-title { display:flex; min-height:44px; }
 
 .catalog-scroll { overflow-x:auto; }
 .catalog-table { width:100%; border-collapse:collapse; }
@@ -56,7 +56,9 @@ details.catalog-capability>summary.catalog-group-title { display:flex; }
 .catalog-table :is(th,td):last-child { padding-right:var(--space-section); }
 .catalog-table tbody th { font-weight:var(--typography-label-font-weight); }
 .catalog-table tbody th a { color:inherit; text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
-.catalog-table [data-requests] { white-space:nowrap; }
+/* The source table keeps one line per cell and scrolls inside its frame, so its rows keep their
+ * height whether the native confirmation beside a switch is present or not. */
+.catalog-table :is(th,td) { white-space:nowrap; }
 .catalog-table td:last-child { width:1%; }
 .catalog-table .numeric { text-align:right; font-variant-numeric:tabular-nums; }
 .catalog-actions { width:max-content; display:flex; flex-wrap:nowrap; gap:var(--space-compact); align-items:center; }
@@ -87,8 +89,6 @@ details.catalog-capability>summary.catalog-group-title { display:flex; }
   .catalog-capability>summary>.catalog-cell:nth-child(4) { padding-left:var(--space-wide); }
   .catalog-group-title,.catalog-denials { padding-inline:var(--space-content); }
   .catalog-table :is(th,td):first-child { padding-left:var(--space-content); }
-  /* The source table keeps its columns and scrolls inside its frame. */
-  .catalog-table :is(th,td) { white-space:nowrap; }
   .page-grid>.catalog-selection { grid-row:3; }
   /* The member's selection follows the filters, above the list it was chosen from. */
   .page-grid[data-catalog-scope=member]>.catalog-selection { grid-row:2; }

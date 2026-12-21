@@ -190,6 +190,9 @@ test.describe('native narrow administrator details', () => {
     await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).toBeVisible();
     await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
     await expect(page.locator('[data-setup-selected-key="member-key"]').getByText('~/.codex/config.toml',{exact:true})).toBeVisible();
+    // A held key's files are written in the browser, so that mode is unavailable without scripting.
+    await expect(page.getByRole('group',{name:'配置方式',exact:true}).getByRole('button',{name:'已有密钥',exact:true})).toBeDisabled();
+    await expect(page.locator('[data-local-config-sync]')).toBeHidden();
     await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();
     await expect(page).not.toHaveURL(/task=/);
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
@@ -298,7 +301,7 @@ test('quota pending actions and stop-waiting reconcile the committed value once'
 
 test('account rows stay inside their collection at every width', async ({page}) => {
   await page.goto('/admin?view=people');
-  const rows = page.locator('.people-table tr[data-user-id]');
+  const rows = page.getByRole('table', {name: '账号', exact: true}).locator('tr[data-user-id]');
   await expect(rows.first()).toBeVisible();
   for (const width of [390,565,624,1000,1280]) {
     await page.setViewportSize({width,height:900});

@@ -416,8 +416,9 @@ describe("complete dashboard inventories", () => {
     expect(selected.querySelector('.key-state')?.getAttribute('data-key-state')).toBe(state);
     expect(Boolean(selected.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
     expect(Boolean(selected.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
-    expect(Object.fromEntries(new URL(selected.querySelector('a[role="button"][aria-pressed="true"]')!.getAttribute("href")!, "https://admin.example.test").searchParams))
-      .toEqual({ view: "people", person: "person-000", task: "configure-client", key: "key-000" });
+    // The selected key is the initial mode; a held key's files need scripts, so without them its choice is disabled.
+    const modes = [...selected.querySelectorAll('[aria-label="配置方式"] button')];
+    expect(modes.map(mode => [mode.getAttribute("aria-pressed"), mode.hasAttribute("disabled")])).toEqual([["true", true], ["false", true]]);
     // Only an expired key of an active account is answered with a fresh key for the same account.
     const next = [...selected.querySelectorAll("a[href]")].map(link => new URL(link.getAttribute("href")!, "https://admin.example.test")).find(url => url.searchParams.get("task") === "give-access");
     expect(Boolean(next)).toBe(state === "expired");

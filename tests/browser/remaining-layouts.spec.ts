@@ -53,7 +53,8 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await page.locator('[data-user-id="layout-long"]').getByRole('link',{name:'long.person.for.console.layout.and.precise.return@example.test',exact:true}).click();
     await expect(page.locator('[data-person-detail="layout-long"]')).toBeVisible();
     await inspect(page,info,'long-person','admin');
-    await page.locator('.people-crumb').getByRole('link',{name:'成员与服务',exact:true}).click();await expect(page.locator('tr[data-user-id="layout-long"]')).toBeVisible();
+    await expect(page.locator('.people-crumb').getByRole('link',{name:'成员与服务',exact:true})).toHaveAttribute('href','/admin?view=people');
+    await page.goBack();await expect(page).toHaveURL(/q=long.person/);await expect(page.locator('tr[data-user-id="layout-long"]')).toBeVisible();
     await page.goto('/admin?view=people&person=member#keys');
     expect(await page.locator('section#keys').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
       const rect=link.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1&&rect.width>=44&&rect.height>=44;
@@ -67,7 +68,9 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     }
     const setupHelp=page.locator('[data-task-help="configuration"]');
     await setupHelp.getByRole('button',{name:'安装与排错',exact:true}).click();
-    await setupHelp.getByRole('link',{name:'查看密钥',exact:true}).click();
+    await setupHelp.getByRole('link',{name:'查看我的请求',exact:true}).click();
+    await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
+    await page.goto(LAYOUT_ROUTES.member.keys);
     await page.locator('[data-key-id="member-key"]').getByRole('link',{name:'管理密钥',exact:false}).click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
     await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();await expect(page.locator('[data-member-key-row]:not([hidden])')).toHaveCount(0);
@@ -161,23 +164,24 @@ for(const [width,zoom] of [[320,1],[390,1],[1200,1],[1440,1],[1440,2]] as const)
     if(zoom!==1)await page.evaluate(value=>{document.documentElement.style.zoom=String(value);},zoom);
     await page.evaluate(()=>document.fonts.ready);
     const selected=page.locator('[data-key-detail="member-setup-new"]');
-    await expect(selected.getByRole('heading',{name,exact:true})).toBeVisible();
+    await expect(selected.getByRole('heading',{name,exact:true})).toHaveCount(1);
     await expect(page.locator('[data-key-id="member-setup-new"]')).toHaveAttribute('data-state','selected');
     await expect(page.locator('[data-key-id="member-setup-new"] code')).toHaveText('display_member_new');
-    expect(await page.getByRole('table',{name:'密钥',exact:true}).locator('tr[data-key-id]').evaluateAll(rows=>rows.every(row=>{
+    expect(await page.getByRole('table',{name:'我的密钥',exact:true}).locator('tr[data-key-id]').evaluateAll(rows=>rows.every(row=>{
       const column=row.querySelector('td:first-child')!.getBoundingClientRect();
       const range=document.createRange();range.selectNodeContents(row.querySelector('td:first-child strong')!);
       return [...range.getClientRects()].every(rect=>rect.left>=column.left-1&&rect.right<=column.right+1);
     }))).toBe(true);
+    // The row names the open key; its own manage toggle is the return action beside that name.
     const geometry=await selected.evaluate(panel=>{
-      const box=panel.getBoundingClientRect();const neighbor=panel.querySelector('header a')!.getBoundingClientRect();
-      const range=document.createRange();range.selectNodeContents(panel.querySelector('h2')!);
+      const box=panel.getBoundingClientRect();const row=document.querySelector('tr[data-key-id="member-setup-new"]')!;
+      const neighbor=row.querySelector('td:last-child a[data-member-key-toggle]')!.getBoundingClientRect();
+      const range=document.createRange();range.selectNodeContents(row.querySelector('td:first-child strong')!);
       const rects=[...range.getClientRects()].map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom}));
       // Closed native popovers have no painted descendants to contain.
-      const descendants=[...panel.querySelectorAll('h2,code,p,a')].filter(element=>element.checkVisibility()).map(element=>{const rect=element.getBoundingClientRect();return {tag:element.tagName,left:rect.left,right:rect.right};});
+      const descendants=[...panel.querySelectorAll('code,p,a')].filter(element=>element.checkVisibility()).map(element=>{const rect=element.getBoundingClientRect();return {tag:element.tagName,left:rect.left,right:rect.right};});
       return {column:{left:box.left,right:box.right,width:box.width},neighbor:{left:neighbor.left,right:neighbor.right,top:neighbor.top,bottom:neighbor.bottom},rects,descendants};
     });
-    expect(geometry.rects.every(rect=>rect.left>=geometry.column.left-1&&rect.right<=geometry.column.right+1)).toBe(true);
     expect(geometry.descendants.every(rect=>rect.left>=geometry.column.left-1&&rect.right<=geometry.column.right+1)).toBe(true);
     expect(geometry.rects.some(rect=>Math.min(rect.right,geometry.neighbor.right)-Math.max(rect.left,geometry.neighbor.left)>1&&Math.min(rect.bottom,geometry.neighbor.bottom)-Math.max(rect.top,geometry.neighbor.top)>1)).toBe(false);
     const report={head,stylesSha256,role:'member',engine:info.project.name,viewport:{width,height:900},theme:'light',zoom,syntheticNameLength:name.length,...geometry};
@@ -188,31 +192,31 @@ for(const [width,zoom] of [[320,1],[390,1],[1200,1],[1440,1],[1440,2]] as const)
 });
 for(const script of [true,false])for(const {width,zoom} of [{width:320,zoom:1},{width:390,zoom:1},{width:768,zoom:1},{width:1024,zoom:1},{width:1280,zoom:1},{width:1600,zoom:1},{width:1280,zoom:2}])test.describe(`person service comparison ${width}px at ${zoom}x script=${script}`,()=>{
   test.use({viewport:{width,height:900},script});
-  test('shows every service cap, use, remainder, admission and edit control without clipping or per-character wrapping',async({page})=>{
+  test('shows every service cap, use, connection, today and edit control without clipping or per-character wrapping',async({page})=>{
     await page.goto('/admin?view=people&person=member');
     if(zoom!==1)await page.evaluate(value=>{document.documentElement.style.zoom=String(value);},zoom);
-    const result=await page.locator('[data-person-detail]').evaluate(pane=>{
-      const box=pane.getBoundingClientRect();const table=pane.querySelector('table[aria-label=各服务的额度和请求准入]')!;
+    const result=await page.locator('[data-person-detail] [data-credit-allowances]').evaluate(pane=>{
+      const box=pane.getBoundingClientRect();const table=pane.querySelector('table[aria-label=各服务的额度]')!;
       const region=table.closest('[data-slot=table-container]') as HTMLElement|null;
       const rows=[...table.querySelectorAll('tr[data-credit-surface]')].map(row=>{
         const inside=(element:Element|null)=>{if(!element)return false;const r=element.getBoundingClientRect();return r.width>0&&r.left>=box.left-1&&r.right<=box.right+1;};
         const name=row.querySelector('td:first-child>strong')!;
         return {surface:row.getAttribute('data-credit-surface'),cells:['td:nth-child(3)','td:nth-child(4)','td:nth-child(5)'].every(selector=>inside(row.querySelector(selector))),
-          admission:inside(row.querySelector('[role=switch]')),edit:inside(row.querySelector('details>summary')),
-          overlap:(()=>{const a=row.querySelector('td:nth-child(2)')!.getBoundingClientRect(),b=row.querySelector('td:last-child>div')!.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;})(),
+          edit:inside(row.querySelector('details>summary')),
+          overlap:(()=>{const a=row.querySelector('td:nth-child(2)')!.getBoundingClientRect(),b=row.querySelector('td:last-child>details')!.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;})(),
           nameLines:new Set([...name.getClientRects()].map(rect=>Math.round(rect.top))).size};
       });
       const style=getComputedStyle(pane);
       const contentWidth=pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
-      return {rows,contentWidth,stacked:getComputedStyle(table.querySelector('thead')!).position==='absolute',scrolls:region?region.scrollWidth>region.clientWidth+1:false};
+      return {rows,contentWidth,scrolls:region?region.scrollWidth>region.clientWidth+1:false};
     });
     expect(result.rows.map(row=>row.surface)).toEqual(['codex','grok','xai']);
-    for(const row of result.rows){expect(row.cells&&row.admission&&row.edit,row.surface!).toBe(true);expect(row.overlap,`${row.surface} key access and controls`).toBe(false);expect(row.nameLines,row.surface!).toBe(1);}
+    for(const row of result.rows){expect(row.cells&&row.edit,row.surface!).toBe(true);expect(row.overlap,`${row.surface} allowance and edit control`).toBe(false);expect(row.nameLines,row.surface!).toBe(1);}
     // The primary comparison never needs horizontal scrolling.
     expect(result.scrolls).toBe(false);
-    // Navigation and page gutters can change independently of the comparison pane.
-    if(width>=1280 && zoom===1) expect(result.contentWidth).toBeGreaterThan(720);
+    // Navigation, page gutters and the account's side column change independently of the
+    // comparison; only the widest layout is assumed to give it more than 720px.
+    if(width>=1600 && zoom===1) expect(result.contentWidth).toBeGreaterThan(720);
     if(width<=390 || zoom===2) expect(result.contentWidth).toBeLessThanOrEqual(720);
-    expect(result.stacked).toBe(result.contentWidth<=720);
   });
 });

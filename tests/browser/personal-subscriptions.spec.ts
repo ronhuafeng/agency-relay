@@ -25,7 +25,7 @@ test("opens and cancels the member Codex authorization task, then recovers from 
   await connect.click();
   await callback.fill("http://localhost:1455/auth/callback");
   await page.getByRole("button", { name: "提交授权", exact: true }).click();
-  await expect(page.getByRole("link", { name: "返回我的订阅", exact: true })).toHaveAttribute("href", subscriptions);
+  await expect(page.getByRole("link", { name: "返回个人订阅", exact: true })).toHaveAttribute("href", subscriptions);
   await expect(callback).toHaveCount(0);
   expect(worker.requests.filter(r => r.method === "POST" && r.path.startsWith("/me/credentials/")).map(r => r.path))
     .toEqual(["/me/credentials/connect", "/me/credentials/cancel", "/me/credentials/connect", "/me/credentials/complete"]);

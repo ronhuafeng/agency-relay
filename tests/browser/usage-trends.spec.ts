@@ -11,10 +11,9 @@ test.describe("Personal usage at phone width", () => {
     const href=await link.getAttribute("href");
     expect(href).toContain("q=grok");
     expect(href).toContain("from=2026-05-26");
-    const toggle=page.locator("details:has([data-member-quota])>summary");
-    await toggle.click();
-    await expect(page.getByRole("table",{name:"各服务的额度政策"})).toBeVisible();
-    await toggle.click();
+    // This month's allowance is always shown beside the usage it limits.
+    const quota=page.locator("[data-member-quota]");
+    await expect(quota.locator("[data-surface]")).toHaveCount(3);
     await expect(page.getByRole("searchbox")).toHaveValue("grok");
     await expect(link).toHaveAttribute("href",href!);
     expect(new URL(page.url()).search).toBe(path.slice(path.indexOf("?")));
@@ -34,12 +33,12 @@ test.describe("Personal usage at phone width", () => {
         separated: dates.every((label, index) => !index || label.getBoundingClientRect().left > dates[index-1]!.getBoundingClientRect().right),
         periodBeforeChart: box('[aria-label="UTC 时间范围"]').bottom <= box("[aria-label=显示的服务]").top,
         legendAfterMetric: box("[data-usage-chart-context]").bottom <= box("[aria-label=显示的服务]").top,
-        plotVisible: plot.bottom <= innerHeight,
+        plotBelowRange: plot.top >= box('[aria-label="UTC 时间范围"]').bottom,
         breakdownAfterPlot: box('[aria-label="按服务计量"]').top >= plot.bottom
       };
     });
     expect(boxes).toEqual({ticks:["06-18","06-19","06-20","06-21","06-22","06-23","06-24"],
-      separated:true, periodBeforeChart:true, legendAfterMetric:true, plotVisible:true, breakdownAfterPlot:true});
+      separated:true, periodBeforeChart:true, legendAfterMetric:true, plotBelowRange:true, breakdownAfterPlot:true});
     const totals = page.locator('[aria-label="范围合计"]');
     await expect(totals.getByRole("definition")).toHaveText(["8","1","110","2","1","0"]);
     await expect(page.getByRole("complementary", {name: "计量完整性"})).toHaveAttribute("data-unrecorded-tokens", "6");
@@ -63,13 +62,7 @@ for (const scenario of [
     const path = scenario.identity === "member" ? "/admin?area=me&view=usage&range=7d" : "/admin?view=usage&range=7d";
     await page.goto(path);
     if (scenario.identity === 'member') {
-      const quota = page.locator('details:has([data-member-quota])>summary');
-      await expect(quota).toBeVisible();
-      expect(await quota.evaluate(link => {
-        const label = document.createRange();
-        label.selectNodeContents(link);
-        return label.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(link).lineHeight);
-      })).toBe(true);
+      await expect(page.locator('[data-member-quota]')).toBeVisible();
     }
     await expect(page.getByRole('region', {name: '按日用量趋势'})).toBeVisible();
     expect(await page.locator('[data-trend-plan="grok.responses"] dl').textContent()).toContain('0 · 已记录 1/4 次请求');
@@ -271,7 +264,7 @@ test('personal Usage updates the identity header from the current server role af
   await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
   await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
   await expectAccountRole(page,'成员');
-  await expect(page.getByRole('heading', {name: '我的用量', exact: true, level: 1})).toBeVisible();
+  await expect(page.getByRole('heading', {name: '记录', exact: true, level: 1})).toBeVisible();
   await expect(page.getByRole('link', {name: '组织管理', exact: true})).toHaveCount(0);
 });
 

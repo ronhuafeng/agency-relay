@@ -542,6 +542,8 @@ async function dashboardAfterMutation(
       const action = new URL(url);
       action.searchParams.set("person", flash.user_id);
       const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, now);
+      // The previous key's own page, whichever of its tasks the replacement was submitted from.
+      destination?.searchParams.delete("task");
       const previous = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.previous_key_id});
       flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null, task: null}, "keys") };
     }

@@ -7,10 +7,13 @@ test("one search finds accounts, connections and request records without selecti
   await form.getByRole("searchbox").fill("member");
   await form.getByRole("button",{name:"搜索"}).click();
   await expect(page.locator('main[data-dashboard-view="search"]')).toBeVisible();
-  for (const [label,view,name] of [["账号","people","q"],["上游连接","credentials","q"],["请求记录","requests","audit_request"]]) {
+  // Accounts and requests carry the query into their filtered list; the connection list has no
+  // text filter, so its link opens the whole list rather than inventing an unsupported field.
+  for (const [label,view,name] of [["账号","people","q"],["上游连接","credentials",null],["请求记录","requests","audit_request"]] as const) {
     const link=page.getByRole("link",{name:"查看全部"+label});
     const url=new URL((await link.getAttribute("href"))!,page.url());
-    expect(url.searchParams.get(name)).toBe("member");
+    if (name) expect(url.searchParams.get(name)).toBe("member");
+    else expect([...url.searchParams.keys()]).toEqual(["view"]);
     expect(url.searchParams.get("view")).toBe(view);
   }
   await page.getByRole("link",{name:/member@example.test/}).click();

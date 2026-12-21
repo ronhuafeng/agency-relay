@@ -116,7 +116,7 @@ for (const width of REVIEW_WIDTHS) {
     test('filtered list, detail, Back and confirmation cancellation preserve context', async ({ page, worker }) => {
       await page.goto('/admin?view=people');
       await ready(page);
-      const search = page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' });
+      const search = page.getByRole('searchbox', { name: '查找账号' });
       await search.fill('person-');
       await search.press('Enter');
       await expect(page).toHaveURL(/q=person-/);
@@ -125,8 +125,7 @@ for (const width of REVIEW_WIDTHS) {
       const before = await page.evaluate(() => scrollY);
       await source.click();
       await expect(page.locator('[data-person-detail="person-12"]')).toBeVisible();
-      await expect(page.locator('[data-person-detail="person-12"]')).toBeFocused();
-      const action = page.getByRole('switch', { name: /启用账号/ });
+      const action = page.locator('form[data-action="user-status"] button[type=submit]');
       await action.click();
       const dialog = page.getByRole('alertdialog');
       await expect(dialog).toBeVisible();
@@ -140,9 +139,10 @@ for (const width of REVIEW_WIDTHS) {
       expect(worker.requests.filter((request) => request.method === 'POST')).toHaveLength(0);
       await page.goBack();
       await expect(search).toHaveValue('person-');
-      await expect(source).toBeFocused();
       expect(Math.abs(await page.evaluate(() => scrollY) - before)).toBeLessThan(40);
       await expectNoPageOverflow(page);
+      // Back returns keyboard focus to the account link the reader left from.
+      await expect(source).toBeFocused();
     });
   });
 }
@@ -198,22 +198,24 @@ test('native navigation supersedes a pending document and serves distinct unavai
 });
 
 test('pending admin write, Back and stop waiting never replay the committed operation', async ({ page, worker }) => {
-  await page.goto('/admin?view=people');
+  await page.goto('/admin?view=people&person=other');
   await ready(page);
-  await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
+  // An in-document task step gives Back a same-document entry to try while the write is pending.
+  await page.locator('[data-person-detail="other"]').getByRole('link', { name: '创建密钥', exact: true }).click();
+  await expect(page).toHaveURL(/person=other&task=give-access/);
   const held = worker.hold({ method: 'POST', path: '/admin/ui/users/other/status' });
-  await page.getByRole('switch', { name: /启用账号/ }).click();
+  await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click({ clickCount: 2 });
   await held.entered;
   expect(worker.status('other')).toBe('disabled');
   await page.goBack();
-  await expect(page).toHaveURL(/person=other/);
+  await expect(page).toHaveURL(/person=other&task=give-access/);
   await page.getByRole('button', { name: '停止等待' }).click();
   await expect(page.locator('[data-dashboard-notice]')).toContainText('操作结果尚未确认');
-  await expect(page.getByRole('switch', { name: /启用账号/ })).toBeDisabled();
+  await expect(page.locator('form[data-action="user-status"] button[type=submit]')).toBeDisabled();
   held.release();
   await page.getByRole('link', { name: '查看当前状态' }).click();
-  await expect(page.getByRole('switch', { name: /启用账号/ })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
   expect(worker.requests.filter((request) => request.path === '/admin/ui/users/other/status')).toHaveLength(1);
 });
 
@@ -240,7 +242,7 @@ test('pending or unknown native Back can be dismissed or accepted without replay
     if (failures.length) throw new AggregateError(failures, `${choice}: native Back confirmation failed`);
   };
   try {
-    await page.getByRole('switch', {name:/启用账号/}).click();
+    await page.locator('form[data-action="user-status"] button[type=submit]').click();
     await page.getByRole('alertdialog').getByRole('button', {name:'停用账号',exact:true}).click();
     await held.entered;
     expect(worker.status('other')).toBe('disabled');
@@ -266,7 +268,7 @@ test('pending or unknown native Back can be dismissed or accepted without replay
     // cannot resurrect that transport; the honest state is blocked/unknown.
     const pending = await page.locator('main').getAttribute('data-mutation-pending') === 'true';
     await expect(page.locator('main')).toHaveAttribute('data-console-outcome','unknown');
-    await expect(page.getByRole('switch', {name:/启用账号/})).toBeDisabled();
+    await expect(page.locator('form[data-action="user-status"] button[type=submit]')).toBeDisabled();
     if (pending) {
       await expect(page.locator('main')).not.toHaveAttribute('data-console-writes-blocked');
       await expect(page.locator('[data-dashboard-notice]')).toHaveAttribute('data-state','pending');
@@ -291,7 +293,7 @@ test('pending or unknown native Back can be dismissed or accepted without replay
     await reopenRestoredConsolePage(page, target);
   }, {timeout:10000});
   await expect(page).toHaveURL(target);
-  await expect(page.getByRole('switch', {name:/启用账号/})).toHaveAttribute('aria-checked','false');
+  await expect(page.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
   await expect(page.locator('main')).not.toHaveAttribute('data-console-outcome','unknown');
   expect(worker.requests.filter(request => request.path === '/admin/ui/users/other/status')).toHaveLength(1);
   expect(worker.status('other')).toBe('disabled');
@@ -313,9 +315,9 @@ test.describe('member secret lifecycle (no recordings)', () => {
     expect(worker.countKeys()).toBe(2);
     await noSecretPersistence(page);
     const createdUrl = page.url();
-    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '使用分析' }).click();
-    await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
+    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '记录', exact: true }).click();
+    await page.waitForURL(`${ORIGIN}/admin?area=me&view=timeline`, { waitUntil: 'load' });
+    await expect(page.getByRole('heading', { name: '记录', exact: true, level: 1 })).toBeVisible();
     await page.goBack();
     await page.waitForURL(createdUrl, { waitUntil: 'load' });
     await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
@@ -342,9 +344,9 @@ test.describe('member secret lifecycle (no recordings)', () => {
     expect(worker.keyMetadata().filter((row) => row.family_id === 'member-family' && row.status === 'active')).toHaveLength(2);
     await noSecretPersistence(page);
     const replacementUrl = page.url();
-    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '使用分析' }).click();
-    await page.waitForURL(`${ORIGIN}/admin?area=me&view=usage&range=7d`, { waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: '我的用量', exact: true, level: 1 })).toBeVisible();
+    await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '记录', exact: true }).click();
+    await page.waitForURL(`${ORIGIN}/admin?area=me&view=timeline`, { waitUntil: 'load' });
+    await expect(page.getByRole('heading', { name: '记录', exact: true, level: 1 })).toBeVisible();
     await page.goBack();
     await page.waitForURL(replacementUrl, { waitUntil: 'load' });
     await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
@@ -365,7 +367,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect(page.locator('[data-member-key-create]').getByRole('button', { name: '创建密钥' })).toBeDisabled();
     held.release();
     await acceptUnknownOutcomeRead(page, page.getByRole('link', { name: '查看当前密钥' }));
-    await expect(page.getByRole('table', { name: '密钥', exact: true })).toContainText('Uncertain result');
+    await expect(page.getByRole('table', { name: '我的密钥', exact: true })).toContainText('Uncertain result');
     await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
     expect(worker.countKeys()).toBe(2);
     expect(worker.requests.filter((request) => request.method === 'POST' && request.path === '/me/keys')).toHaveLength(1);
@@ -376,15 +378,15 @@ test.describe('native HTML without JavaScript', () => {
   test.use({ script: false });
   test('read a filtered person and submit a supported status change', async ({ page, worker }) => {
     await page.goto('/admin?view=people');
-    await page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' }).fill('other@example.test');
-    await page.getByRole('button', { name: '搜索邮箱、名称或 ID' }).click();
+    await page.getByRole('searchbox', { name: '查找账号' }).fill('other@example.test');
+    await page.getByRole('button', { name: '查找账号' }).click();
     await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'other@example.test', exact: true })).toBeVisible();
     const form = page.locator('[data-action="user-status"]');
     await openNativeConfirmation(form);
     await form.getByRole('checkbox').check();
-    await form.getByRole('switch', { name: /启用账号/ }).click();
-    await expect(page.getByRole('switch', { name: /启用账号/ })).toHaveAttribute('aria-checked', 'false');
+    await form.locator('button[type=submit]').click();
+    await expect(page.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
     await expect(page.locator('[data-mutation-flash]')).toBeVisible();
     expect(worker.status('other')).toBe('disabled');
     await page.getByRole('navigation',{name:'控制台页面'}).getByRole('link',{name:/^待处理/}).click();

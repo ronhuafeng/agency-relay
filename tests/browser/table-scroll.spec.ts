@@ -28,7 +28,7 @@ for (const script of [true, false]) test.describe(`table keyboard access, script
     if (view === "requests") {
       const request = region.getByRole('link', {name: /^查看请求/}).first();
       await request.focus(); await page.keyboard.press('Enter');
-      await expect(page.getByRole('article')).toBeVisible();
+      await expect(page.locator('[data-request-detail]')).toBeVisible();
       await expect(region).toBeVisible();
       await expectNoPageOverflow(page);
     }

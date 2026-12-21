@@ -84,25 +84,25 @@ test.describe('member connection recovery',()=>{
     const service=await worker.seedDelegatedService();
     worker.setBoundCredentialStatus('reauth_required');
     await page.goto(`/me/service-accounts/${service}?view=home`);
-    const row=page.locator('[data-member-home] [data-surface=codex]');
+    const row=page.locator('[data-member-view="home"] [data-surface=codex]');
+    // No key exists and the default connection is unusable: no first-key action is offered.
     await expect(row).toHaveAttribute('data-service-reason','default-unavailable');
-    await expect(row.locator('[data-service-blocker]')).toBeVisible();
-    await expect(page.locator('p[data-service-blocker]')).toBeVisible();
     await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath('safe-member-connection-recovery.png'),fullPage:true,animations:'disabled'});
     await page.goto('/admin?area=me&view=home');
-    const own=page.locator('[data-member-home] [data-surface=codex]');
+    // An existing key's binding is unusable: the member is told, and is not sent to replace the key.
+    const own=page.locator('[data-member-view="home"] [data-surface=codex]');
     await expect(own).toHaveAttribute('data-service-reason','binding-unavailable');
-    await expect(own.locator('a[href="/admin?area=me&view=keys&key=member-key"]')).toBeVisible();
+    await expect(page.locator('[data-member-attention] [data-attention="service_unavailable"]')).toHaveCount(1);
+    await expect(own.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     worker.setBoundCredentialStatus('active');
     worker.failRead('defaults');
     await page.goto(`/me/service-accounts/${service}?view=home`);
     await expect(row).toHaveAttribute('data-service-reason','default-unknown');
-    const retry=row.getByRole('link',{name:'重新读取',exact:true});
-    await expect(retry).toBeVisible();
+    await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     expect(worker.readFailures('defaults')).toBeGreaterThan(0);
     worker.restoreRead('defaults');
-    await retry.click();
+    await page.reload();
     await expect(row).toHaveAttribute('data-service-reason','no-key');
     await row.getByRole('link',{name:/创建密钥/}).click();
     await expect(page).toHaveURL(new RegExp(`/me/service-accounts/${service}\\?view=keys&client=codex#member-key-form`));

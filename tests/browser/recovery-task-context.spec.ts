@@ -17,13 +17,13 @@ test('an email draft stays visible for its exact person and regains focus after 
   await expect(email).toBeFocused(); await expect(email).toHaveValue('unfinished.other@example.test');
   await form.getByRole('button',{name:'取消',exact:true}).click();
   await expect(trigger).toBeFocused(); await expect(page.locator('[data-task-draft-indicator]')).toBeVisible();
-  // Exact-person selection is an in-document task transition. Its draft is
-  // isolated from the other person and survives returning to this exact task.
-  await page.locator('[data-user-id="member"]').getByRole('link',{name:'member@example.test',exact:true}).click();
-  await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail','member');
-  await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
-  await expect(page.locator('form[action="/admin/ui/users/member/email"] input[name="email"]')).toHaveValue('');
+  // Opening another task on this person is an in-document transition; the draft survives
+  // returning to this exact person, and is never offered for another person.
+  await page.locator('[data-person-detail="other"]').getByRole('link',{name:'创建密钥',exact:true}).click();
+  await expect(page).toHaveURL(/person=other&task=give-access/);
+  await expect(page.locator('form[action="/admin/ui/users/member/email"]')).toHaveCount(0);
   await page.goBack();
+  await expect(page).not.toHaveURL(/task=/);
   await expect(form).toBeVisible(); await expect(email).toHaveValue('unfinished.other@example.test');
   await form.getByRole('button',{name:'放弃修改',exact:true}).click(); await expect(email).toHaveValue('');
   await form.getByRole('button',{name:'取消',exact:true}).click();
@@ -37,7 +37,7 @@ test('a stopped management wait remains unknown when the next foreground read re
   const target='/admin?view=people&person=other';
   await page.goto(target); await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const write=worker.hold({method:'POST',path:'/admin/ui/users/other/status'});
-  await page.getByRole('switch',{name:/启用账号/}).click();
+  await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click(); await write.entered;
   expect(worker.status('other')).toBe('disabled');
   await page.getByRole('button',{name:'停止等待',exact:true}).click();

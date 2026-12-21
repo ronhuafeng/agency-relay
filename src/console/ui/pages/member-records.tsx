@@ -44,9 +44,9 @@ function KeyFilter({ keys, selected, view, hidden }: { readonly keys: readonly {
 const DENIAL_HELP: Readonly<Record<string, string>> = {
   surface_credit_exhausted: "本月这个服务的额度已用完。之后的请求在到达上游前被 Relay 拒绝，不计额度。",
   surface_disabled: "这个服务没有对你开放。请求在到达上游前被 Relay 拒绝。",
-  scope_denied: "这把密钥不含这个服务。换用含这个服务的密钥，或签发一把新密钥。",
+  scope_denied: "这把密钥不含这个服务。换用含这个服务的密钥，或创建一把新密钥。",
   api_key_expired: "这把密钥已过期。更换密钥后，在使用它的地方换上新密钥。",
-  invalid_api_key: "这把密钥已撤销，不会恢复。签发一把新密钥。",
+  invalid_api_key: "这把密钥已撤销，不会恢复。创建一把新密钥。",
   user_inactive: "账号已停用。只有管理员能重新启用。",
   reauth_required: "密钥使用的团队连接需要管理员重新连接。这不是你的密钥或客户端的问题。",
   credential_inactive: "密钥使用的连接现在不可用，需要管理员处理。",

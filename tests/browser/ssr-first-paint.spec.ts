@@ -80,7 +80,8 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
         if (view.includes('task=configure-client')) {
           // Only the enabled client picker proves the configuration workbench was enhanced.
           await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
-        } else await page.waitForFunction(() => document.querySelector('#console-dialog-root') !== null
+        } else if (identity === 'member') await expect(page.locator('[data-member-keys-enhanced="true"]')).toBeAttached();
+        else await page.waitForFunction(() => document.querySelector('#console-dialog-root') !== null
           && typeof history.state?.relayEntry === 'string');
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         const after = await geometry(page); valid(after);
@@ -145,4 +146,31 @@ test('a failed stylesheet does not leave runtime startup waiting forever', async
   await page.route('**/admin/console-*.css', route => route.abort('failed'));
   await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
   await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
+});
+
+// Native confirmations are the fallback for the runtime that replaces them: hidden from first
+// paint while scripting can enhance the page, shown when scripting is off or the runtime fails.
+const CONFIGURE_TASK = '/admin?view=people&person=member&key=member-key&task=configure-client';
+const visiblePrompts = (page: import('@playwright/test').Page) => page.locator('main [data-confirmation-prompt]:visible');
+test.describe('native confirmation fallback', () => {
+  test('is hidden after the runtime loads', async ({page}) => {
+    await page.goto(CONFIGURE_TASK);
+    // The held-key mode is enabled only by the runtime.
+    await expect(page.getByRole('group', {name: '配置方式', exact: true}).getByRole('button', {name: '已有密钥', exact: true})).toBeEnabled();
+    await expect(page.locator('html')).not.toHaveAttribute('data-runtime', 'failed');
+    await expect(visiblePrompts(page)).toHaveCount(0);
+  });
+  test('is shown when the runtime cannot load', async ({page}) => {
+    await page.route('**/*.js', route => route.abort());
+    await page.goto(CONFIGURE_TASK);
+    await expect(page.locator('html')).toHaveAttribute('data-runtime', 'failed');
+    await expect(visiblePrompts(page).first()).toBeVisible();
+  });
+  test.describe('without scripting', () => {
+    test.use({script: false});
+    test('is shown', async ({page}) => {
+      await page.goto(CONFIGURE_TASK);
+      await expect(visiblePrompts(page).first()).toBeVisible();
+    });
+  });
 });

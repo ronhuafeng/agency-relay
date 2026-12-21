@@ -14,9 +14,9 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
   test('opens task help with keyboard and returns to the same account without privileged documentation', async ({page, worker}) => {
     await page.goto('/admin?area=me&view=keys');
     await page.locator('[data-key-id="member-key"]').getByRole('link',{name:/配置客户端：/}).click();
-    await page.waitForURL('/admin?area=me&view=keys&key=member-key&client=codex', {waitUntil: 'load'});
+    await page.waitForURL('/admin?area=me&view=keys&key=member-key&client=codex#member-client-setup', {waitUntil: 'load'});
     await expect(page.getByRole("tab")).toHaveCount(1);
-    await expect(page.getByRole("region",{name:"配置已有密钥"})).toBeVisible();
+    await expect(page.locator('#member-client-setup').getByText('member workstation',{exact:true})).toBeVisible();
     await page.goto('/admin?area=me&view=keys&client=codex');
     const configuration = page.locator('[data-task-help="configuration"]');
     const files = buildClientSetupFiles({token: CLIENT_SETUP_TOKEN_PLACEHOLDER, scopes: Object.values(PRODUCT_ACCESS).map(item => item.grant)});
@@ -38,10 +38,13 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
     await expect(page.getByRole('button', {name:'安装与排错',exact:true})).toHaveCount(1);
     await recovery.getByRole('button', {name:'安装与排错',exact:true}).focus(); await page.keyboard.press('Enter');
     expect(await recovery.locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual([
-      '/admin?area=me&view=keys','/admin?area=me&view=usage',
+      '/admin?area=me&view=requests','/admin?area=me&view=usage',
       `/admin?area=me&view=keys&client=${script ? files.at(-1)!.client : "codex"}#member-key-form`
     ]);
-    await recovery.getByRole('link', {name: '查看密钥', exact: true}).click();
+    await recovery.getByRole('link', {name: '查看我的请求', exact: true}).click();
+    await page.waitForURL(/\/admin\?area=me&view=requests$/, {waitUntil: 'load'});
+    await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
+    await page.getByRole('navigation', {name: '成员页面'}).getByRole('link', {name: '设置', exact: true}).click();
     await page.waitForURL(/\/admin\?area=me&view=keys$/, {waitUntil: 'load'});
     await expect(page.locator('[data-key-id="member-key"]')).toBeVisible();
     await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
@@ -126,8 +129,8 @@ for (const owner of ['personal','delegated','administrator'] as const) test(`loc
 test.describe('member service configuration context',()=>{
  test.use({identity:'member',viewport:{width:390,height:900},colorScheme:'dark'});
  test('keeps a service choice and asks on a generic entry',async({page,worker})=>{
-  await page.goto('/admin?area=me&view=home');
-  await page.locator('[data-surface="codex"]').getByRole('link',{name:/配置客户端：/}).click();
+  await page.goto('/admin?area=me&view=keys');
+  await page.locator('[data-key-id="member-key"]').getByRole('link',{name:/配置客户端：/}).click();
   expect(new URL(page.url()).searchParams.get('client')).toBe('codex');
   await expect(page.getByRole('tab',{name:'Codex CLI',exact:true})).toHaveAttribute('aria-selected','true');
   await page.goto('/admin?area=me&view=keys&client=grok');
@@ -153,7 +156,7 @@ for (const script of [true, false]) test.describe(`confirmation consequence help
     if (script) {
       await expect(page.locator('main [data-confirmation-prompt]:visible')).toHaveCount(0);
       await expect(page.locator('main').getByRole('button', {name: '操作影响', exact: true})).toHaveCount(0);
-      await status.getByRole('switch').click();
+      await status.locator('button[type=submit]').click();
       const dialog = page.getByRole('alertdialog');
       await expect(dialog).toContainText(consequence!);
       await expect(dialog.locator('[data-confirmation-details]')).toHaveText(details!);
