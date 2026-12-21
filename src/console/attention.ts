@@ -1,6 +1,6 @@
 import { projectStoredState } from "./auth-management";
 import type { CapabilitySource, CredentialStatus } from "../auth/credential-policy";
-import { defaultCredentialProbe, readServiceAvailability } from "../auth/credential-defaults";
+import { readServiceAvailability } from "../auth/credential-defaults";
 import { egressProxyReady } from "../egress/fetch";
 import { effectiveEgress, policySnapshot } from "../egress/settings";
 import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
@@ -162,8 +162,15 @@ async function connectionItem(env: Env, row: CredentialRow, condition: Attention
   };
 }
 
+/**
+ * Stored state only: the navigation counts attention on every page, so this read never asks a token
+ * authority for a fresh token. A failing refresh already lands in the credential's stored status
+ * through its system event.
+ */
+const STORED_STATE = async () => undefined;
+
 async function serviceItems(env: Env) {
-  const services = await readServiceAvailability(env, defaultCredentialProbe(env));
+  const services = await readServiceAvailability(env, STORED_STATE);
   return {
     items: services.filter(service => !service.available).map((service): AttentionItem => ({
       id: `service:${service.surface}:no_usable_default`, object: { type: "service", id: service.surface },
