@@ -390,10 +390,9 @@ describe("complete dashboard inventories", () => {
   it("preserves expiry, revocation and disabled-person meanings regardless of key filters", async () => {
     const f = inventoryFixture();
     f.key("expired", "person-098", "codex");
-    f.key("invalid-expiry", "person-098", "grok");
+    f.key("live", "person-098", "grok");
     f.key("revoked", "person-098", "xai");
     f.db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='expired'").run("2026-09-12T12:00:00.000Z");
-    f.db.sqlite.prepare("UPDATE api_keys SET expires_at='invalid' WHERE id='invalid-expiry'").run();
     f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-09-12T12:00:00.000Z' WHERE id='revoked'").run();
     const { html } = await f.render("view=people&person=person-098&key_q=absent");
     expect(html).toContain('data-access-client="codex" data-access-state="expired"');
@@ -451,7 +450,7 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     f.enableCodexSetup();
     if (state === "paused") f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='person-000'").run();
-    if (state === "expired") f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-000'").run();
+    if (state === "expired") f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2020-01-01T00:00:00.000Z' WHERE id='key-000'").run();
     if (state === "revoked") f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-09-12T12:00:00.000Z' WHERE id='key-000'").run();
     const { html } = await f.render("view=setup&person=person-000&key=key-000");
     const doc = new JSDOM(html).window.document;

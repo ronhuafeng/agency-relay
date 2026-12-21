@@ -61,6 +61,8 @@ export function normalizeKeyName(value: unknown): string {
   return name;
 }
 
+/** The expiry a key is stored with: any parseable future instant within policy, written
+ * in the one canonical form (`toISOString`) that `api_keys.expires_at` accepts. */
 export function resolveKeyExpiry(value: string | null | undefined, now: Date): string {
   if (value === undefined || value === null || value.trim() === "") {
     return new Date(now.getTime() + DEFAULT_EXPIRY_DAYS * DAY_MS).toISOString();
@@ -75,7 +77,7 @@ export function resolveKeyExpiry(value: string | null | undefined, now: Date): s
   if (instant > now.getTime() + MAX_EXPIRY_DAYS * DAY_MS) {
     throw new HttpError(400, "Expiry cannot be more than 365 days from issuance.", "invalid_request_error", "expiry_too_far");
   }
-  return value;
+  return new Date(instant).toISOString();
 }
 
 export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(), ownerStatus?: string | null): PublicApiKey {

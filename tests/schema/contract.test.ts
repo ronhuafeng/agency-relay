@@ -68,6 +68,21 @@ describe("current D1 schema", () => {
     expect(() => db.prepare("UPDATE api_keys SET status = 'active' WHERE id = 'key'").run()).toThrow();
   });
 
+  it.each(["2027-01-01T00:00:00Z", "2027-01-01T08:00:00+08:00", "2027-01-01", "invalid"])(
+    "refuses a key expiry %s that is not canonical UTC", (expiry) => {
+      const { sqlite: db, close } = createTestD1();
+      onTestFinished(close);
+      db.exec(`INSERT INTO users (id, email, status, account_kind, created_at, updated_at)
+        VALUES ('usr', 'user@example.com', 'active', 'human', 't', 't');`);
+      const insert = db.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, expires_at, created_at)
+        VALUES (?, 'usr', ?, 'hash', ?, 't')`);
+      expect(() => insert.run("noncanonical", "prefix-a", expiry)).toThrow(/CHECK constraint failed/);
+      insert.run("canonical", "prefix-b", "2027-01-01T00:00:00.000Z");
+      expect(() => db.prepare("UPDATE api_keys SET expires_at = ? WHERE id = 'canonical'").run(expiry))
+        .toThrow(/CHECK constraint failed/);
+      expect(db.prepare("SELECT expires_at FROM api_keys").all()).toEqual([{ expires_at: "2027-01-01T00:00:00.000Z" }]);
+    });
+
   it("accounts video start and terminal usage exactly once through schema triggers", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);

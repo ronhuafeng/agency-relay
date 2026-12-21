@@ -7,7 +7,6 @@ import { operatorAuditStatement } from "./audit";
 import { generateId, nowIso } from "../crypto";
 import { HttpError, userInactive } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
-import { keyIsLive } from "./key-state";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { ApiKeyRow } from "./types";
 import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
@@ -83,7 +82,6 @@ export async function insertBoundApiKey(
   };
   row.family_id = input.family_id || `family:${row.id}`;
   const grants = JSON.stringify(row.scopes);
-  const snapshot = await liveKeySnapshot(env, row.user_id, now);
   const copySource = input.copy_bindings_from_api_key_id;
   const client = personal !== undefined || copySource ? CODEX_OAUTH.clientId : null;
   const sharedCodex = personal === undefined && !copySource
@@ -107,38 +105,7 @@ export async function insertBoundApiKey(
          ))
          AND ${selectedCodexGuard}
          AND ${copyGuard}
-         AND EXISTS (
-           SELECT 1 FROM (SELECT ? AS payload) AS observed
-           WHERE NOT EXISTS (
-             SELECT 1 FROM api_keys AS current
-             WHERE current.user_id = ? AND current.status = 'active'
-               AND NOT EXISTS (
-                 SELECT 1 FROM json_each(observed.payload) AS captured
-                 WHERE json_extract(captured.value, '$.id') = current.id
-                   AND json_extract(captured.value, '$.family_id') IS current.family_id
-                   AND json_extract(captured.value, '$.expires_at') IS current.expires_at
-               )
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM json_each(observed.payload) AS captured
-             WHERE NOT EXISTS (
-               SELECT 1 FROM api_keys AS current
-               WHERE current.user_id = ? AND current.status = 'active'
-                 AND current.id = json_extract(captured.value, '$.id')
-             )
-           )
-           AND (
-             EXISTS (SELECT 1 FROM json_each(observed.payload) AS captured
-               WHERE json_extract(captured.value, '$.live') = 1
-                 AND json_extract(captured.value, '$.family_id') = ?)
-             OR (SELECT COUNT(DISTINCT json_extract(captured.value, '$.family_id'))
-                 FROM json_each(observed.payload) AS captured
-                 WHERE json_extract(captured.value, '$.live') = 1) < ${KEY_FAMILY_CAP}
-           )
-           AND (SELECT COUNT(*) FROM json_each(observed.payload) AS captured
-                WHERE json_extract(captured.value, '$.live') = 1
-                  AND json_extract(captured.value, '$.family_id') = ?) < ${FAMILY_LIVE_SECRET_CAP}
-         )
+         AND ${liveCapacitySql()}
          AND NOT EXISTS (
            SELECT 1 FROM json_each(?) AS surface
            WHERE NOT ${sqlSurfaceEntitled("surface.value")}
@@ -151,7 +118,7 @@ export async function insertBoundApiKey(
       input.copy_bindings_from_api_key_id ?? null, input.copy_bindings_from_api_key_id ?? null, row.user_id,
       ...(personal !== undefined ? [personal, personalOwner, client] : sharedCodex !== undefined ? [sharedCodex] : []),
       ...(copySource ? copiedBindingsValues(copySource, grants, personalOwner) : []),
-      JSON.stringify(snapshot), row.user_id, row.user_id, row.family_id, row.family_id,
+      ...liveCapacityValues(row.user_id, row.family_id, timestamp),
       grants, row.user_id
     );
   const statements: D1PreparedStatement[] = [insert, input.audit(row.id)];
@@ -284,12 +251,24 @@ export function keyCapacityBlocker(liveFamilies: readonly string[], familyId: st
   return null;
 }
 
-interface KeyCapacityRow { id: string; family_id: string; expires_at: string }
-/** Use the authentication parser, not SQLite's narrower date parser. No secrets. */
-async function liveKeySnapshot(env: Env, userId: string, now: Date): Promise<Array<KeyCapacityRow & {live: boolean}>> {
-  const rows = await env.DB.prepare("SELECT id, family_id, expires_at FROM api_keys WHERE user_id = ? AND status = 'active'")
-    .bind(userId).all<KeyCapacityRow>();
-  return (rows.results ?? []).map(row => ({...row, live: keyIsLive({status: "active", expires_at: row.expires_at}, now.getTime())}));
+/** A live key: not revoked and not yet expired at `?now` (canonical ISO compares as text). */
+const LIVE_KEY_SQL = "user_id = ? AND status = 'active' AND expires_at > ?";
+
+/** The issuance statement's capacity condition: one more live secret in the family fits
+ * both limits. Read in the committing statement, so concurrent issuance cannot exceed them. */
+function liveCapacitySql(): string {
+  return `(EXISTS (SELECT 1 FROM api_keys WHERE ${LIVE_KEY_SQL} AND family_id = ?)
+      OR (SELECT COUNT(DISTINCT family_id) FROM api_keys WHERE ${LIVE_KEY_SQL}) < ${KEY_FAMILY_CAP})
+    AND (SELECT COUNT(*) FROM api_keys WHERE ${LIVE_KEY_SQL} AND family_id = ?) < ${FAMILY_LIVE_SECRET_CAP}`;
+}
+
+function liveCapacityValues(userId: string, familyId: string, now: string): unknown[] {
+  return [userId, now, familyId, userId, now, userId, now, familyId];
+}
+
+async function liveKeyFamilies(env: Env, userId: string, now: string): Promise<string[]> {
+  const rows = await env.DB.prepare(`SELECT family_id FROM api_keys WHERE ${LIVE_KEY_SQL}`).bind(userId, now).all<{ family_id: string }>();
+  return (rows.results ?? []).map(row => row.family_id);
 }
 
 async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sourceId?: string, personal?: string): Promise<Error> {
@@ -310,8 +289,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
     try { await assertCopiedBindingsUsable(env, sourceId, row.scopes, actor, row.user_id); }
     catch (error) { return error instanceof Error ? error : new Error("Replacement bindings unavailable"); }
   }
-  const live = (await liveKeySnapshot(env, row.user_id, new Date(row.created_at))).filter(key => key.live);
-  const blocker = keyCapacityBlocker(live.map(key => key.family_id), row.family_id ?? null);
+  const blocker = keyCapacityBlocker(await liveKeyFamilies(env, row.user_id, row.created_at), row.family_id ?? null);
   if (blocker === "key_family_overlap") {
     return new HttpError(409, "Finish or cancel the current replacement before starting another.", "invalid_request_error", "key_family_overlap");
   }

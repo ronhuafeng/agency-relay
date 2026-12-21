@@ -523,14 +523,14 @@ describe("admin pages, credentials, and audit", () => {
     const user = await createUser(fixture, "expired-replacement@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedCredential(fixture);
-    await fixture.env.DB.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").bind("2020-01-01T00:00:00Z", key.key.id).run();
+    await fixture.env.DB.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").bind("2020-01-01T00:00:00.000Z", key.key.id).run();
     const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1"}));
     expect(response.status).toBe(200);
     const html=await response.text();
     expect(html.includes('data-replacement-overlap="false"')).toBe(true);
     expect(html.includes("不会因为这次更换恢复有效")).toBe(true);
     expect(html.includes("在到期或撤销前仍然有效")).toBe(false);
-    expect(fixture.db.apiKeys.get(key.key.id)?.expires_at).toBe("2020-01-01T00:00:00Z");
+    expect(fixture.db.apiKeys.get(key.key.id)?.expires_at).toBe("2020-01-01T00:00:00.000Z");
     expect([...fixture.db.apiKeys.values()].filter(candidate=>candidate.user_id===user.user.id)).toHaveLength(2);
   });
 

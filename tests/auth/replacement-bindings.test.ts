@@ -16,7 +16,7 @@ function seed(db: ReturnType<typeof createTestD1>, surfaces: readonly Surface[])
   seedCredential(db,{id:"codex-account",label:"Synthetic",expires_at:"2020-01-01T00:00:00Z",at:"t"});
   seedCredential(db,{id:"grok-account",capability_source:"grok",label:"Synthetic",expires_at:"2020-01-01T00:00:00Z",at:"t"});
   db.sqlite.exec(`INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok-account','t');`);
-  seedKey(db,{id:"source",user_id:"owner",key_prefix:"display-source",key_hash:"invalid-hash",name:"Work",family_id:"family:source",expires_at:"2026-12-01T00:00:00Z",at:"t",
+  seedKey(db,{id:"source",user_id:"owner",key_prefix:"display-source",key_hash:"invalid-hash",name:"Work",family_id:"family:source",expires_at:"2026-12-01T00:00:00.000Z",at:"t",
     bindings:Object.fromEntries(surfaces.map(surface=>[`surface:${surface}`,surface==="codex"?"codex-account":"grok-account"]))});
 }
 function assertNoIssuance(db: ReturnType<typeof createTestD1>) {
