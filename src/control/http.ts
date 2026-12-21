@@ -2,7 +2,7 @@ import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
 import { authorizeConsole } from "../console/http";
 import { assertConsoleReadAuthority } from "../console/read-authority";
 import { routeDashboardUiMutation } from "../console/mutations";
-import { isDashboardRoute, isAdminDashboardPage } from "../console/request";
+import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
@@ -28,15 +28,16 @@ import { queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, ME
 import { listCredentials, publicCredential, requireCredential, sharedCredentialSource } from "../auth/credentials";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
-import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
+import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, publicInternalError, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
-  // Every console document is one bounded read whatever the caller's Accept header:
-  // the document is HTML either way, and each failure names its view and stage.
+  // Every console document is one bounded read whatever the caller's Accept header,
+  // so each failure names its view and stage. A caller that did not ask for HTML
+  // keeps the JSON internal error, referenced by the same read ID.
   if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST
     && (isAdminDashboardPage(url, env) || serviceDocumentId(url.pathname) !== null)) {
     const read = new ConsoleRead(request.signal, dashboardReadView(url));
@@ -45,6 +46,7 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
       // No previous page or principal may escape if the final authority read failed.
       if (error instanceof HttpError) throw error;
       read.failure("console_read_failed", error);
+      if (!wantsHtml(request)) throw publicInternalError(read.id);
       return consoleReadFailure(url, read.id);
     }
   }

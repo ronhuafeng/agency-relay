@@ -94,8 +94,10 @@ export function errorResponse(error: unknown, requestId?: string): Response {
 const PUBLIC_INTERNAL_MESSAGE = "An internal error occurred";
 const PUBLIC_INTERNAL_CODE = "internal_error";
 
-export function publicInternalError(): HttpError {
-  return new HttpError(500, PUBLIC_INTERNAL_MESSAGE, "server_error", PUBLIC_INTERNAL_CODE);
+/** With a reference, the response names the Relay-issued ID of the event that recorded the failure. */
+export function publicInternalError(reference?: string): HttpError {
+  return new HttpError(500, PUBLIC_INTERNAL_MESSAGE, "server_error", PUBLIC_INTERNAL_CODE,
+    reference ? { headers: new Headers({ "x-relay-error-id": reference }) } : {});
 }
 
 export function routeNotFound(): HttpError {
