@@ -37,6 +37,14 @@ excludes account identifiers, query values and exception text.
   page shown after a write, or an organization task. The retry excludes provider
   operations, write handlers and rendering. Each authority check uses its
   current time.
+- `console_read_degraded` records an optional read that a page shows as unknown
+  instead of failing the document: the member access facts on personal home,
+  keys and setup and the organization setup view (`keys`, `task_evidence`,
+  `quotas`, `defaults`, `bindings`, `credential_metadata`, `xai_access`,
+  `personal_connections`), and the personal home's `delegated_services` and
+  `runtime_installations`. It carries `request_id`, `view`, `read` and
+  `error_kind`, once per read name per document. Such a document still answers
+  200, so an overload behind an "unknown" is visible only through this event.
 
 `error_kind` is derived from the exception without copying it:
 

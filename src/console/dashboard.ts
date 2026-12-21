@@ -82,7 +82,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   const trace = read ?? new ConsoleRead(undefined, view);
   trace.stage = "view";
   try {
-    const load = () => loadDashboard(input, page, location);
+    const load = () => loadDashboard(input, page, location, trace);
     // Every view except these two reads only D1. Never replay a provider snapshot
     // (credentials), a Durable Object (runtime), a mutation response, a task or the
     // whole document handler.

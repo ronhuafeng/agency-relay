@@ -6,6 +6,7 @@ import type { UsageTrendsModel } from "./ui/usage-trends";
 import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
 import { listXaiAccess } from "../auth/xai-access";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
+import type { ConsoleRead } from "./read-recovery";
 import { DASHBOARD_PEOPLE_PAGE_SIZE, type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
@@ -228,7 +229,7 @@ export type AdminDashboardPageModel =
   | AdminDashboardControlAuditModel;
 
 
-export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, location: AdminLocation): Promise<AdminDashboardPageModel> {
+export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, location: AdminLocation, trace?: ConsoleRead): Promise<AdminDashboardPageModel> {
   const view = base.view;
   const {query} = location;
   const requestedPerson = query.person ?? null, requestedKey = query.key ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
@@ -416,7 +417,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     ]);
     const [users, access] = await Promise.all([
       dashboardKeyOwners(input.env, [...new Set([...keyPage.rows.map(key => key.user_id), ...(selectedKey ? [selectedKey.user_id] : [])])]),
-      selectedKey ? readMemberAccess(input.env, selectedKey.user_id, input.now) : null
+      selectedKey ? readMemberAccess(input.env, selectedKey.user_id, input.now, false, (read, error) => trace?.degraded(read, error)) : null
     ]);
     const fact = access?.keys.known ? access.keys.value.find(entry => entry.key.id === selectedKey?.id) : null;
     const ownerManaged = selectedKey?.personal_codex_bound === 1;

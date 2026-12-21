@@ -49,9 +49,10 @@ const surfaces: MemberSurface[] = CREDIT_SURFACE_IDS;
 const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surface}`;
 const surfaceOf = (scope: string): MemberSurface | null => surfaces.find(surface => scope === grant(surface)) ?? null;
 const unknown = { known: false } as const;
-async function read<T>(operation: () => Promise<T>): Promise<ReadFact<T>> {
-  try { return { known: true, value: await operation() }; } catch { return unknown; }
-}
+/** The optional reads a member page shows as unknown instead of failing the document. */
+export type MemberAccessRead = "keys" | "task_evidence" | "quotas" | "defaults" | "bindings" | "credential_metadata" | "xai_access" | "personal_connections";
+/** Records that an optional read failed and the page shows it as unknown (ConsoleRead.degraded). */
+export type DegradedRead = (read: MemberAccessRead, error: unknown) => void;
 function entitlement(state: SurfaceCreditState | undefined): Entitlement {
   if (!state) return "unknown";
   if (state.mode === "disabled") return "disabled";
@@ -61,17 +62,21 @@ function entitlement(state: SurfaceCreditState | undefined): Entitlement {
 /** No provider requests or token refreshes. Each independent read owns its failure.
  * `personalCodex` reports whether the owner holds a usable personal Codex connection;
  * the caller reads it with the page facts that list those connections. */
-export async function readMemberAccess(env: Env, userId: string, now: Date, personalCodex: boolean | Promise<boolean> = false): Promise<MemberAccessModel> {
+export async function readMemberAccess(env: Env, userId: string, now: Date, personalCodex: boolean | Promise<boolean> = false,
+  degraded: DegradedRead = () => {}): Promise<MemberAccessModel> {
+  async function read<T>(name: MemberAccessRead, operation: () => Promise<T>): Promise<ReadFact<T>> {
+    try { return { known: true, value: await operation() }; } catch (error) { degraded(name, error); return unknown; }
+  }
   // The task-evidence read is scoped to this account's own keys, so it starts with the
   // inventory instead of waiting for it; it is used only when that inventory has keys.
   const [inventory, verification, quotas, defaults, bindings, personal] = await Promise.all([
-    read(() => listMemberKeys(env, userId, now)),
-    read(() => queryClientVerification(env, userId)),
-    read(() => listSurfaceCreditStates(env, now, userId)),
-    read(() => listCredentialDefaults(env)),
-    read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
+    read("keys", () => listMemberKeys(env, userId, now)),
+    read("task_evidence", () => queryClientVerification(env, userId)),
+    read("quotas", () => listSurfaceCreditStates(env, now, userId)),
+    read("defaults", () => listCredentialDefaults(env)),
+    read("bindings", async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
       FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id WHERE k.user_id = ?`).bind(userId).all<BindingRow>()).results),
-    Promise.resolve(personalCodex).catch(() => false)
+    Promise.resolve(personalCodex).catch((error: unknown) => { degraded("personal_connections", error); return false; })
   ]);
   // Cache credential metadata by credential across old bindings and defaults.
   // A failed ChatGPT read cannot erase a known Grok key or its revoke/rename controls.
@@ -80,7 +85,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
   function permission(credentialId: string): Promise<ReadFact<boolean>> {
     let pending = permissions.get(credentialId);
     if (!pending) {
-      pending = read(() => hasXaiAccess(env, userId, credentialId));
+      pending = read("xai_access", () => hasXaiAccess(env, userId, credentialId));
       permissions.set(credentialId, pending);
     }
     return pending;
@@ -90,7 +95,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     const key = `${source}:${id}`;
     let pending = credentials.get(key);
     if (!pending) {
-      pending = read(async () => {
+      pending = read("credential_metadata", async () => {
         // One statement: a personal connection is usable only by its owner's current client.
         const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state,
             kind = 'personal' AND EXISTS (SELECT 1 FROM usable_personal_codex_connections WHERE credential_id = c.id AND owner_user_id = ?3 AND client_id = ?4) AS usable
