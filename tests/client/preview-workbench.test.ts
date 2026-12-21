@@ -8,7 +8,7 @@ let dom: JSDOM | undefined;
 afterEach(() => {dom?.window.close(); dom = undefined;});
 
 async function workbench() {
-  dom = new JSDOM(html, {url:"http://localhost/__preview?role=admin&scene=populated&page=credit-policy&width=768&theme=light", runScripts:"outside-only"});
+  dom = new JSDOM(html, {url:"http://localhost/__preview?role=admin&scene=populated&page=people&width=768&theme=light", runScripts:"outside-only"});
   const window = dom.window;
   const requests: {input: Record<string, unknown>; finish: (ok?: boolean) => void}[] = [];
   window.setInterval = (() => 1) as typeof window.setInterval;
@@ -20,7 +20,7 @@ async function workbench() {
   await vi.waitFor(() => expect(requests).toHaveLength(1));
   requests[0]!.finish();
   const frame = window.document.querySelector<HTMLIFrameElement>("#preview")!;
-  await vi.waitFor(() => expect(frame.src).toContain("view=credit-policy"));
+  await vi.waitFor(() => expect(frame.src).toContain("view=people"));
   frame.dispatchEvent(new window.Event("load"));
   const select = (id: string, value: string) => {
     const radio = window.document.querySelector<HTMLInputElement>(`input[name="${id}"][value="${value}"]`);
@@ -33,37 +33,37 @@ async function workbench() {
 
 it("keeps the latest page while a previous configuration or frame is still loading", async () => {
   const {window, requests, frame, select} = await workbench();
-  select("page", "routes");
+  select("page", "catalog");
   select("theme", "dark");
   frame.dispatchEvent(new window.Event("load"));
-  expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("routes");
+  expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("catalog");
   await vi.waitFor(() => expect(requests).toHaveLength(2));
   expect(requests[1]!.input.theme).toBe("light");
   requests[1]!.finish();
   await vi.waitFor(() => expect(requests).toHaveLength(3));
   expect(requests[2]!.input.theme).toBe("dark");
   // The superseded result cannot navigate the iframe or change the selected page.
-  expect(frame.src).toContain("view=credit-policy");
+  expect(frame.src).toContain("view=people");
   requests[2]!.finish();
-  await vi.waitFor(() => expect(frame.src).toContain("view=routes"));
+  await vi.waitFor(() => expect(frame.src).toContain("view=catalog"));
   frame.dispatchEvent(new window.Event("load"));
-  expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("routes");
-  expect(window.location.search).toContain("page=routes");
+  expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("catalog");
+  expect(window.location.search).toContain("page=catalog");
   expect(window.location.search).toContain("theme=dark");
 });
 
 it("retains a failed configuration choice and lets the next load recover", async () => {
   const {window, requests, frame, select} = await workbench();
-  select("page", "control-audit");
+  select("page", "timeline");
   await vi.waitFor(() => expect(requests).toHaveLength(2));
   requests[1]!.finish(false);
   await vi.waitFor(() => expect(window.document.getElementById("status")!.textContent).toContain("加载失败"));
-  expect(frame.src).toContain("view=credit-policy");
-  expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("control-audit");
+  expect(frame.src).toContain("view=people");
+  expect(window.document.querySelector<HTMLSelectElement>("#page")!.value).toBe("timeline");
   (window.document.getElementById("reload") as HTMLButtonElement).click();
   await vi.waitFor(() => expect(requests).toHaveLength(3));
   requests[2]!.finish();
-  await vi.waitFor(() => expect(frame.src).toContain("view=control-audit"));
+  await vi.waitFor(() => expect(frame.src).toContain("view=timeline"));
 });
 
 // Geometry choices must keep the same document and its unfinished task. A full

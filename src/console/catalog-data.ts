@@ -301,7 +301,9 @@ export async function loadCatalogPage(env: Env, viewer: CatalogViewer, query: Ad
   // Every listed operation with its record, in catalog order; counts follow the text filter.
   const selectedId = query.op ?? null;
   const capabilityName = new Map(CATALOG.flatMap(group => group.capabilities.map(entry => [entry.id, entry.name] as const)));
-  const inScope = CATALOG_OPERATIONS.filter(operation => (coverage || operation.connected) && (!surfaces || surfaces.includes(operation.surface)));
+  // A chosen connection is a shared one, which never serves an operation that needs a personal connection.
+  const servable = (operation: CatalogOperation) => chosen === null || operation.personalOnly !== true;
+  const inScope = CATALOG_OPERATIONS.filter(operation => (coverage || operation.connected) && servable(operation) && (!surfaces || surfaces.includes(operation.surface)));
   const needle = q.normalize("NFKC").toLocaleLowerCase();
   const rows = new Map<string, CatalogOperationRow>();
   const counts: CatalogPageModel["counts"] = { all: 0, ok: 0, failed: 0, denied: 0, none: 0 };
@@ -418,7 +420,7 @@ export async function loadCatalogPage(env: Env, viewer: CatalogViewer, query: Ad
     groups, sourceGroups, sources: sourceRows,
     totals: {
       listed: rows.size,
-      connected: CATALOG_OPERATIONS.filter(operation => operation.connected && ofSurfaces(operation)).length,
+      connected: CATALOG_OPERATIONS.filter(operation => operation.connected && servable(operation) && ofSurfaces(operation)).length,
       unconnected: CATALOG_OPERATIONS.filter(operation => !operation.connected && ofSurfaces(operation)).length
     },
     selection: selection ?? null,

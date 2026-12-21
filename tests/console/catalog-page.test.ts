@@ -1,3 +1,4 @@
+import { CATALOG_OPERATIONS } from "../../src/catalog/catalog";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
@@ -78,8 +79,12 @@ describe("catalog by capability", () => {
     expect(text(row(team, "codex.models")?.querySelector("[data-record-state]"))).toContain("额度用完");
     expect(text(row(team, "codex.responses_websocket")?.querySelector("[data-record-state]"))).toContain("HTTP 已接受");
     expect(state(team, "codex.audio_speech")).toBe("none");
-    // A ChatGPT connection serves Codex only.
+    // A ChatGPT connection serves Codex only, and a shared one never an operation that needs a personal connection.
     expect(operations(team).some(id => id?.startsWith("grok.") || id?.startsWith("xai."))).toBe(false);
+    const personalOnly = new Set(CATALOG_OPERATIONS.filter(operation => operation.personalOnly).map(operation => operation.id));
+    expect(personalOnly.size).toBeGreaterThan(0);
+    expect(operations(team).filter(id => personalOnly.has(id!))).toEqual([]);
+    expect(team.body.textContent).toContain(`可用的 ${operations(team).length} 个已接入操作`);
     expect((team.querySelector('select[name="credential"]') as unknown as HTMLSelectElement).value).toBe("chatgpt:team");
 
     const spare = await open(env, "&credential=chatgpt:spare");
