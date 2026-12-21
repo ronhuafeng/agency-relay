@@ -1,7 +1,5 @@
 import { clientDrivenStream, type ByteStreamEnd } from "../proxy/byte-stream";
-import type { TransportObservation } from "../proxy/observation";
-
-export const PREFIX_BYTES = 4096;
+import { bodyFormat, PREFIX_BYTES, type TransportObservation } from "../proxy/observation";
 const ACCEPT_MEDIA_RANGES = new Set([
   "*/*", "application/*", "application/json", "application/octet-stream",
   "application/problem+json", "application/x-ndjson", "text/*",
@@ -14,14 +12,6 @@ function safeAccept(header: string | null): string[] | null {
     const mediaRange = range.split(";", 1)[0].trim().toLowerCase();
     return ACCEPT_MEDIA_RANGES.has(mediaRange) ? mediaRange : "other";
   });
-}
-
-export function bodyFormat(prefix: string): "sse" | "json" | "html" | "other" | "unknown" {
-  if (!prefix) return "unknown";
-  if (/^(?::|(?:data|event|id|retry):)/.test(prefix)) return "sse";
-  if (prefix.startsWith("{") || prefix.startsWith("[")) return "json";
-  if (/^<(?:!doctype\s+html\b|!--|(?:html|head|body|title|meta)\b)/i.test(prefix)) return "html";
-  return "other";
 }
 
 function limitHint(prefix: string): "rate_limit" | "usage_limit" | "overload" | "not_seen" | "unknown" {
