@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import { DASHBOARD_VIEW_DEFINITIONS } from "../../src/console/admin-location";
+import { DASHBOARD_NAV_VIEWS } from "../../src/console/admin-location";
+import { adminHref, viewHref } from "../../src/console/ui/href";
 import { MEMBER_VIEWS, memberHref, type MemberView } from "../../src/console/member-href";
 import { createPreviewFixture, type PreviewFixture, type Scenario } from "./fixtures";
 import { buildPreviewRouter, forwardPreviewRequest, type PreviewTheme } from "./transport";
@@ -22,10 +23,10 @@ const native = process.argv.includes("--native");
 
 interface Target { readonly name: string; readonly role: "admin" | "member" | "gallery"; readonly url: string; readonly scenes: readonly Scenario[] }
 const targets: readonly Target[] = [
-  ...DASHBOARD_VIEW_DEFINITIONS.map(view => ({ name: `admin-${view.key}`, role: "admin" as const, url: `/admin?view=${view.key}`, scenes })),
-  { name: "admin-person", role: "admin", url: "/admin?view=people&person=member", scenes: ["populated", "long"] },
-  { name: "admin-service-account", role: "admin", url: "/admin?view=people&person=service-build", scenes: ["populated"] },
-  { name: "admin-connection", role: "admin", url: "/admin?view=credentials&credential=chatgpt%3Apreview-codex", scenes: ["populated"] },
+  ...DASHBOARD_NAV_VIEWS.map(view => ({ name: `admin-${view}`, role: "admin" as const, url: viewHref(view), scenes })),
+  { name: "admin-person", role: "admin", url: adminHref("people", {person: "member"}), scenes: ["populated", "long"] },
+  { name: "admin-service-account", role: "admin", url: adminHref("people", {person: "service-build"}), scenes: ["populated"] },
+  { name: "admin-connection", role: "admin", url: adminHref("credentials", {credential: "chatgpt:preview-codex"}), scenes: ["populated"] },
   ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => ({ name: `member-${view}`, role: "member" as const, url: memberHref(view), scenes })),
   { name: "member-key", role: "member", url: memberHref("keys", "member-key"), scenes: ["populated"] },
   { name: "primitives", role: "gallery", url: "/__preview/primitives", scenes: ["populated"] }

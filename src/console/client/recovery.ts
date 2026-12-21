@@ -1,6 +1,6 @@
 import { memberKeyCommand } from '../member-routes';
 import { consoleActorId, consoleDenialReason, type ConsoleDenial, type ConsoleOutcome } from './authority';
-import { consoleLoginHref, consoleReturnTarget, CONSOLE_RETURN_SECTIONS } from '../return-target';
+import { consoleLoginHref, consoleReturnTarget, CONSOLE_RETURN_SECTIONS, isConsoleDocumentPath } from '../return-target';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -34,9 +34,8 @@ function recoveryTarget(failedRead?: string): string {
       const servicePath = /^\/me\/service-accounts\/[^/]+/.exec(current.pathname)?.[0];
       const memberResult = memberKeyCommand(current.pathname, 'POST') !== null;
       const personal = !servicePath && (current.searchParams.get('area') === 'me' || memberResult || Boolean(document.querySelector('[data-member-nav]')));
-      const consolePath = (path: string): boolean => ['/', '/admin', '/admin/'].includes(path);
-      const sameScope = servicePath ? target.pathname === servicePath : personal ? consolePath(target.pathname) && target.searchParams.get('area') === 'me' : consolePath(target.pathname) && !target.searchParams.has('area');
-      const samePath = target.pathname === current.pathname || consolePath(current.pathname) && consolePath(target.pathname);
+      const sameScope = servicePath ? target.pathname === servicePath : personal ? isConsoleDocumentPath(target.pathname) && target.searchParams.get('area') === 'me' : isConsoleDocumentPath(target.pathname) && !target.searchParams.has('area');
+      const samePath = target.pathname === current.pathname || isConsoleDocumentPath(current.pathname) && isConsoleDocumentPath(target.pathname);
       const nativeResult = servicePath || personal ? memberResult : current.pathname.startsWith('/admin/ui/');
       // Local selection and native POST results can project a canonical GET.
       // Both must keep this document's personal, service or organization scope.

@@ -88,7 +88,7 @@ describe('task-oriented console layouts',()=>{
     }
   });
   it.each([
-    ['/admin?view=people&person=member&q=member&range=30d','admin'],
+    ['/admin?view=people&person=member&q=member','admin'],
     ['/admin?area=me&view=keys','member'],
     ['/admin?view=requests&audit_user=member&audit_result=error','admin'],
     ['/admin?view=routes','admin']

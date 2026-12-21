@@ -1,6 +1,6 @@
 import { isSafePublicId } from "./public-id";
 import { personLabel } from "./format";
-import { inventoryUrl } from "./ui/href";
+import { adminHref } from "./ui/href";
 import type { CapabilitySource } from "../auth/credential-policy";
 
 export interface ControlAuditRow {
@@ -41,7 +41,7 @@ interface JoinedAuditRow extends Omit<ControlAuditRow, "target_label" | "target_
 
 /** Current object labels aid navigation; historical actor snapshots stay untouched.
  * Resolve only the bounded audit window. Never read credentials or probe providers. */
-export async function readControlAudit(env: Env, canonicalUrl: string, person: string | null = null): Promise<{ rows: ControlAuditRow[]; truncated: boolean }> {
+export async function readControlAudit(env: Env, person: string | null = null): Promise<{ rows: ControlAuditRow[]; truncated: boolean }> {
   const result = await env.DB.prepare(`
     WITH recent AS (
       SELECT rowid AS insertion_order, at, actor_kind, actor_email, actor_role, action, target_type, target_id, result,
@@ -81,13 +81,13 @@ export async function readControlAudit(env: Env, canonicalUrl: string, person: s
         target_label = "个人 ChatGPT 连接";
       } else if (row.person_id) {
         target_label = personLabel({ id: row.person_id, email: row.email, account_kind: row.account_kind ?? undefined, display_name: row.display_name });
-        target_href = inventoryUrl(canonicalUrl, { view: "people", person: row.person_id });
+        target_href = adminHref("people", { person: row.person_id });
       } else if (row.key_id && row.key_owner) {
         target_label = row.key_prefix;
-        target_href = inventoryUrl(canonicalUrl, { view: "people", person: row.key_owner, key: row.key_id });
+        target_href = adminHref("people", { person: row.key_owner, key: row.key_id });
       } else if (row.credential_id) {
         target_label = row.credential_label;
-        target_href = inventoryUrl(canonicalUrl, { view: "credentials", credential: `${row.credential_source}:${row.credential_id}` });
+        target_href = adminHref("credentials", { credential: `${row.credential_source}:${row.credential_id}` });
       }
       const credentialId = row.access_id && isSafePublicId(row.access_id) ? row.access_id : null;
       return {

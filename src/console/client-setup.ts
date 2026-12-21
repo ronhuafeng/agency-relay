@@ -23,10 +23,9 @@ export const PRODUCT_ACCESS = {
 } as const;
 
 export type ProductAccessId = keyof typeof PRODUCT_ACCESS;
-export type ClientSetupId = "codex" | "grok" | "xai";
 
 export interface ClientSetupFile {
-  client: ClientSetupId;
+  client: ProductAccessId;
   clientLabel: string;
   filename: string;
   installTarget: string;
@@ -64,11 +63,7 @@ const XAI_HEADER = `# Agency Relay xAI API 安装
 
 export function productAccessFromScopes(scopes: readonly string[]): Record<ProductAccessId, boolean> {
   const granted = new Set(scopes);
-  return {
-    codex: granted.has(PRODUCT_ACCESS.codex.grant),
-    grok: granted.has(PRODUCT_ACCESS.grok.grant),
-    xai: granted.has(PRODUCT_ACCESS.xai.grant)
-  };
+  return Object.fromEntries((Object.keys(PRODUCT_ACCESS) as ProductAccessId[]).map(id => [id, granted.has(PRODUCT_ACCESS[id].grant)])) as Record<ProductAccessId, boolean>;
 }
 
 /** The client name of a product, by its id or its surface grant. */

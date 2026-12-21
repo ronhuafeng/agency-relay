@@ -5,7 +5,7 @@ test("a credential notification updates the open exact detail while retaining it
   worker.seedAdminLayouts();
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic");
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic");
   const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-key="chatgpt:fixture-codex"]');
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
@@ -26,7 +26,7 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(detail.getByRole("button", {name: "重新连接", exact: true})).toBeVisible();
   const current = detail.locator("[data-credential-read-current]"); await expect(current).toBeVisible();
   const readUrl = new URL((await current.getAttribute("href"))!, worker.origin);
-  expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex"); expect(readUrl.searchParams.get("q")).toBe("Synthetic"); expect(readUrl.searchParams.get("range")).toBeNull();
+  expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex"); expect(readUrl.searchParams.get("q")).toBe("Synthetic");
   await expect(draft).toHaveValue("unfinished search"); await expect(draft).toBeFocused();
   expect(await page.evaluate(() => {
     const task = (window as unknown as {credentialTask: {main: Element; detail: Element; field: Element}}).credentialTask;

@@ -24,7 +24,7 @@ const model = (credentials = [status(), status("active", "grok:shared-id")], act
 const row = (key: string, id: string) => `<article id="${id}" data-credential-key="${key}"><span data-credential-status class="account-state tone-ok">已连接</span></article>`;
 const detail = `<section id="detail" data-credential-key="chatgpt:shared-id" data-mgmt-state="active">
   <span data-credential-status class="credential-status-meta tone-ok">已连接</span>
-  <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id&amp;q=Synthetic&amp;range=30d">查看当前连接</a>
+  <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id&amp;q=Synthetic">查看当前连接</a>
   <form data-credential-refresh method="post" action="/admin/ui/credentials/shared-id/refresh"><input type="hidden" name="confirm" value="1"><button type="submit">刷新连接</button></form>
   <form data-dashboard-draft="unrelated"><input name="label" value="unfinished"><button type="submit" disabled>Locked action</button></form>
 </section>`;
@@ -61,7 +61,7 @@ it("reads after connection and invalidation, updating exact provider-qualified p
   expect(badge().classList.contains("tone-bad")).toBe(true); expect(badge().classList.contains("tone-ok")).toBe(false);
   expect(button().disabled).toBe(true); expect(element("#detail [data-credential-hint]", HTMLElement).textContent).toBe(reauthHint);
   const link = element("[data-credential-read-current]", HTMLAnchorElement);
-  expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("credential=chatgpt%3Ashared-id&q=Synthetic&range=30d");
+  expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("credential=chatgpt%3Ashared-id&q=Synthetic");
   expect(fetchMock).toHaveBeenCalledWith("/admin/credential-status", expect.objectContaining({credentials: "same-origin", cache: "no-store", redirect: "error", headers: {Accept: "application/json"}}));
   expect(fetchMock.mock.calls.every(call => call[1].method === undefined)).toBe(true);
 });

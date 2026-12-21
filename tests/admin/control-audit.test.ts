@@ -30,7 +30,7 @@ describe('bounded human control audit', () => {
     const service = await commitServiceAccount(f.env, actor, 'Nightly service', now);
     await commitServiceName(f.env, actor, service.id, 'Renamed service', now);
     await commitServiceOwner(f.env, actor, service.id, {owner_user_id: null, expected_revision: 0}, now);
-    const model = await readControlAudit(f.env, '/admin?view=control-audit');
+    const model = await readControlAudit(f.env);
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
     const expected = new Map([
       ['service.create', '创建服务账号'], ['service.rename', '更改服务账号名称'],
@@ -49,7 +49,7 @@ describe('bounded human control audit', () => {
   it('resolves current objects without rewriting actor history or confusing provider IDs', async () => {
     const f = fixture();
     f.add('1','user','person'); f.add('2','credential','shared-id'); f.add('3','credential','grok-id'); f.add('4','user','missing','future.unknown','unconfirmed');
-    const model = await readControlAudit(f.env,'/admin?view=control-audit&range=7d');
+    const model = await readControlAudit(f.env);
     expect(model.truncated).toBe(false);
     const person = model.rows.find(row => row.target_type === 'user' && row.target_id === 'person')!;
     expect(person.target_label).toBe('current@example.test');
@@ -83,10 +83,10 @@ describe('bounded human control audit', () => {
     f.db.sqlite.prepare("UPDATE operator_mutation_audit SET meta=? WHERE id='legacy'").run(JSON.stringify({never_render:"private-canary"}));
     for (let i = 0; i < 105; i++) f.add("unrelated-" + i,"user","other","user.email");
     f.db.sqlite.exec("UPDATE operator_mutation_audit SET at='2026-07-01T00:00:00.000Z' WHERE target_id='other'");
-    const organization = await readControlAudit(f.env,'/admin?view=control-audit');
+    const organization = await readControlAudit(f.env);
     expect(organization.truncated).toBe(true);
     expect(organization.rows.every(row=>row.target_id === "other")).toBe(true);
-    const {rows,truncated} = await readControlAudit(f.env,'/admin?view=control-audit','person');
+    const {rows,truncated} = await readControlAudit(f.env,'person');
     expect(truncated).toBe(false);
     expect(rows).toHaveLength(4);
     const changes = rows.map(row => row.xai);
@@ -114,10 +114,10 @@ describe('bounded human control audit', () => {
   });
   it('caps rendering at 100 with explicit truncation and renders an honest empty state', async () => {
     const f = fixture();
-    const empty = await readControlAudit(f.env,'/admin?view=control-audit');
+    const empty = await readControlAudit(f.env);
     expect(empty).toEqual({ rows: [], truncated: false });
     for (let i=0;i<105;i++) f.add(String(i).padStart(3,'0'),'user','person');
-    const model = await readControlAudit(f.env,'/admin?view=control-audit');
+    const model = await readControlAudit(f.env);
     expect(model.rows).toHaveLength(100); expect(model.truncated).toBe(true);
     const doc = new JSDOM(renderToStaticMarkup(createElement(ControlAuditPage, model))).window.document;
     expect(doc.querySelector('[data-truncated]')).not.toBeNull();

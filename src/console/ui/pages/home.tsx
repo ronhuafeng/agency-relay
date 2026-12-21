@@ -4,8 +4,8 @@ import type { DailyRequestObservation, RequestAttemptStateRow } from "../../../u
 import { formatNumber, formatOperatorInstantOrDash, presentText } from "../../format";
 import { planLabels } from "../../plan-labels";
 import { DashLink, Panel, View } from "../chrome";
-import { credentialDashboardUrl, inventoryUrl, viewHref } from "../href";
-import type { CapabilitySource } from "../../../auth/credential-policy";
+import { adminHref, inventoryUrl, viewHref } from "../href";
+import { capabilitySourceLabel, type CapabilitySource } from "../../../auth/credential-policy";
 import { Icon } from "../icon";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";
@@ -39,14 +39,14 @@ interface AttentionItem {
   readonly credentialKey?: string;
 }
 
-function credentialAttention(credential: HomeCredential, base: string): AttentionItem {
+function credentialAttention(credential: HomeCredential): AttentionItem {
   return {
     kind: "credential",
     tone: statusToneForState(credential.projection.state),
     credentialKey: credential.key,
-    title: `${credential.capability_source === "chatgpt" ? "ChatGPT" : "Grok"} · ${presentText(credential.label)}`,
+    title: `${capabilitySourceLabel(credential.capability_source)} · ${presentText(credential.label)}`,
     detail: presentText(credential.projection.statusLabel),
-    href: credentialDashboardUrl(base, credential.key),
+    href: adminHref("credentials", {credential: credential.key}),
     action: "打开连接"
   };
 }
@@ -61,7 +61,7 @@ function historicalFailures(model: HomeModel): AttentionItem[] {
     tone: "bad",
     title: planLabels(row.plan_id).usageLabel,
     detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
-    href: inventoryUrl(model.canonicalUrl, { view: "requests", range: null, audit_plan: row.plan_id, audit_result: "error", audit_from: model.requestTrend.range.from, audit_to: model.requestTrend.range.to }, "request-history"),
+    href: adminHref("requests", { audit_plan: row.plan_id, audit_result: "error", audit_from: model.requestTrend.range.from, audit_to: model.requestTrend.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,
   }));
 }
@@ -70,10 +70,10 @@ function AttentionRow({ item }: { readonly item: AttentionItem }) {
   return <li data-attention={item.kind} data-tone={item.tone} data-attention-credential={item.credentialKey}><div><strong>{item.title}</strong><span data-credential-status={item.credentialKey ? "" : undefined}>{item.detail}</span></div><DashLink className="action-link" href={item.href}>{item.action}<Icon name="arrow"/></DashLink></li>;
 }
 
-function CredentialCards({ credentials, base }: { readonly credentials: readonly HomeCredential[]; readonly base: string }) {
+function CredentialCards({ credentials }: { readonly credentials: readonly HomeCredential[] }) {
   return <>{credentials.map(credential => <article key={credential.key} className="route-card" data-home-credential={credential.capability_source} data-credential-key={credential.key}>
-    <div className="route-card-head"><div><DashLink className="action-link" href={credentialDashboardUrl(base, credential.key)}>{presentText(credential.label)}</DashLink><span className="meta">{credential.capability_source === "chatgpt" ? "ChatGPT" : "Grok"}{credential.capability_source==="chatgpt" && <span data-credential-admission="" hidden={credential.projection.admissionState!=="paused"}> · 已暂停接收请求</span>}</span></div><Badge data-credential-status="" className={`tone-badge tone-${statusToneForState(credential.projection.state)}`}>{presentText(credential.projection.statusLabel)}</Badge></div>
-    <template data-credential-attention-item=""><AttentionRow item={credentialAttention(credential, base)}/></template>
+    <div className="route-card-head"><div><DashLink className="action-link" href={adminHref("credentials", {credential: credential.key})}>{presentText(credential.label)}</DashLink><span className="meta">{capabilitySourceLabel(credential.capability_source)}{credential.capability_source==="chatgpt" && <span data-credential-admission="" hidden={credential.projection.admissionState!=="paused"}> · 已暂停接收请求</span>}</span></div><Badge data-credential-status="" className={`tone-badge tone-${statusToneForState(credential.projection.state)}`}>{presentText(credential.projection.statusLabel)}</Badge></div>
+    <template data-credential-attention-item=""><AttentionRow item={credentialAttention(credential)}/></template>
   </article>)}</>;
 }
 
@@ -90,30 +90,30 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
     return `${rounded}%`;
   };
   const ranges = <nav className="ranges" aria-label="UTC 时间范围">{([1, 7, 30] as const).map(size =>
-    <DashLink key={size} href={inventoryUrl(base, {view:"overview", range:`${size}d`})} aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</DashLink>)}</nav>;
+    <DashLink key={size} href={inventoryUrl(base, {range:`${size}d`})} aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</DashLink>)}</nav>;
   return <Panel title="请求记录趋势" panel="daily-requests" className="daily-observations" action={ranges}>
     {rows === null ? <p role="alert">请求趋势暂时无法读取。<DashLink href={base}>重试</DashLink></p> : <>
       <p className="caption">{range.from} 至 {range.to} UTC</p>
       <div className="incident-summary">
-        <DashLink href={inventoryUrl(base,{view:"requests",range:null,audit_from:range.from,audit_to:range.to},"request-history")}>
+        <DashLink href={adminHref("requests",{audit_from:range.from,audit_to:range.to},"request-history")}>
           保留记录 <strong>{formatNumber(observed)}</strong>
         </DashLink>
-        <DashLink data-tone={failed?"bad":undefined} href={inventoryUrl(base,{view:"requests",range:null,audit_from:range.from,audit_to:range.to,audit_result:"error"},"request-history")}>
+        <DashLink data-tone={failed?"bad":undefined} href={adminHref("requests",{audit_from:range.from,audit_to:range.to,audit_result:"error"},"request-history")}>
           明确失败 <strong>{formatNumber(failed)}</strong>
         </DashLink>
         <span title="明确失败数除以保留记录数">失败率 <strong>{rate(failed,observed)}</strong></span>
       </div>
       {days.length>1 && <span className="daily-scroll-hint">共 {days.length} 天 · 左右滑动查看其他日期</span>}
       <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}><div className="daily-series">{days.map(day => {
-        const filters = {view:"requests", range:null, audit_from:day.day, audit_to:day.day};
+        const filters = {audit_from:day.day, audit_to:day.day};
         return <div key={day.day} className="daily-column" data-request-day={day.day}>
-          <DashLink className="daily-day" href={inventoryUrl(base, filters, "request-history")} aria-label={`${day.day} 的全部 ${day.observed} 条保留记录`}>
+          <DashLink className="daily-day" href={adminHref("requests", filters, "request-history")} aria-label={`${day.day} 的全部 ${day.observed} 条保留记录`}>
             <span className="daily-track"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">
               <rect x="0" width="36" y={100 - day.observed * 100 / peak} height={day.observed * 100 / peak}/>
               <rect className="daily-failed" x="0" width="36" y={100 - day.failed * 100 / peak} height={day.failed * 100 / peak}/>
             </svg></span><strong>{day.day.slice(5)}</strong><span>{formatNumber(day.observed)} 条</span>
           </DashLink>
-          <DashLink className="daily-errors" href={inventoryUrl(base,{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>{day.observed ? `${formatNumber(day.failed)} 次失败 · ${rate(day.failed, day.observed)}` : "无记录 · —"}</DashLink>
+          <DashLink className="daily-errors" href={adminHref("requests",{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>{day.observed ? `${formatNumber(day.failed)} 次失败 · ${rate(day.failed, day.observed)}` : "无记录 · —"}</DashLink>
         </div>;
       })}</div></div>
 
@@ -125,12 +125,12 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
   const failures = historicalFailures(model);
   const attention = model.credentials.filter(credential=>["bad","warn"].includes(statusToneForState(credential.projection.state)));
   const emptyUsage = model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0;
-  const connectAction = <Button asChild><DashLink href={`${viewHref("credentials")}&task=add-credential`}>添加上游连接</DashLink></Button>;
+  const connectAction = <Button asChild><DashLink href={adminHref("credentials", {task: "add-credential"})}>添加上游连接</DashLink></Button>;
   return <View label="首页" role="home" mode="product" className="pulse-board view-stack">
     <div className="home-operations">
       {model.credentials.length>0 && <Panel className="attention-panel" panel="attention" hidden={!attention.length} title="需要处理的连接" meta={<span data-attention-count="">{`${attention.length} 项`}</span>}>
         <ul className="attention-list" data-attention-queue="true">{attention.map(credential=>
-          <AttentionRow key={credential.key} item={credentialAttention(credential,model.canonicalUrl)}/>)}</ul>
+          <AttentionRow key={credential.key} item={credentialAttention(credential)}/>)}</ul>
       </Panel>}
       <div className="home-investigate">
         <DailyRequests trend={model.requestTrend} base={model.canonicalUrl}/>
@@ -143,13 +143,13 @@ export function HomePage({ model }: { readonly model: HomeModel }) {
         <section className="operator-actions" aria-label="快速排查">
           <h2>排查问题</h2>
           <DashLink href={viewHref("requests")}><Icon name="requests"/><span>追踪一次请求</span><Icon name="arrow"/></DashLink>
-          <DashLink href={inventoryUrl(viewHref("people"), {kind:"everyone"})}><Icon name="people"/><span>核对账号权限</span><Icon name="arrow"/></DashLink>
+          <DashLink href={adminHref("people", {kind:"everyone"})}><Icon name="people"/><span>核对账号权限</span><Icon name="arrow"/></DashLink>
           <DashLink href={viewHref("control-audit")}><Icon name="control-audit"/><span>查看管理变更</span><Icon name="arrow"/></DashLink>
         </section>
-      {model.credentials.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-credentials="true"><CredentialCards credentials={model.credentials} base={model.canonicalUrl}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
+      {model.credentials.length > 0 ? <Panel className="home-connections" title="上游连接" meta={<DashLink className="action-link" href={viewHref("credentials")}>管理<Icon name="arrow"/></DashLink>}><div className="home-readiness" data-home-credentials="true"><CredentialCards credentials={model.credentials}/></div></Panel> : !emptyUsage ? <div className="account-onboarding"><p>还没有上游连接。</p>{connectAction}</div> : null}
     </div>
     <div aria-label="当前资源数量" className="magnitude-row home-resource-summary" data-home-summary="true">
-      <DashLink className="magnitude" href={inventoryUrl(viewHref("people"), {kind: "everyone"})}><Icon name="people"/><span>成员与服务账号</span><strong>{formatNumber(model.userCount)}</strong><Icon name="arrow"/></DashLink>
+      <DashLink className="magnitude" href={adminHref("people", {kind: "everyone"})}><Icon name="people"/><span>成员与服务账号</span><strong>{formatNumber(model.userCount)}</strong><Icon name="arrow"/></DashLink>
       <div className="magnitude"><Icon name="keys"/><span>密钥</span><strong>{formatNumber(model.keyCount)}</strong></div>
       <DashLink className="magnitude" href={viewHref("credentials")}><Icon name="credentials"/><span>上游连接</span><strong>{formatNumber(model.credentials.length)}</strong><Icon name="arrow"/></DashLink>
     </div>

@@ -1,7 +1,7 @@
 import type { Locator, Page, WebSocketRoute } from "@playwright/test";
 import { test, expect, openNativeConfirmation, expectNoPageOverflow } from "./fixtures";
 
-const target = "/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic";
+const target = "/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic";
 const admission = (page: Page) => page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-admission-control]');
 const admissionPosts = (requests: Array<{method: string; path: string}>) => requests.filter(request => request.method === "POST" && /\/admin\/ui\/credentials\/fixture-codex\/(pause|resume)$/.test(request.path));
 async function confirm(page: Page, form: Locator, script: boolean, label: string) {
@@ -196,6 +196,5 @@ test("a metadata pause invalidates the stale control and keeps the exact recover
   await expect(admission(page).getByRole("switch")).not.toBeChecked();
   await expect(admission(page).getByRole("switch")).toBeEnabled();
   expect(new URL(page.url()).searchParams.get("q")).toBe("Synthetic");
-  expect(new URL(page.url()).searchParams.get("range")).toBeNull();
   expect(admissionPosts(worker.requests)).toHaveLength(0);
 });

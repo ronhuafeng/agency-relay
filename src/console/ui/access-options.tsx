@@ -3,15 +3,16 @@ import { projectCredential } from "../auth-management";
 import { AccessChoiceIsland } from "./islands";
 import { SelectView } from "./forms";
 import type { SurfaceCapabilitySurface } from "../capabilities";
-import { isAdministrativeTerminal } from "../../auth/credential-policy";
+import { isAdministrativeTerminal, surfaceSource } from "../../auth/credential-policy";
+import { PRODUCT_ACCESS, type ProductAccessId } from "../client-setup";
 import { profileForSurfaceGrant } from "../../plans/execution-plans";
-export type Client = "codex" | "grok" | "xai";
+export type Client = ProductAccessId;
 export function clientFromGrant(grant: string): Client | null {
   return profileForSurfaceGrant(grant)?.id ?? null;
 }
 export function credentialChoices(model: AdminDashboardPeopleModel, client: Client) {
   const nowMs = Date.parse(model.dataAsOf);
-  const source = client === "codex" ? "chatgpt" : "grok";
+  const source = surfaceSource(PRODUCT_ACCESS[client].grant);
   if (client === "xai" && model.xaiAccess === null) return null;
   const permitted = client === "xai" ? new Set(model.xaiAccess?.filter(row => row.granted).map(row => row.credential_id)) : null;
   return model.credentials?.filter(credential => credential.capability_source === source).map(credential => {

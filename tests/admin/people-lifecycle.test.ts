@@ -20,14 +20,13 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
   seedUser(fixture.db, { id: "target", email: "target@example.com" });
   const token = await consoleCookie(fixture, "admin@example.com");
-  const person_return = "/admin?view=people&person=target&range=30d&q=target&page=2";
+  const person_return = "/admin?view=people&person=target&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
     const response = await form(fixture, token, "target", action, { ...input, person_return });
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
     const destination = new URL(doc.querySelector("main")?.getAttribute("data-dashboard-url") ?? "", host);
     expect(destination.searchParams.get("person")).toBe("target");
-    expect(destination.searchParams.has("range")).toBe(false);
     expect(destination.searchParams.get("q")).toBe("target");
     expect(destination.searchParams.get("page")).toBe("2");
     expect(doc.querySelector(`[data-mutation-flash="user_${action}"]`)).not.toBeNull();

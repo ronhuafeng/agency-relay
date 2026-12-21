@@ -178,10 +178,11 @@ describe("request history protected router and HTML", () => {
     f.seed("audit-native", {status:"error"});
     f.seed("different-person", {status:"error", user_id:"member"});
     f.seed("different-result", {status:"ok"});
-    // Native forms include empty controls in DOM order. A leftover range is not
-    // part of request history, so both addresses use one canonical task URL.
+    // Native forms include empty controls in DOM order, so both addresses use one
+    // canonical task URL. A range is not a request-history field and is rejected.
     const native = "/admin?view=requests&audit_from=&audit_to=&audit_plan=codex.responses&audit_result=error&audit_user=other&audit_request=request-duplicate";
-    const canonical = "/admin?view=requests&range=7d&audit_plan=codex.responses&audit_user=other&audit_result=error&audit_request=request-duplicate";
+    const canonical = "/admin?view=requests&audit_plan=codex.responses&audit_user=other&audit_result=error&audit_request=request-duplicate";
+    expect((await f.open(`${canonical}&range=7d`)).status).toBe(400);
     const filters = {view:"requests", audit_plan:"codex.responses", audit_user:"other", audit_result:"error", audit_request:"request-duplicate"};
     const taskLinks: string[] = [];
     for (const path of [native, canonical]) {

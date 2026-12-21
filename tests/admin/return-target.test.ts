@@ -2,16 +2,17 @@ import { JSDOM } from 'jsdom';
 import { expect, it, onTestFinished } from 'vitest';
 import { createConsoleSession } from '../../src/auth/console-session';
 import { handleRequest } from '../../src/router';
-import { DASHBOARD_VIEW_DEFINITIONS } from '../../src/console/admin-location';
+import { DASHBOARD_NAV_VIEWS } from '../../src/console/admin-location';
+import { viewHref } from '../../src/console/ui/href';
 import { MEMBER_VIEWS, memberHref, type MemberView } from '../../src/console/member-href';
-import { consoleLoginHref, consoleLoginTarget, consoleReturnTarget } from '../../src/console/return-target';
+import { consoleLoginHref, consoleLoginTarget, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from '../../src/console/return-target';
 import { makeFixture } from '../router/fixture';
 import { createTestD1 } from '../support/sqlite-d1';
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from '../support/rows';
 
 const at = '2026-06-24T12:00:00.000Z';
 const ORIGIN = 'https://admin.example.test';
-const isPagePath = (pathname: string): boolean => ['/', '/admin', '/admin/'].includes(pathname) || /^\/me\/service-accounts\/[^/]+$/.test(pathname);
+const isPagePath = (pathname: string): boolean => isConsoleDocumentPath(pathname) || serviceDocumentId(pathname) !== null;
 
 /** Every console page link a session can follow must survive login unchanged: the
  * return grammar is the destination page's own grammar, not a list of examples. */
@@ -32,7 +33,7 @@ it('accepts every console page location the console renders, for each role', asy
     return response.status === 200 ? new JSDOM(await response.text()).window.document : null;
   };
   const seeds: Array<[string, string]> = [
-    ...DASHBOARD_VIEW_DEFINITIONS.map(({key}) => [`/admin?view=${key}`, 'admin'] as [string, string]),
+    ...DASHBOARD_NAV_VIEWS.map(view => [viewHref(view), 'admin'] as [string, string]),
     ['/admin?view=people&person=member&key=first', 'admin'], ['/admin?view=setup&person=member&key=first', 'admin'],
     ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => [memberHref(view), 'member'] as [string, string]),
     [memberHref('keys', 'first'), 'member'], [memberHref('setup', 'first'), 'member']
@@ -111,5 +112,8 @@ it('decides query state with the destination page grammar', () => {
   for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=setup&person=member&key=k&task=sync-configuration',
     '/admin?area=me&view=setup&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok']) expect(consoleReturnTarget(target)).toBe(target);
   for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=setup&person=member', '/admin?view=requests&audit_cursor=opaque',
-    '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=keys&key=first&client=codex', '/me/service-accounts/svc_one?view=credentials']) expect(consoleReturnTarget(target)).toBeNull();
+    '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=keys&key=first&client=codex', '/me/service-accounts/svc_one?view=credentials',
+    // A field another page accepts is not accepted here: no page reads it.
+    '/admin?view=people&range=7d', '/admin?view=routes&status=ok', '/admin?view=credit-policy&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses']) expect(consoleReturnTarget(target)).toBeNull();
+  for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=control-audit&person=member']) expect(consoleReturnTarget(target)).toBe(target);
 });

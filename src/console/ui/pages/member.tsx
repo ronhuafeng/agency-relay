@@ -31,10 +31,9 @@ import { consoleErrorMessage } from "../messages";
 
 const label = (surface: string) => productLabel(surface) ?? surface;
 const scopeNames = (scopes: readonly string[]) => scopes.map(scope => scope.split(":")[1] ?? scope);
-function keySetupHref(href: string, key: MemberKeyFact["key"], surface?: string): string {
+function keySetupHref(scope: ReturnType<typeof useMemberScope>, key: MemberKeyFact["key"], surface?: string): string {
   const clients = scopeNames(key.scopes);
-  const target = surface ?? (clients.length===1 ? clients[0] : undefined);
-  return href+"&key="+encodeURIComponent(key.id)+(target ? "&client="+target : "");
+  return scope.location("setup", {key: key.id, client: surface ?? (clients.length===1 ? clients[0] : undefined)});
 }
 function instant(value: string | null): string {
   return value ? formatOperatorInstant(value) : "未记录";
@@ -97,7 +96,7 @@ export function MemberHomePage({model,tools}: {
         const retry = ["unknown","default-unknown","binding-unknown"].includes(fact.reason);
         const showHistory = fact.existing.known && fact.existing.value.total > 0 && !keys.length;
         const state = fact.quota.known ? fact.quota.value : null;
-        const setup = ready.length===1 ? keySetupHref(memberHref("setup"),ready[0]!.key,fact.id) : undefined;
+        const setup = ready.length===1 ? keySetupHref(scope,ready[0]!.key,fact.id) : undefined;
         const sharedUnlimited = state?.mode==="unlimited" && model.surfaces.every(item=>item.quota.known && item.quota.value.mode==="unlimited");
         const section=["需要处理","最近 7 天使用","近期未使用","接入新服务","暂不可用"][lane];
         return <Fragment key={fact.id}>
@@ -130,11 +129,11 @@ export function MemberHomePage({model,tools}: {
                 const binding=item.bindings.find(value=>value.surface===fact.id);
                 return <li key={item.key.id}>
                   <a href={memberHref("keys",item.key.id)}>{name}</a>
-                  {ready.includes(item) ? <Button asChild variant="outline"><a href={setup??keySetupHref(memberHref("setup"),item.key,fact.id)} aria-label={`配置客户端：${name}`} title={client}>配置<Icon name="configure"/></a></Button> :
+                  {ready.includes(item) ? <Button asChild variant="outline"><a href={setup??keySetupHref(scope,item.key,fact.id)} aria-label={`配置客户端：${name}`} title={client}>配置<Icon name="configure"/></a></Button> :
                     <span className="service-warning">{bindingLabel[binding?.state??"unknown"]}</span>}
                 </li>;
               })}</ul> : showHistory ? <a href={memberHref("keys")}>查看历史密钥</a> : null}
-            {canStart ? <Button asChild><a href={memberHref("keys")+"&client="+fact.id+"#member-key-form"} aria-label={`接入 ${client}，创建密钥`}>接入 {client}<Icon name="arrow"/></a></Button>
+            {canStart ? <Button asChild><a href={scope.location("keys", {client: fact.id})+"#member-key-form"} aria-label={`接入 ${client}，创建密钥`}>接入 {client}<Icon name="arrow"/></a></Button>
               : retry ? <a href={memberHref("home")}>重新读取</a> : !blocked && (fact.reason==="exhausted" || fact.reason==="zero") ? <a href={memberHref("credits")}>查看额度</a>
               : fact.reason==="capacity" ? <a href={memberHref("keys")}>查看密钥</a> : null}
           </footer>
@@ -248,7 +247,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
         return <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined} data-binding-surface={binding.surface} data-binding-state={binding.state}>
           <strong>{label(binding.surface)}</strong> · {permission} · {{"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("credentials")}>在我的订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:"已绑定连接"}[binding.state]}
           {binding.state==="ready" && check?.entitlement==="eligible" && key.lifecycle.state==="active" && !serviceDisabled &&
-            <a className="action-link" href={keySetupHref(memberHref("setup"),key,binding.surface)}>核对客户端配置<Icon name="arrow"/></a>}
+            <a className="action-link" href={keySetupHref(scope,key,binding.surface)}>核对客户端配置<Icon name="arrow"/></a>}
         </div>;
       })}
       <p className="caption">绑定状态不能证明调用成功。<a href={memberHref("credits")}>核对本月剩余额度</a></p>
@@ -295,7 +294,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
           <TableCell><a className="key-manage-link" href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name ?? "未命名密钥"}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
           <TableCell>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</TableCell><TableCell><Badge data-key-state={item.key.lifecycle.state}>{keyLifecycleLabel(item.key.lifecycle)}</Badge></TableCell>
           <TableCell>{shortDate(item.key.expires_at)}</TableCell><TableCell>{item.key.last_used_at ? shortDate(item.key.last_used_at) : "尚未使用"}</TableCell>
-          <TableCell className="row-actions">{item.key.lifecycle.state === "active" && item.bindings.some(binding => binding.state === "ready") ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(memberHref("setup"),item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button> : null}<Button asChild variant="ghost" size="icon"><a href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-label={`管理密钥：${item.key.name ?? item.key.key_prefix}`} title="管理密钥"><Icon name="expand"/></a></Button></TableCell>
+          <TableCell className="row-actions">{item.key.lifecycle.state === "active" && item.bindings.some(binding => binding.state === "ready") ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(scope,item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button> : null}<Button asChild variant="ghost" size="icon"><a href={memberHref("keys",item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-label={`管理密钥：${item.key.name ?? item.key.key_prefix}`} title="管理密钥"><Icon name="expand"/></a></Button></TableCell>
         </TableRow><TableRow className="member-key-expanded-row" id={`member-key-detail-${item.key.id}`} data-member-key-row={item.key.id} data-member-key-open={selectedId === item.key.id ? "true" : undefined} hidden={selectedId !== item.key.id}><TableCell colSpan={6}><KeyDetail item={item} now={now} ownerEmail={ownerEmail}/></TableCell></TableRow></Fragment>)}
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
@@ -334,7 +333,7 @@ export function MemberSetupPage({client,selected,unavailable}: {unavailable?:boo
       <p>使用已保存的完整密钥在本机生成配置。请核对前缀，生成文件不会验证连接。</p>
       <a href={scope.href("keys",selected.id)}>找不到完整密钥？查看更换选项<Icon name="arrow"/></a>
     </section>}
-    <section className="member-setup-config" aria-label="本机配置"><SyncTask recoveryHref={scope.href} client={client} available={selected?.available}/></section></>;
+    <section className="member-setup-config" aria-label="本机配置"><SyncTask recoveryHref={scope.href} newKeyHref={client => scope.location("keys", {client})} client={client} available={selected?.available}/></section></>;
 }
 export function MemberSecretPage(props:{token:string;files:readonly ClientSetupFile[];previousPrefix:string|null;oldKeyRemainsActive?:boolean;keyId?:string;keyPrefix:string}) {
   const scope = useMemberScope(); const memberHref = scope.href;

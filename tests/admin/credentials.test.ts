@@ -236,7 +236,7 @@ describe("exact credential tasks", () => {
     expect(detail(html)).toContain('data-capability-source="chatgpt"');
     expect(f.load.mock.calls).toEqual([["collision"]]);
     expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials&q=Grok#credentials-list");
-    expect(html).toContain('href="/admin?view=credentials&amp;q=Grok&amp;task=add-credential#credential-detail"');
+    expect(html).toContain('href="/admin?view=credentials&amp;task=add-credential&amp;q=Grok#credential-detail"');
     expect(html).toContain('name="q" value="Grok"');
     expect(html).toContain('name="return_q" value="Grok"');
     expect(html).toContain('name="credential" value="chatgpt:collision"');

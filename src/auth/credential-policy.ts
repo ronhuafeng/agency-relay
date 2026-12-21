@@ -1,17 +1,26 @@
 import { HttpError } from "../errors";
 import { profileForSurfaceGrant } from "../plans/execution-plans";
+import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 
 /** The provider a credential authenticates to. */
 export type CapabilitySource = "chatgpt" | "grok";
 
-export const CAPABILITY_SOURCES: readonly CapabilitySource[] = ["chatgpt", "grok"];
+/** Each provider and the upstream its credentials sign in to. The console names a
+ * provider by that upstream's catalog label. */
+const SOURCE_UPSTREAM = { chatgpt: "chatgpt", grok: "grok_cli" } as const satisfies Record<CapabilitySource, UpstreamId>;
+
+export const CAPABILITY_SOURCES = Object.keys(SOURCE_UPSTREAM) as readonly CapabilitySource[];
+
+export function capabilitySourceLabel(source: CapabilitySource): string {
+  return UPSTREAMS[SOURCE_UPSTREAM[source]].label;
+}
 
 /** TokenAuthority refreshes a stored token this long before it expires; the
  * console calls the same window "expiring soon". */
 export const TOKEN_REFRESH_LEAD_MS = 10 * 60 * 1000;
 
 export function isCapabilitySource(value: unknown): value is CapabilitySource {
-  return value === "chatgpt" || value === "grok";
+  return typeof value === "string" && Object.hasOwn(SOURCE_UPSTREAM, value);
 }
 
 export type CredentialStatus =

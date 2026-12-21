@@ -1,13 +1,12 @@
 import {policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
-import {isRuntimeSection} from "./runtime-location";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
 import { listXaiAccess } from "../auth/xai-access";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
-import type { DashboardRange, DashboardViewKey } from "./admin-location";
+import { DASHBOARD_PEOPLE_PAGE_SIZE, type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
@@ -23,14 +22,13 @@ import { listCredentials, type CredentialRow } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS, originEgress } from "../plans/upstreams";
-import { listExecutionPlans, profileForSurfaceGrant } from "../plans/execution-plans";
+import { listExecutionPlans } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "./capabilities";
-import { PRODUCT_ACCESS } from "./client-setup";
+import { productLabel } from "./client-setup";
 import { planOkEvidence } from "./plan-labels";
 import type { RouteRow } from "./ui/pages/routes";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
 import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
-import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./ui/href";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
@@ -42,8 +40,7 @@ import { adminHref } from "./ui/href";
 const LEDGER_QUERY_LIMIT = 251;
 /** The client label of the surface a grant names. */
 function grantLabel(grant: string): string {
-  const profile = profileForSurfaceGrant(grant);
-  return profile ? PRODUCT_ACCESS[profile.id].label : "未记录授权";
+  return productLabel(grant) ?? "未记录授权";
 }
 const LEDGER_DISPLAY_LIMIT = 250;
 export type DashboardMutationFlash =
@@ -115,8 +112,8 @@ export interface AdminDashboardPageModelBase {
 }
 
 type DashboardLoadModel = AdminDashboardPageModelBase & (
-  | { view: "overview" | "usage"; range: DashboardRange }
-  | { view: Exclude<DashboardViewKey, "overview" | "usage"> }
+  | { view: RangedDashboardView; range: DashboardRange }
+  | { view: Exclude<DashboardViewKey, RangedDashboardView> }
 );
 
 export interface AdminDashboardOverviewModel extends AdminDashboardPageModelBase {
@@ -231,18 +228,18 @@ export type AdminDashboardPageModel =
   | AdminDashboardControlAuditModel;
 
 
-export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, selection: {person: string | null; key: string | null; credential: string | null; task: string | null; inventory: URLSearchParams}): Promise<AdminDashboardPageModel> {
+export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, location: AdminLocation): Promise<AdminDashboardPageModel> {
   const view = base.view;
-  const {person: requestedPerson, key: requestedKey, credential: requestedCredential, task, inventory: inventoryQuery} = selection;
+  const {query} = location;
+  const requestedPerson = query.person ?? null, requestedKey = query.key ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
   let model: AdminDashboardPageModel;
   switch (view) {
     case "search": {
-      model = {...base, view, results:await findObjects(input.env, inventoryQuery.get("q")!)};
+      model = {...base, view, results:await findObjects(input.env, query.q!)};
       break;
     }
     case "runtime": {
-      const section=input.url.searchParams.get("section");
-      model={...base,view,...await readRuntimeAdmin(input.env,input.identity,input.url.searchParams.get("installation"),section&&isRuntimeSection(section)?section:null,input.url.searchParams.get("q")?.trim()??"",Number(input.url.searchParams.get("page")??"1"),input.now)};
+      model={...base,view,...await readRuntimeAdmin(input.env,input.identity,query.installation??null,query.section??null,query.q??"",Number(query.page??"1"),input.now)};
       break;
     }
     case "overview": {
@@ -338,7 +335,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const selectedChatGpt = selected?.capability_source === "chatgpt" ? rows.find(row => row.id === selected.id) : undefined;
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
     const [linkedKeys, issuanceDefaults, retirement, snapshot] = await Promise.all([
-      selected ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(inventoryQuery.get("page") ?? 1)) : null,
+      selected ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1)) : null,
       requestedCredential === null && !task ? readIssuanceDefaults(input.env) : null,
       selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
       selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null
@@ -362,7 +359,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "people": {
     const [peoplePage, selectedUser] = await Promise.all([
-      dashboardPeoplePage(input.env, inventoryQuery.get("q") ?? "", Number(inventoryQuery.get("page") ?? 1), inventoryQuery.get("kind") ?? "human", Number(inventoryQuery.get("page_size") ?? DASHBOARD_PEOPLE_PAGE_SIZE)),
+      dashboardPeoplePage(input.env, query.q ?? "", Number(query.page ?? 1), query.kind ?? "human", Number(query.page_size ?? DASHBOARD_PEOPLE_PAGE_SIZE)),
       requestedPerson === null ? null : getUser(input.env, requestedPerson)
     ]);
     const userIds = [...new Set([...peoplePage.rows.map(user => user.id), ...(selectedUser ? [selectedUser.id] : [])])];
@@ -371,7 +368,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     // reads that need the confirmed key (its bindings and their choices) follow it.
     const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess] = await Promise.all([
       dashboardAccessKeys(input.env, userIds),
-      personOverview ? dashboardKeyPage(input.env, { person: selectedUser.id, search: inventoryQuery.get("key_q") ?? "", page: Number(inventoryQuery.get("key_page") ?? 1) }).catch(() => null) : { rows: [], page: 1, hasNext: false },
+      personOverview ? dashboardKeyPage(input.env, { person: selectedUser.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }).catch(() => null) : { rows: [], page: 1, hasNext: false },
       personOverview ? listSurfaceCreditStates(input.env, input.now, selectedUser.id).catch(() => null) : [],
       selectedUser && requestedKey !== null ? dashboardPersonKey(input.env, selectedUser.id, requestedKey) : null,
       selectedUser?.account_kind === "service" ? Promise.all([
@@ -402,9 +399,9 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       keyPage,
       accessKeys,
       selectedPersonId: requestedPerson,
-      addingPerson: input.url.searchParams.get("task") === "add-person",
-      addingService: input.url.searchParams.get("task") === "add-service",
-      givingAccess: input.url.searchParams.get("task") === "give-access",
+      addingPerson: task === "add-person",
+      addingService: task === "add-service",
+      givingAccess: task === "give-access",
       keys: keyPage?.rows ?? [],
       creditStates,
       xaiAccess,
@@ -415,7 +412,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     }
     case "setup": {
     const [keyPage, selectedKey] = await Promise.all([
-      dashboardKeyPage(input.env, { search: inventoryQuery.get("q") ?? "", page: Number(inventoryQuery.get("page") ?? 1), activeOnly: true }),
+      dashboardKeyPage(input.env, { search: query.q ?? "", page: Number(query.page ?? 1), activeOnly: true }),
       requestedPerson !== null && requestedKey !== null ? dashboardPersonKey(input.env, requestedPerson, requestedKey) : null
     ]);
     const [users, access] = await Promise.all([
@@ -431,7 +428,6 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     break;
     }
     case "requests": {
-    const detail = input.url.searchParams.has("record");
     // Use the same validated address as the document and its history entry.
     // Native GET forms can send empty fields and a different query order.
     // The interval read reports its own failure; a history failure still fails the page.
@@ -440,16 +436,16 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       readRequestHistory(input.env, historyUrl),
       readCompletionTime(input.env, historyUrl, input.now)
     ]);
-    model = { ...base, view, history, completion, ...(detail ? { documentTitle: "请求记录详情 · Agency Relay 控制台" } : {}) };
+    model = { ...base, view, history, completion };
     break;
     }
     case "credit-policy": {
     const [defaults, impact] = await Promise.all([listOrganizationCreditDefaults(input.env), dashboardCreditImpact(input.env).catch(() => null)]);
-    model = { ...base, view, defaults, impact, documentTitle: "额度政策 · Agency Relay 控制台" };
+    model = { ...base, view, defaults, impact };
     break;
     }
     case "control-audit": {
-    model = { ...base, view, person: requestedPerson, ...await readControlAudit(input.env, base.canonicalUrl, requestedPerson) };
+    model = { ...base, view, person: requestedPerson, ...await readControlAudit(input.env, requestedPerson) };
     break;
     }
   }
@@ -481,7 +477,7 @@ async function findObjects(env: Env, q: string) {
     dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({
       id:user.id, title:user.email || user.display_name || user.id
     }))).catch(()=>null),
-    listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,title:row.label}))).catch(()=>null),
+    listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,source:row.capability_source,title:row.label}))).catch(()=>null),
     isSafePublicId(q) ? readRequestHistory(env,requestUrl).then(history=>history.rows.slice(0,5).map(row=>({
       href:row.href, title:row.service, at:row.at, status:row.status
     }))).catch(()=>null) : []

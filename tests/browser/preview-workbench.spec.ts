@@ -52,7 +52,7 @@ test("a standalone preview applies the chosen theme to the linked stylesheet and
 test("refresh replaces the document and keeps the selected object", async ({page}) => {
   let revision = "original";
   const unexpected: string[] = [];
-  const object = "/?view=credentials&range=7d&credential=chatgpt%3Asynthetic&q=team#credential-detail";
+  const object = "/admin?view=credentials&credential=chatgpt%3Asynthetic&q=team#credential-detail";
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== "http://preview.test") {unexpected.push(url.origin); await route.abort(); return;}
@@ -60,7 +60,7 @@ test("refresh replaces the document and keeps the selected object", async ({page
     if (url.pathname === "/__preview/data") return route.fulfill({json:{snapshot:false}});
     if (url.pathname === "/__preview/revision") return route.fulfill({body:revision});
     if (url.pathname === "/__preview/config") return route.fulfill({status:200,body:""});
-    if (url.pathname === "/") return route.fulfill({contentType:"text/html",body:`<!doctype html><html><body><a href="${object}">Open account</a><p>${revision}</p></body></html>`});
+    if (url.pathname === "/admin") return route.fulfill({contentType:"text/html",body:`<!doctype html><html><body><a href="${object}">Open account</a><p>${revision}</p></body></html>`});
     unexpected.push(url.pathname); await route.abort();
   });
   try {

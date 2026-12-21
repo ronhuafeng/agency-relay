@@ -4,10 +4,10 @@ import { wantsHtml, isAdminDashboardPage, isOwnConsolePath } from "./request";
 import { type JsonObject, nullableStringField, readFormObject } from "../control/input";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { revokeRuntimeClient } from "../runtime/console";
-import { runtimeMemberHref } from "./runtime-location";
+import { runtimeClientRevokeCommand, runtimeMemberHref } from "./runtime-location";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { assertKeyActorAuthority } from "../auth/key-authority";
-import { consoleLoginHref, consoleReturnTarget } from "./return-target";
+import { consoleLoginHref, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from "./return-target";
 import { isSafePublicId } from "./public-id";
 import { admissionLookupHash } from "../usage/admission-receipts";
 import { memberHref, memberReceiptsHref, memberSubmissionKeyId } from "./member-href";
@@ -55,7 +55,7 @@ export async function authorizeConsole(
   if (!principal) {
     const accept = request.headers.get("Accept") ?? "";
     if (request.method === "GET" && (request.headers.get("Sec-Fetch-Dest") === "document" || accept.includes("text/html"))) {
-      if ((["/", "/admin", "/admin/"].includes(url.pathname) || /^\/me\/service-accounts\/[^/]+$/.test(url.pathname)) && !consoleReturnTarget(url.pathname + url.search)) {
+      if ((isConsoleDocumentPath(url.pathname) || serviceDocumentId(url.pathname) !== null) && !consoleReturnTarget(url.pathname + url.search)) {
         throw invalidConsoleReturn();
       }
       return new Response(null, {
@@ -89,7 +89,7 @@ export async function authorizeConsole(
     }
     if (wantsHtml(request) && request.method === "POST") {
       const installation=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
-      const client=/^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(url.pathname);
+      const client=runtimeClientRevokeCommand(url.pathname)!==null;
       if(installation||client)return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:installation?adminHref("runtime", {installation: installation[1]}):runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
     }
     throw adminAuthRequired();
@@ -178,11 +178,11 @@ export async function authorizeConsole(
     }));
   }
   if (isOwnConsolePath(url.pathname, request.method)) {
-    const client=/^\/me\/ui\/runtime-clients\/([a-f0-9-]{36})\/revoke$/.exec(url.pathname);
+    const client=runtimeClientRevokeCommand(url.pathname);
     if(client) {
       if(url.search)throw invalidRuntimeOperation();
       let installation:string|undefined;
-      try {installation=await revokeRuntimeClient(request,env,client[1]!);}
+      try {installation=await revokeRuntimeClient(request,env,client);}
       catch(error) {
         if(error instanceof HttpError&&[400,401,403,404].includes(error.status))throw error;
         return consoleUnknownOutcome(runtimeMemberHref());

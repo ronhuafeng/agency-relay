@@ -1,8 +1,10 @@
 import { executionPlanById, profileForSurfaceGrant, type UsageObserver } from "../plans/execution-plans";
-import { PRODUCT_ACCESS } from "./client-setup";
+import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
 
 export interface PlanLabels {
-  clientLabel: (typeof PRODUCT_ACCESS)[keyof typeof PRODUCT_ACCESS]["label"] | "Client";
+  /** The client surface of a catalog plan; null for an id outside the catalog. */
+  profile: ProductAccessId | null;
+  clientLabel: (typeof PRODUCT_ACCESS)[ProductAccessId]["label"] | "Client";
   usageLabel: string;
 }
 
@@ -12,10 +14,10 @@ const USAGE_KIND: Readonly<Record<UsageObserver, string | null>> = { responses: 
 export function planLabels(planId: string): PlanLabels {
   const plan = executionPlanById(planId);
   const profile = plan && profileForSurfaceGrant(plan.surfaceGrant);
-  if (!plan || !profile) return { clientLabel: "Client", usageLabel: planId };
+  if (!plan || !profile) return { profile: null, clientLabel: "Client", usageLabel: planId };
   const clientLabel = PRODUCT_ACCESS[profile.id].label;
   const kind = profile.id === "codex" ? null : USAGE_KIND[plan.usageObserver];
-  return { clientLabel, usageLabel: kind ? `${profile.id === "xai" ? "xAI" : clientLabel} ${kind}` : clientLabel };
+  return { profile: profile.id, clientLabel, usageLabel: kind ? `${profile.id === "xai" ? "xAI" : clientLabel} ${kind}` : clientLabel };
 }
 
 /**

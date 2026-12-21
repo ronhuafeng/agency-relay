@@ -1,30 +1,92 @@
-/** The organization console page grammar. Pure: the page, its forms and console
- * return targets all accept exactly the locations it accepts. */
-import { isRuntimeSection } from "./runtime-location";
+/** The organization console page grammar. Pure: the page, its forms, console return
+ * targets and every href the console renders accept or emit exactly these locations.
+ * A new page field is one row in DASHBOARD_VIEWS plus its reader. */
+import type { consolePagePaths } from "./generated/console-styles";
+import { isRuntimeSection, type RuntimeSection } from "./runtime-location";
 import { parseUsageTrendRange, parseUsageQuery, type ParsedUsageQuery, type UsageTrendRange } from "../usage/usage-query";
 import { parseRequestHistoryQuery, REQUEST_HISTORY_FIELDS, RequestHistoryDateRangeError } from "./request-history-query";
 import { isDashboardPageToken } from "./dashboard-page";
-import { DASHBOARD_PEOPLE_PAGE_SIZES } from "./ui/href";
+import { isCapabilitySource } from "../auth/credential-policy";
 
-export const DASHBOARD_VIEW_DEFINITIONS = [
-  { key: "overview", title: "组织概览", group: "observation" },
-  { key: "people", title: "成员与服务", group: "workspace" },
-  { key: "setup", title: "客户端配置", group: "workspace" },
-  { key: "credentials", title: "上游连接", group: "resources" },
-  { key: "runtime", title: "工具服务", group: "resources" },
-  { key: "requests", title: "请求记录", group: "investigation" },
-  { key: "usage", title: "用量报告", group: "analysis" },
-  { key: "credit-policy", title: "额度政策", group: "analysis" },
-  { key: "routes", title: "服务路由", group: "resources" },
-  { key: "control-audit", title: "管理记录", group: "investigation" }
-] as const;
+export const DASHBOARD_PEOPLE_PAGE_SIZE = 20;
+export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
-export type DashboardViewKey = typeof DASHBOARD_VIEW_DEFINITIONS[number]["key"] | "search";
+/** Every page field, in the order a location is written after `view`. */
+export const ADMIN_FIELDS = ["range", "installation", "section", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
+export type AdminField = typeof ADMIN_FIELDS[number];
+
+/** The navigation groups, in display order. */
+export const DASHBOARD_NAV_GROUPS = {
+  observation: "运行状况", workspace: "成员与权限", resources: "服务与资源", analysis: "使用与成本", investigation: "调查与审计"
+} as const;
+export type DashboardNavGroup = keyof typeof DASHBOARD_NAV_GROUPS;
+
+/** The task panels a page opens, with the page that owns each and its document title. */
+export const DASHBOARD_TASKS = {
+  "add-person": { view: "people", title: "添加成员" },
+  "add-service": { view: "people", title: "创建服务账号" },
+  "give-access": { view: "people", title: "创建密钥" },
+  "add-credential": { view: "credentials", title: "添加上游连接" },
+  "sync-configuration": { view: "setup", title: "生成配置文件" }
+} as const satisfies Record<string, { view: string; title: string }>;
+export type DashboardTask = keyof typeof DASHBOARD_TASKS;
+
+interface DashboardViewDefinition {
+  readonly title: string;
+  /** Absent: the page is reached from search, not from navigation. */
+  readonly group?: DashboardNavGroup;
+  /** The fields the page accepts besides `view`; any other field is a malformed location. */
+  readonly fields: readonly AdminField[];
+  /** The page reads a recent usage range (`range`, default 7d). */
+  readonly ranged?: true;
+  readonly styles?: readonly (keyof typeof consolePagePaths)[];
+  /** The sub-object field that names a detail document, and that document's title. */
+  readonly detail?: readonly [AdminField, string];
+}
+
+/** The organization pages, in navigation order. */
+export const DASHBOARD_VIEWS = {
+  overview: { title: "组织概览", group: "observation", fields: ["range"], ranged: true, styles: ["usage"] },
+  people: { title: "成员与服务", group: "workspace", fields: ["person", "task", "key", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
+  setup: { title: "客户端配置", group: "workspace", fields: ["person", "task", "key", "q", "page"] },
+  credentials: { title: "上游连接", group: "resources", fields: ["credential", "task", "q", "page"], detail: ["credential", "连接详情"] },
+  runtime: { title: "工具服务", group: "resources", fields: ["installation", "section", "q", "page"] },
+  requests: { title: "请求记录", group: "investigation", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
+  usage: { title: "用量报告", group: "analysis", fields: ["range", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
+  "credit-policy": { title: "额度政策", group: "analysis", fields: [] },
+  routes: { title: "服务路由", group: "resources", fields: [] },
+  "control-audit": { title: "管理记录", group: "investigation", fields: ["person"] },
+  search: { title: "搜索结果", fields: ["q"] }
+} as const satisfies Record<string, DashboardViewDefinition>;
+
+export type DashboardViewKey = keyof typeof DASHBOARD_VIEWS;
+export type RangedDashboardView = { [V in DashboardViewKey]: typeof DASHBOARD_VIEWS[V] extends { ranged: true } ? V : never }[DashboardViewKey];
+/** The fields one page accepts. */
+export type DashboardViewField<V extends DashboardViewKey> = typeof DASHBOARD_VIEWS[V]["fields"][number];
+
+/** The pages listed in navigation, in display order. */
+export const DASHBOARD_NAV_VIEWS = (Object.keys(DASHBOARD_VIEWS) as DashboardViewKey[]).filter(view => "group" in DASHBOARD_VIEWS[view]);
+
+function definition(view: DashboardViewKey): DashboardViewDefinition {
+  return DASHBOARD_VIEWS[view];
+}
 
 export function dashboardViewTitle(view: DashboardViewKey): string {
-  if (view === "search") return "搜索结果";
-  return DASHBOARD_VIEW_DEFINITIONS.find(item => item.key === view)?.title ?? "控制台";
+  return definition(view).title;
 }
+
+export function isRangedView(view: DashboardViewKey): view is RangedDashboardView {
+  return definition(view).ranged === true;
+}
+
+export function dashboardViewStyles(view: DashboardViewKey): readonly (keyof typeof consolePagePaths)[] {
+  return definition(view).styles ?? [];
+}
+
+/** Field values exactly as a location is written; an absent field is not part of it. */
+export type AdminQuery = {
+  readonly [F in AdminField]?: F extends "task" ? DashboardTask : F extends "section" ? RuntimeSection : F extends "range" ? UsageTrendRange["key"] : string
+};
 
 export interface DashboardRange {
   trend: UsageTrendRange;
@@ -33,89 +95,108 @@ export interface DashboardRange {
   rawUsageUrl: string;
 }
 
+export interface AdminLocation {
+  readonly view: DashboardViewKey;
+  readonly query: AdminQuery;
+  /** Present exactly on ranged pages. */
+  readonly range: DashboardRange | null;
+}
+
 export class DashboardInputError extends Error {}
 
 function invalidDashboardQuery(): DashboardInputError {
   return new DashboardInputError("invalid dashboard query");
 }
 
-export interface AdminLocation { view: DashboardViewKey; range: DashboardRange | null }
+/** The query of a location: `?view=…` then its fields in ADMIN_FIELDS order. An empty
+ * string is written; an absent field is not. */
+export function adminLocationSearch(view: DashboardViewKey, query: { readonly [F in AdminField]?: string }): string {
+  return `?view=${view}${ADMIN_FIELDS.map(field => query[field] === undefined ? "" : `&${field}=${encodeURIComponent(query[field]!)}`).join("")}`;
+}
+
+/** The document title of a location: its task, then its detail object, then its page. */
+export function dashboardDocumentTitle(location: Pick<AdminLocation, "view" | "query">): string {
+  const detail = definition(location.view).detail;
+  const task = location.query.task;
+  const title = task ? DASHBOARD_TASKS[task].title : detail && location.query[detail[0]] !== undefined ? detail[1] : dashboardViewTitle(location.view);
+  return `${title} · Agency Relay 控制台`;
+}
+
+const CONTROL = /[\u0000-\u001f\u007f]/;
+const nonblank = (value: string | undefined): boolean => Boolean(value?.trim());
+const freeText = (value: string): boolean => value.length <= 256 && !CONTROL.test(value);
 
 /** Throws DashboardInputError, or RequestHistoryDateRangeError for a request-history
- * form whose only fault is its date order. */
+ * form whose only fault is its date order. A field the page does not accept, a
+ * repeated field and a malformed value are all the same malformed location. */
 export function parseAdminLocation(url: URL, now: Date): AdminLocation {
-  const range = parseDashboardRange(url, now);
-  return { view: parseDashboardView(url), range };
-}
-
-/** Validates the whole page query. Only the overview and usage pages have a range. */
-function parseDashboardRange(url: URL, now: Date): DashboardRange | null {
-  try { parseRequestHistoryQuery(url); } catch (error) {
-    if (error instanceof RequestHistoryDateRangeError) throw error;
-    throw new DashboardInputError("invalid request history query");
+  const params = url.searchParams;
+  const view = parseDashboardView(url);
+  const accepted: readonly string[] = definition(view).fields;
+  for (const field of new Set(params.keys())) {
+    if (params.getAll(field).length !== 1 || field !== "view" && !accepted.includes(field)) throw invalidDashboardQuery();
   }
-  const entries = [...url.searchParams.entries()];
-  const allowed = new Set(["range", "view", "group", "plan", "status", "limit", "model", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "installation", "section", ...REQUEST_HISTORY_FIELDS]);
+  const raw = (field: AdminField): string | undefined => params.get(field) ?? undefined;
+  const task = raw("task"), person = raw("person"), key = raw("key"), credential = raw("credential");
+  if (task !== undefined && !(Object.hasOwn(DASHBOARD_TASKS, task) && DASHBOARD_TASKS[task as DashboardTask].view === view)) throw invalidDashboardQuery();
   if (
-    entries.some(([key]) => !allowed.has(key))
-    || (url.searchParams.has("group") && (url.searchParams.get("view") !== "usage" || url.searchParams.getAll("group").length !== 1 || !["credential", "user", "model"].includes(url.searchParams.get("group")!)))
-    || url.searchParams.get("view")==="search" && (!url.searchParams.get("q")?.trim() || entries.some(([key])=>key!=="view" && key!=="q"))
-    || (url.searchParams.has("installation")&&(url.searchParams.get("view")!=="runtime"||url.searchParams.getAll("installation").length!==1||!/^[a-z][a-z0-9-]{0,63}$/.test(url.searchParams.get("installation")!)))
-    || (url.searchParams.has("section") && (url.searchParams.get("view") !== "runtime" || !url.searchParams.has("installation")
-      || url.searchParams.getAll("section").length !== 1 || !isRuntimeSection(url.searchParams.get("section")!)))
-    || (url.searchParams.get("view")==="runtime"&&entries.some(([key])=>!["view","range","installation","section","q","page"].includes(key)))
-    || (["overview", "usage"].includes(url.searchParams.get("view") ?? "overview") && url.searchParams.getAll("range").length > 1)
-    || url.searchParams.getAll("view").length > 1
-    || url.searchParams.getAll("person").length > 1
-    || (url.searchParams.get("view") === "control-audit" && url.searchParams.has("person") && (!url.searchParams.get("person")?.trim() || url.searchParams.get("person")!.length > 256 || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("person")!)))
-    || url.searchParams.getAll("task").length > 1
-    || url.searchParams.getAll("key").length > 1
-    || url.searchParams.getAll("credential").length > 1
-    || (url.searchParams.has("kind") && (url.searchParams.getAll("kind").length !== 1 || url.searchParams.get("view") !== "people" || !["everyone", "human", "admin", "service"].includes(url.searchParams.get("kind")!)))
-    || (url.searchParams.has("page_size") && (url.searchParams.getAll("page_size").length !== 1 || url.searchParams.get("view") !== "people" || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === url.searchParams.get("page_size"))))
-    || (url.searchParams.has("credential") && (url.searchParams.get("view") !== "credentials" || !/^(chatgpt|grok):\S[\s\S]*$/.test(url.searchParams.get("credential")!) || /[\u0000-\u001f\u007f]/.test(url.searchParams.get("credential")!) || url.searchParams.has("task")))
-    || (url.searchParams.has("key") && (!["people", "setup"].includes(url.searchParams.get("view") ?? "") || !url.searchParams.get("person")?.trim() || !url.searchParams.get("key")?.trim() || url.searchParams.has("task") && !(url.searchParams.get("view") === "setup" && url.searchParams.get("task") === "sync-configuration")))
-    || (url.searchParams.get("view") === "setup" && url.searchParams.has("person") && !url.searchParams.has("key"))
-    || (url.searchParams.has("task") && (url.searchParams.get("task") === "sync-configuration" ? url.searchParams.get("view") !== "setup" || url.searchParams.has("person") && !url.searchParams.has("key") : url.searchParams.get("task") === "add-credential" ? url.searchParams.get("view") !== "credentials" || url.searchParams.has("person") : !["add-person", "add-service", "give-access"].includes(url.searchParams.get("task")!) || url.searchParams.get("view") !== "people"))
-    || (url.searchParams.get("task") === "give-access" && !url.searchParams.get("person")?.trim())
-  ) {
-    throw invalidDashboardQuery();
+    view === "search" && !nonblank(raw("q"))
+    || raw("installation") !== undefined && !/^[a-z][a-z0-9-]{0,63}$/.test(raw("installation")!)
+    || raw("section") !== undefined && (raw("installation") === undefined || !isRuntimeSection(raw("section")!))
+    || view === "runtime" && raw("installation") === undefined && (params.has("q") || params.has("page"))
+    || view === "control-audit" && person !== undefined && (!nonblank(person) || !freeText(person))
+    || raw("kind") !== undefined && !["everyone", "human", "admin", "service"].includes(raw("kind")!)
+    || raw("page_size") !== undefined && !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === raw("page_size"))
+    || raw("group") !== undefined && !["credential", "user", "model"].includes(raw("group")!)
+    || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)
+    || view === "credentials" && params.has("page") && credential === undefined
+    || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "sync-configuration")
+    || view === "setup" && person !== undefined && key === undefined
+    || task === "give-access" && !nonblank(person)
+    || (params.has("key_q") || params.has("key_page")) && !nonblank(person)
+  ) throw invalidDashboardQuery();
+  for (const field of ["q", "page", "key_q", "key_page"] as const) {
+    const value = raw(field);
+    if (value !== undefined && !(field.endsWith("page") ? isDashboardPageToken(value) : freeText(value))) throw new DashboardInputError("invalid inventory query");
   }
-  for (const field of ["q", "page", "key_q", "key_page"]) {
-    if (!url.searchParams.has(field)) continue;
-    if (url.searchParams.getAll(field).length !== 1
-      || (!["people", "setup"].includes(url.searchParams.get("view") ?? "") && !(url.searchParams.get("view") === "runtime" && url.searchParams.has("installation") && ["q","page"].includes(field)) && !(["usage","search"].includes(url.searchParams.get("view") ?? "") && field === "q") && !(url.searchParams.get("view") === "credentials" && (field === "q" || field === "page" && url.searchParams.has("credential"))))
-      || field.startsWith("key_") && (url.searchParams.get("view") !== "people" || !url.searchParams.get("person")?.trim())) throw new DashboardInputError("invalid inventory query");
-    const value = url.searchParams.get(field)!;
-    if (field.endsWith("page")) {
-      if (!isDashboardPageToken(value)) throw new DashboardInputError("invalid inventory page");
-    } else if (value.length > 256 || /[\u0000-\u001f\u007f]/.test(value)) throw new DashboardInputError("invalid inventory search");
+  if (view === "requests") {
+    try { parseRequestHistoryQuery(url); } catch (error) {
+      if (error instanceof RequestHistoryDateRangeError) throw error;
+      throw new DashboardInputError("invalid request history query");
+    }
   }
-  if (["overview", "usage"].includes(url.searchParams.get("view") ?? "overview")) {
-    try {
-      const usage = url.searchParams.get("view") === "usage";
-      if ([...url.searchParams.keys()].some(key => !(usage ? ["view", "range", "person", "plan", "model", "q", "group"] : ["view", "range"]).includes(key))) throw new Error("Unsupported usage page parameter");
-      const trend = parseUsageTrendRange(url, now);
-      const params = new URLSearchParams({from: trend.from, to: trend.to, limit: "1000"});
-      if (url.searchParams.has("q")) params.set("q", url.searchParams.get("q")!);
-      if (url.searchParams.getAll("q").length > 1) throw new Error("Repeated usage search");
-      for (const [page, api] of [["person", "user_id"], ["plan", "plan_id"], ["model", "response_model"]]) {
-        if (url.searchParams.getAll(page).length > 1) throw new Error("Repeated usage filter");
-        if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
-      }
-      if (usage) params.set("breakdown", "credential");
-      const query = parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowCredential: usage});
-      return {trend, query, emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, rawUsageUrl: `/admin/usage?${params}`};
-    } catch { throw new DashboardInputError("invalid usage query"); }
+  const range = isRangedView(view) ? parseDashboardRange(url, now) : null;
+  // Identities are kept as given; filters and searches are trimmed and an empty one is no filter.
+  const query: Record<string, string> = {};
+  for (const field of accepted as readonly AdminField[]) {
+    const value = raw(field);
+    if (value === undefined) continue;
+    if (field === "person" || field === "key" || field === "credential") query[field] = value;
+    else if (value.trim() && (field !== "audit_request_type" || raw("audit_request")?.trim())) query[field] = value.trim();
   }
-  return null;
+  if (range) query.range = range.trend.key;
+  return { view, query: query as AdminQuery, range };
 }
 
+function parseDashboardRange(url: URL, now: Date): DashboardRange {
+  try {
+    const trend = parseUsageTrendRange(url, now);
+    const params = new URLSearchParams({from: trend.from, to: trend.to, limit: "1000"});
+    for (const [page, api] of [["q", "q"], ["person", "user_id"], ["plan", "plan_id"], ["model", "response_model"]]) {
+      if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
+    }
+    const usage = url.searchParams.get("view") === "usage";
+    if (usage) params.set("breakdown", "credential");
+    const query = parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowCredential: usage});
+    return {trend, query, emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, rawUsageUrl: `/admin/usage?${params}`};
+  } catch { throw new DashboardInputError("invalid usage query"); }
+}
+
+/** The page a request names, before its fields are validated. */
 export function dashboardReadView(url: URL): DashboardViewKey | "unknown" | "personal" {
   if (url.searchParams.has("area") || url.pathname.startsWith("/me/")) return "personal";
-  const requestedView = url.searchParams.get("view") ?? "overview";
-  if (requestedView === "search") return "search";
-  return DASHBOARD_VIEW_DEFINITIONS.find(candidate => candidate.key === requestedView)?.key ?? "unknown";
+  const requested = url.searchParams.get("view") ?? "overview";
+  return Object.hasOwn(DASHBOARD_VIEWS, requested) ? requested as DashboardViewKey : "unknown";
 }
 
 function parseDashboardView(url: URL): DashboardViewKey {
