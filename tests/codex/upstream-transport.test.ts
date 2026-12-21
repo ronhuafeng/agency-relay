@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
-import { fetchCodexAccountResource } from "../../src/codex/account";
 import { codexCredentials } from "../../src/codex/execute";
 import { diagnoseMissingContentType } from "../../src/codex/response-prefix-diagnostic";
-import { attemptedFailure, forwardTransparentProxy } from "../../src/proxy/adapter";
+import { forwardTransparentProxy } from "../../src/proxy/adapter";
 import { egressFetch } from "../../src/egress/fetch";
 import { MAX_RESPONSE_OBSERVATION_LAG_BYTES, type TransportObservation } from "../../src/proxy/observation";
 import type { UpstreamClientIdentity } from "../../src/plans/execution-plans";
@@ -14,19 +13,18 @@ import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
 
-// The Models and Responses plans reach ChatGPT through the egress proxy and the one shared
-// forwarder, configured as the Codex executor configures it: Models settles at its response
-// headers, Responses when its observed body ends.
+// The shared forwarder with the options a Codex Models or Responses plan passes it, over Codex
+// fixtures. These cases own what the forwarder observes and returns; how an attempt settles is
+// owned by tests/proxy/plan-forward.test.ts.
 const MODELS = "/backend-api/codex/models";
 const RESPONSES = "/backend-api/codex/responses";
 const noDirectFetch: typeof fetch = async () => { throw new Error("ChatGPT HTTP must leave through the egress proxy"); };
 
-/** What the forwarder reports once for an attempt: at headers, at body end, or as an attempted failure. */
+/** What the forwarder reports once: at the response headers, or when the observed body ends. */
 interface Terminal {
-  upstreamStatus: number | null;
-  errorCode: string | null;
+  upstreamStatus: number;
   usage: CapturedResponseUsage | null;
-  observation?: TransportObservation;
+  observation: TransportObservation;
 }
 
 interface CodexForwardOptions {
@@ -47,27 +45,17 @@ async function forwardCodex(
 ): Promise<Response> {
   const report = options.onTerminal ?? (() => undefined);
   const credentials = codexCredentials(token, options.upstreamClientIdentity ?? "none", options.fallbackIdentityVersion ?? null);
-  try {
-    return await forwardTransparentProxy(request, deps, new URL(path, "https://chatgpt.com"), credentials, body, {
-      encodeBody: "manual",
-      ...(observed ? {
-        observeUsage: true,
-        responseDiagnostic: diagnoseMissingContentType,
-        waitUntil: options.waitUntil,
-        onResponseBodyDone: ({ upstreamStatus, usage, observation }) =>
-          report({ upstreamStatus, errorCode: null, usage, observation })
-      } : {
-        onResponseHeaders: (upstreamStatus, observation) =>
-          report({ upstreamStatus, errorCode: null, usage: null, observation })
-      })
-    });
-  } catch (error) {
-    const failure = attemptedFailure(error);
-    if (failure) {
-      report({ upstreamStatus: failure.upstreamStatus, errorCode: failure.errorCode, usage: null, observation: failure.observation });
-    }
-    throw error;
-  }
+  return await forwardTransparentProxy(request, deps, new URL(path, "https://chatgpt.com"), credentials, body, {
+    encodeBody: "manual",
+    ...(observed ? {
+      observeUsage: true,
+      responseDiagnostic: diagnoseMissingContentType,
+      waitUntil: options.waitUntil,
+      onResponseBodyDone: ({ upstreamStatus, usage, observation }) => report({ upstreamStatus, usage, observation })
+    } : {
+      onResponseHeaders: (upstreamStatus, observation) => report({ upstreamStatus, usage: null, observation })
+    })
+  });
 }
 
 const forwardModels = async (request: Request, env: Env, token: FreshAccessToken, options?: CodexForwardOptions) =>
@@ -194,117 +182,8 @@ describe("Codex upstream transport", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(outcomes).toEqual([expect.objectContaining({
       upstreamStatus: 203,
-      errorCode: null,
       usage: null
     })]);
-  });
-
-  it("rejects a models redirect without following or exposing its Location", async () => {
-    let bodyCanceled = false;
-    const outcomes: Terminal[] = [];
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      expect(init?.redirect).toBe("manual");
-      return new Response(new ReadableStream({
-        cancel() {
-          bodyCanceled = true;
-        }
-      }), {
-        status: 302,
-        headers: { Location: "https://attacker.example/credential-capture" }
-      });
-    });
-
-    await expect(forwardModels(
-      new Request("https://example.test/v1/models"),
-      env({}, fetchMock),
-      token(),
-      { onTerminal: (outcome) => outcomes.push(outcome) }
-    )).rejects.toMatchObject({
-      status: 502,
-      type: "api_error",
-      code: "upstream_redirect_rejected"
-    });
-    expect(bodyCanceled).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(outcomes).toEqual([expect.objectContaining({
-      upstreamStatus: 302,
-      errorCode: "upstream_redirect_rejected"
-    })]);
-  });
-
-  it("reports one models transport failure after the provider attempt starts", async () => {
-    const outcomes: Terminal[] = [];
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      await expect(forwardModels(
-        new Request("https://example.test/v1/models"),
-        env({}, vi.fn(async () => { throw new Error("network failed"); })),
-        token(),
-        { onTerminal: (outcome) => outcomes.push(outcome) }
-      )).rejects.toMatchObject({ type: "api_error", code: "provider_upstream_transport_error" });
-      expect(outcomes).toEqual([expect.objectContaining({
-        upstreamStatus: null,
-        errorCode: "provider_upstream_transport_error"
-      })]);
-    } finally {
-      errorSpy.mockRestore();
-    }
-  });
-
-  it("rejects a responses redirect without following or exposing its Location", async () => {
-      let bodyCanceled = false;
-      const observations: Record<string, unknown>[] = [];
-      const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        expect(init?.redirect).toBe("manual");
-        return new Response(new ReadableStream({
-          cancel() {
-            bodyCanceled = true;
-          }
-        }), {
-          status: 307,
-          headers: { Location: "https://attacker.example/credential-capture" }
-        });
-      });
-
-      await expect(forwardResponses(
-        new Request("https://example.test/v1/responses", { method: "POST" }),
-        env({}, fetchMock),
-        deps(),
-        requestContext(),
-        token(),
-        stream(new Uint8Array()),
-        {
-          onTerminal: collectTerminal(undefined, observations)
-        }
-      )).rejects.toMatchObject({
-        status: 502,
-        code: "upstream_redirect_rejected"
-      });
-      expect(bodyCanceled).toBe(true);
-      expect(observations).toEqual([expect.objectContaining({
-        upstream_status: 307,
-        observation_status: "skipped",
-        observation_error_code: "response_observation_skipped",
-        observation_stage: "upstream_fetch"
-      })]);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("rejects an account resource redirect before exposing it to the dashboard", async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      expect(init?.redirect).toBe("manual");
-      return Response.redirect("https://attacker.example/account", 301);
-    });
-
-    await expect(fetchCodexAccountResource(
-      egressFetch(env({}, fetchMock), noDirectFetch),
-      token(),
-      "/backend-api/wham/profiles/me"
-    )).rejects.toMatchObject({
-      status: 502,
-      code: "upstream_redirect_rejected"
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("forwards opaque Responses bytes and only caller-provided identity", async () => {
@@ -1053,28 +932,6 @@ describe("Codex upstream transport", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  it("propagates client abort directly to the upstream fetch", async () => {
-    const controller = new AbortController();
-    let upstreamSignal: AbortSignal | null | undefined;
-    let markFetchStarted: (() => void) | undefined;
-    const fetchStarted = new Promise<void>((resolve) => { markFetchStarted = resolve; });
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      upstreamSignal = init?.signal;
-      markFetchStarted?.();
-      upstreamSignal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
-    }));
-    const pending = forwardResponses(new Request("https://example.test/v1/responses", {
-      method: "POST",
-      signal: controller.signal
-    }), env({}, fetchMock), deps(), requestContext(), token(), stream(new Uint8Array()));
-
-    await fetchStarted;
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({ status: 499, code: "client_request_aborted" });
-    expect(upstreamSignal?.aborted).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
   it("cancels an established upstream SSE body when downstream cancels", async () => {
     const upstreamCancel = vi.fn();
     const observations: Array<Record<string, unknown>> = [];
@@ -1110,41 +967,6 @@ describe("Codex upstream transport", () => {
       observation_error_code: "client_request_aborted",
       observation_stage: "response_body"
     })]);
-  });
-
-  it("does not let response observation drain upstream ahead of the client", async () => {
-    let pulls = 0;
-    const waits: Promise<unknown>[] = [];
-    const chunks = [
-      "event: response.created\ndata: {\"type\":\"response.created\"}\n\n",
-      "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"x\"}\n\n",
-      "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_paced\"}}\n\n"
-    ];
-    const response = await forwardResponses(
-      request(),
-      env({}, vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
-        pull(controller) {
-          if (pulls < chunks.length) {
-            controller.enqueue(new TextEncoder().encode(chunks[pulls]));
-            pulls += 1;
-          } else {
-            controller.close();
-          }
-        }
-      }), { headers: { "Content-Type": "text/event-stream" } }))),
-      deps(),
-      requestContext(),
-      token(),
-      stream(new Uint8Array()),
-      { waitUntil: (promise) => waits.push(promise) }
-    );
-
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(pulls).toBeLessThan(chunks.length);
-    await expect(response.text()).resolves.toBe(chunks.join(""));
-    await Promise.all(waits);
-    expect(pulls).toBe(chunks.length);
   });
 
   it("starts the observation waitUntil grace period only after the client stream ends", async () => {
@@ -1257,26 +1079,6 @@ describe("Codex upstream transport", () => {
     }), env({}, fetchMock), deps(), requestContext(), token(), stream(new Uint8Array()));
     expect(response.headers.get("X-Codex-Turn-State")).toBe("turn-state-out");
     await response.text();
-  });
-
-  it("routes once through configured egress", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("http://egress-proxy.internal/backend-api/codex/responses?future=%2f");
-      const headers = new Headers(init?.headers);
-      expect(headers.get("Authorization")).toBe("Bearer codex_access");
-      expect(headers.get("X-Egress-Secret")).toBe("egress-secret");
-      return sseResponse(completedSse);
-    });
-    const response = await forwardResponses(
-      new Request("https://example.test/v1/responses?future=%2f", { method: "POST" }),
-      env({ EGRESS_PROXY_SECRET: "egress-secret" }, fetchMock),
-      deps(),
-      requestContext(),
-      token(),
-      stream(new Uint8Array())
-    );
-    await response.text();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
 });

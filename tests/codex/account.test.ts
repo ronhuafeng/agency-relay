@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readCodexAccountSnapshot } from "../../src/codex/account";
+import { fetchCodexAccountResource, readCodexAccountSnapshot } from "../../src/codex/account";
 import { egressFetch } from "../../src/egress/fetch";
 import type { FreshAccessToken } from "../../src/auth/token-records";
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
@@ -10,6 +10,17 @@ import {
 } from "../fixtures/codex-account";
 
 describe("Codex account snapshot", () => {
+  it("rejects an account resource redirect without following or exposing it", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.redirect).toBe("manual");
+      return Response.redirect("https://attacker.example/account", 301);
+    });
+
+    await expect(fetchCodexAccountResource(fetchMock, token(), "/backend-api/wham/profiles/me"))
+      .rejects.toMatchObject({ status: 502, code: "upstream_redirect_rejected" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the three fixed account resources concurrently with server-held auth", async () => {
     const pending = new Map<string, (response: Response) => void>();
     const transportTraceIds = new Set<string>();
