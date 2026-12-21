@@ -476,7 +476,7 @@ describe("Dashboard", () => {
     const failure = testDb.failReads("api_keys");
     const response = await adminDashboardResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
-      url: new URL("https://admin.example.test/admin?view=setup"),
+      url: new URL("https://admin.example.test/admin?view=setup&person=Alex&key=key-test"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "read-after-create",
       loadCodexAccount: async () => softFailAccount,
@@ -575,7 +575,7 @@ describe("Dashboard", () => {
     expect(html).not.toContain("ADMIN_SECRET");
   });
 
-  it("links only unresolved request failures from Home to exact request filters", async () => {
+  it("links each plan's request failures in the range from Home to exact request filters", async () => {
     const { env, db } = dashboardFixture();
     db.seedAudits(
       { plan: "grok.responses", status: "ok", at: "2026-07-29T11:00:00.000Z", upstream: 200 },
@@ -600,7 +600,7 @@ describe("Dashboard", () => {
     const failures = [...attention.querySelectorAll<HTMLElement>('[data-attention="client-failure"]')]
       .map(row => [new URL(row.querySelector("a")!.getAttribute("href")!, "https://admin.example.test").searchParams.get("audit_plan"), row.dataset.failureCount]);
     expect(failures).toContainEqual(["codex.responses", "3"]);
-    expect(failures.map(([plan]) => plan)).not.toContain("grok.responses");
+    expect(failures).toContainEqual(["grok.responses", "1"]);
     const attentionLink = attention.querySelector('a')!;
     const failureUrl = new URL(attentionLink.getAttribute('href')!, 'https://console.invalid');
     expect(failureUrl.searchParams.get('audit_plan')).toBe('codex.responses');
@@ -1314,7 +1314,7 @@ describe("Dashboard", () => {
     for (const view of ["usage"] as const) {
       const response = await adminDashboardResponse({
         env,
-        url: new URL(`https://admin.example.test/admin?view=${view}`),
+        url: new URL(`https://admin.example.test/admin?view=${view}&range=30d`),
         identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
         now: new Date("2026-07-28T12:00:00.000Z"),
         requestId: `req_all_${view}`,
