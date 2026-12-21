@@ -2,12 +2,12 @@ import { EventEmitter, once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { PassThrough, Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { attachDownstreamRuntime, attachRequestRuntime } from "../../deploy/egress-proxy/node-transport-adapter";
+import { attachDownstreamRuntime, attachRequestRuntime } from "../../deploy/egress-proxy/node-transport-adapter.mjs";
 import {
   createTransportLifecycle,
   type TransportOutcome,
   type TransportTerminalSignal
-} from "../../deploy/egress-proxy/transport-lifecycle";
+} from "../../deploy/egress-proxy/transport-lifecycle.mjs";
 
 const ORIGIN = "https://upstream.example";
 
@@ -33,7 +33,7 @@ describe("egress transport lifecycle", () => {
         else callback();
       }
     });
-    const lifecycle = createTransportLifecycle({ traceMetadata: {}, method: "POST", origin: ORIGIN, now: () => 10 });
+    const lifecycle = createTransportLifecycle({ traceId: "trace", method: "POST", origin: ORIGIN, now: () => 10 });
     attachRequestRuntime({ request: request as unknown as IncomingMessage, lifecycle, cancelUpstream: () => {} });
     request.pipe(destination);
     request.write(Buffer.alloc(7));
@@ -61,7 +61,7 @@ describe("egress transport lifecycle", () => {
     let cancelCount = 0;
     const emitted: TransportOutcome[] = [];
     const lifecycle = createTransportLifecycle({
-      traceMetadata: {}, method: "POST", origin: ORIGIN, onFinish: (outcome) => emitted.push(outcome)
+      traceId: "trace", method: "POST", origin: ORIGIN, onFinish: (outcome) => emitted.push(outcome)
     });
     lifecycle.recordRequestUploadComplete();
     lifecycle.recordUpstreamHeaders(200);
@@ -82,7 +82,7 @@ describe("egress transport lifecycle", () => {
     let cancelCount = 0;
     const emitted: TransportOutcome[] = [];
     const lifecycle = createTransportLifecycle({
-      traceMetadata: {}, method: "GET", origin: ORIGIN, onFinish: (outcome) => emitted.push(outcome)
+      traceId: "trace", method: "GET", origin: ORIGIN, onFinish: (outcome) => emitted.push(outcome)
     });
     lifecycle.recordRequestUploadComplete();
     lifecycle.recordUpstreamHeaders(200);
@@ -103,7 +103,7 @@ describe("egress transport lifecycle", () => {
     let now = 100;
     const emitted: TransportOutcome[] = [];
     const lifecycle = createTransportLifecycle({
-      traceMetadata: { transport_trace_id: "trace", transport_trace_status: "ok" },
+      traceId: "trace",
       method: "POST",
       origin: ORIGIN,
       now: () => now,
@@ -131,7 +131,6 @@ describe("egress transport lifecycle", () => {
     expect(emitted).toHaveLength(1);
     expect(first).toEqual({
       transport_trace_id: "trace",
-      transport_trace_status: "ok",
       method: "POST",
       origin: ORIGIN,
       status: 200,
@@ -166,7 +165,7 @@ describe("egress transport lifecycle", () => {
   ] as const)(
     "maps %s (streaming %s, upload complete %s) from the lifecycle state",
     (signal, streaming, uploadComplete, initialState, outcome, stage, status) => {
-      const lifecycle = createTransportLifecycle({ traceMetadata: {}, method: "GET", origin: ORIGIN, now: () => 10 });
+      const lifecycle = createTransportLifecycle({ traceId: "trace", method: "GET", origin: ORIGIN, now: () => 10 });
       if (uploadComplete) lifecycle.recordRequestUploadComplete();
       if (streaming) lifecycle.recordUpstreamHeaders(200);
       expect(lifecycle.state).toBe(initialState);
@@ -188,7 +187,7 @@ describe("egress transport lifecycle", () => {
     function race(first: TransportTerminalSignal, second: TransportTerminalSignal) {
       let emissions = 0;
       const lifecycle = createTransportLifecycle({
-        traceMetadata: {},
+        traceId: "trace",
         method: "POST",
         origin: ORIGIN,
         now: () => 50,
@@ -204,7 +203,7 @@ describe("egress transport lifecycle", () => {
       return { emissions, same: firstOutcome === secondOutcome, outcome: secondOutcome.transport_outcome };
     }
     function incompleteUploadRace(first: TransportTerminalSignal, second: TransportTerminalSignal) {
-      const lifecycle = createTransportLifecycle({ traceMetadata: {}, method: "POST", origin: ORIGIN, now: () => 50 });
+      const lifecycle = createTransportLifecycle({ traceId: "trace", method: "POST", origin: ORIGIN, now: () => 50 });
       const firstOutcome = lifecycle.finish(first);
       const secondOutcome = lifecycle.finish(second);
       return { same: firstOutcome === secondOutcome, outcome: secondOutcome.transport_outcome };
@@ -223,7 +222,7 @@ describe("egress transport lifecycle", () => {
     attachRequestRuntime({
       request: aborted as unknown as IncomingMessage,
       lifecycle: createTransportLifecycle({
-        traceMetadata: {}, method: "POST", origin: ORIGIN, now: () => 10, onFinish: (outcome) => emitted.push(outcome)
+        traceId: "trace", method: "POST", origin: ORIGIN, now: () => 10, onFinish: (outcome) => emitted.push(outcome)
       }),
       cancelUpstream: () => { abortCleanup += 1; }
     });
@@ -251,7 +250,7 @@ describe("egress transport lifecycle", () => {
     attachRequestRuntime({
       request: completed as unknown as IncomingMessage,
       lifecycle: createTransportLifecycle({
-        traceMetadata: {}, method: "POST", origin: ORIGIN, now: () => 20, onFinish: (outcome) => completedEmitted.push(outcome)
+        traceId: "trace", method: "POST", origin: ORIGIN, now: () => 20, onFinish: (outcome) => completedEmitted.push(outcome)
       }),
       cancelUpstream: () => { unknownCleanup += 1; }
     });

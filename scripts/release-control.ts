@@ -195,7 +195,7 @@ async function run(mode: string): Promise<void> {
     const oldSha = previous.annotations["workers/message"]?.match(/^release ([a-f0-9]{40})$/)?.[1];
     if (!oldSha) throw new Error("Current release source cannot be established");
     // Release never applies schema or egress-node changes; configuration needs operator approval.
-    const operatorOwnedFilesChanged = execFileSync("git", ["diff", "--name-only", oldSha, sha, "--", "migrations", "deploy/egress-proxy/server.mjs", "deploy/egress-proxy/*.ts", "deploy/egress-proxy/egress-protocol.json"], { encoding: "utf8" }).trim() !== "";
+    const operatorOwnedFilesChanged = execFileSync("git", ["diff", "--name-only", oldSha, sha, "--", "migrations", "deploy/egress-proxy/*.mjs", "deploy/egress-proxy/egress-protocol.json"], { encoding: "utf8" }).trim() !== "";
     const scope = releaseConfigScope(
       JSON.parse(execFileSync("git", ["show", `${oldSha}:wrangler.jsonc`], { encoding: "utf8" })),
       JSON.parse(readFileSync("wrangler.jsonc", "utf8")),

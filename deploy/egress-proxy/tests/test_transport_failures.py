@@ -13,7 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from egress_test_support import PROTOCOL, TRACE_HEADER, open_log, protected_headers, start_proxy, stop_proxy, unused_port
+from egress_test_support import OUTCOME_FIELDS, open_log, protected_headers, start_proxy, stop_proxy, unused_port
 
 
 class QuietThreadingHttpServer(http.server.ThreadingHTTPServer):
@@ -128,8 +128,8 @@ class EgressTransportFailureTest(unittest.TestCase):
                     "Authorization": "Bearer shared-token",
                     "Content-Type": "application/json",
                 },
-                {TRACE_HEADER: trace_id},
                 upstream_port=upstream_port,
+                trace_id=trace_id,
             ),
             method="POST",
         )
@@ -159,10 +159,7 @@ class EgressTransportFailureTest(unittest.TestCase):
         return matches[0]
 
     def _assert_safe_outcome(self, outcome: dict[str, object]) -> None:
-        self.assertEqual(
-            set(outcome),
-            set(PROTOCOL["transportTrace"]["eventFields"]["egressOutcome"]),
-        )
+        self.assertEqual(set(outcome), OUTCOME_FIELDS)
         self.assertNotIn("error", outcome)
         self.assertNotIn("stack", outcome)
         self.assertNotIn("body", outcome)

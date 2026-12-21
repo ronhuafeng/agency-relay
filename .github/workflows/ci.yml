@@ -34,7 +34,6 @@ jobs:
         run: |
           pnpm run types:generate
           pnpm run console:build
-          pnpm run egress:build
           pnpm exec wrangler deploy --dry-run --outdir dist/worker
           pnpm exec tsx scripts/candidate-artifact.ts seal
       - id: candidate

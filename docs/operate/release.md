@@ -25,7 +25,7 @@ Record the deployed revision and the actual release and Live results in the owni
 ## Worker release mechanism
 
 The [CI workflow](../../.github/workflows/ci.yml) builds one candidate per checkout:
-Console runtime assets, binding types, egress modules and the final Worker bundle.
+Console runtime assets, binding types and the final Worker bundle.
 Its manifest binds file digests to the actual Git SHA and tree. Type, runtime,
 design and browser jobs download and verify that same candidate by the upload's
 immutable Artifact ID. Attempts have separate artifact names; reruns do not
@@ -64,7 +64,7 @@ repository secret `WRANGLER_PRODUCTION_SETTINGS`. Supply a JSON
 object with `name` (Worker name), `databaseName`, `databaseId`, `routes` (the
 existing Wrangler route array), and `vars` with exactly
 `ADMIN_DASHBOARD_HOST`, `CONSOLE_EMAIL_DOMAIN` and `RUNTIME_MCP_ORIGIN`, plus
-`egressProxyServiceId`, the production Codex egress VPC Service UUID. The public
+`egressProxyServiceId`, the production egress VPC Service UUID. The public
 template declares no VPC Service because local `wrangler dev` cannot emulate one; the
 `EGRESS_PROXY` binding exists only in the production configuration. Include the MCP and console Custom Domains in `routes`.
 The MCP origin is HTTPS without a trailing slash. The candidate archive contains
@@ -105,28 +105,26 @@ A timeout or missing task result is not evidence that ChatGPT credentials are wr
 
 The egress proxy is the Node process in `deploy/egress-proxy/`. On the node it lives in
 `~/egress-proxy` and runs as `egress-proxy.service`; `egress-tunnel.service` runs its
-cloudflared connector. The Worker reaches it through the VPC binding `EGRESS_PROXY` and
-authenticates with the secret `EGRESS_PROXY_SECRET`. The production node is accessed through the operator's SSH alias
+cloudflared connector. The production node is accessed through the operator's SSH alias
 `egress-sg`. Use that alias for maintenance; resolve its address and SSH identity
 from the operator's private configuration, not a hardcoded IP or key path.
 
 The Worker reaches the node only through the `EGRESS_PROXY` Workers VPC Service
-([invariant](../develop/responses.md#forwarding-and-egress)): an `http` Service on the `egress-sg` tunnel
-targeting the proxy at `127.0.0.1:8789`. The node has no public Worker-facing hostname.
+([invariant](../develop/responses.md#forwarding-and-egress)), an `http` Service on the `egress-sg` tunnel
+targeting the proxy at `127.0.0.1:8789`, and authenticates with the secret
+`EGRESS_PROXY_SECRET`. The node has no public Worker-facing hostname.
 The connector must stay on cloudflared 2025.7.0 or later with the QUIC protocol and
 outbound UDP 7844. Before an update, read back the Tunnel connector, local service
 and active artifact directory on `egress-sg`.
 
 Use release-identified directories, with `current` selecting the active release.
-Runtime files are `server.mjs`, `node-transport-adapter.mjs`,
-`transport-lifecycle.mjs` and `egress-protocol.json`. Keep the proxy and cloudflared
-units active/enabled; unit definitions remain under `deploy/egress-proxy/`.
-Read the Tunnel readiness address from its service configuration. `.env` and
-`.tunnel-token` in the service directory are service-user-only. Worker and proxy
-`EGRESS_PROXY_SECRET` must agree. The proxy holds no route, upstream or policy
-configuration ([design](../develop/responses.md#forwarding-and-egress)), so it is redeployed only when
-the proxy's own code or the Worker-to-proxy protocol changes. Egress changes require `pnpm run egress:test`, the
-Vitest egress tests (`pnpm exec vitest run tests/egress`) and release-identified artifacts.
+Keep the proxy and cloudflared units active/enabled; unit definitions remain under
+`deploy/egress-proxy/`. Read the Tunnel readiness address from its service
+configuration. `.env` and `.tunnel-token` in the service directory are
+service-user-only. Worker and proxy `EGRESS_PROXY_SECRET` must agree. The proxy is
+redeployed only when its own code or the Worker-to-proxy protocol changes
+([design](../develop/responses.md#forwarding-and-egress)); [verification gates](../develop/gates.md)
+select its checks.
 
 For a `cloudflared` security update, follow the [official update guide](https://developers.cloudflare.com/tunnel/guides/update-cloudflared/)
 and preserve the installation method: use the same package manager for managed
@@ -155,21 +153,16 @@ version or by restoring the Service, tunnel or proxy.
 
 ### Deploy or roll back the egress proxy
 
-A proxy release is the four runtime files built from one commit, stored in
-`~/egress-proxy/releases/<full SHA>/` on `egress-sg`. `current` is a symlink to
-the active release, and `egress-proxy.service` runs `current/server.mjs`.
+A proxy release is the committed runtime files of one commit, `deploy/egress-proxy/*.mjs`
+and `egress-protocol.json`, stored in `~/egress-proxy/releases/<full SHA>/` on
+`egress-sg`. `current` is a symlink to the active release, and `egress-proxy.service`
+runs `current/server.mjs`.
 
-1. On a clean checkout of the commit to deploy, run `pnpm install --frozen-lockfile`,
-   `pnpm run egress:build`, `pnpm run egress:test` and
-   `pnpm exec vitest run tests/egress`. `server.mjs` and
-   `egress-protocol.json` are committed; the build generates
-   `node-transport-adapter.mjs` and `transport-lifecycle.mjs` from their
-   TypeScript sources, and Git ignores those two. The build must leave
-   `git status` clean.
+1. On a clean checkout of the commit to deploy, run the egress checks that
+   [verification gates](../develop/gates.md) select.
 2. Read back the node: `readlink ~/egress-proxy/current` (this is the rollback
    target), both units active, and `curl -s 127.0.0.1:8789/healthz` returning `ok`.
-3. Create `releases/<SHA>/` and copy `server.mjs`, `node-transport-adapter.mjs`,
-   `transport-lifecycle.mjs` and `egress-protocol.json` into it. Never overwrite an
+3. Create `releases/<SHA>/` and copy the runtime files into it. Never overwrite an
    existing release directory. Compare `sha256sum` on the node with the checkout.
 4. Switch and restart:
    `ln -sfn ~/egress-proxy/releases/<SHA> ~/egress-proxy/current`, then
@@ -184,8 +177,8 @@ the active release, and `egress-proxy.service` runs `current/server.mjs`.
    in the supplied systemd unit).
 5. Verify: the unit is active, `/healthz` returns `ok`, `readlink current` names the
    new SHA, and one bounded request shows `egress_request_accepted` and
-   `egress_transport_outcome` with `transport_trace_status: ok` in the proxy journal,
-   its `origin` being the upstream origin. The proxy never logs a path.
+   `egress_transport_outcome` in the proxy journal with the Worker's transport trace
+   and its `origin` being the upstream origin. The proxy never logs a path.
 6. If the change also needs a Worker release, approve it as described above. Neither
    side carries compatibility code for the other's previous version, so order the two
    deployments by what each side requires: a side that only starts sending what the

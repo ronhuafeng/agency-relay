@@ -13,11 +13,21 @@ from typing import IO
 
 
 PROXY_DIR = pathlib.Path(__file__).parents[1]
-PROTOCOL = json.loads((PROXY_DIR / "egress-protocol.json").read_text())
-MANIFEST_HEADER = PROTOCOL["manifestHeader"]
-SECRET_HEADER = PROTOCOL["secretHeader"]
-ORIGIN_HEADER = PROTOCOL["originHeader"]
-TRACE_HEADER = PROTOCOL["transportTrace"]["header"]
+# Independent oracle: the Worker-to-proxy control header names and the proxy's error codes and
+# outcome fields, written as literals rather than read from the proxy's own files.
+MANIFEST_HEADER = "x-egress-manifest"
+SECRET_HEADER = "x-egress-secret"
+ORIGIN_HEADER = "x-egress-origin"
+TRACE_HEADER = "x-egress-trace-id"
+# The Worker sends exactly one v4 UUID trace with every request.
+TRACE_ID = "00000000-0000-4000-8000-000000000000"
+OUTCOME_FIELDS = {
+    "event", "schema_version", "transport_trace_id", "method", "origin", "status", "transport_outcome",
+    "transport_stage", "duration_ms", "first_request_upload_byte_ms", "request_upload_complete_ms",
+    "request_upload_bytes", "request_upload_chunks", "request_upload_complete", "upstream_headers_ms",
+    "first_upstream_byte_ms", "first_downstream_submit_ms", "upstream_read_bytes", "upstream_read_chunks",
+    "downstream_submit_bytes", "downstream_submit_chunks",
+}
 
 
 def manifest_value(names: list[str]) -> str:
@@ -30,13 +40,14 @@ def loopback_origin(port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def target_headers(upstream_port: int) -> dict[str, str]:
-    return {ORIGIN_HEADER: loopback_origin(upstream_port)}
+def target_headers(upstream_port: int, trace_id: str = TRACE_ID) -> dict[str, str]:
+    """The upstream origin and transport trace the Worker names on every request."""
+    return {ORIGIN_HEADER: loopback_origin(upstream_port), TRACE_HEADER: trace_id}
 
 
-def target_lines(upstream_port: int) -> str:
+def target_lines(upstream_port: int, trace_id: str = TRACE_ID) -> str:
     """The same control headers as raw request lines."""
-    return "".join(f"{name}: {value}\r\n" for name, value in target_headers(upstream_port).items())
+    return "".join(f"{name}: {value}\r\n" for name, value in target_headers(upstream_port, trace_id).items())
 
 
 def protected_headers(
@@ -45,11 +56,12 @@ def protected_headers(
     transport_added: dict[str, str] | None = None,
     *,
     upstream_port: int,
+    trace_id: str = TRACE_ID,
 ) -> dict[str, str]:
     return {
         **intended,
         **(transport_added or {}),
-        **target_headers(upstream_port),
+        **target_headers(upstream_port, trace_id),
         SECRET_HEADER: secret,
         MANIFEST_HEADER: manifest_value(list(intended)),
     }

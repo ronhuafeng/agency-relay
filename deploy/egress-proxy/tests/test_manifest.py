@@ -8,8 +8,7 @@ import threading
 import unittest
 
 from egress_test_support import (
-    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, TRACE_HEADER, open_log, start_proxy, stop_proxy,
-    target_headers,
+    MANIFEST_HEADER, ORIGIN_HEADER, SECRET_HEADER, TRACE_HEADER, start_proxy, stop_proxy, target_headers,
 )
 
 
@@ -42,21 +41,17 @@ class ManifestIsolationTest(unittest.TestCase):
         cls.upstream_thread = threading.Thread(target=cls.upstream.serve_forever, daemon=True)
         cls.upstream_thread.start()
         cls.secret = "manifest-fixture-secret"
-        cls.stderr_path, cls.stderr_writer = open_log("egress-manifest-")
-        cls.proxy, cls.proxy_port = start_proxy(cls.secret, stderr=cls.stderr_writer)
+        cls.proxy, cls.proxy_port = start_proxy(cls.secret)
 
     @classmethod
     def tearDownClass(cls) -> None:
         stop_proxy(cls.proxy)
-        cls.stderr_writer.close()
-        cls.stderr_path.unlink(missing_ok=True)
         cls.upstream.shutdown()
         cls.upstream.server_close()
         cls.upstream_thread.join(timeout=5)
 
     def test_selects_exact_manifest_set_and_removes_dynamic_transport_name(self) -> None:
         before = len(HeaderCaptureUpstream.requests)
-        log_offset = len(self._logs())
         connection = http.client.HTTPConnection("127.0.0.1", self.proxy_port, timeout=5)
         connection.request("GET", "/backend-api/codex/models", headers={
             "Authorization": "Bearer shared-token",
@@ -79,28 +74,21 @@ class ManifestIsolationTest(unittest.TestCase):
             "manifest": None,
             "secret": None,
         })
-        evidence_line = next(line for line in self._logs()[log_offset:] if '"event":"header_isolation"' in line)
-        evidence = json.loads(evidence_line)
-        self.assertEqual(evidence["selected_names"], evidence["manifest_names"])
-        self.assertIn("x-transport-added", evidence["received_names"])
-        self.assertIn("x-transport-added", evidence["removed_names"])
-        for value in (self.secret, "Bearer shared-token", "preserve-me", "remove-me"):
-            self.assertNotIn(value, evidence_line)
 
     def test_manifest_failures_are_typed_and_never_reach_backend(self) -> None:
         cases = [
-            ([], PROTOCOL["errors"]["missingManifest"]),
-            ([(MANIFEST_HEADER, "not-json")], PROTOCOL["errors"]["invalidManifest"]),
-            ([(MANIFEST_HEADER, json.dumps([]))], PROTOCOL["errors"]["invalidManifest"]),
-            ([(MANIFEST_HEADER, json.dumps(["x-end-to-end", "authorization"]))], PROTOCOL["errors"]["invalidManifest"]),
-            ([(MANIFEST_HEADER, json.dumps(["authorization", "authorization"]))], PROTOCOL["errors"]["invalidManifest"]),
+            ([], "missing_header_manifest"),
+            ([(MANIFEST_HEADER, "not-json")], "invalid_header_manifest"),
+            ([(MANIFEST_HEADER, json.dumps([]))], "invalid_header_manifest"),
+            ([(MANIFEST_HEADER, json.dumps(["x-end-to-end", "authorization"]))], "invalid_header_manifest"),
+            ([(MANIFEST_HEADER, json.dumps(["authorization", "authorization"]))], "invalid_header_manifest"),
             *[
-                ([(MANIFEST_HEADER, json.dumps([name]))], PROTOCOL["errors"]["internalManifest"])
+                ([(MANIFEST_HEADER, json.dumps([name]))], "internal_header_manifest")
                 for name in (SECRET_HEADER, ORIGIN_HEADER, TRACE_HEADER, MANIFEST_HEADER)
             ],
-            ([("Connection", "X-Hop"), ("X-Hop", "hop-local-value"), (MANIFEST_HEADER, json.dumps(["authorization", "x-hop"]))], PROTOCOL["errors"]["internalManifest"]),
-            ([(MANIFEST_HEADER, json.dumps(["authorization", "x-missing"]))], PROTOCOL["errors"]["unsatisfiedManifest"]),
-            ([(MANIFEST_HEADER, json.dumps(["authorization"])), (MANIFEST_HEADER, json.dumps(["authorization"]))], PROTOCOL["errors"]["duplicateManifest"]),
+            ([("Connection", "X-Hop"), ("X-Hop", "hop-local-value"), (MANIFEST_HEADER, json.dumps(["authorization", "x-hop"]))], "internal_header_manifest"),
+            ([(MANIFEST_HEADER, json.dumps(["authorization", "x-missing"]))], "unsatisfied_header_manifest"),
+            ([(MANIFEST_HEADER, json.dumps(["authorization"])), (MANIFEST_HEADER, json.dumps(["authorization"]))], "duplicate_header_manifest"),
         ]
         for manifest_headers, expected_code in cases:
             with self.subTest(code=expected_code, headers=manifest_headers):
@@ -130,10 +118,6 @@ class ManifestIsolationTest(unittest.TestCase):
             body = response.read()
             response.close()
             return status, body
-
-    def _logs(self) -> list[str]:
-        self.stderr_writer.flush()
-        return self.stderr_path.read_text().splitlines()
 
 
 if __name__ == "__main__":

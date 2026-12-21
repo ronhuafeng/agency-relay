@@ -7,6 +7,9 @@ import egressProtocol from "./egress-protocol.json" with { type: "json" };
 import { attachDownstreamRuntime, attachRequestRuntime } from "./node-transport-adapter.mjs";
 import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 
+/** @typedef {import("node:http").IncomingMessage} IncomingMessage */
+/** @typedef {import("node:http").ServerResponse} ServerResponse */
+
 // A forward proxy for the Worker. The Worker decides what is sent where: each request keeps its upstream
 // path and query and names its upstream origin in a control header. This process only authenticates the
 // Worker, forwards the manifest's headers to that origin and reports transport outcomes that name the origin and
@@ -18,31 +21,32 @@ const CONTROL_HEADERS = [
   egressProtocol.originHeader,
   egressProtocol.transportTrace.header
 ];
-const HOP_BY_HOP_HEADERS = new Set([
+// Names this hop owns in both directions: never forwarded upstream from a manifest, never returned
+// downstream. Credentials and session state in a response are the Worker's to remove.
+const TRANSPORT_OWNED_NAMES = new Set([
   "connection",
   "keep-alive",
+  "proxy-connection",
   "proxy-authenticate",
   "proxy-authorization",
   "te",
   "trailer",
   "transfer-encoding",
-  "upgrade"
-]);
-const FORBIDDEN_MANIFEST_NAMES = new Set([
-  ...HOP_BY_HOP_HEADERS,
+  "upgrade",
   "host",
   "content-length",
   ...CONTROL_HEADERS
 ]);
-const RESPONSE_HEADER_DENYLIST = new Set([
-  ...HOP_BY_HOP_HEADERS,
-  "authorization",
-  "chatgpt-account-id",
-  "content-length",
-  "cookie",
-  "set-cookie",
-  ...CONTROL_HEADERS
-]);
+const ERRORS = Object.freeze({
+  invalidSecret: "invalid_egress_secret",
+  invalidOrigin: "invalid_egress_origin",
+  missingManifest: "missing_header_manifest",
+  duplicateManifest: "duplicate_header_manifest",
+  invalidManifest: "invalid_header_manifest",
+  internalManifest: "internal_header_manifest",
+  unsatisfiedManifest: "unsatisfied_header_manifest",
+  invalidTrace: "invalid_transport_trace"
+});
 const TRANSPORT_TRACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // Upstreams are https. Tests reach a plain-HTTP loopback upstream only when this is set.
 const ALLOW_LOOPBACK_UPSTREAM = process.env.EGRESS_PROXY_ALLOW_LOOPBACK_UPSTREAM === "1";
@@ -67,12 +71,19 @@ if (!Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 1 || drainTimeoutMs > 
   process.exit(1);
 }
 
+/**
+ * @param {IncomingMessage} request
+ * @param {string} name
+ */
 function singleHeader(request, name) {
   const values = request.headersDistinct[name] ?? [];
   return values.length === 1 ? values[0] : null;
 }
 
-/** The upstream URL a request names, or null. The origin header alone names the authority. */
+/**
+ * The upstream URL a request names, or null. The origin header alone names the authority.
+ * @param {IncomingMessage} request
+ */
 function targetUrl(request) {
   const origin = singleHeader(request, egressProtocol.originHeader);
   if (origin === null || !URL.canParse(origin)) return null;
@@ -83,11 +94,13 @@ function targetUrl(request) {
     return null;
   }
   // Origin-form only: `//host/path` or an absolute request target would name another authority.
-  if (!/^\/(?!\/)/.test(request.url ?? "")) return null;
-  const target = new URL(request.url, origin);
+  const path = request.url ?? "";
+  if (!/^\/(?!\/)/.test(path)) return null;
+  const target = new URL(path, origin);
   return target.origin === origin ? target : null;
 }
 
+/** @param {IncomingMessage} request */
 function hasValidSecret(request) {
   const values = request.headersDistinct[egressProtocol.secretHeader] ?? [];
   if (values.length !== 1) {
@@ -100,120 +113,96 @@ function hasValidSecret(request) {
 }
 
 class ManifestError extends Error {
+  /** @param {string} code */
   constructor(code) {
     super(code);
     this.code = code;
   }
 }
 
+/** @param {IncomingMessage} request */
 function parseManifest(request) {
   const values = request.headersDistinct[egressProtocol.manifestHeader] ?? [];
   if (values.length === 0) {
-    throw new ManifestError(egressProtocol.errors.missingManifest);
+    throw new ManifestError(ERRORS.missingManifest);
   }
   if (values.length !== 1) {
-    throw new ManifestError(egressProtocol.errors.duplicateManifest);
+    throw new ManifestError(ERRORS.duplicateManifest);
   }
 
   let names;
   try {
     names = JSON.parse(values[0]);
   } catch {
-    throw new ManifestError(egressProtocol.errors.invalidManifest);
+    throw new ManifestError(ERRORS.invalidManifest);
   }
   if (!Array.isArray(names) || names.length === 0) {
-    throw new ManifestError(egressProtocol.errors.invalidManifest);
+    throw new ManifestError(ERRORS.invalidManifest);
   }
   const headerName = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
   if (!names.every((name) => typeof name === "string" && headerName.test(name))) {
-    throw new ManifestError(egressProtocol.errors.invalidManifest);
+    throw new ManifestError(ERRORS.invalidManifest);
   }
   const normalized = [...new Set(names)].sort();
   if (normalized.length !== names.length || normalized.some((name, index) => name !== names[index])) {
-    throw new ManifestError(egressProtocol.errors.invalidManifest);
+    throw new ManifestError(ERRORS.invalidManifest);
   }
-  const connectionOwnedNames = new Set(
-    String(request.headers.connection ?? "")
-      .split(",")
-      .map((name) => name.trim().toLowerCase())
-      .filter(Boolean)
-  );
-  if (names.some((name) => FORBIDDEN_MANIFEST_NAMES.has(name) || connectionOwnedNames.has(name))) {
-    throw new ManifestError(egressProtocol.errors.internalManifest);
+  const connectionOwnedNames = connectionHeaderNames(request.headers.connection);
+  if (names.some((name) => TRANSPORT_OWNED_NAMES.has(name) || connectionOwnedNames.has(name))) {
+    throw new ManifestError(ERRORS.internalManifest);
   }
   if (names.some((name) => request.headers[name] === undefined)) {
-    throw new ManifestError(egressProtocol.errors.unsatisfiedManifest);
+    throw new ManifestError(ERRORS.unsatisfiedManifest);
   }
   return names;
 }
 
+/**
+ * @param {IncomingMessage} request
+ * @param {string[]} manifestNames
+ */
 function selectedRequestHeaders(request, manifestNames) {
   return Object.fromEntries(manifestNames.map((name) => [name, request.headers[name]]));
 }
 
-function transportTraceMetadata(request) {
+/**
+ * The one valid transport trace the Worker sends with every request, or null.
+ * @param {IncomingMessage} request
+ */
+function transportTraceId(request) {
   const values = request.headersDistinct[egressProtocol.transportTrace.header] ?? [];
-  if (values.length === 0) {
-    return {
-      transport_trace_id: null,
-      transport_trace_status: egressProtocol.transportTrace.traceStatuses.missing
-    };
-  }
-  if (values.length !== 1 || !TRANSPORT_TRACE_ID_PATTERN.test(values[0])) {
-    return {
-      transport_trace_id: null,
-      transport_trace_status: egressProtocol.transportTrace.traceStatuses.invalid
-    };
-  }
-  return {
-    transport_trace_id: values[0],
-    transport_trace_status: egressProtocol.transportTrace.traceStatuses.ok
-  };
+  return values.length === 1 && TRANSPORT_TRACE_ID_PATTERN.test(values[0]) ? values[0] : null;
 }
 
-function emitTransportEvent(eventKind, event) {
-  const allowlist = egressProtocol.transportTrace.eventFields[eventKind];
-  const allowlistedEvent = Object.fromEntries(
-    allowlist
-      .filter((field) => Object.hasOwn(event, field))
-      .map((field) => [field, event[field]])
-  );
+/**
+ * One metadata-only transport event: names, origin, status and measurements, never a path or value.
+ * @param {string} event
+ * @param {Readonly<Record<string, unknown>>} fields
+ */
+function emitTransportEvent(event, fields) {
   try {
-    process.stderr.write(`${JSON.stringify(allowlistedEvent)}\n`);
+    process.stderr.write(`${JSON.stringify({ event, schema_version: egressProtocol.transportTrace.schemaVersion, ...fields })}\n`);
   } catch {
     // A failed log write must never change the proxied transport.
   }
 }
 
-function headerNameIsolationEvidence(receivedNames, selectedNames) {
-  receivedNames = receivedNames.map((name) => name.toLowerCase()).sort();
-  selectedNames = selectedNames.map((name) => name.toLowerCase()).sort();
-  const selectedNameSet = new Set(selectedNames);
-  return {
-    received_names: receivedNames,
-    selected_names: selectedNames,
-    removed_names: receivedNames.filter((name) => !selectedNameSet.has(name))
-  };
+/** @param {string | string[] | undefined} value */
+function connectionHeaderNames(value) {
+  return new Set(String(value ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean));
 }
 
-function headerIsolationEvidence(request, manifestNames) {
-  return {
-    manifest_names: [...manifestNames],
-    ...headerNameIsolationEvidence(Object.keys(request.headers), manifestNames)
-  };
-}
-
+/**
+ * The upstream response headers except those this hop owns.
+ * @param {import("node:http").IncomingHttpHeaders} headers
+ */
 function responseHeaders(headers) {
+  /** @type {Record<string, string | string[]>} */
   const selected = {};
-  const connectionOwnedNames = new Set(
-    String(headers.connection ?? "")
-      .split(",")
-      .map((name) => name.trim().toLowerCase())
-      .filter(Boolean)
-  );
+  const connectionOwnedNames = connectionHeaderNames(headers.connection);
   for (const [name, value] of Object.entries(headers)) {
     const lower = name.toLowerCase();
-    if (value === undefined || RESPONSE_HEADER_DENYLIST.has(lower) || connectionOwnedNames.has(lower)) {
+    if (value === undefined || TRANSPORT_OWNED_NAMES.has(lower) || connectionOwnedNames.has(lower)) {
       continue;
     }
     selected[name] = value;
@@ -221,36 +210,20 @@ function responseHeaders(headers) {
   return selected;
 }
 
-function responseHeaderIsolationEvidence(headers, selectedHeaders) {
-  return {
-    ...headerNameIsolationEvidence(Object.keys(headers), Object.keys(selectedHeaders)),
-    received_media_type: responseMediaType(headers["content-type"]),
-    selected_media_type: responseMediaType(selectedHeaders["content-type"])
-  };
-}
-
-function responseMediaType(value) {
-  if (value === undefined) {
-    return "missing";
-  }
-  if (Array.isArray(value)) {
-    return "http_other";
-  }
-  const mediaType = value.split(";", 1)[0].trim().toLowerCase();
-  if (mediaType === "text/event-stream") {
-    return "http_sse";
-  }
-  if (mediaType === "application/json" || mediaType.endsWith("+json")) {
-    return "http_json";
-  }
-  return "http_other";
-}
-
+/**
+ * @param {ServerResponse} response
+ * @param {number} status
+ */
 function sendEmpty(response, status) {
   response.writeHead(status, { "Content-Length": "0" });
   response.end();
 }
 
+/**
+ * @param {ServerResponse} response
+ * @param {number} status
+ * @param {string} code
+ */
 function sendError(response, status, code) {
   const body = Buffer.from(JSON.stringify({
     error: {
@@ -266,8 +239,9 @@ function sendError(response, status, code) {
   response.end(body);
 }
 
+/** @param {ServerResponse} response */
 function waitForDrain(response) {
-  return new Promise((resolve, reject) => {
+  return /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     const onDrain = () => {
       cleanup();
       resolve();
@@ -288,30 +262,26 @@ function waitForDrain(response) {
     response.once("drain", onDrain);
     response.once("close", onClose);
     response.once("error", onError);
-  });
+  }));
 }
 
-function forward(request, response, target, manifestNames, traceMetadata) {
+/**
+ * @param {IncomingMessage} request
+ * @param {ServerResponse} response
+ * @param {URL} target
+ * @param {string[]} manifestNames
+ * @param {string} traceId
+ */
+function forward(request, response, target, manifestNames, traceId) {
   const transport = target.protocol === "https:" ? https : http;
   let responseStarted = false;
   const lifecycle = createTransportLifecycle({
-    traceMetadata,
-    method: request.method,
+    traceId,
+    // A server request always has a method; the type leaves it optional.
+    method: request.method ?? "",
     origin: target.origin,
-    onFinish: (outcome) => {
-      emitTransportEvent("egressOutcome", {
-        event: egressProtocol.transportTrace.events.egressOutcome,
-        schema_version: egressProtocol.transportTrace.schemaVersion,
-        ...outcome
-      });
-    }
+    onFinish: (outcome) => emitTransportEvent("egress_transport_outcome", outcome)
   });
-  process.stderr.write(`${JSON.stringify({
-    event: "header_isolation",
-    method: request.method,
-    origin: target.origin,
-    ...headerIsolationEvidence(request, manifestNames)
-  })}\n`);
 
   const upstreamRequest = transport.request(target, {
     method: request.method,
@@ -334,13 +304,6 @@ function forward(request, response, target, manifestNames, traceMetadata) {
     const status = upstreamResponse.statusCode ?? 502;
     lifecycle.recordUpstreamHeaders(status);
     const selectedResponseHeaders = responseHeaders(upstreamResponse.headers);
-    process.stderr.write(`${JSON.stringify({
-      event: "response_header_isolation",
-      method: request.method,
-      origin: target.origin,
-      status,
-      ...responseHeaderIsolationEvidence(upstreamResponse.headers, selectedResponseHeaders)
-    })}\n`);
     try {
       response.writeHead(
         status,
@@ -391,7 +354,7 @@ function forward(request, response, target, manifestNames, traceMetadata) {
 
   upstreamRequest.once("error", () => {
     const outcome = lifecycle.finish("upstream_error");
-    if (outcome.transport_outcome === egressProtocol.transportTrace.outcomes.upstreamRequestFailed) {
+    if (outcome.transport_outcome === "upstream_request_failed") {
       if (!responseStarted && !response.headersSent && !response.destroyed) {
         sendEmpty(response, 502);
       }
@@ -406,6 +369,10 @@ function forward(request, response, target, manifestNames, traceMetadata) {
   }
 }
 
+/**
+ * @param {IncomingMessage} request
+ * @param {ServerResponse} response
+ */
 function handleRequest(request, response) {
   // A connection with an admitted response can still receive pipelined requests.
   if (draining) {
@@ -426,31 +393,29 @@ function handleRequest(request, response) {
     return;
   }
   if (!hasValidSecret(request)) {
-    sendError(response, 401, egressProtocol.errors.invalidSecret);
+    sendError(response, 401, ERRORS.invalidSecret);
     return;
   }
   const target = targetUrl(request);
   if (!target) {
-    sendError(response, 403, egressProtocol.errors.invalidOrigin);
+    sendError(response, 403, ERRORS.invalidOrigin);
     return;
   }
   let manifestNames;
   try {
     manifestNames = parseManifest(request);
   } catch (error) {
-    const code = error instanceof ManifestError ? error.code : egressProtocol.errors.invalidManifest;
+    const code = error instanceof ManifestError ? error.code : ERRORS.invalidManifest;
     sendError(response, 400, code);
     return;
   }
-  const traceMetadata = transportTraceMetadata(request);
-  emitTransportEvent("egressAccepted", {
-    event: egressProtocol.transportTrace.events.egressAccepted,
-    schema_version: egressProtocol.transportTrace.schemaVersion,
-    ...traceMetadata,
-    method: request.method,
-    origin: target.origin
-  });
-  forward(request, response, target, manifestNames, traceMetadata);
+  const traceId = transportTraceId(request);
+  if (!traceId) {
+    sendError(response, 400, ERRORS.invalidTrace);
+    return;
+  }
+  emitTransportEvent("egress_request_accepted", { transport_trace_id: traceId, method: request.method, origin: target.origin });
+  forward(request, response, target, manifestNames, traceId);
 }
 
 const server = http.createServer(handleRequest);
