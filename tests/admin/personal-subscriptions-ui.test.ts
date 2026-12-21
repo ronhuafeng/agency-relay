@@ -14,7 +14,8 @@ describe("member personal subscriptions", () => {
         {id: "mine", label: "我的连接", status: "active",
           activeKeys: [{id: "affected", name: "开发", key_prefix: "relay_123"}],
           usage: [{keyId: "affected", keyName: "开发", requests: 3, measured: 0, totalTokens: null}]},
-        {id: "disconnected", label: "旧连接", status: "disconnected", activeKeys: [], usage: []}
+        {id: "disconnected", label: "旧连接", status: "disconnected", activeKeys: [], usage: []},
+        {id: "renamed", label: "改邮箱后的连接", status: "reauth_required", activeKeys: [], usage: []}
       ]
     }}));
     expect(document.querySelector('h1')?.textContent).toBe("我的订阅");
@@ -28,6 +29,17 @@ describe("member personal subscriptions", () => {
     expect(document.querySelector('a[href="/admin?area=me&view=keys&key=affected"]')).not.toBeNull();
     const row = document.querySelector("tbody tr")!;
     expect(row.textContent).toContain("0 / 3");
+    // Missing counts and allowance read as unavailable, never as zero.
+    expect(row.querySelector("[data-usage-tokens]")?.getAttribute("data-usage-tokens")).toBe("unavailable");
+    expect(row.querySelector('[data-usage-tokens="unavailable"]')?.textContent).not.toMatch(/\d/);
+    expect(document.querySelector('[data-plan-allowance]')?.getAttribute("data-plan-allowance")).toBe("unavailable");
+    // Every connection that cannot serve requests says how to recover; an active one says nothing.
+    const recovery = (id: string) => document.querySelector(`form[action="/me/credentials/${id}/reconnect"]`)!
+      .closest('[data-slot="card"]')!.querySelector<HTMLElement>("[data-connection-recovery]");
+    expect(recovery("mine")).toBeNull();
+    expect(recovery("disconnected")?.dataset.connectionRecovery).toBe("disconnected");
+    expect(recovery("renamed")?.dataset.connectionRecovery).toBe("reauth_required");
+    expect(recovery("renamed")?.textContent).toMatch(/\S/);
   });
 
   it("submits the personal connection choice from the native form", () => {
