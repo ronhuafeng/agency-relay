@@ -5,7 +5,7 @@
 import { parseAdminLocation } from "./admin-location";
 import { parseMemberLocation } from "./member-location";
 import { isSafePublicId } from "./public-id";
-import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
+import { CONSOLE_SECTIONS } from "./sections";
 /** The console's own HTML document paths. `/` is the role-neutral entry and the installed
  * app's start URL; `/admin` serves organization and (with `area=me`) personal pages. */
 export const CONSOLE_DOCUMENT_PATHS = ['/', '/admin', '/admin/'] as const;
@@ -16,16 +16,8 @@ export function isConsoleDocumentPath(pathname: string): boolean {
 export function serviceDocumentId(pathname: string): string | null {
   return /^\/me\/service-accounts\/([^/]+)$/.exec(pathname)?.[1] ?? null;
 }
-/** Exact hash target of an upstream's heading in the route catalog. */
-export function routeUpstreamAnchor(upstream: UpstreamId): string {
-  return `route-upstream-${upstream}`;
-}
-export const CONSOLE_RETURN_SECTIONS = [
-  '#content', '#top', '#keys', '#credits', '#xai-access', '#connection-management', '#daily-usage', '#credential-keys', '#upstream-usage', '#issuance-defaults', '#people-list', '#credentials-list', '#setup-list', '#request-history', '#add-person', '#give-access', '#capabilities', '#add-chatgpt', '#add-grok',
-  '#person-detail', '#key-detail', '#credential-detail', '#setup-detail', '#sync-configuration', '#request-detail', '#person-status', '#identity', '#assigned-services', '#member-key-form', '#member-key-inventory', '#usage-filter', '#usage-trends', '#usage-details',
-  // Exact upstream tab headings of the route catalog, verified against rendered links.
-  ...(Object.keys(UPSTREAMS) as UpstreamId[]).map(upstream => `#${routeUpstreamAnchor(upstream)}`)
-] as const;
+/** A login return restores exactly a section some console page renders. */
+export const CONSOLE_RETURN_SECTIONS = CONSOLE_SECTIONS.map(section => `#${section}`);
 
 export function consoleReturnTarget(value: string): string | null {
   if (value.length > 4096 || !value.startsWith('/') || value.startsWith('//') || /[\u0000-\u0020\u007f\\]/.test(value) || /%(?![\da-f]{2})/i.test(value)) return null;

@@ -1,4 +1,5 @@
 import { inventoryUrl } from "./href";
+import type { ConsoleSection } from "../sections";
 import { DASHBOARD_PEOPLE_PAGE_SIZES } from "../admin-location";
 import { Icon } from "./icon";
 import type { InventorySearchControl } from "./models";
@@ -11,7 +12,7 @@ export function inventorySearchControl(
   field: "q" | "key_q",
   pageField: "page" | "key_page",
   label: string,
-  anchor: string
+  anchor: ConsoleSection
 ): InventorySearchControl {
   const url = new URL(base, "https://dashboard.invalid");
   const value = url.searchParams.get(field) ?? "";
@@ -35,7 +36,7 @@ export function InventoryPages(props: {
   readonly pageSize?: number;
   readonly field: "page" | "key_page";
   readonly label: string;
-  readonly anchor: string;
+  readonly anchor: ConsoleSection;
 }) {
   if (props.pageSize === undefined && props.page === 1 && !props.hasNext) return null;
   const previous = props.page > 1

@@ -91,13 +91,18 @@ describe('task-oriented console layouts',()=>{
     ['/admin?view=people&person=member&q=member','admin'],
     ['/admin?area=me&view=keys','member'],
     ['/admin?view=requests&audit_user=member&audit_result=error','admin'],
-    ['/admin?view=routes','admin']
+    ['/admin?view=routes','admin'],
+    ['/admin?view=credentials&credential=chatgpt%3Alayout-account','admin'],
+    ['/admin?view=people&task=add-service','admin']
   ])('retains rendered task-section links through exact login recovery: %s',async(path,identity)=>{
     const doc=await fixture().open(path,identity);
     const links=[...doc.querySelectorAll<HTMLAnchorElement>('main a[href^="#"]')];
     const fragments = links.map(link=>link.getAttribute("href")!);
+    // Sections a page opens on without an in-page link: the page still renders each one.
     if (path === "/admin?area=me&view=keys") fragments.push("#member-key-form");
     if (path.startsWith("/admin?view=requests")) fragments.push("#request-history");
+    if (path.startsWith("/admin?view=credentials")) fragments.push("#connection-management", "#credential-detail");
+    if (path.endsWith("task=add-service")) fragments.push("#add-service");
     expect(fragments.length).toBeGreaterThan(0);
     for(const fragment of fragments) {
       expect(doc.querySelector(fragment)).not.toBeNull();

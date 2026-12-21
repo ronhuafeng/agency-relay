@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./component
 import { Field } from "./fields";
 import { Icon } from "./icon";
 import { useEnhanced } from "./use-enhanced";
+import { SECTION } from "../sections";
 
 type CreationKind = "human" | "service";
 export interface PeopleCreateControl {
@@ -24,7 +25,7 @@ function Creation({ kind, control, enhanced, open, onOpenChange }: {
   readonly open: boolean; readonly onOpenChange: (open: boolean) => void;
 }) {
   const service = kind === "service";
-  const id = service ? "add-service" : "add-person";
+  const id = service ? SECTION.addService : SECTION.addPerson;
   const label = service ? "创建服务账号" : "添加成员";
   const error = control.error?.kind === kind ? control.error : null;
   const form = useRef<HTMLFormElement | null>(null);

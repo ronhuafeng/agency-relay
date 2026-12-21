@@ -10,6 +10,7 @@ import { useEnhanced } from "./use-enhanced";
 import { CAPABILITY_SOURCES, capabilitySourceLabel, isCapabilitySource, type CapabilitySource } from "../../auth/credential-policy";
 import { ConfirmationFallback, ReturnFields, confirmationAttributes, type Confirmation } from "./fields";
 import { isCreditPolicyMode, type SelectControl, type CreditPolicyControl, type CreditPolicyMode, type AddAccountControl, type CheckControl, type AccessChoiceControl, type MemberKeyFormModel } from "./models";
+import { credentialSourceSection } from "../sections";
 
 export function SelectView({ control, onValueChange }: { readonly control: SelectControl; readonly onValueChange?: (value: string) => void }) {
   return <div className="radix-field">
@@ -85,7 +86,7 @@ export function AddAccountView({ control }: { readonly control: AddAccountContro
   return (
     <section className="workspace-section add-account" data-add-kind={enhanced ? kind : undefined}>
       {enhanced ? <RadioGroup className="add-kind-group" value={kind} aria-label="连接类型" onValueChange={(value) => { if (isCapabilitySource(value)) setKind(value); }}>
-        {CAPABILITY_SOURCES.map(source => <Label key={source} className="radix-check" htmlFor={`add-${source}`}><RadioGroupItem value={source} id={`add-${source}`} />{capabilitySourceLabel(source)}</Label>)}
+        {CAPABILITY_SOURCES.map(source => <Label key={source} className="radix-check" htmlFor={credentialSourceSection(source)}><RadioGroupItem value={source} id={credentialSourceSection(source)} />{capabilitySourceLabel(source)}</Label>)}
       </RadioGroup> : <p className="caption">选择下面的连接类型，填写名称后添加。</p>}
       {CAPABILITY_SOURCES.map(source => <form key={source} className={`board-form add-${source}`} method="post" action="/admin/ui/credentials" aria-label={`添加 ${capabilitySourceLabel(source)} 连接`} autoComplete="off" data-dashboard-draft="credential">
         {!enhanced ? <h3>{capabilitySourceLabel(source)}</h3> : null}

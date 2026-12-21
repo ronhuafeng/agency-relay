@@ -1,6 +1,7 @@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
 import { projectSurfaceCapabilityView, type SurfaceCapabilityView } from "../capabilities";
 import { listExecutionPlans } from "../../plans/execution-plans";
+import { SECTION } from "../sections";
 
 export const capabilityView = projectSurfaceCapabilityView(listExecutionPlans());
 
@@ -60,5 +61,5 @@ export function CapabilityComparison({ model }: { readonly model: { view: Surfac
         </div>
         {model.routesHref && <a className="action-link" href={model.routesHref} data-dashboard-link="">查看路由</a>}
   </>;
-  return <details id="capabilities" className="surface-capability-view" data-surface-capability-view="true"><summary><strong>比较客户端能力</strong><small>ChatGPT · Grok · xAI API</small></summary><div className="surface-capability-body">{content}</div></details>;
+  return <details id={SECTION.capabilities} className="surface-capability-view" data-surface-capability-view="true"><summary><strong>比较客户端能力</strong><small>ChatGPT · Grok · xAI API</small></summary><div className="surface-capability-body">{content}</div></details>;
 }

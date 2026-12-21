@@ -16,6 +16,7 @@ import { Card } from "../components/card";
 import { SetupKeyChoices, type SetupKeyInventoryControl } from "../setup-key-inventory";
 import { TaskClose } from "../task-workspace";
 import { adminHref, inventoryUrl } from "../href";
+import { SECTION } from "../../sections";
 
 interface SetupUser {
   readonly id: string;
@@ -113,9 +114,9 @@ export function SetupPage({model}: {readonly model: SetupPageModel}) {
     return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id))+(person?.account_kind==="service" && model.users.some(other=>other.id!==person.id && personLabel(other)===personLabel(person)) ? " · "+person.id : ""),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(key.grants).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
   })};
   const selectedPerson = model.users.find(person=>person.id===model.selectedPersonId);
-  return <section aria-label="连接客户端" className="setup-workspace" data-view-role="setup" id="setup-detail" tabIndex={-1}>
+  return <section aria-label="连接客户端" className="setup-workspace" data-view-role="setup" id={SECTION.setupDetail} tabIndex={-1}>
     <MutationNotice flash={model.mutationFlash}/>
-    <details className="setup-context-picker" id="setup-list" open={query.has("q") || model.keyPage.page>1}>
+    <details className="setup-context-picker" id={SECTION.setupList} open={query.has("q") || model.keyPage.page>1}>
       <summary><span>{selectedPerson?.account_kind==="service" ? "服务账号" : "账号与密钥"}</span><strong>{model.selectedKey ? presentText(personLabel(selectedPerson,model.selectedPersonId ?? ""))+" · "+(model.selectedKey.name ?? model.selectedKey.key_prefix) : "选择要配置的密钥"}</strong><Icon name="arrow"/></summary>
       {selectedPerson?.account_kind==="service" && <p className="caption">服务账号标识 <code>{selectedPerson.id}</code></p>}
       <div className="setup-choice-card"><SetupKeyChoices control={pickerControl} showHeading={false}/>{model.keys.length===0 && !query.get("q") && model.keyPage.page===1 && !model.selectedKeyId ? <DashLink className="action-link" href={adminHref("people")}>创建新密钥 <Icon name="arrow"/></DashLink> : null}</div>

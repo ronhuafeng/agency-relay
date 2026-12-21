@@ -6,6 +6,7 @@ import { NativeSelect } from "./components/native-select";
 import { Field, FieldError, FieldLabel } from "./components/field";
 import { InfoPopover } from "./components/info-popover";
 import { PUBLIC_ID_PATTERN } from "../public-id";
+import { SECTION } from "../sections";
 
 export interface RequestFiltersControl {
   readonly action: string;
@@ -48,7 +49,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
     current.addEventListener("console:restore", restore);
     return () => current.removeEventListener("console:restore", restore);
   }, []);
-  return <form ref={form} id="request-history" tabIndex={-1} method="get" action={`${control.action}#request-history`} data-dashboard-search="" className="board-form request-filters" aria-label="筛选请求记录" onInput={event=>readDates(event.currentTarget)}>
+  return <form ref={form} id={SECTION.requestHistory} tabIndex={-1} method="get" action={`${control.action}#request-history`} data-dashboard-search="" className="board-form request-filters" aria-label="筛选请求记录" onInput={event=>readDates(event.currentTarget)}>
     <input type="hidden" name="view" value="requests" />
     <div className="request-filter-content" data-request-filters-enhanced={String(enhanced)} data-exact-expanded={String(expanded)}>
       <div className="request-filter-primary">
