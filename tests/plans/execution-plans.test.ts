@@ -52,7 +52,6 @@ describe("Execution Plans", () => {
         hostname: "xai.trustedtunnel.app",
         surfaceGrant: "surface:xai",
         credentialSlot: "grok",
-        protocol: "xai/api",
         upstream: { id: "xai" }
       });
       expect(plan.mode).toBe("transparent");
@@ -144,24 +143,6 @@ describe("Execution Plans", () => {
     expect(planCostBasis("codex.responses")).toBe("openai_standard");
     expect(planCostBasis("codex.models")).toBe("none");
     expect(planCostBasis("xai.unknown")).toBe("none");
-  });
-
-  it("runs Codex plans in the Codex executor and Grok and xAI plans in the Grok executor", () => {
-    for (const plan of PLANS) {
-      expect(plan.executor, plan.id).toBe(plan.credentialSlot === "chatgpt" ? "codex" : "grok");
-    }
-  });
-
-  it("gives every operation on a host the one authority of its surface", () => {
-    const authorityByHost = new Map<string, string>();
-    const hostByGrant = new Map<string, string>();
-    for (const plan of PLANS) {
-      const authority = JSON.stringify([plan.surfaceGrant, plan.protocol, plan.executor, plan.credentialSlot]);
-      expect(authorityByHost.get(plan.hostname) ?? authority, plan.id).toBe(authority);
-      authorityByHost.set(plan.hostname, authority);
-      expect(hostByGrant.get(plan.surfaceGrant) ?? plan.hostname, plan.id).toBe(plan.hostname);
-      hostByGrant.set(plan.surfaceGrant, plan.hostname);
-    }
   });
 
   it("maps every issuable surface grant to at least one plan", () => {

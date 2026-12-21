@@ -304,7 +304,6 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       const planEvidence = evidence.get(plan.id);
       return {
         id: plan.id,
-        protocol: plan.protocol,
         okEvidence: planOkEvidence(plan.id),
         grant: plan.surfaceGrant,
         hostname: plan.hostname,

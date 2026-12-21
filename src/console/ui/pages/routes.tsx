@@ -11,13 +11,11 @@ import { initializeVisibleRowFilters } from "../../client/filters";
 import { routeUpstreamAnchor } from "../../return-target";
 
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../../../plans/upstreams";
-import type { IngressProtocol } from "../../../plans/execution-plans";
 import type { CapabilityEvidence } from "../../capabilities";
 import { adminHref } from "../href";
 
 /** One Execution Plan, projected by the server from the plan catalogue, which stays out of the browser bundle. */
 export interface RouteRow {
-  readonly protocol: IngressProtocol;
   /** What the route's last ok outcome shows: HTTP acceptance, or a recorded result. */
   readonly okEvidence: "http_acceptance" | "recorded_result";
   readonly grant: string;
@@ -96,17 +94,11 @@ function egressSummary(routes: readonly RouteRow[]): string {
   return egresses.map(egress => `${transportsLabel(routes.filter(route => route.egress === egress))} ${EGRESS_LABEL[egress]}`).join("；") + "。";
 }
 
-/** The authority each scope note states, exposed as `data-route-authority`. */
-const PROTOCOL_AUTHORITY: Record<IngressProtocol, string> = {
-  "openai/codex": "acceptance-only",
-  "xai/api": "team-shared",
-  "xai/grok": "owner-checked"
-};
-
-const PROTOCOL_SCOPE: Record<IngressProtocol, string> = {
-  "openai/codex": "HTTP 已接受表示上游已接收请求。任务是否完成，请在客户端核对终态。",
-  "xai/api": "需要账号对所绑定连接的 xAI 授权。上游资源由同一团队共享。",
-  "xai/grok": "仅规定的文件和视频操作按账号检查资源归属。"
+/** Each surface grant's scope note, and the authority it states (exposed as `data-route-authority`). */
+const SURFACE_SCOPE: Readonly<Record<string, { readonly authority: string; readonly note: string }>> = {
+  "surface:codex": { authority: "acceptance-only", note: "HTTP 已接受表示上游已接收请求。任务是否完成，请在客户端核对终态。" },
+  "surface:xai": { authority: "team-shared", note: "需要账号对所绑定连接的 xAI 授权。上游资源由同一团队共享。" },
+  "surface:grok": { authority: "owner-checked", note: "仅规定的文件和视频操作按账号检查资源归属。" }
 };
 
 function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: UpstreamId; readonly routes: readonly RouteRow[]; readonly tabbed?: boolean }) {
@@ -121,7 +113,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
   const inspectorId = `route-inspector-${upstream}`;
   const label = UPSTREAMS[upstream].label;
   // One scope note per ingress service on this upstream, named when several share it.
-  const services = [...new Map(routes.map(route => [route.protocol, route.grantLabel])).entries()];
+  const services = [...new Map(routes.map(route => [route.grant, route.grantLabel])).entries()];
   return (
     <section className="panel surface-host" data-route-upstream={upstream} aria-labelledby={headingId}>
       <div className="panel-head">
@@ -129,8 +121,8 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
       </div>
       <p className="field-help" data-route-egress-summary="">{egressSummary(routes)}</p>
       <Verification upstream={upstream}/>
-      {services.map(([protocol, service]) =>
-        <p key={protocol} className="field-help" data-route-scope={protocol} data-route-authority={PROTOCOL_AUTHORITY[protocol]}>{services.length > 1 ? `${service}：` : ""}{PROTOCOL_SCOPE[protocol]}</p>)}
+      {services.map(([grant, service]) =>
+        <p key={grant} className="field-help" data-route-scope={grant} data-route-authority={SURFACE_SCOPE[grant]?.authority}>{services.length > 1 ? `${service}：` : ""}{SURFACE_SCOPE[grant]?.note}</p>)}
       <div className="route-inspection-grid" onInput={event => {
         if (event.target instanceof HTMLInputElement && event.target.matches("[data-visible-row-filter-input]")) {
           setQuery(event.target.value.trim().normalize("NFKC").toLocaleLowerCase());
