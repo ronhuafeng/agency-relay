@@ -193,7 +193,7 @@ Users have at most five live logical key families. Rotation overlap belongs to t
 
 ### Replacement
 
-1. Create a fresh secret in the same family, copying the name and stored sticky bindings (and so the exact grants), subject to current issuance rules.
+1. Create a fresh secret in the same family, copying the name and stored sticky bindings (and so the exact grants), subject to current issuance rules. The committing write copies exactly the surface set read before it: if the source's bindings no longer match that set, or it holds none, the replacement is rejected with `replacement_bindings_unavailable` rather than issuing a narrower or wider key.
 2. Keep the previous key usable until its existing expiry or explicit revocation.
 3. Show the new secret once; verify the new client configuration against that exact new key.
 4. Revoke the old key explicitly. Do not infer completion from a download or an older key's successful request.
