@@ -37,7 +37,7 @@ async function model(response: Response) {
   expect(revision).toMatch(/^[a-f0-9]{64}$/);
   return {revision, path: main.getAttribute("data-console-read-url")!, doc};
 }
-it.each([["/admin?view=credit-policy", "admin-a"], ["/admin?area=me&view=credits", "member-a"]])("acknowledges unchanged authorized %s without a document payload", async (path, actor) => {
+it.each([["/admin?view=credit-policy", "admin-a"], ["/admin?area=me&view=usage", "member-a"]])("acknowledges unchanged authorized %s without a document payload", async (path, actor) => {
   const f = await fixture(); const initial = await model(await f.read(path!, actor));
   const response = await f.read(initial.path, actor, initial.revision);
   expect(response.status).toBe(204); expect(await response.text()).toBe("");
@@ -46,10 +46,10 @@ it.each([["/admin?view=credit-policy", "admin-a"], ["/admin?area=me&view=credits
   expect(f.provider).not.toHaveBeenCalled();
 });
 it("returns changed server data as HTML, and binds the acknowledgement to actor and exact view", async () => {
-  const f = await fixture(); const initial = await model(await f.read("/admin?area=me&view=credits", "member-a"));
+  const f = await fixture(); const initial = await model(await f.read("/admin?area=me&view=usage", "member-a"));
   const other = await model(await f.read(initial.path, "member-b", initial.revision));
   expect(other.revision).not.toBe(initial.revision);
-  const otherView = await model(await f.read("/admin?area=me&view=setup", "member-a", initial.revision));
+  const otherView = await model(await f.read("/admin?area=me&view=keys", "member-a", initial.revision));
   expect(otherView.revision).not.toBe(initial.revision);
   setAllowance(f.db, 123, {surface_grant: "surface:codex"});
   const changed = await model(await f.read(initial.path, "member-a", initial.revision));
@@ -59,7 +59,7 @@ it.each([
   ["admin-a", "current"], ["admin-a", "stale"], ["admin-a", "none"],
   ["member-a", "current"], ["member-a", "stale"], ["member-a", "none"]
 ])("checks %s authority after reads with a %s revision before returning any private projection", async (actor, revision) => {
-  const f = await fixture(); const initial = await model(await f.read(actor === "admin-a" ? "/admin?view=credit-policy" : "/admin?area=me&view=credits", actor));
+  const f = await fixture(); const initial = await model(await f.read(actor === "admin-a" ? "/admin?view=credit-policy" : "/admin?area=me&view=usage", actor));
   let betweenReads = false;
   f.duringRead(() => { betweenReads = true; f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(actor); });
   const response = await f.read(initial.path, actor, revision === "current" ? initial.revision : revision === "stale" ? "stale" : undefined);
@@ -73,7 +73,7 @@ it("rechecks service delegation before returning a fresh owner's page", async ()
   const service = await commitServiceAccount(f.env,operator,"Transferred",now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:"member-a",expected_revision:0},now);
   f.duringRead(() => f.db.sqlite.prepare("UPDATE service_account_owners SET owner_user_id='member-b',revision=revision+1 WHERE service_user_id=?").run(service.id));
-  const path = `/me/service-accounts/${service.id}?view=credits`;
+  const path = `/me/service-accounts/${service.id}?view=usage`;
   const denied = await f.read(path,"member-a","force-private-html");
   expect(denied.status).toBe(404);expect(await denied.json()).toMatchObject({error:{code:"service_not_found"}});
   expect(denied.headers.get("X-Console-Revision")).toBeNull();
@@ -84,9 +84,9 @@ it("does not acknowledge a former delegated owner or conflate distinct service s
   const operator = {actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "setup"};
   const first = await commitServiceAccount(f.env, operator, "Build A", now); const second = await commitServiceAccount(f.env, operator, "Build B", now);
   for (const service of [first, second]) await commitServiceOwner(f.env, operator, service.id, {owner_user_id: "member-a", expected_revision: 0}, now);
-  const initial = await model(await f.read(`/me/service-accounts/${first.id}?view=setup`, "member-a"));
+  const initial = await model(await f.read(`/me/service-accounts/${first.id}?view=keys`, "member-a"));
   const unchanged = await f.read(initial.path, "member-a", initial.revision); expect(unchanged.status).toBe(204);
-  const different = await model(await f.read(`/me/service-accounts/${second.id}?view=setup`, "member-a", initial.revision)); expect(different.revision).not.toBe(initial.revision);
+  const different = await model(await f.read(`/me/service-accounts/${second.id}?view=keys`, "member-a", initial.revision)); expect(different.revision).not.toBe(initial.revision);
   await commitServiceOwner(f.env, operator, first.id, {owner_user_id: "member-b", expected_revision: 1}, now);
   const denied = await f.read(initial.path, "member-a", initial.revision);
   expect(denied.status).toBe(404); expect(await denied.json()).toMatchObject({error: {code: "service_not_found"}});

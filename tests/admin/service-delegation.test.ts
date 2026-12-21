@@ -51,8 +51,8 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
     const personalKeys=await f.call("/me/keys");const own=await personalKeys.json() as {keys:{id:string}[]};expect(own.keys).toHaveLength(1);expect(own.keys[0]!.id===serviceKey.key.id).toBe(false);
     const serviceKeys=await f.call(f.prefix+"/keys");expect(await serviceKeys.json()).toMatchObject({keys:[{id:serviceKey.key.id}]});
     const quota=await f.call(f.prefix+"/credits?user_id="+f.owner.id);const credits=await quota.json() as {credits:{monthly_allowance:number}[]};expect(credits.credits[0]!.monthly_allowance).toBe(12);
-    for(const view of ["home","keys","credits","usage","setup"]){
-      const response=await f.call(f.prefix+`?view=${view}${["keys","setup"].includes(view)?`&key=${serviceKey.key.id}`:""}`,{html:true});expect(response.status).toBe(200);expect(response.headers.get("Cache-Control")).toContain("no-store");
+    for(const view of ["home","catalog","timeline","requests","usage","keys"]){
+      const response=await f.call(f.prefix+`?view=${view}${view==="keys"?`&key=${serviceKey.key.id}`:""}`,{html:true});expect(response.status).toBe(200);expect(response.headers.get("Cache-Control")).toContain("no-store");
       const text=await response.text();const doc=new JSDOM(text).window.document;
       expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(f.service.id);
       expect(doc.querySelector('[data-console-actor-id]')?.getAttribute('data-console-actor-id')).toBe(f.owner.id);
@@ -62,15 +62,16 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
         expect(doc.querySelector('form[data-member-key-create]')?.getAttribute('action')).toBe(f.prefix+"/keys");
         expect(doc.querySelector('form[data-member-key-create] input[name=key_return]')?.getAttribute('value')).toBe(f.prefix+"?view=keys");
         expect(doc.querySelector('form[action$="/revoke"]')?.getAttribute('data-confirmation')).toContain(f.service.id);
-      }
-      if(view==="setup"){
-        const setup=doc.querySelector('[data-member-view="setup"]')!;
+        const setup=doc.querySelector('#member-client-setup')!;
         expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
         expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
-        expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=keys',f.prefix+'?view=credits']);
-        expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=setup&key='+serviceKey.key.id);
+        expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=requests',f.prefix+'?view=usage']);
+        expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=keys&key='+serviceKey.key.id);
       }
+      // A service account's settings are its keys and client setup only.
+      expect([...doc.querySelectorAll('.member-tabs a')].map(link=>link.getAttribute('href')).filter(href=>/view=(credentials|integrations)/.test(href!))).toEqual([]);
     }
+    for(const view of ["credentials","integrations"])expect((await f.call(f.prefix+`?view=${view}`,{html:true})).status).toBe(404);
     const usage=await f.call(f.prefix+"/usage?user_id="+f.owner.id);expect(await usage.json()).toMatchObject({scope:"service",service_id:f.service.id});
     const home=await f.call("/admin?area=me&view=home",{html:true});expect((await home.text()).includes(f.prefix+"?view=home")).toBe(true);
   }finally{f.db.close();}
@@ -86,16 +87,16 @@ it("keeps delegated local configuration independent of key and quota reads while
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE credentials;`);
-    const response=await f.call(f.prefix+'?view=setup',{html:true});
+    const response=await f.call(f.prefix+'?view=keys',{html:true});
     expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(f.service.id);
-    expect(doc.querySelector('form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
-    expect(doc.querySelector('[data-member-view="setup"] [role="alert"]')).toBeNull();
-    expect((await f.call(f.prefix+'?view=setup',{person:f.other.id,html:true})).status).toBe(404);
+    expect(doc.querySelector('#member-client-setup form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
+    expect(doc.querySelector('#member-client-setup [role="alert"]')).toBeNull();
+    expect((await f.call(f.prefix+'?view=keys',{person:f.other.id,html:true})).status).toBe(404);
     await commitServiceOwner(f.f.env,operator,f.service.id,{owner_user_id:f.other.id,expected_revision:1},f.now);
-    expect((await f.call(f.prefix+'?view=setup',{html:true})).status).toBe(404);
-    expect((await f.call(f.prefix+'?view=setup',{person:f.other.id,html:true})).status).toBe(200);
+    expect((await f.call(f.prefix+'?view=keys',{html:true})).status).toBe(404);
+    expect((await f.call(f.prefix+'?view=keys',{person:f.other.id,html:true})).status).toBe(200);
   }finally{f.db.close();}
 });
 
@@ -185,7 +186,8 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
       const response=await f.call(f.prefix+`?view=usage&range=${range}`,{html:true});
       expect(response.status).toBe(200);const text=await response.text();const doc=new JSDOM(text).window.document;
       expect(doc.querySelector('main')?.getAttribute('data-dashboard-url')).toBe(f.prefix+`?view=usage&range=${range}`);
-      expect(doc.querySelector('h1')?.textContent).toBe("Nightly automation · 用量");
+      expect(doc.querySelector('h1')?.textContent).toBe("记录");
+      expect(doc.querySelector('[aria-label="当前服务账号"] strong')?.textContent).toBe("Nightly automation");
       const scope=doc.querySelector("#usage-export-scope")?.textContent;
       expect(scope).toContain("Nightly automation");expect(scope).toContain(f.service.id);
       expect(scope).toContain("100");
@@ -340,79 +342,39 @@ it("looks up each charged Codex attempt for an exact service key and keeps missi
     await callProvider();
     const facts = f.db.sqlite.prepare("SELECT attempt_id, terminal_confirmed FROM credit_admissions WHERE key_id=? ORDER BY terminal_confirmed DESC").all(key.key.id);
     expect(facts.map(row => row.terminal_confirmed)).toEqual([1, 0]);
-    const lookupForm = f.prefix + "/keys/" + key.key.id + "/receipts";
-    const lookup = await f.call(lookupForm, {method: "POST", html: true, body: {client_request_id: clientId}});
-    expect(lookup.status).toBe(303);
-    const path = lookup.headers.get("Location")!;
-    expect(path).not.toContain(clientId);
-    const read = await f.call(path, {html: true});
-    expect(read.status).toBe(200);
-    const doc = new JSDOM(await read.text()).window.document;
-    expect(doc.querySelectorAll("main tbody tr")).toHaveLength(2);
-    const pending = doc.querySelector('tr[data-terminal-confirmed=false] [data-slot=badge]');
-    expect(pending).not.toBeNull();
-    expect(pending?.hasAttribute('data-tone')).toBe(false);
-    expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="false"] input[readonly]')?.value).toBe(facts[1]!.attempt_id);
-    expect(doc.querySelector<HTMLInputElement>('tr[data-terminal-confirmed="true"] input[readonly]')?.value).toBe(facts[0]!.attempt_id);
-    const adminRead = await f.call("/admin?view=requests&audit_request=" + facts[0]!.attempt_id, {person: f.admin.id, html: true});
-    expect(new JSDOM(await adminRead.text()).window.document.querySelector("[data-request-record]")).not.toBeNull();
-    expect((await f.call(path, {person: f.other.id, html: true})).status).toBe(404);
-    expect((await f.call("/admin?area=me&view=keys&key=" + key.key.id + "&receipts=recent", {html: true})).status).toBe(404);
-    const bad = await f.call(lookupForm, {method: "POST", html: true, body: {client_request_id: "invalid"}});
-    expect(bad.status).toBe(400);
-    const absent = await f.call(lookupForm, {method: "POST", html: true, body: {client_request_id: crypto.randomUUID()}});
-    const empty = await f.call(absent.headers.get("Location")!, {html: true});
-    expect(new JSDOM(await empty.text()).window.document.querySelector('[data-empty="receipts"]')).not.toBeNull();
-    f.db.sqlite.exec("DELETE FROM console_sessions");
+    // The service's request list finds the confirmed attempt by the client's identifier and states its charge.
+    const found = await f.call(f.prefix + "?view=requests&request=" + clientId, {html: true});
+    expect(found.status).toBe(200);
+    const list = new JSDOM(await found.text()).window.document;
+    expect([...list.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual([facts[0]!.attempt_id]);
+    const detail = await f.call(f.prefix + "?view=requests&record=" + facts[0]!.attempt_id, {html: true});
+    expect(new JSDOM(await detail.text()).window.document.querySelector("[data-request-charge]")?.getAttribute("data-request-charge")).toBe("counted");
+    // An admitted attempt without a recorded outcome is not a request of this list.
+    expect((await f.call(f.prefix + "?view=requests&record=" + facts[1]!.attempt_id, {html: true})).status).toBe(200);
+    expect((await f.call(f.prefix + "?view=requests&request=" + clientId, {person: f.other.id, html: true})).status).toBe(404);
+    const personal = new JSDOM(await (await f.call("/admin?area=me&view=requests&request=" + clientId, {html: true})).text()).window.document;
+    expect(personal.querySelector("[data-request-record]")).toBeNull();
+    // The receipt lookup is retired: the request identifier never travels in a key command.
     for (const prefix of ["/me", f.prefix]) {
-      const expired = await f.call(prefix + "/keys/" + key.key.id + "/receipts", {method: "POST", html: true, body: {client_request_id: clientId}});
-      expect(expired.status).toBe(303);
-      const login = new URL(expired.headers.get("Location")!, origin);
-      expect(login.pathname).toBe("/login");
-      const recovery = login.searchParams.get("return")!;
-      expect(recovery).toBe((prefix === "/me" ? "/admin?area=me&view=keys" : prefix + "?view=keys") + "&key=" + key.key.id + "&receipts=recent");
-      expect(login.href).not.toContain(clientId);
+      expect((await f.call(prefix + "/keys/" + key.key.id + "/receipts", {method: "POST", html: true, body: {client_request_id: clientId}})).status).toBe(404);
     }
   } finally { f.db.close(); }
 });
 
-it("paginates same-time admissions and expires only their lookup index after seven days", async () => {
+it("expires only the seven-day admission lookup index, never the charge", async () => {
   const f = await fixture();
   try {
     const key = (await f.create()).key;
-    const lookup = await f.call(f.prefix + "/keys/" + key.id + "/receipts", {
-      method: "POST", html: true, body: {client_request_id: crypto.randomUUID()}
-    });
-    const path = lookup.headers.get("Location")!;
-    const hash = new URL(path, origin).searchParams.get("receipts")!;
     const insert = f.db.sqlite.prepare(`INSERT INTO credit_admissions
       (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
       VALUES (?,?,?,'surface:codex',?,'codex.responses',1,?)`);
     const index = f.db.sqlite.prepare("INSERT INTO credit_admission_lookups VALUES (?,?,?)");
     const boundary = f.now.getTime() - 7 * 86400000;
-    function seed(id: string, when: number) {
+    for (const [id, when] of [["too-old", boundary - 1], ["on-boundary", boundary]] as const) {
       const time = new Date(when).toISOString();
       insert.run(id, f.service.id, key.id, time.slice(0, 7) + "-01", time);
-      index.run(id, hash, time);
+      index.run(id, "0".repeat(64), time);
     }
-    seed("too-old", boundary - 1);
-    seed("on-boundary", boundary);
-    for (let i = 0; i < 20; i++) seed("attempt-" + i.toString().padStart(2,"0"), f.now.getTime());
-    const load = async (url: string) => {
-      const read = await f.call(url, {html: true});
-      expect(read.status).toBe(200);
-      return new JSDOM(await read.text()).window.document;
-    };
-    const first = await load(path);
-    const ids = (doc: Document) => Array.from(doc.querySelectorAll<HTMLInputElement>("tbody input[readonly]"), el => el.value);
-    expect(ids(first)).toHaveLength(20);
-    expect(new Set(ids(first)).size).toBe(20);
-    expect(ids(first)).not.toContain("on-boundary");
-    const next = first.querySelector('a[href*="before="]')?.getAttribute("href");
-    expect(next).toBeTruthy();
-    const second = await load(next!);
-    expect(ids(second)).toEqual(["on-boundary"]);
-    expect(second.querySelector('a[href*="before="]')).toBeNull();
     handleScheduled({cron: "0 4 * * *", scheduledTime: f.now.getTime()} as ScheduledController, f.f.env, f.f.ctx, f.f.deps);
     await f.f.ctx.flush();
     expect(f.db.sqlite.prepare("SELECT attempt_id FROM credit_admission_lookups WHERE attempt_id IN ('too-old','on-boundary')").all())

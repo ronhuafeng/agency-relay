@@ -565,8 +565,8 @@ Navigation:
 | Space | Destinations |
 | --- | --- |
 | Organization rail | `组织概览`; `成员与服务`, `客户端配置`; `上游连接`, `工具服务`, `服务路由`; `用量报告`, `额度政策`; `请求记录`, `管理记录` |
-| Personal space | `首页`, `使用分析`, `设置` |
-| Delegated service space | `服务概况`, `使用分析`, `服务设置` |
+| Personal space | `首页`; `接口`; `记录` (`时间线`, `我的请求`, `用量与额度`); `设置` (`密钥与客户端`, `个人订阅`, `工具`) |
+| Delegated service space | the personal destinations; `设置` holds only `密钥与客户端` |
 
 Links name their destination with these words, scoped by the URL (`请求记录`, not `此账号的请求`).
 

@@ -92,8 +92,8 @@ describe("shared authenticated console installation", () => {
   });
 
   it("encodes an exact personal key target without accepting caller URL structure", () => {
-    const url = new URL(memberHref("setup", "key /?other=1#x"), ORIGIN);
+    const url = new URL(memberHref("requests", "key /?other=1#x"), ORIGIN);
     expect(url.pathname).toBe("/admin");
-    expect([...url.searchParams]).toEqual([["area", "me"], ["view", "setup"], ["key", "key /?other=1#x"]]);
+    expect([...url.searchParams]).toEqual([["area", "me"], ["view", "requests"], ["key", "key /?other=1#x"]]);
   });
 });

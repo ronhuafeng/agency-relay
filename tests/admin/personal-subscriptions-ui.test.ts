@@ -18,7 +18,8 @@ describe("member personal subscriptions", () => {
         {id: "renamed", label: "改邮箱后的连接", status: "reauth_required", activeKeys: [], usage: []}
       ]
     }}));
-    expect(document.querySelector('h1')?.textContent).toBe("我的订阅");
+    // The settings heading around this page names it; the page adds no second top-level heading.
+    expect(document.querySelector('h1')).toBeNull();
     const forms = [...document.forms].map(form => form.getAttribute("action"));
     expect(forms).toContain("/me/credentials/mine/disconnect");
     expect(forms).not.toContain("/me/credentials/disconnected/disconnect");

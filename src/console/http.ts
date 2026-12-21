@@ -8,9 +8,7 @@ import { runtimeClientRevokeCommand, runtimeMemberHref } from "./runtime-locatio
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { assertKeyActorAuthority } from "../auth/key-authority";
 import { consoleLoginHref, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from "./return-target";
-import { isSafePublicId } from "./public-id";
-import { admissionLookupHash } from "../usage/admission-receipts";
-import { memberHref, memberReceiptsHref, memberSubmissionKeyId } from "./member-href";
+import { memberHref, memberSubmissionKeyId } from "./member-href";
 import { requireOperator, verifyConsoleAccess } from "../auth/authenticate";
 import { consoleActor, type Actor } from "../auth/actor";
 import { memberKeyCommand, type MemberKeyCommand, type MemberKeyOperation } from "./member-routes";
@@ -19,7 +17,7 @@ import { assertConsoleReadAuthority } from "./read-authority";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
 import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type PublicApiKey } from "../auth/api-keys";
-import { memberConsoleResponse, memberReceiptQueryError, memberSecretPage, memberUsageResponse, memberMutationPage, personalSubscriptionAuthorizationPage } from "./member-console";
+import { memberConsoleResponse, memberSecretPage, memberUsageResponse, memberMutationPage, personalSubscriptionAuthorizationPage } from "./member-console";
 import { serviceAvailabilityResponse } from "../control/credential-control";
 import { consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { dashboardAppResponse, isDashboardAppPath } from "./app";
@@ -69,16 +67,9 @@ export async function authorizeConsole(
     }
     if (wantsHtml(request) && request.method === "POST" && url.pathname.startsWith("/me/credentials/")) {
       return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberHref("credentials"),
-        label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，请重新打开我的订阅。"});
+        label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，请重新打开个人订阅。"});
     }
     const command = wantsHtml(request) ? memberKeyCommand(url.pathname, request.method) : null;
-    if (command?.operation === "receipts") {
-      const address = memberKeyAddress(command);
-      return new Response(null, {status: 303, headers: {
-        Location: consoleLoginHref(memberReceiptsHref(address.keyId!, address.serviceId)), "Set-Cookie": clearConsoleSessionCookie(),
-        "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
-      }});
-    }
     if (command?.write) {
       let returnTarget: string | undefined;
       try { const address = memberKeyAddress(command); returnTarget = memberHref("keys", address.keyId, address.serviceId); } catch { /* the login page is the safe return */ }
@@ -243,13 +234,6 @@ async function ownKeyResponse(
   const body = request.method === "GET" ? {} : await readOwnBody(request);
   if ("personal_codex_id" in body && command.operation !== "create")
     throw new HttpError(400,"A replacement keeps its existing connection.","invalid_request_error","credential_selection_forbidden");
-  if (command.operation === "receipts") {
-    const hash = await admissionLookupHash(env, service?.id ?? principal.id, keyId!, body.client_request_id);
-    if (!hash) return memberReceiptQueryError(principal, keyId!, requestId, service);
-    return new Response(null, { status: 303, headers: {
-      Location: memberReceiptsHref(keyId!, service?.id, hash), "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"
-    } });
-  }
   let issuanceId: string | undefined;
   let fingerprint: string | undefined;
   try {
@@ -308,7 +292,7 @@ async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, req
   return memberMutationPage({principal,service,requestId,keyId,message:"这次提交之前已经完成。请查看当前密钥状态。如果未保存完整密钥，请撤销这把密钥，再创建新密钥。"});
 }
 
-async function ownKeyOperation(request: Request, env: Env, operation: Exclude<MemberKeyOperation, "receipts">, keyId: string | undefined, principal: ConsolePrincipal,
+async function ownKeyOperation(request: Request, env: Env, operation: MemberKeyOperation, keyId: string | undefined, principal: ConsolePrincipal,
   actor: Parameters<typeof issueMemberKey>[1], body: JsonObject, now: Date, issuanceId?: string, fingerprint?: string, service?: ServiceContext): Promise<Response> {
   const privateJson = { headers: { "Cache-Control": "no-store" } };
   const owner = service?.id ?? principal.id;
@@ -422,7 +406,6 @@ function memberKeyAddress(command: MemberKeyCommand): {keyId?: string; serviceId
     keyId = command.keySegment === undefined ? undefined : decodeURIComponent(command.keySegment);
     serviceId = command.serviceSegment === undefined ? undefined : decodeURIComponent(command.serviceSegment);
   } catch { throw adminRouteNotFound(); }
-  if (command.operation === "receipts" && (!isSafePublicId(keyId!) || serviceId !== undefined && !isSafePublicId(serviceId))) throw adminRouteNotFound();
   return {keyId, serviceId};
 }
 

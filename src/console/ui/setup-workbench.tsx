@@ -51,8 +51,8 @@ export interface SetupWorkbenchControl {
   readonly existing?:boolean;
   readonly selected?: SetupWorkbenchKey;
   readonly initialMode?: "held";
-  /** Personal recovery pages: keys, credits and a new key for each client. */
-  readonly recovery?: { readonly keys: string; readonly credits: string; readonly newKey: Readonly<Record<ProductAccessId, string>> };
+  /** Personal recovery pages: own requests, usage and allowance, and a new key for each client. */
+  readonly recovery?: { readonly requests: string; readonly usage: string; readonly newKey: Readonly<Record<ProductAccessId, string>> };
 }
 
 /** One client choice owns the destination, public template and local download. */

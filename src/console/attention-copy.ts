@@ -65,8 +65,9 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
     }
     case "service": {
       const name = `服务 · ${SERVICE[object.id] ?? object.id}`;
-      if (item.condition === "service_unavailable") return { tone: "bad", object: name, title: "暂时不可用", action: null,
-        detail: "你的密钥使用的团队连接现在不能服务。由管理员恢复后自动可用。", impact: item.impact.keys ? `影响你的 ${formatNumber(item.impact.keys)} 把密钥。` : null };
+      if (item.condition === "service_unavailable") return { tone: "bad", object: name, title: "暂时不可用，需要管理员重新连接", action: null,
+        detail: `${since ? `${since} 起，` : ""}你的密钥使用的团队连接不能服务${item.impact.denials ? `，此后至少 ${formatNumber(item.impact.denials)} 次请求被拒` : ""}。`,
+        impact: "这不是你的密钥或客户端的问题，不需要更换密钥。管理员恢复连接后自动可用。" };
       return { tone: "bad", object: name, title: "没有可用的新密钥默认连接", impact: null,
         detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "设置默认连接", href: adminHref("credentials", {}, "issuance-defaults") } };
     }

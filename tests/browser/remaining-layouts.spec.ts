@@ -62,7 +62,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
     await page.locator('.people-crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
     await authenticate(context,worker,'member');
-    for(const view of ['home','credits','usage','setup','key-detail','setup-key'] as const) {
+    for(const view of ['home','catalog','timeline','requests','usage','keys','key-detail'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);await inspect(page,info,`member-${view}`,'member');
     }
     const setupHelp=page.locator('[data-task-help="configuration"]');
@@ -111,9 +111,9 @@ test.describe('200 percent CSS magnification',()=>{
     await screenshot(page,info,'usage-css-zoom-200');
     await page.keyboard.press('Escape');
     await authenticate(context,worker,'member');
-    for(const view of ['keys','setup','setup-key','key-detail'] as const) {
+    for(const view of ['keys','key-detail'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);
-      const workspace=page.locator(view.startsWith('setup')?'section[aria-label=本机配置]':'[data-selected-key]');
+      const workspace=page.locator(view==='keys'?'#member-client-setup':'[data-selected-key]');
       expect(await workspace.evaluate(element=>element.getBoundingClientRect().right<=innerWidth)).toBe(true);
       await page.evaluate(()=>{document.documentElement.style.zoom='2';});
       if(view.startsWith('setup')) {

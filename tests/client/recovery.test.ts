@@ -9,7 +9,7 @@ import {browserLayout,dashboardHtml,submit} from '../support/browser-dom';
 import {initializeRecovery} from '../../src/console/client/recovery';
 let stop = () => {};
 beforeEach(() => {
-  history.replaceState(null, '', '/admin?area=me&view=setup&key=exact#content');
+  history.replaceState(null, '', '/admin?area=me&view=keys&key=exact#content');
   document.body.innerHTML = '<header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><div class="shell"><main id="content"><form><input value="unfinished"><section data-one-time-key>INVALID-DISPLAY-ONLY</section></form></main></div>';
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
 });
@@ -20,7 +20,7 @@ it('discards private DOM on departure and offers a stable exact GET without fetc
   window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
   expect(dispose).toHaveBeenCalledTimes(1); expect(fetch).not.toHaveBeenCalled();
   expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
-  expect(document.querySelector('main a')?.getAttribute('href')).toBe('/admin?area=me&view=setup&key=exact#content');
+  expect(document.querySelector('main a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=exact#content');
 });
 it('keeps unfinished work when a fresh foreground check confirms the same current authority', async () => {
   const fetch = vi.fn().mockResolvedValue(Response.json({user:{id:'actor-A',email:'viewer@example.test',role:'user',status:'active'}})); vi.stubGlobal('fetch', fetch);
@@ -68,7 +68,7 @@ it.each([['changed role',200,{user:{id:'actor-A',email:'viewer@example.test',rol
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
   const url = new URL(document.querySelector<HTMLAnchorElement>('main a')!.href);
-  expect(status === 403 ? url.searchParams.get('return') : url.pathname+url.search+url.hash).toBe('/admin?area=me&view=setup&key=exact#content');
+  expect(status === 403 ? url.searchParams.get('return') : url.pathname+url.search+url.hash).toBe('/admin?area=me&view=keys&key=exact#content');
 });
 it('does not restore stale DOM if an earlier authority read finishes after departure', async () => {
   let resolve!: (response: Response) => void;

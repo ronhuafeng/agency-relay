@@ -190,8 +190,8 @@ test.describe('native member navigation without JavaScript', () => {
     await page.locator('details:has([data-member-quota])>summary').click();
     await expect(page.locator('[data-member-quota]')).toBeVisible();
     await expect(page).toHaveURL(/range=30d/);
-    await page.goto('/admin?area=me&view=credits');
-    await expect(page).toHaveURL(/area=me&view=credits/);
+    await page.goto('/admin?area=me&view=usage');
+    await expect(page).toHaveURL(/area=me&view=usage/);
     await expect(page.getByRole('heading', { name: '我的额度' })).toBeVisible();
     // CSS text magnification; not physical-device or browser-chrome zoom evidence.
     await page.evaluate(() => { document.documentElement.style.fontSize = '28px'; document.querySelectorAll<HTMLElement>('[data-slot=sidebar] a,label[for=console-navigation-toggle],[data-console-email]').forEach(element => { element.style.fontSize = '28px'; }); });
@@ -344,7 +344,7 @@ test('administrator personal content keeps its own area through ordinary links',
   await expect(page.locator('[data-member-view="keys"]')).toBeVisible();
   await expect(page.locator('[data-dashboard-panel]')).toHaveCount(0);
   await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'客户端配置',exact:true}).click();
-  await expect(page).toHaveURL(/area=me&view=setup/);
+  await expect(page).toHaveURL(/area=me&view=keys/);
   await page.getByRole('button',{name:'账号菜单',exact:true}).click();
   await page.getByRole('menuitem',{name:'组织管理',exact:true}).click();
   await expect(page.locator('[data-dashboard-panel]')).toBeVisible();

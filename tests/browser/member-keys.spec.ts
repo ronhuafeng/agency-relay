@@ -202,7 +202,7 @@ test('configuration retains the exact key and any explicit service choice', asyn
     for (const view of ['home','keys']) {
       await page.goto('/admin?area=me&view=' + view);
       const target = client ?? (view==='home' ? 'grok' : null);
-      const setup = '/admin?area=me&view=setup&key='+id+(target ? '&client='+target : '');
+      const setup = '/admin?area=me&view=keys&key='+id+(target ? '&client='+target : '');
       const row = view === 'keys' ? page.locator(`[data-key-id="${id}"]`) : page.locator(`[data-surface="${client ?? 'grok'}"]`);
       const link = row.getByRole('link',{name:'配置客户端：' + name,exact:true});
       await expect(link).toHaveAttribute('href',setup);
@@ -216,7 +216,7 @@ test('configuration retains the exact key and any explicit service choice', asyn
 });
 
 test('held-key configuration is local-only and clears its input on departure',async({page,worker})=>{
-  await page.goto('/admin?area=me&view=setup');
+  await page.goto('/admin?area=me&view=keys');
   const before=worker.requests.filter(request=>request.method!=='GET').length;
   const form=page.locator('[data-local-config-sync]');await expect(form).toBeVisible();
   await expect(form.getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();
@@ -227,7 +227,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   const download=page.waitForEvent('download');await form.getByRole('button',{name:'生成配置文件',exact:true}).click();await download;
   await expect(form.locator('[data-setup-feedback]')).toHaveAttribute('data-setup-feedback', 'success');
   expect(worker.requests.filter(request=>request.method!=='GET')).toHaveLength(before);
-  const setupUrl=ORIGIN+'/admin?area=me&view=setup&client=codex';
+  const setupUrl=ORIGIN+'/admin?area=me&view=keys&client=codex';
   const keysUrl=ORIGIN+'/admin?area=me&view=keys';
   const destination=worker.hold({method:'GET',path:'/admin',view:'keys'});
   // This journey deliberately holds the runtime. Normal repeat visits reuse
@@ -263,7 +263,7 @@ test('held-key configuration is local-only and clears its input on departure',as
 test('unavailable key reads preserve local generation without selecting a substitute',async({page,worker})=>{
   worker.failRead('inventory');
   for(const key of ['member-key','not-owned']) {
-    const response=await page.goto(`/admin?area=me&view=setup&key=${key}`);
+    const response=await page.goto(`/admin?area=me&view=keys&key=${key}`);
     expect(response?.status()).toBe(200);
     await expect(page.locator('[data-local-config-sync]')).toBeVisible();
     await expect(page.locator('[role=alert][data-read-state=unavailable]')).toBeVisible();
@@ -281,7 +281,7 @@ test('native result refresh cannot issue a second secret and GET return stays ex
     await expect.poll(()=>page.locator('[data-one-time-key]').isVisible()).toBe(true);expect(worker.countKeys()).toBe(2);
     await page.reload();await expect.poll(()=>page.locator('[data-member-result="confirmed"]').isVisible()).toBe(true);expect(await page.locator('[data-one-time-key]').count()).toBe(0);expect(worker.countKeys()).toBe(2);
     await page.getByRole('link',{name:'查看当前密钥',exact:true}).click();await expect(page).toHaveURL(/view=keys&key=key_ui_/);
-    await page.goto('/admin?area=me&view=setup');await expect(page.getByLabel('已有密钥')).toBeDisabled();
+    await page.goto('/admin?area=me&view=keys');await expect(page.getByLabel('已有密钥')).toBeDisabled();
   }finally{await context.close();}
 });
 

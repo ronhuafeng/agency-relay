@@ -36,7 +36,7 @@ it('accepts every console page location the console renders, for each role', asy
     ...DASHBOARD_NAV_VIEWS.map(view => [viewHref(view), 'admin'] as [string, string]),
     ['/admin?view=people&person=member&key=first', 'admin'], ['/admin?view=setup&person=member&key=first', 'admin'],
     ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => [memberHref(view), 'member'] as [string, string]),
-    [memberHref('keys', 'first'), 'member'], [memberHref('setup', 'first'), 'member']
+    [memberHref('keys', 'first'), 'member'], [memberHref('requests', 'first'), 'member']
   ];
   const opened = new Set<string>(); const rendered = new Map<string, string>();
   let frontier = seeds;
@@ -108,11 +108,12 @@ it.each([
 });
 
 it('decides query state with the destination page grammar', () => {
-  // The organization page accepts a task with its object, the member page a client only on setup or a new key.
+  // The organization page accepts a task with its object, the member page a client only on its keys page.
   for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=setup&person=member&key=k&task=sync-configuration',
-    '/admin?area=me&view=setup&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok']) expect(consoleReturnTarget(target)).toBe(target);
+    '/admin?area=me&view=keys&key=first&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok',
+    '/admin?area=me&view=requests&key=first&result=error', '/admin?area=me&view=timeline&kind=denials&window=1d']) expect(consoleReturnTarget(target)).toBe(target);
   for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=setup&person=member', '/admin?view=requests&audit_cursor=opaque',
-    '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=keys&key=first&client=codex', '/me/service-accounts/svc_one?view=credentials',
+    '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=requests&client=codex', '/me/service-accounts/svc_one?view=credentials',
     // A field another page accepts is not accepted here: no page reads it.
     '/admin?view=people&range=7d', '/admin?view=routes&status=ok', '/admin?view=credit-policy&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses']) expect(consoleReturnTarget(target)).toBeNull();
   for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=control-audit&person=member']) expect(consoleReturnTarget(target)).toBe(target);

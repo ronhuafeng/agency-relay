@@ -192,19 +192,28 @@ async function serviceItems(env: Env) {
 
 /** A service stops working for a member when the shared connection their key uses cannot serve. */
 async function memberServiceItems(env: Env, member: readonly string[]) {
+  // A blocked connection's condition began at its latest blocking change, or at its last state write.
   const rows = (await env.DB.prepare(`SELECT b.surface_grant, COUNT(DISTINCT k.id) AS keys,
-      SUM(c.kind = 'shared' AND (c.status IN ('reauth_required', 'revoked') OR c.admission_state = 'paused')) AS blocked
+      SUM(c.kind = 'shared' AND (c.status IN ('reauth_required', 'revoked') OR c.admission_state = 'paused')) AS blocked,
+      MAX(CASE WHEN c.kind = 'shared' AND (c.status IN ('reauth_required', 'revoked') OR c.admission_state = 'paused') THEN COALESCE(
+        (SELECT x.at FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id
+          WHERE s.subject_type = 'credential' AND s.subject_id = c.id AND x.action IN (SELECT value FROM json_each(?2))
+          ORDER BY s.at DESC, x.rowid DESC LIMIT 1), c.updated_at) END) AS since
     FROM api_keys k JOIN api_key_surface_credentials b ON b.api_key_id = k.id JOIN credentials c ON c.id = b.credential_id
-    WHERE k.user_id IN (SELECT value FROM json_each(?)) AND k.revoked_at IS NULL GROUP BY b.surface_grant`)
-    .bind(JSON.stringify(member)).all<{ surface_grant: string; keys: number; blocked: number }>()).results;
+    WHERE k.user_id IN (SELECT value FROM json_each(?1)) AND k.revoked_at IS NULL GROUP BY b.surface_grant`)
+    .bind(JSON.stringify(member), JSON.stringify([...CAUSES.reauth_required!, ...CAUSES.paused!, "credential.revoke"]))
+    .all<{ surface_grant: string; keys: number; blocked: number; since: string | null }>()).results;
   const surface = (grant: string) => Object.values(PROVIDER_RELAY_PROFILES).find(profile => profile.surfaceGrant === grant)?.id ?? grant;
-  return {
-    items: rows.filter(row => row.blocked > 0).map((row): AttentionItem => ({
+  const items = await Promise.all(rows.filter(row => row.blocked > 0).map(async (row): Promise<AttentionItem> => {
+    const denied = await env.DB.prepare(`SELECT COALESCE(SUM(denials), 0) AS n FROM admission_denials
+      WHERE user_id IN (SELECT value FROM json_each(?)) AND surface_grant = ? AND last_at >= ?`)
+      .bind(JSON.stringify(member), row.surface_grant, row.since ?? "").first<{ n: number }>();
+    return {
       id: `service:${surface(row.surface_grant)}:unavailable`, object: { type: "service", id: surface(row.surface_grant) },
-      condition: "service_unavailable", since: null, impact: { keys: row.blocked }
-    })),
-    checked: rows.length
-  };
+      condition: "service_unavailable", since: row.since, impact: { keys: row.blocked, denials: denied?.n ?? 0 }
+    };
+  }));
+  return { items, checked: rows.length };
 }
 
 async function toolItems(env: Env) {

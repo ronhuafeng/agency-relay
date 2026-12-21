@@ -33,30 +33,22 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
 }
 
 describe("independent member Home reads", () => {
-  it("links only to the current member's granted tool and keeps known keys when those grants cannot be read", async () => {
-    const {db, fixture, owner, foreign, open} = await homeFixture();
-    fixture.env.RUNTIME_MCP_ORIGIN = "https://tools.example.test";
-    const stamp = fixture.deps.now().toISOString();
-    const install = db.sqlite.prepare(`INSERT INTO runtime_installations
-      (id,resource,profile,profile_revision,label,state,revision,authority_revision,credential_ref,credential_revision,created_at,updated_at)
-      VALUES (?, ?, ?, 1, ?, 'enabled', 1, 1, 'synthetic-ref', 1, ?, ?)`);
-    install.run("google-stitch", "https://tools.example.test/google-stitch", "google.stitch", "Design workspace", stamp, stamp);
-    install.run("lark-doc", "https://tools.example.test/feishu-docs", "lark.doc", "Foreign documents", stamp, stamp);
-    const grant = db.sqlite.prepare("INSERT INTO runtime_installation_access VALUES (?, ?, 1, 'granted', NULL, ?)");
-    grant.run("google-stitch", owner.user.id, stamp);
-    grant.run("lark-doc", foreign.user.id, stamp);
-    const main = async () => {
-      const response = await open();
-      expect(response.status).toBe(200);
-      return new JSDOM(await response.text()).window.document.querySelector("main")!;
-    };
-    const own = await main();
-    expect(own.querySelector('a[href="/admin?area=me&view=integrations&installation=google-stitch"]')?.textContent).toContain("Design workspace");
-    expect(own.textContent).not.toContain("Foreign documents");
-    db.sqlite.exec("DROP TABLE runtime_installation_access");
-    const partial = await main();
-    expect(partial.querySelector('[data-tool-read-state="unknown"] a')?.getAttribute("href")).toBe("/admin?area=me&view=home");
-    expect(partial.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')?.textContent).toContain("Personal desk");
+  it("reads keys, allowance and refusals of the current member only", async () => {
+    const {db, fixture, foreign, open} = await homeFixture();
+    const at = fixture.deps.now().toISOString();
+    db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES (?, 'foreign-key', ?, 'surface:codex', 'home-codex', 'surface_credit_exhausted', 7, ?, ?)`).run(at.slice(0, 10), foreign.user.id, at, at);
+    setAllowance(db, 3, {user_id: foreign.user.id, surface_grant: "surface:codex", at});
+    seedCreditUsage(db, {user_id: foreign.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 3});
+    const response = await open();
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    const main = new JSDOM(html).window.document.querySelector("main")!;
+    expect(main.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')?.textContent).toBe("Personal desk");
+    expect(main.querySelector('[data-surface="codex"]')?.textContent).toContain("9 / 40");
+    expect(main.querySelector('[data-member-attention] [data-attention]')).toBeNull();
+    expect(html).not.toContain("Foreign-only key");
+    expect(html).not.toContain("foreign-key");
   });
   it("keeps known personal keys, quota and task results when the delegated inventory SQL read fails", async () => {
     const {db, open} = await homeFixture();
@@ -66,11 +58,11 @@ describe("independent member Home reads", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const html = await response.text();
     const doc = new JSDOM(html).window.document;
-    const personal = doc.querySelector('[data-member-home="true"]')!;
+    const personal = doc.querySelector('[data-member-view="home"]')!;
     expect(personal).not.toBeNull();
     expect(personal.querySelector('[data-surface="codex"]')?.textContent).toContain("9 / 40");
     expect(personal.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')?.textContent).toContain("Personal desk");
-    expect(personal.querySelector('[data-surface="codex"] time[datetime="2026-06-24T00:00:00.000Z"]')).not.toBeNull();
+    expect(personal.querySelector('[data-surface="codex"]')?.textContent).toContain("最近成功");
     const unavailable = doc.querySelector('[data-delegated-read-state="unknown"]')!;
     expect(unavailable.getAttribute("role")).toBe("alert");
     expect(unavailable.querySelector("a")?.getAttribute("href")).toBe("/admin?area=me&view=home");
@@ -84,8 +76,8 @@ describe("independent member Home reads", () => {
     const response = await open();
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
-    expect(doc.querySelector('[data-member-home="true"]')).not.toBeNull();
-    expect(doc.querySelector('.member-delegated-services')).toBeNull();
+    expect(doc.querySelector('[data-member-view="home"] [data-member-attention]')).not.toBeNull();
+    expect(doc.querySelector('#member-delegated')).toBeNull();
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();
   });
 
@@ -102,7 +94,7 @@ describe("independent member Home reads", () => {
     expect(personal.status).toBe(200);
     const personalDoc = new JSDOM(await personal.text()).window.document;
     for (const assigned of [service, otherService]) {
-      const link = personalDoc.querySelector(`.member-delegated-services a[href="/me/service-accounts/${assigned.id}?view=home"]`)!;
+      const link = personalDoc.querySelector(`section[aria-labelledby="member-delegated"] a[href="/me/service-accounts/${assigned.id}?view=home"]`)!;
       expect(link.textContent).toContain(assigned.display_name);
       expect(link.getAttribute("aria-label")).toContain(assigned.id);
     }
@@ -114,8 +106,8 @@ describe("independent member Home reads", () => {
     expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(service.id);
     expect(doc.querySelector('[aria-label="当前服务账号"] code')?.textContent).toBe(service.id);
     expect(doc.querySelector('[aria-label="当前服务账号"]')?.textContent).not.toContain(otherService.id);
-    expect(doc.querySelector('[data-member-home="true"]')).not.toBeNull();
-    expect(doc.querySelector('.member-delegated-services')).toBeNull();
+    expect(doc.querySelector('[data-member-view="home"] [data-member-attention]')).not.toBeNull();
+    expect(doc.querySelector('#member-delegated')).toBeNull();
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();
     expect(doc.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')).toBeNull();
     db.sqlite.prepare("DELETE FROM service_account_owners WHERE service_user_id = ?").run(service.id);
