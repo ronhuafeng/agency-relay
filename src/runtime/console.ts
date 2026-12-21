@@ -2,8 +2,8 @@ import type {RuntimeSection} from "../console/runtime-location";
 import {HttpError} from "../errors";
 import {copyBytes} from "../proxy/byte-stream";
 import {headerMediaType} from "../records";
-import {isOrganizationLoginUser,organizationDomain} from "../auth/principal";
-import type { Actor } from "../auth/actor";
+import {isOrganizationLoginUser} from "../auth/principal";
+import {organizationDomainBinding,organizationHumanSql,type Actor} from "../auth/actor";
 import {runtimeInstallations} from "./profiles";
 import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,setRuntimeAccess} from "./installations";
 import {readRuntimeMember,runtimeBrowserSessionHash} from "./member";
@@ -79,10 +79,9 @@ export async function readRuntimeAdmin(env:Env,actor:Actor,selectedId:string|nul
         CASE WHEN a.state='granted' AND a.expires_at<=? THEN 'expired' ELSE a.state END AS state,
         COALESCE(a.revision,0) AS revision,a.expires_at
         FROM users u LEFT JOIN runtime_installation_access a ON a.user_id=u.id AND a.installation_id=?
-        WHERE (u.account_kind='human' AND u.status='active' AND substr(u.email,instr(u.email,'@')+1)=?
-          OR a.state='granted') AND (u.email LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')
+        WHERE (${organizationHumanSql("u")} OR a.state='granted') AND (u.email LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')
         ORDER BY u.email,u.id LIMIT 21 OFFSET ?`)
-        .bind(now.toISOString(),selected.id,organizationDomain(env)??"",`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<MemberRow>();
+        .bind(now.toISOString(),selected.id,organizationDomainBinding(env),`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<MemberRow>();
       more=result.results.length>20;
       members=result.results.slice(0,20).map(row=>({
         id:row.id,email:row.email,status:row.status,state:row.state,revision:row.revision,expires_at:row.expires_at,

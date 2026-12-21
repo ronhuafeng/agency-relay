@@ -3,9 +3,8 @@ import { operatorAuditStatement } from "./audit";
 import { nowIso } from "../crypto";
 import { HttpError, serviceNotFound } from "../errors";
 import type { ConsolePrincipal } from "./principal";
-import { organizationDomain } from "./principal";
 import { keyActorAuthority } from "./key-authority";
-import { assertCurrentAdmin, consoleActor, currentAdminBindings, currentAdminSql, currentPersonBindings, currentPersonSql, type Actor } from "./actor";
+import { assertCurrentAdmin, consoleActor, currentAdminBindings, currentAdminSql, currentPersonBindings, currentPersonSql, organizationDomainBinding, organizationHumanSql, type Actor } from "./actor";
 
 export interface ServiceContext { id: string; display_name: string; status: string }
 /** ServiceContext columns when the users table is aliased as service. */
@@ -35,16 +34,10 @@ export async function readServiceOwner(env: Env, id: string): Promise<ServiceOwn
     FROM service_account_owners AS d LEFT JOIN users AS human ON human.id = d.owner_user_id WHERE d.service_user_id = ?`)
     .bind(id).first<ServiceOwner>() ?? {owner_user_id: null, owner_email: null, owner_status: null, revision: 0};
 }
-/** An active human of the organization domain may own a service.
- * Binds one value: the organization domain. */
-function eligibleOwnerSql(alias: string): string {
-  return `${alias}.account_kind = 'human' AND ${alias}.status = 'active'
-    AND substr(${alias}.email, instr(${alias}.email, '@') + 1) = ?`;
-}
-/** The people an owner assignment would currently accept. */
+/** The people an owner assignment would currently accept: organization humans. */
 export async function listServiceOwnerCandidates(env: Env): Promise<Array<{id: string; email: string}>> {
-  const result = await env.DB.prepare(`SELECT id, email FROM users AS human WHERE ${eligibleOwnerSql("human")} ORDER BY email`)
-    .bind(organizationDomain(env) ?? "").all<{id: string; email: string}>();
+  const result = await env.DB.prepare(`SELECT id, email FROM users AS human WHERE ${organizationHumanSql("human")} ORDER BY email`)
+    .bind(organizationDomainBinding(env)).all<{id: string; email: string}>();
   return result.results ?? [];
 }
 /** Optimistic relation version prevents stale admin forms overwriting transfers,
@@ -61,12 +54,12 @@ export async function commitServiceOwner(env: Env, actor: Actor, id: string,
     env.DB.prepare(`INSERT INTO service_account_owners (service_user_id, owner_user_id, revision, updated_at)
       SELECT ?, ?, ? + 1, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND account_kind = 'service')
         AND COALESCE((SELECT revision FROM service_account_owners WHERE service_user_id = ?), 0) = ?
-        AND (? IS NULL OR EXISTS (SELECT 1 FROM users AS human WHERE human.id = ? AND ${eligibleOwnerSql("human")}))
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM users AS human WHERE human.id = ? AND ${organizationHumanSql("human")}))
         AND ${currentAdminSql()}
       ON CONFLICT(service_user_id) DO UPDATE SET owner_user_id = excluded.owner_user_id,
         revision = excluded.revision, updated_at = excluded.updated_at`)
       .bind(id, input.owner_user_id, input.expected_revision, at, id, id, input.expected_revision,
-        input.owner_user_id, input.owner_user_id, organizationDomain(env) ?? "", ...currentAdminBindings(env, actor)),
+        input.owner_user_id, input.owner_user_id, organizationDomainBinding(env), ...currentAdminBindings(env, actor)),
     operatorAuditStatement(env, actor, {
       action: "service.owner.change",
       targetType: "user",
