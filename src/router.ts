@@ -3,10 +3,11 @@
  * Admin, Codex execution and Grok execution live in separate modules (no plugin registry).
  */
 import { receiptCutoff } from "./usage/admission-receipts";
-import { monthlyPeriodStart, pruneCreditHistory } from "./auth/credits";
+import { monthlyPeriodStart, pruneCreditAdmissions, pruneCreditUsage } from "./auth/credits";
 import { authenticateEndUser } from "./auth/authenticate";
 import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
+import { d1ChangeCount } from "./records";
 import { errorResponse, jsonResponse, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
 import { executeCodexPlan } from "./codex/execute";
@@ -157,22 +158,19 @@ export function handleScheduled(
   }
   const cleanup = runRetentionCleanup(env, deps)
     .then((result) => {
-      console.log(JSON.stringify({
-        trigger: "scheduled_retention_cleanup",
+      const failed = Object.values(result.steps).some((step) => "error" in step);
+      (failed ? console.error : console.log)(JSON.stringify({
+        trigger: failed ? "scheduled_retention_cleanup_failed" : "scheduled_retention_cleanup",
         cron: controller.cron,
         scheduled_time: new Date(controller.scheduledTime).toISOString(),
-        request_audit_deleted: result.request_audit_deleted,
-        video_jobs_deleted: result.video_jobs_deleted,
-        credit_admissions_deleted: result.credit_admissions_deleted,
-        credit_usage_deleted: result.credit_usage_deleted,
-        retention_days: result.retention_days,
-        cutoff: result.cutoff
+        ...result
       }));
     })
-    .catch(() => {
+    .catch((error: unknown) => {
       console.error(JSON.stringify({
         trigger: "scheduled_retention_cleanup_failed",
-        cron: controller.cron
+        cron: controller.cron,
+        error: cleanupError(error)
       }));
     });
   ctx.waitUntil(cleanup);
@@ -187,17 +185,26 @@ function defaultDependencies(): AppDependencies {
   };
 }
 
+type CleanupStep = { deleted: number } | { error: string };
+
+/** The error's kind and message only: D1 messages carry no bound values. */
+function cleanupError(error: unknown): string {
+  return (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 300);
+}
+
+/** One step's outcome; a failed step never stops the steps after it. */
+async function cleanupStep(run: () => Promise<number>): Promise<CleanupStep> {
+  try {
+    return { deleted: await run() };
+  } catch (error) {
+    return { error: cleanupError(error) };
+  }
+}
+
 async function runRetentionCleanup(
   env: Env,
   deps: AppDependencies
-): Promise<{
-  request_audit_deleted: number;
-  video_jobs_deleted: number;
-  credit_admissions_deleted: number;
-  credit_usage_deleted: number;
-  retention_days: number;
-  cutoff: string;
-}> {
+): Promise<{ retention_days: number; cutoff: string; credit_cutoff: string; steps: Record<string, CleanupStep> }> {
   const retentionDays = requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS);
   const now = deps.now();
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
@@ -205,19 +212,15 @@ async function runRetentionCleanup(
   // An admission is read for the current credit period, a retained request's detail and
   // the key receipt window; anything older than all three has no reader.
   const creditCutoff = [cutoff, receipts, `${monthlyPeriodStart(now)}T00:00:00.000Z`].sort()[0]!;
-  const [requestAuditDeleted, videoJobsDeleted, , credit] = await Promise.all([
-    cleanupRequestAudit(env, cutoff),
-    cleanupVideoJobs(env, cutoff),
-    env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receipts).run(),
-    pruneCreditHistory(env, creditCutoff, now)
-  ]);
-  return {
-    request_audit_deleted: requestAuditDeleted,
-    video_jobs_deleted: videoJobsDeleted,
-    credit_admissions_deleted: credit.admissions,
-    credit_usage_deleted: credit.usage,
-    retention_days: retentionDays,
-    cutoff
+  // Sequential: the steps share one database, and each reports its own result.
+  const steps: Record<string, CleanupStep> = {
+    request_audit: await cleanupStep(() => cleanupRequestAudit(env, cutoff)),
+    video_jobs: await cleanupStep(() => cleanupVideoJobs(env, cutoff)),
+    credit_admission_lookups: await cleanupStep(async () => d1ChangeCount(
+      await env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receipts).run())),
+    credit_usage: await cleanupStep(() => pruneCreditUsage(env, now)),
+    credit_admissions: await cleanupStep(() => pruneCreditAdmissions(env, creditCutoff, now))
   };
+  return { retention_days: retentionDays, cutoff, credit_cutoff: creditCutoff, steps };
 }
 
