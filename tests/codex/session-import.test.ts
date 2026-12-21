@@ -31,7 +31,7 @@ describe("parseCodexSessionArtifact", () => {
     const token = codexTokenFromParsedSession("shared_default", parsed, new Date("2026-07-28T00:00:00.000Z"));
     expect(token.access_token).toBe("at_live");
     expect(token.refresh_token).toBe("rt_live");
-    expect(token.email).toBe("user@example.com");
+    expect(token.upstream_email).toBe("user@example.com");
   });
 
   it("ignores sessionToken and accepts bare access token", () => {

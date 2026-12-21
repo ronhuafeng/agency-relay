@@ -338,9 +338,10 @@ describe("canonical Codex ingress", () => {
     const xaiKey = await createKey(fixture, user.user.id, ["surface:xai"]);
     await importSharedCredential(fixture);
     fixture.db.updateCredentialStatus("sub_grok_test", "active", "2026-08-01T00:00:00.000Z");
-    fixture.env.TOKEN_AUTHORITY.get(fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok_test"));
-    await fixture.tokenAuthority.save("grok", {
-      access_token: "grok-production-provider-secret"
+    fixture.env.TOKEN_AUTHORITY.get(fixture.env.TOKEN_AUTHORITY.idFromName("sub_grok_test"));
+    await fixture.tokenAuthority.save("grok", "sub_grok_test", {
+      access_token: "grok-production-provider-secret",
+      status: "active"
     });
 
     const denied = await handleRequest(new Request("https://grok.trustedtunnel.app/v1/models", {

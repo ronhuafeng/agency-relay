@@ -4,7 +4,7 @@ import { hmacSha256Hex, keyPrefix } from "../../src/crypto";
 import { HttpError } from "../../src/errors";
 import { handleRequest } from "../../src/router";
 import { seedIdentityVersions } from "../support/identity-version";
-import type { ChatGptTokenRecord, FreshAccessToken } from "../../src/auth/token-records";
+import type { CredentialTokenInput, CredentialTokenRecord, FreshAccessToken } from "../../src/auth/token-records";
 import type { CapabilitySource } from "../../src/auth/credential-policy";
 import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
@@ -299,9 +299,8 @@ export async function makeGrokFixture(
     at,
     bindings: Object.fromEntries(grokSurfaces.map((scope) => [scope, "sub_grok_prod"]))
   });
-  fixture.tokenAuthority.currentName = "subscription:sub_grok_prod";
-  await fixture.tokenAuthority.save("grok", {
-    account_id: "sub_grok_prod",
+  fixture.tokenAuthority.currentName = "sub_grok_prod";
+  await fixture.tokenAuthority.save("grok", "sub_grok_prod", {
     access_token: "grok-production-provider-secret",
     refresh_token: "refresh",
     expires_at: "2099-01-01T00:00:00.000Z",
@@ -391,7 +390,7 @@ export class FakeExecutionContext {
 }
 
 export class FakeTokenAuthority {
-  savedToken?: ChatGptTokenRecord;
+  savedToken?: CredentialTokenRecord;
   revoked = false;
   refreshCalls = 0;
   grokSlotResolutions = 0;
@@ -404,22 +403,22 @@ export class FakeTokenAuthority {
 
   constructor(private readonly db: RouterTestDatabase) {}
 
-  async save(kind: CapabilitySource, record: ChatGptTokenRecord | Record<string, unknown>): Promise<{ ok: true; value: null }> {
+  async save(kind: CapabilitySource, id: string, record: CredentialTokenInput): Promise<{ ok: true; value: null }> {
     if (kind === "grok") {
       const slot = this.grokTokenSlot();
-      slot.credential = { ...record };
+      slot.credential = { ...record, credential_id: id, capability_source: kind };
       slot.revoked = false;
       return { ok: true, value: null };
     }
-    const token = record as ChatGptTokenRecord;
+    const token: CredentialTokenRecord = { ...record, credential_id: id, capability_source: kind };
     this.savedToken = token;
     this.revoked = false;
-    const existing = this.db.chatgptCredentials.get(token.auth_id);
+    const existing = this.db.chatgptCredentials.get(id);
     this.db.seedChatGptCredential({
-      id: token.auth_id,
+      id,
       kind: "shared",
-      upstream_email: token.email ?? null,
-      upstream_account_id: token.account_id ?? null,
+      upstream_email: token.upstream_email ?? null,
+      upstream_account_id: token.upstream_account_id ?? null,
       status: token.status,
       expires_at: token.expires_at ?? null,
       last_refresh_at: token.last_refresh_at ?? null,
@@ -443,7 +442,7 @@ export class FakeTokenAuthority {
         ok: true,
         value: {
           access_token: String(slot.credential.access_token),
-          ...(slot.credential.account_ref ? { upstream_account_id: String(slot.credential.account_ref) } : {})
+          ...(slot.credential.upstream_account_id ? { upstream_account_id: String(slot.credential.upstream_account_id) } : {})
         }
       };
     }
@@ -457,7 +456,7 @@ export class FakeTokenAuthority {
       ok: true as const,
       value: {
         access_token: this.savedToken.access_token,
-        upstream_account_id: this.savedToken.account_id
+        upstream_account_id: this.savedToken.upstream_account_id
       }
     };
   }
@@ -504,13 +503,13 @@ export class FakeTokenAuthority {
       const slot = this.grokTokenSlot();
       slot.revoked = true;
       if (slot.credential) {
-        slot.credential = { account_id: slot.credential.account_id, access_token: "", status: "revoked" };
+        slot.credential = { credential_id: slot.credential.credential_id, capability_source: kind, access_token: "", status: "revoked" };
       }
       return;
     }
     this.revoked = true;
     if (this.savedToken) {
-      this.savedToken = { auth_id: this.savedToken.auth_id, access_token: "", status: "revoked" };
+      this.savedToken = { credential_id: this.savedToken.credential_id, capability_source: kind, access_token: "", status: "revoked" };
     }
   }
 

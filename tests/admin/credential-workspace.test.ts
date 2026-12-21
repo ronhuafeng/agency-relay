@@ -75,7 +75,7 @@ describe("native credential task commit boundary", () => {
     expect(disconnected.status).toBe(200);
     expect(await disconnected.json()).toEqual({credential_id:"old",revoked:true,completion:"complete",token_cleanup:"cleared"});
     expect(f.status()).toEqual({status:"revoked"});
-    expect(f.cleanup).toEqual(["subscription:old"]);
+    expect(f.cleanup).toEqual(["old"]);
     expect(f.audits().find(row => row.action === "credential.disconnect")).toMatchObject({result:"ok",meta:JSON.stringify({capability_source:"grok",live_bindings:0,force:false})});
     expect((await f.api("POST","/admin/credentials/old/disconnect")).status).toBe(404);
   });
@@ -88,7 +88,7 @@ describe("native credential task commit boundary", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({credential_id:"old",revoked:true,completion:failed?"partial":"complete",token_cleanup:failed?"failed":"cleared",...(failed?{recovery:"retry_cleanup"}:{})});
     expect(f.status()).toEqual({status:"revoked"});
-    expect(f.cleanup).toEqual(["subscription:old"]);
+    expect(f.cleanup).toEqual(["old"]);
   });
 
   it("requires confirmation and changes only future issuance defaults", async () => {
@@ -181,7 +181,7 @@ describe("native credential task commit boundary", () => {
     const partial = new JSDOM(await disconnected.text()).window.document;
     expect(partial.querySelector('[data-mutation-flash="credential_disconnected"][data-token-cleanup="failed"]')).not.toBeNull();
     expect(partial.querySelector('[data-action="credential-cleanup"]')?.getAttribute("action")).toBe("/admin/ui/credentials/old/cleanup");
-    expect(f.status()).toEqual({status: "revoked"}); expect(f.cleanup).toEqual(["subscription:old"]);
+    expect(f.status()).toEqual({status: "revoked"}); expect(f.cleanup).toEqual(["old"]);
     const beforeCleanup = f.audits();
     expect(beforeCleanup).toEqual(expect.arrayContaining([
       expect.objectContaining({ action:"credential.retire",result:"ok" }),
@@ -275,7 +275,10 @@ async function storageFixture() {
       if (!object) {
         const storage = new MemoryStorage();
         storages.set(name, storage);
-        object = new TokenAuthority({storage, waitUntil: () => undefined} as unknown as DurableObjectState, runtime.env);
+        object = new TokenAuthority({
+          id: {equals: (other: unknown) => other === name}, storage, waitUntil: () => undefined,
+          blockConcurrencyWhile: <T>(run: () => Promise<T>) => run()
+        } as unknown as DurableObjectState, runtime.env);
         objects.set(name, object);
       }
       return object;
@@ -289,9 +292,7 @@ async function storageFixture() {
   const connect = async (source: CapabilitySource, id: string) => {
     seedCredential(db, {id, capability_source: source, label: "Synthetic", at: NOW.toISOString()});
     const material = {access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_at: "2099-01-01T00:00:00.000Z", status: "active" as const};
-    const saved = source === "chatgpt"
-      ? await tokenAuthority(runtime.env, "chatgpt", id).save({auth_id: id, ...material})
-      : await tokenAuthority(runtime.env, "grok", id).save({account_id: id, ...material});
+    const saved = await tokenAuthority(runtime.env, source, id).save(material);
     expect(saved).toEqual({ok: true, value: null});
   };
   const stored = (name: string) => storages.get(name)?.snapshot() ?? {};
@@ -313,24 +314,21 @@ class MemoryStorage {
   }
 }
 
-// One route serves both providers; each keeps its token record in its own Durable Object.
-const STORED_TOKENS = [
-  {source: "chatgpt" as const, objectName: (id: string) => id},
-  {source: "grok" as const, objectName: (id: string) => `subscription:${id}`}
-];
+// One route serves both providers; each credential keeps its token record in the object named by its id.
+const STORED_TOKENS = [{source: "chatgpt" as const}, {source: "grok" as const}];
 
 describe("disconnect of an id with no credential", () => {
-  it.each(STORED_TOKENS)("refuses DELETE for a deleted $source row and keeps its stored tokens", async ({source, objectName}) => {
+  it.each(STORED_TOKENS)("refuses DELETE for a deleted $source row and keeps its stored tokens", async ({source}) => {
     const f = await storageFixture();
     await f.connect(source, "orphan");
     f.db.sqlite.exec("DELETE FROM credentials WHERE id='orphan'");
-    const before = f.stored(objectName("orphan"));
+    const before = f.stored("orphan");
 
     const response = await f.api("DELETE", "/admin/credentials/orphan");
 
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({error: {code: "credential_not_found"}});
-    expect(f.stored(objectName("orphan"))).toEqual(before);
+    expect(f.stored("orphan")).toEqual(before);
     expect(f.audits()).toEqual([]);
   });
 });

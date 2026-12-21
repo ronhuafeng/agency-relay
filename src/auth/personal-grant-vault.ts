@@ -2,20 +2,21 @@ import { decryptJson, encryptJson, type TokenCiphertext } from "../crypto";
 import { HttpError } from "../errors";
 import { personalCodexIdentity, personalCodexTokenExpiry, refreshCodexToken } from "../codex/oauth";
 import { CODEX_OAUTH } from "./oauth";
-import type { ChatGptTokenRecord, FreshAccessToken } from "./token-records";
+import type { CredentialTokenRecord, FreshAccessToken } from "./token-records";
 import type { AppDependencies } from "../types";
 
 export interface PersonalGrantRecord {
-  connection: string; vaultId: string; clientId: string; token: ChatGptTokenRecord;
+  connection: string; vaultId: string; clientId: string; token: CredentialTokenRecord;
 }
-const secretKey = "personal_grant", pointerKey = "personal_pointer";
+export const PERSONAL_GRANT_KEY = "personal_grant";
+const secretKey = PERSONAL_GRANT_KEY, pointerKey = "personal_pointer";
 const stale = () => new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
 const reauth = () => new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
 const CLEANUP_CHECK_MS = 24 * 60 * 60_000;
 type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
 
 export class PersonalGrantVault {
-  private refreshing?: Promise<ChatGptTokenRecord>;
+  private refreshing?: Promise<CredentialTokenRecord>;
   constructor(private readonly storage: DurableObjectStorage, private readonly env: Env, private readonly deps: AppDependencies) {}
 
   async stage(record: PersonalGrantRecord) {
@@ -65,7 +66,7 @@ export class PersonalGrantVault {
   private async current(p: Pointer): Promise<PersonalGrantRecord> {
     const record = await this.read(p);
     if (!record) throw reauth();
-    if (record.clientId !== CODEX_OAUTH.clientId || record.token.auth_id !== p.connection || !personalCodexIdentity(record.token)) throw stale();
+    if (record.clientId !== CODEX_OAUTH.clientId || record.token.credential_id !== p.connection || !personalCodexIdentity(record.token)) throw stale();
     return record;
   }
 
@@ -76,7 +77,7 @@ export class PersonalGrantVault {
     if (Number.isFinite(expires) && expires > this.deps.now().getTime() + (token.refresh_token ? 30_000 : 0)) {
       if (!await this.hasAuthority(p, keyId, generation)) throw stale();
       // Network/SQL latency can consume an otherwise valid short-lived grant.
-      if (expires > this.deps.now().getTime()) return { access_token: token.access_token, upstream_account_id: token.account_id };
+      if (expires > this.deps.now().getTime()) return { access_token: token.access_token, upstream_account_id: token.upstream_account_id };
     }
     if (!this.refreshing) {
       // Install the shared refresh operation before re-reading ciphertext. A
@@ -86,7 +87,7 @@ export class PersonalGrantVault {
     const next = await this.refreshing;
     if (!await this.hasAuthority(p, keyId, generation)) throw stale();
     if (!(personalCodexTokenExpiry(next) > this.deps.now().getTime())) throw reauth();
-    return { access_token: next.access_token, upstream_account_id: next.account_id };
+    return { access_token: next.access_token, upstream_account_id: next.upstream_account_id };
   }
 
   private async refreshCurrent(p: Pointer, keyId: string, generation: number) {

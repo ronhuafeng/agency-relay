@@ -26,7 +26,7 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   db.sqlite.prepare("DELETE FROM user_surface_credit_policies WHERE user_id=? AND surface_grant='surface:codex'").run(service.id);
   setAllowance(db,12,{user_id:service.id,surface_grant:"surface:codex",at:"t"});
   setAllowance(db,100);seedCredential(db,{id:"private-upstream-id",label:"Private upstream label",at:"t"});setDefaultCredential(db,"surface:codex","private-upstream-id","t");
-  await f.tokenAuthority.save("chatgpt", {auth_id:"private-upstream-id",access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
+  await f.tokenAuthority.save("chatgpt", "private-upstream-id", {access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
   const call=(path:string,options:{person?:string;method?:string;body?:Record<string,unknown>;html?:boolean;origin?:string|null}={})=>{
     const method=options.method??"GET";const headers=new Headers({Cookie:`__Host-agency-console=${tokens[options.person??owner.id]}`,Accept:options.html?"text/html":"application/json"});
     if(method!=="GET"&&options.origin!==null)headers.set("Origin",options.origin??origin);

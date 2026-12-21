@@ -391,8 +391,7 @@ describe("credential default routes", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "availability@example.com");
     fixture.db.ensureCredentialsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.save("chatgpt", {
-      auth_id: "shared_default",
+    await fixture.tokenAuthority.save("chatgpt", "shared_default", {
       access_token: "shared_access",
       expires_at: "2020-01-01T00:00:00.000Z",
       status: "active"
