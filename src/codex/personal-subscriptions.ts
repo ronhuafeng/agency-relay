@@ -4,6 +4,7 @@ import { readTokenResult } from "../auth/token-result";
 import { personalGrantVault } from "../auth/token-authority-stub";
 import { decryptJson, encryptJson, generateId, hmacSha256Hex, nowIso } from "../crypto";
 import { HttpError } from "../errors";
+import { organizationDomainBinding, organizationHumanSql } from "../auth/actor";
 import { operatorAuditStatement } from "../auth/audit";
 import { d1ChangeCount } from "../records";
 import type { AppDependencies } from "../types";
@@ -15,9 +16,10 @@ export interface PersonalConnectionView {
   activeKeys: { id: string; name: string | null; key_prefix: string }[];
   usage: { keyId: string; keyName: string | null; requests: number; measured: number; totalTokens: number | null }[];
 }
+/** Binds `login`'s five values: the caller's session is live and its person an organization human. */
 const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.id=s.user_id
   WHERE s.token_hash=? AND s.user_id=? AND s.session_epoch=? AND s.expires_at>?
-  AND s.session_epoch=u.console_session_epoch AND u.status='active' AND u.account_kind='human')`;
+  AND s.session_epoch=u.console_session_epoch AND ${organizationHumanSql("u")})`;
 const conflict = () => new HttpError(409, "The subscription or login changed. Reopen My subscriptions.", "invalid_request_error", "personal_connection_changed");
 const missing = () => new HttpError(404, "Subscription not found.", "invalid_request_error", "not_found");
 const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen My subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
@@ -25,7 +27,7 @@ type Target = {vault_id:string|null; credential_generation:number; client_id:str
 async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) {
   const cookie=consoleCookieToken(request);
   if (!cookie) throw conflict();
-  return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now)] as const;
+  return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now),organizationDomainBinding(env)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
   return env.DB.prepare("SELECT vault_id, credential_generation, client_id, subject, upstream_account_id FROM personal_codex_connections WHERE credential_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
@@ -89,7 +91,7 @@ export async function completePersonalSignIn(
   // session cannot consume the rightful owner's pending flow.
   const pending=await env.DB.prepare(`DELETE FROM personal_codex_transactions WHERE state_hash=? AND session_hash=? AND owner_user_id=?
     AND session_epoch=? AND expires_at>? AND client_id=? AND redirect_uri=? AND ${liveSession}
-    RETURNING challenge,target_id,target_generation,expires_at`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,state),...session,CODEX_OAUTH.clientId,CODEX_OAUTH.redirectUri,...session)
+    RETURNING challenge,target_id,target_generation,expires_at`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,state),...session.slice(0,4),CODEX_OAUTH.clientId,CODEX_OAUTH.redirectUri,...session)
     .first<{challenge:string;target_id:string|null;target_generation:number|null;expires_at:string}>();
   if (!pending) throw conflict();
   const challenge = await decryptJson<{ codeVerifier: string }>(env.TOKEN_ENCRYPTION_KEY_V1, JSON.parse(pending.challenge));
@@ -113,7 +115,7 @@ export async function completePersonalSignIn(
     await candidate.discardPersonalGrant().catch(()=>{});
     throw conflict();
   }
-  const currentSession=[session[0],principal.id,principal.sessionEpoch,at] as const;
+  const currentSession=[...session.slice(0,3),at,session[4]] as const;
   const write=target?[
     env.DB.prepare(`UPDATE personal_codex_connections SET session_epoch=?,credential_generation=credential_generation+1,vault_id=?
       WHERE credential_id=? AND owner_user_id=? AND credential_generation=? AND ${liveSession}`)

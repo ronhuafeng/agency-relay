@@ -1,7 +1,7 @@
 import { generateId, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { operatorAuditStatement } from "./audit";
-import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, inOrganizationDomain, type Actor } from "./actor";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, inOrganizationDomain, organizationDomainBinding, organizationHumanSql, type Actor } from "./actor";
 import type { UserRow } from "./types";
 import { HttpError, adminAuthRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
 
@@ -367,10 +367,9 @@ async function loadUser(env: Env, id: string): Promise<StoredUser | null> {
  * epoch and live role/status, so a stale snapshot can reject, never remove the last admin. */
 async function verifiedAdminCandidates(env: Env): Promise<Array<{ id: string; email: string; epoch: number }>> {
   const rows = await env.DB.prepare(
-    "SELECT id, email, account_kind, console_session_epoch FROM users WHERE role = 'admin' AND status = 'active' AND account_kind = 'human'"
-  ).all<{ id: string; email: string; account_kind: "human"; console_session_epoch: number }>();
-  return rows.results.filter(user => isOrganizationLoginUser(env, user))
-    .map(user => ({ id: user.id, email: user.email, epoch: user.console_session_epoch }));
+    `SELECT id, email, console_session_epoch AS epoch FROM users AS u WHERE u.role = 'admin' AND ${organizationHumanSql("u")}`
+  ).bind(organizationDomainBinding(env)).all<{ id: string; email: string; epoch: number }>();
+  return rows.results;
 }
 
 async function countActiveAdmins(env: Env): Promise<number> {

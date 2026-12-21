@@ -3,8 +3,8 @@ import { d1ChangeCount } from "../records";
 import { operatorAuditStatement } from "../auth/audit";
 import type { Actor } from "../auth/actor";
 import { HttpError } from "../errors";
-import { isOrganizationLoginUser, organizationDomain } from "../auth/principal";
-import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "../auth/actor";
+import { isOrganizationLoginUser } from "../auth/principal";
+import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, organizationDomainBinding, organizationHumanSql } from "../auth/actor";
 import { isRuntimePath, requireRuntimeInstallation, resourceMatches, runtimeInstallations, RUNTIME_PROFILES, type RuntimeInstallationDeclaration } from "./profiles";
 import {isLarkAppCredential} from "./connectors/lark-doc/credentials";
 import {isLarkToolSelection,larkToolSelection} from "./connectors/lark-doc/profile";
@@ -182,12 +182,12 @@ export async function setRuntimeAccess(env:Env,actor:Actor,id:string,subject:str
     env.DB.prepare(`INSERT INTO runtime_installation_access(installation_id,user_id,revision,state,expires_at,updated_at)
       SELECT ?,?,1,?,?,? WHERE EXISTS(SELECT 1 FROM runtime_installations WHERE id=? AND resource GLOB ?
         AND profile=? AND profile_revision=? AND state<>'retired')
-        AND EXISTS(SELECT 1 FROM users WHERE id=? AND (?='revoked' OR (account_kind='human' AND status='active' AND email=? AND substr(email,instr(email,'@')+1)=?)))
+        AND EXISTS(SELECT 1 FROM users AS u WHERE u.id=? AND (?='revoked' OR (u.email=? AND ${organizationHumanSql("u")})))
         AND COALESCE((SELECT revision FROM runtime_installation_access WHERE installation_id=? AND user_id=?),0)=?
         AND ${currentAdminSql()}
       ON CONFLICT(installation_id,user_id) DO UPDATE SET revision=runtime_installation_access.revision+1,state=excluded.state,expires_at=excluded.expires_at,updated_at=excluded.updated_at`)
       .bind(id,subject,input.state,input.expiresAt,at,id,resource,declared.profile,RUNTIME_PROFILES[declared.profile].revision,
-        subject,input.state,target.email,organizationDomain(env)??"",id,subject,input.expectedRevision,...currentAdminBindings(env,actor)),
+        subject,input.state,target.email,organizationDomainBinding(env),id,subject,input.expectedRevision,...currentAdminBindings(env,actor)),
     audit(env,actor,id,"runtime.access."+input.state,at,{user_id:subject,revision:input.expectedRevision+1})
   ]);
   if(d1ChangeCount(results[1])!==1) throw changed();
@@ -237,22 +237,21 @@ export async function readRuntimeAuthority(env:Env,subject:string,id:string,now=
   const declared=requireRuntimeInstallation(env,id);
   const row=await env.DB.prepare(`SELECT i.id AS installation_id,i.resource,i.authority_revision,
       i.credential_ref,i.credential_revision,i.credential_header,i.profile,i.profile_revision,a.revision AS access_revision,u.id AS subject
-      ,u.email,u.account_kind,u.console_session_epoch AS subject_epoch,i.feishu_tools
+      ,u.console_session_epoch AS subject_epoch,i.feishu_tools
     FROM runtime_installations i JOIN runtime_installation_access a ON a.installation_id=i.id
       JOIN users u ON u.id=a.user_id
     WHERE i.id=? AND i.profile=? AND i.profile_revision=?
       AND i.state='enabled' AND i.phase='ready' AND i.credential_ref IS NOT NULL
       AND a.state='granted' AND (a.expires_at IS NULL OR a.expires_at>?)
-      AND u.id=? AND u.account_kind='human' AND u.status='active'
-      AND substr(u.email,instr(u.email,'@')+1)=?
+      AND u.id=? AND ${organizationHumanSql("u")}
       ${browser?`AND u.email=? AND u.console_session_epoch=? AND EXISTS
         (SELECT 1 FROM console_sessions s WHERE s.user_id=u.id AND s.token_hash=?
           AND s.session_epoch=u.console_session_epoch AND s.expires_at>?)`:""}`)
-    .bind(id,declared.profile,RUNTIME_PROFILES[declared.profile].revision,now.toISOString(),subject,organizationDomain(env)??"",
+    .bind(id,declared.profile,RUNTIME_PROFILES[declared.profile].revision,now.toISOString(),subject,organizationDomainBinding(env),
       ...(browser?[browser.email,browser.epoch,browser.hash,now.toISOString()]:[]))
-    .first<{installation_id:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;email:string;account_kind:string;feishu_tools:string|null}>();
-  if(!row||!resourceMatches(declared,row.resource)||!isOrganizationLoginUser(env,row))return null;
-  const {email:_email,account_kind:_kind,feishu_tools,...authority}=row;
+    .first<{installation_id:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;feishu_tools:string|null}>();
+  if(!row||!resourceMatches(declared,row.resource))return null;
+  const {feishu_tools,...authority}=row;
   return {...authority,...(row.profile==="lark.doc"?{feishu_tools:larkToolSelection(feishu_tools)}:{})};
 }
 
@@ -293,10 +292,9 @@ export async function readRuntimeMemberInstallations(env:Env,subject:string,now=
     FROM runtime_installations i JOIN runtime_installation_access a ON a.installation_id=i.id
       JOIN users u ON u.id=a.user_id
     WHERE i.id IN (${declared.map(()=>"?").join(",")}) AND u.id=?
-      AND u.account_kind='human' AND u.status='active'
-      AND u.role IN ('admin','user') AND substr(u.email,instr(u.email,'@')+1)=?
+      AND ${organizationHumanSql("u")}
       AND a.state='granted' AND (a.expires_at IS NULL OR a.expires_at>?) ORDER BY i.id LIMIT 17`)
-    .bind(...declared.map(row=>row.id),subject,organizationDomain(env)??"",now.toISOString())
+    .bind(...declared.map(row=>row.id),subject,organizationDomainBinding(env),now.toISOString())
     .all<Omit<RuntimeMemberInstallation,"credential_ready">&{profile:string;profile_revision:number;credential_ready:number}>();
   if(rows.results.length>16)throw new HttpError(503,"Runtime state is unavailable.","server_error","runtime_state_unavailable");
   return rows.results.map(row=>{

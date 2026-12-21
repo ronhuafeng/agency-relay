@@ -1,4 +1,5 @@
-import { organizationDomain, isOrganizationLoginUser, type ConsolePrincipal } from "./principal";
+import type { ConsolePrincipal } from "./principal";
+import { organizationDomainBinding, organizationHumanSql } from "./actor";
 import { d1ChangeCount } from "../records";
 import { HttpError } from "../errors";
 import { base64UrlEncode, hmacSha256Hex, nowIso, parseIsoMillis } from "../crypto";
@@ -11,9 +12,6 @@ function loginIdentityChanged(): HttpError {
 }
 
 export async function createConsoleSession(env: Env, principal: Pick<ConsolePrincipal, "id" | "email" | "sessionEpoch">, now = new Date()): Promise<string> {
-  if (!isOrganizationLoginUser(env, { email: principal.email, account_kind: "human" })) {
-    throw loginIdentityChanged();
-  }
   const token = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
   const expires = new Date(now.getTime() + SESSION_SECONDS * 1000);
   // An expired session can never authenticate; the next login removes it.
@@ -22,12 +20,10 @@ export async function createConsoleSession(env: Env, principal: Pick<ConsolePrin
   // login to a newer epoch after email migration or disable/re-enable.
   const result = await env.DB.prepare(
     `INSERT INTO console_sessions (token_hash, user_id, expires_at, created_at, session_epoch)
-     SELECT ?1, id, ?2, ?3, console_session_epoch FROM users
-     WHERE id = ?4 AND email = ?5 AND console_session_epoch = ?6
-       AND status = 'active' AND account_kind = 'human' AND role IN ('admin', 'user')
-       AND substr(email, instr(email, '@') + 1) = ?7`
+     SELECT ?1, u.id, ?2, ?3, u.console_session_epoch FROM users AS u
+     WHERE u.id = ?4 AND u.email = ?5 AND u.console_session_epoch = ?6 AND ${organizationHumanSql("u", "?7")}`
   ).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER, token), nowIso(expires), nowIso(now),
-    principal.id, principal.email, principal.sessionEpoch, organizationDomain(env) ?? "").run();
+    principal.id, principal.email, principal.sessionEpoch, organizationDomainBinding(env)).run();
   if (d1ChangeCount(result) !== 1) {
     throw loginIdentityChanged();
   }
@@ -76,13 +72,10 @@ export async function readConsoleSessionPrincipalByHash(env: Env, tokenHash: str
   const row = await env.DB.prepare(
     `SELECT u.id, u.email, u.role, u.console_session_epoch, s.expires_at
      FROM console_sessions AS s JOIN users AS u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.session_epoch = u.console_session_epoch
-       AND u.status = 'active' AND u.account_kind = 'human'
-       AND substr(u.email, instr(u.email, '@') + 1) = ?
-       AND u.role IN ('admin', 'user')`
-  ).bind(tokenHash, organizationDomain(env) ?? "").first<{ id: string; email: string; role: "admin" | "user"; console_session_epoch: number; expires_at: string }>();
+     WHERE s.token_hash = ? AND s.session_epoch = u.console_session_epoch AND ${organizationHumanSql("u")}`
+  ).bind(tokenHash, organizationDomainBinding(env)).first<{ id: string; email: string; role: "admin" | "user"; console_session_epoch: number; expires_at: string }>();
   const expires = parseIsoMillis(row?.expires_at);
-  if (!row || expires === undefined || expires <= now.getTime() || !isOrganizationLoginUser(env, { email: row.email, account_kind: "human" })) return null;
+  if (!row || expires === undefined || expires <= now.getTime()) return null;
   return { id: row.id, email: row.email, role: row.role, status: "active", sessionEpoch: row.console_session_epoch };
 }
 
