@@ -56,6 +56,8 @@
 [data-slot=table-container] { min-width:0; }
 [data-slot=table] { border-collapse:collapse; }
 [data-slot=table-cell] { white-space:normal; }
+/* The last row ends at its container's edge; cells do not draw a second closing line. */
+[data-slot=table-body]>[data-slot=table-row]:last-child>:is(td,th) { border-bottom:0; }
 @media(max-width:599px) {
   :is([data-slot=input],[data-slot=input-group-control],[data-slot=native-select]) { font:var(--typography-input-phone); letter-spacing:var(--typography-input-phone-letter-spacing); }
 }

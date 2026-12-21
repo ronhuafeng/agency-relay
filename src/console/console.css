@@ -261,9 +261,12 @@ input::placeholder,textarea::placeholder { color:var(--color-muted-foreground); 
 button:disabled,input:disabled,select:disabled,textarea:disabled { cursor:not-allowed; opacity:.5; }
 form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] button:disabled,a[aria-disabled=true] { opacity:.5; cursor:wait; }
 .ranges { display:flex; flex-wrap:wrap; border:1px solid var(--color-border); border-radius:var(--rounded-control); padding:0; gap:0; box-shadow:none; background:var(--color-card); }
-.ranges a { display:flex; align-items:center; justify-content:center; min-height:44px; padding:calc(var(--space-related) - var(--control-divider)) var(--space-compact); border-radius:var(--rounded-control); font-size:var(--typography-body-font-size); font-weight:var(--typography-label-font-weight); color:var(--color-muted-foreground); text-decoration:none; padding-inline:var(--space-compact); }
+.ranges a { display:flex; align-items:center; justify-content:center; min-height:44px; padding:calc(var(--space-related) - var(--control-divider)) var(--space-compact); border-radius:0; font-size:var(--typography-body-font-size); font-weight:var(--typography-label-font-weight); color:var(--color-muted-foreground); text-decoration:none; padding-inline:var(--space-compact); }
 .ranges a:hover { background:var(--color-accent); color:var(--color-foreground); }
 .ranges a+a { border-left:1px solid var(--color-line-soft); }
+/* Only the outer segments meet the frame; their fill follows its inner curve. */
+.ranges a:first-child { border-start-start-radius:calc(var(--rounded-control) - var(--control-divider)); border-end-start-radius:calc(var(--rounded-control) - var(--control-divider)); }
+.ranges a:last-child { border-start-end-radius:calc(var(--rounded-control) - var(--control-divider)); border-end-end-radius:calc(var(--rounded-control) - var(--control-divider)); }
 .ranges a[aria-current=page],.ranges a[aria-current=true] { background:var(--color-primary); color:var(--color-primary-foreground); }
 .panel-head h3 .ui-icon { width:17px; height:17px; }
 .panel-head .meta { white-space:normal; text-align:left; }
