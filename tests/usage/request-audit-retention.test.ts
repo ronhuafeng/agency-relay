@@ -76,7 +76,7 @@ describe("request_audit retention", () => {
       expect(fixture.db.usageDaily.get("usr_old:2026-06-01:codex.responses:N/A")).toMatchObject({ requests: 3 });
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"retention_days\":10"));
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"cutoff\":\"2026-06-14T00:00:00.000Z\""));
-      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"video_jobs_deleted\":1"));
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("\"video_jobs\":{\"deleted\":1}"));
     } finally {
       logSpy.mockRestore();
     }
