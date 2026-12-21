@@ -1,4 +1,6 @@
 import { expect, it, vi, onTestFinished } from "vitest";
+import type { Actor } from "../../src/auth/actor";
+import { commitUserEmail } from "../../src/auth/principal";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { handleRequest } from "../../src/router";
 import { consoleCookie, makeFixture } from "../router/fixture";
@@ -163,6 +165,21 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       WHERE target_type='personal_codex_connection' AND target_id=? ORDER BY rowid DESC LIMIT 1`).bind(connection!.id).first();
     expect(reconnected).toEqual({ action: "personal_codex.reconnect", actor_user_id: owner });
     const res=await run(key.api_key,input);expect(res.status).toBe(200);await res.text();await f.ctx.flush();
+    if (owner !== "bo") continue;
+    // A login-email change, made through the organization's own email command, stops the key before the
+    // provider until the member authorizes the same account again from the new login.
+    const operator: Actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "email-change" };
+    await commitUserEmail(f.env, operator, owner, "bo.renamed@example.com", f.deps.now());
+    const beforeEmailChange=calls.length;
+    expect((await run(key.api_key,input)).ok).toBe(false);
+    expect(calls).toHaveLength(beforeEmailChange);
+    cookies[owner]=await consoleCookie(f,"bo.renamed@example.com");
+    expect((await view(owner))[0]).toMatchObject({id:connection!.id,status:"reauth_required"});
+    expect((await callback(owner,await begin(owner,connection!.id),"plan-"+owner)).status).toBe(303);
+    expect((await view(owner))[0]).toMatchObject({id:connection!.id,status:"active"});
+    const recovered=await run(key.api_key,input);expect(recovered.status).toBe(200);await recovered.text();await f.ctx.flush();
+    expect(calls).toHaveLength(beforeEmailChange+1);
+    expect(calls.at(-1)).toBe("plan-"+owner);
   }
   expect(refreshes).toBe(1);
 });

@@ -17,7 +17,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
     <header className="page-head"><h1>我的订阅</h1>
     </header>
     {!model.connections.length && connect}
-    <p className="caption">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
+    <p className="caption" data-plan-allowance="unavailable">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>
     {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required")).map(connection => {
       const endpoint = "/me/credentials/" + encodeURIComponent(connection.id);
       const disconnected = connection.status === "disconnected";
@@ -38,13 +38,15 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
             <TableBody>{connection.usage.map(row => <TableRow key={row.keyId}>
               <TableCell><a href={memberHref("keys", row.keyId)}>{row.keyName ?? "未命名密钥"}</a></TableCell>
               <TableCell>{formatNumber(row.requests)}</TableCell>
-              <TableCell>{row.totalTokens === null ? "未取得" : formatNumber(row.totalTokens)}</TableCell>
+              <TableCell data-usage-tokens={row.totalTokens === null ? "unavailable" : "recorded"}>{row.totalTokens === null ? "未取得" : formatNumber(row.totalTokens)}</TableCell>
               <TableCell>{formatNumber(row.measured)} / {formatNumber(row.requests)}</TableCell>
             </TableRow>)}</TableBody>
           </Table> : <p className="caption">没有当前保留期内的用量记录。</p>}
-          {disconnected ? <p role="status">
+          {disconnected ? <p role="status" data-connection-recovery="disconnected">
             Relay 已停止使用此连接。你可以重新授权同一账号，或在 ChatGPT 的「设置 → 安全与登录 → 使用 ChatGPT 登录」撤销授权。
             <a href="https://chatgpt.com/" rel="noreferrer"> 打开 ChatGPT</a>
+          </p> : connection.status === "reauth_required" ? <p role="status" data-connection-recovery="reauth_required">
+            登录信息变化或授权失效后，Relay 不会用此连接处理请求，所列密钥也不会改用组织连接。重新授权同一 ChatGPT 账号即可恢复；授权其他账号不会接管这些密钥。
           </p> : null}
           <div className="person-form-actions">
             <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant="outline">重新授权</Button></form>

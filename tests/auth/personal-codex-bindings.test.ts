@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
 import type { Actor } from "../../src/auth/actor";
 import { listApiKeySurfaceCredentials, replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
+import { commitCredentialAdmission } from "../../src/auth/credential-admission";
 import { commitCredentialDefault, disconnectCredential, migrateCredentialBindings, previewCredentialRetirement, retryCredentialCleanup } from "../../src/auth/credential-defaults";
 import { consumeSurfaceCredits } from "../../src/auth/credits";
 import { CODEX_OAUTH } from "../../src/auth/oauth";
@@ -74,10 +75,18 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     await expect(disconnectCredential(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a",force:true},cleanup,NOW)).rejects.toMatchObject({status:404});
     await expect(retryCredentialCleanup(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a"},cleanup,NOW)).rejects.toMatchObject({status:404});
     await expect(migrateCredentialBindings(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a",replacement_credential_id:"shared",key_ids:[own.id],default_surfaces:[]},NOW)).rejects.toMatchObject({status:404});
+    for (const state of ["paused","enabled"] as const) {
+      await expect(commitCredentialAdmission(f.env,operator,"plan_a",state,NOW)).rejects.toMatchObject({status:404});
+    }
+    expect(f.sql.prepare("SELECT admission_state FROM credentials WHERE id='plan_a'").get()).toEqual({admission_state:"enabled"});
+    // The same command does pause a shared connection, so the refusal above is about ownership, not the command.
+    await expect(commitCredentialAdmission(f.env,operator,"shared","paused",NOW)).resolves.toMatchObject({id:"shared",admission_state:"paused"});
+    await commitCredentialAdmission(f.env,operator,"shared","enabled",NOW);
     expect(cleanup).not.toHaveBeenCalled();
     expect(f.sql.prepare("SELECT id, user_id FROM api_keys").all()).toEqual([{id:own.id,user_id:"a"}]);
     expect(f.sql.prepare("SELECT api_key_id,credential_id FROM api_key_surface_credentials").all()).toEqual([{api_key_id:own.id,credential_id:"plan_a"}]);
-    expect(f.sql.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([{action:"key.create"}]);
+    expect(f.sql.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([{action:"key.create"},
+      {action:"credential.chatgpt_pause"},{action:"credential.chatgpt_resume"}]);
   });
 
   it("rechecks admission generation, current login and binding for both free and charged requests",async()=>{
