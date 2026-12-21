@@ -85,10 +85,8 @@ jobs:
           candidate-artifact-id: ${{ needs.build.outputs.artifact_id }}
       - name: Prepare Codex CLI for the Runtime OAuth contracts
         uses: ./.github/actions/codex
-      - name: Require verification catalog, SQL and egress contracts
-        run: pnpm exec vitest run tests/router/verification.test.ts
-      - name: Verify remaining runtime contracts
-        run: pnpm exec vitest run --exclude tests/router/verification.test.ts
+      - name: Verify runtime contracts
+        run: pnpm exec vitest run
       - run: pnpm run egress:test
       - name: Smoke the final bundle without rebuilding
         run: |
