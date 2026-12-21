@@ -48,7 +48,7 @@ export class EgressConfigurationError extends HttpError {
   }
 }
 
-type EgressProxyEnv = { DB?:D1Database; EGRESS_PROXY?: unknown; EGRESS_PROXY_SECRET?: string };
+type EgressProxyEnv = { EGRESS_PROXY?: unknown; EGRESS_PROXY_SECRET?: string };
 
 function egressProxy(env: EgressProxyEnv): { fetch: Fetcher["fetch"]; secret: string } {
   const binding = env.EGRESS_PROXY as { fetch?: unknown } | null | undefined;
@@ -67,7 +67,7 @@ const underlying=new WeakMap<typeof fetch,typeof fetch>();
  * `baseFetch` with the egress policy applied. A proxied origin with a missing binding or secret
  * rejects before anything is sent.
  */
-export function egressFetch(env: EgressProxyEnv, wrapped: typeof fetch, options:{
+export function egressFetch(env: EgressProxyEnv & { DB: D1Database }, wrapped: typeof fetch, options:{
   context?:{egress?:"direct"|"proxy"};
   once?:{origin:string;egress:"direct"|"proxy"};
 }={}): typeof fetch {
@@ -83,7 +83,7 @@ export function egressFetch(env: EgressProxyEnv, wrapped: typeof fetch, options:
     const ws=headers.get("upgrade")?.toLowerCase()==="websocket";
     const known=Object.values(UPSTREAMS).some(u=>u.origin===url.origin);
     const choice=ws || !known ? "direct" : options.once?.origin===url.origin ? options.once.egress :
-      (env.DB && (await policySnapshot(env.DB)).get(url.origin)?.selection) ?? originEgress(url.origin,false);
+      (await policySnapshot(env.DB)).get(url.origin)?.selection ?? originEgress(url.origin,false);
     if(options.context) options.context.egress=choice;
     if (choice==="direct") {
       return marked ? baseFetch(input, { ...init, headers }) : baseFetch(input, init);
