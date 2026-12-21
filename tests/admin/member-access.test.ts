@@ -132,13 +132,14 @@ it("keeps incumbent xAI access, issuance on the default and dated task evidence 
     expect(JSON.stringify(revoked)).not.toContain("desk-b");
   } finally { db.close(); }
 });
-it.each([["credential_metadata","credentials"],["task_evidence","request_audit"],["quotas","user_surface_credit_policies"],["defaults","organization_surface_credential_defaults"]] as const)("reports the %s read it shows as unknown, with its error",async(name,table)=>{
+// The organization defaults join their credentials, so a failed credentials table fails both reads.
+it.each([["credentials",["credential_metadata","defaults"]],["request_audit",["task_evidence"]],["user_surface_credit_policies",["quotas"]],["organization_surface_credential_defaults",["defaults"]]] as const)("reports each read a failed %s table leaves unknown, with its error",async(table,names)=>{
   const db=createTestD1();
   try{seed(db);
     const quiet:string[]=[];await readMemberAccess({DB:db.binding} as Env,"owner",now,false,read=>quiet.push(read));expect(quiet).toEqual([]);
     const unavailable=db.failReads(table);const reported:Array<[string,unknown]>=[];
     await readMemberAccess({DB:db.binding} as Env,"owner",now,false,(read,error)=>reported.push([read,error]));
     expect(unavailable.fired).toBeGreaterThan(0);expect(reported.length).toBeGreaterThan(0);
-    expect(new Set(reported.map(([read])=>read))).toEqual(new Set([name]));expect(reported.every(([,error])=>error instanceof Error)).toBe(true);
+    expect(new Set(reported.map(([read])=>read))).toEqual(new Set(names));expect(reported.every(([,error])=>error instanceof Error)).toBe(true);
   }finally{db.close();}
 });
