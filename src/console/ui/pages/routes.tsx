@@ -7,7 +7,7 @@ import { Table,TableHeader,TableBody,TableRow,TableHead,TableCell } from "../com
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/tabs";
 import { useEnhanced } from "../use-enhanced";
-import { initializeVisibleRowFilters } from "../../client/filters";
+import { initializeVisibleRowFilters, rowFilterMatches } from "../../client/filters";
 import { routeUpstreamAnchor } from "../../sections";
 
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../../../plans/upstreams";
@@ -82,6 +82,11 @@ function routeFilterText(route: RouteRow) {
     formatOperatorInstantOrDash(route.last_failure_at), formatOperatorInstantOrDash(route.last_success_at)].join(" ");
 }
 
+/** The templates a client path can fit: the route's own path and every alias. */
+function routePaths(route: RouteRow): readonly string[] {
+  return [route.path, ...route.aliases];
+}
+
 function transportsLabel(routes: readonly RouteRow[]): string {
   const kinds = new Set(routes.map(route => route.transport));
   return [kinds.has("http") ? "HTTP" : "", kinds.has("websocket") ? "WebSocket" : ""].filter(Boolean).join(" 与 ");
@@ -105,7 +110,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
   const enhanced = useEnhanced();
   const [chosen, setChosen] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const visible = routes.filter(route => routeFilterText(route).normalize("NFKC").toLocaleLowerCase().includes(query));
+  const visible = routes.filter(route => rowFilterMatches(routeFilterText(route).normalize("NFKC").toLocaleLowerCase(), routePaths(route), query));
   const lastFailure = visible.filter(route => healthOf(route) === "warn").sort((a, b) =>
     (b.last_failure_at ?? "").localeCompare(a.last_failure_at ?? ""))[0];
   const active = visible.find(route => route.id === chosen) ?? lastFailure ?? visible[0];
@@ -132,13 +137,13 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
           {routes.map((route) => {
             const health = healthOf(route);
             return (
-              <TableRow role="row" key={route.id} data-route-id={route.id} data-route-health={health} data-filter-text={routeFilterText(route)} data-inspected={enhanced && route.id === active?.id ? "true" : undefined}>
+              <TableRow role="row" key={route.id} data-route-id={route.id} data-route-health={health} data-filter-text={routeFilterText(route)} data-filter-paths={routePaths(route).join(" ")} data-inspected={enhanced && route.id === active?.id ? "true" : undefined}>
                 <TableCell role="cell"><code className="route-method" data-route-transport={route.transport}>{methodLabel(route)}</code></TableCell>
                 <TableCell role="cell">
                   <code className="route-path route-native-path" data-route-path="">{presentText(route.path)}</code>
                   {enhanced && <button type="button" className="route-inspect-path" aria-label={`查看 ${methodLabel(route)} ${route.path} 的详情`} aria-pressed={route.id === active?.id} aria-controls={inspectorId} onClick={() => setChosen(route.id)}><code className="route-path">{presentText(route.path)}</code></button>}
-                  {route.aliases.length > 0 && <span className="record-subline route-aliases"><span>也接受</span><span>{route.aliases.map(alias => <code key={alias} data-route-alias="">{alias}</code>)}</span></span>}
-                  {(route.personalOnly || (route.evidence && route.evidence !== "tested")) && <span className="route-markers">
+                  {route.aliases.length > 0 && <span className="record-subline route-aliases" data-route-aliases=""><span>也接受</span><span>{route.aliases.map(alias => <code key={alias} data-route-alias="">{alias}</code>)}</span></span>}
+                  {(route.personalOnly || (route.evidence && route.evidence !== "tested")) && <span className="route-markers" data-route-markers="">
                     {route.personalOnly && <Badge className="tone-badge" data-route-personal-only="">仅限个人连接</Badge>}
                     {route.evidence && route.evidence !== "tested" && <Badge className={`tone-badge tone-${EVIDENCE_TONE[route.evidence]}`} data-route-evidence={route.evidence}>{EVIDENCE_LABEL[route.evidence]}</Badge>}
                   </span>}
