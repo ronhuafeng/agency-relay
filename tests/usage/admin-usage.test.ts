@@ -378,17 +378,6 @@ describe("admin usage API", () => {
       error: { code }
     });
   });
-
-  it("reports usage schema failures as unavailable", async () => {
-    const fixture = makeFixture({ usageSchema: "missing" });
-
-    const response = await admin(fixture, "https://admin.example.test/admin/usage?scope=all&limit=100", { method: "GET" });
-
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({
-      error: { code: "usage_schema_unavailable" }
-    });
-  });
 });
 
 function usageRow(row: Partial<UsageSummaryRow> & Pick<UsageSummaryRow, "first_day" | "last_day" | "user_id" | "email" | "last_seen_at"> & { model: string }): UsageSummaryRow {

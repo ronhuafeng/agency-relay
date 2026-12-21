@@ -23,7 +23,7 @@ import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, importCredential, issueApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
-import { cleanupRequestAudit, requestAuditRetentionDays, queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
+import { queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
 import { listCredentials, publicCredential, requireCredential, sharedCredentialSource } from "../auth/credentials";
 import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
@@ -32,14 +32,6 @@ import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { egressProxyReadiness } from "../egress/fetch";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-interface RequestAuditCleanupResult {
-  deleted: number;
-  retention_days: number;
-  cutoff: string;
-}
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
   if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST && wantsHtml(request)
@@ -365,9 +357,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     return routeAdminReadiness(env, deps);
   }
 
-  if (url.pathname === "/admin/request-audit/cleanup" && request.method === "POST") {
-    return jsonResponse(await runRequestAuditCleanup(env, deps));
-  }
 
   throw adminRouteNotFound();
 }
@@ -385,39 +374,32 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
   }
 
   const parsed = parseUsageQuery(url, {allowCredential: true});
-  try {
-    const query = {
-      mode: parsed.mode,
-      byCredential: parsed.byCredential,
-      day: parsed.filters.day,
-      from: parsed.filters.from,
-      to: parsed.filters.to,
-      user_id: parsed.filters.user_id,
-      plan_id: parsed.filters.plan_id,
-      q: parsed.filters.q,
-      limit: parsed.filters.limit
-    };
-    const [summary, media] = await Promise.all([queryUsageSummary(env, {
-      ...query,
-      response_model: parsed.filters.response_model,
-    }), queryMediaUsageSummary(env, query)]);
-    return jsonResponse({
-      kind: "usage_summary",
-      source: ["usage_daily", "media_usage_daily"],
-      timezone: "UTC",
-      granularity: parsed.byCredential ? "user_plan_model_credential" : "user_plan_model",
-      filters: parsed.filters,
-      totals: summary.totals,
-      rows: summary.rows,
-      media_totals: media.totals,
-      media_rows: media.rows
-    }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    if (isUsageSchemaUnavailableError(error)) {
-      throw new HttpError(503, "Usage summary schema is unavailable", "server_error", "usage_schema_unavailable");
-    }
-    throw error;
-  }
+  const query = {
+    mode: parsed.mode,
+    byCredential: parsed.byCredential,
+    day: parsed.filters.day,
+    from: parsed.filters.from,
+    to: parsed.filters.to,
+    user_id: parsed.filters.user_id,
+    plan_id: parsed.filters.plan_id,
+    q: parsed.filters.q,
+    limit: parsed.filters.limit
+  };
+  const [summary, media] = await Promise.all([queryUsageSummary(env, {
+    ...query,
+    response_model: parsed.filters.response_model,
+  }), queryMediaUsageSummary(env, query)]);
+  return jsonResponse({
+    kind: "usage_summary",
+    source: ["usage_daily", "media_usage_daily"],
+    timezone: "UTC",
+    granularity: parsed.byCredential ? "user_plan_model_credential" : "user_plan_model",
+    filters: parsed.filters,
+    totals: summary.totals,
+    rows: summary.rows,
+    media_totals: media.totals,
+    media_rows: media.rows
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 
 async function routeAdminRequestState(env: Env): Promise<Response> {
@@ -484,18 +466,3 @@ function usageQueryGuide() {
   };
 }
 
-async function runRequestAuditCleanup(env: Env, deps: AppDependencies): Promise<RequestAuditCleanupResult> {
-  const retentionDays = requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS);
-  const cutoff = new Date(deps.now().getTime() - retentionDays * DAY_MS).toISOString();
-  const deleted = await cleanupRequestAudit(env, cutoff);
-  return {
-    deleted,
-    retention_days: retentionDays,
-    cutoff
-  };
-}
-
-function isUsageSchemaUnavailableError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /usage_daily|users/i.test(message) && /no such table|no such column|SQLITE_ERROR|D1_ERROR/i.test(message);
-}
