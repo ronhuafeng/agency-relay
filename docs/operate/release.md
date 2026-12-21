@@ -58,6 +58,14 @@ rotates credentials or rolls back automatically. The preceding version remains
 the code recovery target only while its schema and authority stay compatible.
 An unknown upload/deployment result requires readback before another write.
 
+On a push to `main` and on an approval run, the `Release preflight` job makes the same
+production reads as soon as the candidate is built, so a release that will be refused
+is reported within about a minute while the verification jobs keep running. It runs
+the `check` phase of [release control](../../scripts/release-control.ts), which
+uploads, deploys and writes nothing. It is an early report only. The release job does
+not depend on it and still makes its own reads before upload and before cutover;
+production can change between the two, and the release job's result decides.
+
 The public Wrangler file is a local build template. Production jobs materialize
 an ignored `.wrangler.production.json` from that verified template and the
 repository secret `WRANGLER_PRODUCTION_SETTINGS`. Supply a JSON

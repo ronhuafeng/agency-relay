@@ -215,7 +215,9 @@ async function run(mode: string): Promise<void> {
     if (!result.deployments[0]) throw new Error("No current deployment");
     return result.deployments[0];
   };
-  if (mode === "preflight") {
+  // `check` makes the same reads and refusals as `preflight` and keeps nothing, so CI can
+  // report a blocked release before the tests finish. Only `preflight` anchors the upload.
+  if (mode === "preflight" || mode === "check") {
     const current = await deployment();
     if (current.versions.length !== 1) throw new Error("Split deployment requires operator review");
     const previous = await api<Version>(`${base}/versions/${current.versions[0].version_id}`);
@@ -237,7 +239,7 @@ async function run(mode: string): Promise<void> {
       if (!result[0]?.success) throw new Error("D1 migration query failed");
       assertMigrations(expected, result[0].results.map(row => row.name));
     }
-    writeFileSync("tmp/release-before.json", JSON.stringify({ deployment: current.id, version: previous.id, sha: oldSha }));
+    if (mode === "preflight") writeFileSync("tmp/release-before.json", JSON.stringify({ deployment: current.id, version: previous.id, sha: oldSha }));
     console.log(`Preflight passed (configuration ${scope}); existing version is the code rollback target. No data rollback or egress update.`);
   } else {
     const before = JSON.parse(readFileSync("tmp/release-before.json", "utf8")) as { deployment: string; version: string; sha: string };
