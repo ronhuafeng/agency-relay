@@ -28,7 +28,6 @@ const LOGIN_ERRORS: Record<string, string> = {
   restart: "无法核对此次登录。请在当前浏览器重新发起登录。",
   unavailable: "登录服务暂时无法完成验证。请稍后重试。",
   user_inactive: "这个账号已停用。请管理员重新启用。再登录也不会恢复。",
-  ambiguous_identity: "这个邮箱对应了多个账号。请管理员分开处理。",
   console_identity_changed: "账号信息已变更，请重新登录。",
   expired: "登录已过期。请再试一次。"
 };
@@ -58,7 +57,7 @@ async function loginPage(request: Request, env: Env, now: Date): Promise<Respons
   }
   const code = new URL(request.url).searchParams.get("error");
   const message = code && Object.hasOwn(LOGIN_ERRORS, code) ? LOGIN_ERRORS[code] : null;
-  const requiresAdmin = code === "identity_incomplete" || code === "user_inactive" || code === "ambiguous_identity";
+  const requiresAdmin = code === "identity_incomplete" || code === "user_inactive";
   const heading = requiresAdmin ? "需要管理员处理" : "登录未完成";
   const action = consoleLoginHref(target);
   const html = consoleDocument({
