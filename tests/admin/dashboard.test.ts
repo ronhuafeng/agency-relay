@@ -12,6 +12,7 @@ import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential }
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
 import { COST_LABELS } from "../../src/console/usage-cost";
 import { initializeVisibleRowFilters } from "../../src/console/client/filters";
+import { UPSTREAMS } from "../../src/plans/upstreams";
 
 const SEEDED = "2026-01-01T00:00:00.000Z";
 
@@ -913,7 +914,6 @@ describe("Dashboard", () => {
     expect(codex.querySelector('[popover] [data-route-fact="slot"] dd')?.textContent).toMatch(/\S/);
     expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex');
     expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
-    expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('proxy');
 
     // Every plan appears once, grouped by the upstream that serves it, not by the Relay host it arrives on.
     const plans = listExecutionPlans();
@@ -923,12 +923,18 @@ describe("Dashboard", () => {
       row
     }));
     expect(rendered.map(route => route.id).sort()).toEqual(plans.map(plan => plan.id).sort());
+    // With no administrator selection, an HTTP route leaves by its upstream's declared default egress;
+    // the egress proxy carries HTTP only, so a WebSocket always leaves directly.
     for (const route of rendered) {
-      expect(route.upstream, route.id).toBe(plans.find(plan => plan.id === route.id)!.upstream.id);
+      const plan = plans.find(candidate => candidate.id === route.id)!;
+      expect(route.upstream, route.id).toBe(plan.upstream.id);
+      expect(route.row.querySelector('[popover] [data-route-egress]')?.getAttribute('data-route-egress'), route.id)
+        .toBe(plan.upgrade === 'websocket' ? 'direct' : UPSTREAMS[plan.upstream.id].egress);
     }
+    expect(new Set(rendered.map(route => route.row.querySelector('[popover] [data-route-egress]')?.getAttribute('data-route-egress'))))
+      .toEqual(new Set(['proxy', 'direct']));
     const sockets = catalog.querySelector('[data-route-upstream="openai"] [data-route-id="codex.realtime_websocket"]')!;
     expect(sockets.querySelector('[popover] [data-route-upstream-path]')?.parentElement?.textContent).toBe('/v1/realtime' + 'https://api.openai.com');
-    expect(sockets.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('direct');
 
     // A WebSocket is not presented as an HTTP GET beside the same path's other methods.
     expect(catalog.querySelector('[data-route-id="codex.responses_websocket"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('websocket');
