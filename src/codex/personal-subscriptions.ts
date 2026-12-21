@@ -40,7 +40,7 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
       WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`).bind(CODEX_OAUTH.clientId,principal.id,principal.sessionEpoch),
     env.DB.prepare(`SELECT b.credential_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id AND k.user_id=c.owner_user_id
-      WHERE c.owner_user_id=? AND k.status='active' AND julianday(k.expires_at)>julianday(?) ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
+      WHERE c.owner_user_id=? AND k.status='active' AND k.expires_at>? ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
     env.DB.prepare(`SELECT r.credential_id AS connection,r.key_id AS keyId,k.name AS keyName,count(*) AS requests,
       count(r.total_tokens) AS measured,sum(r.total_tokens) AS totalTokens FROM request_audit r
       JOIN personal_codex_connections c ON c.credential_id=r.credential_id AND c.owner_user_id=r.user_id

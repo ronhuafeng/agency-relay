@@ -104,10 +104,10 @@ describe("credential binding SQL commit", () => {
     const f = fixture();
     f.ctx.actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "binding-write" };
     f.db.sqlite.exec("UPDATE users SET status='disabled' WHERE id='owner'");
-    f.db.sqlite.exec("UPDATE api_keys SET expires_at='2020-01-01T00:00:00Z' WHERE id='key-bound'");
+    f.db.sqlite.exec("UPDATE api_keys SET expires_at='2020-01-01T00:00:00.000Z' WHERE id='key-bound'");
     await expect(setApiKeyCredentialBinding(f.ctx, change)).resolves.toMatchObject({ credential_id: "grok-new" });
     expect(f.audits()).toHaveLength(1);
     expect(f.audits()[0]).toMatchObject({ actor_user_id: null, actor_role: null });
-    expect(f.db.sqlite.prepare("SELECT status,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual({ status: "active", expires_at: "2020-01-01T00:00:00Z" });
+    expect(f.db.sqlite.prepare("SELECT status,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual({ status: "active", expires_at: "2020-01-01T00:00:00.000Z" });
   });
 });

@@ -64,14 +64,25 @@ it("does not add a success-change audit or claim a new revoke for a stale alread
   } finally { db.close(); }
 });
 
-it.each(["2026-10-02T02:00:00+03:00", "2026-10-02T02:00:00+0300", "October 1, 2026 00:00:00 GMT"])("counts accepted expiry %s with the authentication parser",async expiry=>{
+// Each raw input sorts after `now` as text, so storing it unconverted would count the
+// source as live; only the third is live at `now`, and only it blocks the overlap.
+it.each([
+  ["2026-10-02T02:00:00+03:00", "2026-10-01T23:00:00.000Z"],
+  ["2026-10-02T02:00:00+0300", "2026-10-01T23:00:00.000Z"],
+  ["October 2, 2026 00:00:00 GMT-0100", "2026-10-02T01:00:00.000Z"]
+])("stores accepted expiry %s as canonical UTC and counts it at that instant",async (input,canonical)=>{
   const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
-  try{seed(db);expect(resolveKeyExpiry(expiry,new Date("2026-09-01T00:00:00Z"))).toBe(expiry);db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='source'").run(expiry);
-    seedKey(db,{id:"current",user_id:"owner",key_prefix:"display",key_hash:"another-hash",family_id:"family:source",expires_at:"2026-12-01T00:00:00Z",at:"t",bindings:{"surface:codex":"account"}});
-    const result=await replaceMemberKey(env,actor,"owner","source",null,now);
-    expect(result.old_key_remains_active).toBe(false);expect(result.previous.lifecycle.state).toBe("expired");
-    expect(result.previous.expires_at).toBe(expiry);
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:3});
+  try{seed(db);const stored=resolveKeyExpiry(input,new Date("2026-09-01T00:00:00Z"));expect(stored).toBe(canonical);
+    db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='source'").run(stored);
+    seedKey(db,{id:"current",user_id:"owner",key_prefix:"display",key_hash:"another-hash",family_id:"family:source",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"account"}});
+    const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(result=>result,error=>error.code as string);
+    if(canonical<now.toISOString()){
+      expect(outcome).toMatchObject({old_key_remains_active:false,previous:{lifecycle:{state:"expired"},expires_at:canonical}});
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:3});
+    }else{
+      expect(outcome).toBe("key_family_overlap");
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
+    }
   }finally{db.close();}
 });
 
@@ -102,12 +113,16 @@ for (const operation of ["rename", "revoke", "replace"] as const) {
 }
 
 
-it("rejects an active-key phantom after capacity observation without a false issuance audit",async()=>{
-  let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;seedKey(db,{id:"phantom",user_id:"owner",key_prefix:"display-phantom",key_hash:"invalid-phantom",family_id:"family:phantom",at:"t"});}}});
+it.each([
+  ["family:source", "key_family_overlap"],
+  ["family:phantom", "issued"]
+])("decides capacity on the keys live at commit when a key in %s appears after the read",async(family,expected)=>{
+  let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;seedKey(db,{id:"phantom",user_id:"owner",key_prefix:"display-phantom",key_hash:"invalid-phantom",family_id:family,at:"t"});}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
   try{seed(db);insert=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
-    expect(outcome).toBe("key_inventory_changed");expect(db.sqlite.prepare("SELECT id FROM api_keys ORDER BY id").all()).toEqual([{id:"phantom"},{id:"source"}]);
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({count:0});
+    expect(insert).toBe(false);expect(outcome).toBe(expected);
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:expected==="issued"?3:2});
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({count:expected==="issued"?1:0});
   }finally{db.close();}
 });
 it("does not reject capacity after unrelated name and last-use changes",async()=>{

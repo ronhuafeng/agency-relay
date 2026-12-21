@@ -45,12 +45,12 @@ describe("Operator Mutation contracts", () => {
     const {ctx, sqlite}=fixture();
     const user=await commitHumanUser(ctx.env,ctx.actor,"source@example.test",ctx.now);
     const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",scopes:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_id:"auth_test"}]});
-    if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00Z",issued.id);
+    if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00.000Z",issued.id);
     const result=await issueReplacementApiKey(ctx,issued.id,"2026-09-09T12:00:00.000Z");
     expect(result.replacement.expires_at).toBe("2026-09-09T12:00:00.000Z");
     expect(result.old_key_remains_active).toBe(!expired);
     expect(sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
-    expect(sqlite.prepare("SELECT status,expires_at FROM api_keys WHERE id=?").get(issued.id)).toEqual({status:"active",expires_at:expired?"2020-01-01T00:00:00Z":issued.expires_at});
+    expect(sqlite.prepare("SELECT status,expires_at FROM api_keys WHERE id=?").get(issued.id)).toEqual({status:"active",expires_at:expired?"2020-01-01T00:00:00.000Z":issued.expires_at});
   });
 
   it("audits each committed key change once and keeps key material out of audit", async () => {
