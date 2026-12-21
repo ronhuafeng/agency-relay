@@ -260,12 +260,14 @@ export interface DailyRequestObservation {
   failed: number;
 }
 
+/** Retained requests and failures per UTC day of a finite range, from request_audit_daily:
+ * a few rows per day, whatever the traffic. */
 export async function queryDailyRequestObservations(env: Env, range: { from: string; to: string }): Promise<DailyRequestObservation[]> {
-  const result = await env.DB.prepare(`SELECT substr(created_at, 1, 10) AS day,
-      COUNT(*) AS observed, SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS failed
-    FROM request_audit WHERE created_at >= ? AND created_at < ?
-    GROUP BY substr(created_at, 1, 10) ORDER BY day`)
-    .bind(utcDayStart(range.from), nextUtcDayStart(range.to)).all<DailyRequestObservation>();
+  const result = await env.DB.prepare(`SELECT day, SUM(requests) AS observed,
+      SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
+    FROM request_audit_daily WHERE day >= ? AND day <= ?
+    GROUP BY day ORDER BY day`)
+    .bind(range.from, range.to).all<DailyRequestObservation>();
   return result.results;
 }
 
@@ -299,23 +301,38 @@ export async function queryRouteRecentOutcomes(env: Env, planIds: readonly strin
   }));
 }
 
-/** Attempt state over a finite UTC day range: an index range on created_at, never every retained row. */
+/**
+ * Attempt state of each route over a finite UTC day range. Counts, mean latency and upstream
+ * statuses come from request_audit_daily (rows per day × route × status × upstream status);
+ * the latest success and failure are two index seeks per route
+ * (idx_request_audit_plan_status_created) bounded by the range. Neither grows with traffic.
+ */
 export async function queryRequestAttemptState(env: Env, range: { from: string; to: string }): Promise<RequestAttemptStateRow[]> {
+  const latest = (status: "ok" | "error") => `(SELECT created_at FROM request_audit
+         WHERE plan_id = routes.plan_id AND status = '${status}' AND created_at >= ? AND created_at < ?
+         ORDER BY created_at DESC LIMIT 1)`;
+  const start = utcDayStart(range.from), end = nextUtcDayStart(range.to);
   const result = await env.DB.prepare(
-    `SELECT
-       plan_id AS plan_id,
-       COUNT(*) AS request_count,
-       SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok_count,
-       SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS error_count,
-       MAX(CASE WHEN status = 'ok' THEN created_at END) AS last_success_at,
-       MAX(CASE WHEN status = 'error' THEN created_at END) AS last_failure_at,
-       AVG(latency_ms) AS avg_latency_ms,
-       GROUP_CONCAT(DISTINCT upstream_status) AS upstream_status_sample
-     FROM request_audit
-     WHERE created_at >= ? AND created_at < ?
-     GROUP BY plan_id
+    // MATERIALIZED evaluates each route's seeks once.
+    `WITH routes AS MATERIALIZED (
+       SELECT
+         plan_id,
+         SUM(requests) AS request_count,
+         SUM(CASE WHEN status = 'ok' THEN requests ELSE 0 END) AS ok_count,
+         SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS error_count,
+         CAST(SUM(latency_ms_total) AS REAL) / NULLIF(SUM(latency_measurements), 0) AS avg_latency_ms,
+         GROUP_CONCAT(DISTINCT upstream_status) AS upstream_status_sample
+       FROM request_audit_daily
+       WHERE day >= ? AND day <= ?
+       GROUP BY plan_id
+     )
+     SELECT plan_id, request_count, ok_count, error_count,
+       ${latest("ok")} AS last_success_at,
+       ${latest("error")} AS last_failure_at,
+       avg_latency_ms, upstream_status_sample
+     FROM routes
      ORDER BY plan_id ASC`
-  ).bind(utcDayStart(range.from), nextUtcDayStart(range.to)).all<RequestAttemptStateRow>();
+  ).bind(range.from, range.to, start, end, start, end).all<RequestAttemptStateRow>();
   return (result.results ?? []).map((row) => ({
     plan_id: String(row.plan_id ?? ""),
     request_count: nonNegativeIntegerOrZero(row.request_count),

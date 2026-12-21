@@ -349,7 +349,7 @@ describe('task-oriented console layouts',()=>{
   });
   it('keeps resource and usage evidence visible when retained observations cannot be read',async()=>{
     const f=fixture(sql=>{
-      if(sql.includes("COUNT(*) AS observed") && sql.includes("FROM request_audit")) throw new Error("daily aggregate unavailable");
+      if(/\bAS observed\b/.test(sql)) throw new Error("daily aggregate unavailable");
     });
     f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES ('known-failure','codex.responses','member','first','error',?)").run(at);
     const doc=await f.open('/admin?view=overview&range=7d');

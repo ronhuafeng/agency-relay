@@ -17,7 +17,7 @@ Use that bearer only for protected operator work, not normal browser login. The 
 
 Supported administrator filters are one of `scope=all`, `day=YYYY-MM-DD`, or `from=YYYY-MM-DD&to=YYYY-MM-DD`; optional exact `user_id`, `plan_id`, provider-reported `response_model`; optional literal `q` search (up to 256 characters); and `limit` from 1 to 1000. Both APIs use the same exact UTC date parser. `scope=all` on `/me/usage` means all time for the current user only, never all users. The personal API retains its no-parameter all-time default and default row limit of 100; explicit `limit` uses the same 1–1000 bounds.
 
-`GET /admin/request-state` reports each route's request, success and failure counts, latest success and failure, mean latency and upstream statuses from `request_audit` over the overview's range grammar: `range=1d`, `7d` (default) or `30d`, ending with the current UTC day. The response names the `range` it read. Any other parameter is a 400 `invalid_usage_range` before a database read; the API never aggregates the whole retained audit.
+`GET /admin/request-state` reports each route's request, success and failure counts, latest success and failure, mean latency and upstream statuses of the retained `request_audit` over the overview's range grammar: `range=1d`, `7d` (default) or `30d`, ending with the current UTC day. The response names the `range` it read. Any other parameter is a 400 `invalid_usage_range` before a database read. Counts, latency and statuses are read from `request_audit_daily` and the latest outcomes by index seeks, so neither this API nor the overview's daily request trend reads every retained request of its range.
 
 Explicit `from`/`to` ranges are limited to 3,660 inclusive UTC days, independently of the trend UI's 30-day maximum; larger ranges must be split or use explicit `scope=all`. Impossible dates, repeated/unknown parameters, conflicting modes, incomplete or inverted ranges, and oversized ranges produce repairable 400 responses before database reads. A database read failure remains unavailable (503), never an empty result.
 
@@ -61,6 +61,7 @@ Visible Usage pages read their current scoped Agency Relay ledgers in the backgr
 | --- | --- | --- |
 | `usage_daily` | UTC day + user + Execution Plan + response model + `credential_id` | Responses outcomes, tokens, separate provider / API-equivalent USD ticks and coverage |
 | `media_usage_daily` | UTC day + user + Execution Plan + capability + `credential_id` | Image/video outcomes, outputs, duration, cost ticks and coverage |
+| `request_audit_daily` | UTC day + Execution Plan + status + upstream status | Retained requests of every route and their latency; maintained with `request_audit` by its insert and retention delete, so it is not a durable ledger |
 | Surface Credit usage | User + surface + UTC month | Agency Relay admission units; not provider measurement |
 | `operator_mutation_audit` | Actor + operation + target + time | Canonical control-plane changes; not a usage ledger |
 
