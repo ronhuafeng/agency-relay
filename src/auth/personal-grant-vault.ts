@@ -8,18 +8,20 @@ import type { AppDependencies } from "../types";
 export interface PersonalGrantRecord {
   connection: string; vaultId: string; clientId: string; token: CredentialTokenRecord;
 }
+/** The pointer is the vault's identity; the secret holds only the grant. */
+type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
+type Secret = Pick<PersonalGrantRecord, "clientId" | "token">;
 const secretKey = "personal_grant", pointerKey = "personal_pointer";
 const stale = () => new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
 const reauth = () => new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
 const CLEANUP_CHECK_MS = 24 * 60 * 60_000;
-type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
 
 export class PersonalGrantVault {
   private refreshing?: Promise<CredentialTokenRecord>;
   constructor(private readonly storage: DurableObjectStorage, private readonly env: Env, private readonly deps: AppDependencies) {}
 
   async stage(record: PersonalGrantRecord) {
-    const cipher = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, record);
+    const cipher = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { clientId: record.clientId, token: record.token } satisfies Secret);
     await this.storage.transaction(async tx => {
       if (await tx.get(pointerKey)) throw stale();
       await tx.put(pointerKey, { connection: record.connection, vaultId: record.vaultId });
@@ -54,24 +56,20 @@ export class PersonalGrantVault {
       .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, CODEX_OAUTH.clientId).first();
   }
 
-  private async read(p: Pointer): Promise<PersonalGrantRecord | null> {
+  private async current(): Promise<Secret> {
     const ciphertext = await this.storage.get<TokenCiphertext>(secretKey);
-    if (!ciphertext) return null;
-    const record = await decryptJson<PersonalGrantRecord>(this.env.TOKEN_ENCRYPTION_KEY_V1, ciphertext);
-    if (record.connection !== p.connection || record.vaultId !== p.vaultId) throw stale();
+    if (!ciphertext) throw reauth();
+    const record = await decryptJson<Secret>(this.env.TOKEN_ENCRYPTION_KEY_V1, ciphertext);
+    if (record.clientId !== CODEX_OAUTH.clientId || !personalCodexIdentity(record.token)) throw stale();
     return record;
   }
 
-  private async current(p: Pointer): Promise<PersonalGrantRecord> {
-    const record = await this.read(p);
-    if (!record) throw reauth();
-    if (record.clientId !== CODEX_OAUTH.clientId || record.token.credential_id !== p.connection || !personalCodexIdentity(record.token)) throw stale();
-    return record;
-  }
-
-  async access(p: Pointer, keyId: string, generation: number): Promise<FreshAccessToken> {
-    if (!await this.hasAuthority(p, keyId, generation)) throw stale();
-    const { token } = await this.current(p);
+  /** Serves the grant this vault was staged for, to a key D1 still binds to that vault generation. */
+  async access(keyId: string, generation: number): Promise<FreshAccessToken> {
+    // A discarded vault has no pointer: its connection moved to another generation or was disconnected.
+    const p = await this.storage.get<Pointer>(pointerKey);
+    if (!p || !await this.hasAuthority(p, keyId, generation)) throw stale();
+    const { token } = await this.current();
     const expires = personalCodexTokenExpiry(token);
     if (Number.isFinite(expires) && expires > this.deps.now().getTime() + (token.refresh_token ? 30_000 : 0)) {
       if (!await this.hasAuthority(p, keyId, generation)) throw stale();
@@ -90,7 +88,7 @@ export class PersonalGrantVault {
   }
 
   private async refreshCurrent(p: Pointer, keyId: string, generation: number) {
-    const record = await this.current(p);
+    const record = await this.current();
     const expiry = personalCodexTokenExpiry(record.token);
     if (expiry > this.deps.now().getTime() + (record.token.refresh_token ? 30_000 : 0)) return record.token;
     // The one in-flight operation owns rotation, including storage commit and

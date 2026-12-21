@@ -12,7 +12,6 @@ export type TokenResult<T> = { ok: true; value: T } | { ok: false; error: TokenA
 
 /** The `status:code` pairs a TokenAuthority returns as a result rather than throwing. */
 const EXPECTED: ReadonlySet<string> = new Set([
-  "400:missing_credential_id",
   "400:missing_access_token",
   "401:missing_access_token",
   "401:missing_credential_token",

@@ -419,8 +419,15 @@ export class FakeTokenAuthority {
     return { ok: true, value: null };
   }
 
-  async fresh(kind: CapabilitySource): Promise<{ ok: true; value: FreshAccessToken }> {
-    if (kind === "grok") {
+  /** The provider of the credential this stub was last addressed by, as its D1 row names it. */
+  private kind(): CapabilitySource {
+    const row = this.db.sqlite.prepare("SELECT capability_source FROM credentials WHERE id = ?").get(this.currentName) as
+      { capability_source: CapabilitySource } | undefined;
+    return row?.capability_source ?? (this.grokTokensByName.has(this.currentName) ? "grok" : "chatgpt");
+  }
+
+  async fresh(): Promise<{ ok: true; value: FreshAccessToken }> {
+    if (this.kind() === "grok") {
       this.grokSlotResolutions += 1;
       const slot = this.grokTokenSlot();
       if (!slot.credential) {
@@ -437,7 +444,7 @@ export class FakeTokenAuthority {
         }
       };
     }
-    if (this.revoked || !this.savedToken || this.savedToken.status === "revoked") {
+    if (this.revoked || !this.savedToken) {
       throw new HttpError(401, "ChatGPT credential is not active", "authentication_error", "credential_inactive");
     }
     if (this.savedToken.status === "reauth_required") {
@@ -452,8 +459,8 @@ export class FakeTokenAuthority {
     };
   }
 
-  async refreshNow(kind: CapabilitySource): Promise<{ ok: true; value: { refresh_available: boolean } }> {
-    if (kind === "grok") {
+  async refreshNow(): Promise<{ ok: true; value: { refresh_available: boolean } }> {
+    if (this.kind() === "grok") {
       const slot = this.grokTokenSlot();
       if (!slot.credential) {
         throw new HttpError(401, "Grok credential has no token", "authentication_error", "missing_credential_token");
@@ -465,7 +472,7 @@ export class FakeTokenAuthority {
       };
       return { ok: true, value: { refresh_available: Boolean(slot.credential.refresh_token) } };
     }
-    if (this.revoked || !this.savedToken || this.savedToken.status === "revoked") {
+    if (this.revoked || !this.savedToken) {
       throw new HttpError(401, "ChatGPT credential is not active", "authentication_error", "credential_inactive");
     }
     if (!this.savedToken.refresh_token) {
@@ -489,19 +496,13 @@ export class FakeTokenAuthority {
     return { ok: true as const, value: { refresh_available: true } };
   }
 
-  async revoke(kind: CapabilitySource): Promise<void> {
+  /** A test may name the provider when it revokes without addressing a credential first. */
+  async revoke(kind: CapabilitySource = this.kind()): Promise<void> {
     if (kind === "grok") {
-      const slot = this.grokTokenSlot();
-      slot.revoked = true;
-      if (slot.credential) {
-        slot.credential = { credential_id: slot.credential.credential_id, capability_source: kind, access_token: "", status: "revoked" };
-      }
+      this.grokTokenSlot().revoked = true;
       return;
     }
     this.revoked = true;
-    if (this.savedToken) {
-      this.savedToken = { credential_id: this.savedToken.credential_id, capability_source: kind, access_token: "", status: "revoked" };
-    }
   }
 
   private grokTokenSlot() {

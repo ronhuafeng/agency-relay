@@ -53,7 +53,7 @@ export async function credentialControlResponse(
     throw methodNotAllowed();
   }
   const actor = operator.actor;
-  const cleanup = () => tokenAuthority(env, source, credentialId).revoke();
+  const cleanup = () => tokenAuthority(env, credentialId).revoke();
   if (action === "migrate") {
     const body = await readJsonObject(request);
     return jsonResponse(await migrateCredentialBindings(env, actor, {

@@ -22,7 +22,8 @@ async function fixture() {
   const runtime = makeFixture({env: {DB: db.binding, TOKEN_AUTHORITY: {
     idFromName: (name: string) => name,
     get: (id: string) => ({
-      fresh: async (kind: string) => kind === "grok"
+      // The Grok connections here are "old" and "new"; the ChatGPT ones are named codex-*.
+      fresh: async () => !id.startsWith("codex")
         ? ({ok: true, value: {token: "invalid-synthetic-display-only"}})
         : ({ok: false, error: {status: 503, message: "Synthetic account evidence unavailable", type: "server_error", code: "account_unavailable"}}),
       revoke: async () => { cleanup.push(id); if (failedCleanup) throw new Error("Synthetic cleanup unavailable"); }
@@ -289,7 +290,7 @@ async function storageFixture() {
   const connect = async (source: CapabilitySource, id: string) => {
     seedCredential(db, {id, capability_source: source, label: "Synthetic", at: NOW.toISOString()});
     const material = {access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_at: "2099-01-01T00:00:00.000Z", status: "active" as const};
-    const saved = await tokenAuthority(runtime.env, source, id).save(material);
+    const saved = await tokenAuthority(runtime.env, id).save(source, material);
     expect(saved).toEqual({ok: true, value: null});
   };
   const stored = (name: string) => storages.get(name)?.snapshot() ?? {};

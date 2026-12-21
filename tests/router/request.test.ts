@@ -317,9 +317,9 @@ describe("router admission", () => {
     fixture.db.forgetIdentityVersions();
     let tokenReads = 0;
     const readToken = fixture.tokenAuthority.fresh.bind(fixture.tokenAuthority);
-    fixture.tokenAuthority.fresh = async (kind) => {
+    fixture.tokenAuthority.fresh = async () => {
       tokenReads += 1;
-      return readToken(kind);
+      return readToken();
     };
 
     const response = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {

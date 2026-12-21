@@ -77,14 +77,14 @@ export async function resolveCredentialSlot(
         WHERE p.credential_id=? AND k.id=? AND b.surface_grant=? AND p.client_id=?`)
         .bind(credentialId,input.apiKeyId,input.surfaceGrant,CODEX_OAUTH.clientId).first<{vault_id:string;credential_generation:number}>();
       if(!owned) throw new HttpError(403,"Bound ChatGPT connection is unavailable","authentication_error","personal_connection_unavailable");
-      const fresh=readTokenResult(await personalGrantVault(env,owned.vault_id).getPersonalAccessToken(credentialId,owned.vault_id,input.apiKeyId,owned.credential_generation));
+      const fresh=readTokenResult(await personalGrantVault(env,owned.vault_id).getPersonalAccessToken(input.apiKeyId,owned.credential_generation));
       return { accessToken: fresh.access_token, upstreamAccountId: fresh.upstream_account_id, credentialId, personalCredentialGeneration: owned.credential_generation };
     }
     if (input.personalOnly) {
       throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
     }
     assertSlotCredentialMetadata(slot, credential);
-    const fresh = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
+    const fresh = readTokenResult(await tokenAuthority(env, credentialId).fresh());
     return {
       accessToken: fresh.access_token,
       ...(fresh.upstream_account_id ? { upstreamAccountId: fresh.upstream_account_id } : {}),
@@ -97,7 +97,7 @@ export async function resolveCredentialSlot(
   assertSlotCredentialMetadata(slot, credential);
 
   try {
-    const fresh = readTokenResult(await tokenAuthority(env, "grok", credential.id).fresh());
+    const fresh = readTokenResult(await tokenAuthority(env, credential.id).fresh());
     return {
       accessToken: fresh.access_token,
       credentialId,

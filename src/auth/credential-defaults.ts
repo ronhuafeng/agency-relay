@@ -288,8 +288,8 @@ export async function retryCredentialCleanup(
 }
 
 export function defaultCredentialProbe(env: Env): UsabilityProbe {
-  return async (source, credentialId) => {
-    readTokenResult(await tokenAuthority(env, source, credentialId).fresh());
+  return async (_source, credentialId) => {
+    readTokenResult(await tokenAuthority(env, credentialId).fresh());
   };
 }
 

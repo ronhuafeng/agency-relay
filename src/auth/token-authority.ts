@@ -50,9 +50,11 @@ interface Snapshot {
 
 /**
  * Holds one credential's encrypted tokens: a shared credential's object is named by its
- * credential id and keeps one record. Every write that follows a provider call is guarded
- * by the lifecycle generation, which a save or revoke advances. D1 is a separate store:
- * its row is projected after the record is committed, never in one transaction with it.
+ * credential id and keeps one record, which carries that id and provider for the alarm and
+ * the D1 projection. Every write that follows a provider call is guarded by the lifecycle
+ * generation, which a save or revoke advances. D1 is a separate store and owns the
+ * credential's lifecycle: its row is projected after the record is committed, never in one
+ * transaction with it, and a disconnected row is read before any token is used.
  */
 export class TokenAuthority extends DurableObject<Env> {
   private readonly deps: AppDependencies;
@@ -70,11 +72,12 @@ export class TokenAuthority extends DurableObject<Env> {
   async stagePersonalGrant(record:PersonalGrantRecord):Promise<TokenResult<null>> {
     return this.asResult(async()=>{await this.personalVault.stage(record); return null;});
   }
-  async getPersonalAccessToken(connection:string,vaultId:string,keyId:string,generation:number) {
-    return this.asResult(()=>this.personalVault.access({connection,vaultId},keyId,generation));
+  async getPersonalAccessToken(keyId:string,generation:number) {
+    return this.asResult(()=>this.personalVault.access(keyId,generation));
   }
   async discardPersonalGrant() { await this.personalVault.discard(); }
 
+  /** The caller names the credential: the object does not read its own name. */
   async save(source: CapabilitySource, credentialId: string, input: CredentialTokenInput): Promise<TokenResult<null>> {
     return this.asResult(async () => {
       const record = normalize({ ...input, credential_id: credentialId, capability_source: source }, this.deps.now());
@@ -90,17 +93,17 @@ export class TokenAuthority extends DurableObject<Env> {
     });
   }
 
-  async fresh(source: CapabilitySource, credentialId: string): Promise<TokenResult<FreshAccessToken>> {
+  async fresh(): Promise<TokenResult<FreshAccessToken>> {
     return this.asResult(async () => {
-      const snapshot = await this.load({ source, credentialId });
+      const snapshot = await this.load();
       assertUsable(snapshot.record);
       return freshToken(await this.ensureFresh(snapshot));
     });
   }
 
-  async refreshNow(source: CapabilitySource, credentialId: string): Promise<TokenResult<{ refresh_available: boolean }>> {
+  async refreshNow(): Promise<TokenResult<{ refresh_available: boolean }>> {
     return this.asResult(async () => {
-      const snapshot = await this.load({ source, credentialId });
+      const snapshot = await this.load();
       assertUsable(snapshot.record);
       const refreshed = await this.refreshShared(snapshot);
       return { refresh_available: Boolean(refreshed.refresh_token) };
@@ -108,17 +111,13 @@ export class TokenAuthority extends DurableObject<Env> {
   }
 
   /**
-   * Keeps no token material: a readable record becomes its tombstone, which still
-   * answers "not active", and a record that cannot be read is deleted. A name that
-   * never stored a record is left untouched, so revoking it creates no storage.
+   * Deletes the record and fences every refresh already in flight. A name that never
+   * stored a record is left untouched, so revoking it creates no storage.
    */
-  async revoke(source: CapabilitySource, credentialId: string): Promise<void> {
+  async revoke(): Promise<void> {
     if (await this.ctx.storage.get(RECORD_KEY) === undefined) return;
-    const readable = await this.load({ source, credentialId }).then(() => true, () => false);
-    const ciphertext = readable && await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, tombstone(source, credentialId));
     await this.ctx.storage.transaction(async (txn) => {
-      if (ciphertext) await txn.put(RECORD_KEY, ciphertext);
-      else await txn.delete(RECORD_KEY);
+      await txn.delete(RECORD_KEY);
       await bumpLifecycleGeneration(txn);
     });
     await this.ctx.storage.deleteAlarm();
@@ -209,7 +208,7 @@ export class TokenAuthority extends DurableObject<Env> {
       projected = !await this.terminal(refreshed);
     }
     if (!projected || await this.currentGeneration() !== generation || await this.terminal(refreshed)) {
-      await this.revokeIfCurrent(generation, refreshed);
+      await this.deleteIfCurrent(generation);
       return false;
     }
     this.notifyChange();
@@ -228,7 +227,7 @@ export class TokenAuthority extends DurableObject<Env> {
     if (!await this.storeIfCurrent(snapshot.generation, ciphertext)) return false;
     const marked = await markReauthRequired(this.env, record, this.deps.now());
     if (!marked || await this.terminal(record)) {
-      await this.revokeIfCurrent(snapshot.generation, record);
+      await this.deleteIfCurrent(snapshot.generation);
       return false;
     }
     this.notifyChange();
@@ -236,13 +235,19 @@ export class TokenAuthority extends DurableObject<Env> {
     return true;
   }
 
-  private async revokeIfCurrent(generation: number, record: CredentialTokenRecord): Promise<void> {
-    const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, tombstone(record.capability_source, record.credential_id));
-    if (await this.storeIfCurrent(generation, ciphertext)) await this.ctx.storage.deleteAlarm();
+  /** A disconnected credential's record goes, unless a later save already replaced it. */
+  private async deleteIfCurrent(generation: number): Promise<void> {
+    let deleted = false;
+    await this.ctx.storage.transaction(async (txn) => {
+      if (generationValue(await txn.get<number>(LIFECYCLE_GENERATION_KEY)) !== generation) return;
+      await txn.delete(RECORD_KEY);
+      await bumpLifecycleGeneration(txn);
+      deleted = true;
+    });
+    if (deleted) await this.ctx.storage.deleteAlarm();
   }
 
-  /** The stored record. With `expected`, a record of another credential reads as no record. */
-  private async load(expected?: { source: CapabilitySource; credentialId: string }): Promise<Snapshot> {
+  private async load(): Promise<Snapshot> {
     let encrypted: TokenCiphertext | undefined;
     let generation = 0;
     await this.ctx.storage.transaction(async (txn) => {
@@ -254,9 +259,6 @@ export class TokenAuthority extends DurableObject<Env> {
       throw new HttpError(500, "Unsupported token encryption key version", "server_error", "unsupported_token_kid");
     }
     const record = await decryptJson<CredentialTokenRecord>(this.env.TOKEN_ENCRYPTION_KEY_V1, encrypted);
-    if (expected && (record.capability_source !== expected.source || record.credential_id !== expected.credentialId)) {
-      throw missingCredentialToken();
-    }
     return { record, generation };
   }
 
@@ -301,18 +303,10 @@ export class TokenAuthority extends DurableObject<Env> {
 /** Validates a record supplied to `save`. */
 function normalize(record: CredentialTokenRecord, now: Date): CredentialTokenRecord {
   refresher(record.capability_source);
-  if (!record.credential_id) {
-    throw new HttpError(400, "The credential id is required", "invalid_request_error", "missing_credential_id");
-  }
   if (!record.access_token) {
     throw new HttpError(400, "Credential is missing an access token", "invalid_request_error", "missing_access_token");
   }
   return { ...record, status: record.status || "active", last_refresh_at: record.last_refresh_at ?? nowIso(now) };
-}
-
-/** The revoked record: its identity and status, and no token material. */
-function tombstone(source: CapabilitySource, credentialId: string): CredentialTokenRecord {
-  return { credential_id: credentialId, capability_source: source, access_token: "", status: "revoked" };
 }
 
 function freshToken(record: CredentialTokenRecord): FreshAccessToken {
