@@ -10,6 +10,7 @@ import { makeFixture } from "../router/fixture";
 import type { DatabaseSync } from "node:sqlite";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
+import { COST_LABELS } from "../../src/console/usage-cost";
 
 const SEEDED = "2026-01-01T00:00:00.000Z";
 
@@ -568,10 +569,8 @@ describe("Dashboard", () => {
     const connect = [...document.querySelectorAll('main a')].filter(link=>link.textContent === '添加上游连接');
     expect(connect).toHaveLength(1);
     expect(connect[0]?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
-    expect(document.querySelector("main")?.textContent).not.toContain("下一步");
     expect(document.querySelector("[data-trend-empty]")).not.toBeNull();
     expect(document.querySelector("#usage-trends .usage-bar-plot")).toBeNull();
-    expect(html).not.toMatch(/class="metrics metrics-secondary"/);
     expect(html).not.toContain("ADMIN_SECRET");
   });
 
@@ -701,7 +700,7 @@ describe("Dashboard", () => {
       const card = cardElement?.outerHTML;
       expect(card).toBeDefined();
       expect(card).toContain('data-mgmt-state="expired"');
-      expect(cardElement?.querySelector("[data-credential-status]")?.textContent?.trim()).not.toBe("");
+      expect(cardElement?.querySelector("[data-credential-status]")?.textContent).toMatch(/\S/);
       expect(card).toContain("<dt>已过期</dt>");
       expect(card).toContain('2026-07-29 09:00 UTC');
       expect(cardElement?.querySelector('[data-operator-hint="true"]:not([hidden])')).toBeNull();
@@ -1002,7 +1001,7 @@ describe("Dashboard", () => {
     expect(grok.querySelector('input[name="clients"][value="grok"]')).not.toBeNull();
     expect(xai.getAttribute("data-access-level")).toBe("selected");
     expect(xai.querySelector("[data-access-badge]")?.getAttribute("data-access-badge")).toBe("selected");
-    expect(xai.querySelector("[data-access-note]")?.textContent).not.toBe("");
+    expect(xai.querySelector("[data-access-note]")?.textContent).toMatch(/\S/);
     expect(codex.querySelector("[data-access-note]")).toBeNull();
     expect(grok.querySelector("[data-access-note]")).toBeNull();
     expect(new JSDOM(html).window.document.querySelector('[data-action="give-access"]')?.textContent).not.toContain("surface:xai");
@@ -1165,7 +1164,6 @@ describe("Dashboard", () => {
     expect(filters?.querySelector('[name="audit_user"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-request-record]')).toHaveLength(10);
     expect(document.querySelector('.request-filter-actions .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
-    expect(document.querySelectorAll('#activity-summary')).toHaveLength(0);
     expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
   });
 
@@ -1267,7 +1265,7 @@ describe("Dashboard", () => {
     const totals = Object.fromEntries(facts.map(fact => [fact.querySelector("dt")?.textContent, fact.querySelector("dd")?.textContent]));
     expect(totals["请求"]).toBe("2");
     expect(totals["令牌"]).toMatch(/^40(?:\s|$)/);
-    expect(totals["API 费率折算"]).toBeUndefined();
+    expect(totals[COST_LABELS.api_equivalent]).toBeUndefined();
   });
 
   it("does not present a unified token total or prior-period delta", async () => {

@@ -36,7 +36,9 @@ describe("surface capability catalog", () => {
 
     expect(classifiedPlanIds.sort()).toEqual(plans.map(plan => plan.id).sort());
     expect(rows.get("live")?.cells.codex.state).toBe("unverified");
-    expect(rows.get("room_files")?.cells.codex.routes.every(route => route.personalOnly)).toBe(true);
+    const roomFiles = rows.get("room_files")?.cells.codex.routes ?? [];
+    expect(roomFiles.length).toBeGreaterThan(0);
+    expect(roomFiles.filter(route => !route.personalOnly)).toEqual([]);
     expect(rows.get("text_to_speech")?.cells.codex).toMatchObject({ state: "unverified", evidence: "exploratory" });
     expect(rows.get("live_sideband")?.cells.codex).toMatchObject({ state: "included", routes: [{ sourcePlanId: "codex.live_sideband" }] });
     expect(rows.get("speech_to_text")?.cells.codex.state).toBe("included");

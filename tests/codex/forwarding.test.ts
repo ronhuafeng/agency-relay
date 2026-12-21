@@ -182,9 +182,11 @@ describe("Codex forwarding", () => {
         expect(rendered).not.toContain(bobKey.api_key);
       }
 
+      const statusBeforeDelete = fixture.db.chatgptCredentials.get("shared_default")?.status;
+      expect(statusBeforeDelete).toBeDefined();
       const blockedDelete = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default", { method: "DELETE" });
       expect(blockedDelete.status).toBe(409);
-      expect(fixture.db.chatgptCredentials.get("shared_default")?.status).not.toBe("revoked");
+      expect(fixture.db.chatgptCredentials.get("shared_default")?.status).toBe(statusBeforeDelete);
       const deleteShared = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/force-disconnect", { method: "POST" });
       expect(deleteShared.status).toBe(200);
 

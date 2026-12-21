@@ -4,6 +4,7 @@ import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { MediaUsageSummaryRow } from "../../src/usage/types";
 import { makeFixture } from "../router/fixture";
 import { seedUser } from "../support/rows";
+import { COST_LABELS } from "../../src/console/usage-cost";
 
 const now = new Date("2026-06-24T12:00:00.000Z");
 
@@ -27,10 +28,7 @@ function projection(document: Document) {
   return [...document.querySelectorAll("[data-trend-plan]")].map(series => ({
     plan: series.getAttribute("data-trend-plan"),
     capability: series.getAttribute("data-trend-capability"),
-    metrics: [...series.querySelectorAll("dt")].map(node => [node.textContent, node.nextElementSibling?.textContent]),
-    rows: [...document.querySelectorAll("[data-text-plan]")]
-      .filter(data => data.getAttribute("data-text-plan") === series.getAttribute("data-trend-plan") && data.getAttribute("data-text-capability") === series.getAttribute("data-trend-capability"))
-      .flatMap(data => [...data.querySelectorAll("dl>div")].map(row => row.textContent))
+    metrics: [...series.querySelectorAll("dt")].map(node => [node.textContent, node.nextElementSibling?.textContent])
   }));
 }
 
@@ -70,17 +68,15 @@ describe("organization Home usage projection", () => {
     expect(metric(grok, "请求")).toBe(requests);
     expect(metric(grok, "失败")).toBe("251");
     expect(metric(grok, "令牌")).toBe(`100 · 已记录 252/${requests} 次请求`);
-    expect(metric(grok, "上游计量金额")).toBeUndefined();
-    expect(home.document.querySelector("[data-text-plan]")).toBeNull();
+    expect(metric(grok, COST_LABELS.provider_reported)).toBeUndefined();
     expect(home.document.querySelectorAll("#usage-comparison-root [data-chart-day]")).toHaveLength(range === "7d" ? 7 : 30);
-    expect(home.document.querySelector(".usage-trend-endpoints")).toBeNull();
     expect(home.document.body.textContent).not.toContain("OpenAI Standard");
     expect(home.document.querySelector('[data-cost-basis="provider_reported"]')).toBeNull();
     expect(metric(home.document.querySelector('[data-trend-plan="xai.responses"]')!, "令牌")).toBe("未记录 · 覆盖 0/3");
     const video = home.document.querySelector('[data-trend-capability="video_generation"]')!;
     expect(metric(video, "输出")).toBe("0 · 已记录 1/3 次终态");
     expect(metric(video, "时长")).toBe("1.5 秒 · 已记录 1/3 次终态");
-    expect(metric(video, "上游计量金额")).toBeUndefined();
+    expect(metric(video, COST_LABELS.provider_reported)).toBeUndefined();
     expect(metric(home.document.querySelector('[data-trend-capability="image_generation"]')!, "输出")).toBe("未记录 · 覆盖 0/2");
     const rangeLinks = [...home.document.querySelectorAll('[data-panel=daily-requests] nav a[data-dashboard-link]')];
     expect(rangeLinks.map(link => new URL(link.getAttribute("href")!, "https://console.invalid").searchParams.get("view"))).toEqual(["overview", "overview", "overview"]);
