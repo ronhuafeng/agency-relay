@@ -28,6 +28,7 @@ import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "./capabi
 import { productLabel } from "./client-setup";
 import { planOkEvidence } from "./plan-labels";
 import type { RouteRow } from "./ui/pages/routes";
+import { loadConnectionDetail, loadConnectionList, type ConnectionDetailFacts, type ConnectionListFacts } from "./connections-data";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
 import { dashboardCreditImpact, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
@@ -180,6 +181,10 @@ export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelB
   issuanceDefaults: Array<{ surface_grant: string; credential_id: string | null }> | null;
   retirement: RetirementPreview | null;
   dailyUsage?: { allowance: CodexLongAllowance | null; settings: DailyUsageSettings | null };
+  /** The list's facts beside each connection; null on a detail, a task, or when they could not be read. */
+  connections: ConnectionListFacts | null;
+  /** The selected connection's state, impact and timeline. */
+  connection: ConnectionDetailFacts | null;
 }
 
 export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase {
@@ -382,11 +387,16 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const selected = credentials.find(credential => credential.key === requestedCredential);
     const selectedChatGpt = selected?.capability_source === "chatgpt" ? rows.find(row => row.id === selected.id) : undefined;
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
-    const [linkedKeys, issuanceDefaults, retirement, snapshot] = await Promise.all([
+    const selectedRow = selected ? rows.find(row => row.id === selected.id) : undefined;
+    const listing = requestedCredential === null && !task;
+    const [linkedKeys, issuanceDefaults, retirement, snapshot, connections, connection] = await Promise.all([
       selected ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1)) : null,
-      requestedCredential === null && !task ? readIssuanceDefaults(input.env) : null,
+      listing ? readIssuanceDefaults(input.env) : null,
       selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
-      selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null
+      selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null,
+      // The list stays usable from the connection rows alone when its facts cannot be read.
+      listing ? loadConnectionList(input.env, rows, input.now).catch(error => { trace?.degraded("connection-list", error); return null; }) : null,
+      selectedRow ? loadConnectionDetail(input.env, selectedRow, input.identity.userId, input.now) : null
     ]);
     const allowance = snapshot?.usage.status === "available" ? readCodexLongAllowance(snapshot.usage.data, input.now) : null;
     const dailyUsage = selectedChatGpt ? {
@@ -401,7 +411,9 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       snapshot,
       dailyUsage,
       issuanceDefaults,
-      retirement
+      retirement,
+      connections,
+      connection
     };
     break;
     }

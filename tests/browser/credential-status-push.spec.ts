@@ -1,36 +1,36 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { authenticate, test, expect } from "./fixtures";
 
-test("a credential notification updates the open exact detail while retaining its task and search draft", async ({ page, worker }) => {
+test("a credential notification updates the open exact detail while retaining its task and an unfinished edit", async ({ page, worker }) => {
   worker.seedAdminLayouts();
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic");
-  const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"] [data-credential-key="chatgpt:fixture-codex"]');
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
+  const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"][data-credential-key="chatgpt:fixture-codex"]');
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.locator('#credentials-list input[name="q"]'); await draft.fill("unfinished search"); await draft.focus();
+  const draft = page.getByRole("region", {name: "每日用量控制", exact: true}).getByRole("spinbutton", {name: "默认每日上限（%）"}); await draft.fill("35"); await draft.focus();
   await page.evaluate(() => {
     (window as unknown as {credentialTask: unknown}).credentialTask = {
       main: document.querySelector("main#content"), detail: document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]'),
-      field: document.querySelector('#credentials-list input[name="q"]')
+      field: document.querySelector('#daily-usage input[type="number"]')
     };
   });
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
   worker.setBoundCredentialStatus("reauth_required"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(detail.locator("[data-credential-status]")).toHaveText("需要重新连接");
-  await expect(page.locator('li[data-credential-key="chatgpt:fixture-codex"] [data-credential-status]')).toHaveText("需要重新连接");
+  await expect(detail.locator("[data-credential-tone]").first()).toHaveAttribute("data-tone", "bad");
   await expect(detail.locator("[data-credential-hint]")).toContainText("请重新登录");
   await expect(detail.getByRole("button", {name: "刷新连接", exact: true})).toBeDisabled();
   await expect(detail.getByRole("button", {name: "重新连接", exact: true})).toBeVisible();
   const current = detail.locator("[data-credential-read-current]"); await expect(current).toBeVisible();
   const readUrl = new URL((await current.getAttribute("href"))!, worker.origin);
-  expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex"); expect(readUrl.searchParams.get("q")).toBe("Synthetic");
-  await expect(draft).toHaveValue("unfinished search"); await expect(draft).toBeFocused();
+  expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex");
+  await expect(draft).toHaveValue("35"); await expect(draft).toBeFocused();
   expect(await page.evaluate(() => {
     const task = (window as unknown as {credentialTask: {main: Element; detail: Element; field: Element}}).credentialTask;
-    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector('#credentials-list input[name="q"]');
+    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector('#daily-usage input[type="number"]');
   })).toBe(true);
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);

@@ -33,7 +33,7 @@ function fixture(failure?: string) {
   return { db, render, load };
 }
 
-const detail = (html: string) => new JSDOM(html).window.document.querySelector('.account-detail')?.outerHTML ?? "";
+const detail = (html: string) => new JSDOM(html).window.document.getElementById('credential-detail')?.outerHTML ?? "";
 const linkedSection = (html: string) => new JSDOM(html).window.document.getElementById('credential-keys')?.outerHTML ?? "";
 
 function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { person?: string; email?: string; status?: "active" | "revoked"; expires?: string; personStatus?: "active" | "disabled"; grants?: string[]; source?: "chatgpt" | "grok"; credential?: string } = {}) {
@@ -101,7 +101,7 @@ describe("credential linked access", () => {
     seedLinkedKey(f, "grok-other", { credential: "grok-only" });
     f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'grok-only', 't')").run("People / <team> & 中文");
     f.db.sqlite.prepare("UPDATE api_key_surface_credentials SET credential_id='grok-only' WHERE api_key_id='grok-both' AND surface_grant='surface:xai'").run();
-    const { html } = await f.render("&credential=grok%3Atwin&q=not-matching");
+    const { html } = await f.render("&credential=grok%3Atwin");
     const list = linkedSection(html);
     expect(new JSDOM(list).window.document.querySelector('[data-linked-keys]')?.getAttribute('data-linked-keys')).toBe('1');
     expect(list.match(/data-linked-key=/g)).toHaveLength(1);
@@ -136,18 +136,15 @@ describe("credential linked access", () => {
   it("counts every linked key and pages without duplicating multi-client bindings", async () => {
     const f = fixture();
     for (let i = 0; i < 65; i++) seedLinkedKey(f, `key-${String(i).padStart(3, "0")}`);
-    const first = await f.render("&credential=grok%3Atwin&q=ChatGPT");
+    const first = await f.render("&credential=grok%3Atwin");
     expect(new JSDOM(linkedSection(first.html)).window.document.querySelector('[data-linked-keys]')?.getAttribute('data-linked-keys')).toBe('65');
     expect(linkedSection(first.html).match(/data-linked-key=/g)).toHaveLength(40);
-    expect(linkedSection(first.html)).toContain('q=ChatGPT&amp;page=2#credential-keys');
-    const second = await f.render("&credential=grok%3Atwin&q=ChatGPT&page=2");
+    expect(linkedSection(first.html)).toContain('href="/admin?view=credentials&amp;credential=grok%3Atwin&amp;page=2#credential-keys"');
+    const second = await f.render("&credential=grok%3Atwin&page=2");
     expect(linkedSection(second.html).match(/data-linked-key=/g)).toHaveLength(25);
     expect(linkedSection(second.html)).toContain('data-linked-key="key-064"');
     expect(second.html).toContain('name="return_page" value="2"');
-    expect(new JSDOM(second.html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials&q=ChatGPT#credentials-list");
-    const switchLink = second.html.match(/class="account-link"[^>]*href="([^"]*credential=chatgpt%3Acollision[^"]*)"/)?.[1];
-    expect(switchLink).toBeDefined();
-    expect(switchLink).not.toContain("page=");
+    expect(new JSDOM(second.html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     const beyond = await f.render("&credential=grok%3Atwin&page=3");
     expect(beyond.html).toContain('data-empty="page"');
     expect(beyond.html).not.toContain('data-empty="none"');
@@ -212,48 +209,20 @@ describe("credential linked access", () => {
 });
 
 describe("exact credential tasks", () => {
-  it.each([["  CHatGPT  ", 3], ["Grok", 2], ["需要重新连接", 2], ["访问已过期", 3], ["<script>", 1], ["中文", 1], ["not present", 0]] as const)("searches displayed metadata with %s", async (query, count) => {
+  it("keeps exact detail, parent and creation context on the connection page", async () => {
     const f = fixture();
-    const { response, html } = await f.render(`&q=${encodeURIComponent(query)}`);
-    expect(response.status).toBe(200);
-    expect([...html.matchAll(/<li data-credential-key=/g)]).toHaveLength(count);
-    expect(html).toContain('class="inventory-search"');
-    expect(html).toContain('method="get"');
-    expect(html).toContain('action="/admin#credentials-list"');
-    expect(html).toContain('data-dashboard-search');
-    expect(new JSDOM(html).window.document.querySelector('#credentials-list form[method="post"]')).toBeNull();
-    expect(f.load).not.toHaveBeenCalled();
-    if (!count) {
-      expect(html).toContain('data-empty="filter"');
-      expect(html).not.toContain('data-empty="none"');
-    }
-  });
-
-  it("keeps exact detail, parent, creation and native search context independent of matches", async () => {
-    const f = fixture();
-    const { html } = await f.render("&q=Grok&credential=chatgpt%3Acollision");
-    expect(html.match(/<li data-credential-key=/g)).toHaveLength(2);
+    const { html } = await f.render("&credential=chatgpt%3Acollision");
+    const document = new JSDOM(html).window.document;
+    expect(document.querySelector("#credentials-list")).toBeNull();
     expect(detail(html)).toContain('data-capability-source="chatgpt"');
     expect(f.load.mock.calls).toEqual([["collision"]]);
-    expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials&q=Grok#credentials-list");
-    expect(html).toContain('href="/admin?view=credentials&amp;task=add-credential&amp;q=Grok#credential-detail"');
-    expect(html).toContain('name="q" value="Grok"');
-    expect(html).toContain('name="return_q" value="Grok"');
-    expect(html).toContain('name="credential" value="chatgpt:collision"');
-    const add = await f.render("&q=Grok&task=add-credential");
-    expect(detail(add.html).match(/name="return_q" value="Grok"/g)).toHaveLength(2);
+    expect(document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
+    expect(document.querySelector('[data-action="refresh-chatgpt"] input[name="return_page"]')?.getAttribute("value")).toBe("1");
+    expect(html).not.toContain('name="return_q"');
+    expect((await f.render()).html).toContain('href="/admin?view=credentials&amp;task=add-credential#credential-detail"');
+    const add = await f.render("&task=add-credential");
     expect(detail(add.html)).toContain('action="/admin/ui/credentials"');
-    const empty = await f.render("&q=not-present&credential=chatgpt%3Acollision");
-    expect(empty.html).toContain('data-empty="filter"');
-    expect(detail(empty.html)).toContain('data-capability-source="chatgpt"');
-  });
-
-  it("escapes search context without turning it into HTML or navigation fields", async () => {
-    const f = fixture();
-    const { html } = await f.render(`&q=${encodeURIComponent('"<&task=add-credential')}&task=add-credential`);
-    expect(html).toContain('name="return_q" value="&quot;&lt;&amp;task=add-credential"');
-    expect(html).toContain('q=%22%3C%26task%3Dadd-credential');
-    expect(html).not.toContain('value=""<&');
+    expect(detail(add.html)).not.toContain('name="return_');
   });
 
   it("keeps root-path selection links in the current document's navigation scope", async () => {
@@ -266,12 +235,12 @@ describe("exact credential tasks", () => {
     const f = fixture();
     const { response, html } = await f.render();
     expect(response.status).toBe(200);
-    expect(html.match(/<li data-credential-key=/g)).toHaveLength(5);
+    expect(html.match(/<tr[^>]*data-credential-key=/g)).toHaveLength(5);
     expect(html).toContain("credential=chatgpt%3Acollision");
     expect(html).toContain("credential=grok%3Atwin");
     expect(html).toContain("task=add-credential");
     expect(new JSDOM(html).window.document.querySelector('#credentials-list form[method="post"]')).toBeNull();
-    expect(new JSDOM(html).window.document.querySelectorAll('.account-defaults form')).toHaveLength(3);
+    expect(new JSDOM(html).window.document.querySelectorAll('[data-issuance-defaults] form[data-action="credential-default"]')).toHaveLength(3);
     expect(html).not.toContain("data-chatgpt-upstream");
     expect(f.load).not.toHaveBeenCalled();
   });
@@ -290,7 +259,7 @@ describe("exact credential tasks", () => {
     expect(actions.length).toBeGreaterThan(0);
     expect(actions.every(action => action.startsWith(prefix))).toBe(true);
     expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=${source}%3A${id}"`);
-    expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials#credentials-list");
+    expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     if (source === "chatgpt") {
       expect(f.load.mock.calls).toEqual([["collision"]]);
       const dossier = new JSDOM(pane).window.document.querySelector('[data-chatgpt-dossier]')!;
@@ -319,7 +288,7 @@ describe("exact credential tasks", () => {
   it("keeps creation separate and native without provider reads", async () => {
     const f = fixture();
     const { html } = await f.render("&task=add-credential");
-    expect(detail(html)).toContain('<h2>添加上游连接</h2>');
+    expect(new JSDOM(detail(html)).window.document.querySelector("h2")?.textContent).toBe("添加上游连接");
     const forms = [...new JSDOM(detail(html)).window.document.querySelectorAll<HTMLFormElement>('form[action="/admin/ui/credentials"]')];
     expect(forms.map(form => form.querySelector<HTMLInputElement>('input[name="capability_source"]')?.value)).toEqual(["chatgpt", "grok"]);
     expect(detail(html)).not.toContain('data-mgmt-state=');
@@ -382,8 +351,9 @@ describe("ChatGPT admission presentation", () => {
     const defaults = new JSDOM((await f.render()).html).window.document;
     const option = defaults.querySelector<HTMLOptionElement>('#default-codex-credential option[value="collision"]')!;
     expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.admissionState).toBe("paused");
-    expect(document.querySelector('[data-credential-key="grok:twin"]')).not.toBeNull();
-    expect(document.querySelector('[data-credential-key="grok:twin"] [data-credential-admission]:not([hidden])')).toBeNull();
+    expect(defaults.querySelector('[data-credential-key="chatgpt:collision"] [data-credential-admission]:not([hidden])')).not.toBeNull();
+    expect(defaults.querySelector('[data-credential-key="grok:twin"]')).not.toBeNull();
+    expect(defaults.querySelector('[data-credential-key="grok:twin"] [data-credential-admission]:not([hidden])')).toBeNull();
     expect(f.load).not.toHaveBeenCalled();
   });
 

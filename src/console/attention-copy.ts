@@ -19,7 +19,8 @@ export interface AttentionCopy {
 }
 
 const SERVICE: Readonly<Record<string, string>> = { codex: "Codex", grok: "Grok", xai: "xAI" };
-const PROBE_OUTCOME: Readonly<Record<string, string>> = {
+/** A finished test's outcome in words. */
+export const PROBE_OUTCOME: Readonly<Record<string, string>> = {
   edge: "被上游的边缘网络拦截", denied: "上游拒绝", conditions: "需要条件", invalid: "响应不符合预期",
   timeout: "超时", transport: "连接失败", reached: "可达"
 };
@@ -67,7 +68,7 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
       if (item.condition === "service_unavailable") return { tone: "bad", object: name, title: "暂时不可用", action: null,
         detail: "你的密钥使用的团队连接现在不能服务。由管理员恢复后自动可用。", impact: item.impact.keys ? `影响你的 ${formatNumber(item.impact.keys)} 把密钥。` : null };
       return { tone: "bad", object: name, title: "没有可用的新密钥默认连接", impact: null,
-        detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "设置默认连接", href: adminHref("credentials") } };
+        detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "设置默认连接", href: adminHref("credentials", {}, "issuance-defaults") } };
     }
     case "tool": {
       const name = `工具服务 · ${presentText(object.label)}`;

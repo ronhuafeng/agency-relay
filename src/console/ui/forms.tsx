@@ -8,7 +8,7 @@ import { Switch } from "./components/switch";
 import { RadioGroup, RadioGroupItem } from "./components/radio-group";
 import { useEnhanced } from "./use-enhanced";
 import { CAPABILITY_SOURCES, capabilitySourceLabel, isCapabilitySource, type CapabilitySource } from "../../auth/credential-policy";
-import { ConfirmationFallback, ReturnFields, confirmationAttributes, type Confirmation } from "./fields";
+import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "./fields";
 import { isCreditPolicyMode, type SelectControl, type CreditPolicyControl, type CreditPolicyMode, type AddAccountControl, type CheckControl, type AccessChoiceControl, type MemberKeyFormModel } from "./models";
 import { credentialSourceSection } from "../sections";
 
@@ -80,7 +80,7 @@ export function CreditPolicySwitch({control,onEnable}: {readonly control: Credit
   const warning: Confirmation = {primary: `停用 ${control.personLabel} 的 ${control.clientLabel} 请求准入？新请求立即被拒绝。`, details: "包括不计额度的操作。密钥不会被撤销。"};
   return <form className="inline-form" method="post" action={control.action} data-action="credit-set" {...confirmationAttributes(warning)}><input type="hidden" name="person_return" value={control.personReturn}/><input type="hidden" name="mode" value="disabled"/><input type="hidden" name="confirm" value="1"/><ConfirmationFallback message={warning.primary} details={warning.details}/><Switch type="submit" checked aria-label={`${control.clientLabel} 请求准入`} data-confirm-label={`停用 ${control.clientLabel}`} data-variant="destructive"/></form>;
 }
-export function AddAccountView({ control }: { readonly control: AddAccountControl }) {
+export function AddAccountView(_: { readonly control: AddAccountControl }) {
   const enhanced = useEnhanced();
   const [kind, setKind] = useState<CapabilitySource>(CAPABILITY_SOURCES[0]!);
   return (
@@ -90,7 +90,6 @@ export function AddAccountView({ control }: { readonly control: AddAccountContro
       </RadioGroup> : <p className="caption">选择下面的连接类型，填写名称后添加。</p>}
       {CAPABILITY_SOURCES.map(source => <form key={source} className={`board-form add-${source}`} method="post" action="/admin/ui/credentials" aria-label={`添加 ${capabilitySourceLabel(source)} 连接`} autoComplete="off" data-dashboard-draft="credential">
         {!enhanced ? <h3>{capabilitySourceLabel(source)}</h3> : null}
-        <ReturnFields query={control.query} page={control.page} />
         <input type="hidden" name="capability_source" value={source} />
         <Label>名称 <Input name="label" required autoComplete="off" placeholder="团队或负责人" /></Label>
         <Button type="submit">添加上游连接</Button>

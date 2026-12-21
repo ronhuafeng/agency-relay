@@ -16,12 +16,13 @@ test("paused connection keeps comparable dates and maintenance actions aligned, 
   worker.setBoundCredentialAdmission("paused");
   await page.setViewportSize({width:857, height:820});
   await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
-  const management = page.getByRole("region", {name:"连接管理", exact:true});
-  await expect(management.getByText("已暂停", {exact:true})).toBeVisible();
+  const management = page.locator('[data-credential-detail="chatgpt:fixture-codex"] .connection-head');
+  await expect(management.locator(".connection-status [data-credential-admission]")).toBeVisible();
   const refresh = management.getByRole("button", {name:"刷新连接", exact:true});
   const reconnect = management.getByRole("button", {name:"重新连接", exact:true});
-  const impact = management.getByRole("region", {name:"停用影响"});
-  await expect(impact.getByRole("button", {name:"断开", exact:true})).toBeDisabled();
+  const impact = page.getByRole("region", {name:"影响", exact:true});
+  // Disconnect sits with the connection's facts, after the impact that blocks it.
+  await expect(page.getByRole("region", {name:"连接信息", exact:true}).getByRole("button", {name:"断开", exact:true})).toBeDisabled();
   const block = impact.locator("[data-retirement-block]");
   await expect(block).toHaveAttribute("data-live-keys", /^[1-9]\d*$/);
   await expect(block).toHaveAttribute("data-default-connections", /^[1-9]\d*$/);
@@ -53,6 +54,8 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await page.goto('/admin?view=credentials');
     const form = page.locator('#default-grok');
     const save = page.getByRole('button', {name: '保存 Grok 默认连接', exact: true});
+    // Each service's change form is disclosed in its own row.
+    await page.locator('[data-default-surface="grok"] summary').click();
     const saveGeometry = await save.evaluate(button => {
       const text = document.createRange(); text.selectNodeContents(button);
       const box = button.getBoundingClientRect();
@@ -78,7 +81,8 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     expect(worker.credentialDefaults().every(row => row.credential_id === 'task-old')).toBe(true);
     await submit(page, form, save, script, '保存');
     await expect(page.locator('[data-mutation-flash="credential_default"]')).toHaveAttribute('data-surface-grant', 'surface:grok');
-    await expect(page.getByRole("combobox", {name:"xAI API 新密钥默认连接"})).toBeVisible();
+    await expect(page.locator('[data-default-surface="grok"] a[href*="credential="]')).toHaveAttribute('href', /credential=grok%3Atask-new/);
+    await expect(page.locator('[data-default-surface="xai"] a[href*="credential="]')).toHaveAttribute('href', /credential=grok%3Atask-old/);
     expect(worker.credentialBindings()).toEqual(before);
     expect(worker.credentialDefaults()).toEqual([
       {surface_grant: 'surface:grok', credential_id: 'task-new'},
@@ -92,7 +96,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     const before = worker.credentialBindings();
     await page.goto('/admin?view=credentials&credential=grok%3Atask-old');
     const migration = page.locator('[data-action="credential-migrate"]');
-    if (script) await page.getByRole('button', {name:'迁移绑定与默认连接',exact:true}).click();
+    await page.locator('[data-credential-migration-heading]').click();
     await migration.getByRole('combobox', {name: '替代连接', exact: true}).selectOption('task-new');
     await migration.locator('input[name="key_ids"][value="task-move"]').check();
     await migration.locator('input[name="default_surfaces"][value="grok"]').check();
@@ -121,7 +125,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
 
     // Use the provided read boundary; do not reload the native POST response.
     await page.locator('[data-mutation-flash="credential_migrated"]').getByRole('link', {name: '查看当前连接', exact: true}).click();
-    if (script) await page.getByRole('button', {name:'迁移绑定与默认连接',exact:true}).click();
+    await page.locator('[data-credential-migration-heading]').click();
     await migration.getByRole('combobox', {name: '替代连接', exact: true}).selectOption('task-new');
     await migration.locator('input[name="key_ids"][value="task-keep"]').check();
     await migration.locator('input[name="default_surfaces"][value="xai"]').check();

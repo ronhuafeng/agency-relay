@@ -1,0 +1,147 @@
+import type { CredentialRow } from "../auth/credentials";
+import { surfaceSource, type CapabilitySource } from "../auth/credential-policy";
+import { CATALOG_OPERATIONS } from "../catalog/catalog";
+import { readConnectionTest, type ConnectionTest } from "../catalog/records";
+import { policySnapshot, type Policy } from "../egress/settings";
+import type { UpstreamEgress } from "../plans/upstreams";
+import { catalog } from "../verification/catalog";
+import { readConnectionAttention, readServiceAttention, type AttentionItem } from "./attention";
+import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
+import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from "./timeline-data";
+
+/**
+ * What the connection pages say beside each shared connection's own row: whether it is serving
+ * (its conditions, latest successful request and latest connection test) and whom it affects
+ * (bound keys and accounts, the services it is the new-key default for, accounts with xAI access).
+ */
+
+/** A probe that has not finished after this long is reported as timed out, as the test service does. */
+const RUNNING_MS = 15_000;
+
+/** The services a connection of this source serves. */
+export function connectionServices(source: CapabilitySource): ProductAccessId[] {
+  return (Object.keys(PRODUCT_ACCESS) as ProductAccessId[]).filter(id => surfaceSource(PRODUCT_ACCESS[id].grant) === source);
+}
+
+/** Where a connection test of this source reads now: each service's free model list, through its current egress. */
+function testTargets(policy: Policy, source: CapabilitySource): Array<{ egress: UpstreamEgress; revision: string }> {
+  return catalog(policy).flatMap(item => item.id.endsWith(".models") && item.route?.scenario && surfaceSource(item.route.grant) === source
+    ? [{ egress: item.egress, revision: item.route.revision }] : []);
+}
+
+export interface ConnectionTestFact {
+  at: string;
+  /** `running` while the probe is in flight; otherwise the recorded outcome (`success`, `denied`, …). */
+  outcome: string;
+  status: number | null;
+  /** Whether the test still speaks for the connection: same generation, egress and route revision. */
+  current: boolean;
+}
+
+function testFact(test: ConnectionTest | null, credential: Pick<CredentialRow, "updated_at" | "capability_source">, policy: Policy, now: Date): ConnectionTestFact | null {
+  if (!test) return null;
+  const outcome = test.finished === null ? Date.parse(test.at) > now.getTime() - RUNNING_MS ? "running" : "timeout" : test.outcome;
+  // A shared connection's generation is its row's last update, as the test service records it.
+  const current = test.generation === credential.updated_at
+    && testTargets(policy, credential.capability_source).some(target => target.revision === test.revision && target.egress === test.egress);
+  return { at: test.at, outcome, status: test.status, current };
+}
+
+export interface ConnectionSummary {
+  /** Unrevoked keys bound to the connection, and their distinct accounts. */
+  keys: number;
+  users: number;
+  lastOk: string | null;
+  test: ConnectionTestFact | null;
+  /** The attention conditions that hold for it now. */
+  conditions: AttentionItem[];
+}
+
+export interface ConnectionListFacts {
+  connections: Readonly<Record<string, ConnectionSummary>>;
+  /** Services whose new-key default cannot serve. */
+  unservedDefaults: readonly string[];
+}
+
+export async function loadConnectionList(env: Env, credentials: readonly CredentialRow[], now: Date): Promise<ConnectionListFacts> {
+  const [connections, services] = await Promise.all([summaries(env, credentials, now), readServiceAttention(env)]);
+  return { connections, unservedDefaults: services.flatMap(item => item.object.type === "service" ? [item.object.id] : []) };
+}
+
+async function summaries(env: Env, credentials: readonly CredentialRow[], now: Date): Promise<Record<string, ConnectionSummary>> {
+  const ids = JSON.stringify(credentials.map(credential => credential.id));
+  const [rows, attention, policy, tests] = await Promise.all([
+    env.DB.prepare(`SELECT c.id,
+        (SELECT COUNT(DISTINCT k.id) FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
+          WHERE b.credential_id = c.id AND k.status = 'active') AS keys,
+        (SELECT COUNT(DISTINCT k.user_id) FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
+          WHERE b.credential_id = c.id AND k.status = 'active') AS users,
+        (SELECT r.created_at FROM request_audit r WHERE r.credential_id = c.id AND r.status = 'ok' AND r.is_probe = 0
+          ORDER BY r.created_at DESC LIMIT 1) AS last_ok
+      FROM credentials c WHERE c.id IN (SELECT value FROM json_each(?))`).bind(ids)
+      .all<{ id: string; keys: number; users: number; last_ok: string | null }>(),
+    readConnectionAttention(env, now),
+    policySnapshot(env.DB, true),
+    Promise.all(credentials.map(credential => readConnectionTest(env, credential.id)))
+  ]);
+  const connections: Record<string, ConnectionSummary> = {};
+  credentials.forEach((credential, index) => {
+    const row = rows.results.find(candidate => candidate.id === credential.id);
+    connections[credential.id] = {
+      keys: row?.keys ?? 0, users: row?.users ?? 0, lastOk: row?.last_ok ?? null,
+      test: testFact(tests[index] ?? null, credential, policy, now),
+      conditions: attention.filter(item => item.object.type === "credential" && item.object.id === credential.id)
+    };
+  });
+  return connections;
+}
+
+export interface ConnectionDetailFacts {
+  summary: ConnectionSummary;
+  /** Accounts behind the bound keys, by kind. */
+  accounts: { members: number; services: number };
+  /** For a Grok connection: the accounts granted xAI access through it. */
+  xaiAccounts: Array<{ id: string; label: string }> | null;
+  /** Connected operations a shared connection of this source can serve, per service. */
+  operations: Array<{ service: ProductAccessId; count: number }>;
+  /** Where the connection test reads, or null when this source has no test. */
+  testTarget: { egress: UpstreamEgress } | null;
+  /** Whether the viewer holds an active key bound to the connection, which the test service requires. */
+  testable: boolean;
+  created: { at: string; actor: string | null };
+  timeline: TimelinePageModel;
+}
+
+export async function loadConnectionDetail(env: Env, credential: CredentialRow, viewerId: string | null, now: Date): Promise<ConnectionDetailFacts> {
+  const id = credential.id;
+  const [connections, accounts, xai, testable, created, timeline, policy] = await Promise.all([
+    summaries(env, [credential], now),
+    env.DB.prepare(`SELECT COALESCE(SUM(u.account_kind = 'human'), 0) AS members, COALESCE(SUM(u.account_kind = 'service'), 0) AS services
+      FROM users u WHERE u.id IN (SELECT k.user_id FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
+        WHERE b.credential_id = ? AND k.status = 'active')`).bind(id).first<{ members: number; services: number }>(),
+    credential.capability_source === "grok"
+      ? env.DB.prepare(`SELECT u.id, COALESCE(NULLIF(u.display_name, ''), u.email, u.id) AS label FROM xai_connection_access g JOIN users u ON u.id = g.user_id
+          WHERE g.credential_id = ? AND g.granted = 1 ORDER BY label, u.id`).bind(id).all<{ id: string; label: string }>().then(result => result.results)
+      : null,
+    viewerId ? env.DB.prepare(`SELECT 1 AS ok FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
+      WHERE b.credential_id = ? AND k.user_id = ? AND k.status = 'active' LIMIT 1`).bind(id, viewerId).first<{ ok: number }>() : null,
+    env.DB.prepare(`SELECT x.at, COALESCE(NULLIF(u.display_name, ''), u.email, x.actor_email) AS actor
+      FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id LEFT JOIN users u ON u.id = x.actor_user_id
+      WHERE s.subject_type = 'credential' AND s.subject_id = ? AND x.action IN ('credential.chatgpt_create', 'credential.grok_create')
+      ORDER BY s.at ASC LIMIT 1`).bind(id).first<{ at: string; actor: string | null }>(),
+    loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT }, now),
+    policySnapshot(env.DB, true)
+  ]);
+  const target = testTargets(policy, credential.capability_source)[0];
+  return {
+    summary: connections[id]!,
+    accounts: { members: accounts?.members ?? 0, services: accounts?.services ?? 0 },
+    xaiAccounts: xai,
+    operations: connectionServices(credential.capability_source).map(service => ({ service,
+      count: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === service && !operation.personalOnly).length })),
+    testTarget: target ? { egress: target.egress } : null,
+    testable: Boolean(testable),
+    created: { at: created?.at ?? credential.created_at, actor: created?.actor ?? null },
+    timeline
+  };
+}

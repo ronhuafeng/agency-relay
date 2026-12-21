@@ -106,6 +106,16 @@ export function initializeCredentialStatus(): () => void {
     const detail = item.querySelector<HTMLElement>("[data-credential-status]");
     if (detail) detail.textContent = status.statusLabel;
   };
+  // A state word repeats its tone in color and glyph; the page's template holds each tone's glyph.
+  const updateStateWord = (label: HTMLElement, tone: StatusTone): void => {
+    const word = label.closest<HTMLElement>("[data-credential-tone]");
+    const next = tone === "neutral" ? "no" : tone;
+    if (!word || word.dataset.tone === next) return;
+    word.dataset.tone = next;
+    const glyph = document.querySelector<HTMLTemplateElement>("template[data-state-glyphs]")?.content.querySelector(`[data-glyph="${next}"] svg`);
+    const icon = word.querySelector(":scope > svg");
+    if (glyph && icon) icon.replaceWith(glyph.cloneNode(true));
+  };
   const updateAdmission = (root: HTMLElement, status: CredentialStatus | undefined): void => {
     if (status) root.querySelectorAll<HTMLElement>("[data-credential-admission]").forEach(badge => { badge.hidden = status.admissionState !== "paused"; });
     root.querySelectorAll<HTMLFormElement>("form[data-credential-admission-form]").forEach(form => {
@@ -138,6 +148,7 @@ export function initializeCredentialStatus(): () => void {
         if (badge.textContent !== status.statusLabel) badge.textContent = status.statusLabel;
         badge.classList.remove(...tones.map(tone => `tone-${tone}`));
         badge.classList.add(`tone-${status.tone}`);
+        updateStateWord(badge, status.tone);
       });
       if (!authorizing) {
         root.querySelectorAll<HTMLElement>("[data-credential-expiry]").forEach(row => {

@@ -23,8 +23,9 @@ const reauthHint = status("reauth_required").hint!;
 const model = (credentials = [status(), status("active", "grok:shared-id")], actorId = "actor-A") => ({actorId, credentials, revision: "metadata-1"});
 const row = (key: string, id: string) => `<article id="${id}" data-credential-key="${key}"><span data-credential-status class="account-state tone-ok">已连接</span></article>`;
 const detail = `<section id="detail" data-credential-key="chatgpt:shared-id" data-mgmt-state="active">
-  <span data-credential-status class="credential-status-meta tone-ok">已连接</span>
-  <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id&amp;q=Synthetic">查看当前连接</a>
+  <template data-state-glyphs><span data-glyph="ok"><svg data-glyph-mark="ok"></svg></span><span data-glyph="bad"><svg data-glyph-mark="bad"></svg></span></template>
+  <span class="state-word" data-tone="ok" data-credential-tone><svg data-glyph-mark="ok"></svg><span data-credential-status class="tone-ok">已连接</span></span>
+  <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id&amp;page=2">查看当前连接</a>
   <form data-credential-refresh method="post" action="/admin/ui/credentials/shared-id/refresh"><input type="hidden" name="confirm" value="1"><button type="submit">刷新连接</button></form>
   <form data-dashboard-draft="unrelated"><input name="label" value="unfinished"><button type="submit" disabled>Locked action</button></form>
 </section>`;
@@ -59,9 +60,12 @@ it("reads after connection and invalidation, updating exact provider-qualified p
   for (const id of ["index", "home", "detail"]) expect(element(`#${id} [data-credential-status]`, HTMLElement).textContent).toBe(reauthLabel);
   expect(element("#other [data-credential-status]", HTMLElement).textContent).toBe("已连接");
   expect(badge().classList.contains("tone-bad")).toBe(true); expect(badge().classList.contains("tone-ok")).toBe(false);
+  // The state word takes the new tone and its glyph, one glyph only.
+  const word = element("#detail [data-credential-tone]", HTMLElement);
+  expect(word.dataset.tone).toBe("bad"); expect([...word.querySelectorAll(":scope > svg")].map(svg => svg.getAttribute("data-glyph-mark"))).toEqual(["bad"]);
   expect(button().disabled).toBe(true); expect(element("#detail [data-credential-hint]", HTMLElement).textContent).toBe(reauthHint);
   const link = element("[data-credential-read-current]", HTMLAnchorElement);
-  expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("credential=chatgpt%3Ashared-id&q=Synthetic");
+  expect(link.hidden).toBe(false); expect(link.getAttribute("href")).toContain("credential=chatgpt%3Ashared-id&page=2");
   expect(fetchMock).toHaveBeenCalledWith("/admin/credential-status", expect.objectContaining({credentials: "same-origin", cache: "no-store", redirect: "error", headers: {Accept: "application/json"}}));
   expect(fetchMock.mock.calls.every(call => call[1].method === undefined)).toBe(true);
 });

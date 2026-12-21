@@ -285,9 +285,10 @@ describe('task-oriented console layouts',()=>{
     seedCredential(f.db,{id:'layout-grok',capability_source:'grok',label:'Display only',at});
     setDefaultCredential(f.db,'surface:xai','layout-grok',at);
     const doc=await f.open('/admin?view=credentials');
-    expect(doc.querySelector('[data-credential-key="chatgpt:layout-account"] .account-identity')?.textContent).toContain('默认：Codex');
-    expect(doc.querySelector('[data-credential-key="grok:layout-grok"] .account-identity')?.textContent).toContain('默认：xAI API');
-    expect(doc.querySelector('[data-credential-key="grok:layout-grok"] .account-identity')?.textContent).not.toContain('默认：Codex');
+    const defaultHref=(surface:string)=>doc.querySelector(`[data-default-surface="${surface}"] a[href*="credential="]`)?.getAttribute('href')??null;
+    expect(defaultHref('chatgpt')).toContain('credential=chatgpt%3Alayout-account');
+    expect(defaultHref('xai')).toContain('credential=grok%3Alayout-grok');
+    expect(defaultHref('grok')).toBeNull();
   });
   it('separates a key’s original binding from account, quota and explicit xAI permission when replacing',async()=>{
     const f=fixture();
@@ -419,10 +420,10 @@ it('shows connection ids on demand and separates identical labels',async()=>{
   const {open,db}=fixture();
   const path='/admin?view=credentials&credential=chatgpt%3Alayout-account';
   const single=await open(path);
-  expect(single.querySelector('.account-identity')?.textContent).not.toContain('layout-account');
-  expect(single.querySelector('#connection-identifier code')?.textContent).toBe('layout-account');
+  expect(single.querySelector('#connection-title')?.textContent).not.toContain('layout-account');
+  expect(single.querySelector('.fact-list code')?.textContent).toBe('layout-account');
   seedCredential(db,{id:'another-sample',label:'Display only',at:'t'});
-  const rows=[...(await open(path)).querySelectorAll('.account-identity')].map(row=>row.textContent);
+  const rows=[...(await open('/admin?view=credentials')).querySelectorAll('tr[data-credential-key] td:first-child')].map(row=>row.textContent);
   expect(rows).toHaveLength(2);
   expect(new Set(rows).size).toBe(2);
 });

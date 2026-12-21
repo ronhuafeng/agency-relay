@@ -1,0 +1,119 @@
+/* 上游连接: the connection list with each service's new-key default, and one connection's page
+   (state and actions, usage, impact and facts beside its timeline). Shared geometry comes from
+   object-pages.css; this file owns only what these two pages add. */
+
+.connections .two-line { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); min-width:0; }
+.connections .two-line>* { min-width:0; overflow-wrap:anywhere; }
+.connections .caption { font:var(--typography-caption); }
+.connections :is(td,dd,li,p)>a:not(.text-link,[data-slot=button]),.connections .two-line>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+
+/* The list: the intro beside the one creation action. */
+.connections-intro { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-compact) var(--space-content); max-width:1128px; margin-bottom:var(--space-compact); }
+.connections-intro .page-intro { margin:0; }
+
+.connection-table { table-layout:fixed; min-width:760px; }
+.connection-table :is(th,td) { padding:var(--space-compact); vertical-align:top; border-bottom:1px solid var(--color-line-soft); }
+.connection-table th { padding-block:var(--space-related); background:var(--color-secondary); color:var(--color-muted-foreground); font:var(--typography-caption); }
+.connection-table :is(th,td):first-child { padding-left:var(--space-section); width:24%; }
+.connection-table :is(th,td):last-child { padding-right:var(--space-section); }
+.connection-table :is(th,td):nth-child(2) { width:20%; }
+.connection-table :is(th,td):nth-child(3) { width:12%; }
+.connection-table tbody tr:last-child td { border-bottom:0; }
+
+/* New-key defaults: one row per service, its change form disclosed in place. */
+.connection-defaults { list-style:none; margin:0; padding:0; }
+.connection-defaults>li { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,4fr) minmax(0,3fr) minmax(0,2fr); align-items:center; gap:var(--space-related) var(--space-content); min-height:56px; padding:var(--space-related) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.connection-defaults>li:first-child { border-top:0; }
+.connection-defaults>.connection-defaults-head { min-height:0; background:var(--color-secondary); color:var(--color-muted-foreground); font:var(--typography-caption); }
+.connection-default-change { justify-self:end; min-width:0; }
+.connection-default-change>summary { display:inline-flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); font-weight:var(--typography-label-font-weight); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:4px; cursor:pointer; list-style:none; }
+.connection-default-change>summary::-webkit-details-marker { display:none; }
+.connection-default-change[open] { grid-column:1/-1; justify-self:stretch; }
+.connection-default-change[open]>summary { margin-left:auto; display:flex; width:max-content; }
+.connection-default-change>form { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:var(--space-related) var(--space-compact); padding-top:var(--space-related); }
+.connection-default-change>form>:is(label,.caption,.confirmation-prompt) { grid-column:1/-1; }
+.connection-default-change [data-slot=native-select-wrapper] { width:100%; }
+
+.connection-note { display:flex; gap:var(--space-related); margin:0; padding:var(--space-compact) var(--space-section); background:var(--color-secondary); border-top:1px solid var(--color-line-soft); }
+.connection-note>.ui-icon { flex:none; width:16px; height:16px; margin-top:var(--space-micro); color:var(--color-warn); }
+.connection-note:last-child { border-radius:0 0 var(--rounded-container) var(--rounded-container); }
+
+/* One connection. */
+.connection-crumb { display:flex; align-items:center; gap:var(--space-control); margin-bottom:var(--space-related); color:var(--color-muted-foreground); }
+.connection-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.connection-crumb .ui-icon { width:16px; height:16px; }
+.connection-crumb>span { min-width:0; overflow-wrap:anywhere; }
+/* The side column (impact, facts) comes first in reading order and sits to the right of the timeline. */
+.connection-page .page-grid { grid-auto-flow:row dense; }
+.connection-page .page-grid>.connection-side { grid-column:9/span 4; }
+.connection-page .page-grid>.connection-main { grid-column:1/span 8; }
+.connection-page .page-grid>.span-12>.sheet { min-width:0; }
+
+.connection-object { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:var(--space-content) var(--space-wide); padding:var(--space-section); }
+.connection-identity { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
+.connection-identity :is(h2,p,dl) { margin:0; }
+.connection-identity h2 { font:var(--typography-page-title); overflow-wrap:anywhere; }
+.connection-status { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-compact); }
+.connection-hint { color:var(--color-muted-foreground); }
+.connection-reason { color:var(--color-foreground); }
+.connection-dates { display:flex; flex-wrap:wrap; gap:var(--space-micro) var(--space-content); font:var(--typography-caption); color:var(--color-muted-foreground); }
+.connection-dates>div { display:flex; gap:var(--space-control); }
+.connection-dates dd { margin:0; color:var(--color-foreground); font-variant-numeric:tabular-nums; }
+.connection-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
+.connection-actions>.inline-form { width:auto; margin:0; padding:0; }
+
+/* A labelled row under the object: whether it takes requests, and its latest test. */
+.connection-row { display:grid; grid-template-columns:128px minmax(0,1fr) auto; align-items:center; gap:var(--space-related) var(--space-content); margin:0; padding:var(--space-compact) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.connection-row-label { display:flex; white-space:nowrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
+.connection-row-value { grid-column:2/-1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); min-width:0; }
+.connection-row>:is(p,.confirmation-prompt,a) { grid-column:2/-1; margin:0; }
+.connection-row>p:empty { display:none; }
+.connection-authorizing { border-top:1px solid var(--color-line-soft); }
+.connection-authorizing>p { margin:0; }
+.connection-authorizing>.connection-actions { justify-content:flex-start; }
+.connection-authorizing .board-form { padding:0; max-width:640px; }
+
+/* Usage of a ChatGPT connection: today's state, then its rules. */
+.daily-usage-state>p { margin:0; }
+.daily-usage-rules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:var(--space-wide); padding:var(--space-content) var(--space-section) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.daily-usage-rules .board-form { padding:0; }
+.daily-usage-rules>* { align-content:start; }
+.daily-usage-legend { margin:0; padding:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+.account-snapshot .account-grid { padding:var(--space-content) var(--space-section) var(--space-section); }
+
+/* Impact: what it serves, then how to move it before disconnecting. */
+.connection-side .value-rows>li>.ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
+.connection-names { overflow-wrap:anywhere; }
+.connection-exit { border-top:1px solid var(--color-line-soft); }
+.connection-exit p { margin:0; }
+.connection-exit .board-form { padding:0; }
+.connection-migration>summary { display:flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); font-weight:var(--typography-label-font-weight); cursor:pointer; }
+.connection-migration>form { display:grid; gap:var(--space-compact); padding-top:var(--space-related); }
+.connection-migration fieldset { min-width:0; margin:0; padding:var(--space-compact); border:1px solid var(--color-line-soft); border-radius:var(--rounded-control); }
+.connection-migration legend { font-weight:var(--typography-label-font-weight); }
+.connection-migration [data-slot=native-select-wrapper] { width:100%; }
+.connection-choice { display:flex; align-items:center; gap:var(--space-compact); min-height:var(--control-target); overflow-wrap:anywhere; cursor:pointer; }
+.connection-choice input { flex:none; width:var(--space-content); height:var(--space-content); accent-color:var(--color-primary); }
+.connection-side .sheet-foot>.inline-form { width:auto; margin:0; padding:0; }
+.connection-side .sheet-foot>.caption { flex:1 1 160px; }
+.connection-disconnect:not(:disabled) { color:var(--color-destructive); }
+.connection-create { max-width:720px; }
+.connection-create .add-account { padding:0; border:0; }
+
+@container console-main (max-width:900px) {
+  .connection-page .page-grid>:is(.connection-side,.connection-main) { grid-column:1/-1; }
+  .connection-object { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
+  .connection-actions { justify-content:flex-start; }
+  .connection-actions>:is(.inline-form,[data-slot=button]) { flex:1 1 auto; }
+  .connection-actions>.inline-form [data-slot=button] { width:100%; }
+  .connection-row { grid-template-columns:minmax(0,1fr); padding-inline:var(--space-content); }
+  .connection-row-value,.connection-row>:is(p,.confirmation-prompt,a) { grid-column:1; }
+  .connection-defaults>li { grid-template-columns:minmax(0,1fr) auto; padding-inline:var(--space-content); }
+  .connection-defaults>.connection-defaults-head { display:none; }
+  .connection-defaults>li>strong { grid-column:1/-1; }
+  .connection-default-change { grid-column:1/-1; justify-self:start; }
+  .connection-default-change[open]>summary { margin-left:0; }
+  .connection-note { padding-inline:var(--space-content); }
+  .daily-usage-rules { grid-template-columns:minmax(0,1fr); padding-inline:var(--space-content); }
+  .account-snapshot .account-grid { padding-inline:var(--space-content); }
+}

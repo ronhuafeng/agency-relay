@@ -34,7 +34,7 @@ describe("typed console controls", () => {
     const data = new FormData(element("form", HTMLFormElement)); expect(data.getAll("surfaces")).toEqual(["codex"]); expect(data.get("expires_at")).toBe(""); expect(element("select", HTMLSelectElement).getAttribute("aria-hidden")).toBe(null);
   });
   it("identifies both provider choices before script enhancement", () => {
-    document.body.innerHTML = renderToString(createElement(AddAccountView, {control: {query: "", page: "1"}}));
+    document.body.innerHTML = renderToString(createElement(AddAccountView, {control: {}}));
     const chatgpt = element('form[aria-label="添加 ChatGPT 连接"]', HTMLFormElement);
     const grok = element('form[aria-label="添加 Grok 连接"]', HTMLFormElement);
     expect(chatgpt.querySelector('h3')?.textContent).toBe("ChatGPT");

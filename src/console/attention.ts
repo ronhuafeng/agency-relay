@@ -99,6 +99,16 @@ export async function readAttention(env: Env, viewer: AttentionViewer, now: Date
   };
 }
 
+/** An administrator's view of the shared connections' conditions, for the connection pages. */
+export async function readConnectionAttention(env: Env, now: Date): Promise<AttentionItem[]> {
+  return (await connectionItems(env, null, now)).items;
+}
+
+/** The services whose new-key default cannot serve, for the connection list. */
+export async function readServiceAttention(env: Env): Promise<AttentionItem[]> {
+  return (await serviceItems(env)).items;
+}
+
 interface CredentialRow {
   id: string; label: string; kind: "shared" | "personal"; capability_source: CapabilitySource; status: CredentialStatus; admission_state: "enabled" | "paused";
   expires_at: string | null; updated_at: string; refresh_event: string | null;

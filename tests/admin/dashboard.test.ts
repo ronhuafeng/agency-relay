@@ -854,7 +854,7 @@ describe("Dashboard", () => {
     const env = emptyEnv();
     for (const [view, markers] of [
       ["routes", ['data-view-role="routes"', 'data-routes-grouped="upstream"']],
-      ["credentials", ['data-view-role="credentials"', 'class="account-list"', "添加上游连接"]],
+      ["credentials", ['data-view-role="credentials"', 'id="credentials-list"', "添加上游连接"]],
       [
         "people",
         [
