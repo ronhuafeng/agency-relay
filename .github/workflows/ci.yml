@@ -99,14 +99,29 @@ jobs:
           done
           node --input-type=module -e 'import fs from "node:fs"; const result=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/health.json")); if(result.ok!==true) throw Error("Bundle health failed");'
           pnpm exec tsx scripts/candidate-artifact.ts verify
-  browser:
+  # Both engines run the complete suite. The shard counts keep the slowest shard job
+  # near four minutes with setup; the reusable workflow partitions the suite by count.
+  chromium:
+    name: browser
     needs: build
     uses: ./.github/workflows/console-browser.yml
     with:
       artifact_id: ${{ needs.build.outputs.artifact_id }}
+      project: chromium
+      name: Chromium browser contracts
+      shards: "[1, 2, 3]"
+  webkit:
+    name: browser
+    needs: build
+    uses: ./.github/workflows/console-browser.yml
+    with:
+      artifact_id: ${{ needs.build.outputs.artifact_id }}
+      project: webkit
+      name: WebKit cross-engine contracts
+      shards: "[1, 2, 3, 4, 5, 6]"
   release:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: [build, source-integrity, design-enforcement, runtime-contracts, browser]
+    needs: [build, source-integrity, design-enforcement, runtime-contracts, chromium, webkit]
     uses: ./.github/workflows/release.yml
     with:
       artifact_id: ${{ needs.build.outputs.artifact_id }}
