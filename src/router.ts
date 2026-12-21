@@ -139,12 +139,13 @@ export function handleScheduled(
 ): void {
   if (controller.cron === IDENTITY_VERSION_CRON) {
     const adoption = adoptIdentityVersions(env, deps.fetch)
-      .then((result) => {
-        console.log(JSON.stringify({
-          trigger: "scheduled_identity_version",
+      .then((channels) => {
+        const failed = Object.values(channels).some((channel) => channel.result === "read_failed");
+        (failed ? console.error : console.log)(JSON.stringify({
+          trigger: failed ? "scheduled_identity_version_failed" : "scheduled_identity_version",
           cron: controller.cron,
           scheduled_time: new Date(controller.scheduledTime).toISOString(),
-          ...result
+          channels
         }));
       })
       .catch(() => {
