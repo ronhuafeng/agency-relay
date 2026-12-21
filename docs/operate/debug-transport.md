@@ -10,24 +10,48 @@ For an ordinary member, expose only their own service/key state and sanitized re
 
 ## Console document reads
 
-For a failed console document, match its displayed request ID or
-`x-request-id` header to `request_id` in Workers Logs. Relay generates this
-reference independently of caller input. Read `stage`, `view`, `error_category`
-and `retried`. The log excludes account identifiers, query values and exception
-text.
+Every console document GET, organization or personal and whatever its `Accept`
+header, is one bounded read. For a failed document, match its displayed request
+ID or `x-request-id` header to `request_id` in Workers Logs. Relay generates this
+reference independently of caller input. Read `stage`, `view`, `error_category`,
+`error_kind` and `retried`. `view` is an organization view, `me:<view>` for a
+personal page, or `personal` before the personal address is parsed. The log
+excludes account identifiers, query values and exception text.
 
-- `console_read_failed` covers failures outside the verified view, including
-  `initial_session`, `dispatch` and `final_authority`. The private response is
-  withheld. A 503 with `X-Console-Authority: unverified` clears retained private
-  state and offers a fresh GET.
-- `admin_dashboard_read_failed` distinguishes the view read from rendering.
-  A successful final authority check permits the console shell and a retry
-  link for the same filters.
+- `console_read_failed` covers failures outside the organization view read:
+  `initial_session` (the session and, for a service page, its delegation),
+  `dispatch`, `final_authority`, and the `view` read of a personal page. After a
+  failed authority read the private response is withheld: a 503 with
+  `X-Console-Authority: unverified` clears retained private state and offers a
+  fresh GET. A failed personal view keeps the personal shell and a retry link.
+- `admin_dashboard_read_failed` distinguishes the organization view read from
+  rendering. A successful final authority check permits the console shell and a
+  retry link for the same filters.
 - `console_read_retry` records one additional attempt for a transient storage
-  error. One budget covers the initial session check, selected local reports
-  (request history, management records, service routes and allowance policy)
-  and the final authority check. The retry excludes provider operations,
-  write handlers and rendering. Each authority check uses its current time.
+  error (`error_category: transient_storage`). One budget covers the initial
+  session check, the view read and the final authority check. The view is
+  retried only when it reads D1 alone: not the credentials view (provider
+  snapshot), the runtime and personal integrations views (Durable Object), a
+  page shown after a write, or an organization task. The retry excludes provider
+  operations, write handlers and rendering. Each authority check uses its
+  current time.
+
+`error_kind` is derived from the exception without copying it:
+
+| `error_kind` | Exception | `error_category` |
+| --- | --- | --- |
+| `d1_overloaded` | D1 rejected queued work (`D1 DB is overloaded. Too many requests queued.` / `Requests queued for too long.`) | `transient_storage` |
+| `d1_storage_reset` | D1's object was reset or unreachable (code update, startup, storage timeout, remote node, replica) | `transient_storage` |
+| `connection_lost` | `Network connection lost.` | `transient_storage` |
+| `sqlite_busy` | `SQLITE_BUSY` or a locked database | `transient_storage` |
+| `d1_schema` | No such table or column | `schema_unavailable` |
+| `d1_resource_limit` | D1 memory, CPU, 10-second resource window, response or storage size limit | `database_error` |
+| `sqlite_constraint` | A constraint failed | `database_error` |
+| `d1_error` | Any other `D1_*` or `SQLITE_*` error | `database_error` |
+| `durable_object_error` | Another Durable Object error, or a platform error marked overloaded, remote or retryable | `read_failed` |
+| `timeout` | A timeout | `read_failed` |
+| `program_error` | `TypeError`, `RangeError`, `ReferenceError` or `SyntaxError` | `read_failed` |
+| `unknown` | Anything else | `read_failed` |
 
 A retry event alone does not establish that a read succeeded. Use the response
 and any failure with the same reference to identify the outcome.
@@ -61,7 +85,10 @@ tokens, user identifiers and provider response text.
 
 For an unexpected Worker request failure, look up the response's `x-relay-error-id` in
 `internal_error_redacted.error_id`. The Worker generates this reference independently
-of the client request ID. The event contains the error category and stage.
+of the client request ID. The event contains the error category, stage and
+`error_kind` (the table in [Console document reads](#console-document-reads)).
+`request_accounting_failed` carries the same `error_kind` for a terminal outcome
+whose accounting did not commit.
 
 ## Codex 502 and transport
 

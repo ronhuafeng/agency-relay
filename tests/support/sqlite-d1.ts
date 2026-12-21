@@ -8,8 +8,10 @@ export interface TestD1 {
    * From now on every read (a SELECT or WITH statement) that names `table` after FROM or JOIN
    * rejects when it executes, as an unavailable D1 read does. Writes keep working. A test asserts
    * `fired` so an injection that no longer matches the code under test fails instead of passing.
+   * `message` replaces the synthetic error text (for example a D1 platform error); `times`
+   * restores reads after that many failures.
    */
-  failReads(table: string): ReadFailure;
+  failReads(table: string, options?: { message?: string; times?: number }): ReadFailure;
   close(): void;
 }
 
@@ -45,11 +47,12 @@ export function createTestD1(options: {
   return {
     binding: new SqliteD1(sqlite, options, failures) as unknown as D1Database,
     sqlite,
-    failReads(table) {
+    failReads(table, options = {}) {
       const state: ReadFailureState = {
         table,
-        message: `Synthetic ${table} read failure`,
+        message: options.message ?? `Synthetic ${table} read failure`,
         fired: 0,
+        times: options.times ?? Infinity,
         reads: new RegExp(`^\\s*(?:SELECT|WITH)\\b[\\s\\S]*\\b(?:FROM|JOIN)\\s+${table}\\b`, "i"),
         restore: () => { failures.delete(state); }
       };
@@ -62,12 +65,13 @@ export function createTestD1(options: {
 
 interface ReadFailureState extends ReadFailure {
   fired: number;
+  readonly times: number;
   readonly reads: RegExp;
 }
 
 function failRead(failures: ReadonlySet<ReadFailureState>, sql: string): void {
   for (const failure of failures) {
-    if (failure.reads.test(sql)) {
+    if (failure.reads.test(sql) && failure.fired < failure.times) {
       failure.fired += 1;
       throw new Error(failure.message);
     }
@@ -97,7 +101,19 @@ class SqliteD1 {
     return new SqliteD1Statement(this.sqlite.prepare(sql), sql, this.hooks, this.failures);
   }
 
-  async batch(statements: SqliteD1Statement[]): Promise<unknown[]> {
+  /** D1 runs one batch at a time; a batch issued while another is open waits for it.
+   * An uncontended batch still starts synchronously, as before. */
+  private open: Promise<unknown> | null = null;
+
+  batch(statements: SqliteD1Statement[]): Promise<unknown[]> {
+    const run = this.open ? this.open.then(() => this.runBatch(statements)) : this.runBatch(statements);
+    const settled = run.then(() => undefined, () => undefined);
+    this.open = settled;
+    void settled.then(() => { if (this.open === settled) this.open = null; });
+    return run;
+  }
+
+  private async runBatch(statements: SqliteD1Statement[]): Promise<unknown[]> {
     this.hooks.onBatch?.();
     this.sqlite.exec("BEGIN IMMEDIATE");
     try {

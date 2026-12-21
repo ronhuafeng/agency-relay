@@ -21,7 +21,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | View or selection | Server read | Available decision |
 | --- | --- | --- |
 | `home` | `readMemberAccess`, personal `listDelegatedServices`, `readRuntimeMemberInstallations` and usable personal Codex connection presence | Choose a service, find a blocked prerequisite, inspect a recent request or switch responsibility. The tool summary has only ID, label and state. |
-| `keys`, optional `key` for detail or `client` for an editable creation choice and optional personal Codex `connection` | `readMemberAccess`, personal `readPersonalSubscriptions` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. Recheck the owner and availability. Never silently substitute another connection. |
+| `keys`, optional `key` for detail or `client` for an editable creation choice and optional personal Codex `connection` | `readMemberAccess`, personal `readActivePersonalConnections` | Inspect exact key, coverage, eligibility, replacement, history and personal connection choices. Recheck the owner and availability. Never silently substitute another connection. |
 | `keys&key=…&receipts=…`, optional `before` | `readKeyReceipts` | See the dated accounting result for one key. |
 | `setup`, optional `client` and `key` | Public templates. Only an explicit key reads `readMemberAccess` to validate scope and current bindings. | Generate a file locally for Codex CLI, Grok Build or xAI API. The held key stays in the browser. |
 | `credits` | `listSurfaceCreditStates` | Compare remaining credits, reset, source and consumption per service. |
@@ -42,7 +42,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | `credit-policy` | `listOrganizationCreditDefaults`, `dashboardCreditImpact` | Review scope before changing defaults. |
 | `requests` | `readRequestHistory`, `readCompletionTime` | Inspect filtered requests and the eligible duration sample. |
 | `usage` | Organization usage readers with shared credential breakdown | Compare by credential, user or model and export the same measurements. |
-| `routes` | `listExecutionPlans`, `queryRequestAttemptState` | Review supported routes and recent results. |
+| `routes` | `listExecutionPlans`, `queryRouteRecentOutcomes`, the egress policy | Review supported routes and recent results. |
 | `control-audit` | `readControlAudit` | Inspect management activity, optionally for one subject. |
 
 **Additional browser calls.** [Console HTTP](../../src/console/http.ts), [control HTTP](../../src/control/http.ts), [browser recovery](../../src/console/client/recovery.ts) and [credential updates](../../src/console/client/credential-status.ts) own these transports.

@@ -91,11 +91,14 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     let pending = credentials.get(key);
     if (!pending) {
       pending = read(async () => {
-        const meta = await env.DB.prepare("SELECT status, capability_source, kind, admission_state FROM credentials WHERE id = ? AND capability_source = ?")
-          .bind(id, source).first<CredentialMetadata>();
-        if (meta?.kind !== "personal") return meta;
-        const usable = await env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE credential_id=? AND owner_user_id=? AND client_id=?")
-          .bind(id,userId,CODEX_OAUTH.clientId).first();
+        // One statement: a personal connection is usable only by its owner's current client.
+        const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state,
+            kind = 'personal' AND EXISTS (SELECT 1 FROM usable_personal_codex_connections WHERE credential_id = c.id AND owner_user_id = ?3 AND client_id = ?4) AS usable
+          FROM credentials AS c WHERE id = ?1 AND capability_source = ?2`)
+          .bind(id, source, userId, CODEX_OAUTH.clientId).first<CredentialMetadata & {usable: number}>();
+        if (!row) return null;
+        const {usable, ...meta} = row;
+        if (meta.kind !== "personal") return meta;
         return usable ? meta : {...meta,status:"reauth_required"};
       });
       credentials.set(key, pending);

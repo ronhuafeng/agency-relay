@@ -578,8 +578,8 @@ export class RouterTestDatabase {
   }
 
   /** See TestD1.failReads. */
-  failReads(table: string): ReadFailure {
-    return this.testDb.failReads(table);
+  failReads(table: string, options?: { message?: string; times?: number }): ReadFailure {
+    return this.testDb.failReads(table, options);
   }
 
   forgetIdentityVersions(): void {

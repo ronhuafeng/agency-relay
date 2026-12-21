@@ -8,7 +8,7 @@ import { ConsoleNavigation } from "./ui/console-chrome";
 import { type PublicApiKey } from "../auth/api-keys";
 import { listSurfaceCreditStates } from "../auth/credits";
 import { readMemberAccess, type ReadFact } from "./member-access";
-import { readPersonalSubscriptions } from "../codex/personal-subscriptions";
+import { readActivePersonalConnections, readPersonalSubscriptions } from "../codex/personal-subscriptions";
 import { CODEX_OAUTH } from "../auth/oauth";
 import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./ui/pages/personal-subscriptions";
 import { MemberScope } from "./member-scope";
@@ -30,6 +30,7 @@ import {readRuntimeMemberInstallations} from "../runtime/installations";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authority";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
+import {ConsoleRead} from "./read-recovery";
 import {
   MemberHomePage,
   MemberDelegatedServices,
@@ -52,7 +53,11 @@ export async function memberConsoleResponse(input: {
   now: Date;
   requestId: string;
   runtimeRevoked?: boolean;
+  /** A document GET's bounded read. The caller then rechecks session authority and
+   * delegation once, after this response; without it this function rechecks them. */
+  read?: ConsoleRead;
 }): Promise<Response> {
+  const recheck = !input.read;
   const assertReadAuthority = () => assertConsoleReadAuthority(input.request, input.env, input.principal.id, input.principal.email, input.principal.role, input.principal.sessionEpoch, () => input.now);
   const location = parseMemberLocation(input.url, Boolean(input.service), input.now);
   if (location === "missing") return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
@@ -63,17 +68,23 @@ export async function memberConsoleResponse(input: {
     return html(400, input.requestId, createElement(ReadError, {errorCode: "invalid_range", title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, "usage", input.service);
   }
   const view = location.view;
+  const trace = input.read ?? new ConsoleRead(input.request.signal, `me:${view}`);
+  trace.view = `me:${view}`;
   if (location.receipts !== null) {
     const keyId = location.key!;
     const target = memberReceiptsHref(keyId, input.service?.id, location.receipts, location.before ?? undefined);
     let report: Awaited<ReturnType<typeof readKeyReceipts>>;
     try {
-      report = await readKeyReceipts(input.env, input.service?.id ?? input.principal.id, keyId, input.now, location.receipts === "recent" ? null : location.receipts, location.before);
-    } catch {
-      return html(503, input.requestId, createElement(MemberUnavailablePage, {retryUrl: target}), input.principal, view, input.service);
+      report = await trace.readOnly("view", () => readKeyReceipts(input.env, input.service?.id ?? input.principal.id, keyId, input.now, location.receipts === "recent" ? null : location.receipts, location.before));
+    } catch (error) {
+      trace.failure("console_read_failed", error);
+      return html(503, trace.id, createElement(MemberUnavailablePage, {retryUrl: target}), input.principal, view, input.service);
     }
-    if (input.service) await delegatedService(input.env, input.principal, input.service.id);
-    await assertReadAuthority();
+    trace.stage = "render";
+    if (recheck) {
+      if (input.service) await delegatedService(input.env, input.principal, input.service.id);
+      await assertReadAuthority();
+    }
     if (!report) return html(404, input.requestId, createElement(MemberMissingPage), input.principal, view, input.service);
     const revision = await consoleDataRevision({ target, report, actor: input.principal.id });
     return unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id) ??
@@ -83,10 +94,12 @@ export async function memberConsoleResponse(input: {
   const readUrl = memberLocationHref(view, {key: location.key, client: location.client, connection, range: trend?.key, q: search || null,
     installation: location.installation, section: location.section === "configuration" ? null : location.section, consent: location.consent}, input.service?.id);
   try {
-    const {body, data} = await renderView(input, location);
-    if(view==="setup" && location.key !== null || view==="integrations" || view==="credentials" || !input.service && (view==="home" || view==="keys")) await assertReadAuthority();
+    // Integrations read a Durable Object and a revocation follows a write: neither is repeated.
+    const {body, data} = await trace.readOnly("view", () => renderView(input, location), view !== "integrations" && !input.runtimeRevoked);
+    trace.stage = "render";
+    if (recheck && (view==="setup" && location.key !== null || view==="integrations" || view==="credentials" || !input.service && (view==="home" || view==="keys"))) await assertReadAuthority();
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
-    if (input.service) await delegatedService(input.env, input.principal, input.service.id);
+    if (recheck && input.service) await delegatedService(input.env, input.principal, input.service.id);
     const revision = await consoleDataRevision({readUrl, data, service: input.service, actor: {id: input.principal.id, email: input.principal.email, role: input.principal.role}}, input.now.getTime());
     const unchanged = unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id);
     if (unchanged) return unchanged;
@@ -101,7 +114,8 @@ export async function memberConsoleResponse(input: {
       }
     }
     if (error instanceof HttpError && [400,403,404].includes(error.status)) throw error;
-    return html(503, input.requestId, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(MemberUnavailablePage, {retryUrl: consoleReturnTarget(readUrl) ?? "/"})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
+    trace.failure("console_read_failed", error);
+    return html(503, trace.id, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(MemberUnavailablePage, {retryUrl: consoleReturnTarget(readUrl) ?? "/"})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
   }
 }
 
@@ -212,8 +226,7 @@ async function renderView(input: {
   }
   if (view === "home" || view === "keys") {
     const ownHome = view === "home" && !input.service;
-    const subscriptions = view === "keys" && !input.service ? readPersonalSubscriptions(input.env, input.principal, input.now).catch(() => null) : Promise.resolve(null);
-    const activePersonal = subscriptions.then(value => value?.connections.filter(({status}) => status === "active").map(({id, label}) => ({id, label})) ?? []);
+    const activePersonal = view === "keys" && !input.service ? readActivePersonalConnections(input.env, input.principal).catch(() => []) : Promise.resolve([]);
     // Home asks only whether a usable personal connection exists; keys lists the active ones.
     const personalAvailable = ownHome ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
       .bind(input.principal.id,CODEX_OAUTH.clientId).first().then(Boolean) : activePersonal.then(rows => rows.length > 0);
