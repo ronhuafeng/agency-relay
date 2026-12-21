@@ -93,7 +93,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       requestId: requestContext.requestId,
       loadCodexAccount: async (credentialId) => {
         try {
-          const freshToken = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
+          const freshToken = readTokenResult(await tokenAuthority(env, credentialId).fresh());
           return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
         } catch {
           return unavailableCodexAccountSnapshot();
@@ -279,7 +279,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
     if (!action && request.method === "DELETE") {
       const outcome = await disconnectCredential(env, admin, { capability_source: source, credential_id: credentialId },
-        () => tokenAuthority(env, source, credentialId).revoke(), operator.now);
+        () => tokenAuthority(env, credentialId).revoke(), operator.now);
       return jsonResponse({
         credential_id: credentialId,
         revoked: true,

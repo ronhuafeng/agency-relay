@@ -276,7 +276,7 @@ export async function completeCredentialOAuth(
     return { credential: await requireCredential(ctx.env, source, credentialId), refresh_available: Boolean(material.refresh_token) };
   }
   const token = await completeCodexOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now);
-  readTokenResult(await tokenAuthority(ctx.env, "chatgpt", credentialId).save(token));
+  readTokenResult(await tokenAuthority(ctx.env, credentialId).save("chatgpt", token));
   const credential = await requireCredential(ctx.env, source, credentialId);
   await audit(ctx, {
     action: "credential.chatgpt_oauth_complete",
@@ -339,7 +339,7 @@ async function importChatGptCredential(
 
   if (sessionBlob) {
     const parsed = parseCodexSessionArtifact(sessionBlob, ctx.now);
-    token = codexTokenFromParsedSession(credentialId, parsed, ctx.now);
+    token = codexTokenFromParsedSession(parsed, ctx.now);
     importSource = parsed.import_source;
     warnings = parsed.warnings;
     if (input.email?.trim()) {
@@ -363,7 +363,7 @@ async function importChatGptCredential(
     };
   }
 
-  readTokenResult(await tokenAuthority(ctx.env, "chatgpt", credentialId).save(token));
+  readTokenResult(await tokenAuthority(ctx.env, credentialId).save("chatgpt", token));
   const credential = await requireCredential(ctx.env, "chatgpt", credentialId);
   await audit(ctx, {
     action: "credential.chatgpt_import",
@@ -435,7 +435,7 @@ async function storeGrokMaterial(
   importSource: string,
   warnings: string[]
 ): Promise<void> {
-  readTokenResult(await tokenAuthority(ctx.env, "grok", credentialId).save({
+  readTokenResult(await tokenAuthority(ctx.env, credentialId).save("grok", {
     access_token: material.access_token,
     ...(material.refresh_token ? { refresh_token: material.refresh_token } : {}),
     ...(material.id_token ? { id_token: material.id_token } : {}),
@@ -466,7 +466,7 @@ export async function refreshCredential(
   diagnostics: { refreshed: true; refresh_available: boolean; previous_expires_at: string | null; expires_at_changed: boolean };
 }> {
   const before = await requireCredential(ctx.env, source, credentialId);
-  const refreshed = readTokenResult(await tokenAuthority(ctx.env, source, credentialId).refreshNow());
+  const refreshed = readTokenResult(await tokenAuthority(ctx.env, credentialId).refreshNow());
   const credential = (await getCredential(ctx.env, source, credentialId)) ?? before;
   await audit(ctx, {
     action: `credential.${source}_refresh`,

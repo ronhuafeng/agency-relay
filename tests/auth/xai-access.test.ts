@@ -123,8 +123,8 @@ describe("connection-specific xAI access", () => {
     expect(issued.status).toBe(201);
     const {api_key: token} = await issued.json() as {api_key: string};
     const acquire = f.tokenAuthority.fresh.bind(f.tokenAuthority);
-    vi.spyOn(f.tokenAuthority, "fresh").mockImplementationOnce(async (kind) => {
-      const result = await acquire(kind);
+    vi.spyOn(f.tokenAuthority, "fresh").mockImplementationOnce(async () => {
+      const result = await acquire();
       await setXaiAccess(f.env, operator, {
         user_id: f.owner, credential_id: source, granted: false, expected_granted: true, expected_revision: 1
       });

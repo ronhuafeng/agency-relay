@@ -196,7 +196,7 @@ export async function saveDailyUsageSettings(
   if (policy.enabled) {
     let token: FreshAccessToken;
     try {
-      token = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
+      token = readTokenResult(await tokenAuthority(env, credentialId).fresh());
     } catch {
       throw allowanceUnavailable();
     }

@@ -15,7 +15,8 @@ export interface CredentialTokenRecord {
   expires_at?: string;
   upstream_account_id?: string;
   upstream_email?: string;
-  status: "active" | "reauth_required" | "revoked";
+  /** A disconnected credential keeps no record. */
+  status: "active" | "reauth_required";
   last_refresh_at?: string;
 }
 

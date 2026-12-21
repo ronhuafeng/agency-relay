@@ -173,7 +173,7 @@ as the wrong one.
 | Disconnect | `DELETE /admin/credentials/:credential_id` |
 | Retirement | `GET /admin/credentials/:credential_id/retirement`, `POST …/migrate`, `POST …/force-disconnect`, `POST …/cleanup` |
 
-A disconnect leaves only the stored token record's identity and `revoked` status. An id with no shared credential is `credential_not_found`.
+A disconnect deletes the stored token record; the D1 credential row alone carries `revoked`. An id with no shared credential is `credential_not_found`.
 
 ChatGPT and Grok creation each take only a safe label. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration.
 

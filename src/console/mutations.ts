@@ -132,7 +132,7 @@ export async function routeDashboardUiMutation(
         const migration = await migrateCredentialBindings(env, credentialActorValue, {capability_source:source!,credential_id:credentialId!,replacement_credential_id:requiredTrimmedString(body,"replacement_credential_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
         flash = {kind:"credential_migrated",capability_source:source!,credential_id:credentialId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
       } else {
-        const completion = await retryCredentialCleanup(env,credentialActorValue,{capability_source:source!,credential_id:credentialId!},() => tokenAuthority(env,source!,credentialId!).revoke(),operator.now);
+        const completion = await retryCredentialCleanup(env,credentialActorValue,{capability_source:source!,credential_id:credentialId!},() => tokenAuthority(env, credentialId!).revoke(),operator.now);
         flash = {kind:"credential_cleanup",capability_source:source!,credential_id:credentialId!,token_cleanup:completion.token_cleanup};
       }
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,200,undefined,...mutationReturn(body));
@@ -466,7 +466,7 @@ export async function routeDashboardUiMutation(
 
   requireConfirmation(body, "Logout");
   let result: Awaited<ReturnType<typeof disconnectCredential>>;
-  try { result = await disconnectCredential(env,admin,{capability_source:source,credential_id:credentialId},() => tokenAuthority(env,source,credentialId).revoke(),operator.now); }
+  try { result = await disconnectCredential(env,admin,{capability_source:source,credential_id:credentialId},() => tokenAuthority(env, credentialId).revoke(),operator.now); }
   catch(error) {
     if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(credentialHref(source, credentialId));
     throw error;
@@ -570,7 +570,7 @@ async function dashboardAfterMutation(
       // Rendering a known refresh failure must not retry the provider operation.
       if (flash.kind === "credential_refresh_error" || flash.kind === "credential_admission") return unavailableCodexAccountSnapshot();
       try {
-        const freshToken = readTokenResult(await tokenAuthority(env, "chatgpt", credentialId).fresh());
+        const freshToken = readTokenResult(await tokenAuthority(env, credentialId).fresh());
         return await readCodexAccountSnapshot(upstreamFetch, freshToken);
       } catch {
         return unavailableCodexAccountSnapshot();

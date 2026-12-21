@@ -189,7 +189,7 @@ describe("ChatGPT credential admission", () => {
     }} as unknown as Env["TOKEN_AUTHORITY"];
     vi.stubGlobal("fetch", async () => Response.json({access_token:'synthetic-next',refresh_token:'synthetic-r2',expires_in:3600}));
     await migrateCredentialBindings(f.env, OPERATOR, {capability_source:"chatgpt",credential_id:"account_a",replacement_credential_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
-    readTokenResult(await old.refreshNow("chatgpt", "account_a"));
+    readTokenResult(await old.refreshNow());
     expect(await getCredential(f.env, "chatgpt", 'account_a')).toMatchObject({status:'retiring'});
     await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{})).rejects.toMatchObject({code:'credential_default_unavailable'});
     const waits: Promise<unknown>[] = [];
@@ -296,7 +296,7 @@ describe("ChatGPT credential admission", () => {
     vi.stubGlobal("fetch", async () => { entered(); await held; return Response.json({
       access_token: "synthetic-refreshed", refresh_token: "synthetic-next-refresh", expires_in: 3600
     }); });
-    const refresh = authority.refreshNow("chatgpt", "account_a");
+    const refresh = authority.refreshNow();
     try {
       expect(await Promise.race([reached.then(() => true), refresh.then(() => false)])).toBe(true);
       await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
@@ -626,9 +626,9 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => ({
-        fresh: async (kind: string) => {
+        fresh: async () => {
           tokenReads.push(id);
-          return { ok: true, value: { access_token: kind === "chatgpt" ? "synthetic-codex" : "synthetic-grok" } };
+          return { ok: true, value: { access_token: id.startsWith("grok_") ? "synthetic-grok" : "synthetic-codex" } };
         }
       })
     }

@@ -6,7 +6,7 @@ import { HttpError } from "../errors";
 import { rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../session-import";
 import { asRecord, firstString, looksLikeJson } from "../records";
 import { codexJwtClaims } from "./oauth";
-import type { CredentialTokenRecord } from "../auth/token-records";
+import type { CredentialTokenInput } from "../auth/token-records";
 
 export interface ParsedCodexSession {
   access_token: string;
@@ -91,14 +91,11 @@ export function parseCodexSessionArtifact(content: string, now = new Date()): Pa
 }
 
 export function codexTokenFromParsedSession(
-  credentialId: string,
   parsed: ParsedCodexSession,
   now = new Date()
-): CredentialTokenRecord {
+): CredentialTokenInput {
   const defaultExpiry = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
   return {
-    credential_id: credentialId,
-    capability_source: "chatgpt",
     access_token: parsed.access_token,
     refresh_token: parsed.refresh_token,
     id_token: parsed.id_token,

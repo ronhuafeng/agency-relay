@@ -102,7 +102,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => ({
-        fresh: async (source: string) => {
+        fresh: async () => {
+          const source = (db.sqlite.prepare("SELECT capability_source FROM credentials WHERE id = ?").get(id) as { capability_source: string } | undefined)?.capability_source;
           if (source === "chatgpt") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };
           if (id !== "task-old") throw new Error("No synthetic credential for the selected connection");
           return {ok:true as const,value:{access_token:"synthetic-local-provider"}};

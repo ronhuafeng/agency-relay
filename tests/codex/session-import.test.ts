@@ -28,7 +28,7 @@ describe("parseCodexSessionArtifact", () => {
     });
     expect(parsed.warnings.some((w) => w.includes("sessionToken"))).toBe(false);
 
-    const token = codexTokenFromParsedSession("shared_default", parsed, new Date("2026-07-28T00:00:00.000Z"));
+    const token = codexTokenFromParsedSession(parsed, new Date("2026-07-28T00:00:00.000Z"));
     expect(token.access_token).toBe("at_live");
     expect(token.refresh_token).toBe("rt_live");
     expect(token.upstream_email).toBe("user@example.com");

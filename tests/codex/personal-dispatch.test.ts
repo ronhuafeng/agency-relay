@@ -10,10 +10,11 @@ function personalFixture() {
   const f = makeFixture();
   const reads: string[] = [];
   Object.assign(f.tokenAuthority, {
-    async getPersonalAccessToken(connection: string, vaultId: string, keyId: string, generation: number) {
+    async getPersonalAccessToken(keyId: string, generation: number) {
       // Only the remote encrypted-token store is a double. Slot and credit use real SQLite.
-      expect(f.tokenAuthority.currentName).toBe("personal-codex:" + vaultId);
-      expect(vaultId).toBe("vault_" + connection);
+      const vaultId = f.tokenAuthority.currentName.replace(/^personal-codex:/, "");
+      expect(vaultId).toMatch(/^vault_connection_/);
+      const connection = vaultId.replace(/^vault_/, "");
       expect(generation).toBe(1);
       reads.push(keyId);
       return { ok: true, value: { access_token: "fixture_" + connection, upstream_account_id: "account_" + connection } };
