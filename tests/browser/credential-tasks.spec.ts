@@ -134,7 +134,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     await submit(page, disconnect, disconnect.getByRole('button',{name:'断开',exact:true}), script, '断开');
     await expect(page.locator('[data-mutation-flash="credential_disconnected"]')).toHaveAttribute('data-token-cleanup','failed');
     expect(worker.credentialStatus('task-old')).toBe('revoked');
-    expect(worker.credentialCleanupCalls).toEqual(['subscription:task-old']);
+    expect(worker.credentialCleanupCalls).toEqual(['task-old']);
     worker.failCredentialCleanup(false);
     const cleanup = page.locator('[data-action="credential-cleanup"]');
     await submit(page, cleanup, cleanup.getByRole('button', {name: '重试清理', exact: true}), script, '重试清理');

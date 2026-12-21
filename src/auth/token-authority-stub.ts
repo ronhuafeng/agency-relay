@@ -1,18 +1,14 @@
 import type { CapabilitySource } from "./credential-policy";
-import type { TokenRecords } from "./token-authority";
+import type { CredentialTokenInput } from "./token-records";
 
-/**
- * The tokens of one credential, held by its TokenAuthority Durable Object. The object's
- * name is storage identity: a ChatGPT credential's object is named by its id, a Grok
- * credential's by `subscription:` and its id, a name kept because live Grok records are stored under it.
- */
-export function tokenAuthority<S extends CapabilitySource>(env: Env, source: S, id: string) {
-  const stub = env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(source === "chatgpt" ? id : `subscription:${id}`));
+/** The tokens of one shared credential, held by the TokenAuthority object named by its credential id. */
+export function tokenAuthority(env: Env, source: CapabilitySource, id: string) {
+  const stub = env.TOKEN_AUTHORITY.get(env.TOKEN_AUTHORITY.idFromName(id));
   return {
-    save: (record: TokenRecords[S]) => stub.save(source, record),
-    fresh: () => stub.fresh(source),
-    refreshNow: () => stub.refreshNow(source),
-    revoke: () => stub.revoke(source)
+    save: (record: CredentialTokenInput) => stub.save(source, id, record),
+    fresh: () => stub.fresh(source, id),
+    refreshNow: () => stub.refreshNow(source, id),
+    revoke: () => stub.revoke(source, id)
   };
 }
 

@@ -104,7 +104,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       get: (id: string) => ({
         fresh: async (source: string) => {
           if (source === "chatgpt") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };
-          if (id !== "subscription:task-old") throw new Error("No synthetic credential for the selected connection");
+          if (id !== "task-old") throw new Error("No synthetic credential for the selected connection");
           return {ok:true as const,value:{access_token:"synthetic-local-provider"}};
         },
         revoke: async () => {

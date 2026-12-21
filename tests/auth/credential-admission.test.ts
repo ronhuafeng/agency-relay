@@ -42,11 +42,11 @@ describe("ChatGPT credential admission", () => {
   it("repeated pause/resume preserves credentials, keys, defaults, allowances and historical usage", async () => {
     const f = fixture();
     const { authority, storage } = tokenAuthority(f.env);
-    readTokenResult(await authority.save("chatgpt", {
-      auth_id: "account_a", access_token: "synthetic-access", refresh_token: "synthetic-refresh",
+    readTokenResult(await authority.save("chatgpt", "account_a", {
+      access_token: "synthetic-access", refresh_token: "synthetic-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
-    const ciphertext = structuredClone(await storage.get("token"));
+    const ciphertext = structuredClone(await storage.get("credential"));
     const before = preserved(f.db.sqlite);
     const metadata = await getCredential(f.env, "chatgpt", "account_a");
     for (const state of ["paused", "paused", "enabled", "enabled"] as const) {
@@ -54,7 +54,7 @@ describe("ChatGPT credential admission", () => {
         .toEqual({ ...metadata, admission_state: state });
       expect(await getCredential(f.env, "chatgpt", "account_a")).toEqual({ ...metadata, admission_state: state });
       expect(preserved(f.db.sqlite)).toEqual(before);
-      expect(await storage.get("token")).toEqual(ciphertext);
+      expect(await storage.get("credential")).toEqual(ciphertext);
     }
     expect(f.tokenReads).toEqual([]);
     expect(audits(f.db.sqlite)).toEqual(["paused", "paused", "enabled", "enabled"].map(state => ({
@@ -167,7 +167,7 @@ describe("ChatGPT credential admission", () => {
         const body = await response.json() as { error?: { code?: string } };
         expect({ host, status: response.status, error: body.error?.code }).toEqual({ host, status: 200, error: undefined });
       }
-      expect([...new Set(f.tokenReads)].sort()).toEqual(["account_b", "subscription:grok_a"]);
+      expect([...new Set(f.tokenReads)].sort()).toEqual(["account_b", "grok_a"]);
       expect(forwarded).toHaveLength(3);
       await commitCredentialAdmission(f.env, ACTOR, "account_a", "enabled", NOW);
       expect((await request("key_a", "api.trustedtunnel.app")).status).toBe(200);
@@ -181,7 +181,7 @@ describe("ChatGPT credential admission", () => {
     const f = fixture();
     f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='account_a' WHERE api_key_id='key_b'");
     const old = tokenAuthority(f.env).authority;
-    readTokenResult(await old.save("chatgpt", {auth_id:'account_a',access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
+    readTokenResult(await old.save("chatgpt", 'account_a', {access_token:'synthetic-old',refresh_token:'synthetic-refresh',expires_at:'2099-01-01T00:00:00.000Z',status:'active'}));
     const used: string[] = [];
     const previous = f.env.TOKEN_AUTHORITY;
     f.env.TOKEN_AUTHORITY = {idFromName:(id:string)=>id,get:(id:DurableObjectId)=>{
@@ -189,7 +189,7 @@ describe("ChatGPT credential admission", () => {
     }} as unknown as Env["TOKEN_AUTHORITY"];
     vi.stubGlobal("fetch", async () => Response.json({access_token:'synthetic-next',refresh_token:'synthetic-r2',expires_in:3600}));
     await migrateCredentialBindings(f.env, OPERATOR, {capability_source:"chatgpt",credential_id:"account_a",replacement_credential_id:'account_b',key_ids:['key_b'],default_surfaces:[]}, NOW);
-    readTokenResult(await old.refreshNow("chatgpt"));
+    readTokenResult(await old.refreshNow("chatgpt", "account_a"));
     expect(await getCredential(f.env, "chatgpt", 'account_a')).toMatchObject({status:'retiring'});
     await expect(selectIssuanceDefaults(f.env,[CODEX],async()=>{})).rejects.toMatchObject({code:'credential_default_unavailable'});
     const waits: Promise<unknown>[] = [];
@@ -286,8 +286,8 @@ describe("ChatGPT credential admission", () => {
     vi.useFakeTimers(); vi.setSystemTime(NOW);
     const f = fixture();
     const { authority, storage } = tokenAuthority(f.env);
-    readTokenResult(await authority.save("chatgpt", {
-      auth_id: "account_a", access_token: "synthetic-old", refresh_token: "synthetic-refresh",
+    readTokenResult(await authority.save("chatgpt", "account_a", {
+      access_token: "synthetic-old", refresh_token: "synthetic-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
     let entered!: () => void; let release!: () => void;
@@ -296,18 +296,18 @@ describe("ChatGPT credential admission", () => {
     vi.stubGlobal("fetch", async () => { entered(); await held; return Response.json({
       access_token: "synthetic-refreshed", refresh_token: "synthetic-next-refresh", expires_in: 3600
     }); });
-    const refresh = authority.refreshNow("chatgpt");
+    const refresh = authority.refreshNow("chatgpt", "account_a");
     try {
       expect(await Promise.race([reached.then(() => true), refresh.then(() => false)])).toBe(true);
       await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
     } finally { release(); await refresh; }
     readTokenResult(await refresh);
     expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "paused", status: "active" });
-    const refreshed = await decryptJson<{ access_token: string }>(f.env.TOKEN_ENCRYPTION_KEY_V1, (await storage.get<TokenCiphertext>("token"))!);
+    const refreshed = await decryptJson<{ access_token: string }>(f.env.TOKEN_ENCRYPTION_KEY_V1, (await storage.get<TokenCiphertext>("credential"))!);
     expect(refreshed.access_token === "synthetic-refreshed").toBe(true);
     // OAuth completion/import share save's encrypted-save and metadata path.
-    readTokenResult(await authority.save("chatgpt", {
-      auth_id: "account_a", access_token: "synthetic-reauthorized", refresh_token: "synthetic-new-refresh",
+    readTokenResult(await authority.save("chatgpt", "account_a", {
+      access_token: "synthetic-reauthorized", refresh_token: "synthetic-new-refresh",
       expires_at: "2099-01-01T00:00:00.000Z", status: "active"
     }));
     await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "key_a", surfaceGrant: CODEX }))
@@ -661,6 +661,8 @@ function tokenAuthority(env: Env) {
     deleteAlarm: async () => undefined,
     transaction: async <T>(closure: (txn: unknown) => Promise<T>) => closure(storage)
   };
-  const authority = new TokenAuthority({ storage, waitUntil() {} } as unknown as DurableObjectState, env);
+  const authority = new TokenAuthority({
+    storage, waitUntil() {}, blockConcurrencyWhile: <T>(run: () => Promise<T>) => run()
+  } as unknown as DurableObjectState, env);
   return { authority, storage };
 }

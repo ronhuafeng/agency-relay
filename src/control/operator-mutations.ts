@@ -37,7 +37,7 @@ import { operatorAuditStatement, type OperatorAuditEntry } from "../auth/audit";
 import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
 import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";
 import type { AppDependencies } from "../types";
-import type { ChatGptTokenRecord, GrokTokenMaterial } from "../auth/token-records";
+import type { CredentialTokenInput, GrokTokenMaterial } from "../auth/token-records";
 import {
   assertIssuanceEntitlement,
   clearPersonalCreditPolicy,
@@ -365,7 +365,7 @@ async function importChatGptCredential(
   await requireCredential(ctx.env, "chatgpt", credentialId);
   const sessionBlob = input.session?.trim() || input.content?.trim() || "";
   const expiresAtDefaulted = !sessionBlob && !input.expires_at;
-  let token: ChatGptTokenRecord;
+  let token: CredentialTokenInput;
   let importSource = "manual_fields";
   let warnings: string[] = [];
 
@@ -375,22 +375,21 @@ async function importChatGptCredential(
     importSource = parsed.import_source;
     warnings = parsed.warnings;
     if (input.email?.trim()) {
-      token.email = input.email.trim();
+      token.upstream_email = input.email.trim();
     }
     if (input.upstream_account_id?.trim()) {
-      token.account_id = input.upstream_account_id.trim();
+      token.upstream_account_id = input.upstream_account_id.trim();
     }
   } else {
     const accessToken = requireNonEmpty(input.access_token, "access_token");
     token = {
-      auth_id: credentialId,
       access_token: accessToken,
       refresh_token: optionalNonEmpty(input.refresh_token),
       id_token: optionalNonEmpty(input.id_token),
       expires_at: optionalNonEmpty(input.expires_at)
         ?? new Date(ctx.now.getTime() + DEFAULT_IMPORTED_TOKEN_TTL_MS).toISOString(),
-      account_id: optionalNonEmpty(input.upstream_account_id),
-      email: optionalNonEmpty(input.email),
+      upstream_account_id: optionalNonEmpty(input.upstream_account_id),
+      upstream_email: optionalNonEmpty(input.email),
       status: "active",
       last_refresh_at: nowIso(ctx.now)
     };
@@ -469,13 +468,12 @@ async function storeGrokMaterial(
   warnings: string[]
 ): Promise<void> {
   readTokenResult(await tokenAuthority(ctx.env, "grok", credentialId).save({
-    account_id: credentialId,
     access_token: material.access_token,
     ...(material.refresh_token ? { refresh_token: material.refresh_token } : {}),
     ...(material.id_token ? { id_token: material.id_token } : {}),
     ...(material.oidc_client_id ? { oidc_client_id: material.oidc_client_id } : {}),
     ...(material.expires_at ? { expires_at: material.expires_at } : {}),
-    ...(material.account_ref ? { account_ref: material.account_ref } : {}),
+    ...(material.upstream_account_id ? { upstream_account_id: material.upstream_account_id } : {}),
     status: "active",
     last_refresh_at: ctx.now.toISOString()
   }));

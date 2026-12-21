@@ -1,35 +1,26 @@
+import type { CapabilitySource } from "./credential-policy";
+
 /**
- * The token record a ChatGPT credential stores, in the shape it is stored in: `auth_id`
- * is the credential's id and `account_id` the provider's account id.
+ * The token record of one credential, as its TokenAuthority stores it. A shared credential's
+ * object holds one; a personal ChatGPT grant holds one inside its vault record.
  */
-export interface ChatGptTokenRecord {
-  auth_id: string;
+export interface CredentialTokenRecord {
+  credential_id: string;
+  capability_source: CapabilitySource;
   access_token: string;
   refresh_token?: string;
   id_token?: string;
+  /** The OIDC client a Grok refresh token was issued to. */
+  oidc_client_id?: string;
   expires_at?: string;
-  account_id?: string;
-  email?: string;
+  upstream_account_id?: string;
+  upstream_email?: string;
   status: "active" | "reauth_required" | "revoked";
   last_refresh_at?: string;
 }
 
-/**
- * The token record a Grok credential stores, in the shape it is stored in: `account_id`
- * is the credential's id and `account_ref` the provider's account id. Records written
- * earlier may also hold `capability_source` and `email`; nothing reads them.
- */
-export interface GrokTokenRecord {
-  account_id: string;
-  access_token: string;
-  refresh_token?: string;
-  id_token?: string;
-  oidc_client_id?: string;
-  expires_at?: string;
-  account_ref?: string;
-  status: "active" | "reauth_required" | "revoked";
-  last_refresh_at?: string;
-}
+/** A record as a caller supplies it: the TokenAuthority object's name fixes its identity. */
+export type CredentialTokenInput = Omit<CredentialTokenRecord, "credential_id" | "capability_source">;
 
 /** Grok token material an operator supplies, before it becomes a stored record. */
 export interface GrokTokenMaterial {
@@ -38,7 +29,7 @@ export interface GrokTokenMaterial {
   id_token?: string;
   oidc_client_id?: string;
   expires_at?: string;
-  account_ref?: string;
+  upstream_account_id?: string;
 }
 
 /** A usable access token and the provider's account id it belongs to. */

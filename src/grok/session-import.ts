@@ -61,7 +61,7 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
     refresh_token,
     id_token: firstString(tokens.id_token, tokens.idToken, raw.id_token) || undefined,
     expires_at,
-    account_ref: firstString(raw.account_ref, raw.sub, raw.team_id) || undefined,
+    upstream_account_id: firstString(raw.account_ref, raw.sub, raw.team_id) || undefined,
     oidc_client_id,
     import_source: "grok_session",
     warnings
@@ -94,7 +94,7 @@ export function normalizeGrokImport(input: Record<string, unknown>): GrokTokenMa
     refresh_token,
     oidc_client_id,
     expires_at: optionalString(input, "expires_at"),
-    account_ref: optionalString(input, "upstream_account_id")
+    upstream_account_id: optionalString(input, "upstream_account_id")
   };
 }
 

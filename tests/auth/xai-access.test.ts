@@ -16,8 +16,8 @@ async function setup() {
   const other = (await createUser(f, "other@example.com")).user.id;
   f.db.ensureCredentialsForScopes([XAI_SURFACE]);
   f.db.updateCredentialStatus(source, "active", "2099-01-01T00:00:00Z");
-  f.tokenAuthority.currentName = "subscription:" + source;
-  await f.tokenAuthority.save("grok", {access_token: "synthetic"});
+  f.tokenAuthority.currentName = source;
+  await f.tokenAuthority.save("grok", source, {access_token: "synthetic", status: "active"});
   seedCredential(f.db, {id: "destination", capability_source: "grok", label: "Other connection", at: "t"});
   const access = (user: string, granted: boolean, credential = source, revision = granted ? 0 : 1) => admin(f, api + "/users/" + user + "/xai-access/" + credential, {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
@@ -184,8 +184,8 @@ describe("connection-specific xAI access", () => {
     const created = await f.issue(f.owner);
     expect(created.status).toBe(201);
     const {api_key: token, key} = await created.json() as {api_key: string; key: {id: string}};
-    f.tokenAuthority.currentName = "subscription:destination";
-    await f.tokenAuthority.save("grok", {access_token: "synthetic-other"});
+    f.tokenAuthority.currentName = "destination";
+    await f.tokenAuthority.save("grok", "destination", {access_token: "synthetic-other", status: "active"});
     const members = new Map([["Bearer synthetic", new Set(["legacy"])], ["Bearer synthetic-other", new Set(["other"])]]);
     const readResource = async (resource: string) => {
       const request = new Request("https://xai.trustedtunnel.app/v1/batches/" + resource, {headers: {Authorization: "Bearer " + token}});

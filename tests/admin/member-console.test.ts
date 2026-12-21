@@ -122,7 +122,7 @@ describe("role-aware console", () => {
     const fixture = makeFixture();
     const owner = await createUser(fixture, "exhausted-member@example.com");
     fixture.db.ensureCredentialsForScopes(["surface:codex"]);
-    await fixture.tokenAuthority.save("chatgpt", {auth_id: "shared_default", access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
+    await fixture.tokenAuthority.save("chatgpt", "shared_default", {access_token: "synthetic-access", expires_at: "2026-07-01T00:00:00.000Z", status: "active"});
     expect((await admin(fixture, "https://api.trustedtunnel.app/admin/credential-defaults/codex", {method: "PUT", body: {credential_id: "shared_default"}})).status).toBe(200);
     expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {method: "PUT", body: {monthly_allowance: 1}})).status).toBe(200);
     seedCreditUsage(fixture.db, { user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-06-24T00:00:00.000Z"});
@@ -200,8 +200,7 @@ describe("role-aware console", () => {
     const keysHtml = await keys.text();
     expect(keysHtml).toContain('data-member-key-create="true"');
     expect(keysHtml).not.toContain("credential_account");
-    await fixture.tokenAuthority.save("chatgpt", {
-      auth_id: "shared_default",
+    await fixture.tokenAuthority.save("chatgpt", "shared_default", {
       access_token: "shared_access",
       expires_at: "2026-07-01T00:00:00.000Z",
       status: "active"

@@ -42,7 +42,7 @@ describe("Grok credential import and refresh classification", () => {
       refresh_token: undefined,
       oidc_client_id: undefined,
       expires_at: undefined,
-      account_ref: "team-1"
+      upstream_account_id: "team-1"
     });
   });
 
@@ -162,7 +162,7 @@ describe("Credential admin APIs", () => {
     expect(imported.status).toBe(201);
     const body = await imported.json();
     expect(JSON.stringify(body)).not.toMatch(/grok-access-secret|grok-refresh-secret|grok-public-client/);
-    const stored = fixture.tokenAuthority.grokTokensByName.get(`subscription:${created.credential.id}`)?.credential;
+    const stored = fixture.tokenAuthority.grokTokensByName.get(created.credential.id)?.credential;
     expect(stored).toMatchObject({
       oidc_client_id: "grok-public-client"
     });
@@ -233,9 +233,8 @@ describe("Grok credential authority path", () => {
       bindings: { "surface:grok": "sub_grok" }
     });
     await fixture.env.TOKEN_AUTHORITY.get(
-      fixture.env.TOKEN_AUTHORITY.idFromName("subscription:sub_grok")
-    ).save("grok", {
-      account_id: "sub_grok",
+      fixture.env.TOKEN_AUTHORITY.idFromName("sub_grok")
+    ).save("grok", "sub_grok", {
       access_token: "do-access-token",
       refresh_token: "do-refresh",
       expires_at: "2099-01-01T00:00:00.000Z",
