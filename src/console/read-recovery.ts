@@ -20,6 +20,7 @@ export class ConsoleRead {
   readonly id = crypto.randomUUID();
   stage: ReadStage = "dispatch";
   private retried = false;
+  private readonly degradedReads = new Set<string>();
 
   constructor(private readonly signal: AbortSignal | undefined, public view: ConsoleReadView) {}
 
@@ -40,6 +41,14 @@ export class ConsoleRead {
       console.warn(JSON.stringify({ event: "console_read_retry", request_id: this.id, stage, view: this.view, error_category: "transient_storage", error_kind: kind }));
       return read();
     }
+  }
+
+  /** An optional read failed and the document shows it as unknown: one line per read name, with
+   * no message, so an overload behind an "unknown" is visible without repeating per fan-out. */
+  degraded(read: string, error: unknown): void {
+    if (this.degradedReads.has(read)) return;
+    this.degradedReads.add(read);
+    console.warn(JSON.stringify({ event: "console_read_degraded", request_id: this.id, view: this.view, read, error_kind: errorKind(error) }));
   }
 
   failure(event: "console_read_failed" | "admin_dashboard_read_failed", error: unknown): void {

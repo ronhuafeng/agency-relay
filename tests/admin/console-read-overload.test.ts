@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
+import { ConsoleRead } from "../../src/console/read-recovery";
 import { handleRequest } from "../../src/router";
 import { consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { seedUser } from "../support/rows";
@@ -115,4 +116,36 @@ it("classifies an unexpected request failure without copying its message", async
   expect(await response.text()).not.toContain(PLANTED);
   expect(logs().filter(event => event.event === "internal_error_redacted")).toEqual([{event: "internal_error_redacted", category: "internal_error", stage: "request_dispatch",
     error_id: response.headers.get("x-relay-error-id"), error_kind: "d1_overloaded"}]);
+});
+
+it("names an optional read a personal page shows as unknown, once per document", async () => {
+  const db = createTestD1();
+  onTestFinished(() => db.close());
+  const f = makeFixture({env: {DB: db.binding}});
+  await createUser(f, "member-degraded@example.com");
+  const cookie = await consoleCookie(f, "member-degraded@example.com");
+  // Only the keys page's task-evidence read reads request_audit; the page still renders.
+  const failure = db.failReads("request_audit", {message: OVERLOAD});
+  const logs = capture();
+  const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=keys", {
+    headers: {Accept: "text/html", Cookie: `__Host-agency-console=${cookie}`}
+  }), f.env, f.ctx, f.deps);
+  expect(failure.fired).toBeGreaterThan(0);
+  expect(response.status).toBe(200);
+  expect(logs()).toEqual([{event: "console_read_degraded", request_id: expect.stringMatching(/^[0-9a-f-]{36}$/), view: "me:keys",
+    read: "task_evidence", error_kind: "d1_overloaded"}]);
+});
+
+it("logs each degraded read name once per document without its message", () => {
+  const logs = capture();
+  const read = new ConsoleRead(undefined, "me:home");
+  read.degraded("credential_metadata", new Error(OVERLOAD));
+  read.degraded("credential_metadata", new Error(OVERLOAD));
+  read.degraded("bindings", new TypeError(PLANTED));
+  expect(logs()).toEqual([
+    {event: "console_read_degraded", request_id: read.id, view: "me:home", read: "credential_metadata", error_kind: "d1_overloaded"},
+    {event: "console_read_degraded", request_id: read.id, view: "me:home", read: "bindings", error_kind: "program_error"}
+  ]);
+  new ConsoleRead(undefined, "me:home").degraded("credential_metadata", new Error(OVERLOAD));
+  expect(logs()).toHaveLength(3);
 });

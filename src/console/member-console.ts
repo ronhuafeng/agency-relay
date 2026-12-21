@@ -95,7 +95,7 @@ export async function memberConsoleResponse(input: {
     installation: location.installation, section: location.section === "configuration" ? null : location.section, consent: location.consent}, input.service?.id);
   try {
     // Integrations read a Durable Object and a revocation follows a write: neither is repeated.
-    const {body, data} = await trace.readOnly("view", () => renderView(input, location), view !== "integrations" && !input.runtimeRevoked);
+    const {body, data} = await trace.readOnly("view", () => renderView(input, location, trace), view !== "integrations" && !input.runtimeRevoked);
     trace.stage = "render";
     if (recheck && (view==="setup" && location.key !== null || view==="integrations" || view==="credentials" || !input.service && (view==="home" || view==="keys"))) await assertReadAuthority();
     const notice=input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销。后续调用会被拒绝；浏览器登录、其他客户端和已经执行的上游操作不变。"):null;
@@ -195,7 +195,8 @@ async function renderView(input: {
   principal: ConsolePrincipal;
   service?: ServiceContext;
   now: Date;
-}, location: MemberLocation): Promise<{body: ReactNode; data: unknown}> {
+}, location: MemberLocation, trace: ConsoleRead): Promise<{body: ReactNode; data: unknown}> {
+  const degraded = (read: string) => (error: unknown) => { trace.degraded(read, error); };
   const {view, client: requestedClient, trend, search} = location;
   const client = requestedClient ?? undefined;
   if(view==="integrations") {
@@ -209,12 +210,12 @@ async function renderView(input: {
   if (view === "credits") {
     let states: ReadFact<Awaited<ReturnType<typeof listSurfaceCreditStates>>>;
     try { states = { known: true, value: await listSurfaceCreditStates(input.env, input.now, input.service?.id ?? input.principal.id) }; }
-    catch { states = { known: false }; }
+    catch (error) { degraded("quotas")(error); states = { known: false }; }
     return {body: createElement(MemberQuotaPage, { states }), data: states};
   }
   if (view === "setup") {
     const id = location.key;
-    const access = id ? await readMemberAccess(input.env,input.service?.id ?? input.principal.id,input.now) : null;
+    const access = id ? await readMemberAccess(input.env,input.service?.id ?? input.principal.id,input.now,false,(read,error)=>trace.degraded(read,error)) : null;
     const item = access?.keys.known ? access.keys.value.find(row=>row.key.id===id && row.key.lifecycle.state==="active") : undefined;
     const available = item?.bindings.filter(binding=>binding.state==="ready").map(binding=>binding.surface);
     if (id && (!available?.length || client && !available.some(surface=>surface===client))) {
@@ -226,15 +227,15 @@ async function renderView(input: {
   }
   if (view === "home" || view === "keys") {
     const ownHome = view === "home" && !input.service;
-    const activePersonal = view === "keys" && !input.service ? readActivePersonalConnections(input.env, input.principal).catch(() => []) : Promise.resolve([]);
+    const activePersonal = view === "keys" && !input.service ? readActivePersonalConnections(input.env, input.principal).catch((error: unknown) => { degraded("personal_connections")(error); return []; }) : Promise.resolve([]);
     // Home asks only whether a usable personal connection exists; keys lists the active ones.
     const personalAvailable = ownHome ? input.env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1")
       .bind(input.principal.id,CODEX_OAUTH.clientId).first().then(Boolean) : activePersonal.then(rows => rows.length > 0);
     const [model, services, tools, personalCodex] = await Promise.all([
-      readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now, personalAvailable),
-      ownHome ? listDelegatedServices(input.env, input.principal).catch(() => null) : [],
+      readMemberAccess(input.env, input.service?.id ?? input.principal.id, input.now, personalAvailable, (read, error) => trace.degraded(read, error)),
+      ownHome ? listDelegatedServices(input.env, input.principal).catch((error: unknown) => { degraded("delegated_services")(error); return null; }) : [],
       ownHome ? readRuntimeMemberInstallations(input.env, input.principal.id, input.now)
-        .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch(() => null) : [],
+        .then(rows => rows.map(({id,label,state}) => ({id,label,state}))).catch((error: unknown) => { degraded("runtime_installations")(error); return null; }) : [],
       activePersonal
     ]);
     const selectedId = location.key;
