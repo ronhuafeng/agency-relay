@@ -1,7 +1,7 @@
 import { CapabilityComparison, capabilityView } from "../capabilities";
 import { MemberStart, latestRequest } from "../member-start";
 import { Terminal, Orbit, Braces } from "lucide-react";
-import { executionPlanEvidence } from "../../../plans/execution-plans";
+import { planOkEvidence } from "../../plan-labels";
 import { Fragment } from "react";
 import { runtimeMemberHref } from "../../runtime-location";
 import type { RuntimeMemberInstallation } from "../../../runtime/installations";
@@ -93,7 +93,7 @@ export function MemberHomePage({model,tools}: {
         const Mark = fact.id === "codex" ? Terminal : fact.id === "grok" ? Orbit : Braces;
         const client = {codex:"Codex CLI",grok:"Grok Build",xai:"xAI API"}[fact.id];
         const description = {codex:"在终端使用 Codex",grok:"在项目中使用 Grok",xai:"从应用调用接口"}[fact.id];
-        const accepted = latest && executionPlanEvidence(latest.plan) === "http_acceptance";
+        const accepted = latest && planOkEvidence(latest.plan) === "http_acceptance";
         const retry = ["unknown","default-unknown","binding-unknown"].includes(fact.reason);
         const showHistory = fact.existing.known && fact.existing.value.total > 0 && !keys.length;
         const state = fact.quota.known ? fact.quota.value : null;
@@ -206,7 +206,7 @@ function TaskEvidence({item}: {item:MemberKeyFact}) {
     {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.scopes).map(surface=>{
       const rows=item.tasks.known?item.tasks.value.filter(row=>verificationSurface(row.plan_id)===surface):[];
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
-      const accepted=rows.some(row=>row.last_success_at===success && executionPlanEvidence(row.plan_id)==="http_acceptance");
+      const accepted=rows.some(row=>row.last_success_at===success && planOkEvidence(row.plan_id)==="http_acceptance");
       const failure=rows.map(row=>row.last_failure_at).filter((value):value is string=>value!==null).sort().at(-1);
       return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"请求已接受 ":"请求记录成功 "}{instant(success)}</time> : <span data-task-success="none">未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
     })}

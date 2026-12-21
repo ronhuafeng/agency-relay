@@ -1,9 +1,9 @@
-import { executionPlanPresentation } from "../plans/execution-plans";
+import { planCostBasis } from "../plans/execution-plans";
 import type { UsageSummaryTotals, MediaUsageSummaryTotals } from "../usage/types";
 
 /** Keep reported amounts and API valuation distinct in all Usage views. */
 export function usageCost(plan: string, row: UsageSummaryTotals | MediaUsageSummaryTotals) {
-  switch (executionPlanPresentation(plan).costBasis) {
+  switch (planCostBasis(plan)) {
     case "openai_standard":
       return "api_equivalent_usd_ticks" in row ? {
         basis: "api_equivalent" as const, label: "API 费率折算", ticks: row.api_equivalent_usd_ticks,

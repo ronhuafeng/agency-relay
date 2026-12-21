@@ -2,7 +2,7 @@ import type { AdminDashboardPeopleModel } from "../dashboard-data";
 import { projectCredential } from "../auth-management";
 import { AccessChoiceIsland } from "./islands";
 import { SelectView } from "./forms";
-import type { SurfaceCapabilitySurface } from "../../plans/capabilities";
+import type { SurfaceCapabilitySurface } from "../capabilities";
 import { isAdministrativeTerminal } from "../../auth/credential-policy";
 import { profileForSurfaceGrant } from "../../plans/execution-plans";
 export type Client = "codex" | "grok" | "xai";

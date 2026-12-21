@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ISSUABLE_SURFACE_GRANTS, listExecutionPlans } from "../../src/plans/execution-plans";
-import { projectSurfaceCapabilityView } from "../../src/plans/capabilities";
+import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/console/capabilities";
 
 describe("surface capability catalog", () => {
   it("projects the three access cards from one product catalog", () => {
@@ -70,6 +70,16 @@ describe("surface capability catalog", () => {
     expect(view.surfaces.map((surface) => surface.grant).sort()).toEqual(
       [...ISSUABLE_SURFACE_GRANTS].sort()
     );
+  });
+
+  it("states evidence for every Codex route", () => {
+    const plans = listExecutionPlans();
+    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
+    const missing = plans.filter(candidate => candidate.surfaceGrant === "surface:codex" && !evidence.has(candidate.id)).map(candidate => candidate.id);
+    expect(missing).toEqual([]);
+    expect(evidence.get("codex.hangup")).toBe("exploratory");
+    expect(evidence.get("codex.set_voice")).toBe("unverified");
+    expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
   });
 
   it("fails closed when runtime plans and the product catalog drift", () => {

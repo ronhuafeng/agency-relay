@@ -1,7 +1,7 @@
-import { PRODUCT_ACCESS, type ProductAccessId } from "../console/client-setup";
+import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
 import {
   type ExecutionPlan
-} from "./execution-plans";
+} from "../plans/execution-plans";
 
 export interface SurfaceCapabilitySurface {
   id: ProductAccessId;

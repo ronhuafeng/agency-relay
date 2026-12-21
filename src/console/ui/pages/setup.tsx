@@ -5,7 +5,7 @@ import { keyIsExpired, keyStateLabel } from "../../key-label";
 import { formatOperatorInstant, personLabel, presentText } from "../../format";
 import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
 import type { DashboardKey, DashboardPage } from "../../inventory";
-import { executionPlanEvidence, executionPlanPresentation } from "../../../plans/execution-plans";
+import { planLabels, planOkEvidence } from "../../plan-labels";
 import type { KeyClientVerificationRow } from "../../../usage/queries";
 import { DashLink } from "../chrome";
 import { inventoryUrl } from "../href";
@@ -44,11 +44,11 @@ function freshAccessHref(userId: string, base: string): string {
 }
 function verificationText(client: string, verifications: readonly KeyClientVerificationRow[] | null, userId: string, keyId: string) {
   if (!verifications) return {result:"not-verified" as const,text:"请求记录暂时无法读取",at:null,readState:"unavailable" as const};
-  const rows = verifications.filter(row=>row.user_id===userId && row.key_id===keyId && executionPlanPresentation(row.plan_id).clientLabel===client);
+  const rows = verifications.filter(row=>row.user_id===userId && row.key_id===keyId && planLabels(row.plan_id).clientLabel===client);
   const latestSuccess = rows.map(row=>row.last_success_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
   const latestFailure = rows.map(row=>row.last_failure_at).filter((value): value is string=>Boolean(value)).sort().at(-1) ?? null;
   if (latestFailure && (!latestSuccess || latestFailure>latestSuccess)) return {result:"failed" as const,text:"请求记录失败 "+formatOperatorInstant(latestFailure),at:latestFailure,readState:null};
-  if (latestSuccess) return {result:rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "not-verified" as const : "works" as const,text:(rows.some(row=>row.last_success_at===latestSuccess && executionPlanEvidence(row.plan_id)==="http_acceptance") ? "请求已接受 " : "请求记录成功 ")+formatOperatorInstant(latestSuccess),at:latestSuccess,readState:null};
+  if (latestSuccess) return {result:rows.some(row=>row.last_success_at===latestSuccess && planOkEvidence(row.plan_id)==="http_acceptance") ? "not-verified" as const : "works" as const,text:(rows.some(row=>row.last_success_at===latestSuccess && planOkEvidence(row.plan_id)==="http_acceptance") ? "请求已接受 " : "请求记录成功 ")+formatOperatorInstant(latestSuccess),at:latestSuccess,readState:null};
   return {result:"not-verified" as const,text:"尚无任务请求记录",at:null,readState:null};
 }
 function localFiles() {

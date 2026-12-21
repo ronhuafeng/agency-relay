@@ -56,7 +56,7 @@ function filled(template: string): string {
 
 /** Every Codex plan, at its canonical path and at each alias, sent to its upstream's wire origin. */
 const CATALOG: readonly Case[] = listExecutionPlans()
-  .filter(plan => plan.protocol === "openai/codex")
+  .filter(plan => plan.executor === "codex")
   .flatMap(plan => {
     const method: Method = plan.upgrade === "websocket" ? "WS" : plan.method;
     const origin = WIRE_ORIGIN[plan.upstream.id][method === "WS" ? "socket" : "http"];

@@ -12,12 +12,14 @@ import { routeUpstreamAnchor } from "../../return-target";
 
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../../../plans/upstreams";
 import type { IngressProtocol } from "../../../plans/execution-plans";
-import type { CapabilityEvidence } from "../../../plans/capabilities";
+import type { CapabilityEvidence } from "../../capabilities";
 import { adminHref } from "../href";
 
 /** One Execution Plan, projected by the server from the plan catalogue, which stays out of the browser bundle. */
 export interface RouteRow {
   readonly protocol: IngressProtocol;
+  /** What the route's last ok outcome shows: HTTP acceptance, or a recorded result. */
+  readonly okEvidence: "http_acceptance" | "recorded_result";
   readonly grant: string;
   readonly id: string;
   readonly hostname: string;
@@ -53,8 +55,8 @@ function healthOf(route: RouteRow): "ok" | "warn" | "neutral" {
   return "neutral";
 }
 
-function healthLabel(health: "ok" | "warn" | "neutral", protocol: RouteRow["protocol"]): string {
-  if (health === "ok") return protocol === "openai/codex" ? "HTTP 已接受" : "最近记录成功";
+function healthLabel(health: "ok" | "warn" | "neutral", okEvidence: RouteRow["okEvidence"]): string {
+  if (health === "ok") return okEvidence === "http_acceptance" ? "HTTP 已接受" : "最近记录成功";
   if (health === "warn") return "最近失败";
   return "尚无记录";
 }
@@ -64,7 +66,7 @@ function RouteFacts({route}: {route: RouteRow}) {
     <p><code className="route-path" data-route-path="">{methodLabel(route)} {route.path}</code><span className="record-subline">{route.hostname}</span></p>
     <dl className="admin-facts">
       <div data-route-fact="last-failure"><dt>最近失败</dt><dd><time dateTime={route.last_failure_at ?? undefined} title={route.last_failure_at ?? undefined}>{formatOperatorInstantOrDash(route.last_failure_at)}</time></dd></div>
-      <div data-route-fact="last-success"><dt>{route.protocol === "openai/codex" ? "最近 HTTP 接受" : "最近记录成功"}</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
+      <div data-route-fact="last-success"><dt>{route.okEvidence === "http_acceptance" ? "最近 HTTP 接受" : "最近记录成功"}</dt><dd><time dateTime={route.last_success_at ?? undefined} title={route.last_success_at ?? undefined}>{formatOperatorInstantOrDash(route.last_success_at)}</time></dd></div>
       <div data-route-fact="grant"><dt>需要的授权</dt><dd>{route.grantLabel}{route.personalOnly && <span className="record-subline" data-route-personal-only="">仅限个人连接</span>}<code className="record-subline">{route.grant}</code></dd></div>
       <div data-route-fact="slot"><dt>上游连接类型</dt><dd>{route.slotLabel}</dd></div>
       <div data-route-fact="upstream-path"><dt>上游路径</dt><dd><code className="route-path" data-route-upstream-path="">{route.upstreamPath}</code><span className="record-subline">{UPSTREAMS[route.upstream].origin}</span></dd></div>
@@ -78,7 +80,7 @@ function RouteFacts({route}: {route: RouteRow}) {
 }
 
 function routeFilterText(route: RouteRow) {
-  return [methodLabel(route), route.path, ...route.aliases, route.grantLabel, healthLabel(healthOf(route), route.protocol), route.slotLabel,
+  return [methodLabel(route), route.path, ...route.aliases, route.grantLabel, healthLabel(healthOf(route), route.okEvidence), route.slotLabel,
     route.personalOnly ? "仅限个人连接" : "", route.evidence ? EVIDENCE_LABEL[route.evidence] : "", EGRESS_LABEL[route.egress],
     formatOperatorInstantOrDash(route.last_failure_at), formatOperatorInstantOrDash(route.last_success_at)].join(" ");
 }
@@ -151,7 +153,7 @@ function RouteList({ upstream, routes, tabbed = false }: { readonly upstream: Up
                   </span>}
                 </TableCell>
                 <TableCell role="cell">{route.grantLabel}</TableCell>
-                <TableCell role="cell"><Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`} data-route-health={health}>{healthLabel(health, route.protocol)}</Badge></TableCell>
+                <TableCell role="cell"><Badge className={`tone-badge tone-${health === "warn" ? "bad" : health}`} data-route-health={health}>{healthLabel(health, route.okEvidence)}</Badge></TableCell>
                 <TableCell role="cell"><InfoPopover id={`route-info-${upstream}-${encodeURIComponent(route.id)}`} label="请求与授权详情" iconOnly>
                   <RouteFacts route={route}/>
                 </InfoPopover></TableCell>

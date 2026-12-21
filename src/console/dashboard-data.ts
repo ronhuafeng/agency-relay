@@ -24,7 +24,9 @@ import { type CapabilitySource } from "../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS, originEgress } from "../plans/upstreams";
 import { listExecutionPlans, profileForSurfaceGrant } from "../plans/execution-plans";
-import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../plans/capabilities";
+import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "./capabilities";
+import { PRODUCT_ACCESS } from "./client-setup";
+import { planOkEvidence } from "./plan-labels";
 import type { RouteRow } from "./ui/pages/routes";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
 import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
@@ -38,6 +40,11 @@ import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 import { adminHref } from "./ui/href";
 
 const LEDGER_QUERY_LIMIT = 251;
+/** The client label of the surface a grant names. */
+function grantLabel(grant: string): string {
+  const profile = profileForSurfaceGrant(grant);
+  return profile ? PRODUCT_ACCESS[profile.id].label : "未记录授权";
+}
 const LEDGER_DISPLAY_LIMIT = 250;
 export type DashboardMutationFlash =
   | {kind:"runtime_changed";return_url:string;message:string}
@@ -298,6 +305,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       return {
         id: plan.id,
         protocol: plan.protocol,
+        okEvidence: planOkEvidence(plan.id),
         grant: plan.surfaceGrant,
         hostname: plan.hostname,
         method: plan.method,
@@ -310,7 +318,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
         upstreamLabel: upstream.label,
         upstreamPath: plan.upstream.path,
         egress: plan.upgrade === "websocket" ? "direct" : policy.get(upstream.origin)?.selection ?? originEgress(upstream.origin,false),
-        grantLabel: profileForSurfaceGrant(plan.surfaceGrant)?.clientLabel ?? "未记录授权",
+        grantLabel: grantLabel(plan.surfaceGrant),
         slotLabel: plan.credentialSlot === "chatgpt" ? "ChatGPT" : "Grok",
         last_success_at: attempt?.last_success_at ?? null,
         last_failure_at: attempt?.last_failure_at ?? null

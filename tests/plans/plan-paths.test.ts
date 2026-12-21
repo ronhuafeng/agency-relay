@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
 import { listExecutionPlans, matchExecutionPlan, plansForHostname } from "../../src/plans/execution-plans";
 import { canonicalAliasPath, upstreamUrl } from "../../src/plans/plan-paths";
 
@@ -43,15 +42,6 @@ it("never lets an alias shadow another route's canonical path on its host", () =
         .toBe(candidate.path.replace(/\{[a-z_]+\}/g, "{x}"));
     }
   }
-});
-
-it("states evidence for every Codex route", () => {
-  const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
-  const missing = plans.filter(candidate => candidate.protocol === "openai/codex" && !evidence.has(candidate.id)).map(candidate => candidate.id);
-  expect(missing).toEqual([]);
-  expect(evidence.get("codex.hangup")).toBe("exploratory");
-  expect(evidence.get("codex.set_voice")).toBe("unverified");
-  expect(evidence.get("codex.audio_transcriptions")).toBe("tested");
 });
 
 it("accepts composite Dot and message ids but never a composite room or file id", () => {
