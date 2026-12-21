@@ -1,7 +1,7 @@
 {
   "name": "agency-relay",
   "version": "0.1.0",
-  "description": "Cloudflare Worker gateway with bound provider credentials and Codex egress support.",
+  "description": "Cloudflare Worker gateway with bound provider credentials and an egress proxy.",
   "type": "module",
   "packageManager": "pnpm@10.28.2",
   "license": "MIT",
