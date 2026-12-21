@@ -5,15 +5,12 @@
  */
 import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { getApiKeySurfaceCredential } from "./bindings";
-import { credentialServes } from "./credential-policy";
+import { credentialServes, type CapabilitySource } from "./credential-policy";
 import { CODEX_OAUTH } from "./oauth";
 import { HttpError } from "../errors";
 import { getCredential } from "./credentials";
 import { personalGrantVault, tokenAuthority } from "./token-authority-stub";
 import { readTokenResult } from "./token-result";
-import {
-  type CredentialSlotId
-} from "../plans/execution-plans";
 
 export interface SlotCredentialMetadata {
   status: string;
@@ -22,8 +19,7 @@ export interface SlotCredentialMetadata {
 }
 
 /** The same pre-token metadata boundary is used by admission and member reads. */
-export function assertSlotCredentialMetadata(slot: CredentialSlotId, credential: SlotCredentialMetadata | null): asserts credential is SlotCredentialMetadata {
-  const source = slot;
+export function assertSlotCredentialMetadata(source: CapabilitySource, credential: SlotCredentialMetadata | null): asserts credential is SlotCredentialMetadata {
   if (!credential) throw new HttpError(503, "The bound credential does not exist", "server_error", "missing_credential");
   if (source !== "chatgpt" && credential.capability_source !== source) {
     throw new HttpError(500, "The bound credential is incompatible", "server_error", "invalid_credential_binding");
@@ -47,10 +43,9 @@ export interface ResolvedSlotCredential {
 
 export async function resolveCredentialSlot(
   env: Env,
-  slot: CredentialSlotId,
+  source: CapabilitySource,
   input: { apiKeyId: string; surfaceGrant: string; personalOnly?: boolean }
 ): Promise<ResolvedSlotCredential> {
-  const source = slot;
   const binding = await getApiKeySurfaceCredential(env, input.apiKeyId, input.surfaceGrant);
   if (!binding) {
     throw new HttpError(
@@ -83,7 +78,7 @@ export async function resolveCredentialSlot(
     if (input.personalOnly) {
       throw new HttpError(403, "This operation requires a personal ChatGPT connection", "invalid_request_error", "personal_connection_required");
     }
-    assertSlotCredentialMetadata(slot, credential);
+    assertSlotCredentialMetadata(source, credential);
     const fresh = readTokenResult(await tokenAuthority(env, credentialId).fresh());
     return {
       accessToken: fresh.access_token,
@@ -94,7 +89,7 @@ export async function resolveCredentialSlot(
   }
 
   const credential = await getCredential(env, "grok", credentialId);
-  assertSlotCredentialMetadata(slot, credential);
+  assertSlotCredentialMetadata(source, credential);
 
   try {
     const fresh = readTokenResult(await tokenAuthority(env, credential.id).fresh());

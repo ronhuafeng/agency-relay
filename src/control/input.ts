@@ -7,7 +7,8 @@ import { firstString, headerMediaType, isConfirmValue, isRecord } from "../recor
 import { HttpError, adminRouteNotFound, requiredTrimmedString } from "../errors";
 import { type AppDependencies } from "../types";
 import { isCapabilitySource, type CapabilitySource } from "../auth/credential-policy";
-import { listSurfaceCreditStates, XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/credits";
+import { listSurfaceCreditStates } from "../auth/credits";
+import { XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/xai-access";
 
 export type JsonObject = Record<string, unknown>;
 

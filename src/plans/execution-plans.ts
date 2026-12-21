@@ -1,4 +1,5 @@
 import type { UpstreamTarget } from "./upstreams";
+import type { CapabilitySource } from "../auth/credential-policy";
 /**
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
@@ -15,8 +16,6 @@ const PROVIDER_PATH_SEGMENT = "(?![^/]*%2[fF])[^/]{1,200}";
 export const XAI_OBJECT_ID = "[A-Za-z0-9_-]{1,200}";
 export const XAI_FILE_ID_PATTERN = `file_${XAI_OBJECT_ID}`;
 
-/** The capability source of the credential that serves a plan. */
-export type CredentialSlotId = "chatgpt" | "grok";
 
 /**
  * Execution modes. Do not add convert/normalize/chat_completions modes.
@@ -90,7 +89,8 @@ export interface ExecutionPlan {
   pattern?: RegExp;
   upgrade?: "websocket";
   executor: PlanExecutor;
-  credentialSlot: CredentialSlotId;
+  /** The provider whose credential serves the plan. */
+  credentialSlot: CapabilitySource;
   mode: ExecutionMode;
   /** Official Provider client identity used for native pass-through or fallback projection. */
   upstreamClientIdentity: UpstreamClientIdentity;
@@ -141,7 +141,8 @@ export interface ProviderRelayProfile {
   readonly hostname: string;
   readonly surfaceGrant: `surface:${string}`;
   readonly executor: PlanExecutor;
-  readonly credentialSlot: CredentialSlotId;
+  /** The provider whose credentials serve the surface: the one map from surface to provider. */
+  readonly credentialSlot: CapabilitySource;
   /**
    * What the surface's usage is valued by. openai_standard values Responses token usage only,
    * so a plan without the Responses observer has none.
@@ -206,6 +207,9 @@ export const PROVIDER_RELAY_PROFILES = {
     segments: { default: PROVIDER_PATH_SEGMENT }
   }
 } as const satisfies Record<ProviderRelayProfile["id"], ProviderRelayProfile>;
+
+/** A surface grant some relay profile declares. */
+export type RelaySurfaceGrant = (typeof PROVIDER_RELAY_PROFILES)[keyof typeof PROVIDER_RELAY_PROFILES]["surfaceGrant"];
 
 const PROFILE_BY_GRANT = new Map<string, ProviderRelayProfile>(
   Object.values(PROVIDER_RELAY_PROFILES).map(profile => [profile.surfaceGrant, profile])

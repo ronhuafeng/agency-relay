@@ -1,4 +1,4 @@
-import { hasXaiAccess, mapXaiBindingError, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+import { hasXaiAccess, mapXaiBindingError, XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { nowIso } from "../crypto";
 import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsableAs, surfaceSource, usableCredentialSql } from "./credential-policy";
 import type { CapabilitySource } from "./credential-policy";
@@ -14,9 +14,6 @@ import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./act
 
 export const PROVIDER_RESOURCE_BOUNDARY =
   "Changing the credential does not move provider-owned files, responses, jobs, or histories.";
-
-export const XAI_SHARED_TEAM_BOUNDARY =
-  "The xAI surface delegates the bound provider team's capabilities. It does not isolate those provider resources.";
 
 export type OrganizationSurface = SurfaceCredentialSelection["surface_grant"];
 
@@ -61,7 +58,7 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
       surface_grant: surface,
       credential_id: credentialId,
       available: row ? await rowUsable(row, probe) : false,
-      ...(surface === "surface:xai" ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {}),
+      ...(surface === "surface:xai" ? { shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY } : {}),
       provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
     };
   }));
@@ -141,7 +138,7 @@ export async function previewCredentialRetirement(env: Env, source: CapabilitySo
     compatible_replacements: replacements,
     ...(credential.status === "revoked" ? { token_cleanup: cleanup?.outcome === "cleared" || cleanup?.outcome === "failed" ? cleanup.outcome : "unknown" as const } : {}),
     provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY,
-    ...(xai ? { shared_provider_authority: XAI_SHARED_TEAM_BOUNDARY } : {})
+    ...(xai ? { shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY } : {})
   };
 }
 

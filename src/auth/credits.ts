@@ -8,7 +8,7 @@ import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor }
 import { HttpError, userNotFound } from "../errors";
 import { ISSUABLE_SURFACE_GRANTS, PROVIDER_RELAY_PROFILES, type ExecutionPlan } from "../plans/execution-plans";
 
-import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+import { XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 
 export type CreditSurfaceId = keyof typeof PROVIDER_RELAY_PROFILES;
 /** Every issuable surface, in the order of the provider relay profiles. */
@@ -22,9 +22,6 @@ export function isCreditSurfaceId(value: string): value is CreditSurfaceId {
 export const CREDIT_SURFACE_GRANTS: SurfaceGrant[] = CREDIT_SURFACE_IDS.map(id => PROVIDER_RELAY_PROFILES[id].surfaceGrant);
 export type CreditSource = "personal" | "organization";
 export type CreditMode = "unlimited" | "limited" | "disabled";
-
-export const XAI_SHARED_PROVIDER_AUTHORITY =
-  "Access to the shared provider team requires a separate grant on the selected xAI connection. A quota does not isolate team resources.";
 
 export interface SurfaceCreditPolicyRow {
   user_id: string;
@@ -84,11 +81,7 @@ export function surfaceGrantForCreditId(surfaceId: string): `surface:${CreditSur
   if (!isCreditSurfaceId(surfaceId)) {
     throw new HttpError(400, `Surface must be ${CREDIT_SURFACE_IDS.join(", ")}`, "invalid_request_error", "invalid_surface");
   }
-  const grant = `surface:${surfaceId}` as `surface:${CreditSurfaceId}`;
-  if (!ISSUABLE_SURFACE_GRANTS.has(grant)) {
-    throw new HttpError(400, "Surface is not issuable", "invalid_request_error", "invalid_surface");
-  }
-  return grant;
+  return PROVIDER_RELAY_PROFILES[surfaceId].surfaceGrant;
 }
 
 export async function getSurfaceCreditPolicy(
