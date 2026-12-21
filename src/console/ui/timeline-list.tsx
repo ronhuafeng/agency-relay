@@ -11,7 +11,7 @@ export function StateWord({ tone, label }: { readonly tone: "ok" | "bad" | "warn
 
 function Row({ row, selected, entryHref, compact = false }: { readonly row: TimelineRow; readonly selected: boolean; readonly entryHref?: (id: string) => string; readonly compact?: boolean }) {
   const title = row.entryId && entryHref ? <a href={entryHref(row.entryId)} data-dashboard-link="">{row.title}</a> : row.title;
-  return <li className="timeline-row" data-merged={row.merged ? "true" : undefined} aria-current={selected ? "true" : undefined}>
+  return <li className="timeline-row" data-action={row.action ?? undefined} data-merged={row.merged ? "true" : undefined} aria-current={selected ? "true" : undefined}>
     <time dateTime={row.at}>{compact ? row.when : row.time}</time>
     <span className="timeline-glyph" role="img" aria-label={KIND_LABEL[row.kind]}><Icon name={row.icon} /></span>
     <div className="timeline-body"><p>{title}</p>{row.caption ? <p className="caption">{row.caption}</p> : null}</div>

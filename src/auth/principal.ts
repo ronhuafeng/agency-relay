@@ -1,6 +1,5 @@
 import { generateId, nowIso } from "../crypto";
-import { d1ChangeCount } from "../records";
-import { changeStatement } from "./changes";
+import { changeRecorded, changeStatement } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, inOrganizationDomain, organizationDomainBinding, organizationHumanSql, type Actor } from "./actor";
 import type { UserRow } from "./types";
 import { HttpError, adminAuthRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
@@ -275,7 +274,7 @@ async function commitLifecycle(
       action: statement.action, subjects: [["user", userId]], meta: statement.meta
     }, at, { whenChanged: 1 })
   ]);
-  return d1ChangeCount(results[1]) === 1;
+  return changeRecorded(results[1]);
 }
 
 async function provisionLoginUser(

@@ -98,8 +98,17 @@ class SqliteD1 {
 
   prepare(sql: string): SqliteD1Statement {
     this.hooks.onPrepare?.(sql);
-    return new SqliteD1Statement(this.sqlite.prepare(sql), sql, this.hooks, this.failures);
+    return new SqliteD1Statement(this.sqlite.prepare(sql), sql, this.hooks, this.failures, this.totalChanges);
   }
+
+  /**
+   * D1 reports a statement's `meta.changes` as every row it wrote, trigger rows included
+   * (sqlite3_total_changes), where node:sqlite reports only the statement's own rows.
+   */
+  private readonly totalChanges = (): number =>
+    Number((this.sqlite.prepare("SELECT total_changes() AS n").get() as { n: number }).n);
+
+
 
   /** D1 runs one batch at a time; a batch issued while another is open waits for it.
    * An uncontended batch still starts synchronously, as before. */
@@ -143,7 +152,8 @@ class SqliteD1Statement {
       onBind?: (sql: string, values: readonly unknown[]) => void;
       beforeRun?: (sql: string) => void | Promise<void>;
     },
-    private readonly failures: ReadonlySet<ReadFailureState>
+    private readonly failures: ReadonlySet<ReadFailureState>,
+    private readonly totalChanges: () => number
   ) {}
 
   bind(...values: unknown[]): this {
@@ -176,12 +186,13 @@ class SqliteD1Statement {
     meta: { changes: number; last_row_id: number };
   }> {
     await this.hooks.beforeRun?.(this.sql);
+    const before = this.totalChanges();
     const result = this.statement.run(...this.values);
     return {
       success: true,
       results: [],
       meta: {
-        changes: Number(result.changes),
+        changes: this.totalChanges() - before,
         last_row_id: Number(result.lastInsertRowid)
       }
     };
@@ -201,12 +212,13 @@ class SqliteD1Statement {
         meta: { changes: 0, last_row_id: 0 }
       };
     }
+    const before = this.totalChanges();
     const result = this.statement.run(...this.values);
     return {
       success: true,
       results: [],
       meta: {
-        changes: Number(result.changes),
+        changes: this.totalChanges() - before,
         last_row_id: Number(result.lastInsertRowid)
       }
     };

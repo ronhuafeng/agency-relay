@@ -1,8 +1,7 @@
 import { generateId, nowIso } from "../crypto";
 import { HttpError } from "../errors";
-import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { changeStatement } from "./changes";
+import { changeRecorded, changeStatement } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 import { CREDIT_SURFACE_GRANTS } from "./credits";
 import type { UserRow } from "./types";
@@ -51,7 +50,7 @@ export async function commitServiceAccount(env: Env, actor: Actor, displayName: 
       .bind(id, at, at, JSON.stringify(CREDIT_SURFACE_GRANTS)),
     audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, CREDIT_SURFACE_GRANTS.length)
   ]).catch(handleServiceNameError);
-  if (d1ChangeCount(results[2]) !== 1) return rejected(env, actor);
+  if (!changeRecorded(results[2])) return rejected(env, actor);
   return { id, email: null, role: "user", status: "active", account_kind: "service", display_name: name, created_at: at, updated_at: at };
 }
 
@@ -63,7 +62,7 @@ export async function commitServiceName(env: Env, actor: Actor, id: string, disp
       .bind(name, at, id, ...currentAdminBindings(env, actor)),
     audit(env, actor, id, "service.rename", { display_name: name }, at, 1)
   ]).catch(handleServiceNameError);
-  if (d1ChangeCount(results[1]) !== 1) return rejected(env, actor);
+  if (!changeRecorded(results[1])) return rejected(env, actor);
   return (await getUser(env, id))!;
 }
 

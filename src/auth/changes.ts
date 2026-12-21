@@ -1,5 +1,6 @@
 import type { Actor } from "./actor";
 import { generateId } from "../crypto";
+import { d1ChangeCount } from "../records";
 
 /**
  * The closed set of objects a change can name: an account (person or service account), a key, a
@@ -54,6 +55,12 @@ function subjectsSql(subjects: readonly Subject[]): string {
     UNION SELECT 'user', p.owner_user_id FROM personal_codex_connections p JOIN named n ON n.t = 'credential' AND p.credential_id = n.i` : ""}
   )`;
 }
+
+/**
+ * Whether a change statement wrote its row. D1 counts every row a statement writes, the subject
+ * rows its trigger adds included, so a recorded change reports more than one.
+ */
+export const changeRecorded = (result: unknown): boolean => d1ChangeCount(result) > 0;
 
 /** The only writer of `control_changes` for a person or the operator. Batch it directly after the change it records. */
 export function changeStatement(

@@ -197,15 +197,14 @@ describe("native credential task commit boundary", () => {
     expect(new JSDOM(await completed.text()).window.document.querySelector('[data-mutation-flash="credential_cleanup"][data-token-cleanup="cleared"]')).not.toBeNull();
     expect(f.status()).toEqual({status: "revoked"}); expect(f.bindings()).toEqual(moved); expect(f.defaults()).toEqual(defaults);
     expect(f.audits().filter(row => row.action === "credential.cleanup_retry")).toHaveLength(1);
-    const audit = new JSDOM(await (await f.request("/admin?view=control-audit")).text()).window.document;
-    const recorded = new Map([...audit.querySelectorAll<HTMLElement>(".control-record")].map(row => {
-      const result = row.querySelector<HTMLElement>(".control-record-result")!;
-      return [row.dataset.auditAction, [result.dataset.auditResult, result.dataset.auditCleanup]];
-    }));
-    expect(recorded.get("credential.retire")).toEqual(["ok", undefined]);
-    expect(recorded.get("credential.disconnect")).toEqual(["ok", undefined]);
-    expect(recorded.get("credential.cleanup")?.[1]).toBe("failed");
-    expect(recorded.get("credential.cleanup_retry")?.[1]).toBe("cleared");
+    // The connection's timeline shows the failed cleanup and the retry that cleared it.
+    const timeline = new JSDOM(await (await f.request("/admin?view=timeline&subject=credential:old&window=all")).text()).window.document;
+    const recorded = new Map([...timeline.querySelectorAll<HTMLElement>(".timeline-row[data-action]")].map(row =>
+      [row.dataset.action, row.querySelector<HTMLElement>(".state-word")?.dataset.tone]));
+    expect(recorded.get("credential.retire")).toBe("ok");
+    expect(recorded.get("credential.disconnect")).toBe("ok");
+    expect(recorded.get("credential.cleanup")).toBe("bad");
+    expect(recorded.get("credential.cleanup_retry")).toBe("ok");
   });
 
   it("preserves the confirmed default result when the later dashboard read fails and recovers with GET", async () => {

@@ -30,6 +30,8 @@ export interface TimelineRow {
   merged: boolean;
   /** The change or test this row is, for selecting it. */
   entryId: string | null;
+  /** A change's action, as a stable hook; null for every other row. */
+  action: string | null;
   /** Where the row sorts: a merged row by the start of its span. */
   sortAt: string;
 }
@@ -65,10 +67,10 @@ function changeStatus(entry: Extract<TimelineEntry, { kind: "change" }>): Timeli
 
 export function timelineRow(entry: TimelineEntry, context: TimelineRowContext): TimelineRow {
   const row = rowOf(entry, context);
-  return { ...row, title: spaceMixed(row.title), when: formatRecentInstant(row.at, context.now, ""), sortAt: row.sortAt ?? row.at };
+  return { ...row, action: entry.kind === "change" ? entry.action : null, title: spaceMixed(row.title), when: formatRecentInstant(row.at, context.now, ""), sortAt: row.sortAt ?? row.at };
 }
 
-function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<TimelineRow, "when" | "sortAt"> & { sortAt?: string } {
+function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<TimelineRow, "when" | "sortAt" | "action"> & { sortAt?: string } {
   const { labels } = context;
   const label = (subject: Subject, fallback: string) => labels.get(`${subject[0]}:${subject[1]}`) ?? fallback;
   switch (entry.kind) {

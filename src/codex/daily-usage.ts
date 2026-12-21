@@ -1,4 +1,4 @@
-import { changeStatement } from "../auth/changes";
+import { changeRecorded, changeStatement } from "../auth/changes";
 import type { Actor } from "../auth/actor";
 import { sharedCredentialSql } from "../auth/credential-policy";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "../auth/actor";
@@ -229,7 +229,7 @@ export async function saveDailyUsageSettings(
       meta: { action, revision: currentRevision + 1, enabled: policy.enabled }
     }, at, { whenChanged: 1 })
   ]);
-  if (d1ChangeCount(write) === 1 && d1ChangeCount(audit) === 1) return;
+  if (d1ChangeCount(write) === 1 && changeRecorded(audit)) return;
   await assertCurrentAdmin(env, actor);
   throw settingsChanged();
 }

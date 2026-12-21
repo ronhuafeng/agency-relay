@@ -1,6 +1,5 @@
 import { generateId } from "../crypto";
-import { d1ChangeCount } from "../records";
-import { changeStatement } from "../auth/changes";
+import { changeRecorded, changeStatement } from "../auth/changes";
 import type { Actor } from "../auth/actor";
 import { HttpError } from "../errors";
 import { isOrganizationLoginUser } from "../auth/principal";
@@ -83,7 +82,7 @@ async function update(env:Env,actor:Actor,id:string,revision:number,set:string,v
       .bind(...values,at,id,revision,...conditionValues,...currentAdminBindings(env,actor)),
     audit(env,actor,id,action,at,{operation_id:operationId,expected_revision:revision})
   ]);
-  if(d1ChangeCount(results[1])!==1) throw changed();
+  if(!changeRecorded(results[1])) throw changed();
 }
 
 async function finishCleanup(env:Env,actor:Actor,row:InstallationRow,at:string) {
@@ -190,7 +189,7 @@ export async function setRuntimeAccess(env:Env,actor:Actor,id:string,subject:str
         subject,input.state,target.email,organizationDomainBinding(env),id,subject,input.expectedRevision,...currentAdminBindings(env,actor)),
     audit(env,actor,id,"runtime.access."+input.state,at,{user_id:subject,revision:input.expectedRevision+1},subject)
   ]);
-  if(d1ChangeCount(results[1])!==1) throw changed();
+  if(!changeRecorded(results[1])) throw changed();
   return readRuntimeAccess(env,actor,id,subject);
 }
 
@@ -224,7 +223,7 @@ export async function configureRuntimeInstallation(env:Env,actor:Actor,id:string
         AND ${currentAdminSql()}`).bind(id,resource,declared.profile,RUNTIME_PROFILES[declared.profile].revision,declared.label,at,at,id,resource,...currentAdminBindings(env,actor)),
     audit(env,actor,id,"runtime.configure",at,{profile:declared.profile})
   ]);
-  if(d1ChangeCount(results[1])!==1) {
+  if(!changeRecorded(results[1])) {
     if(await env.DB.prepare("SELECT 1 FROM runtime_resource_reservations WHERE resource=? AND installation_id<>?").bind(resource,id).first())throw pathTaken();
     throw changed();
   }

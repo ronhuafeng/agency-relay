@@ -57,7 +57,8 @@ export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: 
   const window = input.window ?? DEFAULT_TIMELINE_WINDOW;
   const timeline = await readTimeline(env, viewer, {
     subject: input.subject, kinds: kindsFor(input.kind ?? null, window),
-    since: timelineWindowSince(window, now), until: now.toISOString(), limit: input.limit
+    // Through now: a change committed in the reading millisecond is shown.
+    since: timelineWindowSince(window, now), until: new Date(now.getTime() + 1).toISOString(), limit: input.limit
   });
   const changes = timeline.entries.flatMap(entry => entry.kind === "change" ? [entry] : []);
   const subjects: Subject[] = [

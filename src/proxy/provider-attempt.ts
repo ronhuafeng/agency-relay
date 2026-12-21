@@ -4,7 +4,6 @@
  * this Module owns gate order, account identity, persistence order,
  * exactly-once scheduling, failure isolation, and credential stamps.
  */
-import { admissionLookupHash } from "../usage/admission-receipts";
 import { generateId } from "../crypto";
 import { errorKind } from "../errors";
 import { resolveCredentialSlot } from "../auth/slots";
@@ -97,8 +96,6 @@ export async function admitProviderAttempt(input: {
     }, admissionStartedAt, input.now, input.signal);
   }
   const attemptId = generateId("audit");
-  const lookupHash = input.plan.admissionReceipt
-    ? await admissionLookupHash(input.env, input.auth.user.id, input.auth.apiKey.id, input.requestContext.clientRequestId) : null;
   await consumeSurfaceCredits(input.env, {
     user_id: input.auth.user.id,
     surface_grant: input.plan.surfaceGrant,
@@ -107,7 +104,6 @@ export async function admitProviderAttempt(input: {
     attempt_id: attemptId,
     key_id: input.auth.apiKey.id,
     credential_id: slot.credentialId,
-    lookup_hash: lookupHash,
     personal_credential_generation: slot.personalCredentialGeneration
   }, admissionStartedAt);
   const admittedAt = input.now().getTime();

@@ -250,7 +250,10 @@ describe('task-oriented console layouts',()=>{
       expect(related?.textContent).toBe(`display_${other}`);
       expect(related?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${other}`);
       expect(selected.querySelector('form[action$="/revoke"]')?.getAttribute('action')).toBe(`/me/keys/${id}/revoke`);
-      expect(row.querySelector('.key-manage-link')?.getAttribute('href')).toBe(`/admin?area=me&view=keys&key=${id}`);
+      // The selected row's own link closes its detail.
+      const toggle=row.querySelector('.key-manage-link');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+      expect(toggle?.getAttribute('href')).toBe('/admin?area=me&view=keys');
       expect(doc.documentElement.outerHTML).not.toContain('invalid-display-only-hash');
     }
   });
