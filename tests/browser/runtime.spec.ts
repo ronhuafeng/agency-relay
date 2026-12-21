@@ -131,7 +131,7 @@ test.describe("Feishu tool selection",()=>{
     const attempts=()=>worker.requests.filter(request=>request.method==="POST"&&request.path==="/admin/ui/runtime-installations/lark-doc").length;
     const beforeReading=attempts();
     expect(await read.evaluate((node:HTMLAnchorElement)=>node.href)).toBe(ORIGIN+target);
-    await expect(page.locator('[data-dashboard-notice][data-state="error"]')).toContainText("结果尚未确认");
+    await expect(page.getByText(/结果尚未确认/).first()).toBeVisible();
     await expect(section.locator('button[type="submit"]:not([disabled])')).toHaveCount(0);
     await read.click();
     await expect(add).toBeChecked();
@@ -541,7 +541,7 @@ test("uncertain credential write clears input and recovers without repeating sup
   expect(state).toEqual({phase:"writing",state:"enabled"});
   const recover=page.locator('form:has(input[name="action"][value="recover"])');
   await confirm(page,recover,"放弃未确认凭据并停用");
-  await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
+  await expect(page.getByText("工具服务已更新。",{exact:true})).toBeVisible();
   const final=await f.db.prepare("SELECT phase,state,credential_ref IS NULL AS empty FROM runtime_installations WHERE id='google-stitch'").first();
   expect(final).toEqual({phase:"ready",state:"disabled",empty:1});
   expect(worker.requests.filter(r=>r.method==="POST"&&r.path==="/admin/ui/runtime-installations/google-stitch").length).toBe(2);

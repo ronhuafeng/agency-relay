@@ -24,7 +24,7 @@ function fixture(failure?: string) {
   const render = async (query = "", mutationFlash?: DashboardMutationFlash, path = "/admin", view = "credentials") => {
     const response = await adminDashboardResponse({
       env: { DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test" } as Env,
-      url: new URL(`https://admin.example.test${path}?view=${view}&range=30d${query}`),
+      url: new URL(`https://admin.example.test${path}?view=${view}${query}`),
       identity: { actorKind: "console", email: "operator@example.test", userId: null, role: "admin", requestId: null },
       now: new Date("2026-09-12T12:00:00.000Z"), requestId: "credential-detail", loadCodexAccount: load, mutationFlash
     });
@@ -331,7 +331,7 @@ describe("exact credential tasks", () => {
     const f = fixture();
     const id = source === "chatgpt" ? "collision" : "twin";
     const flash: DashboardMutationFlash = { kind: "credential_oauth_started", capability_source: source, credential_id: id, session_id: "synthetic-pending", authorize_url: "https://example.test/login", redirect_uri: "http://localhost/callback" };
-    const { html } = await f.render("", flash);
+    const { html } = await f.render(`&credential=${source}%3A${id}`, flash);
     const pane = detail(html);
     expect(pane).toContain('data-mgmt-state="authorizing"');
     expect(pane).toContain('name="session_id" value="synthetic-pending"');

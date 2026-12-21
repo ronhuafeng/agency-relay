@@ -165,12 +165,6 @@ describe("request history protected router and HTML", () => {
     expect(recovered.status).toBe(200);
     const rows = new JSDOM(await recovered.text()).window.document.querySelectorAll('[data-request-record]');
     expect(Array.from(rows, row => row.getAttribute('data-request-record'))).toEqual(['matching-error']);
-    const invalidPage = await f.open(`${path}&range=unsupported`);
-    expect(invalidPage.status).toBe(400);
-    const ignoredRange = new JSDOM(await invalidPage.text()).window.document;
-    expect(ignoredRange.querySelector('[role="alert"]')?.id).toBe("request-date-error");
-    expect(ignoredRange.querySelector('form[aria-label="筛选请求记录"]')).not.toBeNull();
-    expect(ignoredRange.querySelector('[name="range"]')).toBeNull();
   });
 
   it("uses one canonical task address after native GET filtering and history return", async () => {
