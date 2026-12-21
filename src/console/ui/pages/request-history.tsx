@@ -37,7 +37,7 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
       <Fact label="密钥（当前）">{row.keyId && row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
       <Fact label="记录时间"><time dateTime={row.at} title={row.at}>{formatOperatorInstant(row.at)}</time></Fact>
     </dl>
-    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined} data-error-code={row.errorCode ?? undefined}>
+    <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined} data-error-code={row.errorCode ?? undefined} data-outcome-reason={row.status === "ok" ? undefined : row.reasonKind}>
       <p>{row.status==="ok" ? "Relay 已记录请求成功。" : row.reason}</p><p className="caption">客户端任务是否完成，需结合客户端结果核对。</p>
       {row.status==="error" && row.credentialKey ? <Button asChild><a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
     </section>
