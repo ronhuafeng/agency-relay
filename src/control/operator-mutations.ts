@@ -6,6 +6,7 @@
 import type { Actor } from "../auth/actor";
 import { keyLifecycle } from "../auth/key-state";
 import {
+  assertIssuanceAdmissible,
   commitIssuedKey,
   commitReplacement,
   normalizeKeyName,
@@ -38,7 +39,6 @@ import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-i
 import type { AppDependencies } from "../types";
 import type { CredentialTokenInput, GrokTokenMaterial } from "../auth/token-records";
 import {
-  assertIssuanceEntitlement,
   clearPersonalCreditPolicy,
   commitOrganizationCreditDefaults,
   commitPersonalCreditPolicy,
@@ -77,9 +77,7 @@ export async function issueApiKey(
   const grants = assertIssuableSurfaceGrants(input.grants);
   const name = normalizeKeyName(input.name);
   const expiresAt = resolveKeyExpiry(input.expires_at, ctx.now);
-  const user = await getUser(ctx.env, input.user_id);
-  if (!user) throw userNotFound();
-  await assertIssuanceEntitlement(ctx.env, input.user_id, grants, ctx.now);
+  await assertIssuanceAdmissible(ctx.env, input.user_id, grants, ctx.now);
   const selections = input.credential_bindings === undefined
     ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), input.user_id)
     : input.credential_bindings;

@@ -5,7 +5,7 @@ import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
 import { operatorAuditStatement } from "./audit";
 import { generateId, nowIso } from "../crypto";
-import { HttpError, userInactive } from "../errors";
+import { HttpError, userInactive, userNotFound } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { ApiKeyRow } from "./types";
@@ -278,9 +278,8 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
     if (grant?.allowed !== 1) return personalCodexUnavailable();
   }
   const user = await env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(row.user_id).first<{ status: string }>();
-  if (!user || user.status !== "active") {
-    return userInactive();
-  }
+  if (!user) return userNotFound();
+  if (user.status !== "active") return userInactive();
   if (sourceId) {
     const source = await env.DB.prepare("SELECT user_id, status FROM api_keys WHERE id = ?").bind(sourceId).first<{ user_id: string; status: string }>();
     if (!source || source.user_id !== row.user_id || source.status !== "active") {
