@@ -8,6 +8,10 @@ on:
       approve_config_change:
         type: boolean
         default: false
+      artifact_run_id:
+        description: Earlier run that built and verified the candidate. Empty when the calling run did.
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -18,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     env:
       WRANGLER_SEND_METRICS: "false"
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: "false"
@@ -25,6 +30,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_CONFIG_PATH: .wrangler.production.json
       GH_TOKEN: ${{ github.token }}
+      CANDIDATE_RUN_ID: ${{ inputs.artifact_run_id || github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -33,6 +39,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           candidate-artifact-id: ${{ inputs.artifact_id }}
+          candidate-run-id: ${{ inputs.artifact_run_id }}
       - name: Reject a superseded main candidate
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - name: Prepare private production configuration
@@ -69,7 +76,7 @@ jobs:
         run: pnpm exec tsx scripts/release-control.ts deployed
       - name: Preserve the deployed package and release identity
         run: |
-          gh release create "worker-$GITHUB_SHA" "$RUNNER_TEMP/candidate/candidate.tar.gz" tmp/release-evidence.json --target "$GITHUB_SHA" --title "Worker $GITHUB_SHA" --notes "CI run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Production readback is in release-evidence.json. Reachability and readiness results remain in this run."
+          gh release create "worker-$GITHUB_SHA" "$RUNNER_TEMP/candidate/candidate.tar.gz" tmp/release-evidence.json --target "$GITHUB_SHA" --title "Worker $GITHUB_SHA" --notes "CI run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Candidate built and verified by run $CANDIDATE_RUN_ID. Production readback is in release-evidence.json. Reachability and readiness results remain in this run."
       - name: Production reachability and operator readiness
         env:
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}

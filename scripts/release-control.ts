@@ -256,7 +256,7 @@ async function run(mode: string): Promise<void> {
       appendFileSync(process.env.GITHUB_OUTPUT, `version=${version.id}\n`);
     } else if (mode === "deployed") {
       assertDeployment(current, version.id);
-      const evidence = { sha, version: version.id, deployment: current.id, traffic: 100, rollbackVersion: before.version, rollbackSha: before.sha, run: process.env.GITHUB_RUN_ID };
+      const evidence = { sha, version: version.id, deployment: current.id, traffic: 100, rollbackVersion: before.version, rollbackSha: before.sha, run: process.env.GITHUB_RUN_ID, candidateRun: process.env.CANDIDATE_RUN_ID };
       writeFileSync("tmp/release-evidence.json", JSON.stringify(evidence, null, 2) + "\n");
       console.log(JSON.stringify(evidence));
     } else throw new Error("Unknown release phase");
