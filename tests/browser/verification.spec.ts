@@ -122,6 +122,23 @@ test.describe("member verification", () => {
       ),
     ).toBe(403);
   });
+  test("the state filter narrows the list and an empty result resets both filters", async ({ page }) => {
+    await stub(page, { egress: "proxy", revision: "1", outcome: "success", origins: [] });
+    await page.goto("/admin?area=me&view=home");
+    await page.locator('[data-verification-panel="catalog"] > summary').click();
+    await page.getByLabel("验证连接").selectOption({ index: 1 });
+    const rows = page.locator("[data-verification-item]");
+    await expect(rows).toHaveCount(3);
+    await page.locator('[data-state-filter="verified"]').click();
+    await expect(rows).toHaveCount(2);
+    await expect(item(page, "codex.mcp#tools/list")).toHaveCount(0);
+    await page.getByLabel("筛选接口").fill("tools/list");
+    const empty = page.locator('[data-empty="verification"]');
+    await expect(empty).toBeVisible();
+    await empty.getByRole("button").click();
+    await expect(page.getByLabel("筛选接口")).toHaveValue("");
+    await expect(rows).toHaveCount(3);
+  });
   test("each connection and operation keeps its own current and historical proof", async ({ page }) => {
     const state: Stub = { egress: "proxy", revision: "1", outcome: "running", origins: [] };
     await stub(page, state);

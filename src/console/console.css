@@ -180,10 +180,58 @@ td.actions{white-space:nowrap}
 .surface-capability-view>summary small{color:var(--color-muted-foreground);font-size:var(--typography-technical-font-size);line-height:var(--typography-label-line-height)}
 .surface-capability-view>summary:focus-visible{outline:3px solid var(--color-ring);outline-offset:4px}
 .surface-capability-view[open]>summary{border-bottom:1px solid var(--color-border)}
-.verification-body{overflow-wrap:anywhere}
-.verification-body>[data-slot=native-select-wrapper]{max-width:100%}
+.verification-body{overflow-wrap:anywhere;container:verification / inline-size}
 .verification-body>button{justify-self:start}
 .verification-actions{display:flex;flex-wrap:wrap;gap:var(--space-compact)}
+.verification-controls{display:grid;gap:var(--space-related);min-width:0}
+.verification-toolbar{display:grid;grid-template-columns:minmax(0,24rem) minmax(0,1fr) auto;align-items:end;gap:var(--space-compact)}
+.verification-controls>p{margin:0}
+.verification-status:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.verification-status[data-tone=bad]{color:var(--color-destructive)}
+.verification-count{color:var(--color-muted-foreground);font-size:var(--typography-caption-font-size);font-variant-numeric:tabular-nums}
+.verification-empty,.verification-more{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-compact)}
+.verification-empty>p,.verification-more>p{margin:0}
+.verification-upstream{display:grid;min-width:0}
+.verification-upstream-head,.verification-family-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-compact);margin:0}
+.verification-upstream-head{padding:var(--space-related) 0;font:var(--typography-section-title)}
+.verification-family-head{padding:var(--space-roomy) 0 var(--space-inset);border-top:1px solid var(--color-border);font:var(--typography-label)}
+:is(.verification-upstream-head,.verification-family-head) small{color:var(--color-muted-foreground);font:var(--typography-caption);font-variant-numeric:tabular-nums;white-space:nowrap}
+.verification-body .verification-op>summary{display:grid;padding-inline:0;border-radius:0;font-weight:var(--typography-body-font-weight);grid-template-columns:1em 7rem minmax(0,1fr) minmax(0,18rem);align-items:center;column-gap:var(--space-compact);min-height:var(--control-target);box-sizing:border-box;padding:var(--space-control) 0;border-top:1px solid var(--color-line-soft);cursor:pointer;list-style:none}
+.verification-ops>.verification-op:first-child>summary{border-top:0}
+.verification-states .radix-check{display:flex;flex:0 0 auto;white-space:nowrap}
+.verification-body .verification-op>summary::-webkit-details-marker{display:none}
+.verification-body .verification-op>summary::before{content:'▸';color:var(--color-muted-foreground);font-size:var(--typography-caption-font-size)}
+.verification-op[open]>summary::before{content:'▾'}
+.verification-body .verification-op>summary:hover{background:var(--color-accent)}
+.verification-body .verification-op>summary:focus-visible{outline:3px solid var(--color-ring);outline-offset:-3px}
+.verification-body .verification-op>summary>[data-slot=badge]{justify-self:start}
+.verification-body .verification-op>summary>[data-slot=badge] .ui-icon{width:14px;height:14px}
+.verification-op-path{min-width:0;font:var(--typography-technical);color:var(--color-foreground);overflow-wrap:anywhere}
+.verification-op-path:has(b){display:grid;grid-template-columns:9ch minmax(0,1fr);column-gap:var(--space-related)}
+.verification-op-path b{font-weight:var(--typography-label-font-weight)}
+.verification-op-note{min-width:0;color:var(--color-muted-foreground);font:var(--typography-caption);font-variant-numeric:tabular-nums}
+.verification-op-detail{display:grid;gap:var(--space-compact);justify-items:start;padding:var(--space-tight) 0 var(--space-content) calc(var(--typography-body-font-size) + var(--space-compact))}
+.verification-op-detail dl{display:grid;gap:var(--space-micro);width:100%;margin:0}
+.verification-op-detail dl>div{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:var(--space-compact)}
+.verification-op-detail dt{color:var(--color-muted-foreground);font:var(--typography-caption);padding-top:var(--space-tight)}
+.verification-op-detail dd{display:flex;flex-wrap:wrap;gap:var(--space-micro) var(--space-content);min-width:0;margin:0}
+.verification-op-detail code{font:var(--typography-technical);overflow-wrap:anywhere}
+@container verification (min-width:880px){
+.verification-family{display:grid;grid-template-columns:12rem minmax(0,1fr);column-gap:var(--space-compact);align-items:start;border-top:1px solid var(--color-border)}
+.verification-family-head{display:grid;justify-content:start;gap:var(--space-tight);padding:var(--space-control) 0;border-top:0}
+}
+@container verification (max-width:640px){
+.verification-toolbar{grid-template-columns:minmax(0,1fr)}
+.verification-toolbar>button{justify-self:start}
+.verification-body .verification-op>summary{grid-template-columns:1em auto minmax(0,1fr);grid-template-areas:"mark path path" ". badge note";row-gap:var(--space-micro)}
+.verification-body .verification-op>summary::before{grid-area:mark}
+.verification-body .verification-op>summary>[data-slot=badge]{grid-area:badge}
+.verification-op-path{grid-area:path}
+.verification-op-path:has(b){display:block}
+.verification-op-path b{margin-right:var(--space-related)}
+.verification-op-note{grid-area:note}
+.verification-family-head{padding:var(--space-compact) 0 var(--space-tight)}
+}
 .surface-capability-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-content);padding:var(--space-content) 0}
 .surface-capability-authorities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-compact)}
 .surface-capability-authorities article{display:grid;align-content:start;gap:calc(var(--space-inset) - var(--control-divider));padding:0 var(--space-compact) 0 0}
@@ -637,12 +685,12 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .mutation-flash.panel .panel-caption { padding-inline:0; }
 .console-simple .choices { display:grid; gap:0; }
 .console-simple .choices .radix-check { border:0; border-bottom:1px solid var(--color-line-soft); border-radius:0; background:transparent; padding:var(--space-micro) 0; }
-.add-kind-group { display:flex; flex-wrap:wrap; gap:var(--space-related); width:fit-content; padding:var(--space-related); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
-.add-kind-group .radix-check { position:relative; border:0; background:transparent; box-shadow:none; min-height:44px; padding:calc(var(--space-related) - var(--control-divider)) var(--space-roomy); }
-.add-kind-group .radix-check [data-slot=radio-group-item] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.add-kind-group .radix-check:hover:not(:has([data-state=checked])) { background:var(--color-accent); color:var(--color-foreground); }
-.add-kind-group .radix-check:has([data-state=checked]) { background:var(--color-accent); color:var(--color-foreground); }
-.add-kind-group .radix-check:has(:focus-visible) { outline:3px solid var(--color-ring); outline-offset:4px; }
+:is(.add-kind-group,.verification-states) { display:flex; flex-wrap:wrap; gap:var(--space-related); width:fit-content; padding:var(--space-related); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
+:is(.add-kind-group,.verification-states) .radix-check { position:relative; border:0; background:transparent; box-shadow:none; min-height:44px; padding:calc(var(--space-related) - var(--control-divider)) var(--space-roomy); }
+:is(.add-kind-group,.verification-states) .radix-check [data-slot=radio-group-item] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+:is(.add-kind-group,.verification-states) .radix-check:hover:not(:has([data-state=checked])) { background:var(--color-accent); color:var(--color-foreground); }
+:is(.add-kind-group,.verification-states) .radix-check:has([data-state=checked]) { background:var(--color-accent); color:var(--color-foreground); }
+:is(.add-kind-group,.verification-states) .radix-check:has(:focus-visible) { outline:3px solid var(--color-ring); outline-offset:4px; }
 .usage-details { grid-column:1/-1; min-width:0; }
 .usage-details summary { cursor:pointer; display:flex; align-items:center; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); font-weight:var(--typography-label-font-weight); }
 .usage-details summary:hover { background:var(--color-accent); }

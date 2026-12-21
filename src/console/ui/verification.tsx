@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { UPSTREAMS, type UpstreamId } from "../../plans/upstreams";
+import { Badge } from "./components/badge";
 import { Button } from "./components/button";
 import { Input } from "./components/input";
+import { Label } from "./components/label";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
+import { RadioGroup, RadioGroupItem } from "./components/radio-group";
+import { Icon, type IconName } from "./icon";
 import { useEnhanced } from "./use-enhanced";
 
 interface RecordRow {
@@ -67,6 +71,38 @@ const STATE_CODE: Record<string, string> = {
   验证未通过: "failed",
   需要条件: "conditions",
 };
+/** Display word, badge tone and glyph per state; an unimplemented entry shows 尚未接入 instead of its verification state. */
+const BADGE: Record<string, { tone?: "ok" | "bad"; icon: IconName }> = {
+  未验证: { icon: "untested" },
+  验证中: { icon: "pending" },
+  已验证: { tone: "ok", icon: "check" },
+  验证未通过: { tone: "bad", icon: "close" },
+  需要条件: { icon: "locked" },
+  尚未接入: { icon: "unavailable" },
+};
+/** State filter choices; a running check stays under 未验证 so it does not vanish mid-check. */
+const FILTERS = [
+  ["all", "全部"],
+  ["unverified", "未验证"],
+  ["verified", "已验证"],
+  ["failed", "验证未通过"],
+  ["conditions", "需要条件"],
+  ["missing", "尚未接入"],
+] as const;
+type Filter = (typeof FILTERS)[number][0];
+const PAGE = 20;
+const METHOD = /^(GET|POST|PUT|PATCH|DELETE|websocket)$/;
+/** Splits a reference such as "openai/codex GET /path" into its source, method and path; RPC names keep the whole text. */
+function split(ref: string) {
+  const parts = ref.trim().split(/\s+/);
+  const at = parts.findIndex((part, index) => index < 2 && METHOD.test(part));
+  if (at < 0) return { source: "", method: "", path: parts.join(" ") };
+  return {
+    source: parts.slice(0, at).join(" "),
+    method: parts[at] === "websocket" ? "WebSocket" : parts[at]!,
+    path: parts.slice(at + 1).join(" "),
+  };
+}
 const stamp = (time: number) => new Date(time).toLocaleString("zh-CN");
 function describe(r?: RecordRow) {
   return r
@@ -90,16 +126,19 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
   }
   const [data, setData] = useState<Data>();
   const [choice, select] = useState("");
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = useState(PAGE);
   const [filter, search] = useState("");
+  const [only, setOnly] = useState<Filter>("all");
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
   const [confirm, ask] = useState<{ text: string; body: Record<string, unknown> }>();
   async function load(body?: Record<string, unknown>) {
     if (busy) return;
     ask(undefined);
     setBusy(String(body?.operation ?? body?.action ?? "read"));
     setMessage("");
+    setFailed(false);
     try {
       const url = "/me/verification";
       if (body) {
@@ -110,6 +149,7 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
           body: JSON.stringify({ ...body, confirm: true }),
         });
         if (!result.ok) {
+          setFailed(true);
           setMessage(result.status === 429 ? "请求过于频繁，请稍后刷新。" : "操作未完成，请刷新并检查权限。");
           return;
         }
@@ -126,6 +166,7 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
       if (body?.action === "restore" || body?.action === "switch")
         setMessage("已保存。15 秒内生效，请刷新页面查看路由详情。");
     } catch {
+      setFailed(true);
       setMessage("无法确认最新状态，请先刷新记录。");
     } finally {
       setBusy("");
@@ -157,7 +198,21 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
   });
   const items = data?.items.filter((i) => !upstream || i.upstream === upstream) ?? [];
   const models = items.find((i) => i.id.endsWith(".models") && i.route?.scenario && i.route.grant === c?.grant);
-  const states = items
+  // Upstreams in their declared order, then entries without a relay entry; families keep catalog order.
+  const rank = (i: Data["items"][number]) => {
+    const at = i.upstream ? Object.keys(UPSTREAMS).indexOf(i.upstream) : -1;
+    return at < 0 ? Object.keys(UPSTREAMS).length : at;
+  };
+  const familyOf = (i: Data["items"][number]) => (i.upstream ?? "") + "|" + i.label;
+  const firstOf = new Map<string, number>();
+  items.forEach((i, index) => {
+    if (!firstOf.has(familyOf(i))) firstOf.set(familyOf(i), index);
+  });
+  const ordered = items
+    .map((i, index) => ({ i, index }))
+    .sort((a, b) => rank(a.i) - rank(b.i) || firstOf.get(familyOf(a.i))! - firstOf.get(familyOf(b.i))! || a.index - b.index)
+    .map(({ i }) => i);
+  const states = ordered
     .map((i) => {
       const evidence =
         data?.history.filter(
@@ -183,32 +238,90 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
             : ["success", "running", "conditions"].includes(latest.outcome)
               ? reasons[latest.outcome]
               : "验证未通过";
+      const prior = evidence.find((r) => !matched.includes(r));
+      const code = STATE_CODE[state]!;
+      const shown = i.route ? state : "尚未接入";
+      // One short line beside the state: the evidence, the blocking condition or what is missing.
+      const note = !i.route
+        ? "无中继入口"
+        : state === "已验证"
+          ? [latest!.finished && latest!.finished - latest!.started + " ms", latest!.colo, stamp(latest!.started)]
+              .filter(Boolean)
+              .join(" · ")
+          : state === "验证未通过"
+            ? [reasons[latest!.outcome] ?? "验证未通过", latest!.status && "HTTP " + latest!.status].filter(Boolean).join(" · ")
+            : state === "验证中"
+              ? "等待结果"
+              : state === "需要条件"
+                ? (reason ?? "请检查授权或额度")
+                : prior
+                  ? "仅有历史记录"
+                  : "尚无记录";
       return {
         i,
         latest,
         state,
+        code,
+        shown,
+        note,
+        group: (!i.route ? "missing" : code === "running" ? "unverified" : code) as Filter,
         reason,
-        prior: evidence.find((r) => !matched.includes(r)),
+        prior,
         success: matched.find((r) => r.outcome === "success"),
       };
     });
-  // Operations sharing a label form one group; its coverage counts every operation in it,
-  // so one verified method never stands for the group.
+  // Operations sharing an upstream and label form one family; its coverage counts every operation
+  // in it, so one verified method never stands for the family.
   const coverage = new Map<string, { verified: number; total: number }>();
+  const sections = new Map<string, { verified: number; total: number }>();
   for (const { i, state } of states) {
-    const group = coverage.get(i.label) ?? { verified: 0, total: 0 };
-    group.total += 1;
-    if (state === "已验证") group.verified += 1;
-    coverage.set(i.label, group);
+    for (const [map, key] of [
+      [coverage, familyOf(i)],
+      [sections, i.upstream ?? ""],
+    ] as const) {
+      const group = map.get(key) ?? { verified: 0, total: 0 };
+      group.total += 1;
+      if (state === "已验证") group.verified += 1;
+      map.set(key, group);
+    }
   }
-  const visible = states
-    .filter(({ i, state }) =>
-      [i.label, i.ref, i.id, i.route?.path, ...(i.route?.aliases ?? []), i.route ? "已接入" : "尚未接入", state]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter.trim().toLowerCase()),
-    );
+  const matching = states.filter(({ i, state, shown }) =>
+    [
+      i.label,
+      i.ref,
+      i.id,
+      i.upstream && UPSTREAMS[i.upstream].label,
+      i.route?.path,
+      ...(i.route?.aliases ?? []),
+      i.route ? "已接入" : "尚未接入",
+      state,
+      shown,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.trim().toLowerCase()),
+  );
+  const counts = new Map<Filter, number>([["all", matching.length]]);
+  for (const { group } of matching) counts.set(group, (counts.get(group) ?? 0) + 1);
+  const visible = matching.filter(({ group }) => only === "all" || group === only);
+  // Consecutive rows of one upstream and family render under one heading.
+  const page: { key: string; title: string; families: { key: string; label: string; rows: typeof visible }[] }[] = [];
+  for (const row of visible.slice(0, limit)) {
+    const key = row.i.upstream ?? "";
+    let section = page.at(-1);
+    if (section?.key !== key) {
+      section = { key, title: row.i.upstream ? UPSTREAMS[row.i.upstream].label : "尚未接入的接口", families: [] };
+      page.push(section);
+    }
+    let family = section.families.at(-1);
+    if (family?.key !== familyOf(row.i)) {
+      family = { key: familyOf(row.i), label: row.i.label, rows: [] };
+      section.families.push(family);
+    }
+    family.rows.push(row);
+  }
   const panel = useRef<HTMLDetailsElement>(null);
+  const ids = useId();
   useEffect(() => {
     // The native disclosure may already be open when the island hydrates.
     if (enhanced && panel.current?.open && !busy && !data) void load();
@@ -226,30 +339,66 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
         <small>{u ? "测试与切换 HTTP" : "只读 · 按连接查看"}</small>
       </summary>
       {!enhanced ? <p className="caption">在线验证需要启用 JavaScript。</p> : <div className="surface-capability-body verification-body">
-        <Button variant="outline" disabled={!!busy} onClick={() => void load()}>
-          刷新记录
-        </Button>
-        <p role="status">{busy ? (busy === "read" ? "正在读取…" : "验证中，请稍候…") : message}</p>
+        <div className="verification-controls">
+        <div className="verification-toolbar">
+          {data && (
+            <div className="radix-field">
+              <Label htmlFor={ids + "connection"}>验证连接</Label>
+              <NativeSelect
+                id={ids + "connection"}
+                aria-describedby={ids + "connection-hint"}
+                disabled={!!busy}
+                value={c ? choice : ""}
+                onChange={(event) => {
+                  select(event.target.value);
+                  ask(undefined);
+                }}
+              >
+                <NativeSelectOption value="">选择连接</NativeSelectOption>
+                {data.choices.map((v) => (
+                  <NativeSelectOption key={v.connection + v.grant} value={v.connection + "|" + v.grant}>
+                    {v.label.slice(0, 12) + " · " + v.connection.slice(-6)} ·{" "}
+                    {v.kind === "personal" ? "个人" : "共享"} · {v.grant.slice(8)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+          {data && (
+            <div className="radix-field">
+              <Label htmlFor={ids + "filter"}>筛选接口</Label>
+              <Input
+                id={ids + "filter"}
+                type="search"
+                placeholder="方法、路径或状态"
+                value={filter}
+                onChange={(event) => {
+                  setLimit(PAGE);
+                  search(event.target.value);
+                  ask(undefined);
+                }}
+              />
+            </div>
+          )}
+          <Button variant="outline" disabled={!!busy} onClick={() => void load()}>
+            刷新记录
+          </Button>
+        </div>
+        {data && (
+          <p className="caption" id={ids + "connection-hint"}>
+            {!data.choices.length
+              ? "需要本人有效密钥绑定的个人连接。管理员还可选本人密钥绑定的共享连接。"
+              : c
+                ? "结果只属于这个连接及其当前凭据。"
+                : "选择连接后显示它的验证结果。"}
+          </p>
+        )}
+        <p role="status" className="verification-status" data-tone={!busy && failed ? "bad" : undefined}>
+          {busy ? (busy === "read" ? "正在读取…" : "验证中，请稍候…") : message}
+        </p>
+        </div>
         {data && (
           <>
-            <NativeSelect
-              aria-label="验证连接"
-              disabled={!!busy}
-              value={c ? choice : ""}
-              onChange={(event) => {
-                select(event.target.value);
-                ask(undefined);
-              }}
-            >
-              <NativeSelectOption value="">选择连接</NativeSelectOption>
-              {data.choices.map((v) => (
-                <NativeSelectOption key={v.connection + v.grant} value={v.connection + "|" + v.grant}>
-                  {v.label.slice(0, 12) + " · " + v.connection.slice(-6)} ·{" "}
-                  {v.kind === "personal" ? "个人" : "共享"} · {v.grant.slice(8)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            {!data.choices.length && <p>需要本人有效密钥绑定的个人连接。管理员还可选本人密钥绑定的共享连接。</p>}
             {u && origin && (
               <>
                 <p data-origin-egress={current} data-egress-settled={origin.settledAt == null ? "default" : settling ? "pending" : "settled"}>
@@ -344,101 +493,203 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
                 </div>
               </div>
             )}
-            <Input
-              aria-label="筛选接口"
-              placeholder="搜索方法、路径或验证状态"
-              value={filter}
-              onChange={(event) => {
-                setLimit(20);
-                search(event.target.value);
-                ask(undefined);
+            <RadioGroup
+              className="verification-states"
+              aria-label="按状态筛选"
+              value={only}
+              onValueChange={(value) => {
+                const next = FILTERS.find(([key]) => key === value);
+                if (!next) return;
+                setLimit(PAGE);
+                setOnly(next[0]);
               }}
-            />
-            <p>
-              已验证 {visible.filter((r) => r.state === "已验证").length} / {visible.length} 项
-            </p>
-            {!visible.length && <p>没有匹配的接口，请修改搜索条件。</p>}
-            {visible.slice(0, limit).map(({ i, state, reason, latest, prior, success }) => {
-              // Every operation of a multi-operation group states the group's coverage.
-              const group = coverage.get(i.label)!;
-              const grouped = group.total > 1;
-              return (
-              <details
-                key={i.id}
-                className="capability-paths"
-                data-verification-item={i.id}
-                data-route-implemented={i.route ? "true" : "false"}
-                data-verification-state={STATE_CODE[state]}
-              >
-                <summary
-                  data-group-verified={grouped ? group.verified : undefined}
-                  data-group-total={grouped ? group.total : undefined}
+            >
+              {FILTERS.map(([key, text]) => (
+                <Label key={key} className="radix-check" htmlFor={ids + "state-" + key} data-state-filter={key}>
+                  <RadioGroupItem value={key} id={ids + "state-" + key} />
+                  {text}
+                  <span className="verification-count">{counts.get(key) ?? 0}</span>
+                </Label>
+              ))}
+            </RadioGroup>
+            {!visible.length && (
+              <div className="verification-empty" data-empty="verification">
+                <p>没有符合条件的接口。</p>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    search("");
+                    setOnly("all");
+                    setLimit(PAGE);
+                  }}
                 >
-                  {i.label} · {i.route ? "已接入" : "尚未接入"} · {state}
-                  {grouped && " · 同组已验证 " + group.verified + " / " + group.total}
-                  <code className="route-path">{i.ref}</code>
-                </summary>
-                {i.route ? (
-                  <>
-                    <p>
-                      {i.route.grant} · {i.route.personal ? "仅个人连接" : "需服务授权"} · {name(i.egress!)}
-                    </p>
-                    {[i.route.path, ...i.route.aliases].map((path) => (
-                      <code className="route-path" key={path}>
-                        {path}
-                      </code>
-                    ))}
-                    <p>
-                      最近尝试 · {describe(latest)}。上次成功 · {success ? stamp(success.started) : "尚无记录"}
-                    </p>
-                    {prior && (
-                      <p data-verification-history={prior.egress}>
-                        历史记录 · {name(prior.egress)} · {describe(prior)}
-                      </p>
+                  清除筛选
+                </Button>
+              </div>
+            )}
+            {page.map((section) => (
+              <section key={section.key} className="verification-upstream">
+                {!u && (
+                  <h3 className="verification-upstream-head">
+                    {section.title}
+                    {section.key && (
+                      <small>
+                        已验证 {sections.get(section.key)!.verified} / {sections.get(section.key)!.total}
+                      </small>
                     )}
-                    {reason ? (
-                      <p>{reason}</p>
-                    ) : (
-                      <Button
-                        disabled={!!busy}
-                        onClick={() => {
-                          const text =
-                            c?.label +
-                            " · " +
-                            i.ref +
-                            " · " +
-                            name(i.egress!) +
-                            " · 只读，0 点。预期返回非空" +
-                            (i.route?.scenario === "voices" ? "语音" : "模型") +
-                            "目录。" +
-                            (i.upstream === "chatgpt" && i.egress === "direct" && c?.kind === "shared"
-                              ? "上游账号可能记录异常登录。"
-                              : "");
-                          if (window.confirm(text))
-                            void load({
-                              action: "verify",
-                              upstream: i.upstream,
-                              egress: i.egress,
-                              revision: i.route?.revision,
-                              operation: i.id,
-                              ...binding,
-                            });
-                        }}
-                      >
-                        立即验证
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <p>需要对应服务及独立授权，当前无中继入口。</p>
+                  </h3>
                 )}
-              </details>
-              );
-            })}
-            {visible.length > limit && (
-              <Button variant="outline" onClick={() => setLimit(limit + 20)}>
-                再显示 20 项
-              </Button>
+                {section.families.map((family) => {
+                  const group = coverage.get(family.key)!;
+                  const grouped = group.total > 1;
+                  return (
+                    <div key={family.key} className="verification-family">
+                      <p className="verification-family-head" aria-hidden="true">
+                        {family.label}
+                        {!section.key ? (
+                          <small>{group.total} 项</small>
+                        ) : (
+                          grouped && (
+                            <small>
+                              已验证 {group.verified} / {group.total}
+                            </small>
+                          )
+                        )}
+                      </p>
+                      <div className="verification-ops">
+                      {family.rows.map(({ i, state, code, shown, note, reason, latest, prior, success }) => {
+                        const { source, method, path } = split(i.ref);
+                        return (
+                          <details
+                            key={i.id}
+                            className="verification-op"
+                            data-verification-item={i.id}
+                            data-route-implemented={i.route ? "true" : "false"}
+                            data-verification-state={code}
+                          >
+                            <summary
+                              data-group-verified={grouped ? group.verified : undefined}
+                              data-group-total={grouped ? group.total : undefined}
+                            >
+                              <span className="sr-only">
+                                {family.label}
+                                {grouped && section.key && "，同组已验证 " + group.verified + " / " + group.total}
+                              </span>
+                              <Badge data-tone={BADGE[shown]!.tone}>
+                                <Icon name={BADGE[shown]!.icon} />
+                                {shown}
+                              </Badge>
+                              <code className="verification-op-path">
+                                {method && <b>{method}</b>}
+                                {path}
+                              </code>
+                              <span className="verification-op-note">{note}</span>
+                            </summary>
+                            <div className="verification-op-detail">
+                              <dl>
+                                {i.route && (
+                                  <>
+                                    <div>
+                                      <dt>权限</dt>
+                                      <dd>
+                                        {i.route.grant} · {i.route.personal ? "仅个人连接" : "需服务授权"} · {name(i.egress!)}
+                                      </dd>
+                                    </div>
+                                    <div>
+                                      <dt>中继路径</dt>
+                                      <dd>
+                                        {[i.route.path, ...i.route.aliases].map((value) => (
+                                          <code key={value}>{value}</code>
+                                        ))}
+                                      </dd>
+                                    </div>
+                                  </>
+                                )}
+                                <div>
+                                  <dt>参考</dt>
+                                  <dd>
+                                    <code>{[source, method, path].filter(Boolean).join(" ")}</code>
+                                  </dd>
+                                </div>
+                                {i.route && (
+                                  <>
+                                    <div>
+                                      <dt>最近尝试</dt>
+                                      <dd>{describe(latest)}</dd>
+                                    </div>
+                                    <div>
+                                      <dt>上次成功</dt>
+                                      <dd>{success ? stamp(success.started) : "尚无记录"}</dd>
+                                    </div>
+                                  </>
+                                )}
+                                {prior && (
+                                  <div data-verification-history={prior.egress}>
+                                    <dt>历史记录</dt>
+                                    <dd>
+                                      {name(prior.egress)} · {describe(prior)}
+                                    </dd>
+                                  </div>
+                                )}
+                                {(reason || !i.route) && (
+                                  <div>
+                                    <dt>{i.route ? "需要条件" : "尚未接入"}</dt>
+                                    <dd>{reason ?? "需要对应服务及独立授权，当前无中继入口。"}</dd>
+                                  </div>
+                                )}
+                              </dl>
+                              {i.route && !reason && (
+                                <Button
+                                  disabled={!!busy}
+                                  variant={state === "已验证" || state === "验证未通过" ? "outline" : "default"}
+                                  onClick={() => {
+                                    const text =
+                                      c?.label +
+                                      " · " +
+                                      i.ref +
+                                      " · " +
+                                      name(i.egress!) +
+                                      " · 只读，0 点。预期返回非空" +
+                                      (i.route?.scenario === "voices" ? "语音" : "模型") +
+                                      "目录。" +
+                                      (i.upstream === "chatgpt" && i.egress === "direct" && c?.kind === "shared"
+                                        ? "上游账号可能记录异常登录。"
+                                        : "");
+                                    if (window.confirm(text))
+                                      void load({
+                                        action: "verify",
+                                        upstream: i.upstream,
+                                        egress: i.egress,
+                                        revision: i.route?.revision,
+                                        operation: i.id,
+                                        ...binding,
+                                      });
+                                  }}
+                                >
+                                  {state === "已验证" || state === "验证未通过" ? "重新验证" : "立即验证"}
+                                </Button>
+                              )}
+                            </div>
+                          </details>
+                        );
+                      })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            ))}
+            {visible.length > 0 && (
+              <div className="verification-more">
+                <p className="caption">
+                  显示 {Math.min(limit, visible.length)} / {visible.length} 项
+                </p>
+                {visible.length > limit && (
+                  <Button variant="outline" onClick={() => setLimit(limit + PAGE)}>
+                    再显示 {PAGE} 项
+                  </Button>
+                )}
+              </div>
             )}
           </>
         )}
