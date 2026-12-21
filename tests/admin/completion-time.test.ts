@@ -10,7 +10,8 @@ const at = "2026-06-24T12:00:00.000Z";
 
 function setup() {
   const reads: string[] = [];
-  const db = createTestD1({ onPrepare: sql => { reads.push(sql); } });
+  const bound: Array<{ sql: string; values: readonly unknown[] }> = [];
+  const db = createTestD1({ onPrepare: sql => { reads.push(sql); }, onBind: (sql, values) => { bound.push({ sql, values }); } });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
   for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
@@ -27,7 +28,13 @@ function setup() {
     const session = await createConsoleSession(fixture.env, { id: "admin", email: "admin@example.com", sessionEpoch: 0 }, new Date(at));
     return handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-agency-console=${session}`, Accept: "text/html" } }), fixture.env, fixture.ctx, { ...fixture.deps, now: () => new Date(at) });
   };
-  return { db, reads, seed, open };
+  /** How SQLite executes the interval read the page made, with the values it bound. */
+  const intervalPlan = () => {
+    const read = bound.find(entry => entry.sql.includes("completion_bucket"));
+    expect(read).toBeDefined();
+    return (db.sqlite.prepare(`EXPLAIN QUERY PLAN ${read!.sql}`).all(...(read!.values as never[])) as Array<{ detail: string }>).map(row => row.detail);
+  };
+  return { db, reads, seed, open, intervalPlan };
 }
 
 function chart(html: string): Document {
@@ -78,8 +85,11 @@ describe("request completion-time interval", () => {
     expect(insufficient.getAttribute("data-completion-count")).toBe("4");
     expect(insufficient.hasAttribute("data-p50")).toBe(false);
     for (const id of [2, 3]) expect(bucket(document, id).getAttribute("data-completion-count")).toBe("0");
-    expect(f.reads.some(sql => sql.includes("julianday("))).toBe(false);
-    expect(f.reads.some(sql => sql.includes("completion_bucket") && sql.includes("request_audit a"))).toBe(false);
+    // The interval visits request_audit once, through an index range on the plan and the window's
+    // created_at bounds, rather than scanning the table or computing a time per row.
+    const audits = f.intervalPlan().filter(detail => /\brequest_audit\b/.test(detail));
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatch(/^SEARCH request_audit USING INDEX .*created_at>\? AND created_at<\?/);
     expect(document.querySelectorAll("[data-request-record]").length).toBeGreaterThan(0);
   });
 
@@ -157,9 +167,13 @@ describe("request completion-time interval", () => {
     expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
     expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
     expect(f.reads.some(sql => sql.includes("completion_bucket"))).toBe(false);
-    const queried = await f.open("/admin?view=requests&audit_plan=grok.responses&audit_from=2026-06-24&audit_to=2026-06-24");
-    expect(chart(await queried.text()).querySelector("[data-completion-state]")?.getAttribute("data-completion-state")).toBe("ready");
-    expect(f.reads.some(sql => sql.includes("completion_bucket") && sql.includes("created_at >=") && sql.includes("created_at <"))).toBe(true);
+    f.seed("grok-before", { plan_id: "grok.responses", created_at: "2026-06-23T23:59:59.999Z" });
+    f.seed("grok-inside", { plan_id: "grok.responses", created_at: "2026-06-24T00:00:00.000Z" });
+    f.seed("grok-after", { plan_id: "grok.responses", created_at: "2026-06-25T00:00:00.000Z" });
+    const queried = chart(await (await f.open("/admin?view=requests&audit_plan=grok.responses&audit_from=2026-06-24&audit_to=2026-06-24")).text());
+    expect(queried.querySelector("[data-completion-state]")?.getAttribute("data-completion-state")).toBe("ready");
+    // Only the row inside the selected day is measured; both neighbours are outside the window.
+    expect(bucket(queried, 0).getAttribute("data-completion-count")).toBe("1");
   });
 
   it("keeps the request table when only the interval read fails", async () => {
