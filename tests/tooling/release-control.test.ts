@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { assertDeployment, assertReadiness, assertVersion, assertMigrations, consoleAssets, productionConfig, releaseConfigScope } from "../../scripts/release-control";
+import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { assertDeployment, assertReadiness, assertVersion, assertMigrations, consoleAssets, productionConfig, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
 
 it("adds only production deployment values to the verified local configuration", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
@@ -128,4 +129,56 @@ it("expects each served Console asset by the digest of the candidate's exact byt
     ["/admin/console-client.js","client"], ["/admin/console-styles.css","styles"],
     ["/admin/console-part-1.js",a], ["/admin/console-page-1.css",cjk]
   ]));
+});
+
+describe("the deployed Console asset check", () => {
+  const candidate = "candidate bytes";
+  const digest = createHash("sha256").update(candidate).digest("hex");
+  // Each entry answers one read: a body served with 200, an HTTP status, or a failed request.
+  function edge(answers: Array<string | number | Error>) {
+    const urls: string[] = [], waits: number[] = [], lines: string[] = [];
+    const check = {
+      fetch: async (url: string) => {
+        urls.push(url);
+        const answer = answers[Math.min(urls.length - 1, answers.length - 1)]!;
+        if (answer instanceof Error) throw answer;
+        return typeof answer === "number" ? new Response("missing", {status: answer}) : new Response(answer);
+      },
+      sleep: async (ms: number) => { waits.push(ms); },
+      log: (line: string) => { lines.push(line); }
+    };
+    return {check, urls, waits, lines};
+  }
+
+  it("accepts the candidate's bytes on the first read without waiting", async () => {
+    const e = edge([candidate]);
+    await expect(verifyConsoleAsset("https://console.example.test", "/admin/console-part-1.js", digest, e.check)).resolves.toBe(1);
+    expect(e.urls).toEqual(["https://console.example.test/admin/console-part-1.js"]);
+    expect(e.waits).toEqual([]);
+    expect(e.lines).toEqual(["Deployed Console /admin/console-part-1.js: candidate bytes PASS (attempt 1)"]);
+  });
+
+  it("reads a location still serving the previous version again until the candidate arrives", async () => {
+    const e = edge(["previous bytes", 404, new Error("socket closed"), candidate]);
+    await expect(verifyConsoleAsset("https://console.example.test", "/admin/page.css", digest, e.check)).resolves.toBe(4);
+    expect(e.waits).toEqual([2_000, 4_000, 8_000]);
+    expect(e.lines).toEqual([
+      "Deployed Console /admin/page.css: attempt 1 other bytes; reading again in 2 s",
+      "Deployed Console /admin/page.css: attempt 2 HTTP 404; reading again in 4 s",
+      "Deployed Console /admin/page.css: attempt 3 request failed; reading again in 8 s",
+      "Deployed Console /admin/page.css: candidate bytes PASS (attempt 4)"
+    ]);
+  });
+
+  it("fails naming the asset once the bytes never match within the budget", async () => {
+    const e = edge(["previous bytes"]);
+    await expect(verifyConsoleAsset("https://console.example.test", "/admin/page.css", digest, e.check))
+      .rejects.toThrow("Deployed Console asset /admin/page.css differs from verified candidate after 7 attempts over 60 s (other bytes)");
+    expect(e.waits).toEqual([2_000, 4_000, 8_000, 16_000, 16_000, 14_000]);
+    expect(e.waits.reduce((sum, wait) => sum + wait, 0)).toBe(60_000);
+    // A smaller budget bounds the waits the same way.
+    const short = edge([500]);
+    await expect(verifyConsoleAsset("https://console.example.test", "/admin/page.css", digest, {...short.check, budgetMs: 5_000})).rejects.toThrow("(HTTP 500)");
+    expect(short.waits).toEqual([2_000, 3_000]);
+  });
 });
