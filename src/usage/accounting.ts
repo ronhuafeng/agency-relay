@@ -4,9 +4,10 @@ import { nowIso } from "../crypto";
 import { planCostBasis } from "../plans/execution-plans";
 import type { UsageObserver } from "../plans/execution-plans";
 import { apiEquivalentValue } from "./api-value";
+import type { UpstreamEgress } from "../plans/upstreams";
 
 interface RequestAuditSubject {
-  egress?:string;
+  egress?:UpstreamEgress;
   probe?:boolean;
   request_id?: string | null;
   plan_id: string;

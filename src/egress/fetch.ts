@@ -1,7 +1,7 @@
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json" with { type: "json" };
 import { HttpError } from "../errors";
-import { policySnapshot } from "./settings";
-import { UPSTREAMS, originEgress } from "../plans/upstreams";
+import { requestEgress } from "./settings";
+import type { UpstreamEgress } from "../plans/upstreams";
 
 /**
  * Egress sits below every forwarder, like a system proxy setting: callers fetch the real upstream
@@ -68,8 +68,9 @@ const underlying=new WeakMap<typeof fetch,typeof fetch>();
  * rejects before anything is sent.
  */
 export function egressFetch(env: EgressProxyEnv & { DB: D1Database }, wrapped: typeof fetch, options:{
-  context?:{egress?:"direct"|"proxy"};
-  once?:{origin:string;egress:"direct"|"proxy"};
+  context?:{egress?:UpstreamEgress};
+  /** This wrapper's requests to `origin` use `egress` whatever the stored policy says. */
+  once?:{origin:string;egress:UpstreamEgress};
 }={}): typeof fetch {
   const baseFetch=underlying.get(wrapped)??wrapped;
   const send:typeof fetch=async (input, init) => {
@@ -80,10 +81,8 @@ export function egressFetch(env: EgressProxyEnv & { DB: D1Database }, wrapped: t
     const marked = EGRESS_CONTROL_HEADERS.some(name => headers.has(name));
     for (const name of EGRESS_CONTROL_HEADERS) headers.delete(name);
 
-    const ws=headers.get("upgrade")?.toLowerCase()==="websocket";
-    const known=Object.values(UPSTREAMS).some(u=>u.origin===url.origin);
-    const choice=ws || !known ? "direct" : options.once?.origin===url.origin ? options.once.egress :
-      (await policySnapshot(env.DB)).get(url.origin)?.selection ?? originEgress(url.origin,false);
+    const websocket=headers.get("upgrade")?.toLowerCase()==="websocket";
+    const choice=await requestEgress(env.DB, url.origin, websocket, options.once);
     if(options.context) options.context.egress=choice;
     if (choice==="direct") {
       return marked ? baseFetch(input, { ...init, headers }) : baseFetch(input, init);

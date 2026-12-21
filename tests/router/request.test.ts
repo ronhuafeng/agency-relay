@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
 import { SHARED_CREDENTIAL_ID } from "../router/fixture";
 import { handleRequest } from "../../src/router";
+import { switchEgress } from "../../src/egress/settings";
 import { TEST_CODEX_USER_AGENT, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import {
   admin,
@@ -252,11 +253,7 @@ describe("router admission", () => {
   });
 
   it("creates a user, creates a key, authenticates models, then rejects revoked key", async () => {
-    const fixture = makeFixture({
-      env: {
-        EGRESS_PROXY_SECRET: "egress-secret"
-      }
-    });
+    const fixture = makeFixture();
     const created = await createUser(fixture, "alice@example.com");
     const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
     const imported = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/import", {
@@ -286,12 +283,11 @@ describe("router admission", () => {
     expect(modelsBody.models.map((model) => model.slug)).toEqual(["upstream-model"]);
     expect(fixture.fetchCalls).toHaveLength(1);
     expect(fixture.fetchCalls[0]).toMatchObject({
-      url: `http://egress-proxy.internal/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
+      url: `https://chatgpt.com/backend-api/codex/models?client_version=${TEST_IDENTITY_VERSION}`,
       method: "GET",
       authorization: "Bearer shared_access"
     });
     expect(fixture.fetchCalls[0].headers.get("Chatgpt-Account-Id")).toBe("acct_shared");
-    expect(fixture.fetchCalls[0].headers.get("X-Egress-Secret")).toBe("egress-secret");
     expect(fixture.fetchCalls[0].headers.get("Originator")).toBe("codex_exec");
     expect(fixture.fetchCalls[0].headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
     expect(fixture.fetchCalls[0].headers.get("X-Future-Codex-Header")).toBe("preserve-me");
@@ -307,6 +303,44 @@ describe("router admission", () => {
       error: { code: "invalid_api_key" }
     });
     expect(fixture.fetchCalls).toHaveLength(1);
+  });
+
+  it("sends an admitted request through the egress proxy binding only while policy selects proxy", async () => {
+    const proxied: string[] = [];
+    const fixture = makeFixture({
+      env: {
+        EGRESS_PROXY: {
+          fetch: async (input: RequestInfo | URL) => {
+            proxied.push(String(input));
+            return Response.json({ models: [] });
+          }
+        } as unknown as Fetcher
+      }
+    });
+    const created = await createUser(fixture, "egress-binding@example.com");
+    const keyBody = await createKey(fixture, created.user.id, ["surface:codex"]);
+    await importSharedCredential(fixture);
+    const models = () => handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
+      headers: { Authorization: `Bearer ${keyBody.api_key}` }
+    }), fixture.env, fixture.ctx, fixture.deps);
+    const now = fixture.deps.now().getTime();
+
+    await switchEgress(fixture.env.DB, created.user.id, "chatgpt", "proxy", 0, now);
+    expect((await models()).status).toBe(200);
+    expect(proxied).toHaveLength(1);
+    expect(fixture.fetchCalls).toHaveLength(0);
+
+    await switchEgress(fixture.env.DB, created.user.id, "chatgpt", "direct", 1, now);
+    expect((await models()).status).toBe(200);
+    expect(proxied).toHaveLength(1);
+    expect(fixture.fetchCalls).toHaveLength(1);
+    // Ordinary traffic records the egress each request actually used.
+    expect(fixture.db.sqlite.prepare("SELECT egress, is_probe FROM request_audit ORDER BY rowid").all()).toEqual([
+      { egress: "proxy", is_probe: 0 },
+      { egress: "direct", is_probe: 0 }
+    ]);
+    // Restore the table default; the policy snapshot is isolate-wide and later tests share it.
+    await switchEgress(fixture.env.DB, created.user.id, "chatgpt", null, 2, now);
   });
 
   it("does not admit Surface Credit when the Codex fallback version is missing", async () => {

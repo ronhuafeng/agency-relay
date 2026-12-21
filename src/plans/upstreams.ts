@@ -7,7 +7,8 @@ export type UpstreamEgress = "proxy" | "direct";
 
 /**
  * The upstream origins and the default egress policy: one row per origin says how its HTTP requests
- * leave Agency Relay. Administrators can override the default for HTTP: `src/egress/fetch.ts` applies it
+ * leave Agency Relay. Administrators can override the default for HTTP; `effectiveEgress` in
+ * `src/egress/settings.ts` is the one rule that combines them, and `src/egress/fetch.ts` applies it
  * to every outbound request by destination origin, so plans and forwarders never name an egress.
  * Kept free of the plan catalog so the console client can name upstreams without bundling every plan.
  */
@@ -20,18 +21,6 @@ export const UPSTREAMS = {
   xai: { id: "xai", label: "xAI", origin: "https://api.x.ai", egress: "direct" }
 } as const satisfies Record<string, { id: string; label: string; origin: string; egress: UpstreamEgress }>;
 export type UpstreamId = keyof typeof UPSTREAMS;
-
-const EGRESS_BY_ORIGIN: ReadonlyMap<string, UpstreamEgress> = new Map(
-  Object.values(UPSTREAMS).map(upstream => [upstream.origin, upstream.egress])
-);
-
-/**
- * The egress for a request to `origin`. An origin outside the table leaves directly, and so does
- * every WebSocket, because the proxy carries HTTP only.
- */
-export function originEgress(origin: string, websocket: boolean): UpstreamEgress {
-  return websocket ? "direct" : EGRESS_BY_ORIGIN.get(origin) ?? "direct";
-}
 
 export interface UpstreamTarget {
   readonly id: UpstreamId;
