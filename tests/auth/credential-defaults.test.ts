@@ -246,8 +246,8 @@ describe("credential defaults and retirement", () => {
     await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex", credential_id: "codex_b" }, NOW);
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_old'").get())
       .toEqual({ credential_id: "codex_a" });
-    expect(sqlite.prepare("SELECT key_hash, scopes, user_id FROM api_keys WHERE id = 'key_old'").get())
-      .toEqual({ key_hash: "hash_old", scopes: '["surface:codex"]', user_id: "user_a" });
+    expect(sqlite.prepare("SELECT key_hash, user_id FROM api_keys WHERE id = 'key_old'").get())
+      .toEqual({ key_hash: "hash_old", user_id: "user_a" });
     const selected = await selectIssuanceDefaults(env, ["surface:codex", "surface:xai"], async () => undefined);
     expect(selected).toEqual([
       { surface_grant: "surface:codex", credential_id: "codex_b" },
@@ -307,8 +307,8 @@ describe("credential defaults and retirement", () => {
       .toEqual({ credential_id: "codex_old" });
     expect(sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id = 'key_move'").get())
       .toEqual({ credential_id: "codex_new" });
-    expect(sqlite.prepare("SELECT key_hash, scopes, user_id, expires_at FROM api_keys WHERE id = 'key_move'").get())
-      .toEqual({ key_hash: "hash_move", scopes: '["surface:codex"]', user_id: "user_a", expires_at: "2099-01-01T00:00:00.000Z" });
+    expect(sqlite.prepare("SELECT key_hash, user_id, expires_at FROM api_keys WHERE id = 'key_move'").get())
+      .toEqual({ key_hash: "hash_move", user_id: "user_a", expires_at: "2099-01-01T00:00:00.000Z" });
     expect(sqlite.prepare("SELECT status FROM credentials WHERE id = 'codex_old'").get()).toEqual({ status: "retiring" });
     await expect(commitIssuedKey(env, ACTOR, {
       user_id: "user_a",

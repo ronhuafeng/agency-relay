@@ -1,7 +1,6 @@
 import type { MemberKeyFact } from "../../member-access";
 import type { DashboardMutationFlash } from "../../dashboard-data";
 import { MutationNotice } from "../mutation-notice";
-import { parseApiKeyScopes } from "../../../auth/authenticate";
 import { keyIsExpired, keyStateLabel } from "../../key-label";
 import { formatOperatorInstant, personLabel, presentText } from "../../format";
 import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
@@ -60,7 +59,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const key = model.selectedKey;
   const person = model.users.find(user=>user.id===model.selectedPersonId);
   if (!key || !person) return <Card className="workspace-section" data-setup-missing=""><div className="task-card-head"><h2>没有这个密钥</h2><TaskClose href={closeHref} label="收起密钥配置"/></div><p className="caption">这个账号没有这个密钥。</p></Card>;
-  const files = configurationTargets(parseApiKeyScopes(key.scopes));
+  const files = configurationTargets(key.scopes);
   const expired = keyIsExpired(key,model.nowMs);
   const justCreated = (model.mutationFlash?.kind==="key_created" || model.mutationFlash?.kind==="key_replacement_created") && model.mutationFlash.key_id===key.id;
   const subject = adminHref("people", {person: person.id});
@@ -74,7 +73,6 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
     binding: ["原绑定连接当前无法用于换发。","核对密钥绑定",subject+"&key="+encodeURIComponent(key.id)],
     family: ["此密钥组已有两把有效密钥。","核对同组密钥",subject+"#keys"],
     capacity: ["此账号已达到有效密钥组上限。","核对账号密钥",subject+"#keys"],
-    scope: ["此密钥包含无法换发的服务范围。","核对密钥服务",subject+"&key="+encodeURIComponent(key.id)],
     unknown: ["暂时无法确认换发资格。","重新读取配置页",model.canonicalUrl]
   } as const;
   const blocked = reason ? blockers[reason] : null;
@@ -82,7 +80,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
   const quotaLabel = {eligible:"允许换发", zero:"限额为零", disabled:"已停用", unknown:"未知"};
   const checks = model.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
-  const xaiIncluded = parseApiKeyScopes(key.scopes).includes("surface:xai");
+  const xaiIncluded = key.scopes.includes("surface:xai");
   const bindingState = (replaceable: boolean | null) => replaceable === null ? "unknown" : replaceable ? "replaceable" : "blocked";
   const preflight = [
     {fact:"account", state:person.status === "active" ? "active" : "disabled", label:"所属账号", value:person.status === "active" ? "正常" : "已停用"},
@@ -112,7 +110,7 @@ export function SetupPage({model}: {readonly model: SetupPageModel}) {
   const nextHref = model.keyPage.hasNext ? inventoryUrl(model.canonicalUrl,{page:String(model.keyPage.page+1)},"setup-list") : null;
   const pickerControl: SetupKeyInventoryControl = {selectedId:model.selectedKeyId,search:inventorySearchControl(model.canonicalUrl,"q","page","搜索账号或密钥","setup-list"),page:model.keyPage.page,previousHref,nextHref,choices:model.keys.map(key=>{
     const person = model.users.find(user=>user.id===key.user_id);
-    return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id))+(person?.account_kind==="service" && model.users.some(other=>other.id!==person.id && personLabel(other)===personLabel(person)) ? " · "+person.id : ""),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(parseApiKeyScopes(key.scopes)).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
+    return {id:key.id,href:inventoryUrl(parentUrl,{person:key.user_id,key:key.id},"setup-detail"),owner:presentText(personLabel(person,key.user_id))+(person?.account_kind==="service" && model.users.some(other=>other.id!==person.id && personLabel(other)===personLabel(person)) ? " · "+person.id : ""),name:key.name,kind:person?.account_kind==="service"?"service":"human",prefix:presentText(key.key_prefix),clients:productAccessLabels(key.scopes).join(" · ")||"无服务权限",state:key.status!=="active"?"revoked":keyIsExpired(key,model.nowMs)?"expired":person!==undefined && person.status!=="active"?"paused":"active",status:keyStateLabel(key,person,model.nowMs)};
   })};
   const selectedPerson = model.users.find(person=>person.id===model.selectedPersonId);
   return <section aria-label="连接客户端" className="setup-workspace" data-view-role="setup" id="setup-detail" tabIndex={-1}>

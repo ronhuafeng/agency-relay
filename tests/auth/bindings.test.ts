@@ -111,6 +111,26 @@ describe("API key Surface Credential bindings", () => {
     }, NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
   });
 
+  it("refuses a key whose selections do not bind exactly its grants", async () => {
+    const { env, sqlite } = fixture();
+    for (const selections of [
+      [{ surface_grant: "surface:codex" as const, credential_id: "auth_a" }],
+      [{ surface_grant: "surface:codex" as const, credential_id: "auth_a" }, { surface_grant: "surface:grok" as const, credential_id: "sub_a" },
+        { surface_grant: "surface:xai" as const, credential_id: "sub_a" }]
+    ]) {
+      await expect(commitIssuedKey(env, ACTOR, {
+        user_id: "user_binding",
+        name: "Partial",
+        action: "key.create",
+        scopes: ["surface:codex", "surface:grok"],
+        expires_at: "2099-01-01T00:00:00.000Z",
+        selections
+      }, NOW)).rejects.toMatchObject({ code: "invalid_credential_bindings" });
+    }
+    expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM api_key_surface_credentials").get()).toEqual({ count: 0 });
+  });
+
   it("rejects a credential from the wrong capability source before the key write", async () => {
     const { env, sqlite } = fixture();
     await expect(commitIssuedKey(env, ACTOR, {

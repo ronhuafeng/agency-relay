@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { getApiKeyById } from "../../src/auth/access-store";
 import { commitIssuedKey, commitReplacement, listMemberKeys, normalizeKeyName, resolveKeyExpiry } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -161,7 +162,7 @@ describe("own API key families", () => {
       selections: [{ surface_grant: "surface:codex", credential_id: "codex_keys" }],
       action: "key.create"
     }, NOW)).rejects.toMatchObject({ code: "key_family_cap" });
-    const legacy = await env.DB.prepare("SELECT * FROM api_keys WHERE id = 'legacy_0'").first<Record<string, string>>();
+    const legacy = (await getApiKeyById(env, "legacy_0"))!;
     const replaced = await commitReplacement(env, actor, {
       ...legacy,
       name: "Legacy",

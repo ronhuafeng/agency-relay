@@ -1,4 +1,5 @@
-import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "./authenticate";
+import { assertIssuableSurfaceGrants } from "./authenticate";
+import { keyGrantsSql, withKeyGrants } from "./key-grants";
 import {
   insertBoundApiKey,
   getApiKeySurfaceCredential,
@@ -83,7 +84,7 @@ export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(),
     name: row.name ?? null,
     key_prefix: row.key_prefix,
     status: row.status,
-    scopes: parseApiKeyScopes(row.scopes),
+    scopes: row.scopes,
     family_id: row.family_id ?? null,
     expires_at: row.expires_at,
     last_used_at: row.last_used_at,
@@ -94,13 +95,13 @@ export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(),
 
 export async function listMemberKeys(env: Env, userId: string, now = new Date()): Promise<PublicApiKey[]> {
   const result = await env.DB.prepare(
-    `SELECT k.id, k.user_id, k.key_prefix, k.status, k.scopes, k.name, k.family_id, k.expires_at,
+    `SELECT k.id, k.user_id, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS scopes, k.name, k.family_id, k.expires_at,
             k.last_used_at, k.created_at, k.revoked_at, u.status AS owner_status
      FROM api_keys AS k JOIN users AS u ON u.id = k.user_id
      WHERE k.user_id = ?
      ORDER BY k.created_at, k.id`
-  ).bind(userId).all<Omit<ApiKeyRow, "key_hash"> & { owner_status: string }>();
-  return (result.results ?? []).map(row => publicApiKey(row, now, row.owner_status));
+  ).bind(userId).all<Omit<ApiKeyRow, "key_hash" | "scopes"> & { scopes: string; owner_status: string }>();
+  return (result.results ?? []).map(row => publicApiKey(withKeyGrants(row), now, row.owner_status));
 }
 
 export async function issueMemberKey(
@@ -267,7 +268,7 @@ export async function commitIssuedKey(
       ...(input.meta ?? {})
     }, now)
   }, now);
-  return { ...publicApiKey(row, now, "active"), token: plaintext, user_id: row.user_id, scopes: grants };
+  return { ...publicApiKey(row, now, "active"), token: plaintext, user_id: row.user_id };
 }
 
 export async function commitReplacement(
@@ -279,7 +280,7 @@ export async function commitReplacement(
   issuanceId?: string,
   submissionFingerprint?: string
 ): Promise<IssuedApiKey> {
-  const grants = assertIssuableSurfaceGrants(parseApiKeyScopes(existing.scopes));
+  const grants = assertIssuableSurfaceGrants(existing.scopes);
   return commitIssuedKey(env, actor, {
     user_id: existing.user_id,
     name: existing.name ?? null,

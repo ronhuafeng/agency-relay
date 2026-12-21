@@ -3,7 +3,7 @@ import { JSDOM } from "jsdom";
 import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCreditUsage, seedKey } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey } from "../support/rows";
 
 describe("role-aware console", () => {
   it("keeps local configuration available when key, quota, binding and task metadata cannot be read", async () => {
@@ -80,7 +80,8 @@ describe("role-aware console", () => {
     const owner = await createUser(fixture, "exact-task@example.com");
     const cookie = await consoleCookie(fixture, "exact-task@example.com");
     const at = fixture.deps.now().toISOString();
-    for (const id of ['selected-key','other-key']) seedKey(db,{id,user_id:owner.user.id,key_prefix:`display-${id}`,key_hash:`invalid-${id}`,name:id,family_id:`family:${id}`,at});
+    seedCredential(db,{id:'exact-task-codex',at});
+    for (const id of ['selected-key','other-key']) seedKey(db,{id,user_id:owner.user.id,key_prefix:`display-${id}`,key_hash:`invalid-${id}`,name:id,family_id:`family:${id}`,at,bindings:{'surface:codex':'exact-task-codex'}});
     const insertTask = db.sqlite.prepare(`INSERT INTO request_audit
       (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
       VALUES (?,?,'codex.responses',?,?,?,?,?)`);

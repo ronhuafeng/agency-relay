@@ -1,5 +1,6 @@
 import type { ApiKeyRow, UserRow } from "../auth/types";
 import { API_KEY_SURFACE_CREDENTIAL_COLUMNS, type ApiKeySurfaceCredentialRow } from "../auth/bindings";
+import { keyGrantsSql, withKeyGrants } from "../auth/key-grants";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { sharedCredentialSql } from "../auth/credential-policy";
 import type { CapabilitySource } from "../auth/credential-policy";
@@ -8,6 +9,9 @@ export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "st
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "scopes" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
 export type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
+
+/** A selected row whose grants are still the JSON projection. */
+type Projected<T extends { scopes: string[] }> = Omit<T, "scopes"> & { scopes: string };
 
 const slots = (ids: readonly string[]) => ids.length ? ids.map(() => "?").join(",") : "NULL";
 const USER_ROW_COLUMNS = "id, email, role, status, account_kind, display_name, created_at, updated_at";
@@ -63,35 +67,36 @@ export async function dashboardKeyPage(env: Env, input: { person?: string; searc
   if (input.activeOnly) filters.push("k.status = 'active'");
   if (input.search) {
     filters.push(`(instr(lower(k.user_id), lower(?)) > 0 OR instr(lower(k.key_prefix), lower(?)) > 0 OR instr(lower(COALESCE(k.name, '')), lower(?)) > 0
-      OR instr(lower(k.scopes), lower(?)) > 0 OR instr(lower(COALESCE(u.email, '')), lower(?)) > 0
+      OR instr(lower(${keyGrantsSql("k.id")}), lower(?)) > 0 OR instr(lower(COALESCE(u.email, '')), lower(?)) > 0
       OR instr(lower(COALESCE(u.display_name, '')), lower(?)) > 0)`);
     bindings.push(input.search, input.search, input.search, input.search, input.search, input.search);
   }
   const result = await env.DB.prepare(
-    `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, k.scopes, k.expires_at, k.last_used_at, k.created_at
+    `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS scopes, k.expires_at, k.last_used_at, k.created_at
      FROM api_keys AS k LEFT JOIN users AS u ON u.id = k.user_id
      WHERE ${filters.join(" AND ")}
      ORDER BY COALESCE(julianday(k.last_used_at), 0) DESC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
-  ).bind(...bindings, DASHBOARD_PAGE_SIZE + 1, (input.page - 1) * DASHBOARD_PAGE_SIZE).all<DashboardKey>();
-  return pageResult(result.results, input.page);
+  ).bind(...bindings, DASHBOARD_PAGE_SIZE + 1, (input.page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey>>();
+  return pageResult(result.results.map(withKeyGrants), input.page);
 }
 
 export async function dashboardPersonKey(env: Env, person: string, keyId: string): Promise<DashboardKey | null> {
-  return env.DB.prepare(
-    `SELECT id, user_id, name, key_prefix, status, scopes, expires_at, last_used_at, created_at,
+  const row = await env.DB.prepare(
+    `SELECT id, user_id, name, key_prefix, status, ${keyGrantsSql("api_keys.id")} AS scopes, expires_at, last_used_at, created_at,
        EXISTS (SELECT 1 FROM api_key_surface_credentials b JOIN credentials a ON a.id=b.credential_id
          WHERE b.api_key_id=api_keys.id AND a.kind='personal') AS personal_codex_bound
      FROM api_keys WHERE id = ? AND user_id = ?`
-  ).bind(keyId, person).first<DashboardKey>();
+  ).bind(keyId, person).first<Projected<DashboardKey>>();
+  return row ? withKeyGrants(row) : null;
 }
 
 /** Presence metadata covers every active key for these people, not the visible key page. */
 export async function dashboardAccessKeys(env: Env, userIds: readonly string[]): Promise<DashboardAccessKey[]> {
   const result = await env.DB.prepare(
-    `SELECT DISTINCT user_id, scopes, expires_at FROM api_keys
+    `SELECT DISTINCT user_id, ${keyGrantsSql("api_keys.id")} AS scopes, expires_at FROM api_keys
      WHERE status = 'active' AND user_id IN (${slots(userIds)})`
-  ).bind(...userIds).all<DashboardAccessKey>();
-  return result.results;
+  ).bind(...userIds).all<Projected<DashboardAccessKey>>();
+  return result.results.map(withKeyGrants);
 }
 
 export async function dashboardKeyOwners(env: Env, userIds: readonly string[]): Promise<UserRow[]> {
@@ -117,13 +122,13 @@ export async function dashboardCredentialKeys(env: Env, source: CapabilitySource
   const [count, result] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS total FROM api_keys AS k WHERE ${linked}`).bind(credentialId).first<{ total: number }>(),
     env.DB.prepare(
-      `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, k.scopes, k.expires_at, k.last_used_at, k.created_at, u.status AS user_status, u.email AS user_email
+      `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS scopes, k.expires_at, k.last_used_at, k.created_at, u.status AS user_status, u.email AS user_email
        FROM api_keys AS k LEFT JOIN users AS u ON u.id = k.user_id WHERE ${linked}
        ORDER BY k.user_id ASC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
-    ).bind(credentialId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<DashboardKey & { user_status: string | null; user_email: string | null }>()
+    ).bind(credentialId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey & { user_status: string | null; user_email: string | null }>>()
   ]);
   if (!count) throw new Error("Credential key count unavailable");
-  const visible = pageResult(result.results, page);
+  const visible = pageResult(result.results.map(withKeyGrants), page);
   const bindings = visible.rows.length ? await dashboardKeyBindings(env, visible.rows.map(key => key.id)) : [];
   return {
     total: count.total,

@@ -283,7 +283,6 @@ describe('task-oriented console layouts',()=>{
     const f=fixture();
     seedCredential(f.db,{id:'team',capability_source:'grok',label:'Team',at});
     f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,granted,revision,updated_at) VALUES ('member','team',1,1,?)").run(at);
-    f.db.sqlite.prepare("UPDATE api_keys SET scopes=? WHERE id='first'").run('["surface:codex","surface:xai"]');
     f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('first','surface:xai','team',?,?)").run(at,at);
     f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND credential_id='team'").run();
     const doc=await f.open('/admin?view=setup&person=member&key=first');

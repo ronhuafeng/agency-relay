@@ -33,10 +33,10 @@ it("does not issue a second secret on native create refresh and rejects changed 
 it("renames and revokes natively with exact GET return, retaining known already-revoked outcome",async()=>{
   const f=await fixture();try{
     await f.post("/me/keys",{submission_id:submission(),name:"Work",surfaces:"codex"});
-    const row=f.db.sqlite.prepare("SELECT id,key_hash,scopes,expires_at FROM api_keys").get() as {id:string;key_hash:string;scopes:string;expires_at:string};
+    const row=f.db.sqlite.prepare("SELECT id,key_hash,expires_at FROM api_keys").get() as {id:string;key_hash:string;expires_at:string};
     const renamed=await f.post(`/me/keys/${row.id}/rename`,{name:"Laptop"});expect(renamed.status).toBe(200);const doc=new JSDOM(await renamed.text()).window.document;
     expect(doc.querySelector('[data-member-result]')?.getAttribute('data-member-return')).toBe(`/admin?area=me&view=keys&key=${row.id}`);
-    expect(f.db.sqlite.prepare("SELECT id,key_hash,scopes,expires_at FROM api_keys").get()).toEqual(row);
+    expect(f.db.sqlite.prepare("SELECT id,key_hash,expires_at FROM api_keys").get()).toEqual(row);
     expect((await f.post(`/me/keys/${row.id}/revoke`,{})).status).toBe(200);
     // The repeat is an idempotent no-op: it succeeds, and the single audit row below proves nothing changed again.
     const again=await f.post(`/me/keys/${row.id}/revoke`,{});expect(again.status).toBe(200);

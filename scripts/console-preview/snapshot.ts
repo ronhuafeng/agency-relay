@@ -7,7 +7,7 @@ export const snapshotColumns: Record<string, string[]> = {
   users: "id,email,status,created_at,updated_at,role,account_kind,display_name".split(","),
   credentials: "id,capability_source,kind,label,status,admission_state,expires_at,last_refresh_at,created_at,updated_at".split(","),
   personal_codex_connections: ["credential_id","owner_user_id","display_state"],
-  api_keys: "id,user_id,scopes,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
+  api_keys: "id,user_id,expires_at,last_used_at,created_at,revoked_at,name,family_id".split(","),
   api_key_surface_credentials: "api_key_id,surface_grant,credential_id,created_at,updated_at".split(","),
   xai_connection_access: "user_id,credential_id,updated_at,granted,revision".split(","),
   organization_surface_credential_defaults: "surface_grant,credential_id,created_at,updated_at".split(","),

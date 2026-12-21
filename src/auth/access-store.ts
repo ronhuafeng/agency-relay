@@ -1,5 +1,6 @@
 import type { UserRow, ApiKeyRow } from "./types";
 import { nowIso } from "../crypto";
+import { decodeKeyGrants, keyGrantsSql, withKeyGrants } from "./key-grants";
 
 interface EndUserAuthRow {
   api_key_id: string;
@@ -36,7 +37,7 @@ export async function findEndUserAuthByKeyPrefix(env: Env, prefix: string): Prom
        ak.key_prefix AS key_prefix,
        ak.key_hash AS key_hash,
        ak.status AS api_key_status,
-       ak.scopes AS scopes,
+       ${keyGrantsSql("ak.id")} AS scopes,
        ak.expires_at AS expires_at,
        ak.last_used_at AS last_used_at,
        ak.created_at AS api_key_created_at,
@@ -60,7 +61,7 @@ export async function findEndUserAuthByKeyPrefix(env: Env, prefix: string): Prom
     key_prefix: row.key_prefix,
     key_hash: row.key_hash,
     status: row.api_key_status,
-    scopes: row.scopes,
+    scopes: decodeKeyGrants(row.scopes),
     expires_at: row.expires_at,
     last_used_at: row.last_used_at,
     created_at: row.api_key_created_at,
@@ -85,8 +86,10 @@ export async function touchApiKey(env: Env, keyId: string, staleBefore: Date, no
 }
 
 export async function getApiKeyById(env: Env, keyId: string): Promise<ApiKeyRow | null> {
-  return env.DB.prepare(
-    `SELECT id, user_id, key_prefix, key_hash, status, scopes, name, family_id, expires_at, last_used_at, created_at, revoked_at
+  const row = await env.DB.prepare(
+    `SELECT id, user_id, key_prefix, key_hash, status, ${keyGrantsSql("api_keys.id")} AS scopes, name, family_id,
+            expires_at, last_used_at, created_at, revoked_at
      FROM api_keys WHERE id = ? LIMIT 1`
-  ).bind(keyId).first<ApiKeyRow>();
+  ).bind(keyId).first<Omit<ApiKeyRow, "scopes"> & { scopes: string }>();
+  return row ? withKeyGrants(row) : null;
 }

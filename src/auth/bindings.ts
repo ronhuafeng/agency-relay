@@ -56,6 +56,8 @@ export async function insertBoundApiKey(
     || !input.selections?.some(s => s.surface_grant === "surface:codex" && s.credential_id === personal))) {
     throw personalCodexUnavailable();
   }
+  // A key's grants are its binding rows: a new key binds every grant it is issued with.
+  if (input.copy_bindings_from_api_key_id === undefined) assertCompleteCredentialSelections(input.scopes, input.selections ?? []);
   for (const selection of input.selections ?? []) {
     if (personal !== undefined && selection.surface_grant === "surface:codex" && selection.credential_id === personal) continue;
     await assertCredentialCompatible(
@@ -71,7 +73,7 @@ export async function insertBoundApiKey(
     key_prefix: input.key_prefix,
     key_hash: input.key_hash,
     status: "active",
-    scopes: JSON.stringify(input.scopes),
+    scopes: [...input.scopes].sort(),
     name: input.name ?? null,
     family_id: "",
     expires_at: input.expires_at,
@@ -80,6 +82,7 @@ export async function insertBoundApiKey(
     revoked_at: null
   };
   row.family_id = input.family_id || `family:${row.id}`;
+  const grants = JSON.stringify(row.scopes);
   const snapshot = await liveKeySnapshot(env, row.user_id, now);
   const copySource = input.copy_bindings_from_api_key_id;
   const client = personal !== undefined || copySource ? CODEX_OAUTH.clientId : null;
@@ -93,9 +96,9 @@ export async function insertBoundApiKey(
   const authority = keyActorAuthority(env, input.actor, row.user_id);
   const insert = env.DB.prepare(
       `INSERT INTO api_keys
-         (id, user_id, key_prefix, key_hash, scopes, name, family_id, expires_at,
+         (id, user_id, key_prefix, key_hash, name, family_id, expires_at,
           last_used_at, created_at, revoked_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL
+       SELECT ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL
        WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')
          AND ${authority.sql}
          AND (? IS NULL OR EXISTS (
@@ -141,15 +144,15 @@ export async function insertBoundApiKey(
            WHERE NOT ${sqlSurfaceEntitled("surface.value")}
          )`
     ).bind(
-      row.id, row.user_id, row.key_prefix, row.key_hash, row.scopes, row.name ?? null,
+      row.id, row.user_id, row.key_prefix, row.key_hash, row.name ?? null,
       row.family_id, row.expires_at, row.created_at,
       row.user_id,
       ...authority.values,
       input.copy_bindings_from_api_key_id ?? null, input.copy_bindings_from_api_key_id ?? null, row.user_id,
       ...(personal !== undefined ? [personal, personalOwner, client] : sharedCodex !== undefined ? [sharedCodex] : []),
-      ...(copySource ? [row.scopes, copySource, personalOwner, client] : []),
+      ...(copySource ? [grants, copySource, personalOwner, client] : []),
       JSON.stringify(snapshot), row.user_id, row.user_id, row.family_id, row.family_id,
-      row.scopes, row.user_id
+      grants, row.user_id
     );
   const statements: D1PreparedStatement[] = [insert, input.audit(row.id)];
 
@@ -161,7 +164,7 @@ export async function insertBoundApiKey(
        FROM api_key_surface_credentials
        WHERE api_key_id = ? AND surface_grant IN (SELECT value FROM json_each(?))
          AND changes() = 1`
-    ).bind(row.id, timestamp, timestamp, input.copy_bindings_from_api_key_id, row.scopes));
+    ).bind(row.id, timestamp, timestamp, input.copy_bindings_from_api_key_id, grants));
   } else {
     for (const selection of input.selections ?? []) {
       statements.push(env.DB.prepare(
@@ -192,6 +195,25 @@ export async function insertBoundApiKey(
     throw await explainIssueRejection(env, row, input.actor, input.copy_bindings_from_api_key_id, personal);
   }
   return row;
+}
+
+/** Exactly one credential selection for every grant, and none for another surface. */
+export function assertCompleteCredentialSelections(
+  grants: readonly string[],
+  selections: readonly SurfaceCredentialSelection[]
+): void {
+  const selected = selections.map((selection) => selection.surface_grant);
+  const unique = new Set<string>(selected);
+  if (unique.size !== selected.length
+    || selected.length !== grants.length
+    || grants.some((grant) => !unique.has(grant))) {
+    throw new HttpError(
+      400,
+      "Provide exactly one credential binding for every Surface Grant",
+      "invalid_request_error",
+      "invalid_credential_bindings"
+    );
+  }
 }
 
 /** The surfaces a Grok credential serves, as an SQL list. */
@@ -271,7 +293,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
     if (!source || source.user_id !== row.user_id || source.status !== "active") {
       return new HttpError(409, "The source key is no longer active.", "invalid_request_error", "key_not_active");
     }
-    try { await assertCopiedBindingsUsable(env, sourceId, JSON.parse(row.scopes) as string[], actor, row.user_id); }
+    try { await assertCopiedBindingsUsable(env, sourceId, row.scopes, actor, row.user_id); }
     catch (error) { return error instanceof Error ? error : new Error("Replacement bindings unavailable"); }
   }
   const live = (await liveKeySnapshot(env, row.user_id, new Date(row.created_at))).filter(key => key.live);
@@ -282,7 +304,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
   if (blocker === "key_family_cap") {
     return new HttpError(409, "This credential already has five live key families.", "invalid_request_error", "key_family_cap");
   }
-  try { await assertIssuanceEntitlement(env, row.user_id, JSON.parse(row.scopes) as string[], new Date(row.created_at)); }
+  try { await assertIssuanceEntitlement(env, row.user_id, row.scopes, new Date(row.created_at)); }
   catch (error) { return error instanceof Error ? error : new Error("Issuance entitlement unavailable"); }
   return new HttpError(409, "Key inventory changed. Read current keys before submitting again.", "invalid_request_error", "key_inventory_changed");
 }
@@ -339,30 +361,18 @@ export async function replaceApiKeySurfaceCredential(
   const timestamp = nowIso(now);
   const credential = `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${selectableCredentialSql(surfaceSource(input.surface_grant))})`;
   const authority = currentAdminBindings(env, actor);
+  // The key holds the grant only if it has this binding row; a rebinding never adds a grant.
   const results = await env.DB.batch([env.DB.prepare(
-    `INSERT INTO api_key_surface_credentials
-       (api_key_id, surface_grant, credential_id, created_at, updated_at)
-     SELECT ?, ?, ?, ?, ?
-     WHERE EXISTS (
-       SELECT 1 FROM api_keys AS k WHERE k.id = ? AND k.status = 'active'
-         AND NOT EXISTS (
-           SELECT 1 FROM api_key_surface_credentials incumbent JOIN credentials ca ON ca.id = incumbent.credential_id
-           WHERE incumbent.api_key_id = k.id AND incumbent.surface_grant = ? AND ca.kind = 'personal'
-         )
-         AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(k.scopes) THEN k.scopes ELSE '[]' END)
-           WHERE value = ?)
-     ) AND ${credential} AND ${currentAdminSql()}
-     ON CONFLICT(api_key_id, surface_grant) DO UPDATE SET
-       credential_id = excluded.credential_id,
-       updated_at = excluded.updated_at`
+    `UPDATE api_key_surface_credentials SET credential_id = ?, updated_at = ?
+     WHERE api_key_id = ? AND surface_grant = ?
+       AND EXISTS (SELECT 1 FROM api_keys AS k WHERE k.id = api_key_surface_credentials.api_key_id AND k.status = 'active')
+       AND NOT EXISTS (SELECT 1 FROM credentials AS ca
+                       WHERE ca.id = api_key_surface_credentials.credential_id AND ca.kind = 'personal')
+       AND ${credential} AND ${currentAdminSql()}`
   ).bind(
-    input.api_key_id,
-    input.surface_grant,
     input.credential_id,
     timestamp,
-    timestamp,
     input.api_key_id,
-    input.surface_grant,
     input.surface_grant,
     input.credential_id,
     ...authority

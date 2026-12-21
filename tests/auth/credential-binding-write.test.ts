@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
 import { setApiKeyCredentialBinding, type OperatorMutationContext } from "../../src/control/operator-mutations";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -40,13 +41,13 @@ function fixture(beforeCommit?: (sqlite: DatabaseSync) => void) {
 describe("credential binding SQL commit", () => {
   it("changes one explicit shared-team binding and audits only that committed change", async () => {
     const f = fixture();
-    const keyBefore = f.db.sqlite.prepare("SELECT user_id,status,scopes,name,expires_at FROM api_keys WHERE id='key-bound'").get();
+    const keyBefore = f.db.sqlite.prepare("SELECT user_id,status,name,expires_at FROM api_keys WHERE id='key-bound'").get();
     const result = await setApiKeyCredentialBinding(f.ctx, change);
     expect(result).toMatchObject({ api_key_id: "key-bound", surface_grant: GRANTS[2], credential_id: "grok-new" });
     expect(f.bindings().map(row => [row.surface_grant, row.credential_id])).toEqual([
       [GRANTS[0], "codex-current"], [GRANTS[1], "grok-current"], [GRANTS[2], "grok-new"]
     ]);
-    expect(f.db.sqlite.prepare("SELECT user_id,status,scopes,name,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual(keyBefore);
+    expect(f.db.sqlite.prepare("SELECT user_id,status,name,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual(keyBefore);
     expect(f.audits()).toEqual([{
       action: "key.credential_binding.set", target_type: "api_key_surface_credential", target_id: `key-bound:${GRANTS[2]}`,
       actor_user_id: "admin", actor_role: "admin", result: "ok",
@@ -69,12 +70,22 @@ describe("credential binding SQL commit", () => {
 
   it.each([
     ["key revoked", "UPDATE api_keys SET revoked_at='2026-10-05T00:00:00.000Z' WHERE id='key-bound'"],
-    ["surface removed", `UPDATE api_keys SET scopes='["${GRANTS[0]}","${GRANTS[1]}"]' WHERE id='key-bound'`],
     ["account retirement", "UPDATE credentials SET status='retiring' WHERE id='grok-new'"]
   ])("rejects %s between the initial read and SQL commit", async (_label, drift) => {
     const f = fixture(sqlite => sqlite.exec(drift));
     const before = f.bindings();
     await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toMatchObject({ status: 409, code: "credential_binding_changed" });
+    expect(f.bindings()).toEqual(before);
+    expect(f.audits()).toEqual([]);
+  });
+
+  it("never adds a surface the key does not hold", async () => {
+    const f = fixture();
+    f.db.sqlite.exec(`DELETE FROM api_key_surface_credentials WHERE api_key_id='key-bound' AND surface_grant='${GRANTS[2]}'`);
+    const before = f.bindings();
+    await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toMatchObject({ status: 400, code: "surface_not_granted" });
+    await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW))
+      .rejects.toMatchObject({ status: 409, code: "credential_binding_changed" });
     expect(f.bindings()).toEqual(before);
     expect(f.audits()).toEqual([]);
   });

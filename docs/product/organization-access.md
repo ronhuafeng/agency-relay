@@ -193,7 +193,7 @@ Users have at most five live logical key families. Rotation overlap belongs to t
 
 ### Replacement
 
-1. Create a fresh secret in the same family, copying the name, exact scopes, and stored sticky bindings, subject to current issuance rules.
+1. Create a fresh secret in the same family, copying the name and stored sticky bindings (and so the exact grants), subject to current issuance rules.
 2. Keep the previous key usable until its existing expiry or explicit revocation.
 3. Show the new secret once; verify the new client configuration against that exact new key.
 4. Revoke the old key explicitly. Do not infer completion from a download or an older key's successful request.
@@ -218,7 +218,7 @@ An administrator configures one default physical credential per surface. The Cod
 
 A self-service request contains name, requested surfaces and expiry. An active human may explicitly choose their own personal ChatGPT connection for the Codex surface. Other selections use organization defaults; self-service cannot select organization account IDs. Validate the compatibility and usability of every selected connection and commit key, all bindings, family state and success audit together. Missing, incompatible or unusable selections fail the entire creation; no partial key is returned. Compatibility alone is not readiness, and an expired-but-refreshable token is not automatically a disconnected account.
 
-Once created, each key/surface uses its stored binding. Changing an organization default affects future new keys only. There is no runtime default lookup, automatic failover, load balancing, or silent migration of old keys. Rotation copies the old bindings.
+A key's surface grants are its binding rows: one binding per granted surface, written with the key, kept after revocation and never added or removed later. Once created, each key/surface uses its stored binding. Changing an organization default affects future new keys only. There is no runtime default lookup, automatic failover, load balancing, or silent migration of old keys. Rotation copies the old bindings.
 
 Organization connection retirement is explicit: show impacted live bindings, choose a compatible replacement, migrate the intended bindings, then disconnect the old account. A normal disconnect with live bindings and no replacement is blocked. A protected break-glass operation may force disconnection with explicit impact and audit.
 

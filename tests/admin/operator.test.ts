@@ -200,7 +200,7 @@ describe("admin pages, credentials, and audit", () => {
       id: String(createdRow.id),
       token: createdDoc.querySelector("[data-created-token]")?.textContent ?? "",
       key_prefix: String(createdRow.key_prefix),
-      scopes: JSON.parse(String(createdRow.scopes)) as string[]
+      scopes: fixture.db.keyGrants(String(createdRow.id))
     };
     expect(createdBody.token.startsWith("cfwd_")).toBe(true);
     expect(createdBody.token.startsWith(createdBody.key_prefix)).toBe(true);
@@ -236,7 +236,7 @@ describe("admin pages, credentials, and audit", () => {
     const replacementBody = { replacement: {
       id: String(replacementRow.id),
       token: replacedDoc.querySelector("[data-created-token]")?.textContent ?? "",
-      scopes: JSON.parse(String(replacementRow.scopes)) as string[]
+      scopes: fixture.db.keyGrants(String(replacementRow.id))
     } };
     expect(replacementBody.replacement.token.startsWith(String(replacementRow.key_prefix))).toBe(true);
     expect(replacementRow.user_id).toBe(user.user.id);
@@ -313,7 +313,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(await response.text()).toContain('data-one-time-key="true"');
     const key = [...fixture.db.apiKeys.values()].find(row => row.user_id === user.user.id)!;
     expect(key.expires_at).toBe(expected);
-    expect(JSON.parse(String(key.scopes))).toEqual(["surface:codex"]);
+    expect(fixture.db.keyGrants(String(key.id))).toEqual(["surface:codex"]);
   });
 
   it.each([

@@ -351,7 +351,7 @@ function fixture(options: {
   seedCredential(sqlite, { id: "grok_connection", capability_source: "grok", label: "Grok", at });
   seedKey(sqlite, {
     id: "key_provider_attempt", user_id: "user_provider_attempt", key_prefix: "cfwd_test_provider", key_hash: "hash",
-    scopes: ["surface:grok"], at, bindings: options.omitBinding ? {} : { "surface:grok": "grok_connection" }
+    at, bindings: options.omitBinding ? {} : { "surface:grok": "grok_connection" }
   });
   setAllowance(sqlite, options.allowance ?? 2, { user_id: "user_provider_attempt", surface_grant: "surface:grok", at });
   return {

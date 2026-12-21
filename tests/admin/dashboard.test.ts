@@ -27,6 +27,15 @@ function dashboardFixture(): { env: Env; db: DashboardTestDatabase } {
   };
 }
 
+/** A key's grants are its bindings: this binds each grant to a seeded connection of its provider. */
+function grantBindings(db: DashboardTestDatabase, grants: readonly string[]): Record<string, string> {
+  return Object.fromEntries(grants.map(grant => {
+    const [id, source] = grant === "surface:codex" ? ["granted-codex", "chatgpt"] as const : ["granted-grok", "grok"] as const;
+    if (!db.sqlite.prepare("SELECT 1 FROM credentials WHERE id = ?").get(id)) seedCredential(db, { id, capability_source: source, at: SEEDED });
+    return [grant, id];
+  }));
+}
+
 interface DashboardUsageSeed {
   first_day?: string;
   day: string;
@@ -205,7 +214,7 @@ describe("Dashboard", () => {
     const {env, db} = dashboardFixture();
     seedUser(db, { id:"Alex", email:"alex@example.com", at: SEEDED });
     seedUser(db, { id:"Sam", at: SEEDED });
-    seedKey(db, {id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", scopes:["surface:codex"], created_at:"2026-07-01T00:00:00.000Z"});
+    seedKey(db, {id:"key-Alex", user_id:"Alex", key_prefix:"preview_Alex", bindings:grantBindings(db, ["surface:codex"]), created_at:"2026-07-01T00:00:00.000Z"});
     const response = await adminDashboardResponse({
       env, url:new URL(`https://admin.example.test/admin?${query}`),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
@@ -249,7 +258,7 @@ describe("Dashboard", () => {
   ])("shows effective key expiry for %s", async (expires_at, expired) => {
     const { env, db } = dashboardFixture();
     seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
-    seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", scopes: ["surface:codex"], expires_at, created_at: "2026-07-01T00:00:00.000Z" });
+    seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", bindings: grantBindings(db, ["surface:codex"]), expires_at, created_at: "2026-07-01T00:00:00.000Z" });
     for (const view of ["people", "setup"]) {
       const response = await adminDashboardResponse({
         env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "people" ? "&person=Alex" : ""}`),
@@ -285,8 +294,8 @@ describe("Dashboard", () => {
       { id: "alex-expired", user_id: "Alex", expires_at: "2026-07-01T00:00:00.000Z" },
       { id: "alex-valid", user_id: "Alex" },
       { id: "morgan-valid", user_id: "Morgan" },
-      { id: "morgan-revoked", user_id: "Morgan", status: "revoked" as const, scopes: ["surface:grok"] }
-    ].map((key) => ({ key_prefix: key.id, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z", ...key }))) seedKey(db, key);
+      { id: "morgan-revoked", user_id: "Morgan", status: "revoked" as const, grants: ["surface:grok"] }
+    ].map(({ grants = ["surface:codex"], ...key }) => ({ key_prefix: key.id, bindings: grantBindings(db, grants), created_at: "2026-07-01T00:00:00.000Z", ...key }))) seedKey(db, key);
     db.seedAudits({ user_id: "Morgan", key_id: "morgan-valid", plan: "codex.responses", status: "ok", upstream: 200, at: "2026-07-28T10:00:00.000Z" });
     const render = async (view: string) => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=${view}`),
@@ -325,7 +334,7 @@ describe("Dashboard", () => {
     setDefaultCredential(db, "surface:codex", "fresh-default", "t");
     seedUser(db, { id: person, at: SEEDED });
     seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
-    seedKey(db, { id: "expired-target", user_id: person, key_prefix: "preview_target", scopes: ["surface:codex"], expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
+    seedKey(db, { id: "expired-target", user_id: person, key_prefix: "preview_target", bindings: grantBindings(db, ["surface:codex"]), expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
     const render = async (url: string) => (await adminDashboardResponse({
       env, url: new URL(url), identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
@@ -347,7 +356,7 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     for (const id of ["Alex", "Morgan"]) {
       seedUser(db, { id, email:`${id.toLowerCase()}@example.com`, at: SEEDED });
-      seedKey(db, { id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, scopes: ["surface:codex"], created_at: "2026-07-01T00:00:00.000Z" });
+      seedKey(db, { id: `key-${id}`, user_id: id, key_prefix: `preview_${id}`, bindings: grantBindings(db, ["surface:codex"]), created_at: "2026-07-01T00:00:00.000Z" });
     }
     const render = async (query = "") => (await adminDashboardResponse({
       env, url: new URL(`https://admin.example.test/admin?view=people${query}`),
@@ -492,7 +501,7 @@ describe("Dashboard", () => {
     seedUser(db, { id: "Alex", at: SEEDED });
     for (const id of ["old-key", "new-key"]) seedKey(db, {
       id, user_id: "Alex", key_prefix: id,
-      scopes: ["surface:codex", "surface:grok"],
+      bindings: grantBindings(db, ["surface:codex", "surface:grok"]),
       created_at: "2026-07-28T00:00:00.000Z"
     });
     db.seedAudits(
@@ -1053,7 +1062,7 @@ describe("Dashboard", () => {
         id: "key_old",
         user_id: "usr_a",
         key_prefix: "mp_old",
-        scopes: ["surface:codex"],
+        bindings: grantBindings(db, ["surface:codex"]),
         last_used_at: "2026-07-01T00:00:00.000Z",
         created_at: "2026-01-02T00:00:00.000Z"
       },
@@ -1061,7 +1070,7 @@ describe("Dashboard", () => {
         id: "key_new",
         user_id: "usr_a",
         key_prefix: "mp_new",
-        scopes: ["surface:codex", "surface:grok"],
+        bindings: grantBindings(db, ["surface:codex", "surface:grok"]),
         last_used_at: "2026-07-20T00:00:00.000Z",
         created_at: "2026-01-03T00:00:00.000Z"
       },
@@ -1069,7 +1078,6 @@ describe("Dashboard", () => {
         id: "key_never",
         user_id: "usr_a",
         key_prefix: "mp_never",
-        scopes: [],
         last_used_at: null,
         created_at: "2026-01-04T00:00:00.000Z"
       }

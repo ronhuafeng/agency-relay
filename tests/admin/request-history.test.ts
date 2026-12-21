@@ -15,7 +15,7 @@ function setup() {
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
   for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
-  seedKey(db, { id: "historical-key", user_id: "other", key_prefix: "display_only", key_hash: "must-not-render-key-hash", name: "Renamed workstation", scopes: [], at });
+  seedKey(db, { id: "historical-key", user_id: "other", key_prefix: "display_only", key_hash: "must-not-render-key-hash", name: "Renamed workstation", at });
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = { id, request_id: "request-duplicate", plan_id: "codex.responses", user_id: "other", key_id: "historical-key", credential_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
     const fields = Object.keys(row);

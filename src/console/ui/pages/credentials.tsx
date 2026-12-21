@@ -2,7 +2,6 @@ import type { CodexAccountSnapshot } from "../../../codex/account";
 import { AccountDossier } from "../account-dossier";
 import { CredentialDailyUsage } from "../credential-daily-usage";
 import type { AdminDashboardCredentialsModel } from "../../dashboard-data";
-import { parseApiKeyScopes } from "../../../auth/authenticate";
 import type { AuthManagementAction, AuthManagementProjection } from "../../auth-management";
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
 import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
@@ -49,7 +48,6 @@ interface LinkedKey {
   readonly user_email: string | null;
   readonly key_prefix: string;
   readonly status: "active" | "revoked";
-  readonly scopes: string;
   readonly expires_at: string;
   readonly user_status: string | null;
   readonly bound_grants: readonly string[];
@@ -369,8 +367,7 @@ function LinkedKeys(props: { readonly model: CredentialsPageModel }) {
       {linked.page.rows.length === 0 ? <p className="empty" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p> : (
         <ul className="linked-key-list" aria-label="关联密钥">
           {linked.page.rows.map((key) => {
-            const grants = parseApiKeyScopes(key.scopes);
-            const clients = key.bound_grants.map((grant) => `${productAccessLabels([grant])[0] ?? ""}${grants.includes(grant) ? "" : " — 未授予"}`).join(" · ");
+            const clients = productAccessLabels(key.bound_grants).join(" · ");
             const href = inventoryUrl(props.model.canonicalUrl, { view: "people", person: key.user_id, key: key.id, credential: null, q: null, page: null });
             const identity = <><span className="linked-key-identity"><strong>{presentText(personLabel({ id: key.user_id, email: key.user_email }))}</strong><span><code>{presentText(key.key_prefix)}</code> · {presentText(clients)}</span></span><span className="key-state">{keyStateLabel(key, key.user_status ? { status: key.user_status } : undefined, props.model.nowMs)}</span></>;
             return (
