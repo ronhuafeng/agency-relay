@@ -42,6 +42,28 @@ _Avoid_: Completion inferred from time, provider invoice
 Usage supplied by the provider and captured under the Execution Plan's observation contract. Missing measurement is unknown, not zero.
 _Avoid_: Surface Credit, settled charge
 
+**Denial**:
+A request from an identified key that Agency Relay refused before Credit Admission, counted by day, key, service, connection and reason. Counts are lower bounds.
+_Avoid_: Failed request, error
+
+## Evidence
+
+**Change**:
+One committed control action, by a person, the operator interface or the system, naming every object it touched as its subjects.
+_Avoid_: Audit log, management record
+
+**Connection Test**:
+A probe of one connection or one upstream's egress with a zero-charge operation; its result is current only while the connection, its generation and the egress are unchanged.
+_Avoid_: Verification, validated
+
+**Timeline**:
+Changes, Connection Tests, request counts and Denials of the same objects, read together in time order.
+_Avoid_: Activity feed, audit page
+
+**Attention**:
+A condition that is true now and needs an administrator or member to act; it disappears when the condition does.
+_Avoid_: Notification, alert, dismissable task
+
 ## Runtime access
 
 **Runtime Installation**:
