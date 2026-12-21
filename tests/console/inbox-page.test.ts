@@ -33,7 +33,8 @@ function setup() {
 }
 
 async function open(env: Env, search: string) {
-  const response = await adminDashboardResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now: NOW, requestId: "req_inbox" });
+  const response = await adminDashboardResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now: NOW, requestId: "req_inbox",
+    loadCodexAccount: async () => { throw new Error("The inbox and timeline never read a Codex account"); } });
   expect(response.status).toBe(200);
   return new JSDOM(await response.text()).window.document;
 }
