@@ -11,6 +11,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
 import { COST_LABELS } from "../../src/console/usage-cost";
+import { initializeVisibleRowFilters } from "../../src/console/client/filters";
 
 const SEEDED = "2026-01-01T00:00:00.000Z";
 
@@ -901,16 +902,15 @@ describe("Dashboard", () => {
     const document = new JSDOM(await response.text()).window.document;
     const catalog = document.querySelector('[data-view-role="routes"]')!;
     const codex = catalog.querySelector('[data-route-id="codex.responses"]')!;
-    expect(codex.querySelector('.route-method')?.textContent).toBe('POST');
-    expect(codex.querySelector('.route-path')?.textContent).toBe('/backend-api/codex/responses');
-    expect(codex.querySelector<HTMLElement>('[data-route-health]')?.dataset.routeHealth).toBe('neutral');
-    expect([...catalog.querySelectorAll('th')].map(node => node.textContent)).toContain('最近结果');
+    expect(codex.querySelector('[data-route-transport]')?.textContent).toBe('POST');
+    expect(codex.querySelector('[data-route-path]')?.textContent).toBe('/backend-api/codex/responses');
+    expect(codex.querySelector<HTMLElement>('td [data-route-health]')?.dataset.routeHealth).toBe('neutral');
     expect(codex.querySelector('button[popovertarget]')?.getAttribute('aria-label')).toBe('请求与授权详情');
     expect(codex.querySelector('[popover]')?.getAttribute('popover')).toBe('auto');
     const facts = [...codex.querySelectorAll<HTMLElement>('[data-route-fact]')];
     expect(facts.map(node => node.dataset.routeFact)).toEqual(['last-failure', 'last-success', 'grant', 'slot', 'upstream-path', 'egress', 'evidence', 'aliases']);
     expect(facts.every(node => node.querySelector('dt')?.textContent?.trim())).toBe(true);
-    expect(codex.querySelector('[popover]')?.textContent).toContain('ChatGPT');
+    expect(codex.querySelector('[popover] [data-route-fact="slot"] dd')?.textContent).toMatch(/\S/);
     expect(codex.querySelector('[popover]')?.textContent).toContain('surface:codex');
     expect(codex.querySelector('[data-route-upstream-path]')?.parentElement?.textContent).toBe('/backend-api/codex/responses' + 'https://chatgpt.com');
     expect(codex.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('proxy');
@@ -931,9 +931,10 @@ describe("Dashboard", () => {
     expect(sockets.querySelector('[data-route-egress]')?.getAttribute('data-route-egress')).toBe('direct');
 
     // A WebSocket is not presented as an HTTP GET beside the same path's other methods.
-    expect(catalog.querySelector('[data-route-id="codex.responses_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
-    expect(catalog.querySelector('[data-route-id="xai.tts_websocket"] .route-method')?.getAttribute('data-route-transport')).toBe('websocket');
-    expect(catalog.querySelector('[data-route-id="xai.tts"] .route-method')?.textContent).toBe('POST');
+    expect(catalog.querySelector('[data-route-id="codex.responses_websocket"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('websocket');
+    expect(catalog.querySelector('[data-route-id="xai.tts_websocket"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('websocket');
+    expect(catalog.querySelector('[data-route-id="xai.tts"] [data-route-transport]')?.getAttribute('data-route-transport')).toBe('http');
+    expect(catalog.querySelector('[data-route-id="xai.tts"] [data-route-transport]')?.textContent).toBe('POST');
 
     // Personal-only routes say so; shared-connection routes do not.
     expect(catalog.querySelector('[data-route-id="codex.set_voice"] [data-route-personal-only]')).not.toBeNull();
@@ -941,9 +942,20 @@ describe("Dashboard", () => {
 
     // A path a client actually uses finds the route that serves it.
     const sideband = catalog.querySelector('[data-route-id="codex.live_sideband"]')!;
-    expect([...sideband.querySelectorAll('.route-aliases [data-route-alias]')].map(node => node.textContent)).toEqual(['/v1/live/{call_id}']);
-    expect(sideband.getAttribute('data-filter-text')).toContain('/v1/live/{call_id}');
-    expect(catalog.querySelectorAll('[data-route-id="codex.audio_translations"] .route-aliases [data-route-alias]')).toHaveLength(0);
+    expect([...sideband.querySelectorAll('[data-route-aliases] [data-route-alias]')].map(node => node.textContent)).toEqual(['/v1/live/{call_id}']);
+    expect(catalog.querySelectorAll('[data-route-id="codex.audio_translations"] [data-route-aliases] [data-route-alias]')).toHaveLength(0);
+    // The page filter finds a route from the concrete path a client sends, not only from its template.
+    initializeVisibleRowFilters(catalog);
+    const shown = (path: string) => [...catalog.querySelectorAll<HTMLElement>('[data-route-upstream]')].flatMap(group => {
+      const input = group.querySelector<HTMLInputElement>('[data-visible-row-filter-input]')!;
+      input.value = path; input.dispatchEvent(new input.ownerDocument.defaultView!.Event('input'));
+      return [...group.querySelectorAll<HTMLElement>('[data-route-id]')].filter(row => !row.hidden).map(row => row.dataset.routeId);
+    });
+    expect(shown('/v1/live/rtc_client_call')).toEqual(['codex.live_sideband']);
+    expect(shown('/backend-api/codex/live/rtc_client_call?intent=sideband')).toEqual(['codex.live_sideband']);
+    expect(shown('/v1/batches/batch_7:cancel')).toContain('xai.batch_cancel');
+    expect(shown('/v1/live/rtc_client_call/extra')).toEqual([]);
+    expect(shown('/v1/live/{call_id}')).toEqual(['codex.live_sideband']);
 
     // Evidence comes from the capability catalogue, never a page-local route list; only routes without
     // tested evidence are flagged in the table itself.
@@ -951,15 +963,15 @@ describe("Dashboard", () => {
     for (const { id, row } of rendered) {
       const claimed = evidence.get(id) ?? null;
       expect(row.querySelector('[popover] [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id).toBe(claimed);
-      expect(row.querySelector('td:nth-child(2) [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id)
+      expect(row.querySelector('[data-route-markers] [data-route-evidence]')?.getAttribute('data-route-evidence') ?? null, id)
         .toBe(claimed === 'tested' ? null : claimed);
     }
-    expect(catalog.querySelectorAll('td:nth-child(2) [data-route-evidence]').length).toBeGreaterThan(0);
+    expect(catalog.querySelectorAll('[data-route-markers] [data-route-evidence]').length).toBeGreaterThan(0);
 
     const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
     expect(xai.querySelector('[data-route-scope="surface:xai"]')?.getAttribute('data-route-authority')).toBe('team-shared');
     expect(xai.querySelector('[data-route-scope="surface:grok"]')?.getAttribute('data-route-authority')).toBe('owner-checked');
-    expect(catalog.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('本页：过滤路由');
+    expect(catalog.querySelectorAll('[data-route-upstream] [data-visible-row-filter-input]')).toHaveLength(catalog.querySelectorAll('[data-route-upstream]').length);
     expect(catalog.querySelector('[data-visible-row-filter-scope="page"]')).not.toBeNull();
     expect(catalog.textContent).toContain('/v1/batches/{batch_id}');
     expect(catalog.textContent).not.toContain('(?![^/]*%2[fF])');
