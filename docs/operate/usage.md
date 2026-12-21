@@ -77,7 +77,8 @@ Image requests belong in the media ledger, not synthetic zero-token Responses ro
 
 ## Coverage
 
-For Codex Responses, `ok_requests` counts accepted HTTP responses. The separate
+`ok_requests` counts attempts recorded ok: the upstream accepted the request and, because
+every Responses plan settles at its body, the body reached the client to its end. The separate
 `terminal_measurements` count covers observed terminal events, including errors
 and incomplete responses. `confirmed_completions` requires a successful request,
 a 2xx upstream result and an observed completion without cancellation.

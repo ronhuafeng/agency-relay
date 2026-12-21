@@ -49,7 +49,15 @@ export type PlanExecutor = "codex" | "grok";
  */
 export type CostBasis = "openai_standard" | "provider_reported" | "none";
 
+export type ImageCapability = "image_generation" | "image_edit";
 export type VideoCapability = "video_generation" | "video_edit" | "video_extension";
+/** The capability a media ledger row records. */
+export type MediaCapability = ImageCapability | VideoCapability;
+const VIDEO_CAPABILITIES: readonly MediaCapability[] = ["video_generation", "video_edit", "video_extension"];
+
+export function isVideoCapability(capability: MediaCapability | undefined): capability is VideoCapability {
+  return capability !== undefined && VIDEO_CAPABILITIES.includes(capability);
+}
 export type UsageObserver = "responses" | "image" | "video" | "none";
 export type CreditCharge = 0 | 1;
 export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
@@ -103,8 +111,11 @@ export interface ExecutionPlan {
   creditCharge: CreditCharge;
   /** Selects task-related request observations; an ok status alone does not prove terminal task completion. */
   realTask: boolean;
-  /** Usage capability bound when a video start returns a provider request_id. */
-  mediaCapability?: VideoCapability;
+  /**
+   * The media ledger capability of the plan's starts. Every image plan and every video start
+   * declares one of its own kind; a video poll declares none.
+   */
+  mediaCapability?: MediaCapability;
   /** Operations on private upstream data or account-wide preferences. */
   personalOnly?: boolean;
   /** Sends the caller's remote-control enrollment bearer upstream instead of the slot credential. */
@@ -307,6 +318,14 @@ function bindProfile(profile: ProviderRelayProfile, { name, ...operation }: Plan
   if (plan.terminalAt === "headers" && (plan.usageObserver !== "none" || plan.mode !== "transparent" || plan.bindsOutputFiles)) {
     throw new Error(`Execution Plan ${plan.id} settles at headers but observes its response`);
   }
+  const capability = plan.mediaCapability, video = isVideoCapability(capability);
+  if (plan.usageObserver === "image" ? capability === undefined || video
+    : capability !== undefined && (!video || plan.usageObserver !== "video")) {
+    throw new Error(`Execution Plan ${plan.id} declares a media capability its observer does not record`);
+  }
+  if (plan.mode === "video_start" && !video) {
+    throw new Error(`Execution Plan ${plan.id} starts a video without its capability`);
+  }
   const owned = plan.ownedResource;
   if (owned && "segment" in owned && !plan.path.split("/").includes(`{${owned.segment}}`)) {
     throw new Error(`Execution Plan ${plan.id} owns a resource its path does not name`);
@@ -498,9 +517,9 @@ function grokPlans(): ExecutionPlan[] {
     operation("responses", "POST /v1/responses", GROK_CLI,
       { upstreamClientIdentity: "grok_build", usageObserver: "responses", realTask: true }),
     operation("images_generations", "POST /v1/images/generations", XAI,
-      { usageObserver: "image", realTask: true, bindsOutputFiles: true }),
+      { usageObserver: "image", realTask: true, mediaCapability: "image_generation", bindsOutputFiles: true }),
     operation("images_edits", "POST /v1/images/edits", XAI,
-      { usageObserver: "image", realTask: true, bindsOutputFiles: true }),
+      { usageObserver: "image", realTask: true, mediaCapability: "image_edit", bindsOutputFiles: true }),
     operation("videos_generations", "POST /v1/videos/generations", XAI,
       { mode: "video_start", usageObserver: "video", realTask: true, mediaCapability: "video_generation" }),
     operation("videos_edits", "POST /v1/videos/edits", XAI,
@@ -531,8 +550,10 @@ function xaiPlans(): ExecutionPlan[] {
     operation("responses_compact", "POST /v1/responses/compact", XAI),
     operation("response", "GET /v1/responses/{response_id}", XAI),
     operation("response_delete", "DELETE /v1/responses/{response_id}", XAI),
-    operation("images_generations", "POST /v1/images/generations", XAI, { usageObserver: "image", terminalAt: "body", realTask: true }),
-    operation("images_edits", "POST /v1/images/edits", XAI, { usageObserver: "image", terminalAt: "body", realTask: true }),
+    operation("images_generations", "POST /v1/images/generations", XAI,
+      { usageObserver: "image", terminalAt: "body", realTask: true, mediaCapability: "image_generation" }),
+    operation("images_edits", "POST /v1/images/edits", XAI,
+      { usageObserver: "image", terminalAt: "body", realTask: true, mediaCapability: "image_edit" }),
     operation("videos_generations", "POST /v1/videos/generations", XAI,
       { usageObserver: "video", terminalAt: "body", realTask: true, mediaCapability: "video_generation" }),
     operation("videos_edits", "POST /v1/videos/edits", XAI,

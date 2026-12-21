@@ -1,8 +1,8 @@
-import { forwardProviderControl, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, failAttemptedProxy, isSuccess, beginGrokProviderAttempt } from "./provider-transport";
+import { forwardProviderControl, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, beginGrokProviderAttempt } from "./provider-transport";
 import { xaiFileNotFound, xaiFileIdFromPath, xaiFileIdHash, bindFileId, parseXaiFileMetadata } from "./file-ownership";
 import { deleteXaiFileOwner, findXaiFileOwner } from "./media-store";
 import { type ExecutionPlan } from "../plans/execution-plans";
-import { forwardTransparentProxy } from "../proxy/adapter";
+import { forwardPlan } from "../proxy/plan-forward";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
 
@@ -51,29 +51,13 @@ export async function executeFileOwnerPlan(
   const { attempt, target, credentials } = await beginGrokProviderAttempt(
     request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
   );
-  try {
-    const response = await forwardTransparentProxy(request, deps, target, credentials, request.body, {
-      context: requestContext,
-      onResponseBodyDone: (outcome) => {
-        const ok = outcome.kind === "completed" && isSuccess(outcome.upstreamStatus);
-        void attempt.complete({
-          requestStatus: ok ? "ok" : "error",
-          upstreamStatus: outcome.upstreamStatus,
-          errorCode: outcome.kind === "cancelled"
-            ? "client_request_aborted"
-            : outcome.kind === "error" ? "provider_response_read_failed" : null,
-          observation: outcome.observation
-        });
-      }
-    });
-    if (response.status === 404 || (request.method === "DELETE" && isSuccess(response.status))) {
-      ctx.waitUntil(deleteXaiFileOwner(env, fileIdHash, auth.user.id).catch(() => {
-        console.error(JSON.stringify({ event: "xai_file_owner_cleanup_failed", plan_id: plan.id }));
-      }));
-    }
-    return response;
-  } catch (error) {
-    failAttemptedProxy(attempt, error);
-    throw error;
+  const response = await forwardPlan(
+    request, ctx, deps, requestContext, plan, target, credentials, request.body, attempt
+  );
+  if (response.status === 404 || (request.method === "DELETE" && isSuccess(response.status))) {
+    ctx.waitUntil(deleteXaiFileOwner(env, fileIdHash, auth.user.id).catch(() => {
+      console.error(JSON.stringify({ event: "xai_file_owner_cleanup_failed", plan_id: plan.id }));
+    }));
   }
+  return response;
 }

@@ -15,6 +15,9 @@ import { TaskClose } from "../task-workspace";
 import { RequestScope } from "../request-filters";
 import { adminHref } from "../href";
 
+/** The read-only diagnosis every recorded request points to. */
+const REQUEST_DIAGNOSIS_URL = "https://github.com/ronhuafeng/agency-relay/blob/main/docs/operate/debug-transport.md";
+
 function Result({ value }: { readonly value: RequestHistoryRecord["status"] }) {
   return <Badge data-tone={value === "error" ? "bad" : value === "ok" ? "ok" : undefined}>{value === "ok" ? "成功" : value === "error" ? "失败" : "未识别"}</Badge>;
 }
@@ -35,8 +38,7 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
     </dl>
     <section aria-label="处理结果" className="request-outcome" data-tone={row.status === "error" ? "bad" : undefined} data-error-code={row.errorCode ?? undefined}>
       <p>{row.status==="ok" ? "Relay 已记录请求成功。" : row.reason}</p><p className="caption">客户端任务是否完成，需结合客户端结果核对。</p>
-      {row.check.href.startsWith("/") ? <Button asChild><a href={row.check.href}>{row.check.label}<ChevronRight className="ui-icon" aria-hidden="true" /></a></Button> :
-        row.status==="error" && row.credentialKey ? <Button asChild><a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
+      {row.status==="error" && row.credentialKey ? <Button asChild><a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a></Button> : null}
     </section>
     <section aria-label="本次请求的证据" className="request-evidence"><h3>本次请求的证据</h3><dl className="decision-facts">
       <Fact label="准入计次" fact="admission" state={model.detailAdmission === "unavailable" ? "unavailable" : model.detailAdmission ? `charged:${model.detailAdmission.credit_charge}` : "none"}>{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits` : "未读到计次回执"}</Fact>
@@ -49,8 +51,8 @@ function RequestDetail({ row, model }: { readonly row: RequestHistoryRecord; rea
       <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
     </dl>
     <div className="usage-details request-detail-tools">
-      {!row.check.href.startsWith("/") && <a className="action-link" href={row.check.href}>{row.check.label}</a>}
-      {(row.status!=="error" || row.check.href.startsWith("/")) && row.credentialKey && <a className="action-link" href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a>}
+      <a className="action-link" href={REQUEST_DIAGNOSIS_URL}>查看只读诊断说明</a>
+      {row.status!=="error" && row.credentialKey && <a className="action-link" href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>核对当前上游连接</a>}
       {row.userId && <a className="action-link" href={adminHref("control-audit",{person:row.userId})}>查看账号变更</a>}
       {row.userId && <a className="action-link" href={adminHref("requests",{audit_user:row.userId},"request-history")}>此账号的全部请求</a>}
       {row.requestId && <a className="action-link" href={adminHref("requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a>}

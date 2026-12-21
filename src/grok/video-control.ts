@@ -1,10 +1,11 @@
-import { MAX_PROVIDER_CONTROL_RESPONSE_BYTES, forwardProviderControl, replayProviderControlResponse, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, parseJsonObject, unixSecondsToIso, type ResponseObserver, beginGrokProviderAttempt } from "./provider-transport";
+import { MAX_PROVIDER_CONTROL_RESPONSE_BYTES, forwardProviderControl, replayProviderControlResponse, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, parseJsonObject, unixSecondsToIso, beginGrokProviderAttempt } from "./provider-transport";
+import type { ResponseObserver } from "../proxy/plan-forward";
 import { XAI_FILE_ID, bindFileId } from "./file-ownership";
 import { hmacSha256Hex } from "../crypto";
 import { asRecord, nonNegativeIntegerOrNull } from "../records";
 import { createVideoJob, findVideoJobForUser, observeVideoJob, recordUntrackedVideoStart } from "./media-store";
 import { HttpError } from "../errors";
-import { XAI_OBJECT_ID, type ExecutionPlan } from "../plans/execution-plans";
+import { XAI_OBJECT_ID, isVideoCapability, type ExecutionPlan, type VideoCapability } from "../plans/execution-plans";
 import { planPathValue } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
 import { ProxyUpstreamError } from "../proxy/adapter";
@@ -39,27 +40,14 @@ export async function executeVideoStartPlan(
   }
 
   const requestIdHash = await videoRequestIdHash(env, requestId);
-  if (!plan.mediaCapability) {
-    attempt.complete({
-      requestStatus: "error",
-      upstreamStatus: upstream.status,
-      errorCode: "video_capability_missing"
-    });
-    throw new ProxyUpstreamError(
-      500,
-      "Video start plan is missing its accounting capability",
-      "video_capability_missing",
-      upstream.status,
-      false
-    );
-  }
   try {
     await createVideoJob(env, {
       request_id_hash: requestIdHash,
       user_id: auth.user.id,
       credential_id: attempt.credential.credentialId,
       plan_id: plan.id,
-      capability: plan.mediaCapability
+      // The catalog requires every video start to declare its video capability.
+      capability: plan.mediaCapability as VideoCapability
     }, deps.now());
   } catch {
     attempt.complete({
@@ -245,7 +233,7 @@ export function createTransparentVideoPlanObserver(
       }
       const bytes = metadata.finish();
       if (!bytes) {
-        if (plan.mediaCapability) {
+        if (isVideoCapability(plan.mediaCapability)) {
           ctx.waitUntil(recordUntrackedVideoStart(env, {
             user_id: userId,
             credential_id: credentialId,
@@ -303,7 +291,7 @@ async function observeTransparentVideoLifecycle(
   now: () => Date,
   credentialId: string
 ): Promise<void> {
-  if (plan.mediaCapability) {
+  if (isVideoCapability(plan.mediaCapability)) {
     const requestId = parseVideoStartRequestId(bytes);
     if (!requestId) {
       await recordUntrackedVideoStart(env, {

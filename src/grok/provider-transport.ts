@@ -2,8 +2,8 @@ import { asRecord } from "../records";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import { upstreamUrl } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
-import { attemptedFailure, forwardTransparentProxy, forwardTransparentWebSocket, ProxyUpstreamError, type ProxyForwardOptions, type ProxyResponseBodyOutcome, type ProxyUpstreamCredentials } from "../proxy/adapter";
-import { admitProviderAttempt, type AdmittedProviderAttempt } from "../proxy/provider-attempt";
+import { attemptedFailure, forwardTransparentProxy, ProxyUpstreamError, type ProxyUpstreamCredentials } from "../proxy/adapter";
+import { admitProviderAttempt, type AdmittedProviderAttempt, type ProviderAttemptErrorCode } from "../proxy/provider-attempt";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
 
@@ -23,7 +23,8 @@ export async function forwardProviderControl(
   try {
     upstream = await forwardTransparentProxy(request, deps, target, credentials, body, { context: requestContext });
   } catch (error) {
-    failAttemptedProxy(attempt, error);
+    const failure = attemptedFailure(error);
+    if (failure) void attempt.complete(failure);
     throw error;
   }
   try {
@@ -35,9 +36,7 @@ export async function forwardProviderControl(
     attempt.complete({
       requestStatus: "error",
       upstreamStatus: upstream.status,
-      errorCode: error instanceof ProxyUpstreamError
-        ? error.code ?? null
-        : "provider_control_response_read_failed"
+      errorCode: error instanceof ProxyUpstreamError ? error.code : "provider_control_response_read_failed"
     });
     throw error;
   }
@@ -106,7 +105,9 @@ export function replayProviderControlResponse(upstream: Response, bytes: Uint8Ar
   });
 }
 
-export function rejectAcceptedControl(attempt: AdmittedProviderAttempt, upstream: Response, code: string, message: string): never {
+export function rejectAcceptedControl(
+  attempt: AdmittedProviderAttempt, upstream: Response, code: ProviderAttemptErrorCode, message: string
+): never {
   attempt.complete({
     requestStatus: "error",
     upstreamStatus: upstream.status,
@@ -142,11 +143,6 @@ export function rejectedControlResponse(
   return replayProviderControlResponse(upstream, bytes);
 }
 
-export function failAttemptedProxy(attempt: AdmittedProviderAttempt, error: unknown): void {
-  const failure = attemptedFailure(error);
-  if (failure) void attempt.complete(failure);
-}
-
 export function isSuccess(status: number): boolean {
   return status >= 200 && status < 300;
 }
@@ -166,94 +162,6 @@ export function unixSecondsToIso(value: unknown): string | null {
   }
   const date = new Date(value * 1000);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-/** A plan-owned observer of a transparent response body: media metering and output ownership. */
-export interface ResponseObserver {
-  onChunk(chunk: Uint8Array): void;
-  beforeClose?(outcome: Pick<ProxyResponseBodyOutcome, "kind" | "upstreamStatus">): Promise<void>;
-  onDone(outcome: ProxyResponseBodyOutcome): Promise<void>;
-}
-
-/**
- * A transparent Grok or xAI plan, HTTP or WebSocket. The plan declares when its attempt settles:
- * at response headers with an opaque body, or when the body ends after its observers.
- */
-export async function forwardTransparentPlan(
-  request: Request,
-  ctx: Pick<ExecutionContext, "waitUntil">,
-  deps: AppDependencies,
-  requestContext: RequestContext,
-  plan: ExecutionPlan,
-  target: URL,
-  credentials: ProxyUpstreamCredentials,
-  body: BodyInit | null | undefined,
-  attempt: AdmittedProviderAttempt,
-  responseObserver?: ResponseObserver
-): Promise<Response> {
-  const socket = plan.upgrade === "websocket";
-  const accepted = (status: number) => socket ? status === 101 : isSuccess(status);
-  let closeRejected = false;
-  const options: ProxyForwardOptions = plan.terminalAt === "headers" ? {
-    context: requestContext,
-    onResponseHeaders: (status, observation) => {
-      void attempt.complete({
-        requestStatus: accepted(status) ? "ok" : "error",
-        upstreamStatus: status,
-        errorCode: null,
-        observation
-      });
-    }
-  } : {
-    context: requestContext,
-    observeUsage: plan.usageObserver === "responses",
-    onResponseChunk: responseObserver?.onChunk,
-    waitUntil: (p) => ctx.waitUntil(p),
-    beforeResponseClose: responseObserver?.beforeClose ? async (outcome) => {
-      try {
-        await responseObserver.beforeClose?.(outcome);
-      } catch (error) {
-        closeRejected = true;
-        throw error;
-      }
-    } : undefined,
-    onResponseBodyDone: async (outcome) => {
-      try {
-        await responseObserver?.onDone(outcome);
-      } catch (error) {
-        void attempt.complete({
-          requestStatus: "error",
-          upstreamStatus: outcome.upstreamStatus,
-          errorCode: "xai_file_binding_failed",
-          usage: outcome.usage,
-          observation: outcome.observation
-        });
-        throw error;
-      }
-      const cancelled = outcome.kind === "cancelled";
-      const readFailed = outcome.kind === "error";
-      const failed = closeRejected || cancelled || readFailed || !accepted(outcome.upstreamStatus);
-      void attempt.complete({
-        requestStatus: failed ? "error" : "ok",
-        upstreamStatus: outcome.upstreamStatus,
-        errorCode: closeRejected ? "xai_file_binding_failed" : cancelled
-          ? "client_request_aborted"
-          : readFailed
-            ? "provider_response_read_failed"
-            : null,
-        usage: outcome.usage,
-        observation: outcome.observation
-      });
-    }
-  };
-  try {
-    return socket
-      ? await forwardTransparentWebSocket(request, deps, target, credentials, options)
-      : await forwardTransparentProxy(request, deps, target, credentials, body, options);
-  } catch (error) {
-    failAttemptedProxy(attempt, error);
-    throw error;
-  }
 }
 
 /** Admit the attempt, then name where it goes and the credential it carries. */

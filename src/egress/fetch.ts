@@ -40,15 +40,23 @@ declare global {
   }
 }
 
+/** A proxied origin without its binding or secret: this deployment's fault, never sent. */
+export class EgressConfigurationError extends HttpError {
+  declare readonly code: "missing_egress_proxy_binding" | "missing_egress_proxy_secret";
+  constructor(code: EgressConfigurationError["code"], message: string) {
+    super(500, message, "server_error", code);
+  }
+}
+
 type EgressProxyEnv = { DB?:D1Database; EGRESS_PROXY?: unknown; EGRESS_PROXY_SECRET?: string };
 
 function egressProxy(env: EgressProxyEnv): { fetch: Fetcher["fetch"]; secret: string } {
   const binding = env.EGRESS_PROXY as { fetch?: unknown } | null | undefined;
   if (!binding || typeof binding.fetch !== "function") {
-    throw new HttpError(500, "EGRESS_PROXY binding is required", "server_error", "missing_egress_proxy_binding");
+    throw new EgressConfigurationError("missing_egress_proxy_binding", "EGRESS_PROXY binding is required");
   }
   if (!env.EGRESS_PROXY_SECRET) {
-    throw new HttpError(500, "EGRESS_PROXY_SECRET is required", "server_error", "missing_egress_proxy_secret");
+    throw new EgressConfigurationError("missing_egress_proxy_secret", "EGRESS_PROXY_SECRET is required");
   }
   const proxy = binding as Pick<Fetcher, "fetch">;
   return { fetch: (input, init) => proxy.fetch(input, init), secret: env.EGRESS_PROXY_SECRET };

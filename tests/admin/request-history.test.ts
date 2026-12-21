@@ -211,7 +211,7 @@ describe("request history protected router and HTML", () => {
   });
 
   it("shows independent results and unknown evidence in SSR, preserving detail return context", async () => {
-    const f = setup(); f.seed("audit-safe", { latency_ms: null, status: "error", error_code: "response_observation_parse_failed" });
+    const f = setup(); f.seed("audit-safe", { latency_ms: null, status: "error", error_code: "upstream_redirect_rejected" });
     const response = await f.open("/admin?view=requests&audit_result=error&audit_request=request-duplicate&record=audit-safe");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -224,7 +224,7 @@ describe("request history protected router and HTML", () => {
     expect(doc.querySelector('select[name="audit_result"]')?.getAttribute("name")).toBe("audit_result");
     expect(doc.querySelector('a[aria-label="收起请求详情"]')?.getAttribute("href")).toContain("audit_result=error");
     expect(doc.querySelector('[data-request-detail="audit-safe"] [popover][id="request-detail-fields"]')).not.toBeNull();
-    expect(doc.querySelector('[data-request-detail="audit-safe"] [aria-label="处理结果"]')?.getAttribute("data-error-code")).toBe("response_observation_parse_failed");
+    expect(doc.querySelector('[data-request-detail="audit-safe"] [aria-label="处理结果"]')?.getAttribute("data-error-code")).toBe("upstream_redirect_rejected");
     const recorded = (fact: string) => doc.querySelector<HTMLElement>(`[data-request-detail="audit-safe"] [data-fact="${fact}"]`)?.dataset.factState;
     expect(recorded("method")).toBe("unrecorded");
     expect(recorded("latency")).toBe("unrecorded");

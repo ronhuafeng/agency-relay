@@ -1,7 +1,7 @@
 import { HttpError } from "../errors";
-import { EGRESS_CONTROL_HEADERS, TRANSPORT_TRACE_HEADER } from "../egress/fetch";
+import { EGRESS_CONTROL_HEADERS, EgressConfigurationError, TRANSPORT_TRACE_HEADER } from "../egress/fetch";
 import type { UpstreamClientIdentity } from "../plans/execution-plans";
-import type { ProviderAttemptOutcome } from "./provider-attempt";
+import type { ProviderAttemptErrorCode, ProviderAttemptOutcome } from "./provider-attempt";
 import {
   classifyResponse,
   createObservation,
@@ -84,36 +84,34 @@ export interface ProxyWebSocketForwardOptions extends ProxyForwardOptions {
 }
 
 /**
- * A forward that failed. `attempted`: the upstream fetch started, so the Provider Attempt has a
- * terminal outcome; `observation` describes the failed exchange.
+ * A forward that failed after its upstream fetch started, so its Provider Attempt has a terminal
+ * outcome; `observation` describes the failed exchange.
  */
 export class ProxyUpstreamError extends HttpError {
+  declare readonly code: ProviderAttemptErrorCode;
   readonly upstreamStatus: number | null;
-  readonly attempted: boolean;
   readonly observation?: TransportObservation;
 
   constructor(
     status: number,
     message: string,
-    code: string,
+    code: ProviderAttemptErrorCode,
     upstreamStatus: number | null = null,
-    attempted = true,
     options: { type?: string; observation?: TransportObservation } = {}
   ) {
     super(status, message, options.type ?? "api_error", code);
     this.upstreamStatus = upstreamStatus;
-    this.attempted = attempted;
     this.observation = options.observation;
   }
 }
 
 /** The terminal outcome of a forward that failed after its upstream fetch started; null when none started. */
 export function attemptedFailure(error: unknown): ProviderAttemptOutcome | null {
-  if (!(error instanceof ProxyUpstreamError) || !error.attempted) return null;
+  if (!(error instanceof ProxyUpstreamError)) return null;
   return {
     requestStatus: "error",
     upstreamStatus: error.upstreamStatus,
-    errorCode: error.code ?? null,
+    errorCode: error.code,
     ...(error.observation ? { observation: error.observation } : {})
   };
 }
@@ -296,7 +294,6 @@ export async function rejectProviderRedirect(upstream: Response, observation?: T
     "Provider redirect was rejected",
     "upstream_redirect_rejected",
     upstream.status,
-    true,
     { observation }
   );
 }
@@ -375,8 +372,7 @@ async function dispatch(
 
 function withObservation(error: unknown, observation: TransportObservation): unknown {
   return error instanceof ProxyUpstreamError
-    ? new ProxyUpstreamError(error.status, error.message, error.code ?? "provider_upstream_transport_error",
-      error.upstreamStatus, error.attempted, { type: error.type, observation })
+    ? new ProxyUpstreamError(error.status, error.message, error.code, error.upstreamStatus, { type: error.type, observation })
     : error;
 }
 
@@ -440,7 +436,7 @@ export async function forwardTransparentWebSocket(
 
 function requireCredential(credentials: ProxyUpstreamCredentials): void {
   if (!credentials.accessToken) {
-    throw new ProxyUpstreamError(500, "Provider credential is required", "missing_provider_credential", null, false);
+    throw new HttpError(500, "Provider credential is required", "api_error", "missing_provider_credential");
   }
 }
 
@@ -466,8 +462,8 @@ function requestProjection(
 
 function upstreamFetchError(request: Request, error: unknown, traceId: string | null): ProxyUpstreamError {
   // A misconfigured egress is this deployment's fault, not an upstream transport failure.
-  if (error instanceof HttpError) {
-    return new ProxyUpstreamError(error.status, error.message, error.code ?? "server_error", null, true, { type: error.type });
+  if (error instanceof EgressConfigurationError) {
+    return new ProxyUpstreamError(error.status, error.message, error.code, null, { type: error.type });
   }
   if (request.signal.aborted) {
     return new ProxyUpstreamError(499, "Client aborted request", "client_request_aborted");

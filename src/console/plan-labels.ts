@@ -19,9 +19,10 @@ export function planLabels(planId: string): PlanLabels {
 }
 
 /**
- * What a retained ok outcome of a plan shows: the Codex executor's ok is HTTP acceptance, the
- * Grok executor's a recorded result. Neither asserts client success.
+ * What a retained ok outcome of a plan shows: a plan that settles at the response headers records
+ * HTTP acceptance, one that settles at the body end records a body relayed to its end. Neither
+ * asserts client success.
  */
 export function planOkEvidence(planId: string): "http_acceptance" | "recorded_result" {
-  return executionPlanById(planId)?.executor === "codex" ? "http_acceptance" : "recorded_result";
+  return executionPlanById(planId)?.terminalAt === "headers" ? "http_acceptance" : "recorded_result";
 }

@@ -1,6 +1,7 @@
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import type { TransportObservation } from "./observation";
 import type { RequestContext } from "../types";
+import type { ProviderAttemptAdmissionTiming, ProviderAttemptErrorCode } from "./provider-attempt";
 
 /** Observation fields the terminal event carries; null when the attempt was not observed. */
 const OBSERVATION_FIELDS = [
@@ -28,15 +29,10 @@ export interface ProviderAttemptOutcomeRecord {
   credentialId: string | null;
   status: "ok" | "error";
   upstreamStatus: number | null;
-  errorCode: string | null;
+  errorCode: ProviderAttemptErrorCode | null;
   accountingCommitted: boolean;
   completedAt: number;
-  timing: {
-    readonly auth_ms: number | null;
-    readonly credential_slot_ms: number;
-    readonly credit_admission_ms: number;
-    readonly request_to_admission_ms: number;
-  };
+  timing: ProviderAttemptAdmissionTiming;
   observation?: TransportObservation;
 }
 
