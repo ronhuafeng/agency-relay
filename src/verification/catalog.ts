@@ -1,6 +1,6 @@
 import { listExecutionPlans, type ExecutionPlan } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
-import type { Policy } from "../egress/settings";
+import { effectiveEgress, type Policy } from "../egress/settings";
 import { external, references } from "./references";
 
 const scenarios = new Map([
@@ -11,6 +11,31 @@ const scenarios = new Map([
 ]);
 export function scenarioFor(p: ExecutionPlan) {
   return p.creditCharge === 0 && p.method === "GET" && !p.upgrade && !p.pattern ? scenarios.get(p.id) : undefined;
+}
+/**
+ * Free read-only plans reviewed and left without a probe. Every other plan has a scenario or a
+ * reason that follows from its declared facts (credit charge, resource pattern, method); a plan
+ * with none of these has no disposition, and the catalog test fails until one is declared.
+ */
+const UNPROBED_CATALOG = "缺少安全的只读验证场景";
+const unprobed: Record<string, string> = {
+  "grok.language_models": UNPROBED_CATALOG,
+  "grok.image_generation_models": UNPROBED_CATALOG,
+  "grok.video_generation_models": UNPROBED_CATALOG,
+  "grok.tts_voices": UNPROBED_CATALOG,
+  "xai.language_models": UNPROBED_CATALOG,
+  "xai.image_generation_models": UNPROBED_CATALOG,
+  "xai.video_generation_models": UNPROBED_CATALOG,
+  "xai.tts_voices": UNPROBED_CATALOG,
+  "xai.custom_voices": UNPROBED_CATALOG,
+};
+/** Why a plan has no probe; undefined when it has a scenario or no declared disposition. */
+export function unprobedReason(p: ExecutionPlan): string | undefined {
+  if (scenarioFor(p)) return undefined;
+  if (p.creditCharge) return "会消耗额度，需单独授权";
+  if (p.pattern) return "需要指定已授权资源";
+  if (p.method !== "GET") return "需单独授权或隔离测试资源";
+  return unprobed[p.id];
 }
 const methods: Record<string, string[]> = {
   "codex.personal_mcp_post": ["initialize", "tools/list", "tools/call"],
@@ -24,7 +49,7 @@ export function catalog(policy: Policy, plans: readonly ExecutionPlan[] = listEx
     const upstream = p?.upstream.id ?? (source as UpstreamId);
     const origin = UPSTREAMS[upstream].origin;
     const setting = policy.get(origin);
-    const egress = p?.upgrade ? "direct" : (setting?.selection ?? UPSTREAMS[upstream].egress);
+    const egress = effectiveEgress(policy, origin, p?.upgrade === "websocket");
     return (methods[id] ?? [""]).map((method) => ({
       id: method ? id + "#" + method : id,
       label,
@@ -49,15 +74,7 @@ export function catalog(policy: Policy, plans: readonly ExecutionPlan[] = listEx
               p.upgrade ? 0 : (setting?.seq ?? 0),
             ]),
             scenario: scenarioFor(p),
-            reason: scenarioFor(p)
-              ? null
-              : p.creditCharge
-                ? "会消耗额度，需单独授权"
-                : p.pattern
-                  ? "需要指定已授权资源"
-                  : p.method !== "GET"
-                    ? "需单独授权或隔离测试资源"
-                    : "缺少安全的只读验证场景",
+            reason: unprobedReason(p) ?? null,
           }
         : null,
     }));

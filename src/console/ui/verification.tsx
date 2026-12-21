@@ -24,7 +24,10 @@ interface Data {
   origins: {
     id: string;
     seq: number;
-    selection: "proxy" | "direct" | null;
+    /** The egress HTTP to this origin uses now. */
+    egress: "proxy" | "direct";
+    /** When the latest stored change reaches every request; null while the table default was never changed. */
+    settledAt: number | null;
     traffic: { egress: string; total: number; ok: number }[];
   }[];
   items: {
@@ -56,6 +59,14 @@ const reasons: Record<string, string> = {
   transport: "请求失败",
 };
 const name = (value: string) => (value === "direct" ? "直连" : "代理");
+/** Stable state hooks; the displayed words are free copy. */
+const STATE_CODE: Record<string, string> = {
+  未验证: "unverified",
+  验证中: "running",
+  已验证: "verified",
+  验证未通过: "failed",
+  需要条件: "conditions",
+};
 const stamp = (time: number) => new Date(time).toLocaleString("zh-CN");
 function describe(r?: RecordRow) {
   return r
@@ -124,7 +135,8 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
   const binding = { connection: c?.connection, generation: c?.generation };
   const u = upstream && UPSTREAMS[upstream];
   const origin = data?.origins.find((o) => o.id === upstream);
-  const current = origin?.selection ?? u?.egress;
+  const current = origin?.egress;
+  const settling = origin?.settledAt != null && origin.settledAt > Date.now();
   const rows = (["direct", "proxy"] as const).map((egress) => {
     const last = data?.history.filter((r) => r.upstream === upstream && r.egress === egress);
     const traffic = origin?.traffic.filter((t) => t.egress === egress) ?? [];
@@ -145,7 +157,7 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
   });
   const items = data?.items.filter((i) => !upstream || i.upstream === upstream) ?? [];
   const models = items.find((i) => i.id.endsWith(".models") && i.route?.scenario && i.route.grant === c?.grant);
-  const visible = items
+  const states = items
     .map((i) => {
       const evidence =
         data?.history.filter(
@@ -179,7 +191,17 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
         prior: evidence.find((r) => !matched.includes(r)),
         success: matched.find((r) => r.outcome === "success"),
       };
-    })
+    });
+  // Operations sharing a label form one group; its coverage counts every operation in it,
+  // so one verified method never stands for the group.
+  const coverage = new Map<string, { verified: number; total: number }>();
+  for (const { i, state } of states) {
+    const group = coverage.get(i.label) ?? { verified: 0, total: 0 };
+    group.total += 1;
+    if (state === "已验证") group.verified += 1;
+    coverage.set(i.label, group);
+  }
+  const visible = states
     .filter(({ i, state }) =>
       [i.label, i.ref, i.id, i.route?.path, ...(i.route?.aliases ?? []), i.route ? "已接入" : "尚未接入", state]
         .join(" ")
@@ -194,6 +216,7 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
   return (
     <details ref={panel}
       className="surface-capability-view"
+      data-verification-panel={upstream ?? "catalog"}
       onToggle={(event) => {
         if (enhanced && event.currentTarget.open && !data && !busy) void load();
       }}
@@ -229,8 +252,14 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
             {!data.choices.length && <p>需要本人有效密钥绑定的个人连接。管理员还可选本人密钥绑定的共享连接。</p>}
             {u && origin && (
               <>
-                <p>
-                  HTTP 当前使用{name(current!)}，默认{name(u.egress)}。WebSocket 始终直连。测试仅说明本次结果。
+                <p data-origin-egress={current} data-egress-settled={origin.settledAt == null ? "default" : settling ? "pending" : "settled"}>
+                  HTTP 当前使用{name(current!)}，默认{name(u.egress)}。
+                  {origin.settledAt != null &&
+                    (settling ? "最近的修改将于 " + stamp(origin.settledAt) + " 前对全部请求生效。" : "最近的修改已对全部请求生效。")}
+                  WebSocket 始终直连。测试仅说明本次结果。
+                </p>
+                <p className="caption">
+                  直连请求不经出口代理，没有代理的 egress_request_accepted 记录，排查只能依据 Worker 的请求记录。
                 </p>
                 {rows.map(({ egress, text }) => (
                   <div key={egress}>
@@ -329,10 +358,24 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
               已验证 {visible.filter((r) => r.state === "已验证").length} / {visible.length} 项
             </p>
             {!visible.length && <p>没有匹配的接口，请修改搜索条件。</p>}
-            {visible.slice(0, limit).map(({ i, state, reason, latest, prior, success }) => (
-              <details key={i.id} className="capability-paths">
-                <summary>
+            {visible.slice(0, limit).map(({ i, state, reason, latest, prior, success }) => {
+              // Every operation of a multi-operation group states the group's coverage.
+              const group = coverage.get(i.label)!;
+              const grouped = group.total > 1;
+              return (
+              <details
+                key={i.id}
+                className="capability-paths"
+                data-verification-item={i.id}
+                data-route-implemented={i.route ? "true" : "false"}
+                data-verification-state={STATE_CODE[state]}
+              >
+                <summary
+                  data-group-verified={grouped ? group.verified : undefined}
+                  data-group-total={grouped ? group.total : undefined}
+                >
                   {i.label} · {i.route ? "已接入" : "尚未接入"} · {state}
+                  {grouped && " · 同组已验证 " + group.verified + " / " + group.total}
                   <code className="route-path">{i.ref}</code>
                 </summary>
                 {i.route ? (
@@ -349,7 +392,7 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
                       最近尝试 · {describe(latest)}。上次成功 · {success ? stamp(success.started) : "尚无记录"}
                     </p>
                     {prior && (
-                      <p>
+                      <p data-verification-history={prior.egress}>
                         历史记录 · {name(prior.egress)} · {describe(prior)}
                       </p>
                     )}
@@ -390,7 +433,8 @@ export function Verification({ upstream }: { upstream?: UpstreamId }) {
                   <p>需要对应服务及独立授权，当前无中继入口。</p>
                 )}
               </details>
-            ))}
+              );
+            })}
             {visible.length > limit && (
               <Button variant="outline" onClick={() => setLimit(limit + 20)}>
                 再显示 20 项
