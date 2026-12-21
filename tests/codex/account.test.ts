@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { fetchCodexAccountResource, readCodexAccountSnapshot } from "../../src/codex/account";
 import { egressFetch } from "../../src/egress/fetch";
 import type { FreshAccessToken } from "../../src/auth/token-records";
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
+import { createTestD1 } from "../support/sqlite-d1";
 import {
   CODEX_PROFILE_RESPONSE,
   CODEX_RESET_CREDITS_RESPONSE,
@@ -240,8 +241,13 @@ describe("Codex account snapshot", () => {
   });
 });
 
+/** Migrated and empty: no administrator override, so each origin takes its table default. */
+const policy = createTestD1();
+afterAll(() => policy.close());
+
 function env(_overrides: Partial<Env> = {}, proxyFetch?: typeof fetch): Env {
   return {
+    DB: policy.binding,
     EGRESS_PROXY: proxyFetch ? ({ fetch: proxyFetch } as unknown as Fetcher) : undefined,
     EGRESS_PROXY_SECRET: "egress-secret"
   } as Env;

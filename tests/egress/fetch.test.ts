@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { fetchCodexAccountResource } from "../../src/codex/account";
 import { codexCredentials } from "../../src/codex/execute";
 import { egressFetch, egressProxyReadiness } from "../../src/egress/fetch";
 import { forwardTransparentProxy } from "../../src/proxy/adapter";
 import type { AppDependencies } from "../../src/types";
 import type { FreshAccessToken } from "../../src/auth/token-records";
+import { createTestD1 } from "../support/sqlite-d1";
 
 // Independent oracle: the reserved host the VPC binding is addressed with and the proxy's
 // control header names, written as literals rather than read from the shared protocol file.
@@ -33,8 +34,13 @@ function recordingBinding(response: () => Response = () => new Response("{}", { 
 
 type EnvOverrides = Omit<Partial<Env>, "EGRESS_PROXY"> & { EGRESS_PROXY?: unknown };
 
+/** Migrated and empty: no administrator override, so each origin takes its table default. */
+const policy = createTestD1();
+afterAll(() => policy.close());
+
 function env(overrides: EnvOverrides = {}): Env {
   return {
+    DB: policy.binding,
     EGRESS_PROXY_SECRET: "egress-secret",
     ...overrides
   } as Env;

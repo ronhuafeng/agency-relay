@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { codexCredentials } from "../../src/codex/execute";
 import { diagnoseMissingContentType } from "../../src/codex/response-prefix-diagnostic";
@@ -12,6 +12,7 @@ import type { FreshAccessToken } from "../../src/auth/token-records";
 import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
+import { createTestD1 } from "../support/sqlite-d1";
 
 // The shared forwarder with the options a Codex Models or Responses plan passes it, over Codex
 // fixtures. These cases own what the forwarder observes and returns; how an attempt settles is
@@ -1114,15 +1115,19 @@ function token(): FreshAccessToken {
   };
 }
 
-// Codex egress leaves only through the EGRESS_PROXY VPC binding, the external seam these
-// tests replace. Global fetch must never carry Codex egress.
+// A proxied origin leaves only through the EGRESS_PROXY VPC binding, the external seam these
+// tests replace. Global fetch must never carry it.
 function deps(): AppDependencies {
   return { fetch: unexpectedGlobalFetch, now: () => new Date("2026-07-12T00:00:00.000Z") };
 }
 
 function unexpectedGlobalFetch(): Promise<Response> {
-  throw new Error("Codex egress must not use global fetch");
+  throw new Error("Proxied egress must not use global fetch");
 }
+
+/** Migrated and empty: no administrator override, so each origin takes its table default. */
+const policy = createTestD1();
+afterAll(() => policy.close());
 
 function env(overrides: Partial<Env> = {}, proxyFetch?: AppDependencies["fetch"]): Env {
   return {
@@ -1136,7 +1141,7 @@ function env(overrides: Partial<Env> = {}, proxyFetch?: AppDependencies["fetch"]
     FEISHU_APP_ID: "cli_test",
     FEISHU_APP_SECRET: "test-secret",
     REQUEST_AUDIT_RETENTION_DAYS: "30",
-    DB: undefined as unknown as Env["DB"],
+    DB: policy.binding,
     TOKEN_AUTHORITY: undefined as unknown as Env["TOKEN_AUTHORITY"],
     ...overrides
   } as Env;
