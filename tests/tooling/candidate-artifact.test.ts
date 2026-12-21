@@ -9,8 +9,7 @@ it("binds all shipped bytes to the candidate source and rejects tampering, missi
   const sha = "1".repeat(40), tree = "2".repeat(40);
   const put = (path: string, value = "fixture") => { mkdirSync(dirname(join(directory, path)), { recursive: true }); writeFileSync(join(directory, path), value); };
   try {
-    for (const path of ["src/console/generated/client.ts", "dist/worker/index.js", "worker-configuration.d.ts", "wrangler.jsonc",
-      "deploy/egress-proxy/server.mjs", "deploy/egress-proxy/node-transport-adapter.mjs", "deploy/egress-proxy/transport-lifecycle.mjs", "deploy/egress-proxy/egress-protocol.json"]) put(path);
+    for (const path of ["src/console/generated/client.ts", "dist/worker/index.js", "worker-configuration.d.ts", "wrangler.jsonc"]) put(path);
     const candidate = sealCandidate(directory, sha, tree);
     expect(() => verifyCandidate(directory, candidate, sha, tree)).not.toThrow();
     expect(() => verifyCandidate(directory, candidate, "3".repeat(40), tree)).toThrow("identity mismatch");

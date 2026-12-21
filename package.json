@@ -20,7 +20,6 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit",
     "types:generate": "wrangler types --include-runtime=false --strict-vars=false",
     "test": "vitest run",
-    "egress:build": "tsx ./scripts/build-egress.ts",
     "egress:test": "python3 -m unittest discover -s deploy/egress-proxy/tests -p 'test_*.py' -v",
     "dev": "pnpm run console:build && CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler dev",
     "console:build": "tsx ./scripts/build-console-client.ts",

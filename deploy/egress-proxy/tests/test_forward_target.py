@@ -8,8 +8,8 @@ import time
 import unittest
 
 from egress_test_support import (
-    MANIFEST_HEADER, ORIGIN_HEADER, PROTOCOL, SECRET_HEADER, loopback_origin, open_log, read_request_body,
-    start_proxy, stop_proxy, unused_port,
+    MANIFEST_HEADER, ORIGIN_HEADER, SECRET_HEADER, TRACE_HEADER, TRACE_ID, loopback_origin, open_log,
+    read_request_body, start_proxy, stop_proxy, unused_port,
 )
 
 SECRET = "forward-target-secret"
@@ -72,7 +72,11 @@ def send(
 
 
 def control(origin: str | None, secret: str | None = SECRET) -> list[tuple[str, str]]:
-    headers = [("Authorization", "Bearer shared-token"), (MANIFEST_HEADER, json.dumps(["authorization"]))]
+    headers = [
+        ("Authorization", "Bearer shared-token"),
+        (MANIFEST_HEADER, json.dumps(["authorization"])),
+        (TRACE_HEADER, TRACE_ID),
+    ]
     if secret is not None:
         headers.append((SECRET_HEADER, secret))
     if origin is not None:
@@ -139,7 +143,7 @@ class ForwardTargetTest(unittest.TestCase):
                     (forwarded["method"], forwarded["path"], forwarded["body"]),
                     (method, target, (body or b"").decode()),
                 )
-                for name in (SECRET_HEADER, MANIFEST_HEADER, ORIGIN_HEADER):
+                for name in (SECRET_HEADER, MANIFEST_HEADER, ORIGIN_HEADER, TRACE_HEADER):
                     self.assertNotIn(name, forwarded["headers"])
 
     def test_logs_the_upstream_origin_and_never_the_path(self) -> None:
@@ -183,7 +187,7 @@ class ForwardTargetTest(unittest.TestCase):
             with self.subTest(headers=[value for name, value in headers if name == ORIGIN_HEADER]):
                 status, body = self.assert_never_forwarded("GET", "/backend-api/tbo", headers)
                 self.assertEqual(status, 403)
-                self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidOrigin"])
+                self.assertEqual(error_code(body), "invalid_egress_origin")
 
     def test_rejects_request_targets_that_name_another_authority(self) -> None:
         other = unused_port()
@@ -191,6 +195,23 @@ class ForwardTargetTest(unittest.TestCase):
             with self.subTest(target=target):
                 status, _ = self.assert_never_forwarded("GET", target, control(self.origin))
                 self.assertIn(status, (400, 403))
+
+    def test_requires_exactly_one_valid_transport_trace(self) -> None:
+        without_trace = [header for header in control(self.origin) if header[0] != TRACE_HEADER]
+        cases = [
+            without_trace,
+            [*without_trace, (TRACE_HEADER, "not-a-trace")],
+            # A v1 UUID: the Worker sends v4 only.
+            [*without_trace, (TRACE_HEADER, "00000000-0000-1000-8000-000000000000")],
+            # The Worker's UUIDs are lowercase.
+            [*without_trace, (TRACE_HEADER, "ABCDEF01-2345-4678-89AB-CDEF01234567")],
+            [*control(self.origin), (TRACE_HEADER, TRACE_ID)],
+        ]
+        for headers in cases:
+            with self.subTest(traces=[value for name, value in headers if name == TRACE_HEADER]):
+                status, body = self.assert_never_forwarded("GET", "/backend-api/tbo", headers)
+                self.assertEqual(status, 400)
+                self.assertEqual(error_code(body), "invalid_transport_trace")
 
     def test_authenticates_before_reading_the_target(self) -> None:
         for secret in (None, "wrong-secret"):
@@ -200,7 +221,7 @@ class ForwardTargetTest(unittest.TestCase):
                         "GET", "/backend-api/tbo", control(origin, secret)
                     )
                     self.assertEqual(status, 401)
-                    self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidSecret"])
+                    self.assertEqual(error_code(body), "invalid_egress_secret")
 
     def test_health_is_the_proxys_own_only_without_a_target(self) -> None:
         before = len(RecordingUpstream.requests)
@@ -223,12 +244,12 @@ class ProductionOriginTest(unittest.TestCase):
                 proxy_port, "GET", "/backend-api/tbo", control(loopback_origin(upstream.server_port))
             )
             self.assertEqual(status, 403)
-            self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidOrigin"])
+            self.assertEqual(error_code(body), "invalid_egress_origin")
             self.assertEqual(RecordingUpstream.requests, [])
             # Production upstreams are https; nothing is sent over plain HTTP.
             status, body = send(proxy_port, "GET", "/backend-api/tbo", control("http://upstream.invalid"))
             self.assertEqual(status, 403)
-            self.assertEqual(error_code(body), PROTOCOL["errors"]["invalidOrigin"])
+            self.assertEqual(error_code(body), "invalid_egress_origin")
         finally:
             stop_proxy(proxy)
             upstream.shutdown()

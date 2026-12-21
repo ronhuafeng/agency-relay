@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 from egress_test_support import (
-    MANIFEST_HEADER, PROTOCOL, SECRET_HEADER, TRACE_HEADER, manifest_value, open_log, protected_headers,
+    MANIFEST_HEADER, OUTCOME_FIELDS, SECRET_HEADER, manifest_value, open_log, protected_headers,
     read_request_body, start_proxy, stop_proxy, target_lines,
 )
 
@@ -427,9 +427,8 @@ class EgressStreamingTest(unittest.TestCase):
             )
             headers = (
                 f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port)}{MANIFEST_HEADER}: "
+                f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port, trace_id)}{MANIFEST_HEADER}: "
                 f"{manifest_value(['authorization', 'content-type'])}\r\n"
-                f"{TRACE_HEADER}: {trace_id}\r\n"
                 f"Authorization: Bearer shared-token\r\nContent-Type: application/octet-stream\r\n"
                 f"{framing_header}Connection: close\r\n\r\n"
             ).encode()
@@ -463,10 +462,7 @@ class EgressStreamingTest(unittest.TestCase):
         ]
         self.assertEqual(len(accepted), 1, stderr)
         self.assertEqual(len(outcomes), 1, stderr)
-        self.assertEqual(
-            set(outcomes[0]),
-            set(PROTOCOL["transportTrace"]["eventFields"]["egressOutcome"]),
-        )
+        self.assertEqual(set(outcomes[0]), OUTCOME_FIELDS)
         self.assertEqual(outcomes[0]["transport_outcome"], "request_upload_aborted")
         self.assertEqual(outcomes[0]["transport_stage"], "request_upload")
         self.assertFalse(outcomes[0]["request_upload_complete"])
@@ -507,9 +503,8 @@ class EgressStreamingTest(unittest.TestCase):
                 clients.append(client)
                 headers = (
                     f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                    f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port)}{MANIFEST_HEADER}: "
+                    f"{SECRET_HEADER}: {secret}\r\n{target_lines(upstream.server_port, trace_id)}{MANIFEST_HEADER}: "
                     f"{manifest_value(['authorization', 'content-type'])}\r\n"
-                    f"{TRACE_HEADER}: {trace_id}\r\n"
                     f"Authorization: Bearer shared-token\r\nContent-Type: application/octet-stream\r\n"
                     f"Content-Length: {8 * 1024 * 1024}\r\nConnection: close\r\n\r\n"
                 ).encode()
@@ -603,9 +598,8 @@ class EgressStreamingMatrixTest(unittest.TestCase):
         payload = json.dumps({"case": "disconnect"}).encode()
         raw_request = (
             f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            f"{SECRET_HEADER}: {self.secret}\r\n{target_lines(self.upstream.server_port)}{MANIFEST_HEADER}: "
+            f"{SECRET_HEADER}: {self.secret}\r\n{target_lines(self.upstream.server_port, trace_id)}{MANIFEST_HEADER}: "
             f"{manifest_value(['authorization', 'content-type'])}\r\n"
-            f"{TRACE_HEADER}: {trace_id}\r\n"
             f"Authorization: Bearer shared-token\r\nContent-Type: application/json\r\n"
             f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
         ).encode() + payload
@@ -645,9 +639,8 @@ class EgressStreamingMatrixTest(unittest.TestCase):
         payload = json.dumps({"case": "write_failure"}).encode()
         raw_request = (
             f"POST /backend-api/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            f"{SECRET_HEADER}: {self.secret}\r\n{target_lines(self.upstream.server_port)}{MANIFEST_HEADER}: "
+            f"{SECRET_HEADER}: {self.secret}\r\n{target_lines(self.upstream.server_port, trace_id)}{MANIFEST_HEADER}: "
             f"{manifest_value(['authorization', 'content-type'])}\r\n"
-            f"{TRACE_HEADER}: {trace_id}\r\n"
             f"Authorization: Bearer shared-token\r\nContent-Type: application/json\r\n"
             f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
         ).encode() + payload

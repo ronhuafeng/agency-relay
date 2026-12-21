@@ -4,9 +4,7 @@ import { lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const roots = ["src/console/generated", "dist/worker", "worker-configuration.d.ts", "wrangler.jsonc",
-  "deploy/egress-proxy/server.mjs", "deploy/egress-proxy/node-transport-adapter.mjs",
-  "deploy/egress-proxy/transport-lifecycle.mjs", "deploy/egress-proxy/egress-protocol.json"];
+const roots = ["src/console/generated", "dist/worker", "worker-configuration.d.ts", "wrangler.jsonc"];
 export interface Candidate {
   sha: string;
   tree: string;

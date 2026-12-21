@@ -9,7 +9,6 @@ pnpm install --frozen-lockfile
 pnpm run types:generate
 pnpm run design:check
 pnpm run console:build
-pnpm run egress:build
 ```
 
 Use the Node version in `.node-version`; `packageManager` owns the pnpm version.

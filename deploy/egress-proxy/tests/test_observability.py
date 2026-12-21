@@ -9,7 +9,8 @@ import unittest
 import urllib.request
 
 from egress_test_support import (
-    PROTOCOL, TRACE_HEADER, loopback_origin, open_log, protected_headers, read_request_body, start_proxy, stop_proxy,
+    OUTCOME_FIELDS, TRACE_HEADER, loopback_origin, open_log, protected_headers, read_request_body, start_proxy,
+    stop_proxy,
 )
 
 
@@ -63,34 +64,22 @@ class EgressObservabilityTest(unittest.TestCase):
                 }, {
                     "Cookie": "fixture-cookie",
                     "Forwarded": "for=fixture-forwarded-identity",
-                    TRACE_HEADER: trace_id,
-                }, upstream_port=upstream.server_port),
+                }, upstream_port=upstream.server_port, trace_id=trace_id),
                 method="POST",
             )
             started_at = time.monotonic()
             with urllib.request.urlopen(request, timeout=5) as response:
                 self.assertIsNone(response.headers.get(TRACE_HEADER))
+                self.assertEqual(response.headers.get("X-Backend-Meta"), "fixture-backend-meta")
+                self.assertIsNone(response.headers.get("X-Upstream-Hop"))
+                self.assertNotIn("x-upstream-hop", (response.headers.get("Connection") or "").lower())
                 body = response.read()
             elapsed = time.monotonic() - started_at
 
             self.assertEqual(body, b"".join(EVENTS))
             # This fixture measures full-response timing; test_streaming.py owns the early-event gate.
             self.assertGreaterEqual(elapsed, 0.10)
-
-            for supplied_trace in (None, "private-invalid-transport-trace"):
-                transport_headers = {} if supplied_trace is None else {TRACE_HEADER: supplied_trace}
-                uncorrelated_request = urllib.request.Request(
-                    f"http://127.0.0.1:{proxy_port}/backend-api/codex/responses",
-                    data=b'{"model":"fixture"}',
-                    headers=protected_headers(secret, {
-                        "Content-Type": "application/json",
-                        "Authorization": "Bearer fixture-bearer-token",
-                    }, transport_headers, upstream_port=upstream.server_port),
-                    method="POST",
-                )
-                with urllib.request.urlopen(uncorrelated_request, timeout=5) as response:
-                    self.assertEqual(response.read(), b"".join(EVENTS))
-            self._wait_for_outcome_count(stderr_path, stderr_writer, 3)
+            self._wait_for_outcome_count(stderr_path, stderr_writer, 1)
         finally:
             stop_proxy(proxy)
             stderr_writer.close()
@@ -109,38 +98,25 @@ class EgressObservabilityTest(unittest.TestCase):
         self.assertNotIn("fixture-backend-meta", stderr)
         self.assertNotIn("fixture-hop-value", stderr)
         self.assertNotIn("forged-backend-transport-trace", stderr)
-        self.assertNotIn("private-invalid-transport-trace", stderr)
-        self.assertEqual(upstream.received_trace_ids, [None, None, None])  # type: ignore[attr-defined]
+        self.assertEqual(upstream.received_trace_ids, [None])  # type: ignore[attr-defined]
 
         json_events = [json.loads(line) for line in stderr.splitlines() if line.startswith("{")]
         accepted = next(event for event in json_events if event.get("event") == "egress_request_accepted")
         outcome = next(event for event in json_events if event.get("event") == "egress_transport_outcome")
         self.assertEqual(accepted, {
-            "event": PROTOCOL["transportTrace"]["events"]["egressAccepted"],
-            "schema_version": PROTOCOL["transportTrace"]["schemaVersion"],
+            "event": "egress_request_accepted",
+            "schema_version": 2,
             "transport_trace_id": trace_id,
-            "transport_trace_status": PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
             "method": "POST",
             "origin": loopback_origin(upstream.server_port),
         })
-        self.assertEqual(
-            set(outcome),
-            set(PROTOCOL["transportTrace"]["eventFields"]["egressOutcome"]),
-        )
-        self.assertEqual(outcome["event"], PROTOCOL["transportTrace"]["events"]["egressOutcome"])
-        self.assertEqual(outcome["schema_version"], PROTOCOL["transportTrace"]["schemaVersion"])
+        self.assertEqual(set(outcome), OUTCOME_FIELDS)
+        self.assertEqual(outcome["schema_version"], 2)
         self.assertEqual(outcome["transport_trace_id"], trace_id)
-        self.assertEqual(
-            outcome["transport_trace_status"],
-            PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
-        )
         self.assertEqual(outcome["method"], "POST")
         self.assertEqual(outcome["origin"], loopback_origin(upstream.server_port))
         self.assertEqual(outcome["status"], 200)
-        self.assertEqual(
-            outcome["transport_outcome"],
-            PROTOCOL["transportTrace"]["outcomes"]["completed"],
-        )
+        self.assertEqual(outcome["transport_outcome"], "completed")
         self.assertEqual(outcome["transport_stage"], "response_write")
         self.assertGreaterEqual(outcome["duration_ms"], 0)
         self.assertGreaterEqual(outcome["first_request_upload_byte_ms"], 0)
@@ -158,51 +134,11 @@ class EgressObservabilityTest(unittest.TestCase):
         self.assertGreater(outcome["upstream_read_chunks"], 0)
         self.assertEqual(outcome["downstream_submit_bytes"], len(b"".join(EVENTS)))
         self.assertEqual(outcome["downstream_submit_chunks"], outcome["upstream_read_chunks"])
-        event_names = [event.get("event") for event in json_events]
-        self.assertLess(event_names.index("egress_request_accepted"), event_names.index("header_isolation"))
-        self.assertLess(event_names.index("header_isolation"), event_names.index("egress_transport_outcome"))
-        accepted_events = [event for event in json_events if event.get("event") == "egress_request_accepted"]
-        outcome_events = [event for event in json_events if event.get("event") == "egress_transport_outcome"]
-        self.assertEqual(len(accepted_events), 3)
-        self.assertEqual(len(outcome_events), 3)
-        self.assertEqual(
-            [event["transport_trace_status"] for event in accepted_events],
-            [
-                PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
-                PROTOCOL["transportTrace"]["traceStatuses"]["missing"],
-                PROTOCOL["transportTrace"]["traceStatuses"]["invalid"],
-            ],
-        )
-        self.assertEqual(
-            [event["transport_trace_status"] for event in outcome_events],
-            [
-                PROTOCOL["transportTrace"]["traceStatuses"]["ok"],
-                PROTOCOL["transportTrace"]["traceStatuses"]["missing"],
-                PROTOCOL["transportTrace"]["traceStatuses"]["invalid"],
-            ],
-        )
-        self.assertTrue(all(event["transport_trace_id"] is None for event in accepted_events[1:]))
-        self.assertTrue(all(event["transport_trace_id"] is None for event in outcome_events[1:]))
-
-        response_event = next(
-            (
-                json.loads(line)
-                for line in stderr.splitlines()
-                if line.startswith("{") and json.loads(line).get("event") == "response_header_isolation"
-            ),
-            None,
-        )
-        self.assertIsNotNone(response_event, stderr)
-        assert response_event is not None
-        self.assertEqual(response_event["origin"], loopback_origin(upstream.server_port))
-        self.assertEqual(response_event["status"], 200)
-        self.assertEqual(response_event["received_media_type"], "http_sse")
-        self.assertEqual(response_event["selected_media_type"], "http_sse")
-        self.assertIn("content-type", response_event["received_names"])
-        self.assertIn("content-type", response_event["selected_names"])
-        self.assertIn("x-backend-meta", response_event["selected_names"])
-        self.assertIn("connection", response_event["removed_names"])
-        self.assertIn("x-upstream-hop", response_event["removed_names"])
+        transport_events = [
+            event["event"] for event in json_events
+            if event.get("event") in ("egress_request_accepted", "egress_transport_outcome")
+        ]
+        self.assertEqual(transport_events, ["egress_request_accepted", "egress_transport_outcome"])
 
     def _wait_for_outcome_count(
         self,
