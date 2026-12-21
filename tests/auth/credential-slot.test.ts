@@ -85,3 +85,23 @@ it.each([
   // Every D1 fact the gate needs is read in one round trip, whichever gate decides.
   expect(f.roundTrips()).toBe(1);
 });
+
+/*
+ * A ChatGPT binding can only name an existing ChatGPT connection (a foreign key on the connection and
+ * its provider), so a ChatGPT key with no shared connection to read is bound to a personal connection.
+ * When that connection is no longer usable by the key's owner, the binding is intact and its owner can
+ * restore it by authorizing again: a refusal of this key (403), not a missing dependency (503).
+ */
+it("refuses a key whose personal connection stopped being usable, and cannot bind a missing or other-provider connection", async () => {
+  const f = fixture();
+  for (const key of ["k_moved", "k_other_client"]) {
+    await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: key, surfaceGrant: CODEX, personalOnly: false }))
+      .rejects.toMatchObject({ status: 403, code: "personal_connection_unavailable" });
+  }
+  await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "k_unbound", surfaceGrant: CODEX, personalOnly: false }))
+    .rejects.toMatchObject({ status: 503, code: "missing_credential_binding" });
+  const bind = (credential: string) => f.env.DB.prepare(`INSERT INTO api_key_surface_credentials
+    (api_key_id, surface_grant, credential_id, created_at, updated_at) VALUES ('k_unbound', ?, ?, 't', 't')`).bind(CODEX, credential).run();
+  for (const credential of ["absent", "grok"]) await expect(bind(credential)).rejects.toThrow(/FOREIGN KEY/);
+  await expect(bind("shared")).resolves.toMatchObject({ success: true });
+});
