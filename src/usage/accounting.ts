@@ -1,7 +1,7 @@
 import type { TransportObservation } from "../proxy/observation";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "./types";
 import { nowIso } from "../crypto";
-import { executionPlanPresentation } from "../plans/execution-plans";
+import { planCostBasis } from "../plans/execution-plans";
 import type { UsageObserver } from "../plans/execution-plans";
 import { apiEquivalentValue } from "./api-value";
 
@@ -82,7 +82,7 @@ export async function commitProviderAttemptAccounting(
 
   const usage = input.usage_capture?.usage;
   const apiEquivalentUsdTicks = input.usage_observer === "responses"
-    && executionPlanPresentation(input.plan_id).costBasis === "openai_standard"
+    && planCostBasis(input.plan_id) === "openai_standard"
     ? apiEquivalentValue(input.usage_capture) : null;
   await prepareAuditInsert(env, {
     id: input.audit_id, egress:input.egress,probe:input.probe,

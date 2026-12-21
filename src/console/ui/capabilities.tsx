@@ -1,5 +1,5 @@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
-import { projectSurfaceCapabilityView, type SurfaceCapabilityView } from "../../plans/capabilities";
+import { projectSurfaceCapabilityView, type SurfaceCapabilityView } from "../capabilities";
 import { listExecutionPlans } from "../../plans/execution-plans";
 
 export const capabilityView = projectSurfaceCapabilityView(listExecutionPlans());

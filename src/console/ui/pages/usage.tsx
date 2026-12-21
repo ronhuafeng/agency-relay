@@ -1,6 +1,6 @@
 import { UsageTrends, type UsageTrendsModel } from "../usage-trends";
 import { formatNumber, formatOperatorInstantOrDash, formatUsdColumn, formatUsageSeconds, personLabel, presentText } from "../../format";
-import { executionPlanPresentation } from "../../../plans/execution-plans";
+import { planLabels } from "../../plan-labels";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../../usage/types";
 import { UsageReport, type UsageGroup } from "../usage-report";
 import type { UsageFact, UsageRecord } from "../models";
@@ -27,7 +27,7 @@ function formatRatioPercent(numerator: number, denominator: number): string {
   return denominator > 0 ? `${(numerator / denominator * 100).toFixed(1)}%` : "—";
 }
 function service(plan: string): {authority: string; label: string} {
-  switch (executionPlanPresentation(plan).clientLabel) {
+  switch (planLabels(plan).clientLabel) {
     case "Codex": return {authority: "chatgpt", label: "Codex"};
     case "Grok": return {authority: "grok", label: "Grok"};
     case "xAI API": return {authority: "xai", label: "xAI API"};
@@ -44,7 +44,7 @@ function usageOwner(row: UsageRow) {
 function recentService(row: { last_seen_at: string | null; plan_id: string }) {
   return [
     {label: "最近使用", value: formatOperatorInstantOrDash(row.last_seen_at)},
-    {label: "服务", value: executionPlanPresentation(row.plan_id).usageLabel}
+    {label: "服务", value: planLabels(row.plan_id).usageLabel}
   ];
 }
 

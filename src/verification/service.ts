@@ -214,7 +214,7 @@ export async function verification(
         plan.hostname +
         plan.path +
         (plan.id === "codex.voices" ? "?voice_mode=wingman&spoken_language=en" : "");
-      const execute = plan.protocol === "openai/codex" ? executeCodexPlan : executeGrokPlan;
+      const execute = plan.executor === "codex" ? executeCodexPlan : executeGrokPlan;
       const pending: Promise<unknown>[] = [];
       const send: typeof fetch = async (input, init) => {
         await check();

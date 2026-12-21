@@ -1,7 +1,7 @@
 import { UsageComparisonIsland } from "./islands";
 import type { UsageSeriesControl } from "./usage-series";
 import type { MediaUsageDailyPoint, UsageDailyPoint, UsageDailyResult } from "../../usage/types";
-import { executionPlanPresentation } from "../../plans/execution-plans";
+import { planLabels } from "../plan-labels";
 import { formatNumber, formatUsdTicks, formatUsageSeconds } from "../format";
 import type { UsageTrendRange } from "../../usage/usage-query";
 import type { ReactNode } from "react";
@@ -87,7 +87,7 @@ function ServiceBreakdown({series}: {series: readonly ReportSeries[]}) {
 }
 
 function responseSeries(plan: string, source: readonly UsageDailyPoint[], range: UsageTrendRange): ReportSeries {
-  const presentation = executionPlanPresentation(plan);
+  const presentation = planLabels(plan);
   const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroResponses, day, plan_id: plan});
   const totals = sum(zeroResponses, source);
   return {
@@ -104,7 +104,7 @@ function responseSeries(plan: string, source: readonly UsageDailyPoint[], range:
 }
 const capabilityLabels = {image_generation: "生成图像", image_edit: "编辑图像", video_generation: "生成视频", video_edit: "编辑视频", video_extension: "延长视频"};
 function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"], source: readonly MediaUsageDailyPoint[], range: UsageTrendRange): ReportSeries {
-  const presentation = executionPlanPresentation(plan);
+  const presentation = planLabels(plan);
   const video = capability.startsWith("video");
   const opportunities = (row: typeof zeroMedia) => video ? row.completed_jobs + row.failed_jobs + row.expired_jobs : row.started_jobs;
   const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroMedia, day, plan_id: plan, capability});

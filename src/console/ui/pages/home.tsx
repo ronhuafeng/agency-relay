@@ -2,7 +2,7 @@ import type { AuthManagementProjection, StatusTone } from "../../auth-management
 import { statusToneForState } from "../../auth-management";
 import type { DailyRequestObservation, RequestAttemptStateRow } from "../../../usage/queries";
 import { formatNumber, formatOperatorInstantOrDash, presentText } from "../../format";
-import { executionPlanPresentation } from "../../../plans/execution-plans";
+import { planLabels } from "../../plan-labels";
 import { DashLink, Panel, View } from "../chrome";
 import { credentialDashboardUrl, inventoryUrl, viewHref } from "../href";
 import type { CapabilitySource } from "../../../auth/credential-policy";
@@ -59,7 +59,7 @@ function historicalFailures(model: HomeModel): AttentionItem[] {
   return failures.map((row) => ({
     kind: "client-failure",
     tone: "bad",
-    title: executionPlanPresentation(row.plan_id).usageLabel,
+    title: planLabels(row.plan_id).usageLabel,
     detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
     href: inventoryUrl(model.canonicalUrl, { view: "requests", range: null, audit_plan: row.plan_id, audit_result: "error", audit_from: model.requestTrend.range.from, audit_to: model.requestTrend.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,

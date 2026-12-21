@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { adminDashboardResponse } from "../../src/console/dashboard";
 import type { CodexAccountSnapshot } from "../../src/codex/account";
-import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/plans/capabilities";
+import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "../../src/console/capabilities";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { PRODUCT_ACCESS } from "../../src/console/client-setup";
 import { consoleError } from "../../src/console/ui/messages";

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ISSUABLE_SURFACE_GRANTS,
-  executionPlanPresentation,
   listExecutionPlans,
   matchExecutionPlan,
   plansForHostname,
+  planCostBasis,
   type ExecutionPlan,
   type UpstreamClientIdentity
 } from "../../src/plans/execution-plans";
@@ -132,34 +132,31 @@ describe("Execution Plans", () => {
     }
   });
 
-  it("projects Dashboard labels and provisional billing from exact plan semantics", () => {
-    expect(executionPlanPresentation("codex.responses")).toEqual({
-      clientLabel: "Codex",
-      usageLabel: "Codex",
-      usageObserver: "responses",
-      costBasis: "openai_standard"
-    });
-    expect(executionPlanPresentation("grok.responses")).toEqual({
-      clientLabel: "Grok",
-      usageLabel: "Grok 响应",
-      usageObserver: "responses",
-      costBasis: "provider_reported"
-    });
-    expect(executionPlanPresentation("grok.images_generations").usageLabel).toBe("Grok 图像");
-    expect(executionPlanPresentation("xai.video").usageLabel).toBe("xAI 视频");
-    expect(executionPlanPresentation("xai.unknown")).toEqual({
-      clientLabel: "Client",
-      usageLabel: "xai.unknown",
-      usageObserver: "none",
-      costBasis: "none"
-    });
+  it("values Codex Responses usage at OpenAI Standard rates and Grok-slot usage as the provider reports it", () => {
+    for (const plan of PLANS) {
+      // A Grok credential reaches only the xAI API, which reports its own amounts; OpenAI
+      // Standard rates value Responses token usage and nothing else.
+      const expected = plan.credentialSlot === "grok" ? "provider_reported"
+        : plan.usageObserver === "responses" ? "openai_standard" : "none";
+      expect(plan.costBasis, plan.id).toBe(expected);
+      expect(planCostBasis(plan.id), plan.id).toBe(expected);
+    }
+    expect(planCostBasis("codex.responses")).toBe("openai_standard");
+    expect(planCostBasis("codex.models")).toBe("none");
+    expect(planCostBasis("xai.unknown")).toBe("none");
+  });
+
+  it("runs Codex plans in the Codex executor and Grok and xAI plans in the Grok executor", () => {
+    for (const plan of PLANS) {
+      expect(plan.executor, plan.id).toBe(plan.credentialSlot === "chatgpt" ? "codex" : "grok");
+    }
   });
 
   it("gives every operation on a host the one authority of its surface", () => {
     const authorityByHost = new Map<string, string>();
     const hostByGrant = new Map<string, string>();
     for (const plan of PLANS) {
-      const authority = JSON.stringify([plan.surfaceGrant, plan.protocol, plan.credentialSlot]);
+      const authority = JSON.stringify([plan.surfaceGrant, plan.protocol, plan.executor, plan.credentialSlot]);
       expect(authorityByHost.get(plan.hostname) ?? authority, plan.id).toBe(authority);
       authorityByHost.set(plan.hostname, authority);
       expect(hostByGrant.get(plan.surfaceGrant) ?? plan.hostname, plan.id).toBe(plan.hostname);

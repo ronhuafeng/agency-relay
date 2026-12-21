@@ -106,7 +106,7 @@ export async function handleRequest(
       return recordLocalRejection(requestContext, response);
     }
 
-    if (plan.protocol === "openai/codex") {
+    if (plan.executor === "codex") {
       return await executeCodexPlan(request, env, ctx, deps, requestContext, auth, plan);
     }
 

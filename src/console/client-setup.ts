@@ -7,17 +7,17 @@ const xaiProfile = PROVIDER_RELAY_PROFILES.xai;
 export const PRODUCT_ACCESS = {
   codex: {
     id: codexProfile.id,
-    label: codexProfile.clientLabel,
+    label: "Codex",
     grant: codexProfile.surfaceGrant
   },
   grok: {
     id: grokProfile.id,
-    label: grokProfile.clientLabel,
+    label: "Grok",
     grant: grokProfile.surfaceGrant
   },
   xai: {
     id: xaiProfile.id,
-    label: xaiProfile.clientLabel,
+    label: "xAI API",
     grant: xaiProfile.surfaceGrant
   }
 } as const;

@@ -1,0 +1,27 @@
+import { executionPlanById, profileForSurfaceGrant, type UsageObserver } from "../plans/execution-plans";
+import { PRODUCT_ACCESS } from "./client-setup";
+
+export interface PlanLabels {
+  clientLabel: (typeof PRODUCT_ACCESS)[keyof typeof PRODUCT_ACCESS]["label"] | "Client";
+  usageLabel: string;
+}
+
+const USAGE_KIND: Readonly<Record<UsageObserver, string | null>> = { responses: "响应", image: "图像", video: "视频", none: null };
+
+/** Operator-facing labels of a recorded plan id. An id outside the catalog is shown as itself and never inferred. */
+export function planLabels(planId: string): PlanLabels {
+  const plan = executionPlanById(planId);
+  const profile = plan && profileForSurfaceGrant(plan.surfaceGrant);
+  if (!plan || !profile) return { clientLabel: "Client", usageLabel: planId };
+  const clientLabel = PRODUCT_ACCESS[profile.id].label;
+  const kind = profile.id === "codex" ? null : USAGE_KIND[plan.usageObserver];
+  return { clientLabel, usageLabel: kind ? `${profile.id === "xai" ? "xAI" : clientLabel} ${kind}` : clientLabel };
+}
+
+/**
+ * What a retained ok outcome of a plan shows: the Codex executor's ok is HTTP acceptance, the
+ * Grok executor's a recorded result. Neither asserts client success.
+ */
+export function planOkEvidence(planId: string): "http_acceptance" | "recorded_result" {
+  return executionPlanById(planId)?.executor === "codex" ? "http_acceptance" : "recorded_result";
+}

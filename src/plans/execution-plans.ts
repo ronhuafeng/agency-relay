@@ -3,9 +3,9 @@ import type { UpstreamTarget } from "./upstreams";
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
  * Product surfaces: Codex (ChatGPT), Grok, and admin-authorized xAI API.
- * Route selection is hostname+method+path only. Shared host, grant, protocol,
- * credential slot, path-segment grammar and default terminal point have one
- * Provider profile declaration.
+ * Route selection is hostname+method+path only. Shared host, grant, protocol label,
+ * executor, credential slot, cost basis, path-segment grammar and default terminal
+ * point have one Provider profile declaration.
  */
 export const CODEX_API_HOSTNAME = "api.trustedtunnel.app";
 export const XAI_API_HOSTNAME = "xai.trustedtunnel.app";
@@ -33,10 +33,21 @@ export type ExecutionMode =
   | "video_poll";
 
 /**
- * Provider wire dialect. It selects the executor module (Codex, or Grok and xAI) and console
- * labels; every behavioural difference between plans of one executor is a declared plan fact.
+ * Provider wire dialect: a label for console copy only. No behaviour branches on it; every
+ * behavioural difference between plans is a declared plan fact.
  */
 export type IngressProtocol = "openai/codex" | "xai/grok" | "xai/api";
+
+/** The executor module that runs a plan: Codex, or the Grok executor that also serves xAI. */
+export type PlanExecutor = "codex" | "grok";
+
+/**
+ * What a plan's recorded usage is valued by.
+ * - openai_standard: API-equivalent value of observed Responses token usage at OpenAI Standard rates.
+ * - provider_reported: the amount the provider reports for the request.
+ * - none: the plan records no valued usage.
+ */
+export type CostBasis = "openai_standard" | "provider_reported" | "none";
 
 export type VideoCapability = "video_generation" | "video_edit" | "video_extension";
 export type UsageObserver = "responses" | "image" | "video" | "none";
@@ -77,6 +88,7 @@ export interface ExecutionPlan {
   pattern?: RegExp;
   upgrade?: "websocket";
   protocol: IngressProtocol;
+  executor: PlanExecutor;
   credentialSlot: CredentialSlotId;
   mode: ExecutionMode;
   /** Official Provider client identity used for native pass-through or fallback projection. */
@@ -85,6 +97,8 @@ export interface ExecutionPlan {
   usageObserver: UsageObserver;
   /** When the Provider Attempt records its terminal outcome. */
   terminalAt: AttemptTerminal;
+  /** What the plan's recorded usage is valued by. */
+  costBasis: CostBasis;
   /** Relay-owned fixed Credit charged before this plan's Provider attempt. */
   creditCharge: CreditCharge;
   /** Selects task-related request observations; an ok status alone does not prove terminal task completion. */
@@ -123,8 +137,13 @@ export interface ProviderRelayProfile {
   readonly hostname: string;
   readonly surfaceGrant: `surface:${string}`;
   readonly protocol: IngressProtocol;
+  readonly executor: PlanExecutor;
   readonly credentialSlot: CredentialSlotId;
-  readonly clientLabel: "Codex" | "Grok" | "xAI API";
+  /**
+   * What the surface's usage is valued by. openai_standard values Responses token usage only,
+   * so a plan without the Responses observer has none.
+   */
+  readonly costBasis: Exclude<CostBasis, "none">;
   /** The terminal point of every plan that declares none. */
   readonly terminalAt: AttemptTerminal;
   readonly segments: SegmentGrammar;
@@ -152,8 +171,9 @@ export const PROVIDER_RELAY_PROFILES = {
     hostname: CODEX_API_HOSTNAME,
     surfaceGrant: "surface:codex",
     protocol: "openai/codex",
+    executor: "codex",
     credentialSlot: "chatgpt",
-    clientLabel: "Codex",
+    costBasis: "openai_standard",
     terminalAt: "headers",
     segments: CODEX_SEGMENTS
   },
@@ -162,8 +182,9 @@ export const PROVIDER_RELAY_PROFILES = {
     hostname: "grok.trustedtunnel.app",
     surfaceGrant: "surface:grok",
     protocol: "xai/grok",
+    executor: "grok",
     credentialSlot: "grok",
-    clientLabel: "Grok",
+    costBasis: "provider_reported",
     terminalAt: "body",
     // Owner-bound Files and video jobs accept only the provider's own id shapes.
     segments: {
@@ -178,8 +199,9 @@ export const PROVIDER_RELAY_PROFILES = {
     hostname: XAI_API_HOSTNAME,
     surfaceGrant: "surface:xai",
     protocol: "xai/api",
+    executor: "grok",
     credentialSlot: "grok",
-    clientLabel: "xAI API",
+    costBasis: "provider_reported",
     terminalAt: "headers",
     segments: { default: PROVIDER_PATH_SEGMENT }
   }
@@ -235,9 +257,10 @@ type OperationFacts = Partial<Pick<ExecutionPlan,
   | "aliases"
 >>;
 
-/** One operation of a surface, before its profile binds host, grant, protocol and slot. */
+/** One operation of a surface, before its profile binds host, grant, protocol, executor, slot and cost basis. */
 interface PlanOperation extends Omit<ExecutionPlan,
-  "id" | "hostname" | "surfaceGrant" | "protocol" | "credentialSlot" | "upstream" | "pattern" | "terminalAt"> {
+  "id" | "hostname" | "surfaceGrant" | "protocol" | "executor" | "credentialSlot" | "costBasis" | "upstream" | "pattern"
+  | "terminalAt"> {
   name: string;
   terminalAt?: AttemptTerminal;
   upstream: UpstreamDeclaration;
@@ -274,7 +297,9 @@ function bindProfile(profile: ProviderRelayProfile, { name, ...operation }: Plan
     hostname: profile.hostname,
     surfaceGrant: profile.surfaceGrant,
     protocol: profile.protocol,
-    credentialSlot: profile.credentialSlot
+    executor: profile.executor,
+    credentialSlot: profile.credentialSlot,
+    costBasis: profile.costBasis === "openai_standard" && operation.usageObserver !== "responses" ? "none" : profile.costBasis
   };
   const pattern = pathTemplatePattern(plan, plan.path);
   if (pattern) plan.pattern = pattern;
@@ -556,60 +581,14 @@ export const REAL_TASK_EXECUTION_PLAN_IDS: readonly string[] = EXECUTION_PLANS
   .filter((plan) => plan.realTask)
   .map((plan) => plan.id);
 
-export interface ExecutionPlanPresentation {
-  clientLabel: "Codex" | "Grok" | "xAI API" | "Client";
-  usageLabel: string;
-  usageObserver: UsageObserver;
-  costBasis: "provider_reported" | "openai_standard" | "none";
+/** The plan with this id, or undefined for an id outside the catalog. */
+export function executionPlanById(planId: string): ExecutionPlan | undefined {
+  return PLAN_BY_ID.get(planId);
 }
 
-/**
- * One exact projection for operator-facing Execution Plan labels and billing.
- * An id outside the catalog is shown as itself and never inferred.
- */
-export function executionPlanPresentation(planId: string): ExecutionPlanPresentation {
-  const plan = PLAN_BY_ID.get(planId);
-  if (!plan) {
-    return {
-      clientLabel: "Client",
-      usageLabel: planId,
-      usageObserver: "none",
-      costBasis: "none"
-    };
-  }
-
-  const profile = PROFILE_BY_GRANT.get(plan.surfaceGrant);
-  if (!profile) {
-    return {
-      clientLabel: "Client",
-      usageLabel: plan.id,
-      usageObserver: plan.usageObserver,
-      costBasis: "none"
-    };
-  }
-  if (profile.id === "codex") {
-    return {
-      clientLabel: profile.clientLabel,
-      usageLabel: profile.clientLabel,
-      usageObserver: plan.usageObserver,
-      costBasis: plan.usageObserver === "responses" ? "openai_standard" : "none"
-    };
-  }
-  const clientLabel = profile.clientLabel;
-  const usagePrefix = clientLabel === "xAI API" ? "xAI" : clientLabel;
-  const usageLabel = plan.usageObserver === "responses"
-    ? `${usagePrefix} 响应`
-    : plan.usageObserver === "image"
-      ? `${usagePrefix} 图像`
-      : plan.usageObserver === "video"
-        ? `${usagePrefix} 视频`
-        : clientLabel;
-  return {
-    clientLabel,
-    usageLabel,
-    usageObserver: plan.usageObserver,
-    costBasis: plan.credentialSlot === "grok" ? "provider_reported" : "none"
-  };
+/** The cost basis of a recorded plan id; an id outside the catalog has none. */
+export function planCostBasis(planId: string): CostBasis {
+  return PLAN_BY_ID.get(planId)?.costBasis ?? "none";
 }
 
 const BY_HOST = new Map<string, ExecutionPlan[]>();
@@ -658,9 +637,4 @@ export const ISSUABLE_SURFACE_GRANTS: ReadonlySet<string> = new Set(
 
 export function planPathMatches(plan: Pick<ExecutionPlan, "path" | "pattern">, pathname: string): boolean {
   return plan.pattern ? plan.pattern.test(pathname) : plan.path === pathname;
-}
-
-/** Retained ok metadata is bounded by the originating protocol, not a client-success assertion. */
-export function executionPlanEvidence(planId:string): "http_acceptance" | "recorded_result" {
-  return listExecutionPlans().find(plan=>plan.id===planId)?.protocol === "openai/codex" ? "http_acceptance" : "recorded_result";
 }
