@@ -26,7 +26,7 @@ export const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const
 export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
 /** Every page field, in the order a location is written after `view`. */
-export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "installation", "section", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
+export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "coverage", "installation", "section", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
 export type AdminField = typeof ADMIN_FIELDS[number];
 
 /** The navigation groups, in display order. */
@@ -64,7 +64,7 @@ export const DASHBOARD_VIEWS = {
   inbox: { title: "待处理", group: "inbox", fields: ["range"], ranged: true },
   people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
   credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "q", "page"], detail: ["credential", "连接详情"] },
-  catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "op"], detail: ["op", "操作详情"] },
+  catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "coverage", "op"], detail: ["op", "操作详情"] },
   runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"] },
   timeline: { title: "时间线", group: "records", fields: ["subject", "kind_filter", "window", "entry"] },
   requests: { title: "请求记录", group: "records", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
@@ -172,6 +172,7 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("subject") !== undefined && !isTimelineSubject(raw("subject")!)
     || raw("by") !== undefined && !["capability", "source"].includes(raw("by")!)
     || raw("state") !== undefined && !CATALOG_RECORD_STATES.includes(raw("state")! as typeof CATALOG_RECORD_STATES[number])
+    || raw("coverage") !== undefined && raw("coverage") !== "all"
     || raw("entry") !== undefined && !/^[A-Za-z0-9_-]{1,80}$/.test(raw("entry")!)
     || raw("op") !== undefined && !/^[a-z0-9][a-z0-9._:/-]{0,127}$/.test(raw("op")!)
     || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)

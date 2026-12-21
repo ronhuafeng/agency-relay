@@ -19,7 +19,7 @@ import type { AppDependencies, RequestContext } from "../types";
 import { attempt, type Evidence } from "./attempt";
 import { catalog, scenarioFor } from "./catalog";
 
-type Connection = {
+export type ProbeConnection = {
   connection: string;
   label: string;
   kind: string;
@@ -37,7 +37,7 @@ const forbidden = () =>
  * stored metadata), and the xAI grant. A member probes only personal connections; an administrator
  * may also probe shared ones bound to their own keys.
  */
-async function connections(env: Env, user: ConsolePrincipal, now: Date): Promise<Connection[]> {
+export async function probeConnections(env: Env, user: ConsolePrincipal, now: Date): Promise<ProbeConnection[]> {
   const [owner, keys, bindings] = await Promise.all([
     getUser(env, user.id),
     env.DB.prepare(`SELECT id,status,expires_at,${keyGrantsSql("api_keys.id")} AS grants FROM api_keys WHERE user_id=?`)
@@ -67,7 +67,7 @@ async function connections(env: Env, user: ConsolePrincipal, now: Date): Promise
       return false;
     }
   };
-  const usable = bindings.results.flatMap((row): Connection[] => {
+  const usable = bindings.results.flatMap((row): ProbeConnection[] => {
     if (!admits(row.keyId, row.grant) || (row.grant === XAI_SURFACE && !row.xai)) return [];
     const choice = { connection: row.connection, label: row.label, kind: row.kind, grant: row.grant, keyId: row.keyId };
     if (row.kind === "personal") return row.personal === null ? [] : [{ ...choice, generation: String(row.personal) }];
@@ -94,7 +94,7 @@ export async function verification(
   const policy = await policySnapshot(db, true);
   const items = catalog(policy);
   const plans = listExecutionPlans();
-  const choices = await connections(env, user, deps.now());
+  const choices = await probeConnections(env, user, deps.now());
   const now = deps.now().getTime();
   if (request.method === "GET") {
     const history = await db
@@ -258,7 +258,7 @@ export async function verification(
         if (
           admitted?.id !== choice.connection ||
           (choice.kind === "personal" && String(admitted.generation) !== choice.generation) ||
-          !(await connections(env, user, deps.now())).some(
+          !(await probeConnections(env, user, deps.now())).some(
             (c) =>
               c.connection === choice.connection && c.generation === choice.generation && c.keyId === choice.keyId,
           ) ||

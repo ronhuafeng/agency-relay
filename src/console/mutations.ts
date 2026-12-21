@@ -33,6 +33,7 @@ import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, req
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, CREDIT_SURFACE_PATTERN, isCreditSurfaceId, commitOrganizationCreditDefaults, surfaceGrantForCreditId, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "./ui/href";
+import { CATALOG_ACTION, catalogMutation, type CatalogAction } from "./catalog-mutations";
 
 export async function routeDashboardUiMutation(
   request: Request,
@@ -106,6 +107,11 @@ export async function routeDashboardUiMutation(
     return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,status);
   }
   const body = await readFormObject(request, ["clients", "key_ids", "default_surfaces"]);
+  const catalogAction = CATALOG_ACTION.exec(url.pathname);
+  if (catalogAction) {
+    const result = await catalogMutation(request, env, deps, admin, catalogAction[1] as CatalogAction, body);
+    return result instanceof Response ? result : dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, result.flash, result.status);
+  }
 
   const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
@@ -479,7 +485,7 @@ export async function routeDashboardUiMutation(
 
 /** The page that shows each mutation result. A new result kind must name its page. */
 const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardViewKey> = {
-  runtime_changed: "runtime", runtime_error: "runtime",
+  runtime_changed: "runtime", runtime_error: "runtime", catalog_changed: "catalog", catalog_error: "catalog",
   credential_admission: "credentials", credential_cleanup: "credentials", credential_created: "credentials", credential_imported: "credentials", credential_refreshed: "credentials", credential_daily_usage: "credentials", credential_default: "credentials",
   credential_disconnected: "credentials", credential_migrated: "credentials", credential_oauth_started: "credentials",
   credential_refresh_error: "credentials", credential_task_error: "credentials",
@@ -507,7 +513,7 @@ async function dashboardAfterMutation(
   const now = new Date(requestContext.startedAt);
   // The result page is a location the console writes, or a validated return the form submitted.
   let page = adminHref(view);
-  if (flash.kind === "runtime_changed" || flash.kind === "runtime_error") page = `/admin${new URL(flash.return_url, url).search}`;
+  if (flash.kind === "runtime_changed" || flash.kind === "runtime_error" || flash.kind === "catalog_changed" || flash.kind === "catalog_error") page = `/admin${new URL(flash.return_url, url).search}`;
   if (view === "credentials") {
     const credential = dashboardCredentialForMutation(flash);
     const search = credentialSearch && credentialSearch.length <= 256 && !/[\u0000-\u001f\u007f]/.test(credentialSearch) ? credentialSearch.trim() : "";

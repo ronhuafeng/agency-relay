@@ -54,6 +54,8 @@ const LEDGER_DISPLAY_LIMIT = 250;
 export type DashboardMutationFlash =
   | {kind:"runtime_changed";return_url:string;message:string}
   | {kind:"runtime_error";return_url:string;message:string;error_code?:string}
+  | {kind:"catalog_changed";return_url:string;message:string}
+  | {kind:"catalog_error";return_url:string;message:string;error_code:string}
   | { kind: "key_created"; token: string; key_id: string; key_prefix: string; user_id: string; email?: string | null; scopes: string[] }
   | {
       kind: "key_replacement_created";
@@ -270,7 +272,12 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       break;
     }
     case "catalog": {
-      model = {...base, view, catalog: await loadCatalogPage(input.env, query, input.now)};
+      model = {...base, view, catalog: await loadCatalogPage(input.env, {role: "admin", principal: {id: input.identity.userId ?? "", role: "admin"}}, query, input.now, {
+        page: fields => adminHref("catalog", fields),
+        timeline: subject => adminHref("timeline", {subject}),
+        requests: plan => adminHref("requests", {audit_plan: plan}),
+        actions: {test: "/admin/ui/catalog/connection-test", egress: "/admin/ui/catalog/egress", egressTest: "/admin/ui/catalog/egress-test"}
+      })};
       break;
     }
     case "timeline": {

@@ -62,7 +62,11 @@ const errors: Readonly<Record<string, string>> = {
   invalid_token_response: "刷新失败：上游返回的凭据无效。请稍后重试。",
   missing_access_token: "刷新失败：上游返回的凭据不完整。请先查看当前连接。",
   credential_inactive: "这个连接当前不可用，请查看连接状态后重新连接。",
-  credential_lifecycle_changed: "连接在刷新期间发生了变化，请查看当前状态后再操作。"
+  credential_lifecycle_changed: "连接在刷新期间发生了变化，请查看当前状态后再操作。",
+  verification_forbidden: "这次测试或切换没有执行：连接、密钥绑定或登录已变化。请查看当前状态后再操作。",
+  verification_busy: "测试过于频繁，或同一测试仍在进行。请稍后再试。",
+  policy_changed: "出口设置已被更改，或一分钟内切换过多。请查看当前出口后再确认。",
+  confirm_required: "请先确认这次操作。"
 };
 
 export function consoleErrorMessage(code: string | null): string {
