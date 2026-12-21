@@ -59,7 +59,7 @@ it("requires authoritative 100 percent deployment rather than upload success", (
   expect(() => assertDeployment({id:"deployment",versions:[{version_id:"expected",percentage:50},{version_id:"old",percentage:50}]}, "expected")).toThrow();
 });
 
-it("requires the production Codex egress VPC Service from private settings", () => {
+it("requires the production egress VPC Service from private settings", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
     vars:{REQUEST_AUDIT_RETENTION_DAYS:"30"}, secrets:{required:["KEY"]},
     d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
