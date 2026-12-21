@@ -12,6 +12,7 @@ import { InfoPopover } from "../components/info-popover";
 import { Card, CardContent, CardFooter } from "../components/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../components/table";
 import { adminHref } from "../href";
+import { capabilitySourceLabel } from "../../../auth/credential-policy";
 
 interface QuotaDefault {
   readonly surface_grant: string;
@@ -140,7 +141,7 @@ function recordTargetLabel(row: ControlAuditRow): string {
 
 function targetTypeLabel(row: ControlAuditRow): string {
   const type = row.target_type;
-  if (row.capability_source) return row.capability_source === "chatgpt" ? "ChatGPT 连接" : "Grok 连接";
+  if (row.capability_source) return `${capabilitySourceLabel(row.capability_source)} 连接`;
   if (type === "runtime_installation") return "工具服务";
   if (type === "user") return "成员";
   if (type === "surface_credit") return "服务额度";

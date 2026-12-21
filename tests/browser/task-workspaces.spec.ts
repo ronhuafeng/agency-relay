@@ -20,7 +20,7 @@ test('a narrow connection picker keeps the selected task reachable and switches 
 });
 
 test('an unknown creation outcome recovers the current collection without reopening the old task on reload', async ({page,worker}) => {
-  await page.goto('/admin?view=people&task=add-person&q=recovered&range=30d');
+  await page.goto('/admin?view=people&task=add-person&q=recovered');
   const form=page.locator('[data-dashboard-draft="person"]');
   await form.getByRole('textbox',{name:'组织邮箱',exact:true}).fill('recovered.person@example.test');
   const action=(await form.getAttribute('action'))!;
@@ -41,7 +41,6 @@ test('an unknown creation outcome recovers the current collection without reopen
   await expect(page.locator(`[data-user-id="${created!.id}"]`)).toBeVisible();
   expect(new URL(page.url()).searchParams.get('task')).toBeNull();
   expect(new URL(page.url()).searchParams.get('q')).toBe('recovered');
-  expect(new URL(page.url()).searchParams.get('range')).toBeNull();
   await page.reload();
   await expect(page.locator('#add-person')).not.toBeVisible();
   await expect(page.locator(`[data-user-id="${created!.id}"]`)).toBeVisible();

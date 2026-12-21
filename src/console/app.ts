@@ -1,5 +1,6 @@
 /** PWA resources for the console-session-protected dashboard host. No operator data. */
 import { APP_ICON_PNG } from "./app-icons";
+import { CONSOLE_DOCUMENT_PATHS } from "./return-target";
 import { consoleChunks, consoleClientSource, consoleClientDigest } from "./generated/console-client";
 import { consolePageStyles, consoleStyles, consoleStylesDigest, consoleTheme } from "./generated/console-styles";
 
@@ -61,7 +62,7 @@ export function dashboardAppWorkerSource(): string {
 self.addEventListener("fetch",event=>{
   const request=event.request;
   const url=new URL(request.url);
-  if(request.method!=="GET"||request.mode!=="navigate"||url.origin!==self.location.origin||!["/","/admin","/admin/"].includes(url.pathname))return;
+  if(request.method!=="GET"||request.mode!=="navigate"||url.origin!==self.location.origin||!${JSON.stringify(CONSOLE_DOCUMENT_PATHS)}.includes(url.pathname))return;
   event.respondWith(fetch(request).catch(()=>new Response(${JSON.stringify(OFFLINE_HTML)},{status:503,headers:{
     "Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
     "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

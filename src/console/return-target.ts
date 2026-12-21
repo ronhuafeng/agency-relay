@@ -6,6 +6,16 @@ import { parseAdminLocation } from "./admin-location";
 import { parseMemberLocation } from "./member-location";
 import { isSafePublicId } from "./public-id";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
+/** The console's own HTML document paths. `/` is the role-neutral entry and the installed
+ * app's start URL; `/admin` serves organization and (with `area=me`) personal pages. */
+export const CONSOLE_DOCUMENT_PATHS = ['/', '/admin', '/admin/'] as const;
+export function isConsoleDocumentPath(pathname: string): boolean {
+  return CONSOLE_DOCUMENT_PATHS.some(path => path === pathname);
+}
+/** A delegated service's console page: its still-encoded service id, otherwise null. */
+export function serviceDocumentId(pathname: string): string | null {
+  return /^\/me\/service-accounts\/([^/]+)$/.exec(pathname)?.[1] ?? null;
+}
 /** Exact hash target of an upstream's heading in the route catalog. */
 export function routeUpstreamAnchor(upstream: UpstreamId): string {
   return `route-upstream-${upstream}`;
@@ -23,11 +33,11 @@ export function consoleReturnTarget(value: string): string | null {
   // Only the opaque browser-bound Runtime transaction may cross organization login.
   // OAuth parameters and client callback URLs never enter this return grammar.
   if(/^\/runtime\/consent\/[a-f0-9-]{36}$/.test(value))return value;
-  const service = /^\/me\/service-accounts\/([^/]+)$/.exec(url.pathname);
-  if (url.origin !== 'https://console.invalid' || (!['/', '/admin', '/admin/'].includes(url.pathname) && !service)) return null;
+  const service = serviceDocumentId(url.pathname);
+  if (url.origin !== 'https://console.invalid' || !isConsoleDocumentPath(url.pathname) && service === null) return null;
   // Reject path normalization and encoded separators rather than reinterpreting an API path.
   if (url.pathname !== value.split(/[?#]/, 1)[0]) return null;
-  if (service) { try { if (!isSafePublicId(decodeURIComponent(service[1]))) return null; } catch { return null; } }
+  if (service !== null) { try { if (!isSafePublicId(decodeURIComponent(service))) return null; } catch { return null; } }
   if (url.hash && !CONSOLE_RETURN_SECTIONS.some(section => section === url.hash)) return null;
   const query = url.searchParams;
   for (const [field, content] of query) {
@@ -35,7 +45,7 @@ export function consoleReturnTarget(value: string): string | null {
       || /[\u0000-\u001f\u007f]/.test(content) || /(?:cfwd_|sk-|Bearer\s|https?:\/\/)/i.test(content)) return null;
   }
   const now = new Date();
-  if (service || query.has('area')) return typeof parseMemberLocation(url, Boolean(service), now) === 'string' ? null : value;
+  if (service !== null || query.has('area')) return typeof parseMemberLocation(url, service !== null, now) === 'string' ? null : value;
   try { parseAdminLocation(url, now); return value; } catch { return null; }
 }
 export function consoleLoginHref(target: string): string {

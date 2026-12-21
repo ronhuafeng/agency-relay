@@ -1,6 +1,6 @@
 import type { readPersonalSubscriptions, startPersonalSignIn } from "../../../codex/personal-subscriptions";
 import { formatNumber } from "../../format";
-import { memberHref } from "../../member-href";
+import { memberHref, memberLocationHref } from "../../member-href";
 import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
@@ -29,7 +29,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
         <CardHeader><CardTitle><h2>{connection.label}</h2></CardTitle><Badge data-tone={connection.status === "active" ? "ok" : undefined}>{statusLabel[connection.status]}</Badge></CardHeader>
         <CardContent>
           {connection.status==="active" &&
-            <Button asChild variant="outline"><a href={memberHref("keys")+"&client=codex&connection="+encodeURIComponent(connection.id)+"#member-key-form"}>创建 Codex 密钥</a></Button>}
+            <Button asChild variant="outline"><a href={memberLocationHref("keys", {client: "codex", connection: connection.id})+"#member-key-form"}>创建 Codex 密钥</a></Button>}
           <h3>关联的有效密钥</h3>
           {connection.activeKeys.length ? <ul>{connection.activeKeys.map(key =>
             <li key={key.id}><a href={memberHref("keys", key.id)}>{key.name ?? key.key_prefix}</a> <code>{key.key_prefix}</code></li>)}</ul> : <p>没有关联的有效密钥。</p>}

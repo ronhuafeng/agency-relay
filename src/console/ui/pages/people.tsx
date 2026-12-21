@@ -23,10 +23,10 @@ import { KeyDetail } from "../key-detail";
 import { ObjectWorkspace, TaskClose } from "../task-workspace";
 import { DashLink, TaskLink } from "../chrome";
 import { Icon } from "../icon";
-import { inventoryUrl, DASHBOARD_PEOPLE_PAGE_SIZE } from "../href";
 import { InventoryPages, inventorySearchControl } from "../inventory";
 import { personInputMessage } from "../messages";
-import { adminHref } from "../href";
+import { adminHref, inventoryUrl } from "../href";
+import { DASHBOARD_PEOPLE_PAGE_SIZE } from "../../admin-location";
 
 const stateLabels = {granted: "密钥有效", paused: "账号已停用", expired: "密钥已过期", none: "无服务密钥"};
 function ServiceNameField({model, action}: {readonly model: AdminDashboardPeopleModel; readonly action: "rename"}) {
@@ -129,7 +129,7 @@ function PersonKeys({model, personId, base}: {readonly model: AdminDashboardPeop
         <TableCell><Badge className="key-state" data-key-state={key.status !== "active" ? "revoked" : keyIsExpired(key, model.nowMs) ? "expired" : model.selectedUser?.status !== "active" ? "paused" : "active"}>{keyStateLabel(key, model.selectedUser ?? undefined, model.nowMs)}</Badge></TableCell>
         <TableCell><time dateTime={key.expires_at} title={key.expires_at}>{key.expires_at.slice(0,10)}</time></TableCell>
         <TableCell>{key.last_used_at ? <time dateTime={key.last_used_at} title={key.last_used_at}>{key.last_used_at.slice(0,10)}</time> : "尚未使用"}</TableCell>
-        <TableCell className="row-actions"><Button asChild variant="ghost" size="icon"><TaskLink ariaLabel="配置客户端" href={inventoryUrl(base, {view:"setup", person:personId, key:key.id, task:null, kind:null, page_size:null, q:null, page:null, key_q:null, key_page:null})}><Icon name="configure"/></TaskLink></Button><Button asChild variant="ghost" size="icon"><TaskLink ariaLabel="管理密钥" href={inventoryUrl(base, {key:key.id}, "key-detail")}><Icon name="more"/></TaskLink></Button></TableCell>
+        <TableCell className="row-actions"><Button asChild variant="ghost" size="icon"><TaskLink ariaLabel="配置客户端" href={adminHref("setup", {person:personId, key:key.id})}><Icon name="configure"/></TaskLink></Button><Button asChild variant="ghost" size="icon"><TaskLink ariaLabel="管理密钥" href={inventoryUrl(base, {key:key.id}, "key-detail")}><Icon name="more"/></TaskLink></Button></TableCell>
       </TableRow>{key.id === model.selectedKeyId ? <TableRow className="member-key-expanded-row"><TableCell colSpan={6}><KeyDetail model={model}/></TableCell></TableRow> : null}</Fragment>)}
     </TableBody></Table>
     {model.selectedKeyId !== null && !keys.some(key => key.id === model.selectedKeyId) ? <KeyDetail model={model}/> : null}

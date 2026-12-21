@@ -4,7 +4,7 @@ import { keyGrantsSql, withKeyGrants } from "../auth/key-grants";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { sharedCredentialSql } from "../auth/credential-policy";
 import type { CapabilitySource } from "../auth/credential-policy";
-import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./ui/href";
+import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin-location";
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name?: string | null; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "grants" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }

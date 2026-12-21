@@ -476,7 +476,7 @@ describe("admin pages, credentials, and audit", () => {
     const user = await createUser(fixture, "key-detail@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&range=30d&q=missing&key_q=missing&key_page=2`;
+    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&q=missing&key_q=missing&key_page=2`;
     const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, key_return: returnTo }));
     expect(binding.status).toBe(200);
     const boundHtml = await binding.text();
@@ -505,7 +505,7 @@ describe("admin pages, credentials, and audit", () => {
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&range=30d&q=person&key_page=2`;
+    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&q=person&key_page=2`;
     const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({ confirm: "1", key_return: returnTo }));
     expect(result.status).toBe(200);
     const html = await result.text();
@@ -541,7 +541,7 @@ describe("admin pages, credentials, and audit", () => {
     await importSharedCredential(fixture);
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const context = new URL(`https://admin.example.test/admin?view=setup&person=${person}&key=${key.key.id}&q=absent&page=3&range=30d`);
+    const context = new URL(`https://admin.example.test/admin?view=setup&person=${person}&key=${key.key.id}&q=absent&page=3`);
     if (variant === "external") context.hostname = "other.example.test";
     if (variant === "foreign-key") context.searchParams.set("key", "other");
     if (variant === "foreign-person") context.searchParams.set("person", "other");
@@ -858,7 +858,7 @@ describe("admin pages, credentials, and audit", () => {
     const selected = createdHtml.match(/data-credential-detail="([^"]+)"/)?.[1];
     expect(selected).toMatch(new RegExp(`^${source}:`));
     const id = selected!.slice(source.length + 1);
-    const canonical = `/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2`;
+    const canonical = `/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}&amp;q=Other%20%26%20%E4%B8%AD%E6%96%87&amp;page=2`;
     expect(createdHtml).toContain(`data-dashboard-url="${canonical}"`);
     expect(createdHtml).toContain('data-mgmt-state="absent"');
 
@@ -913,7 +913,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(credential).toBeDefined();
     expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}&amp;q=Other+%26+%E4%B8%AD%E6%96%87&amp;page=2"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}&amp;q=Other%20%26%20%E4%B8%AD%E6%96%87&amp;page=2"`);
   });
 
   it.each(["a".repeat(257), "bad\u0000search"])("ignores invalid return context after a confirmed credential creation", async returnQuery => {

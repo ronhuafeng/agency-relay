@@ -8,7 +8,8 @@ import {TaskLink} from "../chrome";
 import {ConfirmationFallback} from "../fields";
 import {Field} from "../fields";
 import {formatNumber} from "../../format";
-import {runtimeAdminHref,runtimeMemberHref,type RuntimeMemberSection,type RuntimeSection} from "../../runtime-location";
+import {runtimeClientRevokeHref,runtimeMemberHref,type RuntimeMemberSection,type RuntimeSection} from "../../runtime-location";
+import {runtimeAdminHref} from "../href";
 import {Icon} from "../icon";
 import type {RuntimeAdminModel} from "../../../runtime/console";
 import {larkHostedTools,larkToolGroups,larkToolIdentities,larkToolsByName} from "../../../runtime/connectors/lark-doc/profile";
@@ -99,7 +100,7 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
                   <div><dt>到期时间</dt><dd>{utc(client.expires_at)}</dd></div>
                 </dl>
                 <form className="member-form" method="post"
-                  action={`/me/ui/runtime-clients/${encodeURIComponent(client.id)}/revoke`} data-confirmation={message} data-confirmation-details={details}>
+                  action={runtimeClientRevokeHref(client.id)} data-confirmation={message} data-confirmation-details={details}>
                   <input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/>
                   <ConfirmationFallback message={message} details={details}/><Button type="submit" variant="outline">撤销授权</Button>
                 </form>

@@ -29,7 +29,7 @@ test('email-only creation rejects foreign/colliding identities and preserves a g
 test.describe('native role/email results', () => {
   test.use({ script: false });
   test('both native writes render their exact outcome and preserve the selected person', async ({ page, worker }) => {
-    await page.goto('/admin?view=people&person=other&q=other&range=30d');
+    await page.goto('/admin?view=people&person=other&q=other');
     await page.getByRole('button',{name:'更改角色',exact:true}).click();
     const role = page.locator('form[action="/admin/ui/users/other/role"]');
     await openNativeConfirmation(role);
@@ -47,7 +47,6 @@ test.describe('native role/email results', () => {
     await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail', 'other');
     const current = new URL(await page.locator('main').getAttribute('data-dashboard-url') ?? '', ORIGIN);
     expect(current.searchParams.get('q')).toBe('other');
-    expect(current.searchParams.get('range')).toBeNull();
     expect(worker.person('renamed@example.test')?.id).toBe('other');
   });
 });

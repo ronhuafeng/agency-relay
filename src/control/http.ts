@@ -19,6 +19,7 @@ import { credentialControlResponse } from "./credential-control";
 
 import { adminDashboardResponse, consoleReadFailure } from "../console/dashboard";
 import { dashboardReadView } from "../console/admin-location";
+import { serviceDocumentId } from "../console/return-target";
 import { ConsoleRead } from "../console/read-recovery";
 import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, importCredential, issueApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
@@ -35,7 +36,7 @@ import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCred
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
   if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST && wantsHtml(request)
-    && (isAdminDashboardPage(url, env) || /^\/me\/service-accounts\/[^/]+$/.test(url.pathname))) {
+    && (isAdminDashboardPage(url, env) || serviceDocumentId(url.pathname) !== null)) {
     const read = new ConsoleRead(request.signal, dashboardReadView(url));
     try { return await dispatchAdmin(request, env, url, deps, requestContext, read); }
     catch (error) {

@@ -1,17 +1,18 @@
 /** The personal console page grammar. Pure: the page and console return targets
  * accept exactly the locations it accepts. */
-import { isMemberView, memberViewExists, type MemberView } from "./member-href";
+import { isMemberView, MEMBER_VIEWS, memberViewExists, type MemberView } from "./member-href";
+import type { ProductAccessId } from "./client-setup";
 import { isSafePublicId } from "./public-id";
 import { isRuntimeMemberSection, type RuntimeMemberSection } from "./runtime-location";
 import { parseUsageSearch, parseUsageTrendRange, type UsageTrendRange } from "../usage/usage-query";
 
-export type MemberClient = "codex" | "grok" | "xai";
-const CLIENTS: readonly string[] = ["codex", "grok", "xai"] satisfies MemberClient[];
+/** The client surfaces a key page can preselect; complete over PRODUCT_ACCESS by type. */
+const CLIENTS = { codex: true, grok: true, xai: true } as const satisfies Record<ProductAccessId, true>;
 
 export interface MemberLocation {
   view: MemberView;
   key: string | null;
-  client: MemberClient | null;
+  client: ProductAccessId | null;
   /** Personal Codex connection preselected for a new Codex key. */
   connection: string | null;
   /** Admission receipt lookup of `key`: `recent` or one request hash. */
@@ -28,15 +29,6 @@ export interface MemberLocation {
  * `range`: a usage page outside the supported recent ranges (400). */
 export type MemberLocationError = "missing" | "invalid" | "range";
 
-/** Fields each page accepts besides `view` (and `area` outside a service scope). */
-const FIELDS: Record<MemberView, readonly string[]> = {
-  home: [], credits: [], credentials: [],
-  keys: ["key", "client", "connection", "receipts", "before"],
-  setup: ["key", "client"],
-  usage: ["range", "q"],
-  integrations: ["installation", "section", "consent"]
-};
-
 /** `url` is an organization console path (`area=me`) or, with `service`, the
  * scoped service path. Without `area`, only the bare landing page is personal. */
 export function parseMemberLocation(url: URL, service: boolean, now: Date): MemberLocation | MemberLocationError {
@@ -47,12 +39,13 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   if (query.getAll("view").length > 1 || !isMemberView(requested)) return "missing";
   const view = requested;
   if (!memberViewExists(view, service)) return "missing";
-  if ([...query.keys()].some(field => field !== "view" && field !== "area" && !FIELDS[view].includes(field))
+  const fields: readonly string[] = MEMBER_VIEWS[view].fields;
+  if ([...query.keys()].some(field => field !== "view" && field !== "area" && !fields.includes(field))
     || [...query.keys()].some(field => query.getAll(field).length !== 1)) return view === "integrations" ? "missing" : view === "usage" ? "range" : "invalid";
   const value = (field: string): string | null => query.get(field);
   const key = value("key"), client = value("client"), connection = value("connection"), receipts = value("receipts"), before = value("before");
   if (key !== null && !key.trim()) return "invalid";
-  if (client !== null && (!CLIENTS.includes(client) || key !== null && view === "keys" || receipts !== null)) return "invalid";
+  if (client !== null && (!Object.hasOwn(CLIENTS, client) || key !== null && view === "keys" || receipts !== null)) return "invalid";
   if (receipts !== null && (key === null || !isSafePublicId(key) || !/^(?:recent|[0-9a-f]{64})$/.test(receipts))) return "invalid";
   if (before !== null && (receipts === null || !isSafePublicId(before))) return "invalid";
   if (connection !== null && (service || client !== "codex" || !/^personal_[a-f0-9-]{36}$/.test(connection))) return "invalid";
@@ -64,7 +57,7 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   if (view === "usage") {
     try { trend = parseUsageTrendRange(url, now); search = parseUsageSearch(url); } catch { return "range"; }
   }
-  return location(view, {key, client: client as MemberClient | null, connection, receipts, before, installation,
+  return location(view, {key, client: client as ProductAccessId | null, connection, receipts, before, installation,
     section: section === null ? "configuration" : section as RuntimeMemberSection, consent, trend, search});
 }
 

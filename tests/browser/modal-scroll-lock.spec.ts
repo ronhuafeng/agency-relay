@@ -15,7 +15,7 @@ test("modal menu and confirmation lock document scroll without a policy violatio
     const seen: string[] = []; (window as unknown as {policyViolations: string[]}).policyViolations = seen;
     document.addEventListener("securitypolicyviolation", event => { seen.push(event.effectiveDirective); });
   });
-  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&range=30d&q=Synthetic");
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&q=Synthetic");
   expect(await documentLocked(page)).toBe(false);
 
   await page.getByRole("button", {name: "账号菜单", exact: true}).click();

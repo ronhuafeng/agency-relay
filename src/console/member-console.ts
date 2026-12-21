@@ -1,5 +1,6 @@
 import { parseUsageQuery } from "../usage/usage-query";
-import { parseMemberLocation, type MemberClient, type MemberLocation } from "./member-location";
+import { parseMemberLocation, type MemberLocation } from "./member-location";
+import type { ProductAccessId } from "./client-setup";
 import { ReadError } from "./ui/read-error";
 import { createElement, type ReactNode } from "react";
 import { consoleDocument } from "./console-shell";
@@ -14,7 +15,7 @@ import { MemberScope } from "./member-scope";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { readKeyReceipts } from "../usage/admission-receipts";
 import { KeyReceiptsPage } from "./ui/pages/key-receipts";
-import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberReceiptsHref, memberViewExists, memberViewTitle, type MemberSection, type MemberView } from "./member-href";
+import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocationHref, memberReceiptsHref, memberViewExists, memberViewStyles, memberViewTitle, type MemberSection, type MemberView } from "./member-href";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
@@ -27,7 +28,6 @@ import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import {readRuntimeMember} from "../runtime/member";
 import {readRuntimeMemberInstallations} from "../runtime/installations";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
-import {runtimeMemberHref} from "./runtime-location";
 import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authority";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {
@@ -80,11 +80,8 @@ export async function memberConsoleResponse(input: {
       html(200, input.requestId, createElement(KeyReceiptsPage, {report, keyId, match: location.receipts}), input.principal, view, input.service, target, {url: target, revision});
   }
   const {connection, trend, search} = location;
-  const readUrl = view==="setup" || view==="keys"
-    ? memberHref(view,location.key??undefined,input.service?.id)+(location.client?"&client="+encodeURIComponent(location.client):"")+(connection ? "&connection="+encodeURIComponent(connection) : "")
-    : view==="integrations" ? runtimeMemberHref(location.installation??undefined,location.section,location.consent??undefined)
-    : trend ? memberHref("usage",undefined,input.service?.id)+"&range="+trend.key+(search ? "&q="+encodeURIComponent(search) : "")
-    : memberHref(view,undefined,input.service?.id);
+  const readUrl = memberLocationHref(view, {key: location.key, client: location.client, connection, range: trend?.key, q: search || null,
+    installation: location.installation, section: location.section === "configuration" ? null : location.section, consent: location.consent}, input.service?.id);
   try {
     const {body, data} = await renderView(input, location);
     if(view==="setup" && location.key !== null || view==="integrations" || view==="credentials" || !input.service && (view==="home" || view==="keys")) await assertReadAuthority();
@@ -211,7 +208,7 @@ async function renderView(input: {
     }
     const selected = item && available ? {id:item.key.id,name:item.key.name,prefix:item.key.key_prefix,available} : undefined;
     const initial = client ?? (available?.length===1 ? available[0] : undefined);
-    return {body:createElement(MemberSetupPage,{selected,client:initial as MemberClient|undefined}),data:{client,selected}};
+    return {body:createElement(MemberSetupPage,{selected,client:initial as ProductAccessId|undefined}),data:{client,selected}};
   }
   if (view === "home" || view === "keys") {
     const ownHome = view === "home" && !input.service;
@@ -235,7 +232,7 @@ async function renderView(input: {
   }
   if (view === "usage" && trend) {
     const range = trend;
-    const searchUrl = `${memberHref("usage", undefined, input.service?.id)}&range=${range.key}${search ? `&q=${encodeURIComponent(search)}` : ""}`;
+    const searchUrl = memberLocationHref("usage", {range: range.key, q: search || null}, input.service?.id);
     const query = {mode: "range", from: range.from, to: range.to, user_id: input.service?.id ?? input.principal.id, q: search, limit: 101} as const;
     const [usage, media, daily, baseline, credits] = await Promise.all([
       queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query), queryUsageCoverage(input.env,query).catch(()=>null),
@@ -283,7 +280,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     dataRevision: read?.revision,
     mutation,
     view: view ?? undefined,
-    styles: view === "usage" ? ["usage"] : [],
+    styles: view === null ? [] : memberViewStyles(view),
     email: principal.email,
     nav: createElement(ConsoleNavigation, {
       member: true, email: principal.email, role: principal.role, actorId: principal.id,

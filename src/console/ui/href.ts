@@ -1,31 +1,31 @@
-import type { DashboardViewKey } from "../admin-location";
+import type { RuntimeSection } from "../runtime-location";
+import { adminLocationSearch, ADMIN_FIELDS, isRangedView, type AdminField, type AdminQuery, type DashboardViewField, type DashboardViewKey } from "../admin-location";
 
-/** Dashboard addresses. Callers pass raw query strings. React and escapeHtml encode them. */
-export const DASHBOARD_PEOPLE_PAGE_SIZE = 20;
-export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
+/** Organization console addresses, written by the page grammar (admin-location.ts) that
+ * reads them back. Callers pass raw values; React and escapeHtml encode the href. */
 
-export function inventoryUrl(base: string, changes: Record<string, string | null> = {}, anchor = ""): string {
-  const url = new URL(base, "https://dashboard.invalid");
-  for (const [field, value] of Object.entries(changes)) {
-    if (value === null) url.searchParams.delete(field);
-    else url.searchParams.set(field, value);
-  }
-  const view = url.searchParams.get("view");
-  if (view !== "overview" && view !== "usage") url.searchParams.delete("range");
-  const query = [...url.searchParams].map(([field, value]) => `${encodeURIComponent(field)}=${encodeURIComponent(value)}`).join("&");
-  return `${url.pathname}?${query}${anchor ? `#${anchor}` : ""}`;
+/** An organization console page with the given fields; absent ones are omitted. */
+export function adminHref<V extends DashboardViewKey>(view: V, fields: { readonly [F in DashboardViewField<V>]?: AdminQuery[F] | null } = {}, anchor = ""): string {
+  const query: Partial<Record<AdminField, string>> = {};
+  for (const [field, value] of Object.entries(fields) as [AdminField, string | null | undefined][]) if (value !== null && value !== undefined) query[field] = value;
+  return `/admin${adminLocationSearch(view, query)}${anchor ? `#${anchor}` : ""}`;
 }
 
+/** The current page (a location the console wrote) with some fields changed; null removes one. */
+export function inventoryUrl(base: string, changes: { readonly [F in AdminField]?: string | null } = {}, anchor = ""): string {
+  const url = new URL(base, "https://dashboard.invalid");
+  const query: Partial<Record<AdminField, string>> = {};
+  for (const field of ADMIN_FIELDS) {
+    const value = field in changes ? changes[field] : url.searchParams.get(field);
+    if (value !== null && value !== undefined) query[field] = value;
+  }
+  return `${url.pathname}${adminLocationSearch(url.searchParams.get("view") as DashboardViewKey, query)}${anchor ? `#${anchor}` : ""}`;
+}
+
+/** The selected credential of the credential workspace, keeping its search. */
 export function credentialDashboardUrl(currentUrl: string, credential: string): string {
   const selected = new URL(currentUrl, "https://dashboard.invalid").searchParams.get("credential");
-  return inventoryUrl(currentUrl, { view: "credentials", credential, task: null, ...(selected !== credential ? { page: null } : {}) });
-}
-
-/** An organization console page. Fields are written in the given order and follow the
- * page grammar (admin-location.ts) that reads them back; absent ones are omitted. */
-export function adminHref(view: DashboardViewKey, fields: Readonly<Record<string, string | null | undefined>> = {}, anchor = ""): string {
-  const query = Object.entries(fields).flatMap(([field, value]) => value === null || value === undefined ? [] : [`&${field}=${encodeURIComponent(value)}`]).join("");
-  return `/admin?view=${view}${query}${anchor ? `#${anchor}` : ""}`;
+  return inventoryUrl(currentUrl, { credential, task: null, ...(selected !== credential ? { page: null } : {}) });
 }
 
 /** One credential's detail in the credential workspace. */
@@ -33,7 +33,13 @@ export function credentialHref(source: string, credentialId: string, anchor = ""
   return adminHref("credentials", {credential: `${source}:${credentialId}`}, anchor);
 }
 
+/** A page as navigation opens it: a ranged page keeps the current range, default 7d. */
 export function viewHref(view: DashboardViewKey, range?: string): string {
-  if (view !== "overview" && view !== "usage") return adminHref(view);
+  if (!isRangedView(view)) return adminHref(view);
   return adminHref(view, {range: range === "1d" || range === "7d" || range === "30d" ? range : "7d"});
+}
+
+/** A tool service page: one installation's section, its member search and page. */
+export function runtimeAdminHref(id?: string, section: RuntimeSection = "settings", search = "", page = 1): string {
+  return adminHref("runtime", {installation: id, section: section === "settings" ? null : section, q: search || null, page: page > 1 ? String(page) : null});
 }

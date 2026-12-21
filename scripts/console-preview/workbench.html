@@ -65,7 +65,7 @@ function geometry(){
   for(const button of $('devices').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.width===viewport));
   save();
 }
-function target(){return '/?'+(choice('role')==='member'?'area=me&':'')+'view='+$('page').value+(choice('role')==='admin'||$('page').value==='usage'?'&range=7d':'');}
+function target(){return pages[choice('role')].find(([value])=>value===$('page').value)[2];}
 async function load(reset=false,preserve=false){
   const roles=[...$('role').querySelectorAll('input')];
   for(const option of roles)option.disabled=$('scene').value==='snapshot'&&!snapshotRoles.includes(option.value);

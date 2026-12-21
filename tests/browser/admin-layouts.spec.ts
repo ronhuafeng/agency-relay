@@ -141,13 +141,12 @@ test('quota cancellation preserves the draft until native document departure and
 for(const script of [true,false]) test.describe(`administrator local configuration with script=${script}`,()=>{
   test.use({script,viewport:{width:390,height:900}});
   test('existing-key configuration remains with exact selection and retains inventory context',async({page,worker})=>{
-    await page.goto('/admin?view=setup&person=member&key=member-key&range=30d&q=member&page=2');
+    await page.goto('/admin?view=setup&person=member&key=member-key&q=member&page=2');
     await page.getByRole('button',{name:'已有密钥',exact:true}).click();
     await expect(page.locator('[data-sync-configuration="local-only"]')).toBeVisible();
     const current=new URL(page.url());
     expect(current.searchParams.get('view')).toBe('setup');
     expect(current.searchParams.get('task')).toBe(script ? null : 'sync-configuration');
-    expect(current.searchParams.get('range')).toBeNull();
     expect(current.searchParams.get('q')).toBe('member');
     expect(current.searchParams.get('page')).toBe('2');
     expect(current.searchParams.get('person')).toBe('member');

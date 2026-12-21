@@ -201,7 +201,7 @@ it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-u
   seedUser(f.db, {id: "viewer", email: "viewer@example.com", role});
   const token = await consoleCookie(f, "viewer@example.com");
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
-  const target = role === "admin" ? "/admin?view=people&person=viewer&range=30d&q=viewer%40example.com#credits" : "/admin?area=me&view=setup&key=missing-key#content";
+  const target = role === "admin" ? "/admin?view=people&person=viewer&q=viewer%40example.com#credits" : "/admin?area=me&view=setup&key=missing-key#content";
   const initial = await handleRequest(new Request(`${HOST}${target}`, {headers: {Accept: "text/html", Cookie: `__Host-agency-console=${token}`}}), f.env, f.ctx, f.deps);
   const login = new URL(initial.headers.get("Location")!);
   expect(login.pathname).toBe("/login");
@@ -266,7 +266,7 @@ it('binds delegated HTML to one-use state and authorizes the current human separ
   const operator = {actorKind:'admin_secret' as const,userId:null,email:null,role:null,requestId:'fixture-service'};
   const service = await commitServiceAccount(f.env,operator,'Build service',now);
   await commitServiceOwner(f.env,operator,service.id,{owner_user_id:'viewer',expected_revision:0},now);
-  const target = `/me/service-accounts/${service.id}?view=usage&range=30d#content`;
+  const target = `/me/service-accounts/${service.id}?view=usage#content`;
   const cookie = await consoleCookie(f,'viewer@example.com');
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
   const response = await handleRequest(new Request(`${HOST}${target}`,{headers:{Accept:'text/html',Cookie:`__Host-agency-console=${cookie}`}}),f.env,f.ctx,f.deps);
@@ -286,7 +286,7 @@ it('binds delegated HTML to one-use state and authorizes the current human separ
   expect((await callback(f,state)).headers.get('Location')).toBe(`${HOST}/login?error=expired`);
 });
 
-it.each(['/me/service-accounts/service?view=usage&range=all','/me/service-accounts/service?view=keys&range=30d'])('rejects invalid delegated HTML before login state: %s', async target => {
+it.each(['/me/service-accounts/service?view=usage&range=all','/me/service-accounts/service?view=keys'])('rejects invalid delegated HTML before login state: %s', async target => {
   const f = makeFixture();
   const response = await handleRequest(new Request(`${HOST}${target}`,{headers:{Accept:'text/html'}}),f.env,f.ctx,f.deps);
   expect(response.status).toBe(400); expect(response.headers.get('Location')).toBeNull();

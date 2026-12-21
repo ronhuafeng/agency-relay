@@ -7,6 +7,7 @@ import { Checkbox } from "./components/checkbox";
 import { Switch } from "./components/switch";
 import { RadioGroup, RadioGroupItem } from "./components/radio-group";
 import { useEnhanced } from "./use-enhanced";
+import { CAPABILITY_SOURCES, capabilitySourceLabel, isCapabilitySource, type CapabilitySource } from "../../auth/credential-policy";
 import { ConfirmationFallback, ReturnFields, confirmationAttributes, type Confirmation } from "./fields";
 import { isCreditPolicyMode, type SelectControl, type CreditPolicyControl, type CreditPolicyMode, type AddAccountControl, type CheckControl, type AccessChoiceControl, type MemberKeyFormModel } from "./models";
 
@@ -80,27 +81,19 @@ export function CreditPolicySwitch({control,onEnable}: {readonly control: Credit
 }
 export function AddAccountView({ control }: { readonly control: AddAccountControl }) {
   const enhanced = useEnhanced();
-  const [kind, setKind] = useState<"chatgpt" | "grok">("chatgpt");
+  const [kind, setKind] = useState<CapabilitySource>(CAPABILITY_SOURCES[0]!);
   return (
     <section className="workspace-section add-account" data-add-kind={enhanced ? kind : undefined}>
-      {enhanced ? <RadioGroup className="add-kind-group" value={kind} aria-label="连接类型" onValueChange={(value) => { if (value === "chatgpt" || value === "grok") setKind(value); }}>
-        <Label className="radix-check" htmlFor="add-chatgpt"><RadioGroupItem value="chatgpt" id="add-chatgpt" />ChatGPT</Label>
-        <Label className="radix-check" htmlFor="add-grok"><RadioGroupItem value="grok" id="add-grok" />Grok</Label>
+      {enhanced ? <RadioGroup className="add-kind-group" value={kind} aria-label="连接类型" onValueChange={(value) => { if (isCapabilitySource(value)) setKind(value); }}>
+        {CAPABILITY_SOURCES.map(source => <Label key={source} className="radix-check" htmlFor={`add-${source}`}><RadioGroupItem value={source} id={`add-${source}`} />{capabilitySourceLabel(source)}</Label>)}
       </RadioGroup> : <p className="caption">选择下面的连接类型，填写名称后添加。</p>}
-      <form className="board-form add-chatgpt" method="post" action="/admin/ui/credentials" aria-label="添加 ChatGPT 连接" autoComplete="off" data-dashboard-draft="credential">
-        {!enhanced ? <h3>ChatGPT</h3> : null}
+      {CAPABILITY_SOURCES.map(source => <form key={source} className={`board-form add-${source}`} method="post" action="/admin/ui/credentials" aria-label={`添加 ${capabilitySourceLabel(source)} 连接`} autoComplete="off" data-dashboard-draft="credential">
+        {!enhanced ? <h3>{capabilitySourceLabel(source)}</h3> : null}
         <ReturnFields query={control.query} page={control.page} />
-        <input type="hidden" name="capability_source" value="chatgpt" />
+        <input type="hidden" name="capability_source" value={source} />
         <Label>名称 <Input name="label" required autoComplete="off" placeholder="团队或负责人" /></Label>
         <Button type="submit">添加上游连接</Button>
-      </form>
-      <form className="board-form add-grok" method="post" action="/admin/ui/credentials" aria-label="添加 Grok 连接" autoComplete="off" data-dashboard-draft="credential">
-        {!enhanced ? <h3>Grok</h3> : null}
-        <ReturnFields query={control.query} page={control.page} />
-        <input type="hidden" name="capability_source" value="grok" />
-        <Label>名称 <Input name="label" required autoComplete="off" placeholder="团队或负责人" /></Label>
-        <Button type="submit">添加上游连接</Button>
-      </form>
+      </form>)}
     </section>
   );
 }

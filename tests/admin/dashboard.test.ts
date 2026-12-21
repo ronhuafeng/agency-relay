@@ -342,7 +342,7 @@ describe("Dashboard", () => {
     })).text();
     const setup = await render(`https://admin.example.test/admin?view=setup&person=${encodeURIComponent(person)}&key=expired-target`);
     expect(setup).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access#give-access"`);
-    const selected = await render(`https://admin.example.test/admin?view=people&range=30d&person=${encodeURIComponent(person)}&task=give-access`);
+    const selected = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&task=give-access`);
     expect(selected).toContain(`<input type="hidden" name="user_id" value="${person.replaceAll("&", "&amp;")}"/>`);
     expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access"`);
     expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}#keys`);
@@ -1312,7 +1312,7 @@ describe("Dashboard", () => {
     for (const view of ["usage"] as const) {
       const response = await adminDashboardResponse({
         env,
-        url: new URL(`https://admin.example.test/admin?view=${view}&range=30d`),
+        url: new URL(`https://admin.example.test/admin?view=${view}`),
         identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
         now: new Date("2026-07-28T12:00:00.000Z"),
         requestId: `req_all_${view}`,

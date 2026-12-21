@@ -29,7 +29,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | `integrations`, optional `installation`, `section` and `consent` | `readRuntimeMember` | Inspect service address, setup, recorded grants, transport and permission guidance. Retain the selected registration across navigation. Preserve revocation when access disappears. |
 | `credentials` | `readPersonalSubscriptions` | Manage personal ChatGPT credentials and their affected keys. |
 
-**Organization scope.** `GET /admin?view=…` uses [dashboard selection](../../src/console/dashboard.ts) and [loadDashboard](../../src/console/dashboard-data.ts). The person, key, credential, installation, task, filter, range, section and pagination belong to the URL when supported by the selected view.
+**Organization scope.** `GET /admin?view=…` uses [dashboard selection](../../src/console/dashboard.ts) and [loadDashboard](../../src/console/dashboard-data.ts). Each view accepts exactly the fields its row in the [page grammar](../../src/console/admin-location.ts) lists; the console writes every organization link from that grammar. A field the selected view does not accept is a malformed address (400), like an unknown or repeated field.
 
 | View | Server reads | Available decision |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | `P/keys/{key}/receipts` | Lookup by request identifier. This POST is a lookup. |
 | `/me/credentials/{connect,complete,cancel}`, `/me/credentials/{credential}/{reconnect,disconnect}` | Personal credential handoff and affected-key review. |
 | GET `/runtime/authorize`, GET and POST `/runtime/consent/{decision}` | [Client consent](../../src/runtime/authorization.ts) initiated externally. Review and allow or deny the exact client and service. |
-| `/me/ui/runtime-clients/{consent}/revoke` | Revoke the member's exact client authorization. |
+| `/me/ui/runtime-clients/{consent}/revoke` | Revoke the member's exact client authorization. [Runtime locations](../../src/console/runtime-location.ts) own this address and its matcher. |
 | `/runtime/feishu-user/{installation}/{connect,disconnect}`, GET `/runtime/feishu-user/callback`, GET `/runtime/feishu-user/{installation}/failed` | [Personal Feishu connection and recovery](../../src/runtime/connectors/lark-doc/user-routes.ts). |
 
 **Organization forms.** All suffixes below follow `POST /admin/ui/`. See [mutation dispatch](../../src/console/mutations.ts). A surface is `codex`, `grok` or `xai`. A credential's capability source is `chatgpt` or `grok`.

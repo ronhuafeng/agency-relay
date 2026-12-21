@@ -1,4 +1,5 @@
-import { inventoryUrl, DASHBOARD_PEOPLE_PAGE_SIZES } from "./href";
+import { inventoryUrl } from "./href";
+import { DASHBOARD_PEOPLE_PAGE_SIZES } from "../admin-location";
 import { Icon } from "./icon";
 import type { InventorySearchControl } from "./models";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink } from "./components/pagination";

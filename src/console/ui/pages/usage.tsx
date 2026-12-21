@@ -1,6 +1,8 @@
 import { UsageTrends, type UsageTrendsModel } from "../usage-trends";
 import { formatNumber, formatOperatorInstantOrDash, formatUsdColumn, formatUsageSeconds, personLabel, presentText } from "../../format";
 import { planLabels } from "../../plan-labels";
+import { PRODUCT_ACCESS } from "../../client-setup";
+import { surfaceSource } from "../../../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../../usage/types";
 import { UsageReport, type UsageGroup } from "../usage-report";
 import type { UsageFact, UsageRecord } from "../models";
@@ -26,13 +28,12 @@ export interface UsagePageModel {
 function formatRatioPercent(numerator: number, denominator: number): string {
   return denominator > 0 ? `${(numerator / denominator * 100).toFixed(1)}%` : "—";
 }
+/** The subscription authority a plan's usage is billed to: the credential provider that
+ * serves its surface, except xAI's explicit shared-team authority. */
 function service(plan: string): {authority: string; label: string} {
-  switch (planLabels(plan).clientLabel) {
-    case "Codex": return {authority: "chatgpt", label: "Codex"};
-    case "Grok": return {authority: "grok", label: "Grok"};
-    case "xAI API": return {authority: "xai", label: "xAI API"};
-    case "Client": return {authority: "unattributed", label: "来源未记录"};
-  }
+  const {profile, clientLabel} = planLabels(plan);
+  if (!profile) return {authority: "unattributed", label: "来源未记录"};
+  return {authority: profile === "xai" ? "xai" : surfaceSource(PRODUCT_ACCESS[profile].grant), label: clientLabel};
 }
 type UsageRow = UsageSummaryRow | MediaUsageSummaryRow;
 

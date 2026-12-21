@@ -2,13 +2,14 @@ import { retainConsoleActor, endConsoleRuntime, recordConsoleOutcome } from "./a
 import type { TaskController } from "./navigation";
 import type { WriteScope } from "./mutations";
 import { consoleLoginTarget, consoleReturnTarget } from "../return-target";
+import { runtimeClientRevokeCommand } from "../runtime-location";
 
 type Control = HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 function isControl(value: Element): value is Control {
   return value instanceof HTMLButtonElement || value instanceof HTMLInputElement || value instanceof HTMLSelectElement || value instanceof HTMLTextAreaElement;
 }
 function owns(form: HTMLFormElement, action: URL): boolean {
-  return !form.matches("[data-local-config-sync]") && (action.pathname.startsWith("/admin/ui/") || /^\/me\/ui\/runtime-clients\/[a-f0-9-]{36}\/revoke$/.test(action.pathname));
+  return !form.matches("[data-local-config-sync]") && (action.pathname.startsWith("/admin/ui/") || runtimeClientRevokeCommand(action.pathname) !== null);
 }
 function ownedForm(form: HTMLFormElement): boolean {
   const action = new URL(form.getAttribute("action") ?? "", location.href);

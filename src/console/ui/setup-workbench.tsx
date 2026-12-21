@@ -12,6 +12,7 @@ import { TaskClose } from "./task-workspace";
 import { SetupFileTargetView, SetupTemplate, type SetupFileTarget } from "./setup-files";
 import { ConfigurationInstructions } from "./configuration-instructions";
 import { useEnhanced } from "./use-enhanced";
+import type { ProductAccessId } from "../client-setup";
 
 interface SetupVerification {
   readonly client: string;
@@ -44,12 +45,13 @@ export interface SetupWorkbenchKey {
 }
 export interface SetupWorkbenchControl {
   readonly id: string;
-  readonly initialClient?: "codex" | "grok" | "xai";
+  readonly initialClient?: ProductAccessId;
   readonly localFiles: readonly SetupFileTarget[];
   readonly existing?:boolean;
   readonly selected?: SetupWorkbenchKey;
   readonly initialMode?: "held";
-  readonly recovery?: { readonly keys: string; readonly credits: string };
+  /** Personal recovery pages: keys, credits and a new key for each client. */
+  readonly recovery?: { readonly keys: string; readonly credits: string; readonly newKey: Readonly<Record<ProductAccessId, string>> };
 }
 
 /** One client choice owns the destination, public template and local download. */
@@ -136,7 +138,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     </form>
     {control.recovery && !key && !control.existing && activeFile ? <div className="setup-new-key">
       <div><h2>还没有密钥？</h2><p>创建后可以同时保存密钥和配置文件。</p></div>
-      <Button asChild variant="outline"><a href={`${control.recovery.keys}&client=${activeFile.client}#member-key-form`}>为 {activeFile.clientLabel} 创建密钥</a></Button>
+      <Button asChild variant="outline"><a href={`${control.recovery.newKey[activeFile.client as ProductAccessId]}#member-key-form`}>为 {activeFile.clientLabel} 创建密钥</a></Button>
     </div> : null}
   </>;
   return <Card className="setup-config-card setup-workbench" id="sync-configuration" tabIndex={-1} data-task-help="configuration" data-setup-selected-key={key?.id} data-sync-configuration={!key || mode === "held" ? "local-only" : undefined} data-configuration-mode={mode}>

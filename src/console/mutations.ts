@@ -3,7 +3,6 @@ import {consoleDocument} from "./console-shell";
 import {RuntimeToolsReview} from "./ui/pages/runtime";
 import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
 import {readRuntimeInstallation} from "../runtime/installations";
-import {runtimeAdminHref} from "./runtime-location";
 import { setXaiAccess } from "../auth/xai-access";
 import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, capabilitySourceField } from "../control/input";
 import { tokenAuthority } from "../auth/token-authority-stub";
@@ -22,7 +21,7 @@ import { commitCredentialDefault, migrateCredentialBindings, disconnectCredentia
 import { sharedCredentialSource } from "../auth/credentials";
 import { adminDashboardResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import type { DashboardViewKey } from "./admin-location";
+import type { AdminQuery, DashboardViewKey } from "./admin-location";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
 import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
@@ -33,7 +32,7 @@ import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_IDS, CREDIT_SURFACE_PATTERN, isCreditSurfaceId, commitOrganizationCreditDefaults, surfaceGrantForCreditId, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
-import { adminHref, credentialHref } from "./ui/href";
+import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "./ui/href";
 
 export async function routeDashboardUiMutation(
   request: Request,
@@ -505,60 +504,49 @@ async function dashboardAfterMutation(
   credentialPage?: string
 ): Promise<Response> {
   const view = MUTATION_RESULT_VIEW[flash.kind];
-  const pageUrl = new URL(url.origin);
-  pageUrl.pathname = "/admin";
-  pageUrl.searchParams.set("view", view);
-  if(flash.kind==="runtime_changed"||flash.kind==="runtime_error")pageUrl.search=new URL(flash.return_url,url).search;
+  const now = new Date(requestContext.startedAt);
+  // The result page is a location the console writes, or a validated return the form submitted.
+  let page = adminHref(view);
+  if (flash.kind === "runtime_changed" || flash.kind === "runtime_error") page = `/admin${new URL(flash.return_url, url).search}`;
   if (view === "credentials") {
     const credential = dashboardCredentialForMutation(flash);
-    if (credential) pageUrl.searchParams.set("credential", credential);
-    if (credentialSearch && credentialSearch.length <= 256 && !/[\u0000-\u001f\u007f]/.test(credentialSearch)) pageUrl.searchParams.set("q", credentialSearch.trim());
-    if (credential && credentialPage && isDashboardPageToken(credentialPage)) pageUrl.searchParams.set("page", credentialPage);
+    const search = credentialSearch && credentialSearch.length <= 256 && !/[\u0000-\u001f\u007f]/.test(credentialSearch) ? credentialSearch.trim() : "";
+    page = adminHref("credentials", {credential, q: search || null, page: credential && credentialPage && isDashboardPageToken(credentialPage) ? credentialPage : null});
   }
   if (view === "people") {
     const person = "user_id" in flash ? flash.user_id : url.searchParams.get("person");
-    if (person) pageUrl.searchParams.set("person", person);
-    if (flash.kind === "user_create_error") pageUrl.searchParams.set("task", "add-person");
-    if (flash.kind === "service_error" && flash.action === "create") pageUrl.searchParams.set("task", "add-service");
+    page = adminHref("people", {person: person || null,
+      task: flash.kind === "user_create_error" ? "add-person" : flash.kind === "service_error" && flash.action === "create" ? "add-service" : null});
     if (["xai_access", "xai_access_error", "credit_policy", "user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
-      const destination = dashboardPersonReturnUrl(keyReturn, url, flash.user_id, new Date(requestContext.startedAt));
-      if (destination) { pageUrl.pathname = destination.pathname; pageUrl.search = destination.search; }
+      const destination = dashboardPersonReturnUrl(keyReturn, url, flash.user_id, now);
+      if (destination) page = `${destination.pathname}${destination.search}`;
     }
     if (flash.kind === "key_replacement_error") {
       const action = new URL(url);
       action.searchParams.set("person", flash.user_id);
-      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, new Date(requestContext.startedAt))
-        ?? dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, new Date(requestContext.startedAt), "setup");
-      if (destination) pageUrl.search = destination.search;
-      else pageUrl.searchParams.set("key", flash.key_id);
+      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, now)
+        ?? dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, now, "setup");
+      page = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.key_id});
     }
     if (flash.kind === "credential_binding" || flash.kind === "key_revoked") {
-      const destination = dashboardKeyReturnUrl(keyReturn ?? null, url, flash.key_id, new Date(requestContext.startedAt));
-      if (destination) pageUrl.search = destination.search;
+      const destination = dashboardKeyReturnUrl(keyReturn ?? null, url, flash.key_id, now);
+      if (destination) page = `/admin${destination.search}`;
     }
-  }
-  if (flash.kind === "key_replacement_created") {
-    const action = new URL(url);
-    action.searchParams.set("person", flash.user_id);
-    const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, new Date(requestContext.startedAt));
-    const setupDestination = destination ? null : dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, new Date(requestContext.startedAt), "setup");
-    if (setupDestination) {
-      for (const field of ["q", "page"]) {
-        const value = setupDestination.searchParams.get(field);
-        if (value) pageUrl.searchParams.set(field, value);
-      }
-    }
-    const previous = destination ?? new URL(adminHref("people", {person: flash.user_id, key: flash.previous_key_id}), url);
-    previous.pathname = "/admin";
-    flash = { ...flash, previous_key_url: `${previous.pathname}${previous.search}` };
-    previous.searchParams.delete("key");
-    previous.hash = "keys";
-    flash = { ...flash, return_url: `${previous.pathname}${previous.search}${previous.hash}` };
   }
   if (flash.kind === "key_created" || flash.kind === "key_replacement_created") {
-    pageUrl.searchParams.set("person", flash.user_id);
-    pageUrl.searchParams.set("key", flash.key_id);
+    let search: Pick<AdminQuery, "q" | "page"> = {};
+    if (flash.kind === "key_replacement_created") {
+      const action = new URL(url);
+      action.searchParams.set("person", flash.user_id);
+      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, now);
+      const setupDestination = destination ? null : dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, now, "setup");
+      if (setupDestination) search = {q: setupDestination.searchParams.get("q") || undefined, page: setupDestination.searchParams.get("page") || undefined};
+      const previous = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.previous_key_id});
+      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null}, "keys") };
+    }
+    page = adminHref("setup", {person: flash.user_id, key: flash.key_id, ...search});
   }
+  const pageUrl = new URL(page, url.origin);
   const response = await adminDashboardResponse({
     env,
     url: pageUrl,
