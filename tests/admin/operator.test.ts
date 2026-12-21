@@ -1135,12 +1135,6 @@ describe("admin pages, credentials, and audit", () => {
     expect(credentials.status).toBe(200);
     expect(credentials.headers.get("Cache-Control")).toBe("no-store");
 
-    const mutation = await handleRequest(new Request("https://admin.example.test/admin/request-audit/cleanup", {
-      method: "POST",
-      headers
-    }), fixture.env, fixture.ctx, fixture.deps);
-    expect([403, 404]).toContain(mutation.status);
-
     const apiAdmin = await handleRequest(new Request("https://api.trustedtunnel.app/admin/usage", { headers }), fixture.env, fixture.ctx, fixture.deps);
     expect(apiAdmin.status).toBe(403);
     await expect(apiAdmin.json()).resolves.toMatchObject({ error: { code: "admin_auth_required" } });

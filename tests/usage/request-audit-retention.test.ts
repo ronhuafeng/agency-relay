@@ -1,48 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { IDENTITY_VERSION_CRON } from "../../src/plans/identity-version";
-import { handleRequest, handleScheduled } from "../../src/router";
+import { handleScheduled } from "../../src/router";
+import { requestAuditRetentionDays } from "../../src/usage/queries";
 import { scheduledCrons } from "../support/scheduled-crons";
-import { admin, makeFixture } from "../router/fixture";
+import { makeFixture } from "../router/fixture";
 
 describe("request_audit retention", () => {
-  it("does not execute CLI mutations on the dashboard hostname", async () => {
-    const fixture = makeFixture();
-    fixture.db.seedAudits({ id: "old", user_id: "usr_old", status: "ok", created_at: "2026-05-01T00:00:00.000Z" });
-    const response = await handleRequest(new Request("https://admin.example.test/admin/request-audit/cleanup", {
-      method: "POST",
-      headers: { Authorization: "Bearer admin-secret" }
-    }), fixture.env, fixture.ctx, fixture.deps);
-
-    expect(response.status).toBe(404);
-    expect(fixture.db.audit.map((row) => row.id)).toEqual(["old"]);
-  });
-
-  it("cleans up old request_audit rows without deleting usage_daily", async () => {
-    const fixture = makeFixture({ env: { REQUEST_AUDIT_RETENTION_DAYS: "30" } });
-    fixture.db.seedAudits(
-      { id: "old", user_id: "usr_old", status: "ok", created_at: "2026-05-01T00:00:00.000Z" },
-      { id: "fresh", user_id: "usr_new", status: "ok", created_at: "2026-06-01T00:00:00.000Z" }
-    );
-    fixture.db.seedUsage({
-      user_id: "usr_old",
-      day: "2026-05-01",
-      plan_id: "codex.responses",
-      response_model: "N/A",
-      requests: 10
-    });
-
-    const cleanup = await admin(fixture, "https://api.trustedtunnel.app/admin/request-audit/cleanup", { method: "POST" });
-    expect(cleanup.status).toBe(200);
-    await expect(cleanup.json()).resolves.toEqual({
-      deleted: 1,
-      retention_days: 30,
-      cutoff: "2026-05-25T00:00:00.000Z"
-    });
-    expect(fixture.db.audit.map((row) => row.id)).toEqual(["fresh"]);
-    expect(fixture.db.usageDaily.get("usr_old:2026-05-01:codex.responses:N/A")).toMatchObject({ requests: 10 });
-  });
-
-  it("runs scheduled request_audit cleanup with the admin retention logic", async () => {
+  it("deletes expired request_audit and video_jobs rows on the retention cron without deleting usage_daily", async () => {
     const fixture = makeFixture({ env: { REQUEST_AUDIT_RETENTION_DAYS: "10" } });
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
@@ -84,15 +48,10 @@ describe("request_audit retention", () => {
 
   it.each([undefined, "0", "30days", "3651"])(
     "rejects invalid request audit retention config %j",
-    async (retentionDays) => {
-      const fixture = makeFixture({
-        env: { REQUEST_AUDIT_RETENTION_DAYS: retentionDays } as Partial<Env>
-      });
-      const cleanup = await admin(fixture, "https://api.trustedtunnel.app/admin/request-audit/cleanup", { method: "POST" });
-      expect(cleanup.status).toBe(500);
-      await expect(cleanup.json()).resolves.toMatchObject({
-        error: { code: "invalid_request_audit_retention_days" }
-      });
+    (retentionDays) => {
+      let rejected: unknown;
+      try { requestAuditRetentionDays(retentionDays as string); } catch (error) { rejected = error; }
+      expect(rejected).toMatchObject({ status: 500, code: "invalid_request_audit_retention_days" });
     }
   );
 });
