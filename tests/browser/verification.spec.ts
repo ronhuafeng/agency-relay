@@ -1,26 +1,112 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
+
+/** One stubbed read of /me/verification; `state` is read on every request so a test can change it. */
+interface Stub {
+  egress: "proxy" | "direct";
+  revision: string;
+  outcome: string;
+  origins: unknown[];
+}
+const route = { path: "/v1/models", grant: "surface:codex", aliases: [], scenario: "codex.models", reason: null };
+const mcp = { path: "/v1/mcp", grant: "surface:codex", aliases: [], scenario: "codex.models", reason: null };
+const evidence = {
+  upstream: "chatgpt",
+  connection: "a",
+  generation: "1",
+  started: 1,
+  finished: 2,
+  status: 200,
+  colo: "MRS",
+};
+async function stub(page: Page, state: Stub) {
+  await page.route("**/me/verification", (r) =>
+    r.fulfill({
+      json: {
+        origins: state.origins,
+        choices: ["a", "b"].map((connection) => ({
+          connection,
+          label: connection,
+          grant: route.grant,
+          generation: "1",
+          kind: "personal",
+        })),
+        items: [
+          { id: "codex.models", label: "目录", ref: "GET /models", route: { ...route, revision: state.revision } },
+          { id: "codex.mcp#initialize", label: "MCP", ref: "POST /mcp initialize", route: { ...mcp, revision: "1" } },
+          { id: "codex.mcp#tools/list", label: "MCP", ref: "POST /mcp tools/list", route: { ...mcp, revision: "1" } },
+        ].map((item) => ({ ...item, upstream: "chatgpt", egress: state.egress })),
+        history: [
+          { ...evidence, operation: "codex.models", egress: "proxy", revision: state.revision, outcome: state.outcome },
+          { ...evidence, operation: "codex.models", egress: "proxy", revision: "1", outcome: "success" },
+          { ...evidence, operation: "codex.mcp#initialize", egress: "proxy", revision: "1", outcome: "success" },
+        ],
+      },
+    }),
+  );
+}
+const item = (page: Page, id: string) => page.locator(`[data-verification-item="${id}"]`);
 
 test("route panel reads without testing and cancels an untested switch", async ({ page, worker }) => {
   worker.seedAdminLayouts();
   await page.goto("/admin?view=routes");
-  await page.getByText("出口测试与接口验证", { exact: true }).first().click();
-  await expect(page.getByText("切换到直连", { exact: true })).toBeVisible();
-  await page.getByText("切换到直连", { exact: true }).click();
+  const panel = page.locator('[data-verification-panel="chatgpt"]');
+  await panel.locator(":scope > summary").click();
+  const origin = panel.locator("[data-origin-egress]");
+  await expect(origin).toHaveAttribute("data-egress-settled", "default");
+  const current = await origin.getAttribute("data-origin-egress");
+  const other = current === "proxy" ? "直连" : "代理";
+  const switchButton = panel.getByRole("button", { name: "切换到" + other });
+  await switchButton.click();
   const confirm = page.getByRole("group", { name: "确认操作" });
   await expect(confirm).toContainText("尚无记录");
-  await expect(confirm.getByText("取消")).toBeFocused();
-  await confirm.getByText("取消").click();
-  await expect(page.getByText("切换到直连", { exact: true })).toBeFocused();
+  await expect(confirm.getByRole("button", { name: "取消" })).toBeFocused();
+  await confirm.getByRole("button", { name: "取消" }).click();
+  await expect(switchButton).toBeFocused();
   expect(worker.requests.filter((r) => r.path === "/me/verification").map((r) => r.method)).toEqual(["GET"]);
+});
+
+test("route panel shows when a stored switch reaches every request and scoped group coverage", async ({ page }) => {
+  const state: Stub = {
+    egress: "proxy",
+    revision: "1",
+    outcome: "success",
+    origins: [{ id: "chatgpt", seq: 1, egress: "proxy", settledAt: Date.now() + 600000, traffic: [] }],
+  };
+  await stub(page, state);
+  await page.goto("/admin?view=routes");
+  const panel = page.locator('[data-verification-panel="chatgpt"]');
+  await panel.locator(":scope > summary").click();
+  await expect(panel.locator("[data-origin-egress]")).toHaveAttribute("data-egress-settled", "pending");
+  await panel.getByLabel("验证连接").selectOption({ index: 1 });
+  // A successful MCP initialize leaves the group's other method unverified.
+  await expect(item(page, "codex.mcp#initialize")).toHaveAttribute("data-verification-state", "verified");
+  await expect(item(page, "codex.mcp#tools/list")).toHaveAttribute("data-verification-state", "unverified");
+  await expect(item(page, "codex.mcp#tools/list").locator("summary")).toHaveAttribute("data-group-verified", "1");
+  // The success was proven through the proxy: once the origin goes direct it is history, not current.
+  state.egress = "direct";
+  state.origins = [{ id: "chatgpt", seq: 2, egress: "direct", settledAt: Date.now() - 1000, traffic: [] }];
+  await panel.getByRole("button", { name: "刷新记录" }).click();
+  await expect(panel.locator("[data-origin-egress]")).toHaveAttribute("data-egress-settled", "settled");
+  await expect(item(page, "codex.models")).toHaveAttribute("data-verification-state", "unverified");
+  await expect(item(page, "codex.mcp#initialize")).toHaveAttribute("data-verification-state", "unverified");
+  await expect(item(page, "codex.mcp#tools/list").locator("summary")).toHaveAttribute("data-group-verified", "0");
+  await item(page, "codex.models").locator("summary").click();
+  await expect(item(page, "codex.models").locator("[data-verification-history]")).toHaveAttribute(
+    "data-verification-history",
+    "proxy",
+  );
 });
 
 test.describe("member verification", () => {
   test.use({ identity: "member", viewport: { width: 390, height: 850 } });
   test("catalog and server keep privileged controls out", async ({ page }) => {
     await page.goto("/admin?area=me&view=home");
-    await page.getByText("逐项验证 API", { exact: true }).click();
+    await page.locator('[data-verification-panel="catalog"] > summary').click();
     await page.getByLabel("筛选接口").fill("/api/pull");
-    await expect(page.getByText(/Ollama · 尚未接入/)).toBeVisible();
+    const missing = page.locator('[data-route-implemented="false"]');
+    await expect(missing).toHaveCount(1);
+    await expect(missing).toContainText("Ollama");
     await expect(page.getByRole("button", { name: "立即验证" })).toHaveCount(0);
     expect(
       await page.evaluate(
@@ -35,76 +121,39 @@ test.describe("member verification", () => {
       ),
     ).toBe(403);
   });
-  test("same operation has separate current and historical proof", async ({ page }) => {
-    const route = {
-      path: "/v1/models",
-      grant: "surface:codex",
-      aliases: [],
-      scenario: "codex.models",
-      revision: "1",
-    };
-    const row = {
-      operation: "codex.models",
-      upstream: "chatgpt",
-      egress: "proxy",
-      connection: "a",
-      generation: "1",
-      revision: "1",
-      started: 1,
-      finished: 2,
-      status: 200,
-      colo: "MRS",
-      outcome: "success",
-    };
-    let outcome = "running";
-    let revision = "1";
-    await page.route("**/me/verification", (r) =>
-      r.fulfill({
-        json: {
-          origins: [],
-          choices: ["a", "b"].map((connection) => ({
-            connection,
-            label: connection,
-            grant: route.grant,
-            generation: "1",
-            kind: "personal",
-          })),
-          items: [
-            {
-              id: row.operation,
-              label: "目录",
-              upstream: row.upstream,
-              egress: row.egress,
-              ref: "GET /models",
-              route: { ...route, revision },
-            },
-          ],
-          history: [{ ...row, outcome }, row],
-        },
-      }),
-    );
+  test("each connection and operation keeps its own current and historical proof", async ({ page }) => {
+    const state: Stub = { egress: "proxy", revision: "1", outcome: "running", origins: [] };
+    await stub(page, state);
     await page.goto("/admin?area=me&view=home");
-    await page.getByText("逐项验证 API", { exact: true }).click();
-    const item = page.locator("#verification-root .capability-paths summary");
-    await expect(item).toContainText("需要条件");
+    await page.locator('[data-verification-panel="catalog"] > summary').click();
+    const models = item(page, "codex.models");
+    await expect(models).toHaveAttribute("data-verification-state", "conditions");
     const select = page.getByLabel("验证连接");
     await select.selectOption({ index: 1 });
-    await expect(item).toContainText("验证中");
-    for (const [result, state] of [
-      ["invalid", "验证未通过"],
-      ["success", "已验证"],
-    ]) {
-      outcome = result!;
-      await page.getByText("刷新记录").click();
-      await expect(item).toContainText(state!);
+    await expect(models).toHaveAttribute("data-verification-state", "running");
+    for (const [result, code] of [
+      ["invalid", "failed"],
+      ["success", "verified"],
+    ] as const) {
+      state.outcome = result;
+      await page.getByRole("button", { name: "刷新记录" }).click();
+      await expect(models).toHaveAttribute("data-verification-state", code);
     }
+    // Mixed outcomes in one group: initialize verified, tools/list untested.
+    await expect(item(page, "codex.mcp#initialize")).toHaveAttribute("data-verification-state", "verified");
+    await expect(item(page, "codex.mcp#tools/list")).toHaveAttribute("data-verification-state", "unverified");
+    const group = item(page, "codex.mcp#tools/list").locator("summary");
+    await expect(group).toHaveAttribute("data-group-total", "2");
+    await expect(group).toHaveAttribute("data-group-verified", "1");
+    // Another connection carries over nothing.
     await select.selectOption({ index: 2 });
-    await expect(item).toContainText("未验证");
+    await expect(models).toHaveAttribute("data-verification-state", "unverified");
+    await expect(item(page, "codex.mcp#initialize")).toHaveAttribute("data-verification-state", "unverified");
     await select.selectOption({ index: 1 });
-    revision = "2";
-    await page.getByText("刷新记录").click();
-    await expect(item).toContainText("未验证");
-    await item.click();
-    await expect(page.getByText(/历史记录 · 代理/)).toBeVisible();
+    state.revision = "2";
+    await page.getByRole("button", { name: "刷新记录" }).click();
+    await expect(models).toHaveAttribute("data-verification-state", "unverified");
+    await models.locator("summary").click();
+    await expect(models.locator("[data-verification-history]")).toHaveAttribute("data-verification-history", "proxy");
   });
 });
