@@ -1,3 +1,4 @@
+import { consoleWritesBlocked } from "./mutations";
 let listeners: AbortController | null = null;
 
 function inventory(): HTMLElement | null {
@@ -7,7 +8,7 @@ function inventory(): HTMLElement | null {
 function locked(root: HTMLElement): boolean {
   const main = root.closest<HTMLElement>("main");
   return document.documentElement.hasAttribute("data-console-authority-pending")
-    || main?.dataset.mutationPending === "true" || main?.dataset.memberMutationBlocked === "true"
+    || main?.dataset.mutationPending === "true" || consoleWritesBlocked()
     || main?.getAttribute("aria-busy") === "true"
     || Boolean(main?.querySelector('form[aria-busy="true"],[data-one-time-key]'));
 }

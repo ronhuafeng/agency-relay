@@ -267,11 +267,11 @@ test('pending or unknown native Back can be dismissed or accepted without replay
     await expect(page.locator('main')).toHaveAttribute('data-console-outcome','unknown');
     await expect(page.getByRole('switch', {name:/启用账号/})).toBeDisabled();
     if (pending) {
-      await expect(page.locator('main')).not.toHaveAttribute('data-dashboard-mutation-blocked','true');
+      await expect(page.locator('main')).not.toHaveAttribute('data-console-writes-blocked');
       await expect(page.locator('[data-dashboard-notice]')).toHaveAttribute('data-state','pending');
     } else {
       await expect(page.locator('main')).toHaveAttribute('data-mutation-pending','false');
-      await expect(page.locator('main')).toHaveAttribute('data-dashboard-mutation-blocked','true');
+      await expect(page.locator('main')).toHaveAttribute('data-console-writes-blocked');
       await expect(page.locator('[data-dashboard-notice]')).toContainText('操作结果尚未确认');
       await expect(page.getByRole('link', {name:'查看当前状态'})).toBeVisible();
     }

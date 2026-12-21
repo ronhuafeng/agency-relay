@@ -98,7 +98,7 @@ it.each(["pending","unknown","authority"])("keeps %s state visible instead of ch
   document.body.innerHTML=page("/admin?area=me&view=keys","first");initializeMemberKeyRows(document);
   const main=get<HTMLElement>("main");
   if(state==="pending")get<HTMLFormElement>('[data-key-detail="first"] form').setAttribute("aria-busy","true");
-  if(state==="unknown")main.dataset.memberMutationBlocked="true";
+  if(state==="unknown")main.setAttribute("data-console-writes-blocked","");
   if(state==="authority")document.documentElement.setAttribute("data-console-authority-pending","");
   try {
     toggle("second").click();get<HTMLAnchorElement>('[data-member-key-close="first"]').click();get<HTMLAnchorElement>("[data-member-create-toggle]").click();
@@ -111,7 +111,7 @@ it.each(["pending","unknown","authority"])("keeps %s state visible instead of ch
 it("uses the current delegated scope after a mutation replaces main",()=>{
   const collection="/me/service-accounts/nightly?view=keys";
   history.replaceState(null,"",collection);document.body.innerHTML=page(collection,"first");initializeMemberKeyRows(document);
-  const previous=get<HTMLElement>("main");previous.dataset.memberMutationBlocked="true";
+  const previous=get<HTMLElement>("main");previous.setAttribute("data-console-writes-blocked","");
   const next=document.createElement("div");next.innerHTML=page(collection,"second");previous.replaceWith(next.firstElementChild!);
   initializeMemberKeyRows(document);toggle("first").click();
   expect(row("first").hidden).toBe(false);expect(row("second").hidden).toBe(true);

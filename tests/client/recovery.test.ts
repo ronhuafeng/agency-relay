@@ -282,7 +282,7 @@ it.each([
 
 it.each(['member', 'dashboard'])('retains an already unknown %s submission when the next authority read fails', async area => {
   const main = document.querySelector<HTMLElement>('main')!;
-  main.dataset[area === 'member' ? 'memberMutationBlocked' : 'dashboardMutationBlocked'] = 'true';
+  main.setAttribute('data-console-writes-blocked', '');
   main.querySelector('[data-one-time-key]')?.remove();
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('unavailable')));
   stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));

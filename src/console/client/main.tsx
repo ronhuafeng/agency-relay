@@ -9,7 +9,7 @@ import { createTaskController } from "./navigation";
 import { initializeBackgroundRefresh } from "./background-refresh";
 import { initializeCredentialStatus } from "./credential-status";
 import { initializeCredentialWorkspace } from "./credential-workspace";
-import { initializeMutations } from "./mutations";
+import { consoleWritesBlocked, initializeMutations } from "./mutations";
 import { organizationWrites } from "./organization-writes";
 import { memberWrites } from "./member-writes";
 import { initializeMemberKeyRows, disposeMemberKeyRows } from "./member-key-rows";
@@ -67,7 +67,7 @@ function ConfirmDialog() {
       const form = event.target;
       if (!(form instanceof HTMLFormElement) || !form.matches("form[data-confirmation]")) return;
       if (document.documentElement.hasAttribute("data-console-authority-pending")
-        || document.querySelector('main[data-mutation-pending="true"],main form[aria-busy="true"],main[data-member-mutation-blocked="true"],main[data-dashboard-mutation-blocked="true"]')) {
+        || consoleWritesBlocked() || document.querySelector('main[data-mutation-pending="true"],main form[aria-busy="true"]')) {
         delete form.dataset.confirmed;
         event.preventDefault(); event.stopImmediatePropagation(); return;
       }

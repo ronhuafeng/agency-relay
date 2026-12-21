@@ -83,8 +83,8 @@ it("blocks obsolete refresh submissions even if another control enables the butt
 });
 it("a metadata read cannot unlock an uncertain document mutation", async () => {
   fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); stop = initializeCredentialStatus(); await settle();
-  element("main", HTMLElement).dataset.dashboardMutationBlocked = "true"; connection().message("connected"); await settle();
-  expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(true); expect(element("main", HTMLElement).dataset.dashboardMutationBlocked).toBe("true");
+  element("main", HTMLElement).setAttribute("data-console-writes-blocked", ""); connection().message("connected"); await settle();
+  expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(true); expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true);
 });
 it("offers a current exact GET when a restored connection needs controls that the old detail did not render", async () => {
   element("#detail", HTMLElement).dataset.mgmtState = "reauth_required";

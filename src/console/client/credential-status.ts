@@ -1,3 +1,4 @@
+import { consoleWritesBlocked } from "./mutations";
 import { AUTH_MANAGEMENT_STATES, type AuthManagementState, type StatusTone } from "../auth-management";
 import { formatOperatorInstant } from "../format";
 import { consoleErrorCode } from "../ui/messages";
@@ -73,7 +74,7 @@ export function initializeCredentialStatus(): () => void {
         if (blocked) {
           if (!button.disabled) disabledByStatus.add(button);
           button.disabled = true;
-        } else if (disabledByStatus.has(button) && !document.querySelector('main[data-dashboard-mutation-blocked="true"]')) {
+        } else if (disabledByStatus.has(button) && !consoleWritesBlocked()) {
           button.disabled = false;
           disabledByStatus.delete(button);
         }

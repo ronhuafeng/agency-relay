@@ -1,6 +1,14 @@
 import { consoleDenialReason, recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
 import { consoleErrorCode, readConsoleRejection } from "../ui/messages";
 
+const BLOCKED = "data-console-writes-blocked";
+
+/** A previous write's outcome is not known to this document: no console write and no
+ * background replace proceeds until a fresh read replaces it. Fails closed. */
+export function consoleWritesBlocked(): boolean {
+  return document.querySelector(`main[${BLOCKED}]`) !== null;
+}
+
 /** What one console scope's write controller shares with its forms. */
 export interface WriteContext {
   readonly signal: AbortSignal;
@@ -8,6 +16,8 @@ export interface WriteContext {
   isDisposed(): boolean;
   /** Keeps this form from submitting again until a fresh read replaces the document. */
   block(form: HTMLFormElement): void;
+  /** Blocks every console write and background replace until a fresh read replaces the document. */
+  blockDocument(): void;
 }
 
 /** One submission, from pending feedback to a known or unknown outcome. */
@@ -23,8 +33,8 @@ export interface WriteAttempt {
 /** The result documents and feedback of one console scope. */
 export interface WriteScope {
   owns(form: HTMLFormElement, action: URL): boolean;
-  /** The document is blocked: a previous result is unknown or authority is being checked. */
-  blocked(): boolean;
+  /** Writes of this scope wait for something other than an unknown result, such as an authority check. */
+  blocked?(): boolean;
   /** Statuses whose JSON explanation is a definite rejection rather than an unknown result. */
   readonly rejections: readonly number[];
   install?(context: WriteContext): void;
@@ -41,7 +51,8 @@ export function initializeMutations(scope: WriteScope): () => void {
   let pending: AbortController | null = null;
   const blocked = new WeakSet<HTMLFormElement>();
   const listeners = new AbortController(); const signal = listeners.signal;
-  const context: WriteContext = {signal, isPending: () => pending !== null, isDisposed: () => disposed, block: form => {blocked.add(form);}};
+  const context: WriteContext = {signal, isPending: () => pending !== null, isDisposed: () => disposed, block: form => {blocked.add(form);},
+    blockDocument: () => { document.querySelector<HTMLElement>("main#content")?.setAttribute(BLOCKED, ""); }};
   const writable = (target: EventTarget | null): HTMLFormElement | null => {
     if (!(target instanceof HTMLFormElement) || target.method !== "post") return null;
     // A protocol field named "action" can shadow HTMLFormElement.action.
@@ -50,7 +61,7 @@ export function initializeMutations(scope: WriteScope): () => void {
   };
   document.addEventListener("submit", event => {
     const form = writable(event.target);
-    if (form && (pending || blocked.has(form) || scope.blocked())) { event.preventDefault(); event.stopImmediatePropagation(); }
+    if (form && (pending || blocked.has(form) || consoleWritesBlocked() || scope.blocked?.())) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, {capture: true, signal});
   scope.install?.(context);
   const submit = async (form: HTMLFormElement, submitter: HTMLElement | null, body: URLSearchParams): Promise<void> => {

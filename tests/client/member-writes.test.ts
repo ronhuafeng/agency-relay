@@ -22,7 +22,7 @@ describe("member mutation outcomes", () => {
     vi.stubGlobal("fetch", fetch); dispose = initializeMutations(memberWrites());
     const form = element("form",HTMLFormElement); submit(form);
     reject(failure === "navigation abort" ? new DOMException("Navigation interrupted transport", "AbortError") : new Error("Response lost"));
-    await vi.waitFor(() => expect(element("main",HTMLElement).dataset.memberMutationBlocked).toBe("true"));
+    await vi.waitFor(() => expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true));
     expect(form.hasAttribute("aria-busy")).toBe(false);
     expect(element("main",HTMLElement).dataset.consoleOutcome).toBe("unknown");
     const leaving = new Event("beforeunload", {cancelable:true}); window.dispatchEvent(leaving);
@@ -67,7 +67,7 @@ describe("member mutation outcomes", () => {
     fetch.mockRejectedValue(new Error("lost"));
     vi.stubGlobal("fetch", fetch); dispose = initializeMutations(memberWrites()); submit(form);
     await vi.waitFor(() => expect(element("[data-member-feedback]", HTMLElement).textContent).toContain("不要重复提交")); const count = fetch.mock.calls.length; submit(form); expect(fetch).toHaveBeenCalledTimes(count); expect(element('button[type=submit]', HTMLButtonElement).disabled).toBe(true);
-    expect(element("main",HTMLElement).dataset.memberMutationBlocked).toBe("true");
+    expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true);
     expect(element('#another-write button',HTMLButtonElement).disabled).toBe(true);
     expect(submit(element('#another-write',HTMLFormElement)).defaultPrevented).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(count);
@@ -84,7 +84,7 @@ describe("member mutation outcomes", () => {
     expect(element("main",HTMLElement).dataset.consoleOutcome).toBe("confirmed");
     const leaving = new Event("beforeunload", {cancelable:true}); window.dispatchEvent(leaving);
     expect(leaving.defaultPrevented).toBe(false);
-    expect(element("main",HTMLElement).dataset.memberMutationBlocked).toBe("true");
+    expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true);
     expect(element('#another-write button',HTMLButtonElement).disabled).toBe(true);
     submit(element('#another-write',HTMLFormElement));expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -110,7 +110,7 @@ describe("member mutation outcomes", () => {
   ])("explains a %i %s object rejection and keeps form values for correction", async (status, code) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {message: "Rejected object operation", code}}), {status, headers: {"Content-Type": "application/json"}})));
     dispose = initializeMutations(memberWrites()); submit(element("form", HTMLFormElement)); await vi.waitFor(() => expect(document.querySelector(`[data-member-feedback][role="alert"][data-error-code="${code}"]`)?.textContent).toBeTruthy()); expect(document.body.textContent).not.toContain("Rejected object operation"); expect(element("input", HTMLInputElement).value).toBe("测试密钥"); expect(element('button[type=submit]', HTMLButtonElement).disabled).toBe(false);
-    expect(element("main",HTMLElement).dataset.memberMutationBlocked).not.toBe("true");
+    expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(false);
   });
   it.each([[404,"service_not_found","authority"],[403,"admin_auth_required","login"],[403,"console_identity_changed","login"]] as const)("discards the current scope on a known %i %s rejection",async(status,code,state)=>{
     history.replaceState(null,"","/admin?area=me&view=keys");
