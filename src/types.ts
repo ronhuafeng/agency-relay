@@ -1,11 +1,17 @@
+import type { UpstreamEgress } from "./plans/upstreams";
+
 export interface AppDependencies {
   fetch: typeof fetch;
   now: () => Date;
 }
 
 export interface RequestContext {
-  egress?: "proxy" | "direct";
-  verification?: { connection:string; generation?:number };
+  /** Set by the egress wrapper to the egress the request's last upstream fetch used. */
+  egress?: UpstreamEgress;
+  /** Set when admission binds a credential: the connection and, for a personal one, its generation. */
+  credential?: { id: string; generation?: number };
+  /** A console verification attempt: its audit row is kept out of real-traffic totals. */
+  probe?: true;
   requestId: string;
   startedAt: number;
   clientRequestId?: string;

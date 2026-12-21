@@ -8,7 +8,7 @@ import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor }
 import { HttpError, userNotFound } from "../errors";
 import { ISSUABLE_SURFACE_GRANTS, PROVIDER_RELAY_PROFILES, type ExecutionPlan } from "../plans/execution-plans";
 
-import { XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+import { XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied, xaiGrantedSql } from "./xai-access";
 
 export type CreditSurfaceId = keyof typeof PROVIDER_RELAY_PROFILES;
 /** Every issuable surface, in the order of the provider relay profiles. */
@@ -366,9 +366,8 @@ export async function consumeSurfaceCredits(
   const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
-    JOIN xai_connection_access g ON g.user_id = k.user_id AND g.credential_id = b.credential_id AND g.granted = 1
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
-      AND b.surface_grant = ?2 AND b.credential_id = ${account}
+      AND b.surface_grant = ?2 AND b.credential_id = ${account} AND ${xaiGrantedSql("k.user_id", "b.credential_id")}
   )` : `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id

@@ -1,4 +1,4 @@
-import { findEndUserAuthByKeyPrefix, touchApiKey } from "./access-store";
+import { findEndUserAuthByKeyPrefix, touchApiKey, type EndUserAuthCandidate } from "./access-store";
 import { HttpError, adminAuthRequired, invalidApiKey, userInactive } from "../errors";
 import { hmacSha256Hex, keyPrefix, parseIsoMillis, timingSafeEqualHex, timingSafeEqualString } from "../crypto";
 import { ISSUABLE_SURFACE_GRANTS } from "../plans/execution-plans";
@@ -39,7 +39,7 @@ export async function authenticateEndUser(
     throw new HttpError(401, "Missing bearer token", "authentication_error", "missing_bearer_token");
   }
   const candidate = await findEndUserAuthByKeyPrefix(env, keyPrefix(plaintext));
-  if (!candidate || candidate.apiKey.status !== "active") {
+  if (!candidate) {
     throw invalidApiKey();
   }
 
@@ -48,18 +48,7 @@ export async function authenticateEndUser(
     throw invalidApiKey();
   }
 
-  if (keyIsExpired(candidate.apiKey, now.getTime())) {
-    throw new HttpError(401, "API key expired", "authentication_error", "api_key_expired");
-  }
-
-  if (!candidate.apiKey.grants.includes(authorization.requiredSurfaceGrant)) {
-    throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
-  }
-
-  const user = candidate.user;
-  if (!user || user.status !== "active") {
-    throw userInactive();
-  }
+  const { user } = assertKeyAdmits(candidate, authorization.requiredSurfaceGrant, now);
 
   const lastUsedAt = parseIsoMillis(candidate.apiKey.last_used_at);
   const staleBefore = new Date(now.getTime() - API_KEY_TOUCH_INTERVAL_MS);
@@ -69,6 +58,32 @@ export async function authenticateEndUser(
         console.error(JSON.stringify({ event: "api_key_touch_failed" }));
       })
     );
+  }
+  return { user, apiKey: candidate.apiKey };
+}
+
+/**
+ * Whether a stored key admits a request on `surfaceGrant` now: it is active and unexpired, carries
+ * the grant, and its owner is active. Authentication applies this after matching the secret;
+ * console verification applies it to the actor's own key, which it never holds in plaintext.
+ */
+export function assertKeyAdmits<K extends Pick<EndUserAuthCandidate["apiKey"], "status" | "expires_at" | "grants">>(
+  candidate: { apiKey: K; user: EndUserAuthCandidate["user"] },
+  surfaceGrant: string,
+  now: Date
+): { apiKey: K; user: NonNullable<EndUserAuthCandidate["user"]> } {
+  if (candidate.apiKey.status !== "active") {
+    throw invalidApiKey();
+  }
+  if (keyIsExpired(candidate.apiKey, now.getTime())) {
+    throw new HttpError(401, "API key expired", "authentication_error", "api_key_expired");
+  }
+  if (!candidate.apiKey.grants.includes(surfaceGrant)) {
+    throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
+  }
+  const user = candidate.user;
+  if (!user || user.status !== "active") {
+    throw userInactive();
   }
   return { user, apiKey: candidate.apiKey };
 }

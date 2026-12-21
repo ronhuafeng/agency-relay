@@ -87,8 +87,7 @@ export async function admitProviderAttempt(input: {
     personalOnly: input.plan.personalOnly,
     surfaceGrant: input.plan.surfaceGrant
   });
-  const expected=input.requestContext.verification;
-  if(expected && (expected.connection!==slot.credentialId || expected.generation!==slot.personalCredentialGeneration)) throw new Error("Connection changed");
+  input.requestContext.credential = { id: slot.credentialId, generation: slot.personalCredentialGeneration };
   await input.authorizeResource?.(slot.credentialId);
   const admissionStartedAt = input.now();
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
@@ -200,7 +199,7 @@ async function commitTerminalOutcome(
     await commitProviderAttemptAccounting(input.env, {
       audit_id: input.attemptId,
       egress:input.requestContext.egress,
-      probe:!!input.requestContext.verification,
+      probe:input.requestContext.probe === true,
       request_id: input.requestContext.requestId,
       plan_id: input.plan.id,
       user_id: input.auth.user.id,

@@ -1,11 +1,16 @@
 import { fetchManualProvider } from "../proxy/adapter";
-import { getApiKeyById, getUser } from "../auth/access-store";
-import { verifyConsoleAccess } from "../auth/authenticate";
+import { findEndUserAuthByKeyId, getUser } from "../auth/access-store";
+import { assertKeyAdmits, verifyConsoleAccess } from "../auth/authenticate";
+import { surfaceSource } from "../auth/credential-policy";
+import { decodeKeyGrants, keyGrantsSql } from "../auth/key-grants";
+import { CODEX_OAUTH } from "../auth/oauth";
+import { assertSlotCredentialMetadata } from "../auth/slots";
+import { XAI_SURFACE, xaiGrantedSql } from "../auth/xai-access";
 import type { ConsolePrincipal } from "../auth/principal";
 import { executeCodexPlan } from "../codex/execute";
 import { executeGrokPlan } from "../grok/execute";
 import { egressFetch } from "../egress/fetch";
-import { policySnapshot, switchEgress } from "../egress/settings";
+import { POLICY_BOUND_MS, effectiveEgress, policySnapshot, switchEgress } from "../egress/settings";
 import { HttpError } from "../errors";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
@@ -23,22 +28,57 @@ type Connection = {
 };
 const forbidden = () =>
   new HttpError(403, "Verification unavailable", "authentication_error", "verification_forbidden");
-async function connections(env: Env, user: ConsolePrincipal, now: Date) {
-  const rows = await env.DB.prepare(
-    `SELECT c.id AS connection,c.label,c.kind,
-    COALESCE(CAST(p.credential_generation AS TEXT),c.updated_at) AS generation,
-    b.surface_grant AS 'grant',k.id AS keyId FROM api_keys k
-    JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN credentials c ON c.id=b.credential_id
-    LEFT JOIN usable_personal_codex_connections p ON p.credential_id=c.id AND p.owner_user_id=k.user_id
-    WHERE k.user_id=? AND k.status='active' AND k.expires_at>? AND k.revoked_at IS NULL
-    AND c.status IN ('active','retiring') AND c.admission_state='enabled'
-    AND ((c.kind='personal' AND p.credential_generation IS NOT NULL) OR (c.kind='shared' AND ?='admin'))
-    AND (b.surface_grant!='surface:xai' OR EXISTS (SELECT 1 FROM xai_connection_access g
-      WHERE g.user_id=k.user_id AND g.credential_id=c.id AND g.granted=1)) ORDER BY k.created_at`,
-  )
-    .bind(user.id, now.toISOString(), user.role)
-    .all<Connection>();
-  return [...new Map(rows.results.map((r) => [r.connection + r.grant, r])).values()];
+
+/**
+ * The bindings the actor could send a request through right now, each with the generation a probe
+ * must keep: the actor's own keys as authentication admits them, each bound connection as slot
+ * selection admits it (a personal one through the usable-connection view, a shared one by its
+ * stored metadata), and the xAI grant. A member probes only personal connections; an administrator
+ * may also probe shared ones bound to their own keys.
+ */
+async function connections(env: Env, user: ConsolePrincipal, now: Date): Promise<Connection[]> {
+  const [owner, keys, bindings] = await Promise.all([
+    getUser(env, user.id),
+    env.DB.prepare(`SELECT id,status,expires_at,${keyGrantsSql("api_keys.id")} AS grants FROM api_keys WHERE user_id=?`)
+      .bind(user.id)
+      .all<{ id: string; status: "active" | "revoked"; expires_at: string; grants: string }>(),
+    env.DB.prepare(
+      `SELECT b.api_key_id AS keyId,b.surface_grant AS 'grant',c.id AS connection,c.label,c.kind,c.status,
+      c.admission_state,c.capability_source,c.updated_at,p.credential_generation AS personal,
+      ${xaiGrantedSql("k.user_id", "c.id")} AS xai
+      FROM api_keys k JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN credentials c ON c.id=b.credential_id
+      LEFT JOIN usable_personal_codex_connections p ON p.credential_id=c.id AND p.owner_user_id=k.user_id AND p.client_id=?
+      WHERE k.user_id=? ORDER BY k.created_at`,
+    )
+      .bind(CODEX_OAUTH.clientId, user.id)
+      .all<{
+        keyId: string; grant: string; connection: string; label: string; kind: string; status: string;
+        admission_state: "enabled" | "paused"; capability_source: string; updated_at: string;
+        personal: number | null; xai: number;
+      }>(),
+  ]);
+  const ownKeys = new Map(keys.results.map((key) => [key.id, { ...key, grants: decodeKeyGrants(key.grants) }]));
+  const admits = (keyId: string, grant: string) => {
+    const apiKey = ownKeys.get(keyId);
+    try {
+      return !!apiKey && !!assertKeyAdmits({ apiKey, user: owner }, grant, now);
+    } catch {
+      return false;
+    }
+  };
+  const usable = bindings.results.flatMap((row): Connection[] => {
+    if (!admits(row.keyId, row.grant) || (row.grant === XAI_SURFACE && !row.xai)) return [];
+    const choice = { connection: row.connection, label: row.label, kind: row.kind, grant: row.grant, keyId: row.keyId };
+    if (row.kind === "personal") return row.personal === null ? [] : [{ ...choice, generation: String(row.personal) }];
+    if (user.role !== "admin") return [];
+    try {
+      assertSlotCredentialMetadata(surfaceSource(row.grant), row);
+    } catch {
+      return [];
+    }
+    return [{ ...choice, generation: row.updated_at }];
+  });
+  return [...new Map(usable.map((r) => [r.connection + r.grant, r])).values()];
 }
 
 export async function verification(
@@ -98,7 +138,9 @@ export async function verification(
             return {
               id: u.id,
               seq: setting?.seq ?? 0,
-              selection: setting?.selection ?? null,
+              egress: effectiveEgress(policy, u.origin, false),
+              // A stored change reaches every isolate within the snapshot bound.
+              settledAt: setting ? setting.changed + POLICY_BOUND_MS : null,
               traffic: traffic.filter((t) => ids.has(t.plan_id)),
             };
           })
@@ -193,22 +235,10 @@ export async function verification(
     item.route.scenario,
     deps.now,
     async (signal) => {
-      const apiKey = await getApiKeyById(env, choice.keyId);
-      const actor = await getUser(env, user.id);
-      if (
-        !actor ||
-        actor.status !== "active" ||
-        !apiKey ||
-        apiKey.user_id !== actor.id ||
-        apiKey.status !== "active" ||
-        apiKey.expires_at <= deps.now().toISOString() ||
-        !apiKey.grants.includes(choice.grant)
-      )
-        throw forbidden();
-      context.verification = {
-        connection: choice.connection,
-        generation: choice.kind === "personal" ? Number(choice.generation) : undefined,
-      };
+      const candidate = await findEndUserAuthByKeyId(env, choice.keyId);
+      if (candidate?.apiKey.user_id !== user.id) throw forbidden();
+      const auth = assertKeyAdmits(candidate, choice.grant, deps.now());
+      context.probe = true;
       const url =
         "https://" +
         plan.hostname +
@@ -218,7 +248,12 @@ export async function verification(
       const pending: Promise<unknown>[] = [];
       const send: typeof fetch = async (input, init) => {
         await check();
+        // Admission already bound a credential: it must be the chosen connection at the chosen
+        // generation, and the binding must still be usable now.
+        const admitted = context.credential;
         if (
+          admitted?.id !== choice.connection ||
+          (choice.kind === "personal" && String(admitted.generation) !== choice.generation) ||
           !(await connections(env, user, deps.now())).some(
             (c) =>
               c.connection === choice.connection && c.generation === choice.generation && c.keyId === choice.keyId,
@@ -238,7 +273,7 @@ export async function verification(
         },
         { ...deps, fetch: send },
         context,
-        { apiKey, user: actor },
+        auth,
         plan,
       );
       await Promise.all(pending);

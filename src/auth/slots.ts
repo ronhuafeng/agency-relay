@@ -3,7 +3,7 @@
  * Slot is a code-owned plan reference — not a D1 table or pool.
  * Model traffic never bootstraps from Worker Secrets.
  */
-import { XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+import { XAI_SURFACE, xaiAccessDenied, xaiGrantedSql } from "./xai-access";
 import { getApiKeySurfaceCredential } from "./bindings";
 import { credentialServes, type CapabilitySource } from "./credential-policy";
 import { CODEX_OAUTH } from "./oauth";
@@ -58,8 +58,8 @@ export async function resolveCredentialSlot(
   const credentialId = binding.credential_id;
 
   if (input.surfaceGrant === XAI_SURFACE) {
-    const grant = await env.DB.prepare(`SELECT 1 FROM xai_connection_access g JOIN api_keys k ON k.user_id = g.user_id
-      WHERE k.id = ? AND g.granted = 1 AND g.credential_id = ?`).bind(input.apiKeyId, credentialId).first();
+    const grant = await env.DB.prepare(`SELECT 1 FROM api_keys k WHERE k.id = ? AND ${xaiGrantedSql("k.user_id", "?")}`)
+      .bind(input.apiKeyId, credentialId).first();
     if (!grant) throw xaiAccessDenied();
   }
 
