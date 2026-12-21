@@ -321,8 +321,8 @@ describe("Dashboard", () => {
     const setup = await render("setup&person=Morgan&key=morgan-valid");
     const keyRow = setup.match(/<li[^>]*data-setup-key-id="morgan-valid"[\s\S]*?<\/li>/)?.[0];
     expect(keyRow).toContain('data-key-state="paused"');
-    const accepted = new JSDOM(setup).window.document.querySelector<HTMLElement>('[data-client-verification][data-result="not-verified"]');
-    expect(accepted?.dataset.recordedAt).toMatch(/^2026-07-28T10:00/);
+    const recorded = new JSDOM(setup).window.document.querySelector<HTMLElement>('[data-client-verification="codex"][data-result="works"]');
+    expect(recorded?.dataset.recordedAt).toMatch(/^2026-07-28T10:00/);
     expect(setup).not.toContain('data-setup-key-id="morgan-revoked"');
   });
 
@@ -517,7 +517,8 @@ describe("Dashboard", () => {
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "req_setup_key",
       loadCodexAccount: async () => softFailAccount
     })).text();
-    expect(await render("old-key")).toContain('data-client-verification="codex" data-result="not-verified"');
+    // A body-terminal plan's ok is a recorded result: the old key's own Responses success verifies it.
+    expect(await render("old-key")).toContain('data-client-verification="codex" data-result="works"');
     const initial = await render("new-key");
     expect(initial).toContain('data-client-verification="codex" data-result="not-verified"');
     expect(initial).toContain('data-client-verification="grok" data-result="not-verified"');
@@ -531,8 +532,8 @@ describe("Dashboard", () => {
     );
     const verified = new JSDOM(await render("new-key")).window.document;
     const outcome = (client: string) => verified.querySelector<HTMLElement>(`[data-client-verification="${client}"]`)?.dataset;
-    // Codex success is HTTP acceptance only, so it stays not-verified while naming the accepted instant.
-    expect(outcome("codex")?.result).toBe("not-verified");
+    // The key's latest Codex Responses outcome is a recorded success after an earlier error.
+    expect(outcome("codex")?.result).toBe("works");
     expect(Date.parse(outcome("codex")?.recordedAt ?? "")).toBe(Date.parse("2026-07-28T11:10:00.000Z"));
     expect(outcome("grok")?.result).toBe("failed");
     expect(Date.parse(outcome("grok")?.recordedAt ?? "")).toBe(Date.parse("2026-07-28T11:15:00.000Z"));

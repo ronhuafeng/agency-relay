@@ -490,7 +490,7 @@ describe("complete dashboard inventories", () => {
     const { html } = await f.render("view=setup&q=person0@example.test&person=person-000&key=key-000");
     expect(ids(html, "data-setup-key-id")).toEqual(["key-000"]);
     // An accepted HTTP request is recorded evidence for this key, though not a verified task.
-    expect(new JSDOM(html).window.document.querySelector<HTMLElement>('[data-client-verification="codex"]')?.dataset).toMatchObject({result: "not-verified", recordedAt: "2026-09-12T11:00:00.000Z"});
+    expect(new JSDOM(html).window.document.querySelector<HTMLElement>('[data-client-verification="codex"]')?.dataset).toMatchObject({result: "works", recordedAt: "2026-09-12T11:00:00.000Z"});
     const other = await f.render("view=setup&q=prefix_key-001&person=person-100&key=key-001");
     expect(ids(other.html, "data-setup-key-id")).toEqual(["key-001"]);
     expect(new JSDOM(other.html).window.document.querySelector('[data-client-verification][data-recorded-at]')).toBeNull();
