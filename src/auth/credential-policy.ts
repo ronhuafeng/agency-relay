@@ -1,3 +1,6 @@
+import { HttpError } from "../errors";
+import { profileForSurfaceGrant } from "../plans/execution-plans";
+
 /** The provider a credential authenticates to. */
 export type CapabilitySource = "chatgpt" | "grok";
 
@@ -18,9 +21,11 @@ export type CredentialStatus =
   | "retiring"
   | "revoked";
 
-/** The provider whose credentials serve a Surface: xAI is served by Grok credentials. */
+/** The provider whose credentials serve a Surface, as its relay profile declares it. */
 export function surfaceSource(surface: string): CapabilitySource {
-  return surface === "surface:codex" ? "chatgpt" : "grok";
+  const profile = profileForSurfaceGrant(surface);
+  if (!profile) throw new HttpError(400, `Unknown surface grant: ${surface}`, "invalid_request_error", "invalid_surface_grants");
+  return profile.credentialSlot;
 }
 
 /**

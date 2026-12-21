@@ -9,7 +9,7 @@ import { HttpError, userInactive, userNotFound } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { ApiKeyRow } from "./types";
-import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
+import { PROVIDER_RELAY_PROFILES, type RelaySurfaceGrant } from "../plans/execution-plans";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 
 export interface ApiKeySurfaceCredentialRow {
@@ -22,12 +22,10 @@ export interface ApiKeySurfaceCredentialRow {
 
 export const API_KEY_SURFACE_CREDENTIAL_COLUMNS = "api_key_id, surface_grant, credential_id, created_at, updated_at";
 
-export type SurfaceCredentialSelection =
-  | { surface_grant: "surface:codex"; credential_id: string }
-  | {
-      surface_grant: "surface:grok" | "surface:xai";
-      credential_id: string;
-    };
+export interface SurfaceCredentialSelection {
+  surface_grant: RelaySurfaceGrant;
+  credential_id: string;
+}
 
 export async function insertBoundApiKey(
   env: Env,

@@ -7,6 +7,10 @@ import { usableCredentialSql } from "./credential-policy";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
 export const XAI_SURFACE = "surface:xai";
+
+/** The one statement of what the xAI surface delegates, wherever a response describes it. */
+export const XAI_SHARED_PROVIDER_AUTHORITY =
+  "The xAI surface delegates the bound connection's shared provider team and requires a separate grant on that connection. It does not isolate those team resources.";
 export function xaiAccessDenied(): HttpError {
   return new HttpError(403, "Access to this shared xAI connection has not been granted.", "authentication_error", "xai_access_denied");
 }
