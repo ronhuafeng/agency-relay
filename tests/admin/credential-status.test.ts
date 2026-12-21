@@ -16,7 +16,7 @@ interface FailurePayload { error: { code: string } }
 async function fixture() {
   let atMetadataRead: (() => void) | undefined;
   const db = createTestD1({ onPrepare: sql => {
-    if (sql.includes("FROM credentials ORDER BY key")) atMetadataRead?.();
+    if (sql.includes("FROM credentials WHERE kind = 'shared' ORDER BY key")) atMetadataRead?.();
   } });
   onTestFinished(() => db.close());
   const providerFetch = vi.fn(async () => { throw new Error("Status must not probe a provider"); });
@@ -153,7 +153,7 @@ describe("administrator credential status metadata", () => {
       }
       return (sql: string) => {
         const statement = target.prepare(sql);
-        if (!sql.includes("FROM credentials ORDER BY key")) return statement;
+        if (!sql.includes("FROM credentials WHERE kind = 'shared' ORDER BY key")) return statement;
         return new Proxy(statement, { get(bound, method) {
           if (method === "all") return async () => ({ ...await bound.all(), success: false });
           const value = Reflect.get(bound, method);
