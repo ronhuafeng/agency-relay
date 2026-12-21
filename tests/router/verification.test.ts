@@ -8,7 +8,7 @@ import {
   importSharedCredential,
 } from "./fixture";
 import { attempt, classify, reserve } from "../../src/verification/attempt";
-import { catalog } from "../../src/verification/catalog";
+import { catalog, unprobedReason } from "../../src/verification/catalog";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { egressFetch } from "../../src/egress/fetch";
 import { policySnapshot } from "../../src/egress/settings";
@@ -78,36 +78,48 @@ it("retains missing operations, isolates MCP and catches orphan plans", () => {
   for (const p of plans) {
     const row = items.find((i) => i.id.split("#")[0] === p.id);
     expect(row?.route?.path, p.id).toBe(p.path);
+    // A disposition is a reviewed probe or a declared reason, never a fallback.
     expect(row?.route?.reason || row?.route?.scenario, p.id).toBeTruthy();
     if (row?.route?.scenario) expect([p.method, p.creditCharge]).toEqual(["GET", 0]);
   }
+  const catalogPlan = plans.find((p) => p.id === "grok.language_models")!;
+  expect(unprobedReason(catalogPlan)).toBeTruthy();
+  expect(unprobedReason({ ...catalogPlan, id: "grok.undeclared_catalog" })).toBeUndefined();
   expect(items.filter((i) => i.id.includes("personal_mcp"))).toHaveLength(5);
   expect(catalog(new Map(), plans.slice(1)).find((i) => i.id === "codex.models")?.route).toBeNull();
   expect(items.find((i) => i.ref.includes("/api/pull"))?.route).toBeNull();
 });
 it("keeps a one-off direct request isolated from production traffic and never proxies websocket", async () => {
-  const f = makeFixture();
   const sends: string[] = [];
-  f.deps.fetch = async (url, init) => {
-    sends.push(String(url));
-    if (String(url).startsWith("https")) expect(new Headers(init?.headers).has("x-egress-secret")).toBe(false);
+  const f = makeFixture({
+    env: {
+      EGRESS_PROXY: {
+        fetch: async () => {
+          sends.push("proxy");
+          return new Response();
+        },
+      } as unknown as Fetcher,
+    },
+  });
+  f.deps.fetch = async (url) => {
+    sends.push("direct " + String(url));
     return new Response();
   };
   const normal = egressFetch(f.env, f.deps.fetch);
   const once = egressFetch(f.env, normal, { once: { origin: "https://chatgpt.com", egress: "direct" } });
   const url = "https://chatgpt.com/a";
-  await Promise.all([
-    once(url, { headers: { "x-egress-secret": "discard" } }),
-    normal(url),
-    normal(url, { headers: { Upgrade: "websocket" } }),
-  ]);
-  expect(sends.sort()).toEqual(["http://egress-proxy.internal/a", url, url]);
+  await Promise.all([once(url), normal(url), normal(url, { headers: { Upgrade: "websocket" } })]);
+  expect(sends.sort()).toEqual(["direct " + url, "direct " + url, "proxy"]);
 });
 it("audits manual selection and restoration with stale confirmation protection and bounded cache", async () => {
   const f = makeFixture();
   const url = "https://" + f.env.ADMIN_DASHBOARD_HOST + "/me/verification";
   const send = (body: object) => admin(f, url, { method: "POST", body: { ...action, ...body } });
   expect((await send({ transport: "websocket", egress: "proxy" })).status).toBe(403);
+  // A setting never introduces an origin: only an upstream in the table can be switched.
+  for (const upstream of ["https://evil.example", "evil", "__proto__"])
+    expect((await send({ action: "switch", upstream, seq: 0 })).status).toBe(403);
+  expect(f.db.sqlite.prepare("SELECT COUNT(*) AS n FROM egress_changes").get()).toEqual({ n: 0 });
   expect((await send({ action: "switch", seq: 0 })).status).toBe(200);
   expect((await send({ action: "restore", seq: 0 })).status).toBe(409);
   expect((await send({ action: "restore", seq: 1 })).status).toBe(200);
@@ -120,13 +132,31 @@ it("audits manual selection and restoration with stale confirmation protection a
     await policySnapshot(f.env.DB, true);
     f.db.sqlite.exec("UPDATE egress_changes SET selection='direct' WHERE seq=2");
     expect((await policySnapshot(f.env.DB)).get("https://chatgpt.com")?.selection).toBeNull();
+    // The snapshot belongs to the isolate, not to one binding object.
+    let reads = 0;
+    const sameDatabase = {
+      prepare: (query: string) => {
+        reads++;
+        return f.env.DB.prepare(query);
+      },
+    } as unknown as D1Database;
+    expect((await policySnapshot(sameDatabase)).get("https://chatgpt.com")?.selection).toBeNull();
+    expect(reads).toBe(0);
     clock.mockReturnValue(15010);
-    expect((await policySnapshot(f.env.DB)).get("https://chatgpt.com")?.selection).toBe("direct");
+    expect((await policySnapshot(sameDatabase)).get("https://chatgpt.com")?.selection).toBe("direct");
+    expect(reads).toBe(1);
   } finally {
     clock.mockRestore();
   }
 });
 it("runs the authorized free plan and retains only scalar proof", async () => {
+  const logged: string[] = [];
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      logged.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+    }),
+  );
+  try {
   const f = makeFixture();
   seedDashboardAdmin(f);
   await importSharedCredential(f);
@@ -154,7 +184,6 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
     connection,
     upstream: "chatgpt",
     egress: "direct",
-    cost: 0,
   });
   expect(calls).toBe(1);
   expect(JSON.stringify(row)).not.toContain("private-marker");
@@ -194,4 +223,26 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   expect((await read()).history).toHaveLength(0);
   expect((await verify()).status).toBe(403);
   expect(calls).toBe(2);
+  // A probe runs only free plans: it admits no credit and consumes none.
+  expect(f.db.sqlite.prepare("SELECT COUNT(*) AS n FROM credit_admissions").get()).toEqual({ n: 0 });
+  expect(
+    f.db.sqlite.prepare("SELECT COALESCE(SUM(consumed_credits),0) AS n FROM user_surface_credit_usage").get(),
+  ).toEqual({ n: 0 });
+  // Neither the connection's credential nor the response body is kept anywhere a reader can reach.
+  const stored = JSON.stringify([
+    f.db.sqlite.prepare("SELECT * FROM request_audit WHERE is_probe=1").all(),
+    f.db.sqlite.prepare("SELECT * FROM verification_audit").all(),
+    f.db.sqlite.prepare("SELECT * FROM operator_mutation_audit").all(),
+    await read(),
+  ]);
+  const secret = f.tokenAuthority.savedToken!.access_token;
+  expect(secret).toBeTruthy();
+  expect(logged.length).toBeGreaterThan(0);
+  for (const evidence of [stored, logged.join("\n")]) {
+    expect(evidence).not.toContain("private-marker");
+    expect(evidence).not.toContain(secret);
+  }
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
 });

@@ -19,8 +19,14 @@ export function mapXaiBindingError(error: unknown): unknown {
   return error instanceof Error && error.message.includes("xai_access_denied") ? xaiAccessDenied() : error;
 }
 
+/** The xAI grant rule at an SQL boundary. Inputs are SQL expressions owned by the caller, never request values. */
+export function xaiGrantedSql(userId: string, credentialId: string): string {
+  return `EXISTS (SELECT 1 FROM xai_connection_access xg
+    WHERE xg.user_id = ${userId} AND xg.credential_id = ${credentialId} AND xg.granted = 1)`;
+}
+
 export async function hasXaiAccess(env: Env, userId: string, credentialId: string): Promise<boolean> {
-  return !!await env.DB.prepare("SELECT 1 FROM xai_connection_access WHERE user_id = ? AND credential_id = ? AND granted = 1").bind(userId, credentialId).first();
+  return !!await env.DB.prepare(`SELECT 1 WHERE ${xaiGrantedSql("?", "?")}`).bind(userId, credentialId).first();
 }
 
 export async function listXaiAccess(env: Env, userId: string): Promise<Array<{credential_id: string; label: string; granted: boolean; revision: number}>> {

@@ -30,6 +30,15 @@ export async function getUser(env: Env, userId: string): Promise<UserRow | null>
 }
 
 export async function findEndUserAuthByKeyPrefix(env: Env, prefix: string): Promise<EndUserAuthCandidate | null> {
+  return findEndUserAuth(env, "key_prefix", prefix);
+}
+
+/** The same key and owner read for a key already identified by id. */
+export async function findEndUserAuthByKeyId(env: Env, keyId: string): Promise<EndUserAuthCandidate | null> {
+  return findEndUserAuth(env, "id", keyId);
+}
+
+async function findEndUserAuth(env: Env, column: "key_prefix" | "id", value: string): Promise<EndUserAuthCandidate | null> {
   const row = await env.DB.prepare(
     `SELECT
        ak.id AS api_key_id,
@@ -49,9 +58,9 @@ export async function findEndUserAuthByKeyPrefix(env: Env, prefix: string): Prom
        u.updated_at AS user_updated_at
      FROM api_keys AS ak
      LEFT JOIN users AS u ON u.id = ak.user_id
-     WHERE ak.key_prefix = ?
+     WHERE ak.${column} = ?
      LIMIT 1`
-  ).bind(prefix).first<EndUserAuthRow>();
+  ).bind(value).first<EndUserAuthRow>();
   if (!row) {
     return null;
   }
