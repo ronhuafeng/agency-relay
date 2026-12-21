@@ -12,6 +12,7 @@ import { Icon } from "../icon";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";
 import { Card, CardContent } from "../components/card";
+import { RequestTrend } from "../request-trend";
 
 export interface HomeCredential {
   readonly key: string;
@@ -90,49 +91,12 @@ function SetupSteps({ hasCredentials }: { readonly hasCredentials: boolean }) {
 }
 
 function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["requestTrend"]; base: string}) {
-  const days = range.days.map(day => rows?.find(row => row.day === day) ?? {day, observed: 0, failed: 0});
-  const observed = days.reduce((total, day) => total + day.observed, 0);
-  const failed = days.reduce((total, day) => total + day.failed, 0);
-  const peak = Math.max(1, ...days.map(day => day.observed));
-  const rate = (errors: number, count: number) => {
-    if (!count) return "—";
-    const rounded = Number((errors * 100 / count).toFixed(1));
-    if (errors > 0 && rounded === 0) return "<0.1%";
-    if (errors < count && rounded === 100) return ">99.9%";
-    return `${rounded}%`;
-  };
   const ranges = <nav className="ranges" aria-label="UTC 时间范围">{([1, 7, 30] as const).map(size =>
     <DashLink key={size} href={inventoryUrl(base, {range:`${size}d`})} aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</DashLink>)}</nav>;
   return <Panel title="请求记录趋势" panel="daily-requests" className="daily-observations" action={ranges}>
     {rows === null ? <p role="alert" data-read-state="unavailable">请求趋势暂时无法读取。<DashLink href={base}>重试</DashLink></p> : <>
       <p className="caption">{range.from} 至 {range.to} UTC</p>
-      <div className="incident-summary">
-        <DashLink href={adminHref("requests",{audit_from:range.from,audit_to:range.to},"request-history")}>
-          保留记录 <strong>{formatNumber(observed)}</strong>
-        </DashLink>
-        <DashLink data-tone={failed?"bad":undefined} href={adminHref("requests",{audit_from:range.from,audit_to:range.to,audit_result:"error"},"request-history")}>
-          明确失败 <strong>{formatNumber(failed)}</strong>
-        </DashLink>
-        <span title="明确失败数除以保留记录数">失败率 <strong>{rate(failed,observed)}</strong></span>
-      </div>
-      <div className="daily-viewport">
-        {days.length>1 && <span className="daily-scroll-hint">共 {days.length} 天 · 左右滑动查看其他日期</span>}
-        <div className="daily-plot" role="region" aria-label="每日保留记录及明确失败" tabIndex={0}><div className="daily-series">{days.map(day => {
-          const filters = {audit_from:day.day, audit_to:day.day};
-          return <div key={day.day} className="daily-column" data-request-day={day.day}>
-            <DashLink className="daily-day" href={adminHref("requests", filters, "request-history")} aria-label={`${day.day} 的全部 ${day.observed} 条保留记录`}>
-              <span className="daily-track"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">
-                <rect x="0" width="36" y={100 - day.observed * 100 / peak} height={day.observed * 100 / peak}/>
-                <rect className="daily-failed" x="0" width="36" y={100 - day.failed * 100 / peak} height={day.failed * 100 / peak}/>
-              </svg></span><strong>{day.day.slice(5)}</strong><span>{formatNumber(day.observed)} 条</span>
-            </DashLink>
-            {/* A day without records has no failures to open; "0 条" above already says so. */}
-            {day.observed > 0 && <DashLink className="daily-errors" href={adminHref("requests",{...filters, audit_result:"error"},"request-history")} aria-label={`${day.day} 的 ${day.failed} 次明确失败，失败率 ${rate(day.failed, day.observed)}`}>
-              <span>{formatNumber(day.failed)} 次失败</span> <span>{rate(day.failed, day.observed)}</span>
-            </DashLink>}
-          </div>;
-        })}</div></div>
-      </div>
+      <RequestTrend days={range.days} rows={rows} href={({from, to, failed}) => adminHref("requests", {audit_from: from, audit_to: to, ...(failed ? {audit_result: "error"} : {})}, "request-history")}/>
     </>}
   </Panel>;
 }

@@ -1,6 +1,7 @@
 /** Read-only projection of retained request metadata. Never consult live routing authority. */
 import { listExecutionPlans } from "../plans/execution-plans";
-import { planLabels } from "./plan-labels";
+import { planLabels, planOkEvidence } from "./plan-labels";
+import { operationOfPlan } from "../catalog/catalog";
 import { inventoryUrl } from "./ui/href";
 import { isSafePublicId } from "./public-id";
 import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
@@ -37,6 +38,10 @@ const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
 export interface RequestHistoryRecord {
   id: string; href: string; at: string; requestId: string | null; plan: string | null;
   service: string; path: string | null; catalogMethod: string | null;
+  /** The catalog operation the plan performs, or the service label for a plan outside the catalog. */
+  operation: string;
+  /** An ok outcome of a plan that settles at the response headers: the upstream accepted, nothing more. */
+  accepted: boolean;
   userId: string | null; currentEmail: string | null; serviceName: string | null; keyId: string | null; currentKeyName: string | null;
   credentialKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
   errorCode: string | null; unrecognizedError: boolean; latencyMs: number | null;
@@ -56,6 +61,8 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
     service: catalog ? planLabels(catalog.id).usageLabel : "历史服务（当前目录无标签）",
     path: catalog ? catalog.path : null,
+    operation: (catalog && operationOfPlan(catalog.id)?.name) ?? (catalog ? planLabels(catalog.id).usageLabel : "历史服务（当前目录无标签）"),
+    accepted: Boolean(catalog && row.status === "ok" && planOkEvidence(catalog.id) === "http_acceptance"),
     catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email, serviceName: row.service_name,
     keyId, currentKeyName: row.current_key_name,
     credentialKey: credentialId && plan?.startsWith("codex.") ? `chatgpt:${credentialId}`
@@ -99,6 +106,8 @@ export async function readRequestHistory(env: Env, url: URL): Promise<RequestHis
   if (query.to) filter("a.created_at < ?", nextUtcDayStart(query.to));
   if (query.plan) filter("a.plan_id = ?", query.plan);
   if (query.user) { where.push("(a.user_id = ? OR u.email = ?)"); values.push(query.user, query.user); }
+  if (query.key) filter("a.key_id = ?", query.key);
+  if (query.credential) filter("a.credential_id = ?", query.credential);
   if (query.result === "unknown") where.push("a.status NOT IN ('ok', 'error')");
   else if (query.result) filter("a.status = ?", query.result);
   if (query.recordId) filter("a.id = ?", query.recordId);

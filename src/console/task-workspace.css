@@ -75,23 +75,10 @@
 }
 
 /* Runtime installations: object selection above the access and configuration workspaces. */
-.runtime-admin-workspace { display:grid; gap:var(--space-page); min-width:0; container:runtime-admin / inline-size; }
-.runtime-installation-picker { display:flex; flex-wrap:wrap; align-items:stretch; gap:var(--space-related); }
-.runtime-installation-choice { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-related); min-height:var(--control-target); padding:var(--space-related) var(--space-compact); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); color:var(--color-foreground); text-decoration:none; }
-.runtime-installation-choice[aria-current=true] { border-color:var(--color-ring); background:var(--color-accent); }
-.runtime-installation-choice .record-subline { flex-basis:100%; }
+.runtime-admin-workspace { min-width:0; container:runtime-admin / inline-size; }
 .runtime-admin-detail { display:grid; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }
-.runtime-installation-summary { display:grid; gap:var(--space-compact); min-width:0; padding:var(--space-content); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
-.runtime-installation-head h2 { margin:0; font:var(--typography-page-title); }
-.runtime-installation-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:var(--space-compact); }
-.runtime-installation-actions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-related); min-width:0; justify-content:flex-end; align-self:flex-end; min-height:var(--control-target); }
 .runtime-admin-detail form { display:grid; gap:var(--space-compact); min-width:0; }
-.runtime-installation-facts { display:grid; grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)); gap:var(--space-content); margin:0; padding-block:var(--space-compact); border-block:1px solid var(--color-border); }
-.runtime-installation-facts dt { margin-bottom:var(--space-micro); color:var(--color-muted-foreground); font:var(--typography-caption); }
-.runtime-installation-facts dd { margin:0; }
-.runtime-installation-facts code { white-space:normal; overflow-wrap:anywhere; }
-.runtime-installation-diagnostics { margin:0; }
-.runtime-member-access,.runtime-configuration { display:grid; gap:var(--space-content); min-width:0; padding:var(--space-content); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
+.runtime-member-access,.runtime-configuration { display:grid; gap:var(--space-content); min-width:0; }
 .runtime-credential-panel { display:grid; gap:var(--space-content); min-width:0; }
 .runtime-credential-panel + .runtime-credential-panel { padding-block-start:var(--space-content); border-block-start:1px solid var(--color-border); }
 .runtime-credential-panel form { max-inline-size:36rem; }
@@ -117,15 +104,8 @@
 .runtime-recovery p { margin:0; }
 .runtime-recovery form { justify-items:start; }
 @container runtime-admin (max-width:600px) {
-  .runtime-installation-picker { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
-  .runtime-installation-choice { flex-direction:column; align-items:flex-start; overflow-wrap:anywhere; min-width:0; }
-  .runtime-installation-choice .record-subline { flex-basis:auto; }
-  .runtime-installation-actions { justify-content:flex-start; }
   .runtime-admin-detail .runtime-member-search { flex-wrap:wrap; }
   .runtime-member-search .radix-field { flex-basis:100%; }
-  .runtime-installation-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .runtime-resource { grid-column:1 / -1; }
-  .runtime-member-access,.runtime-configuration { padding:var(--space-compact); }
   .runtime-member-table th:nth-child(2) { width:20%; }
   .runtime-member-table th:nth-child(3) { width:26%; }
   .runtime-member-table th:nth-child(4) { width:22%; }

@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Download, Search } from "lucide-react";
 import { adminHref, inventoryUrl, usageHref } from "../href";
 import { SECTION } from "../../sections";
+import { Icon } from "../icon";
 
 export interface UsagePageModel {
   readonly trends?: UsageTrendsModel;
@@ -161,15 +162,12 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           <time dateTime={range.from}>{range.from}</time>
           {range.from !== range.to && <> 至 <time dateTime={range.to}>{range.to}</time></>} UTC
         </div>
-        {navigation && <nav className="ranges usage-period-links" aria-label={details ? "明细时间范围" : "UTC 时间范围"}>
+        {navigation && <nav className={`${organization ? "segmented" : "ranges"} usage-period-links`} aria-label={details ? "明细时间范围" : "UTC 时间范围"}>
           {[1, 7, 30].map(size => <a key={size} href={usageHref(navigation, {range: `${size}d`}, details ? "usage-details" : "")}
             data-dashboard-link="" aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</a>)}
         </nav>}
       </div>;
-  return <div className="usage-page view-stack">
-    <div className="usage-query">
-      {period(false)}
-      <form id={SECTION.usageFilter} method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
+  const searchForm = <form id={SECTION.usageFilter} method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
         {[...url.searchParams].filter(([key]) => key !== "q").map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
         <div className="usage-search">
           <InputGroup>
@@ -178,23 +176,8 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           </InputGroup>
         </div>
         <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>
-      </form>
-    </div>
-    {filters && <p className="usage-filter-context">{filters}</p>}
-    {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
-    <section id={SECTION.usageDetails} tabIndex={-1} aria-label="用量明细">
-      {lines.length > 0 && <noscript>{period(true)}</noscript>}
-      <header className="section-task">
-        {model.rows.length+model.mediaRows.length>0 && <h2>用量明细</h2>}
-        {organization && range && !filters && <a data-dashboard-link="" href={adminHref("requests",{
-          audit_from:range.from, audit_to:range.to
-        },"request-history")}>查看同期组织请求</a>}
-      </header>
-      {organization && lines.length > 0 && <nav className="ranges usage-group-links" aria-label="用量明细分组">
-        {groupOptions.map(([key, label]) => <a key={key} data-dashboard-link="" aria-current={group === key ? "true" : undefined}
-          href={inventoryUrl(`${url.pathname}${url.search}`, {group: key}, "usage-details")}>{label}</a>)}
-      </nav>}
-      {lines.length > 0 ? <div id="usage-report">
+      </form>;
+  const report = lines.length > 0 ? <div id="usage-report">
         <UsageReport exportScope={exportScope} groups={organization ? groupUsage(lines, group) : undefined} control={{
           records: lines.map(line => line.record),
           emptyLabel: model.trends && model.trends.daily.responses.length === 0 && model.trends.daily.media.length === 0 ? "" : model.range.emptyLabel,
@@ -203,7 +186,51 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
           limitNote
         }}/>
-      </div> : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>}
+      </div> : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>;
+  if (organization) return <div className="usage-page usage-organization">
+    <div className="usage-head">
+      <p className="page-intro">谁用了多少。按账号、服务和上游连接按日保留，不保存提示词和响应内容。</p>
+      {period(false)}
+    </div>
+    <div className="page-grid">
+      {filters && <p className="usage-filter-context span-12">{filters}</p>}
+      {model.trends && <UsageTrends model={model.trends} sheets/>}
+      <section className="sheet span-4 usage-basis" aria-labelledby="usage-basis-title">
+        <div className="sheet-head"><h2 id="usage-basis-title">口径</h2></div>
+        <div className="sheet-pad">
+          <p>请求按放行计，明确失败的也计；被拒的请求没有放行，不进入用量，只在请求记录的被拒汇总里按原因计数。</p>
+          <p className="caption">令牌、输出和参考费用只合计上游实际报告的部分，并标出覆盖了多少次请求。参考费用不是账单。</p>
+          <p className="caption">用量按账号、服务和上游连接保留，不区分密钥；按密钥只能在请求记录里查看近 30 天。</p>
+          {range && !filters && <a className="text-link" data-dashboard-link="" href={adminHref("requests",{audit_from:range.from, audit_to:range.to},"request-history")}>查看同期请求<Icon name="arrow"/></a>}
+        </div>
+      </section>
+      <section id={SECTION.usageDetails} tabIndex={-1} className="sheet span-12 usage-details" aria-labelledby="usage-details-title">
+        {lines.length > 0 && <noscript>{period(true)}</noscript>}
+        <div className="sheet-head">
+          <h2 id="usage-details-title">用量明细</h2>
+          {lines.length > 0 && <nav className="segmented usage-group-links" aria-label="用量明细分组">
+            {groupOptions.map(([key, label]) => <a key={key} data-dashboard-link="" aria-current={group === key ? "true" : undefined}
+              href={inventoryUrl(`${url.pathname}${url.search}`, {group: key}, "usage-details")}>{label}</a>)}
+          </nav>}
+        </div>
+        <div className="usage-details-tools">{searchForm}</div>
+        {report}
+      </section>
+    </div>
+  </div>;
+  return <div className="usage-page view-stack">
+    <div className="usage-query">
+      {period(false)}
+      {searchForm}
+    </div>
+    {filters && <p className="usage-filter-context">{filters}</p>}
+    {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
+    <section id={SECTION.usageDetails} tabIndex={-1} aria-label="用量明细">
+      {lines.length > 0 && <noscript>{period(true)}</noscript>}
+      <header className="section-task">
+        {model.rows.length+model.mediaRows.length>0 && <h2>用量明细</h2>}
+      </header>
+      {report}
     </section>
   </div>;
 }

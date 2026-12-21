@@ -220,7 +220,8 @@ describe("request history protected router and HTML", () => {
     expect(doc.querySelector('form[data-dashboard-search]')?.getAttribute("action")).toBe("/admin#request-history");
     expect(doc.querySelector('form[data-dashboard-search] input[name="view"]')?.getAttribute("value")).toBe("requests");
     expect(doc.querySelector('form[data-dashboard-search] input[name="audit_request"]')?.getAttribute("value")).toBe("request-duplicate");
-    expect(doc.querySelector('select[name="audit_result"]')?.getAttribute("name")).toBe("audit_result");
+    expect(doc.querySelector('form[data-dashboard-search] input[type="hidden"][name="audit_result"]')?.getAttribute("value")).toBe("error");
+    expect(doc.querySelector('[data-result-filter="error"]')?.getAttribute("aria-current")).toBe("true");
     expect(doc.querySelector('a[aria-label="收起请求详情"]')?.getAttribute("href")).toContain("audit_result=error");
     expect(doc.querySelector('[data-request-detail="audit-safe"] [popover][id="request-detail-fields"]')).not.toBeNull();
     expect(doc.querySelector('[data-request-detail="audit-safe"] [aria-label="处理结果"]')?.getAttribute("data-error-code")).toBe("upstream_redirect_rejected");
