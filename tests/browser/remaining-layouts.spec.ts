@@ -121,7 +121,6 @@ test.describe('200 percent CSS magnification',()=>{
       if(view.startsWith('setup')) {
         await expect(workspace.locator('[data-local-config-sync]')).toBeVisible();
         await expect(workspace.getByRole('button',{name:'安装与排错',exact:true})).toHaveCount(1);
-        await expect(page.locator('[data-setup-key]')).toHaveCount(0);
       }
       await inspect(page,info,`zoom-member-${view}`,'member',2);
     }

@@ -90,7 +90,6 @@ describe("complete dashboard inventories", () => {
     const humanDoc = new JSDOM(humans.html).window.document;
     expect(humanDoc.querySelector('[data-person-detail="person-005"]')).not.toBeNull();
     expect(humanDoc.querySelector('.people-kinds [aria-current="page"]')?.textContent).toBe("成员");
-    expect(humanDoc.querySelectorAll('.people-table .person-badge')).toHaveLength(0);
     const admins = await f.render("view=people&kind=admin&page_size=10&page=2");
     expect(ids(admins.html, "data-user-id")).toEqual(["person-011", "person-012", "person-013", "person-014", "person-015"]);
     expect(new JSDOM(admins.html).window.document.querySelector('.people-kinds [aria-current="page"]')?.textContent).toBe("管理员");

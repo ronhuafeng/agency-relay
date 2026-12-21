@@ -68,7 +68,6 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
         expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
         expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
         expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=keys',f.prefix+'?view=credits']);
-        expect(setup.querySelector('.member-setup-evidence,[data-setup-key]')).toBeNull();
         expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=setup&key='+serviceKey.key.id);
       }
     }

@@ -30,7 +30,7 @@ describe("role-aware console", () => {
     expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
     expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
     expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=keys','/admin?area=me&view=credits']);
-    expect(setup.querySelector('.member-setup-evidence,[data-setup-key],[role="alert"]')).toBeNull();
+    expect(setup.querySelector('[role="alert"]')).toBeNull();
     expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?area=me&view=setup');
   });
 

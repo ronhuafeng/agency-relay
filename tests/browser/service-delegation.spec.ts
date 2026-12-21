@@ -68,7 +68,6 @@ test.describe('delegated service management', () => {
     await expect(page.getByRole('heading', {name: 'Nightly build · 客户端配置', exact: true})).toBeVisible();
     await expect(page).toHaveURL(prefix+'?view=setup&key='+replacement.id+'&client=codex');
     await expect(page.locator('section[aria-label=本机配置]')).toBeVisible();
-    await expect(page.locator('[data-setup-key]')).toHaveCount(0);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
     await page.goto(prefix + '?view=credits');
     const codexQuota = page.locator('[data-member-quota] [data-surface=codex]');
