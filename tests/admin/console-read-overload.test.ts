@@ -61,15 +61,17 @@ it("names the view, stage and class of a persistent overload on the failure the 
 });
 
 it("keeps a document requested without text/html inside the bounded read", async () => {
-  // A crawler's fetch need not ask for HTML; the document's session read still names its stage.
+  // A crawler's fetch need not ask for HTML. It keeps the JSON internal error, but the
+  // document's session read is retried and its failure names its stage and class.
   const {db, open} = await adminDocument("*/*");
   const failure = db.failReads("console_sessions", {message: OVERLOAD});
   const logs = capture();
   const response = await open();
   expect(failure.fired).toBeGreaterThanOrEqual(2);
-  expect(response.status).toBe(503);
-  expect(response.headers.get("X-Console-Authority")).toBe("unverified");
-  const reference = response.headers.get("x-request-id");
+  expect(response.status).toBe(500);
+  expect(await response.json()).toMatchObject({error: {code: "internal_error"}});
+  const reference = response.headers.get("x-relay-error-id");
+  expect(reference).toMatch(/^[0-9a-f-]{36}$/);
   const events = logs();
   expect(events.map(event => event.event)).not.toContain("internal_error_redacted");
   expect(events).toEqual([
