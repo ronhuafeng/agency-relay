@@ -66,7 +66,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
   // inventory instead of waiting for it; it is used only when that inventory has keys.
   const [inventory, verification, quotas, defaults, bindings, personal] = await Promise.all([
     read(() => listMemberKeys(env, userId, now)),
-    read(() => queryClientVerification(env, undefined, userId)),
+    read(() => queryClientVerification(env, userId)),
     read(() => listSurfaceCreditStates(env, now, userId)),
     read(() => listCredentialDefaults(env)),
     read(async () => (await env.DB.prepare(`SELECT b.api_key_id, b.surface_grant, b.credential_id
